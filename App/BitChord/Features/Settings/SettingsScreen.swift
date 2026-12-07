@@ -388,6 +388,9 @@ struct SettingsScreen: View {
         case .smartVersionAlignment:
             SettingsToggleRow(symbol: "waveform", title: L10n.smartVersionAlignment,
                               subtitle: L10n.smartVersionAlignmentSubtitle, isOn: $settings.smartVersionAlignment)
+        case .showBestPart:
+            SettingsToggleRow(symbol: "music.note", title: L10n.showBestPart,
+                              subtitle: L10n.showBestPartSubtitle, isOn: $settings.showBestPart)
         case .showNerdStats:
             SettingsToggleRow(symbol: "chart.bar.xaxis", title: L10n.showNerdStats,
                               subtitle: L10n.showNerdStatsSubtitle, isOn: $settings.showNerdStats)

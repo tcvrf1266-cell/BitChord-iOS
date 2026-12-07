@@ -2864,4 +2864,200 @@ enum L10n {
     static func replayYearPlayedTimes(_ count: Int, formatted: String) -> String { String(format: tr("replay_year_played_times"), locale: LanguageBundle.locale, formatted, count) }
     /// songs
     static func replayYearSongsWord(_ count: Int) -> String { String(format: tr("replay_year_songs_word"), locale: LanguageBundle.locale, count) }
+
+    // Added from Android 1.10.1 by merge_strings.py.
+    /// No Automix transition coming up
+    static var automixOverviewUnavailable: String { tr("automix_overview_unavailable") }
+    /// Best Part
+    static var bestPart: String { tr("best_part") }
+    /// Skip to the best part
+    static var bestPartDescription: String { tr("best_part_description") }
+    /// Cast
+    static var cast: String { tr("cast") }
+    /// Casting
+    static var castCasting: String { tr("cast_casting") }
+    /// Connecting…
+    static var castConnecting: String { tr("cast_connecting") }
+    /// Chromecast and Google Cast speakers
+    static var castRowSubtitle: String { tr("cast_row_subtitle") }
+    /// %1$d Bars
+    static func mixViewBars(_ a1: Int) -> String { String(format: tr("mix_view_bars"), locale: LanguageBundle.locale, a1) }
+    /// %1$d bpm
+    static func mixViewBpm(_ a1: Int) -> String { String(format: tr("mix_view_bpm"), locale: LanguageBundle.locale, a1) }
+    /// 1 Bar
+    static var mixViewOneBar: String { tr("mix_view_one_bar") }
+    /// %1$d sec
+    static func mixViewSeconds(_ a1: Int) -> String { String(format: tr("mix_view_seconds"), locale: LanguageBundle.locale, a1) }
+    /// No mixes yet. Keep listening and YouTube Music will make some for you.
+    static var mixesNone: String { tr("mixes_none") }
+    /// Your Mixes
+    static var mixesYours: String { tr("mixes_yours") }
+    /// Mixing
+    static var mixing: String { tr("mixing") }
+    /// After Hours
+    static var moodAfterHours: String { tr("mood_after_hours") }
+    /// Late-night grooves for when the city goes quiet.
+    static var moodAfterHoursLine: String { tr("mood_after_hours_line") }
+    /// Alone Time
+    static var moodAloneTime: String { tr("mood_alone_time") }
+    /// Mellow songs for time to yourself.
+    static var moodAloneTimeLine: String { tr("mood_alone_time_line") }
+    /// Chill
+    static var moodChill: String { tr("mood_chill") }
+    /// Laid-back sounds to take it easy.
+    static var moodChillLine: String { tr("mood_chill_line") }
+    /// Commuting
+    static var moodCommuting: String { tr("mood_commuting") }
+    /// The right soundtrack for the road.
+    static var moodCommutingLine: String { tr("mood_commuting_line") }
+    /// Eating & Cooking
+    static var moodEatingCooking: String { tr("mood_eating_cooking") }
+    /// Warm, easy music for the kitchen and the table.
+    static var moodEatingCookingLine: String { tr("mood_eating_cooking_line") }
+    /// Energy
+    static var moodEnergy: String { tr("mood_energy") }
+    /// High-voltage tracks to keep you moving.
+    static var moodEnergyLine: String { tr("mood_energy_line") }
+    /// Evening
+    static var moodEvening: String { tr("mood_evening") }
+    /// Gentle songs to wind the day down.
+    static var moodEveningLine: String { tr("mood_evening_line") }
+    /// Feel Good
+    static var moodFeelGood: String { tr("mood_feel_good") }
+    /// Bright, upbeat songs to lift the day.
+    static var moodFeelGoodLine: String { tr("mood_feel_good_line") }
+    /// Feeling Blue
+    static var moodFeelingBlue: String { tr("mood_feeling_blue") }
+    /// Sad songs for when you need them.
+    static var moodFeelingBlueLine: String { tr("mood_feeling_blue_line") }
+    /// Fitness
+    static var moodFitness: String { tr("mood_fitness") }
+    /// Hard-hitting tracks to push you further.
+    static var moodFitnessLine: String { tr("mood_fitness_line") }
+    /// Focus
+    static var moodFocus: String { tr("mood_focus") }
+    /// Steady music to keep you in the zone.
+    static var moodFocusLine: String { tr("mood_focus_line") }
+    /// Gaming
+    static var moodGaming: String { tr("mood_gaming") }
+    /// Soundtracks to level up to.
+    static var moodGamingLine: String { tr("mood_gaming_line") }
+    /// Heartbreak
+    static var moodHeartbreak: String { tr("mood_heartbreak") }
+    /// Breakup anthems, one tear at a time.
+    static var moodHeartbreakLine: String { tr("mood_heartbreak_line") }
+    /// Holiday
+    static var moodHoliday: String { tr("mood_holiday") }
+    /// Festive favourites for the season.
+    static var moodHolidayLine: String { tr("mood_holiday_line") }
+    /// Home
+    static var moodHome: String { tr("mood_home") }
+    /// Easy listening for a slow day in.
+    static var moodHomeLine: String { tr("mood_home_line") }
+    /// Love
+    static var moodLove: String { tr("mood_love") }
+    /// Romantic songs for the moment.
+    static var moodLoveLine: String { tr("mood_love_line") }
+    /// Morning
+    static var moodMorning: String { tr("mood_morning") }
+    /// Bright songs to start the day right.
+    static var moodMorningLine: String { tr("mood_morning_line") }
+    /// Motivation
+    static var moodMotivation: String { tr("mood_motivation") }
+    /// Anthems to get you up and going.
+    static var moodMotivationLine: String { tr("mood_motivation_line") }
+    /// Outdoors
+    static var moodOutdoors: String { tr("mood_outdoors") }
+    /// Music for fresh air and open roads.
+    static var moodOutdoorsLine: String { tr("mood_outdoors_line") }
+    /// Party
+    static var moodParty: String { tr("mood_party") }
+    /// Crowd-pleasers to keep the night going.
+    static var moodPartyLine: String { tr("mood_party_line") }
+    /// Relax
+    static var moodRelax: String { tr("mood_relax") }
+    /// Easy, soothing sounds to slow things down.
+    static var moodRelaxLine: String { tr("mood_relax_line") }
+    /// Sleep
+    static var moodSleep: String { tr("mood_sleep") }
+    /// Soft, calming sounds to drift off to.
+    static var moodSleepLine: String { tr("mood_sleep_line") }
+    /// Social
+    static var moodSocial: String { tr("mood_social") }
+    /// Songs everyone in the room will know.
+    static var moodSocialLine: String { tr("mood_social_line") }
+    /// Sports
+    static var moodSports: String { tr("mood_sports") }
+    /// Game-day energy, start to finish.
+    static var moodSportsLine: String { tr("mood_sports_line") }
+    /// Summertime Sounds
+    static var moodSummertime: String { tr("mood_summertime") }
+    /// Sunny songs for long, warm days.
+    static var moodSummertimeLine: String { tr("mood_summertime_line") }
+    /// Weekend
+    static var moodWeekend: String { tr("mood_weekend") }
+    /// Feel-good music for your days off.
+    static var moodWeekendLine: String { tr("mood_weekend_line") }
+    /// Wellbeing
+    static var moodWellbeing: String { tr("mood_wellbeing") }
+    /// Calm music for mindfulness and yoga.
+    static var moodWellbeingLine: String { tr("mood_wellbeing_line") }
+    /// Work
+    static var moodWork: String { tr("mood_work") }
+    /// Steady instrumentals to get things done.
+    static var moodWorkLine: String { tr("mood_work_line") }
+    /// Add all to playlist
+    static var queueAddAllToPlaylist: String { tr("queue_add_all_to_playlist") }
+    /// Playlist
+    static var queueAddToPlaylist: String { tr("queue_add_to_playlist") }
+    /// Close selection mode
+    static var queueCloseSelection: String { tr("queue_close_selection") }
+    /// Download
+    static var queueDownload: String { tr("queue_download") }
+    /// Select
+    static var queueSelect: String { tr("queue_select") }
+    /// Select all
+    static var queueSelectAll: String { tr("queue_select_all") }
+    /// Remove
+    static var queueSelectionRemove: String { tr("queue_selection_remove") }
+    /// Search every enabled addon at once. Tracks play straight from the addon.
+    static var searchAddonsEmpty: String { tr("search_addons_empty") }
+    /// Search your addons
+    static var searchAddonsHint: String { tr("search_addons_hint") }
+    /// No addon has “%1$s”.
+    static func searchAddonsNoResults(_ a1: String) -> String { String(format: tr("search_addons_no_results"), locale: LanguageBundle.locale, a1) }
+    /// Search the songs in your Local Music folder.
+    static var searchLibraryEmpty: String { tr("search_library_empty") }
+    /// Songs, Artists and Albums
+    static var searchLibraryHint: String { tr("search_library_hint") }
+    /// Nothing in Local Music matches “%1$s”.
+    static func searchLibraryNoResults(_ a1: String) -> String { String(format: tr("search_library_no_results"), locale: LanguageBundle.locale, a1) }
+    /// Sign in with Google
+    static var signInWithGoogle: String { tr("sign_in_with_google") }
+    /// %1$s & Similar Artists
+    static func topPickAndSimilar(_ a1: String) -> String { String(format: tr("top_pick_and_similar"), locale: LanguageBundle.locale, a1) }
+    /// Discovery Station
+    static var topPickDiscoveryStation: String { tr("top_pick_discovery_station") }
+    /// Featuring %1$s
+    static func topPickFeaturing(_ a1: String) -> String { String(format: tr("top_pick_featuring"), locale: LanguageBundle.locale, a1) }
+    /// Made for You
+    static var topPickMadeForYou: String { tr("top_pick_made_for_you") }
+    /// Mood for You
+    static var topPickMoodForYou: String { tr("top_pick_mood_for_you") }
+    /// %1$s’s Station
+    static func topPickNamedStation(_ a1: String) -> String { String(format: tr("top_pick_named_station"), locale: LanguageBundle.locale, a1) }
+    /// New from %1$s
+    static func topPickNewFrom(_ a1: String) -> String { String(format: tr("top_pick_new_from"), locale: LanguageBundle.locale, a1) }
+    /// Your Station
+    static var topPickYourStation: String { tr("top_pick_your_station") }
+    /// Top Picks for You
+    static var topPicksForYou: String { tr("top_picks_for_you") }
+    /// Video quality
+    static var videoQuality: String { tr("video_quality") }
+    /// Auto
+    static var videoQualityAuto: String { tr("video_quality_auto") }
+    /// Watch
+    static var watchOutput: String { tr("watch_output") }
+    /// Play on your watch’s speaker or headphones
+    static var watchOutputSubtitle: String { tr("watch_output_subtitle") }
 }
