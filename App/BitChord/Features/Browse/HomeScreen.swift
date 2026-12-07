@@ -39,7 +39,7 @@ struct HomeScreen: View {
                     switch state {
                     case .loading:
                         VStack(alignment: .leading, spacing: 0) {
-                            if feed.recentlyPlayedLoading {
+                            if recentsLoading {
                                 RecentsSkeleton(listLayout: settings.homeRecentsViewType == .list, width: proxy.size.width)
                                 // Recents owns the leading layout while it loads, so the feed
                                 // behind it starts with ordinary shelves rather than a hero.
@@ -58,7 +58,7 @@ struct HomeScreen: View {
                             .frame(maxWidth: .infinity)
                             .accessibilityIdentifier("home.offlineBackup")
                     case .success(let shelves):
-                        shelfList(shelves, width: proxy.size.width)
+                        shelfList(visible(shelves), width: proxy.size.width)
                     }
                 }
                 .padding(.bottom, 16)
@@ -98,7 +98,7 @@ struct HomeScreen: View {
 
     private func shelfList(_ shelves: [HomeShelf], width: CGFloat) -> some View {
         LazyVStack(alignment: .leading, spacing: 0) {
-            if feed.recentlyPlayedLoading {
+            if recentsLoading {
                 RecentsSkeleton(listLayout: settings.homeRecentsViewType == .list, width: width)
             }
             // Keyed by position and title, like HomeScreen.kt's `shelf.title + index`.
@@ -131,12 +131,21 @@ struct HomeScreen: View {
         let open: (ShelfItem) -> Void = { item in openItem(item, shelfTitle: shelf.title) }
         if index == 0 && shelf.title.caseInsensitiveCompare(Self.recentsTitle) == .orderedSame {
             RecentShelf(shelf: shelf, width: width, onOpen: open, onMenu: openMenu)
-        } else if index == 0 && !feed.recentlyPlayedLoading {
+        } else if index == 0 && !recentsLoading {
             // The loading skeleton already owns the hero slot until Recents lands.
             HeroShelf(shelf: shelf, width: width, onOpen: open, onMenu: openMenu)
         } else {
             HomeShelfRow(shelf: shelf, onOpen: open, onMenu: openMenu)
         }
+    }
+
+    /// Recents still on its way, unless the listener has hidden it.
+    private var recentsLoading: Bool { feed.recentlyPlayedLoading && !settings.hideRecents }
+
+    /// What Home draws of the feed, after Content Preferences.
+    private func visible(_ shelves: [HomeShelf]) -> [HomeShelf] {
+        guard settings.hideRecents else { return shelves }
+        return shelves.filter { $0.title.caseInsensitiveCompare(Self.recentsTitle) != .orderedSame }
     }
 
     /// The Recents shelf's title as the repository names it (HomeScreen.kt's `RECENTS_TITLE`).

@@ -468,6 +468,11 @@ public final class AppSettings {
         didSet { write(.homeRecentsViewType, homeRecentsViewType.rawValue) }
     }
 
+    /// Leave Home's Recents shelf out (Android 1.10's Content Preferences).
+    public var hideRecents: Bool = false {
+        didSet { write(.hideRecents, hideRecents) }
+    }
+
     /// Library "Show all" grid ordering.
     public var librarySort: LibrarySort = .default {
         didSet { write(.librarySort, librarySort.rawValue) }
@@ -990,6 +995,7 @@ public final class AppSettings {
         localMusicViewType = readEnum(.localMusicViewType, default: .list)
         downloadedMusicViewType = readEnum(.downloadedMusicViewType, default: .list)
         homeRecentsViewType = readEnum(.homeRecentsViewType, default: .list)
+        hideRecents = readBool(.hideRecents, default: false)
         librarySort = readEnum(.librarySort, default: .default)
         detailSongSorts = readDetailSongSorts()
         pinnedPlaylists = (readString(.pinnedPlaylists) ?? "")

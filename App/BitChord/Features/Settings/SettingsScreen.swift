@@ -209,6 +209,8 @@ struct SettingsScreen: View {
             SettingsSubToggleRow(title: L10n.downloadWifiOnly,
                                  badge: settings.wifiOnlyDownloads && metered == true ? L10n.blocking : nil,
                                  isOn: $settings.wifiOnlyDownloads)
+        case .hideRecents:
+            SettingsToggleRow(symbol: "clock.arrow.circlepath", title: L10n.hideRecents, isOn: $settings.hideRecents)
         case .downloadLikedSongs:
             SettingsToggleRow(symbol: "heart.circle", title: L10n.downloadLikedSongs,
                               subtitle: L10n.downloadLikedSongsSubtitle, isOn: $settings.downloadLikedSongs)
