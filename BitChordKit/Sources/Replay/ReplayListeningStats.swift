@@ -420,6 +420,41 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
         return summary
     }
 
+    /// One calendar `year` in full, for the Replay year story (Android 1.10's `year`).
+    ///
+    /// Apart from ``summary(for:today:)`` because it needs a year the periods can't name, and not
+    /// cached: it is read once each time the story opens, a dozen month files at most.
+    public func year(_ year: Int) -> ReplayYearData {
+        flush()
+        let yearMonths = self.months().filter { $0.year == year }
+        var merger = ReplayBucketMerger()
+        var monthTops: [ReplayMonthTop] = []
+        var buckets: [String: ReplayStoredBucket] = [:]
+        for month in yearMonths {
+            guard let bucket = read(month.key) else { continue }
+            buckets[month.key] = bucket
+            merger.add(bucket)
+            // A month on its own, for its top song only, ranked by the same merge as the year.
+            var single = ReplayBucketMerger()
+            single.add(bucket)
+            if let top = single.toSummary(period: .thisYear, label: month.key, facts: nil).songs.first {
+                monthTops.append(ReplayMonthTop(month: month, song: top))
+            }
+        }
+        let summary = merger.toSummary(period: .thisYear, label: String(year), facts: facts)
+        // The song that carried the busiest day: the track whose day entry for that date is
+        // biggest. Months recorded before tracks kept per-day entries have none.
+        var busiestDaySong: Song?
+        if let date = summary.busiestDay, let bucket = buckets[String(date.prefix(7))] {
+            let best = bucket.tracks
+                .map { ($0.id, $0.days[date]?.ms ?? 0) }
+                .filter { $0.1 > 0 }
+                .max { $0.1 < $1.1 }?.0
+            busiestDaySong = best.flatMap { id in summary.songs.first { $0.song.videoId == id }?.song }
+        }
+        return ReplayYearData(year: year, summary: summary, monthTops: monthTops, busiestDaySong: busiestDaySong)
+    }
+
     /// `"YYYY-MM-DD"` of `date`, the key of an entry's day map.
     static func dayKey(_ date: Date, calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)

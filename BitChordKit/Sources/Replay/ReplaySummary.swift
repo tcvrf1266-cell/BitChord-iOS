@@ -298,3 +298,29 @@ struct ReplayBucketMerger {
         )
     }
 }
+
+/// One month's most played song, for the year story's month-by-month card.
+public struct ReplayMonthTop: Hashable, Sendable {
+    public var month: ReplayMonth
+    public var song: ReplayRankedSong
+
+    public init(month: ReplayMonth, song: ReplayRankedSong) {
+        self.month = month
+        self.song = song
+    }
+}
+
+/// Everything the Replay year story draws (Android 1.10's `ReplayYearData`).
+public struct ReplayYearData: Hashable, Sendable {
+    public var year: Int
+    public var summary: ReplaySummary
+    public var monthTops: [ReplayMonthTop]
+    public var busiestDaySong: Song?
+
+    public init(year: Int, summary: ReplaySummary, monthTops: [ReplayMonthTop], busiestDaySong: Song?) {
+        self.year = year
+        self.summary = summary
+        self.monthTops = monthTops
+        self.busiestDaySong = busiestDaySong
+    }
+}

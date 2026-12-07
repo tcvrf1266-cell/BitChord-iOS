@@ -208,6 +208,8 @@ final class MusicVideoLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecke
     private let source: URL
     private let headers: [String: String]
     private let chunk: Int64
+    /// MP4 for a picture, M4A for the audio a Replay year clip plays through this same loader.
+    private let contentType: String
     private let lock = NSLock()
     private var knownLength: Int64?
     private var tasks: [ObjectIdentifier: Task<Void, Never>] = [:]
@@ -217,6 +219,7 @@ final class MusicVideoLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecke
         headers = stream.mediaHeaders
         knownLength = stream.contentLength
         chunk = min(StreamResolver.rangeBytes(for: stream.url), 1024 * 1024)
+        contentType = stream.mimeType.hasPrefix("audio") ? AVFileType.m4a.rawValue : AVFileType.mp4.rawValue
     }
 
     /// What AVURLAsset is handed: a scheme only this delegate answers.
@@ -259,7 +262,7 @@ final class MusicVideoLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecke
         do {
             let total = try await length()
             if let info = request.contentInformationRequest {
-                info.contentType = AVFileType.mp4.rawValue
+                info.contentType = contentType
                 info.contentLength = total
                 info.isByteRangeAccessSupported = true
             }

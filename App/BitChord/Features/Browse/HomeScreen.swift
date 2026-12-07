@@ -33,6 +33,8 @@ struct HomeScreen: View {
                         SignInBanner { model.router.present(.googleSignIn) }
                             .padding(.bottom, 8)
                     }
+                    // December's way into the year story (Android 1.10's Replay year button).
+                    ReplayYearHomeButton()
                     // Each state gets a container of its own. The shell's version switched states
                     // inside one LazyVStack, skeletons as `ForEach(0..<4, id: \.self)` and shelves as
                     // `ForEach(…, id: \.offset)`: the same ids, so the lazy stack kept the skeleton
