@@ -473,6 +473,16 @@ public final class AppSettings {
         didSet { write(.hideRecents, hideRecents) }
     }
 
+    /// Leave Home's Top Picks for You row out.
+    public var hideTopPicks: Bool = false {
+        didSet { write(.hideTopPicks, hideTopPicks) }
+    }
+
+    /// Leave Home's Find Your Mood shelf out (Explore's moods are a page the listener opened, so they stay).
+    public var hideHomeMoods: Bool = false {
+        didSet { write(.hideHomeMoods, hideHomeMoods) }
+    }
+
     /// Library "Show all" grid ordering.
     public var librarySort: LibrarySort = .default {
         didSet { write(.librarySort, librarySort.rawValue) }
@@ -996,6 +1006,8 @@ public final class AppSettings {
         downloadedMusicViewType = readEnum(.downloadedMusicViewType, default: .list)
         homeRecentsViewType = readEnum(.homeRecentsViewType, default: .list)
         hideRecents = readBool(.hideRecents, default: false)
+        hideTopPicks = readBool(.hideTopPicks, default: false)
+        hideHomeMoods = readBool(.hideHomeMoods, default: false)
         librarySort = readEnum(.librarySort, default: .default)
         detailSongSorts = readDetailSongSorts()
         pinnedPlaylists = (readString(.pinnedPlaylists) ?? "")

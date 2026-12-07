@@ -211,6 +211,10 @@ struct SettingsScreen: View {
                                  isOn: $settings.wifiOnlyDownloads)
         case .hideRecents:
             SettingsToggleRow(symbol: "clock.arrow.circlepath", title: L10n.hideRecents, isOn: $settings.hideRecents)
+        case .hideTopPicks:
+            SettingsToggleRow(symbol: "star.square.on.square", title: L10n.hideTopPicks, isOn: $settings.hideTopPicks)
+        case .hideHomeMoods:
+            SettingsToggleRow(symbol: "theatermasks", title: L10n.hideHomeMoods, isOn: $settings.hideHomeMoods)
         case .downloadLikedSongs:
             SettingsToggleRow(symbol: "heart.circle", title: L10n.downloadLikedSongs,
                               subtitle: L10n.downloadLikedSongsSubtitle, isOn: $settings.downloadLikedSongs)

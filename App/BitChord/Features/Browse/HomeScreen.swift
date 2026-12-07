@@ -20,6 +20,7 @@ struct HomeScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @State private var feed = HomeFeedModel()
+    @State private var topPicks = TopPicksModel()
     /// The shelves on screen (by `feedKey`), so paging only runs while the tail is in view.
     @State private var onScreen: Set<String> = []
 
@@ -86,6 +87,11 @@ struct HomeScreen: View {
             }
             #endif
         }
+        .task(id: "\(model.accounts.listenerKey ?? "")|\(settings.hideTopPicks)") {
+            // Top Picks keeps to its hour; built from the account's history, so signed in only.
+            guard model.accounts.isSignedIn, !settings.hideTopPicks else { return }
+            await topPicks.load(model.repository, listener: model.accounts.listenerKey)
+        }
         .task(id: model.accounts.listenerKey) {
             // A different listener (sign-in, profile switch, sign-out) gets their own feed.
             guard !feed.isLoaded(for: model.accounts.listenerKey) else { return }
@@ -101,6 +107,8 @@ struct HomeScreen: View {
             if recentsLoading {
                 RecentsSkeleton(listLayout: settings.homeRecentsViewType == .list, width: width)
             }
+            // Top Picks follows Recents, or leads the page without it.
+            if shelves.first.map({ !Self.isRecents($0) }) ?? true { topPicksRow }
             // Keyed by position and title, like HomeScreen.kt's `shelf.title + index`.
             ForEach(Array(shelves.enumerated()), id: \.element.feedKey) { index, shelf in
                 shelfView(index: index, shelf: shelf, width: width)
@@ -113,6 +121,11 @@ struct HomeScreen: View {
                     }
                     .onDisappear { onScreen.remove(shelf.feedKey) }
                     .prefetchingShelfCovers(after: index, in: shelves)
+                if index == 0 && Self.isRecents(shelf) { topPicksRow }
+                // Find Your Mood follows the lead shelf, as on Apple Music's Home.
+                if index == 1 && !settings.hideHomeMoods {
+                    FindYourMoodShelf { TopPicksPlayer.play($0, app: model) }
+                }
             }
             if feed.loadingMore {
                 ShelfCardsSkeleton()
@@ -137,6 +150,19 @@ struct HomeScreen: View {
         } else {
             HomeShelfRow(shelf: shelf, onOpen: open, onMenu: openMenu)
         }
+    }
+
+    @ViewBuilder
+    private var topPicksRow: some View {
+        if !settings.hideTopPicks, let picks = topPicks.picks, !picks.isEmpty {
+            TopPicksShelf(picks: picks, listenerName: model.accounts.account?.name) { TopPicksPlayer.open($0, app: model) }
+        } else if !settings.hideTopPicks && topPicks.loading {
+            ShelfCardsSkeleton()
+        }
+    }
+
+    private static func isRecents(_ shelf: HomeShelf) -> Bool {
+        shelf.title.caseInsensitiveCompare(recentsTitle) == .orderedSame
     }
 
     /// Recents still on its way, unless the listener has hidden it.

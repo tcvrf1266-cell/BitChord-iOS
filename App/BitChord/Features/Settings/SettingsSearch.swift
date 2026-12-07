@@ -55,7 +55,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
          animatedCoverArt, animatedCoverCellular, spotifyCanvas, syncedLyrics, lyricsBlur,
          lyricsSources, translationLanguage
     // Content preferences
-    case hideRecents
+    case hideRecents, hideTopPicks, hideHomeMoods
     // Storage
     case songCacheLimit, clearSongCache, clearImageCache
     // Your data
@@ -180,6 +180,8 @@ enum SettingsCatalog {
             SettingsGroupSpec(id: "appearance", header: L10n.appearance, rows: appearance),
             SettingsGroupSpec(id: "content", header: L10n.contentPreferences, rows: [
                 row(.hideRecents, L10n.hideRecents, "home", "recently played"),
+                row(.hideTopPicks, L10n.hideTopPicks, "home", "top picks", "stations"),
+                row(.hideHomeMoods, L10n.hideHomeMoods, "home", "mood"),
             ]),
             SettingsGroupSpec(id: "storage", header: L10n.storage, rows: [
                 row(.songCacheLimit, L10n.songCacheLimit, "cache", "space"),
