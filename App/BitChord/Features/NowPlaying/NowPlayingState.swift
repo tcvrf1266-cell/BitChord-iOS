@@ -347,9 +347,11 @@ enum PlayerTime {
         return String(format: "%d:%02d", locale: Locale(identifier: "en_US_POSIX"), whole / 60, whole % 60)
     }
 
-    /// Elapsed and "-remaining" for a handle at `fraction` of `duration`.
-    static func labels(fraction: Double, duration: TimeInterval) -> (elapsed: String, remaining: String) {
+    /// Elapsed and "-remaining" for a handle at `fraction` of `duration`; with `showTotal`, the
+    /// second label is the track's whole length instead (Android 1.10's "Show total duration").
+    static func labels(fraction: Double, duration: TimeInterval, showTotal: Bool = false) -> (elapsed: String, remaining: String) {
         let elapsed = max(duration, 0) * min(max(fraction, 0), 1)
+        if showTotal, duration > 0 { return (format(elapsed), format(duration)) }
         return (format(elapsed), "-" + format(max(duration, 0) - floor(elapsed)))
     }
 }

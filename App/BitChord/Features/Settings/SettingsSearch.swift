@@ -49,9 +49,9 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     case downloadQuality, downloadWifiOnly
     // Playback
     case preferMusicOnly, loudnessNormalization, crossfade, automix, automixPerformance, skipSilence,
-         spatialAudio, equalizer
+         sleepTimerFadeOut, spatialAudio, equalizer
     // Appearance
-    case theme, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, legacyMeshGradient,
+    case theme, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, showTotalDuration, playerTheme,
          animatedCoverArt, animatedCoverCellular, spotifyCanvas, syncedLyrics, lyricsBlur,
          lyricsSources, translationLanguage
     // Storage
@@ -124,6 +124,7 @@ enum SettingsCatalog {
             row(.automix, L10n.automix, "crossfade", "smart fade", "mix"),
             row(.automixPerformance, L10n.automixPerformance, "cpu", "battery"),
             row(.skipSilence, L10n.skipSilence, "silence"),
+            row(.sleepTimerFadeOut, L10n.sleepTimerFadeOut, "sleep", "timer", "fade"),
             row(.spatialAudio, L10n.spatialAudio, "surround", "3d"),
             row(.equalizer, L10n.equalizer, "eq", "bass", "treble"),
         ]
@@ -133,7 +134,8 @@ enum SettingsCatalog {
             row(.reduceAnimation, L10n.reduceAnimation, "motion"),
             row(.reduceDynamicBlur, L10n.reduceDynamicBlur, "blur", "performance"),
             row(.fullScreenCoverArt, L10n.fullScreenCoverArt, "artwork", "player"),
-            row(.legacyMeshGradient, L10n.legacyMeshGradient, "background", "player"),
+            row(.showTotalDuration, L10n.showTotalDuration, "seek bar", "remaining time", "duration", "song length"),
+            row(.playerTheme, L10n.playerTheme, "background", "player", "mesh", "gradient", "legacy", "simple", "blur"),
             // Carries the keywords of the rows that only appear once it is on, so searching
             // "spotify" with animated covers off turns up the switch that brings that row back.
             row(.animatedCoverArt, L10n.animatedCoverArt, "canvas", "video", "spotify"),

@@ -440,9 +440,11 @@ private struct PortraitPlayer: View {
                 )
             }
             // The lyrics and the queue have no artwork edge to continue from, so they stand on
-            // one blurred copy of the cover instead. Kept mounted; only its opacity changes.
+            // one blurred copy of the cover instead. Kept mounted; only its opacity changes. The
+            // Simple player theme (Android 1.9.1) stands the main player on it as well.
+            let blurUnderMain = settings.playerTheme == .simple
             PlayerArtworkBlurBackdrop(url: url, palettes: app.palettes)
-                .opacity(main ? 0 : 1)
+                .opacity(main && !blurUnderMain ? 0 : 1)
                 .animation(.easeInOut(duration: 0.36), value: main)
         }
     }

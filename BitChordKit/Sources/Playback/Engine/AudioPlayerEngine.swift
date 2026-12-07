@@ -129,6 +129,14 @@ public final class AudioPlayerEngine {
     /// only uses as the fallback length.
     public var automixEnabled = false
 
+    /// Fade the volume out over the last ``sleepFadeOutDuration`` seconds of a timed sleep timer
+    /// instead of cutting off (Android 1.10's `sleepTimerFadeOut`). Read when the timer is armed and
+    /// again when the fade would begin.
+    public var sleepTimerFadeOut = true
+
+    /// How long the sleep timer's volume fade-out lasts.
+    public static let sleepFadeOutDuration: TimeInterval = 30
+
     /// Skip silent intros, outros and gaps of a second or more.
     public var skipSilence: Bool {
         get { storedSkipSilence }
@@ -507,6 +515,7 @@ public final class AudioPlayerEngine {
         sleepTask?.cancel()
         sleepTask = nil
         sleepTimer = nil
+        setSleepGain(1)
         updateAdvancePolicy()
         crossfade.onSleepTimerCleared()
     }
@@ -520,13 +529,49 @@ public final class AudioPlayerEngine {
     private func scheduleSleep(at deadline: TimeInterval) {
         let clock = self.clock
         sleepTask = Task { [weak self] in
-            let wait = deadline - clock.now
-            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            // Wait for the start of the fade-out (or the deadline itself when fading is off).
+            let fade = (self?.sleepTimerFadeOut ?? false) ? Self.sleepFadeOutDuration : 0
+            let untilFade = deadline - fade - clock.now
+            if untilFade > 0 { try? await Task.sleep(for: .seconds(untilFade)) }
             guard !Task.isCancelled, let self, self.sleepTimer?.deadline == deadline else { return }
+
+            // Ramp the gain down linearly over whatever is left of the fade, in 100 ms steps, as
+            // Android's watchSleepTimer does. A timer set for less than the fade length fades over
+            // all of it.
+            let fadeLength = self.sleepTimerFadeOut ? min(max(deadline - clock.now, 0), Self.sleepFadeOutDuration) : 0
+            if fadeLength > 0 {
+                PlaybackLog.info("sleep timer: fading out over \(Int(fadeLength))s", about: self.currentItem?.trackID)
+                while true {
+                    let left = max(deadline - clock.now, 0)
+                    self.setSleepGain(Float(Self.sleepFadeGain(remaining: left, fadeLength: fadeLength)))
+                    if left <= 0 { break }
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard !Task.isCancelled, self.sleepTimer?.deadline == deadline else { return }
+                }
+            } else {
+                let wait = deadline - clock.now
+                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                guard !Task.isCancelled, self.sleepTimer?.deadline == deadline else { return }
+            }
             PlaybackLog.info("sleep timer ran out; pausing", about: self.currentItem?.trackID)
             self.pause()
+            // Cancelling also puts the gain back to 1, so the next play starts at full volume.
             self.cancelSleepTimer()
         }
+    }
+
+    /// The fade-out's volume multiplier with `remaining` seconds to go: 1 before the fade starts,
+    /// falling linearly to 0 at the deadline (Android's `SleepTimer.calculateFadeVolume`).
+    nonisolated static func sleepFadeGain(remaining: TimeInterval, fadeLength: TimeInterval) -> Double {
+        if remaining >= fadeLength { return 1 }
+        if remaining <= 0 || fadeLength <= 0 { return 0 }
+        return min(max(remaining / fadeLength, 0), 1)
+    }
+
+    /// Applies the sleep fade's gain to both decks, so a crossfade during the fade-out fades too.
+    private func setSleepGain(_ gain: Float) {
+        active.sleepGain = gain
+        standby.sleepGain = gain
     }
 
     // MARK: - Settings application

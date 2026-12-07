@@ -120,11 +120,12 @@ struct PlayerScrubberView: View {
     var badge: PlaybackQualityBadge?
 
     @Environment(PlayerController.self) private var player
+    @Environment(AppSettings.self) private var settings
 
     var body: some View {
         let duration = max(player.duration, 0)
         let shown = scrub.shown(position: player.position, duration: duration)
-        let labels = PlayerTime.labels(fraction: shown, duration: duration)
+        let labels = PlayerTime.labels(fraction: shown, duration: duration, showTotal: settings.showTotalDuration)
         let window = scrub.scrubbing ? nil : player.engine.transitionWindow.map { $0.start...$0.end }
         VStack(spacing: 0) {
             PlayerThinSlider(

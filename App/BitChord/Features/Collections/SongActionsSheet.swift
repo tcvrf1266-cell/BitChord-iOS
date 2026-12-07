@@ -319,6 +319,7 @@ struct SleepTimerPicker: View {
     let onBack: () -> Void
 
     @Environment(PlayerController.self) private var player
+    @Environment(AppSettings.self) private var settings
 
     var body: some View {
         let timer = player.sleepTimer
@@ -333,6 +334,8 @@ struct SleepTimerPicker: View {
             ForEach(SleepTimerRequest.presetMinutes, id: \.self) { minutes in
                 presetOption(minutes, timer: timer)
             }
+            SheetDivider(color: divider)
+            fadeOutToggle
             if timer != nil {
                 SheetActionRow(symbol: AppSymbol.close, label: L10n.turnOffTimer, accent: accent, identifier: "sleepTimer.off") {
                     player.cancelSleepTimer()
@@ -356,6 +359,31 @@ struct SleepTimerPicker: View {
         let label: String = minutes == 60 ? L10n.oneHour : L10n.minuteCount(minutes)
         let selected: Bool = timer?.presetMinutes == minutes && timer?.afterTrack != true
         return option(label, selected: selected) { player.startSleepTimer(minutes: minutes) }
+    }
+
+    /// Android 1.10's "Fade out" row: toggles the 30-second volume fade without leaving the picker.
+    private var fadeOutToggle: some View {
+        let on = settings.sleepTimerFadeOut
+        return Button {
+            Haptics.shared.play(.select)
+            settings.sleepTimerFadeOut.toggle()
+        } label: {
+            HStack {
+                Text(L10n.sleepTimerFadeOut).font(CollectionsType.body)
+                Spacer()
+                if on {
+                    Image(systemName: AppSymbol.check)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(accent)
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 15)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(SheetRowButtonStyle())
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("sleepTimer.fadeOut")
     }
 
     private func option(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {

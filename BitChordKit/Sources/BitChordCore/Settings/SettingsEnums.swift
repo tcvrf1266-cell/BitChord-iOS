@@ -152,6 +152,16 @@ public enum DirectSourceStream: String, Codable, Hashable, Sendable, CaseIterabl
 }
 
 /// CPU budget for Automix's background analysis (not its audible mix algorithm).
+/// What the phone's main player stands on, below the artwork (Android 1.9.1's `PlayerTheme`).
+public enum PlayerTheme: String, Codable, Hashable, Sendable, CaseIterable {
+    /// The artwork's own colours hung off its bottom edge, as a mesh.
+    case `default` = "DEFAULT"
+    /// v1.5's four quantised blobs, drifting behind the whole screen.
+    case legacy = "LEGACY"
+    /// The cover blurred across the whole screen, as the lyrics and queue are.
+    case simple = "SIMPLE"
+}
+
 public enum AutomixPerformanceMode: String, Codable, Hashable, Sendable, CaseIterable {
     case efficient = "EFFICIENT"
     case balanced = "BALANCED"

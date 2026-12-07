@@ -124,6 +124,16 @@ public final class AppSettings {
         didSet { write(.skipSilence, skipSilence) }
     }
 
+    /// Fade the volume out over the sleep timer's last 30 seconds instead of stopping abruptly.
+    public var sleepTimerFadeOut: Bool = true {
+        didSet { write(.sleepTimerFadeOut, sleepTimerFadeOut) }
+    }
+
+    /// Show the track's total length at the end of the player's scrubber instead of the time left.
+    public var showTotalDuration: Bool = false {
+        didSet { write(.showTotalDuration, showTotalDuration) }
+    }
+
     /// Level every track to the same loudness using YouTube's per-track loudness figure
     /// (``ResolvedStream/loudnessDb``). On by default: a queue drawn from several sources spans
     /// mastering eras fifteen decibels apart. It is still a gain, so the audio pipeline readout
@@ -316,6 +326,17 @@ public final class AppSettings {
     /// blur redrawn while they move); kept because people asked for the old look.
     public var legacyMeshGradient: Bool = false {
         didSet { write(.legacyMeshGradient, legacyMeshGradient) }
+    }
+
+    /// The main player's backdrop. Supersedes ``legacyMeshGradient``, which it keeps in step (so
+    /// a backup restores the same look on an older build), and which answers until a theme is
+    /// picked, as on Android.
+    public var playerTheme: PlayerTheme = .default {
+        didSet {
+            write(.playerTheme, playerTheme.rawValue)
+            let legacy = playerTheme == .legacy
+            if legacyMeshGradient != legacy { legacyMeshGradient = legacy }
+        }
     }
 
     /// Restores the expanded player to the surface the listener left open.
@@ -894,6 +915,8 @@ public final class AppSettings {
         smartFadeEnabled = readBool(.smartFadeEnabled, default: false)
         automixPerformanceMode = readEnum(.automixPerformanceMode, default: .balanced)
         skipSilence = readBool(.skipSilence, default: false)
+        sleepTimerFadeOut = readBool(.sleepTimerFadeOut, default: true)
+        showTotalDuration = readBool(.showTotalDuration, default: false)
         loudnessNormalization = readBool(.loudnessNormalization, default: true)
         dolbyAtmos = readBool(.dolbyAtmos, default: true)
         migrateDirectSourceStream()
@@ -932,6 +955,7 @@ public final class AppSettings {
         hideSongStatus = readBool(.hideSongStatus, default: false)
         fullBleedArtwork = readBool(.fullBleedArtwork, default: true)
         legacyMeshGradient = readBool(.legacyMeshGradient, default: false)
+        playerTheme = readEnum(.playerTheme, default: legacyMeshGradient ? .legacy : .default)
         lastPlayerScreen = readEnum(.lastPlayerScreen, default: .main)
 
         animatedCanvas = readBool(.animatedCanvas, default: true)

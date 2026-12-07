@@ -27,6 +27,7 @@ struct SettingsScreen: View {
     @State private var picking: QualityTarget?
     @State private var pickingDownloadQuality = false
     @State private var pickingAutomixPerformance = false
+    @State private var pickingPlayerTheme = false
     @State private var pickingDirectSourceStream = false
     @State private var pickingLanguage = false
     @State private var openingSpotifyCanvas = false
@@ -101,6 +102,7 @@ struct SettingsScreen: View {
         .sheet(item: $picking) { target in qualitySheet(target) }
         .sheet(isPresented: $pickingDownloadQuality) { downloadQualitySheet }
         .sheet(isPresented: $pickingAutomixPerformance) { automixPerformanceSheet }
+        .sheet(isPresented: $pickingPlayerTheme) { playerThemeSheet }
         .sheet(isPresented: $pickingDirectSourceStream) { directSourceStreamSheet }
         .sheet(isPresented: $pickingLanguage) {
             AppLanguagePicker(selected: AppLanguage.current()) { language in
@@ -234,6 +236,9 @@ struct SettingsScreen: View {
             // iOS the detector runs in the app's own tap, so the plain subtitle is always true.
             SettingsToggleRow(symbol: "speaker.slash.fill", title: L10n.skipSilence,
                               subtitle: L10n.skipSilenceSubtitle, isOn: $settings.skipSilence)
+        case .sleepTimerFadeOut:
+            SettingsToggleRow(symbol: "moon.zzz.fill", title: L10n.sleepTimerFadeOut,
+                              subtitle: L10n.sleepTimerFadeOutSubtitle, isOn: $settings.sleepTimerFadeOut)
         case .spatialAudio:
             // Held off for the length of an Atmos track (the object mix is spatialized already);
             // said on the row because the switch stays where the listener left it.
@@ -272,9 +277,13 @@ struct SettingsScreen: View {
             // does (a full-screen cover on iPhone and iPad), so the row is always here.
             SettingsToggleRow(symbol: "arrow.up.left.and.arrow.down.right", title: L10n.fullScreenCoverArt,
                               subtitle: L10n.fullScreenCoverArtSubtitle, isOn: $settings.fullBleedArtwork)
-        case .legacyMeshGradient:
-            SettingsToggleRow(symbol: "circle.hexagongrid.fill", title: L10n.legacyMeshGradient,
-                              subtitle: L10n.legacyMeshGradientSubtitle, isOn: $settings.legacyMeshGradient)
+        case .showTotalDuration:
+            SettingsToggleRow(symbol: "clock", title: L10n.showTotalDuration,
+                              subtitle: L10n.showTotalDurationSubtitle, isOn: $settings.showTotalDuration)
+        case .playerTheme:
+            SettingsRow(symbol: "circle.hexagongrid.fill", title: L10n.playerTheme,
+                        subtitle: settings.playerTheme.settingsDetail,
+                        value: settings.playerTheme.settingsLabel) { pickingPlayerTheme = true }
         case .animatedCoverArt:
             SettingsToggleRow(symbol: "play.square.stack", title: L10n.animatedCoverArt,
                               subtitle: L10n.animatedCoverArtSubtitle, isOn: $settings.animatedCanvas)
@@ -458,6 +467,18 @@ struct SettingsScreen: View {
         ) { settings.directSourceStream = $0 }
     }
 
+    private var playerThemeSheet: some View {
+        SettingsChoiceSheet(
+            symbol: "circle.hexagongrid.fill",
+            title: L10n.playerTheme,
+            subtitle: nil,
+            options: PlayerTheme.allCases.map {
+                SettingsChoice(value: $0, label: $0.settingsLabel, detail: $0.settingsDetail)
+            },
+            selected: settings.playerTheme
+        ) { settings.playerTheme = $0 }
+    }
+
     private var automixPerformanceSheet: some View {
         SettingsChoiceSheet(
             symbol: "slider.horizontal.3",
@@ -527,6 +548,24 @@ extension DirectSourceStream {
         case .off: return L10n.directSourceStreamOffSubtitle
         case .queueOnly: return L10n.directSourceStreamQueueOnlySubtitle
         case .always: return L10n.directSourceStreamAlwaysSubtitle
+        }
+    }
+}
+
+extension PlayerTheme {
+    var settingsLabel: String {
+        switch self {
+        case .default: return L10n.playerThemeDefault
+        case .legacy: return L10n.playerThemeLegacy
+        case .simple: return L10n.playerThemeSimple
+        }
+    }
+
+    var settingsDetail: String {
+        switch self {
+        case .default: return L10n.playerThemeDefaultSubtitle
+        case .legacy: return L10n.playerThemeLegacySubtitle
+        case .simple: return L10n.playerThemeSimpleSubtitle
         }
     }
 }

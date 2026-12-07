@@ -255,7 +255,7 @@ final class PlaybackDeck: TransitionDeck {
             }
         }
         player.insert(entry.playerItem, after: nil)
-        player.volume = storedVolume
+        player.volume = storedVolume * sleepGain
         updateActionAtItemEnd()
         if wantsToPlay { startPlayer() }
     }
@@ -397,7 +397,7 @@ final class PlaybackDeck: TransitionDeck {
             // The queue player refused (the item failed while waiting): put it in by hand.
             player.removeAllItems()
             player.insert(next.playerItem, after: nil)
-            player.volume = storedVolume
+            player.volume = storedVolume * sleepGain
         }
         updateActionAtItemEnd()
         if wantsToPlay { startPlayer() }
@@ -482,8 +482,15 @@ final class PlaybackDeck: TransitionDeck {
         get { storedVolume }
         set {
             storedVolume = newValue
-            player.volume = newValue
+            player.volume = newValue * sleepGain
         }
+    }
+
+    /// The sleep timer's fade-out, multiplied onto ``volume`` (1 when no fade is running). Kept apart
+    /// from ``volume`` so a crossfade during the fade-out still reads and sets its own gains, and the
+    /// fade is undone by setting this back to 1 rather than by remembering what the volume was.
+    var sleepGain: Float = 1 {
+        didSet { player.volume = storedVolume * sleepGain }
     }
 
     var rate: Float {
