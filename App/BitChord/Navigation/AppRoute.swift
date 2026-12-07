@@ -4,10 +4,12 @@ import Foundation
 // Ports the navigation state MainActivity.kt kept as a pile of flags (`selectedTab`, `detail`,
 // `showSettings`, `showHistory`, `libraryShowAll`…) as typed values a NavigationStack can hold.
 
-/// The four tabs, in Android's order (MainActivity's `TAB_HOME`…`TAB_SEARCH`).
+/// The five tabs, in Android's order (MainActivity's `TAB_HOME`…`TAB_SEARCH`). Radio came in
+/// Android 1.10 between Explore and Library; its raw value is new so a stored tab still reads.
 enum AppTab: Int, CaseIterable, Identifiable, Hashable, Codable {
     case home = 0
     case explore = 1
+    case radio = 4
     case library = 2
     case search = 3
 
@@ -17,6 +19,7 @@ enum AppTab: Int, CaseIterable, Identifiable, Hashable, Codable {
         switch self {
         case .home: return L10n.home
         case .explore: return L10n.explore
+        case .radio: return L10n.radio
         case .library: return L10n.library
         case .search: return L10n.search
         }
@@ -27,6 +30,7 @@ enum AppTab: Int, CaseIterable, Identifiable, Hashable, Codable {
         switch self {
         case .home: return AppSymbol.home
         case .explore: return AppSymbol.explore
+        case .radio: return AppSymbol.radio
         case .library: return AppSymbol.library
         case .search: return AppSymbol.search
         }

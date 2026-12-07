@@ -142,6 +142,7 @@ struct TabStack: View {
         switch tab {
         case .home: HomeScreen()
         case .explore: ExploreScreen()
+        case .radio: RadioScreen()
         case .library: LibraryScreen()
         case .search: SearchScreen()
         }
