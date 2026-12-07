@@ -569,8 +569,15 @@ public final class YTMusicRepository: Sendable {
 
     /// The page ``SongPage/continuation`` points at.
     public func moreSongs(token: String) async throws -> SongPage {
-        try await call("browse:more") { Self.page(of: try await self.client.browseContinuation(token)) }
+        try await call("browse:more") {
+            Self.page(of: try await self.client.browseContinuation(token), show: Self.showByToken.show(for: token))
+        }
     }
+
+    /// The podcast each continuation token pages through (Android 1.10's `showByToken`). Kept here
+    /// rather than handed back with the token, because a token goes on to places that know nothing
+    /// about podcasts, and each of them only ever calls ``moreSongs(token:)`` with it.
+    static let showByToken = PodcastShowTokens()
 
     /// Whether `browseId` is a playlist the account made — asked on its own by whatever needs it
     /// without a page open (holding a playlist card offers Rename and Delete, and the card itself
@@ -579,7 +586,8 @@ public final class YTMusicRepository: Sendable {
         try await call("owner:\(browseId)") { InnerTubeParser.parsePlaylistOwned(try await self.client.browse(browseId)) }
     }
 
-    static func page(of response: InnerTubeJSON) -> SongPage {
+    /// `show` is the podcast a continuation `response` pages through, if any.
+    static func page(of response: InnerTubeJSON, show: String? = nil) -> SongPage {
         let library = InnerTubeParser.parseLibraryState(response)
         let header = InnerTubeParser.parseBrowseHeader(response)
         // A playlist page is scoped to its own shelf so its suggestions never read as songs the user
@@ -588,11 +596,14 @@ public final class YTMusicRepository: Sendable {
         if let shelf = InnerTubeParser.parsePlaylistShelf(response) {
             return SongPage(songs: shelf.songs, continuation: shelf.continuation, suggested: shelf.suggested, library: library, header: header)
         }
+        let podcast = InnerTubeParser.podcastShow(response) ?? show
+        let continuation = InnerTubeParser.continuationToken(response)
+        if let podcast, let continuation { showByToken.remember(podcast, for: continuation) }
         return SongPage(
             // One response can name the same track twice — an album page with a "you might also
             // like" shelf, say.
-            songs: InnerTubeParser.collectSongsDeep(response).distinct(by: \.videoId),
-            continuation: InnerTubeParser.continuationToken(response),
+            songs: InnerTubeParser.collectSongsDeep(response, show: podcast).distinct(by: \.videoId),
+            continuation: continuation,
             library: library,
             header: header,
             description: InnerTubeParser.parseDescription(response)
@@ -621,11 +632,13 @@ public final class YTMusicRepository: Sendable {
             response = try await client.browse("VL\(playlistId.removingPrefix("VL"))")
         }
         var page = 1
+        // Named by the first page alone; see InnerTubeParser.podcastShow.
+        let show = InnerTubeParser.podcastShow(response)
         while true {
             // Same shelf-scoping as page(of:): a playlist (Liked Music and the library songs feed
             // included) is read from its own shelf so a trailing suggestions shelf never joins in.
             let shelf = InnerTubeParser.parsePlaylistShelf(response)
-            for song in shelf?.songs ?? InnerTubeParser.collectSongsDeep(response) {
+            for song in shelf?.songs ?? InnerTubeParser.collectSongsDeep(response, show: show) {
                 if byId.updateValue(song, forKey: song.videoId) == nil { order.append(song.videoId) }
             }
             guard let token = shelf?.continuation ?? InnerTubeParser.continuationToken(response), page < Self.maxPages else { break }
@@ -863,4 +876,20 @@ private actor RepositoryCaches {
     func storeAudioVersion(_ song: Song, for id: String) { audioVersions[id] = song }
     func videoVersion(_ id: String) -> VideoLookup? { videoVersions[id] }
     func storeVideoVersion(_ song: Song?, for id: String) { videoVersions[id] = VideoLookup(song: song) }
+}
+
+/// Continuation token → podcast show name, for ``YTMusicRepository/moreSongs(token:)``.
+final class PodcastShowTokens: @unchecked Sendable {
+    private let lock = NSLock()
+    private var shows: [String: String] = [:]
+
+    func show(for token: String) -> String? { lock.withLock { shows[token] } }
+
+    func remember(_ show: String, for token: String) {
+        lock.withLock {
+            // Tokens are one-use and many; a long listening session shouldn't grow this forever.
+            if shows.count > 200 { shows.removeAll() }
+            shows[token] = show
+        }
+    }
 }

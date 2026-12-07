@@ -448,7 +448,10 @@ public enum InnerTubeParser {
     /// videoId. Layout-agnostic, so it survives the differences between playlist, album, library
     /// and history pages. One row per video id, in the order each id was first seen, holding the
     /// last row read for it (Android's LinkedHashMap).
-    static func collectSongsDeep(_ root: InnerTubeJSON) -> [Song] {
+    ///
+    /// A podcast page's episodes are a different renderer altogether (``parseMultiRowListItem(_:show:)``)
+    /// and are credited to `show`, since they don't name it themselves; see ``podcastShow(_:)``.
+    static func collectSongsDeep(_ root: InnerTubeJSON, show: String? = nil) -> [Song] {
         var order: [String] = []
         var byId: [String: Song] = [:]
         // A release's own rows are credited by its header, not one by one.
@@ -460,6 +463,10 @@ public enum InnerTubeParser {
                    let song = parseResponsiveListItem(renderer, fallback: credit) {
                     if byId.updateValue(song, forKey: song.videoId) == nil { order.append(song.videoId) }
                 }
+                if let renderer = object["musicMultiRowListItemRenderer"],
+                   let song = parseMultiRowListItem(renderer, show: show) {
+                    if byId.updateValue(song, forKey: song.videoId) == nil { order.append(song.videoId) }
+                }
                 for value in object.values { walk(value) }
             case .array(let array):
                 for value in array { walk(value) }
@@ -469,6 +476,75 @@ public enum InnerTubeParser {
         }
         walk(root)
         return order.compactMap { byId[$0] }
+    }
+
+    /// The show a podcast page lists episodes for, off its own header, or nil on a page that lists
+    /// no episodes (Android 1.10).
+    ///
+    /// A show names itself once, at the top of its first response. Its episode rows never repeat
+    /// it, and a continuation has no header at all, so whoever pages through a show carries this
+    /// from the first page to ``collectSongsDeep(_:show:)`` on every page after.
+    static func podcastShow(_ root: InnerTubeJSON) -> String? {
+        if collectRenderers(root, "musicMultiRowListItemRenderer").isEmpty { return nil }
+        return parseBrowseHeader(root)?.title
+    }
+
+    /// One podcast episode, as a show page lists them (`musicMultiRowListItemRenderer`), the only
+    /// rows on it, so before this was read a show opened onto nothing to list and nothing to play.
+    ///
+    /// Nothing about it is shaped like a track row: the id is on the row's own tap, title and
+    /// subtitle are plain fields rather than flex columns, and the runtime is in its progress bar
+    /// as "2 hr 43 min". The show is named only where the row appears away from its own page
+    /// (`secondTitle`); on the show page, `show` stands in. Never a video, though the art is a
+    /// widescreen still: an episode is listened to.
+    static func parseMultiRowListItem(_ renderer: InnerTubeJSON?, show: String?) -> Song? {
+        guard let renderer,
+              let videoId = renderer.o("onTap").o("watchEndpoint").s("videoId")
+                ?? renderer.o("overlay").o("musicItemThumbnailOverlayRenderer").o("content")
+                    .o("musicPlayButtonRenderer").o("playNavigationEndpoint").o("watchEndpoint").s("videoId")
+        else { return nil }
+        let title = renderer.o("title").runs()
+        if title.isBlankText { return nil }
+        let secondTitle = renderer.o("secondTitle").runs()
+        return Song(
+            videoId: videoId,
+            title: title,
+            artist: !secondTitle.isBlankText ? secondTitle : (show ?? "Unknown artist"),
+            thumbnailUrl: renderer.o("thumbnail").o("musicThumbnailRenderer").o("thumbnail").a("thumbnails").bestThumbnail(),
+            durationText: episodeRuntime(
+                renderer.o("playbackProgress").o("musicPlaybackProgressRenderer").o("durationText").runs()
+            ),
+            isVideo: false,
+            isExplicit: hasExplicitBadge(renderer)
+        )
+    }
+
+    /// "2 hr 43 min" as the "2:43:00" every other row states its runtime in. Nil for anything it
+    /// can't read, such as another language's units.
+    static func episodeRuntime(_ text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: #"(\d+)\s*(hours?|hr|min|sec)"#, options: .caseInsensitive)
+        else { return nil }
+        var seconds = 0
+        for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let countRange = Range(match.range(at: 1), in: text), let unitRange = Range(match.range(at: 2), in: text),
+                  let count = Int(text[countRange]) else { continue }
+            switch text[unitRange].lowercased().first {
+            case "h": seconds += count * 3_600
+            case "m": seconds += count * 60
+            default: seconds += count
+            }
+        }
+        guard seconds > 0 else { return nil }
+        let hours = seconds / 3_600, minutes = seconds % 3_600 / 60, secs = seconds % 60
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, secs) : String(format: "%d:%02d", minutes, secs)
+    }
+
+    /// The show an episode row's subtitle links to, by the page type that link opens.
+    private static func showName(fromRuns runs: [InnerTubeJSON]) -> String? {
+        runs.first { run in
+            (run.o("navigationEndpoint").o("browseEndpoint").o("browseEndpointContextSupportedConfigs")
+                .o("browseEndpointContextMusicConfig").s("pageType") ?? "").contains("PODCAST_SHOW")
+        }?.s("text").map(\.trimmedText).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// A playlist page's own tracks, the ones YouTube suggests adding, and the token for the rest.
@@ -612,6 +688,11 @@ public enum InnerTubeParser {
             $0.o("musicResponsiveListItemFlexColumnRenderer").o("text").a("runs") ?? []
         })
         let creditedArtists = artistNamesFromRuns(subtitleRuns)
+        // A podcast episode is billed to its show ("Episode • Sep 1 • Huberman Lab"), and the show
+        // links to a podcast page, not an artist, so neither credit reader above finds it and the
+        // date stood in instead.
+        let episode = rowType == "episode" || renderer.findString("musicVideoType") == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+        let show = episode ? showName(fromRuns: subtitleRuns) : nil
 
         let thumbnails = renderer.o("thumbnail").o("musicThumbnailRenderer").o("thumbnail").a("thumbnails")
 
@@ -623,6 +704,7 @@ public enum InnerTubeParser {
             // carry no credit at all, so retain the linked and page-level fallbacks.
             artist: creditedArtists
                 ?? credits.artistName.flatMap { $0.isBlankText ? nil : $0 }
+                ?? show
                 ?? artist
                 ?? fallback.artistName
                 ?? "Unknown artist",
@@ -633,8 +715,9 @@ public enum InnerTubeParser {
             albumName: credits.albumName ?? fallback.albumName,
             // The row type word is the clean signal when present ("All" tab); otherwise a
             // music-video upload gives itself away with widescreen art where a catalogue track has
-            // square album cover art.
-            isVideo: rowType == "video" || thumbnails.isNotSquare(),
+            // square album cover art. Not an episode, whose art is a widescreen still too: it is
+            // listened to, and a "video" is dropped from the All tab's results.
+            isVideo: !episode && (rowType == "video" || thumbnails.isNotSquare()),
             // Only playlist rows carry one; on an album or a search hit this is simply absent, which
             // is what makes "remove from playlist" offer itself exactly where it means something.
             setVideoId: renderer.o("playlistItemData").s("playlistSetVideoId"),
