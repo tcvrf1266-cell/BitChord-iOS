@@ -267,13 +267,14 @@ public enum InnerTubeParser {
         let header = carousel.o("header").o("musicCarouselShelfBasicHeaderRenderer")
         let title = header.o("title").runs()
         let strapline = header.o("strapline").runs()
-        // Whole shelves like "Video charts" carry nothing but video compilations — each card would
-        // fail its own video check on the way to a dead-end page, so the shelf is dropped outright.
-        if Patterns.videoWord.containsMatch(in: title) { return nil }
+        // Music videos are kept and flagged (Android 1.10): Home shows them unless the listener hides
+        // them. A video compilation card is still dropped one by one in parseTwoRowItem, and a
+        // shelf left with nothing goes with it.
         let items: [ShelfItem] = (carousel.a("contents") ?? []).compactMap { item in
             if let card = parseTwoRowItem(item.o("musicTwoRowItemRenderer")) { return card }
-            if let song = parseResponsiveListItem(item.o("musicResponsiveListItemRenderer")), !song.isVideo {
-                return ShelfItem(title: song.title, subtitle: song.artist, thumbnailUrl: song.thumbnailUrl, videoId: song.videoId, browseId: nil)
+            if let song = parseResponsiveListItem(item.o("musicResponsiveListItemRenderer")) {
+                return ShelfItem(title: song.title, subtitle: song.artist, thumbnailUrl: song.thumbnailUrl,
+                                 videoId: song.videoId, browseId: nil, isVideo: song.isVideo ? true : nil)
             }
             // A chart row with nothing to play — "Top artists" lists the artist alone, no track —
             // falls through parseResponsiveListItem (it demands a videoId) and used to drop the
@@ -286,11 +287,12 @@ public enum InnerTubeParser {
 
     private static func plainShelf(_ shelf: InnerTubeJSON) -> HomeShelf? {
         let title = shelf.o("title").runs()
-        if Patterns.videoWord.containsMatch(in: title) { return nil }
         let items = (shelf.a("contents") ?? [])
             .compactMap { parseResponsiveListItem($0.o("musicResponsiveListItemRenderer")) }
-            .filter { !$0.isVideo }
-            .map { ShelfItem(title: $0.title, subtitle: $0.artist, thumbnailUrl: $0.thumbnailUrl, videoId: $0.videoId, browseId: nil) }
+            .map {
+                ShelfItem(title: $0.title, subtitle: $0.artist, thumbnailUrl: $0.thumbnailUrl,
+                          videoId: $0.videoId, browseId: nil, isVideo: $0.isVideo ? true : nil)
+            }
         if items.isEmpty { return nil }
         return HomeShelf(title: title.isBlankText ? "For you" : title, items: items)
     }
@@ -1231,9 +1233,12 @@ public enum InnerTubeParser {
         let resolvedBrowseId = browseId.flatMap { $0.hasPrefix("MPED") ? nil : $0 }
         let thumbnails = renderer.o("thumbnailRenderer").o("musicThumbnailRenderer").o("thumbnail").a("thumbnails")
         let subtitle = renderer.o("subtitle").runs()
-        // A card with no browse target is a playable track; widescreen art on one of those means
-        // it's a music-video upload rather than the catalogue track — drop it.
-        if resolvedBrowseId == nil, videoId != nil, thumbnails.isNotSquare() { return nil }
+        // A card with no browse target is a playable track; widescreen art on one of those, or a
+        // video type on its play action, means it's a music-video upload rather than the
+        // catalogue track. Kept and flagged (Android 1.10).
+        let videoType = endpoint.findString("musicVideoType") ?? ""
+        let isVideo = resolvedBrowseId == nil && videoId != nil
+            && (thumbnails.isNotSquare() || videoType == "MUSIC_VIDEO_TYPE_OMV" || videoType == "MUSIC_VIDEO_TYPE_UGC")
         // An album/playlist billed as a video chart/compilation is the same dead-end as in
         // parseBrowseItem. A plain track card is exempt: a song can legitimately be titled "Video
         // Games" without being a music-video upload.
@@ -1243,7 +1248,8 @@ public enum InnerTubeParser {
            Patterns.videoWord.containsMatch(in: title) || Patterns.videoWord.containsMatch(in: subtitle) {
             return nil
         }
-        return ShelfItem(title: title, subtitle: subtitle, thumbnailUrl: thumbnails.bestThumbnail(), videoId: videoId, browseId: resolvedBrowseId)
+        return ShelfItem(title: title, subtitle: subtitle, thumbnailUrl: thumbnails.bestThumbnail(), videoId: videoId,
+                         browseId: resolvedBrowseId, isVideo: isVideo ? true : nil)
     }
 
     /// The credit out of a shelf card's subtitle, which reads "Song • Chelsea Wolfe" rather than just

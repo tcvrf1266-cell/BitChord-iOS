@@ -71,6 +71,8 @@ struct PlayerResponse: Decodable {
         var isDrc: Bool?
         var xtags: String?
         var audioTrack: AudioTrack?
+        var width: Int?
+        var height: Int?
 
         struct AudioTrack: Decodable {
             var displayName: String?
@@ -81,6 +83,9 @@ struct PlayerResponse: Decodable {
         var isAudio: Bool { mimeType?.hasPrefix("audio/") == true }
         var isMP4Audio: Bool { mimeType?.hasPrefix("audio/mp4") == true }
         var isWebMOpus: Bool { mimeType?.hasPrefix("audio/webm") == true && mimeType?.contains("opus") == true }
+        /// H.264 in MP4: the one video rendition AVPlayer decodes everywhere (VP9 and AV1 come in
+        /// WebM or need hardware not every phone has).
+        var isMP4AVCVideo: Bool { mimeType?.hasPrefix("video/mp4") == true && mimeType?.contains("avc1") == true }
 
         /// kbps as the Kotlin measured it: the average when given, the peak otherwise.
         var kbps: Int { (averageBitrate ?? bitrate ?? 0) / 1000 }
@@ -159,6 +164,11 @@ struct PlayerResponse: Decodable {
     /// read progressive streams) must not read as "no usable format".
     var audioFormats: [Format] {
         ((streamingData?.adaptiveFormats ?? []) + (streamingData?.formats ?? [])).filter(\.isAudio)
+    }
+
+    /// The video-only renditions, for a music video's picture (Android 1.10's `extractVideo`).
+    var videoOnlyFormats: [Format] {
+        (streamingData?.adaptiveFormats ?? []).filter(\.isMP4AVCVideo)
     }
 
     /// Loudness for `format`, falling back to the response-wide figure.
@@ -268,18 +278,30 @@ enum StreamSelection: Equatable, Sendable {
     case playback(maxKbps: Int)
     /// Download: the container the destination requires, under the download ceiling.
     case download(maxKbps: Int, requireM4a: Bool)
+    /// A music video's picture: H.264 video only, at most `maxHeight` tall (the smallest there is
+    /// when every rendition is taller). Its audio is ignored: the player already has its own.
+    case video(maxHeight: Int)
 
     var maxKbps: Int {
         switch self {
         case .playback(let kbps), .download(let kbps, _): return kbps
+        case .video: return Int.max
         }
     }
 
+    /// The formats of `response` this selection chooses among.
+    func formats(in response: PlayerResponse) -> [PlayerResponse.Format] {
+        if case .video = self { return response.videoOnlyFormats }
+        return response.audioFormats
+    }
+
     func accepts(_ format: PlayerResponse.Format) -> Bool {
+        if case .video = self { return format.isMP4AVCVideo }
         guard format.isAudio, !format.isAlternateRendition else { return false }
         switch self {
         case .playback: return format.isMP4Audio
         case .download(_, let requireM4a): return requireM4a ? format.isMP4Audio : format.isWebMOpus
+        case .video: return false
         }
     }
 
@@ -287,6 +309,14 @@ enum StreamSelection: Equatable, Sendable {
     /// carry a `url` or a `signatureCipher` count; SABR-only answers have neither.
     func pick(from formats: [PlayerResponse.Format]) -> PlayerResponse.Format? {
         let usable = formats.filter { accepts($0) && ($0.url != nil || $0.signatureCipher != nil || $0.cipher != nil) }
+        if case .video(let maxHeight) = self {
+            // Tallest within the cap, then the leaner of two at one height; else the smallest.
+            let within = usable.filter { ($0.height ?? 0) <= maxHeight }
+            if let best = within.max(by: { a, b in
+                (a.height ?? 0, -(a.bitrate ?? 0)) < (b.height ?? 0, -(b.bitrate ?? 0))
+            }) { return best }
+            return usable.min { ($0.height ?? 0) < ($1.height ?? 0) }
+        }
         return underCeiling(usable.map { (kbps: $0.kbps, value: $0) }, maxKbps: maxKbps)
     }
 

@@ -91,6 +91,8 @@ extension AppSettings {
         case hideRecents = "hide_recents"
         case hideTopPicks = "hide_top_picks"
         case hideHomeMoods = "hide_home_moods"
+        case hideHomeVideos = "hide_home_videos"
+        case musicVideoQuality = "music_video_quality"
         case pinnedPlaylists = "pinned_playlists"
         case searchHistory = "search_history"
 

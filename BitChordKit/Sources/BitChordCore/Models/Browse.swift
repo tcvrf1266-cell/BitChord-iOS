@@ -132,13 +132,17 @@ public struct ShelfItem: Codable, Hashable, Sendable {
     public var thumbnailUrl: String?
     public var videoId: String?
     public var browseId: String?
+    /// A music-video upload rather than a catalogue track (Android 1.10): widescreen art, and a
+    /// picture the player can show. Optional so feeds cached before it was kept still decode.
+    public var isVideo: Bool?
 
-    public init(title: String, subtitle: String, thumbnailUrl: String?, videoId: String?, browseId: String?) {
+    public init(title: String, subtitle: String, thumbnailUrl: String?, videoId: String?, browseId: String?, isVideo: Bool? = nil) {
         self.title = title
         self.subtitle = subtitle
         self.thumbnailUrl = thumbnailUrl
         self.videoId = videoId
         self.browseId = browseId
+        self.isVideo = isVideo
     }
 }
 

@@ -55,7 +55,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
          animatedCoverArt, animatedCoverCellular, spotifyCanvas, syncedLyrics, lyricsBlur,
          lyricsSources, translationLanguage
     // Content preferences
-    case hideRecents, hideTopPicks, hideHomeMoods
+    case hideRecents, hideTopPicks, hideHomeMoods, hideHomeVideos, musicVideoQuality
     // Storage
     case songCacheLimit, clearSongCache, clearImageCache
     // Your data
@@ -148,6 +148,7 @@ enum SettingsCatalog {
                 row(.spotifyCanvas, L10n.integrateSpotifyCanvas, "spotify", "canvas", sub: true),
             ]
         }
+        appearance.append(row(.musicVideoQuality, L10n.videoQuality, "music video", "video", "quality", "player"))
         appearance.append(row(.syncedLyrics, L10n.syncedLyrics, "lyrics", "translation", "lrclib", "musixmatch"))
         if v.syncedLyrics {
             appearance += [
@@ -182,6 +183,7 @@ enum SettingsCatalog {
                 row(.hideRecents, L10n.hideRecents, "home", "recently played"),
                 row(.hideTopPicks, L10n.hideTopPicks, "home", "top picks", "stations"),
                 row(.hideHomeMoods, L10n.hideHomeMoods, "home", "mood"),
+                row(.hideHomeVideos, L10n.hideHomeVideos, "home", "video", "music video"),
             ]),
             SettingsGroupSpec(id: "storage", header: L10n.storage, rows: [
                 row(.songCacheLimit, L10n.songCacheLimit, "cache", "space"),

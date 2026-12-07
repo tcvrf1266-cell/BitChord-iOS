@@ -170,8 +170,19 @@ struct HomeScreen: View {
 
     /// What Home draws of the feed, after Content Preferences.
     private func visible(_ shelves: [HomeShelf]) -> [HomeShelf] {
-        guard settings.hideRecents else { return shelves }
-        return shelves.filter { $0.title.caseInsensitiveCompare(Self.recentsTitle) != .orderedSame }
+        var shelves = shelves
+        if settings.hideRecents {
+            shelves = shelves.filter { $0.title.caseInsensitiveCompare(Self.recentsTitle) != .orderedSame }
+        }
+        if settings.hideHomeVideos {
+            // Videos out, and a shelf of nothing else with them (Android 1.10's `withoutVideos`).
+            shelves = shelves.compactMap { shelf in
+                var kept = shelf
+                kept.items = shelf.items.filter { $0.isVideo != true }
+                return kept.items.isEmpty ? nil : kept
+            }
+        }
+        return shelves
     }
 
     /// The Recents shelf's title as the repository names it (HomeScreen.kt's `RECENTS_TITLE`).

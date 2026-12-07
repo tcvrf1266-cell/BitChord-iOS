@@ -129,7 +129,8 @@ extension ShelfItem {
     /// ("Song • Chelsea Wolfe" → "Chelsea Wolfe"), or nil when the card is a collection.
     var shelfSong: Song? {
         guard let videoId, !videoId.isEmpty else { return nil }
-        return Song(videoId: videoId, title: title, artist: InnerTubeParser.artistFromSubtitle(subtitle), thumbnailUrl: thumbnailUrl)
+        return Song(videoId: videoId, title: title, artist: InnerTubeParser.artistFromSubtitle(subtitle), thumbnailUrl: thumbnailUrl,
+                    isVideo: isVideo == true)
     }
 
     /// The page a collection card opens, typed from its browse id (MainViewModel.browseTypeOf).

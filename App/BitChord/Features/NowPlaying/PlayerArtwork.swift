@@ -181,6 +181,8 @@ struct PlayerSleeve: View {
                     )
                 }
             }
+            // A music video's own picture, over the cover and any clip (Android 1.10).
+            .overlay { MusicVideoOverlay() }
             .animation(.easeOut(duration: 0.25), value: image == nil)
     }
 }
@@ -222,6 +224,7 @@ struct PlayerHeroBanner: View {
                     .dockClipFade()
                 }
             }
+            .overlay { MusicVideoOverlay(fill: true).dockClipFade() }
             .animation(.easeOut(duration: 0.3), value: image == nil)
     }
 }

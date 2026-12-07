@@ -246,6 +246,27 @@ public actor StreamResolver {
         return try downloadFailure(offered: offered)
     }
 
+    /// A music video's picture (Android 1.10's `extractVideo`): a video-only H.264 stream at most
+    /// `maxHeight` tall, for the player to show over its own audio, or nil when there is none —
+    /// for a catalogue track (a still image as its "video") that is the normal answer. Nothing
+    /// here touches the playback cache.
+    public func resolveVideo(_ videoId: String, maxHeight: Int) async -> ResolvedYouTubeStream? {
+        guard YouTubeVideoId.isValid(videoId) else { return nil }
+        var skip: Set<String> = []
+        for _ in 0..<max(1, configuration.catalog.count) {
+            switch await extractor.extract(videoId: videoId, selection: .video(maxHeight: maxHeight), skip: skip) {
+            case .found(let found):
+                let verdict = await probe.probe(found.url, headers: found.headers)
+                if verdict == .ok { return found.resolved }
+                skip.insert(found.profileId)
+            case .exhausted(_, _, let detail):
+                streamLog.info("no video picture for \(videoId, privacy: .public): \(detail, privacy: .public)")
+                return nil
+            }
+        }
+        return nil
+    }
+
     private func downloadFailure(offered: Bool) throws -> ResolvedYouTubeStream {
         if offered { throw StreamResolutionError.downloadUnavailable(message: "Couldn't reach a downloadable copy just now — try again") }
         throw StreamResolutionError.downloadUnavailable(message: "No downloadable audio for this track")

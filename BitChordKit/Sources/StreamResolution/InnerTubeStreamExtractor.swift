@@ -140,7 +140,7 @@ actor InnerTubeStreamExtractor {
                 details.append("\(profile.id): \(reason)")
                 permanent.append(reason)
             case .playable:
-                let formats = response.audioFormats
+                let formats = selection.formats(in: response)
                 if selection.offersContainer(formats) { offered = true }
                 guard let format = selection.pick(from: formats) else {
                     details.append("\(profile.id): no usable format")

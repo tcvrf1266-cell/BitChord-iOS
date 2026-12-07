@@ -483,6 +483,17 @@ public final class AppSettings {
         didSet { write(.hideHomeMoods, hideHomeMoods) }
     }
 
+    /// Leave music videos out of Home, and shelves of nothing else (Android 1.10). Search, artists
+    /// and playlists still show them.
+    public var hideHomeVideos: Bool = false {
+        didSet { write(.hideHomeVideos, hideHomeVideos) }
+    }
+
+    /// How tall a music video's picture may be in the player, or off (Android 1.10).
+    public var musicVideoQuality: MusicVideoQuality = .auto {
+        didSet { write(.musicVideoQuality, musicVideoQuality.rawValue) }
+    }
+
     /// Library "Show all" grid ordering.
     public var librarySort: LibrarySort = .default {
         didSet { write(.librarySort, librarySort.rawValue) }
@@ -1008,6 +1019,8 @@ public final class AppSettings {
         hideRecents = readBool(.hideRecents, default: false)
         hideTopPicks = readBool(.hideTopPicks, default: false)
         hideHomeMoods = readBool(.hideHomeMoods, default: false)
+        hideHomeVideos = readBool(.hideHomeVideos, default: false)
+        musicVideoQuality = readEnum(.musicVideoQuality, default: .auto)
         librarySort = readEnum(.librarySort, default: .default)
         detailSongSorts = readDetailSongSorts()
         pinnedPlaylists = (readString(.pinnedPlaylists) ?? "")
@@ -1208,5 +1221,28 @@ extension Comparable {
 extension String {
     fileprivate func ifBlank(_ fallback: String) -> String {
         trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? fallback : self
+    }
+}
+
+/// How tall a music video's picture may be in the player (Android 1.10's video quality picker),
+/// or off. Auto is 720p on an unmetered connection and 360p on a metered one.
+public enum MusicVideoQuality: String, CaseIterable, Sendable {
+    case off
+    case auto
+    case p360 = "360"
+    case p480 = "480"
+    case p720 = "720"
+    case p1080 = "1080"
+
+    /// The tallest rendition to ask for, or nil when the picture is off.
+    public func maxHeight(metered: Bool) -> Int? {
+        switch self {
+        case .off: return nil
+        case .auto: return metered ? 360 : 720
+        case .p360: return 360
+        case .p480: return 480
+        case .p720: return 720
+        case .p1080: return 1080
+        }
     }
 }

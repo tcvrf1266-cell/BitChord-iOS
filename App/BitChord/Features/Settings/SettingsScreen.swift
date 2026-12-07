@@ -28,6 +28,7 @@ struct SettingsScreen: View {
     @State private var pickingDownloadQuality = false
     @State private var pickingAutomixPerformance = false
     @State private var pickingPlayerTheme = false
+    @State private var pickingVideoQuality = false
     @State private var pickingDirectSourceStream = false
     @State private var pickingLanguage = false
     @State private var openingSpotifyCanvas = false
@@ -103,6 +104,11 @@ struct SettingsScreen: View {
         .sheet(isPresented: $pickingDownloadQuality) { downloadQualitySheet }
         .sheet(isPresented: $pickingAutomixPerformance) { automixPerformanceSheet }
         .sheet(isPresented: $pickingPlayerTheme) { playerThemeSheet }
+        .confirmationDialog(L10n.videoQuality, isPresented: $pickingVideoQuality, titleVisibility: .visible) {
+            ForEach(MusicVideoQuality.allCases, id: \.self) { quality in
+                Button(quality.settingsLabel) { settings.musicVideoQuality = quality }
+            }
+        }
         .sheet(isPresented: $pickingDirectSourceStream) { directSourceStreamSheet }
         .sheet(isPresented: $pickingLanguage) {
             AppLanguagePicker(selected: AppLanguage.current()) { language in
@@ -215,6 +221,12 @@ struct SettingsScreen: View {
             SettingsToggleRow(symbol: "star.square.on.square", title: L10n.hideTopPicks, isOn: $settings.hideTopPicks)
         case .hideHomeMoods:
             SettingsToggleRow(symbol: "theatermasks", title: L10n.hideHomeMoods, isOn: $settings.hideHomeMoods)
+        case .hideHomeVideos:
+            SettingsToggleRow(symbol: "play.slash", title: L10n.hideHomeVideos,
+                              subtitle: L10n.hideHomeVideosSubtitle, isOn: $settings.hideHomeVideos)
+        case .musicVideoQuality:
+            SettingsRow(symbol: "play.rectangle", title: L10n.videoQuality,
+                        value: settings.musicVideoQuality.settingsLabel) { pickingVideoQuality = true }
         case .downloadLikedSongs:
             SettingsToggleRow(symbol: "heart.circle", title: L10n.downloadLikedSongs,
                               subtitle: L10n.downloadLikedSongsSubtitle, isOn: $settings.downloadLikedSongs)
@@ -631,5 +643,16 @@ private struct SettingsColophon: View {
         }
         result += AttributedString("\n~YouTube Music & Listen Together Backend")
         return result
+    }
+}
+
+extension MusicVideoQuality {
+    /// "Off", "Auto", or the height ("720p").
+    var settingsLabel: String {
+        switch self {
+        case .off: return L10n.off
+        case .auto: return L10n.videoQualityAuto
+        default: return "\(rawValue)p"
+        }
     }
 }

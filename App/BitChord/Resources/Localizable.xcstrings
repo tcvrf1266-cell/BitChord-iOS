@@ -46112,7 +46112,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hide videos from Home"
+            "value" : "Nascondi i video dalla Home"
           }
         },
         "ja" : {
@@ -46213,7 +46213,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shelves of only videos go too. Search, artists and playlists still show them"
+            "value" : "Spariscono anche gli scaffali di soli video. Ricerca, artisti e playlist continuano a mostrarli"
           }
         },
         "ja" : {
@@ -139424,6 +139424,12 @@
             "state" : "translated",
             "value" : "Video quality"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualità video"
+          }
         }
       }
     },
@@ -139434,6 +139440,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auto"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatica"
           }
         }
       }
