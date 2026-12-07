@@ -1,5 +1,6 @@
 import BitChordCore
 import InnerTube
+import PlaybackQueue
 import SwiftUI
 
 // Ports Android 1.9–1.10's "Top Picks for You" row (data/TopPicks.kt, ui/screens/TopPicksShelf.kt)
