@@ -35,6 +35,14 @@ struct QueueNotice: Identifiable, Hashable {
     var symbol: String?
 }
 
+/// The last queue removal the queue screen can still take back (QueueScreenUndo.kt): latest only,
+/// never persisted.
+struct QueueUndo: Identifiable, Hashable {
+    let id = UUID()
+    var message: String
+    var removed: RemovedQueueEntries
+}
+
 /// Told about playback as it happens: scrobbling, Discord, Replay, YouTube history, the widget.
 @MainActor
 protocol PlaybackEventObserver: AnyObject {
@@ -105,6 +113,8 @@ final class PlayerController {
     private(set) var currentStream: ResolvedStream?
     /// The latest queue action's notice, for the toast above the mini player.
     var notice: QueueNotice?
+    /// What the queue screen's Undo would put back.
+    private(set) var queueUndo: QueueUndo?
     /// A version swap (song ↔ video, revert, upgrade) is under way.
     private(set) var isSwappingVersion = false
     /// How far the last song ↔ music video switch got lining the two cuts up (fetching,
@@ -361,8 +371,45 @@ final class PlayerController {
     @discardableResult
     func remove(at index: Int) -> QueueEditResult { refusalNotice(queue.removeFromQueue(at: index)) }
 
+    /// "Clear" on the queue screen, with Undo.
     @discardableResult
-    func clearQueue() -> QueueEditResult { refusalNotice(queue.clearUserQueue()) }
+    func clearQueue() -> QueueEditResult {
+        let (result, removed) = queue.removeEntries(at: queue.userQueueIndicesToClear)
+        announce(result)
+        if let removed { queueUndo = QueueUndo(message: L10n.queueCleared, removed: removed) }
+        return result
+    }
+
+    /// The queue screen's swipe and multi-select removal, with Undo. The playing row isn't removable here.
+    @discardableResult
+    func removeEntries(at indices: [Int]) -> QueueEditResult {
+        let (result, removed) = queue.removeEntries(at: indices)
+        announce(result)
+        if let removed {
+            let message = removed.count == 1 ? L10n.queueRemovedSong(removed.entries[0].title) : L10n.queueRemovedCount(removed.count)
+            queueUndo = QueueUndo(message: message, removed: removed)
+        }
+        return result
+    }
+
+    /// Puts the last removal back.
+    func undoQueueRemoval() {
+        guard let undo = queueUndo else { return }
+        queueUndo = nil
+        refusalNotice(queue.restoreEntries(undo.removed))
+    }
+
+    /// Lets an Undo offer lapse, unless a newer one has replaced it.
+    func dismissQueueUndo(_ id: UUID) {
+        if queueUndo?.id == id { queueUndo = nil }
+    }
+
+    /// A swipe toward "queue" on a queue row: to the head of the hand-queued tracks or their tail,
+    /// per the swipe setting.
+    @discardableResult
+    func requeue(at index: Int) -> QueueEditResult {
+        refusalNotice(queue.requeueEntry(at: index, next: settings.swipeToPlayNext))
+    }
 
     // MARK: - Transport
 

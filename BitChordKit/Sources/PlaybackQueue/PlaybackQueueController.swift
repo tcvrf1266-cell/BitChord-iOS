@@ -466,6 +466,73 @@ public final class PlaybackQueueController {
         return .done
     }
 
+    /// Takes the rows at `indices` out in one edit (the queue's swipe, its multi-select and Clear),
+    /// and says what went, for Undo. The playing row is never one of them: the queue screen doesn't
+    /// offer it, and taking it out would be a skip rather than an edit Undo could put back.
+    public func removeEntries(at indices: [Int]) -> (result: QueueEditResult, removed: RemovedQueueEntries?) {
+        guard !controlsLocked else { return (.refusedByHost, nil) }
+        let current = state.currentIndex
+        let doomed = Set(indices).filter { state.songs.indices.contains($0) && $0 != current }.sorted()
+        guard !doomed.isEmpty else { return (.ignored, nil) }
+        onLocalIntent?()
+        let removed = RemovedQueueEntries(indices: doomed, entries: doomed.map { state.songs[$0] })
+        var songs = state.songs
+        for index in doomed.reversed() { songs.remove(at: index) }
+        commit(songs, currentIndex: current - doomed.filter { $0 < current }.count)
+        return (.done, removed)
+    }
+
+    /// The rows Clear would take out: the upcoming ones the user queued by hand.
+    public var userQueueIndicesToClear: [Int] {
+        QueueCoordinator.userQueueIndicesToClear(timeline: state.songs, currentIndex: state.currentIndex)
+    }
+
+    /// Undo: puts rows ``removeEntries(at:)`` took out back where they stood, as the same entries.
+    /// A row already back in the queue isn't added twice.
+    @discardableResult
+    public func restoreEntries(_ removed: RemovedQueueEntries) -> QueueEditResult {
+        guard !controlsLocked else { return .refusedByHost }
+        guard !state.isEmpty else { return .ignored }
+        let present = Set(state.songs.compactMap(\.queueEntryId))
+        var timeline = state.songs
+        var current = state.currentIndex
+        var restored = 0
+        // Ascending, so each row goes back in front of the ones that followed it.
+        for (index, song) in zip(removed.indices, removed.entries) {
+            if let id = song.queueEntryId, present.contains(id) { continue }
+            let at = min(max(index, 0), timeline.count)
+            timeline.insert(song, at: at)
+            if at <= current { current += 1 }
+            restored += 1
+        }
+        guard restored > 0 else { return .ignored }
+        onLocalIntent?()
+        commit(timeline, currentIndex: current)
+        return .done
+    }
+
+    /// A swipe toward "queue" on a queue row: the row moves to the head ("play next") or the tail
+    /// of what the user queued by hand, as the same entry, now a hand-queued one.
+    @discardableResult
+    public func requeueEntry(at index: Int, next: Bool) -> QueueEditResult {
+        guard !controlsLocked else { return .refusedByHost }
+        guard state.songs.indices.contains(index), index != state.currentIndex else { return .ignored }
+        if party.inParty, index < state.currentIndex, state.upcomingCount >= AutoplayPolicy.maxPartyUpcoming {
+            return .partyQueueFull(limit: AutoplayPolicy.maxPartyUpcoming)
+        }
+        var timeline = state.songs
+        var current = state.currentIndex
+        let song = timeline.remove(at: index)
+        if index < current { current -= 1 }
+        let at = QueueCoordinator.findUserQueueInsertionIndex(timeline: timeline, currentIndex: current, isNext: next)
+        guard at != index || song.queueTier != .userQueue else { return .ignored }
+        onLocalIntent?()
+        timeline.insert(song.asQueueEntry(.userQueue), at: at)
+        if at <= current { current += 1 }
+        commit(timeline, currentIndex: current)
+        return .done
+    }
+
     /// "Next" (the button, the lock screen, a headset, CarPlay). Repeat-all wraps to the top.
     @discardableResult
     public func skipToNext() -> QueueEditResult {
