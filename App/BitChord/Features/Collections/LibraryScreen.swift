@@ -17,6 +17,7 @@ import SwiftUI
 struct LibraryScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
+    @State private var importingSpotify = false
 
     private var store: CollectionsStore { CollectionsStore.shared(for: model) }
 
@@ -95,7 +96,18 @@ struct LibraryScreen: View {
             NewShelfCard(label: L10n.newPlaylist, subtitle: L10n.savedToYoutubeMusic) {
                 model.router.present(.playlistPicker([]))
             }
+            // Android 1.10: a Spotify playlist from its link, matched on YouTube Music.
+            NewShelfCard(label: L10n.importSpotify, subtitle: L10n.importSpotifySubtitle) {
+                importingSpotify = true
+            }
+            // Only while signed in to Spotify (Settings → Account).
+            if !settings.spotifySpdcToken.isEmpty {
+                NewShelfCard(label: L10n.spotify, subtitle: L10n.spotifyLibrarySubtitle) {
+                    model.router.open(.spotifyLibrary)
+                }
+            }
         }, onShowAll: { showAll(shelf) })
+        .sheet(isPresented: $importingSpotify) { SpotifyImportSheet() }
     }
 
     private func open(_ item: ShelfItem) {

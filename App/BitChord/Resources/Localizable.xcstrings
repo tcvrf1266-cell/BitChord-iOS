@@ -51215,6 +51215,74 @@
         }
       }
     },
+    "lastfm_api_create" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create an API key"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crea una chiave API"
+          }
+        }
+      }
+    },
+    "lastfm_api_key" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API key"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiave API"
+          }
+        }
+      }
+    },
+    "lastfm_api_needed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This build has no Last.fm API key. Create a free one at last.fm/api/account/create (any name, no callback URL needed), then paste its API key and shared secret here. They are saved on this device only."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa build non ha una chiave API di Last.fm. Creane una gratuita su last.fm/api/account/create (qualsiasi nome, nessun URL di callback), poi incolla qui la chiave API e il segreto condiviso. Restano salvati solo su questo dispositivo."
+          }
+        }
+      }
+    },
+    "lastfm_api_secret" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared secret"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segreto condiviso"
+          }
+        }
+      }
+    },
     "lastfm_login" : {
       "extractionState" : "manual",
       "localizations" : {

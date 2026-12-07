@@ -93,6 +93,10 @@ enum AppRoute: Hashable {
     case replay
     /// "Show all" on a library shelf.
     case libraryShowAll(browseId: String, title: String)
+    /// The signed-in Spotify account's playlists (Android 1.10's SpotifyLibraryScreen).
+    case spotifyLibrary
+    /// One Spotify playlist, its songs played from YouTube Music.
+    case spotifyPlaylist(SpotifyPlaylistRoute)
 
     /// The Downloads folder's page: `.folder(.downloads)`, spelled the way every caller already does.
     static var downloads: AppRoute { .folder(.downloads) }

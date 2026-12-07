@@ -212,6 +212,10 @@ struct RouteDestination: View {
             ReplayScreen()
         case .libraryShowAll(let browseId, let title):
             LibraryShowAllScreen(browseId: browseId, title: title)
+        case .spotifyLibrary:
+            SpotifyLibraryScreen()
+        case .spotifyPlaylist(let playlist):
+            SpotifyPlaylistScreen(route: playlist)
         }
     }
 }

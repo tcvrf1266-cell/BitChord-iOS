@@ -53,14 +53,24 @@ jobs:
         run: scripts/vendor-onnxruntime.sh
 
       - name: Build the IPA
+        env:
+          # Optional repository secrets: your own Last.fm API app (last.fm/api/account/create), as
+          # Android's CI bakes in its own. Without them the app asks for a key at Last.fm sign-in.
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
         run: |
           set -o pipefail
+          EXTRA="-clonedSourcePackagesDirPath .spm"
+          if [ -n "$LASTFM_API_KEY" ] && [ -n "$LASTFM_API_SECRET" ]; then
+            EXTRA="$EXTRA LASTFM_API_KEY=$LASTFM_API_KEY LASTFM_API_SECRET=$LASTFM_API_SECRET"
+            echo "Last.fm key: from repository secrets"
+          fi
           # A non-interactive build can't answer Xcode's "trust this plugin/macro" prompts.
           defaults write com.apple.dt.Xcode IDESkipPackagePluginFingerprintValidatation -bool YES
           defaults write com.apple.dt.Xcode IDESkipMacroFingerprintValidation -bool YES
           # Report every target's errors in one run rather than stopping at the first.
           defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES
-          JOBS=$(sysctl -n hw.ncpu) XCB_EXTRA="-clonedSourcePackagesDirPath .spm" scripts/make-ipa.sh
+          JOBS=$(sysctl -n hw.ncpu) XCB_EXTRA="$EXTRA" scripts/make-ipa.sh
 
       - name: Upload the IPA
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

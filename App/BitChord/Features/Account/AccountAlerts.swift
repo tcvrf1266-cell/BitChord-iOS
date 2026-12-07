@@ -285,18 +285,37 @@ struct LastfmLoginAlert: View {
     @Environment(AppSettings.self) private var settings
     @State private var username = ""
     @State private var password = ""
+    @State private var apiKey = ""
+    @State private var apiSecret = ""
+    /// The build carries no Last.fm app key (the official Android build bakes its own in from a
+    /// CI secret): the user's own free key is asked for here and kept in the keychain.
+    @State private var needsKey = false
     @State private var error: String?
     @State private var loading = false
     @FocusState private var focus: Field?
+    @Environment(\.openURL) private var openURL
 
-    private enum Field { case username, password }
+    private enum Field { case apiKey, apiSecret, username, password }
 
     var body: some View {
-        let canSubmit = !loading && !username.isBlankText && !password.isBlankText
+        let keyReady = !needsKey || (!apiKey.isBlankText && !apiSecret.isBlankText)
+        let canSubmit = !loading && keyReady && !username.isBlankText && !password.isBlankText
         FrostedAlertCard(dismissible: !loading, onDismiss: onDismiss) {
             AlertBody {
-                AlertHeader(title: L10n.lastfmLogin, message: error ?? L10n.lastfmLoginDescription, isError: error != nil)
+                AlertHeader(title: L10n.lastfmLogin,
+                            message: error ?? (needsKey ? L10n.lastfmApiNeeded : L10n.lastfmLoginDescription),
+                            isError: error != nil)
                     .padding(.bottom, 14)
+                if needsKey {
+                    AlertTextField(placeholder: L10n.lastfmApiKey, text: $apiKey, enabled: !loading,
+                                   submitLabel: .next) { focus = .apiSecret }
+                        .focused($focus, equals: .apiKey)
+                    AlertTextField(placeholder: L10n.lastfmApiSecret, text: $apiSecret, isSecure: true, enabled: !loading,
+                                   submitLabel: .next) { focus = .username }
+                        .focused($focus, equals: .apiSecret)
+                        .padding(.top, 8)
+                        .padding(.bottom, 8)
+                }
                 AlertTextField(placeholder: L10n.username, text: $username, enabled: !loading,
                                contentType: .username, submitLabel: .next) { focus = .password }
                     .focused($focus, equals: .username)
@@ -307,8 +326,17 @@ struct LastfmLoginAlert: View {
             }
             AlertRule()
             AlertAction(label: loading ? L10n.signingIn : L10n.signIn, emphasised: true, enabled: canSubmit, action: submit)
+            if needsKey {
+                AlertRule()
+                AlertAction(label: L10n.lastfmApiCreate, enabled: !loading) {
+                    if let url = URL(string: "https://www.last.fm/api/account/create") { openURL(url) }
+                }
+            }
             AlertRule()
             AlertAction(label: L10n.cancel, enabled: !loading, action: onDismiss)
+        }
+        .onAppear {
+            needsKey = !LastFMConfiguration.resolved(settings: settings).isConfigured
         }
     }
 
@@ -317,6 +345,10 @@ struct LastfmLoginAlert: View {
         error = nil
         let name = username.trimmingCharacters(in: .whitespacesAndNewlines)
         let secret = password
+        if needsKey {
+            settings.lastfmApiKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            settings.lastfmSecret = apiSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         Task {
             do {
                 let session = try await signIn(name, secret)

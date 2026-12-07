@@ -15,6 +15,7 @@ struct AccountScreen: View {
     @Environment(AppSettings.self) private var settings
     @Environment(AppRouter.self) private var router
     @State private var alert: AccountAlert?
+    @State private var signingInSpotify = false
 
     var body: some View {
         let identity = AccountIdentity(model.accounts)
@@ -55,6 +56,31 @@ struct AccountScreen: View {
                 SettingsRow(symbol: AppSymbol.discord, title: L10n.discord,
                             subtitle: AccountScrobbling.discordSubtitle(settings)) {
                     router.open(.discord)
+                }
+            }
+
+            // Android 1.10: sign in to Spotify to open its playlists here; they play from YouTube Music.
+            SettingsGroup(header: L10n.spotify, footer: L10n.spotifyConnectSubtitle) {
+                let connected = !settings.spotifySpdcToken.isEmpty
+                SettingsRow(symbol: "music.note.list", title: L10n.spotify,
+                            subtitle: connected ? L10n.connected : L10n.tapToConnect) {
+                    if connected { router.open(.spotifyLibrary) } else { signingInSpotify = true }
+                }
+                if connected {
+                    SettingsCenteredActionRow(label: L10n.spotifyDisconnect) {
+                        settings.spotifySpdcToken = ""
+                        let tokens = model.spotifyTokens
+                        Task {
+                            await tokens.reset()
+                            await SpotifyLoginView.clearWebSession()
+                        }
+                    }
+                }
+            }
+            .sheet(isPresented: $signingInSpotify) {
+                SpotifyLoginView { cookie in
+                    settings.spotifySpdcToken = cookie
+                    router.open(.spotifyLibrary)
                 }
             }
 

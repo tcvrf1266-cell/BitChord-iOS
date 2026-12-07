@@ -172,13 +172,20 @@ final class AppModel {
         )
     }()
 
+    /// The Spotify web player's tokens, minted from the signed-in account's `sp_dc` cookie: shared
+    /// by Canvas and the Spotify library.
+    @ObservationIgnored private(set) lazy var spotifyTokens = CanvasSpotifyTokenStore(
+        session: BitChordHTTP.session,
+        cookie: { [settings] in await settings.spotifySpdcToken },
+        harvester: SpotifyTokenHarvester())
+
+    /// The signed-in Spotify account's playlists (Android 1.10).
+    @ObservationIgnored private(set) lazy var spotifyLibrary = SpotifyLibrary(tokens: spotifyTokens)
+
     /// Animated cover art (Apple Music, Tidal, community, Spotify).
     @ObservationIgnored private(set) lazy var canvas = CanvasRepository(
         session: BitChordHTTP.session,
-        tokens: CanvasSpotifyTokenStore(
-            session: BitChordHTTP.session,
-            cookie: { [settings] in await settings.spotifySpdcToken },
-            harvester: SpotifyTokenHarvester()))
+        tokens: spotifyTokens)
 
     /// Listen Together: party membership and the socket. The sync coordinator starts once a party
     /// is joined (see ``partySync``).

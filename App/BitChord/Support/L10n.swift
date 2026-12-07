@@ -664,6 +664,10 @@ enum L10n {
     static var lastfmLogin: String { tr("lastfm_login") }
     /// Sign in with your Last.fm account to enable scrobbling.
     static var lastfmLoginDescription: String { tr("lastfm_login_description") }
+    static var lastfmApiKey: String { tr("lastfm_api_key") }
+    static var lastfmApiSecret: String { tr("lastfm_api_secret") }
+    static var lastfmApiNeeded: String { tr("lastfm_api_needed") }
+    static var lastfmApiCreate: String { tr("lastfm_api_create") }
     /// Update Last.fm with what you are listening to
     static var lastfmNowPlayingSubtitle: String { tr("lastfm_now_playing_subtitle") }
     /// Later
