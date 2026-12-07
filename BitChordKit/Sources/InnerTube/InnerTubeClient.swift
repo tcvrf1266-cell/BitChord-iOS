@@ -472,12 +472,14 @@ public actor InnerTubeClient {
     func postMusic(
         _ endpoint: String,
         query: [URLQueryItem] = [],
-        body extras: InnerTubeJSONObject = InnerTubeJSONObject()
+        body extras: InnerTubeJSONObject = InnerTubeJSONObject(),
+        language languageOverride: String? = nil
     ) async throws -> InnerTubeJSON {
         if cookie != nil { await ensureSessionScope() }
         let session = scope
         let clientVersion = webRemixVersion
-        let language = languageProvider()
+        // A caller that reads YouTube's titles rather than shows them asks in one fixed language.
+        let language = languageOverride ?? languageProvider()
         let response = try await withRetry { () async throws -> InnerTubeJSON in
             var components = URLComponents(string: "\(Self.musicBase)/\(endpoint)")!
             components.queryItems = [URLQueryItem(name: "prettyPrint", value: "false"), URLQueryItem(name: "hl", value: language)] + query

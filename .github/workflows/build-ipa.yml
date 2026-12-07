@@ -47,6 +47,11 @@ jobs:
           key: spm-ipa-${{ runner.os }}-${{ hashFiles('BitChordKit/Package.resolved', 'BitChord.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
           restore-keys: spm-ipa-${{ runner.os }}-
 
+      # Microsoft took ONNX Runtime's Swift package and pod archives down; this assembles the same
+      # package from its GitHub sources and NuGet xcframework (see Vendor/onnxruntime/Package.swift).
+      - name: Fetch ONNX Runtime
+        run: scripts/vendor-onnxruntime.sh
+
       - name: Build the IPA
         run: |
           set -o pipefail

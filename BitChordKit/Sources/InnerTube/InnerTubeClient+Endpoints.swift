@@ -7,10 +7,12 @@ extension InnerTubeClient {
 
     // MARK: - Reads
 
-    public func browse(_ browseId: String, params: String? = nil) async throws -> InnerTubeJSON {
+    /// - Parameter language: an `hl` to ask in instead of the app's own, for a caller that reads
+    ///   YouTube's titles in one fixed language rather than shows them.
+    public func browse(_ browseId: String, params: String? = nil, language: String? = nil) async throws -> InnerTubeJSON {
         var body = InnerTubeJSONObject(["browseId": .string(browseId)])
         if let params { body["params"] = .string(params) }
-        return try await postMusic("browse", body: body)
+        return try await postMusic("browse", body: body, language: language)
     }
 
     /// The next page of a paged browse response — playlists and library feeds come back roughly 100

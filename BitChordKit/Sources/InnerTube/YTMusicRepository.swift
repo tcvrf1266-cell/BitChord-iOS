@@ -461,6 +461,38 @@ public final class YTMusicRepository: Sendable {
         }
     }
 
+    /// A "Mixed for you" card and its English title, which says what kind of mix it is whatever
+    /// language the card is shown in (Android 1.10's KeyedMix).
+    public struct KeyedMix: Hashable, Sendable {
+        public var item: ShelfItem
+        public var englishTitle: String
+
+        public init(item: ShelfItem, englishTitle: String) {
+            self.item = item
+            self.englishTitle = englishTitle
+        }
+    }
+
+    /// The signed-in "Mixed for you" cards (My Mixes, Supermix, the mood mixes), each beside its
+    /// English title (YtMusicRepository.kt's `mixedForYouKeyed`). The page is read a second time in
+    /// English when the app is in another language, matched up by playlist id; if that read fails,
+    /// a card's own title stands in. Signed out there are none.
+    public func mixedForYou() async throws -> [KeyedMix] {
+        try await call("mixedForYou") {
+            guard await self.client.isSignedIn else { return [] }
+            let browseId = "FEmusic_mixed_for_you"
+            let inEnglish = await self.client.currentLanguage.hasPrefix("en")
+            async let shownPage = self.client.browse(browseId)
+            async let englishPage: InnerTubeJSON? = inEnglish ? nil : try? await self.client.browse(browseId, language: "en")
+            let items = InnerTubeParser.parseLibraryItems(try await shownPage)
+            var englishTitles: [String: String] = [:]
+            if let page = await englishPage {
+                for item in InnerTubeParser.parseLibraryItems(page) { englishTitles[item.browseId ?? item.title] = item.title }
+            }
+            return items.map { KeyedMix(item: $0, englishTitle: englishTitles[$0.browseId ?? $0.title] ?? $0.title) }
+        }
+    }
+
     /// Every card behind a feed or "more" browse id (an artist's full Albums or Singles shelf, a
     /// library feed), following continuations up to ``maxPages`` — the "Show all" page.
     public func shelfItems(browseId: String, params: String? = nil) async throws -> [ShelfItem] {

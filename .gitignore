@@ -1,3 +1,7 @@
+# Fetched by scripts/vendor-onnxruntime.sh
+Vendor/onnxruntime/objectivec/
+Vendor/onnxruntime/onnxruntime.xcframework/
+
 # Xcode and SwiftPM build output
 build/
 DerivedData/
