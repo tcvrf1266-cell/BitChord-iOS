@@ -11,6 +11,7 @@ cd "$(dirname "$0")/.."
 DERIVED=.derived-release
 xcodebuild build -workspace BitChord.xcworkspace -scheme BitChord -configuration Release \
   -destination 'generic/platform=iOS' -derivedDataPath "$DERIVED" -jobs "${JOBS:-3}" -quiet \
+  -skipPackagePluginValidation -skipMacroValidation ${=XCB_EXTRA:-} \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 
 APP="$DERIVED/Build/Products/Release-iphoneos/BitChord.app"

@@ -1,0 +1,60 @@
+# Builds the unsigned sideload IPA (scripts/make-ipa.sh) on a GitHub-hosted Mac and uploads it as
+# an artifact. Install the result with AltStore, SideStore or Sideloadly, which re-sign it with your
+# own Apple ID.
+name: Build IPA
+
+on:
+  push:
+    branches: [port-android-1.10]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    name: Build IPA
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The app uses the iOS 26 SDK (Liquid Glass), so take the newest Xcode on the image.
+      - name: Pick the newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_*.app | sed -E 's#.*/Xcode_([0-9.]+)\.app#\1#' | sort -V | tail -1)
+          echo "DEVELOPER_DIR=/Applications/Xcode_${XCODE}.app/Contents/Developer" >> "$GITHUB_ENV"
+          echo "using Xcode $XCODE"
+
+      - name: Show tools
+        run: |
+          xcodebuild -version
+          sysctl -n hw.ncpu
+
+      - name: Cache Swift package checkouts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .spm
+          key: spm-ipa-${{ runner.os }}-${{ hashFiles('BitChordKit/Package.resolved', 'BitChord.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: spm-ipa-${{ runner.os }}-
+
+      - name: Build the IPA
+        run: |
+          set -o pipefail
+          # A non-interactive build can't answer Xcode's "trust this plugin/macro" prompts.
+          defaults write com.apple.dt.Xcode IDESkipPackagePluginFingerprintValidatation -bool YES
+          defaults write com.apple.dt.Xcode IDESkipMacroFingerprintValidation -bool YES
+          JOBS=$(sysctl -n hw.ncpu) XCB_EXTRA="-clonedSourcePackagesDirPath .spm" scripts/make-ipa.sh
+
+      - name: Upload the IPA
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: BitChord-ipa
+          path: build/*.ipa
+          if-no-files-found: error
+          retention-days: 30
