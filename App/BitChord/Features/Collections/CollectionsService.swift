@@ -155,7 +155,11 @@ final class LiveCollectionsService: CollectionsService {
         return library.collections[id] == nil ? nil : id
     }
 
-    func deleteDownloadedCollection(_ recordId: String) { _ = downloadLibrary().deleteCollection(recordId) }
+    func deleteDownloadedCollection(_ recordId: String) {
+        _ = downloadLibrary().deleteCollection(recordId)
+        // Taking the kept liked songs off the device says they're no longer wanted (Android 1.10).
+        if recordId == LikedSongsDownloads.likedMusicId { AppModel.current?.settings.downloadLikedSongs = false }
+    }
 
     func releaseIsDownloading(_ browseId: String) -> Bool {
         let active = downloads().active

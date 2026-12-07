@@ -97,6 +97,11 @@ public final class AppSettings {
         didSet { write(.wifiOnlyDownloads, wifiOnlyDownloads) }
     }
 
+    /// Keep every liked song downloaded (Android 1.10): Liked Music whole once, then each new like.
+    public var downloadLikedSongs: Bool = false {
+        didSet { write(.downloadLikedSongs, downloadLikedSongs) }
+    }
+
     // MARK: Playback
 
     /// Crossfade length in seconds; 0 is off. Clamped to ``crossfadeRange``.
@@ -915,6 +920,7 @@ public final class AppSettings {
         migrateDownloadQuality()
         downloadQuality = readEnum(.downloadQuality, default: .lossless)
         wifiOnlyDownloads = readBool(.wifiOnlyDownloads, default: true)
+        downloadLikedSongs = readBool(.downloadLikedSongs, default: false)
 
         crossfadeSeconds = readInt(.crossfadeSeconds, default: 0)
         smartFadeEnabled = readBool(.smartFadeEnabled, default: false)

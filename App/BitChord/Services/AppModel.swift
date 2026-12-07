@@ -233,6 +233,12 @@ final class AppModel {
     @ObservationIgnored private var started = false
     @ObservationIgnored private var observers: [PlaybackEventObserver] = []
     @ObservationIgnored private var trackers: [ChangeTracker] = []
+    /// "Download liked songs" (Android 1.10).
+    @ObservationIgnored private(set) lazy var likedDownloads = LikedSongsDownloads(
+        settings: settings, likeState: likeState, repository: repository,
+        isSignedIn: { [innerTube] in await innerTube.isSignedIn },
+        download: { [weak self] songs, target in _ = self?.downloads.download(songs, as: target) }
+    )
     @ObservationIgnored private let artworkWarmer = PlayerArtworkWarmer()
 
     init(
@@ -508,6 +514,7 @@ final class AppModel {
             // Downloads re-attach to their background session soon after launch, off the first frame.
             try? await Task.sleep(for: .seconds(2))
             _ = self.downloads
+            self.likedDownloads.start()
         }
         Task.detached(priority: .utility) { [streamResolver] in
             await streamResolver.prewarm()

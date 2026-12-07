@@ -209,6 +209,9 @@ struct SettingsScreen: View {
             SettingsSubToggleRow(title: L10n.downloadWifiOnly,
                                  badge: settings.wifiOnlyDownloads && metered == true ? L10n.blocking : nil,
                                  isOn: $settings.wifiOnlyDownloads)
+        case .downloadLikedSongs:
+            SettingsToggleRow(symbol: "heart.circle", title: L10n.downloadLikedSongs,
+                              subtitle: L10n.downloadLikedSongsSubtitle, isOn: $settings.downloadLikedSongs)
 
         case .preferMusicOnly:
             SettingsToggleRow(symbol: "play.rectangle", title: L10n.preferMusicOnly,
