@@ -80,6 +80,7 @@ enum BrowseStrings {
         case .albums: return L10n.albums
         case .artists: return L10n.artists
         case .playlists: return L10n.playlists
+        case .library: return L10n.library
         }
     }
 }

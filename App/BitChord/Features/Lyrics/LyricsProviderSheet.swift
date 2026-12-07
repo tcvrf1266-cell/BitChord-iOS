@@ -38,7 +38,7 @@ struct LyricsProviderRowState: Equatable {
 
     /// Every provider, in the listener's saved priority order, then any the order doesn't name.
     static func orderedSources(_ savedOrder: [LyricsSource]) -> [LyricsSource] {
-        savedOrder + LyricsSource.allCases.filter { !savedOrder.contains($0) }
+        savedOrder.filter { !$0.isWithdrawn } + LyricsSource.offered.filter { !savedOrder.contains($0) }
     }
 }
 

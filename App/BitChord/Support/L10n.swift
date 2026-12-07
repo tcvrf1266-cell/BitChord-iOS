@@ -2662,6 +2662,7 @@ enum L10n {
     static func signedBy(_ a1: String) -> String { String(format: tr("signed_by"), locale: LanguageBundle.locale, a1) }
     /// Custom
     static var sleepTimerCustom: String { tr("sleep_timer_custom") }
+    static var sleepTimerStart: String { tr("sleep_timer_start") }
     /// Fade out before pausing
     static var sleepTimerFadeOut: String { tr("sleep_timer_fade_out") }
     /// Gradually lowers volume over the last 30 seconds

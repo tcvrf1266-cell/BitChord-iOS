@@ -102,6 +102,8 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
     public var playbackSourceType: PlaybackSourceType?
     /// Browse id for an album, playlist or other source page.
     public var playbackSourceId: String?
+    /// A history row's "Remove from history" token (Android 1.9); nil anywhere else.
+    public var feedbackToken: String?
 
     public init(
         videoId: String,
@@ -127,7 +129,8 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
         isExplicit: Bool? = nil,
         playbackSource: String? = nil,
         playbackSourceType: PlaybackSourceType? = nil,
-        playbackSourceId: String? = nil
+        playbackSourceId: String? = nil,
+        feedbackToken: String? = nil
     ) {
         self.videoId = videoId
         self.title = title
@@ -153,6 +156,7 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
         self.playbackSource = playbackSource
         self.playbackSourceType = playbackSourceType
         self.playbackSourceId = playbackSourceId
+        self.feedbackToken = feedbackToken
     }
 
     /// The most specific identity the row has: its queue entry, then its playlist slot, then its
@@ -202,7 +206,7 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
         case videoId, title, artist, thumbnailUrl, durationText, artistId, albumId, albumName
         case isVideo, isVideoOrigin, setVideoId, queueTier, queueEntryId, radioName, localUri
         case downloadFormat, localPath, localDateAddedSeconds, localDateModifiedSeconds
-        case sourceQuality, isExplicit, playbackSource, playbackSourceType, playbackSourceId
+        case sourceQuality, isExplicit, playbackSource, playbackSourceType, playbackSourceId, feedbackToken
         /// Written by builds that predate ``queueTier``; read only.
         case fromAutoplay
     }
@@ -240,6 +244,7 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
         playbackSource = try c.decodeIfPresent(String.self, forKey: .playbackSource)
         playbackSourceType = (try? c.decodeIfPresent(PlaybackSourceType.self, forKey: .playbackSourceType)) ?? nil
         playbackSourceId = try c.decodeIfPresent(String.self, forKey: .playbackSourceId)
+        feedbackToken = try c.decodeIfPresent(String.self, forKey: .feedbackToken)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -268,6 +273,7 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
         try c.encodeIfPresent(playbackSource, forKey: .playbackSource)
         try c.encodeIfPresent(playbackSourceType, forKey: .playbackSourceType)
         try c.encodeIfPresent(playbackSourceId, forKey: .playbackSourceId)
+        try c.encodeIfPresent(feedbackToken, forKey: .feedbackToken)
     }
 }
 

@@ -489,6 +489,16 @@ public final class AppSettings {
         didSet { write(.hideHomeVideos, hideHomeVideos) }
     }
 
+    /// Android 1.10.1's Hide Lyrics Preview: no current-line strip above the scrubber.
+    public var hideLyricsPreview: Bool = false {
+        didSet { write(.hideLyricsPreview, hideLyricsPreview) }
+    }
+
+    /// Android 1.10's Disable Spotify Canvas: animated covers come from the other sources only.
+    public var disableSpotifyCanvas: Bool = false {
+        didSet { write(.disableSpotifyCanvas, disableSpotifyCanvas) }
+    }
+
     /// How tall a music video's picture may be in the player, or off (Android 1.10).
     public var musicVideoQuality: MusicVideoQuality = .auto {
         didSet { write(.musicVideoQuality, musicVideoQuality.rawValue) }
@@ -775,7 +785,7 @@ public final class AppSettings {
     /// The sources lyrics may ask, in the order to ask them.
     public var enabledLyricsSourcesInOrder: [LyricsSource] {
         guard syncedLyrics else { return [] }
-        return lyricsSourceOrder.filter(lyricsSources.contains)
+        return lyricsSourceOrder.filter { lyricsSources.contains($0) && !$0.isWithdrawn }
     }
 
     public var isWebDAVConfigured: Bool { !webdavUrl.isEmpty }
@@ -1020,6 +1030,8 @@ public final class AppSettings {
         hideTopPicks = readBool(.hideTopPicks, default: false)
         hideHomeMoods = readBool(.hideHomeMoods, default: false)
         hideHomeVideos = readBool(.hideHomeVideos, default: false)
+        hideLyricsPreview = readBool(.hideLyricsPreview, default: false)
+        disableSpotifyCanvas = readBool(.disableSpotifyCanvas, default: false)
         musicVideoQuality = readEnum(.musicVideoQuality, default: .auto)
         librarySort = readEnum(.librarySort, default: .default)
         detailSongSorts = readDetailSongSorts()
@@ -1180,8 +1192,8 @@ public final class AppSettings {
     /// declaration order, so a fresh install and an upgraded one agree on where a new one lands.
     nonisolated static func completedOrder(_ saved: [LyricsSource]) -> [LyricsSource] {
         var seen = Set<LyricsSource>()
-        let unique = saved.filter { seen.insert($0).inserted }
-        return unique + LyricsSource.allCases.filter { !seen.contains($0) }
+        let unique = saved.filter { !$0.isWithdrawn && seen.insert($0).inserted }
+        return unique + LyricsSource.offered.filter { !seen.contains($0) }
     }
 
     nonisolated static func parseNames<E: RawRepresentable>(_ joined: String?) -> [E] where E.RawValue == String {

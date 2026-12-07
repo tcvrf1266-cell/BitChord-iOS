@@ -182,10 +182,16 @@ final class AppModel {
     /// The signed-in Spotify account's playlists (Android 1.10).
     @ObservationIgnored private(set) lazy var spotifyLibrary = SpotifyLibrary(tokens: spotifyTokens)
 
-    /// Animated cover art (Apple Music, Tidal, community, Spotify).
+    /// Animated cover art (Apple Music, Tidal, community, Spotify). Its own token store, so Disable
+    /// Spotify Canvas (Android 1.10) turns Spotify off here without signing the library out.
     @ObservationIgnored private(set) lazy var canvas = CanvasRepository(
         session: BitChordHTTP.session,
-        tokens: spotifyTokens)
+        tokens: CanvasSpotifyTokenStore(
+            session: BitChordHTTP.session,
+            cookie: { [settings] in
+                await MainActor.run { settings.disableSpotifyCanvas ? "" : settings.spotifySpdcToken }
+            },
+            harvester: SpotifyTokenHarvester()))
 
     /// Listen Together: party membership and the socket. The sync coordinator starts once a party
     /// is joined (see ``partySync``).

@@ -147,6 +147,13 @@ final class AppleCatalogueProviderTests: XCTestCase {
         XCTAssertEqual(hit.duration, 248)
         XCTAssertEqual(hit.lyricsURL, "https://lrc.red/s/USQX91300809.ttml")
         XCTAssertNil(BiniLyricsProvider.firstHit(#"{"total":0}"#))
+
+        // Android 1.10.1 (aec911e9): a search by name takes only a hit that passes the checks.
+        let medley = BiniLyricsProvider.Hit(trackName: "Mockingbird (DJ Mix)", artistName: "Various", duration: 118, isrc: "USUM70500001")
+        let song = BiniLyricsProvider.Hit(trackName: "Mockingbird", artistName: "Eminem", duration: 251, isrc: "USIR10400001")
+        XCTAssertEqual(BiniLyricsProvider.best([medley, song], title: "Mockingbird", artist: "Eminem", seconds: 251), song)
+        XCTAssertNil(BiniLyricsProvider.best([medley], title: "Mockingbird", artist: "Eminem", seconds: 251))
+        XCTAssertNil(BiniLyricsProvider.best([song], title: "Mockingbird", artist: "Eminem", seconds: 200))
     }
 
     func testBiniLyricsIdentifiesOnceAndReusesTheHitForTheWords() async throws {
@@ -316,6 +323,16 @@ final class CommunityProviderTests: XCTestCase {
         let lines = try XCTUnwrap(YouTubeMusicLyricsProvider.lines(inBrowse: LyricsJSON.parse(try Fixture.text("youtube-browse-lyrics-4D7u5KF7SP8.json"))))
         XCTAssertEqual(lines.first?.text, "Tile press soft fast press hang")
         XCTAssertTrue(lines.allSatisfy { $0.timeMs == 0 && !$0.text.contains("\r") })
+    }
+
+    /// Android 1.10.1 (eba87458): the phone client's page carries per-line timings.
+    func testYouTubeMusicTimedLyricsAreReadFromTheMobilePage() throws {
+        let page = LyricsJSON.parse(#"{"contents":{"elementRenderer":{"newElement":{"type":{"componentType":{"model":{"timedLyricsModel":{"lyricsData":{"timedLyricsData":[{"lyricLine":"First line","cueRange":{"startTimeMilliseconds":"1200","endTimeMilliseconds":"3400"}},{"lyricLine":"  ","cueRange":{"startTimeMilliseconds":"3500"}},{"lyricLine":"Second line","cueRange":{"startTimeMilliseconds":"3600"}}]}}}}}}}}}"#)
+        let lines = try XCTUnwrap(YouTubeMusicLyricsProvider.timedLines(inBrowse: page))
+        XCTAssertEqual(lines.map(\.text), ["First line", "Second line"])
+        XCTAssertEqual(lines.map(\.timeMs), [1_200, 3_600])
+        XCTAssertEqual(lines.first?.sungUntilMs, 3_400)
+        XCTAssertNil(YouTubeMusicLyricsProvider.timedLines(inBrowse: LyricsJSON.parse(#"{"contents":{}}"#)))
     }
 
     func testReadsTranscriptCuesAsTimedLines() throws {

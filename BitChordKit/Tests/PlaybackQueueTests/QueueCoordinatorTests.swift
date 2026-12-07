@@ -308,20 +308,23 @@ final class QueueCoordinatorTests: XCTestCase {
     }
 
     @MainActor
-    func testJumpingBackwardSeeksWithoutChangingTheQueue() {
-        let songs = [testSong("s0"), testSong("s1"), testSong("s2")]
+    func testJumpingBackwardReplaysTheHistoryRowWithoutRequeueingLaterHistory() {
+        let songs = [testSong("s0"), testSong("s1"), testSong("s2"), testSong("s3")]
         let controller = PlaybackQueueController(settings: makeSettings())
         let recorder = ItemChangeRecorder()
         recorder.attach(to: controller)
         controller.setItems(songs, startIndex: 2)
         controller.jump(to: 0)
-        XCTAssertEqual(controller.state.ids, ["s0", "s1", "s2"])
-        XCTAssertEqual(controller.state.currentIndex, 0)
+        // s0 moves up to the playhead; s1 and the track that was playing stay history, s3 still
+        // comes next (Android 1.10.1, 991f5e81).
+        XCTAssertEqual(controller.state.ids, ["s1", "s2", "s0", "s3"])
+        XCTAssertEqual(controller.state.currentIndex, 2)
         XCTAssertEqual(recorder.last?.playback, .play)
+        XCTAssertEqual(recorder.last?.song?.videoId, "s0")
 
         // A tap on the playing row restarts it.
         recorder.reset()
-        controller.jump(to: 0)
+        controller.jump(to: 2)
         XCTAssertEqual(recorder.changes.count, 1)
         XCTAssertEqual(recorder.last?.startPositionMs, 0)
         XCTAssertEqual(controller.jump(to: 7), .ignored)

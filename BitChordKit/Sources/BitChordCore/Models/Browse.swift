@@ -98,8 +98,13 @@ public enum SearchFilter: String, Codable, Hashable, Sendable, CaseIterable, Ide
     case albums = "ALBUMS"
     case artists = "ARTISTS"
     case playlists = "PLAYLISTS"
+    /// The signed-in account's own library only (Android 1.10, #1483).
+    case library = "LIBRARY"
 
     public var id: String { rawValue }
+
+    /// Only the signed-in account has a library to search.
+    public var requiresAuth: Bool { self == .library }
 
     public var label: String {
         switch self {
@@ -109,6 +114,7 @@ public enum SearchFilter: String, Codable, Hashable, Sendable, CaseIterable, Ide
         case .albums: return "Albums"
         case .artists: return "Artists"
         case .playlists: return "Playlists"
+        case .library: return "Library"
         }
     }
 
@@ -121,6 +127,7 @@ public enum SearchFilter: String, Codable, Hashable, Sendable, CaseIterable, Ide
         case .albums: return "EgWKAQIYAWoKEAkQChAFEAMQBA=="
         case .artists: return "EgWKAQIgAWoKEAkQChAFEAMQBA=="
         case .playlists: return "EgWKAQIoAWoKEAkQChAFEAMQBA=="
+        case .library: return "agIYBA=="
         }
     }
 }

@@ -118,6 +118,15 @@ struct SongActionsSheet: View {
         }
 
         SongDownloadRow(song: song, isOffline: isOffline, accent: palette.accentColor)
+        // Android 1.9: only a history row carries the token (its own menu's DELETE item).
+        if let token = song.feedbackToken, store.service.isSignedIn {
+            SheetActionRow(symbol: AppSymbol.history, label: L10n.removeFromHistory, accent: palette.accentColor,
+                           identifier: "songActions.removeFromHistory") {
+                dismiss()
+                let store = self.store
+                Task { await store.removeFromHistory(song, token: token) }
+            }
+        }
         SheetActionRow(symbol: AppSymbol.radio, label: L10n.startRadio, accent: palette.accentColor, identifier: "songActions.radio") {
             close()
             Task { await player.startRadio(from: song) }
@@ -326,6 +335,9 @@ struct SleepTimerPicker: View {
 
     @Environment(PlayerController.self) private var player
     @Environment(AppSettings.self) private var settings
+    @State private var choosingCustom = false
+    @State private var customHours = 1
+    @State private var customMinutes = 30
 
     var body: some View {
         let timer = player.sleepTimer
@@ -340,6 +352,7 @@ struct SleepTimerPicker: View {
             ForEach(SleepTimerRequest.presetMinutes, id: \.self) { minutes in
                 presetOption(minutes, timer: timer)
             }
+            customOption(timer)
             SheetDivider(color: divider)
             fadeOutToggle
             if timer != nil {
@@ -365,6 +378,64 @@ struct SleepTimerPicker: View {
         let label: String = minutes == 60 ? L10n.oneHour : L10n.minuteCount(minutes)
         let selected: Bool = timer?.presetMinutes == minutes && timer?.afterTrack != true
         return option(label, selected: selected) { player.startSleepTimer(minutes: minutes) }
+    }
+
+    /// Android 1.9's custom duration: anything from 5 minutes to 12 hours, picked on two wheels.
+    @ViewBuilder
+    private func customOption(_ timer: SleepTimerState?) -> some View {
+        let custom = timer?.presetMinutes.map { !SleepTimerRequest.presetMinutes.contains($0) } ?? false
+        Button {
+            Haptics.shared.play(.select)
+            withAnimation(.easeInOut(duration: 0.2)) { choosingCustom.toggle() }
+        } label: {
+            HStack {
+                Text(custom ? "\(L10n.sleepTimerCustom) · \(Self.durationLabel(timer?.presetMinutes ?? 0))" : L10n.sleepTimerCustom)
+                    .font(CollectionsType.body)
+                Spacer()
+                if custom {
+                    Image(systemName: AppSymbol.check)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(accent)
+                } else {
+                    Image(systemName: choosingCustom ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("sleepTimer.custom")
+        if choosingCustom {
+            HStack(spacing: 0) {
+                Picker(L10n.hourCount(customHours), selection: $customHours) {
+                    ForEach(0...12, id: \.self) { Text(L10n.hourCount($0)).tag($0) }
+                }
+                .pickerStyle(.wheel)
+                Picker(L10n.minuteCount(customMinutes), selection: $customMinutes) {
+                    ForEach(Array(stride(from: 0, through: 55, by: 5)), id: \.self) { Text(L10n.minuteCount($0)).tag($0) }
+                }
+                .pickerStyle(.wheel)
+            }
+            .frame(height: 140)
+            .padding(.horizontal, 12)
+            let total = min(max(customHours * 60 + customMinutes, 5), 12 * 60)
+            option("\(L10n.sleepTimerStart) · \(Self.durationLabel(total))", selected: false) {
+                player.startSleepTimer(minutes: total)
+            }
+        }
+    }
+
+    static func durationLabel(_ minutes: Int) -> String {
+        let hours = minutes / 60
+        let rest = minutes % 60
+        switch (hours, rest) {
+        case (0, _): return L10n.minuteCount(rest)
+        case (_, 0): return L10n.hourCount(hours)
+        default: return "\(L10n.hourCount(hours)) \(L10n.minuteCount(rest))"
+        }
     }
 
     /// Android 1.10's "Fade out" row: toggles the 30-second volume fade without leaving the picker.

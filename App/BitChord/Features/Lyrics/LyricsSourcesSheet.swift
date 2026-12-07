@@ -76,14 +76,7 @@ struct LyricsSourcesSheet: View {
             .environment(\.editMode, .constant(.active))
             .accessibilityIdentifier("lyricsSources.list")
 
-            Divider()
-            AlertActionRow(
-                label: settings.paxSenixApiKey.isEmpty ? L10n.paxsenixApiKeyMissing : L10n.paxsenixApiKeyConfigured,
-                emphasised: false
-            ) {
-                keyInput = settings.paxSenixApiKey
-                editingKey = true
-            }
+            // The PaxSenix key row is gone with PaxSenix itself (Android 1.10.1).
             Divider()
             syllableSyncRow
             Divider()

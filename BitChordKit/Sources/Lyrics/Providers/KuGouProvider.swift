@@ -138,6 +138,15 @@ public struct KuGouProvider: LyricsProvider {
         return body.dropLast(tailCut).joined(separator: "\n")
     }
 
+    /// KuGou's and QQ's "纯音乐，请欣赏" ("pure music, please enjoy"), the file they serve for an
+    /// instrumental, once parsed. The repository asks this of every source's answer, since several
+    /// relay those catalogues, so none of them sings it (Android 1.10.1, e0ce3161).
+    public static func isInstrumentalNotice(_ lines: [LyricLine]) -> Bool {
+        let sung = lines.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        return !sung.isEmpty && sung.allSatisfy { instrumental.containsMatch(in: $0) }
+    }
+
+    private static let instrumental = LyricsRegex("纯音乐.*欣赏")
     private static let parenthetical = LyricsRegex(#"[(（].*?[)）]"#)
     private static let stamped = LyricsRegex(#"\[[0-9]{2}:[0-9]{2}\.[0-9]{2,3}\].*"#)
     private static let credit = LyricsRegex(#".+\][^\[]+[:：].+"#)

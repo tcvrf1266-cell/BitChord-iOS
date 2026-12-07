@@ -116747,6 +116747,23 @@
         }
       }
     },
+    "sleep_timer_start" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start timer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avvia timer"
+          }
+        }
+      }
+    },
     "smart_version_alignment" : {
       "extractionState" : "manual",
       "localizations" : {

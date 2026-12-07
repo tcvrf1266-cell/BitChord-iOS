@@ -64,7 +64,7 @@ public enum LyricsSource: String, Codable, Hashable, Sendable, CaseIterable, Ide
         case .simpMusic: return "Matched on the video, so never the wrong edit"
         case .unison: return "Contributed by listeners, so it has what nobody licensed"
         case .youtubeTranscript: return "Timed captions matched to the exact playing video"
-        case .youtubeMusic: return "Plain lyrics from the playing video's Lyrics tab"
+        case .youtubeMusic: return "Timed lyrics from the playing video's Lyrics tab"
         case .megalobiz: return "Community-made, whole-line LRC"
         case .kuGou: return "Whole lines, strong outside the English catalogue"
         case .lrcLib: return "Whole lines only, and always up"
@@ -90,4 +90,13 @@ public enum LyricsSource: String, Codable, Hashable, Sendable, CaseIterable, Ide
     public static let legacySources: Set<LyricsSource> = [
         .lyricsPlus, .paxSenix, .betterLyrics, .simpMusic, .kuGou, .lrcLib, .musixmatch, .genius,
     ]
+
+    /// Removed in Android 1.10.1 after a legal notice from Musixmatch: never offered, never asked.
+    /// The cases stay only so settings saved by an older build still decode.
+    public static let withdrawn: Set<LyricsSource> = [.paxSenix, .paxSenixSpotify, .paxSenixMusixmatch, .musixmatch]
+
+    public var isWithdrawn: Bool { Self.withdrawn.contains(self) }
+
+    /// Every source still offered, in declaration order.
+    public static var offered: [LyricsSource] { allCases.filter { !$0.isWithdrawn } }
 }

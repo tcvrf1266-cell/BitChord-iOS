@@ -32,6 +32,9 @@ final class SearchModel {
     private(set) var scrollResetTrigger = 0
 
     @ObservationIgnored var catalog: BrowseCatalog?
+    /// Whether a YouTube Music account is signed in, for the Library filter, which has nothing to
+    /// search without one.
+    @ObservationIgnored var isSignedIn: @MainActor () -> Bool = { true }
     @ObservationIgnored private var searchSubmitted = false
     @ObservationIgnored private var newestRequestId = 0
     @ObservationIgnored private var session: Session?
@@ -150,6 +153,11 @@ final class SearchModel {
         session = nil
         loadingMore = false
         let filter = self.filter
+        if filter.requiresAuth && !isSignedIn() {
+            results = .error(L10n.librarySignInDescription)
+            resultsAreFinal = true
+            return
+        }
         let key = Self.cacheKey(query, filter)
         // Something to look at immediately: the exact answer if this query ran before, else the
         // closest earlier one. Only fall back to the skeleton with neither.

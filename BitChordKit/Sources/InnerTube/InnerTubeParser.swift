@@ -723,8 +723,22 @@ public enum InnerTubeParser {
             // Only playlist rows carry one; on an album or a search hit this is simply absent, which
             // is what makes "remove from playlist" offer itself exactly where it means something.
             setVideoId: renderer.o("playlistItemData").s("playlistSetVideoId"),
-            isExplicit: hasExplicitBadge(renderer)
+            isExplicit: hasExplicitBadge(renderer),
+            feedbackToken: removeFromHistoryToken(renderer)
         )
+    }
+
+    /// The "Remove from history" token on a history row's menu (Android 1.9). The same plain menu
+    /// items carry other feedback ("Don't recommend this"), so only the DELETE item's is taken:
+    /// sending a stranger's token would quietly do something else to the account.
+    static func removeFromHistoryToken(_ renderer: InnerTubeJSON) -> String? {
+        for item in renderer.o("menu").o("menuRenderer").a("items") ?? [] {
+            guard let service = item.o("menuServiceItemRenderer"),
+                  service.o("icon").s("iconType") == "DELETE",
+                  let token = service.o("serviceEndpoint").o("feedbackEndpoint").s("feedbackToken") else { continue }
+            return token
+        }
+        return nil
     }
 
     /// The promoted result at the top of an unfiltered search is a `musicCardShelfRenderer`. Unlike

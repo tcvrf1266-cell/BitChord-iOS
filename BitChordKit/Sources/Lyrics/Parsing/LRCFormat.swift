@@ -14,20 +14,33 @@ public enum LRCFormat {
     ///
     /// Lines written by `enhancedLRC` come back word-synced, with their duet side.
     public static func parse(_ lrc: String) -> [LyricLine] {
-        let all = lrc.kLines.compactMap { line -> LyricLine? in
-            guard let match = stamp.firstMatch(in: line) else { return nil }
-            let body = line.kSubstring(from: match.end)
+        let all = lrc.kLines.flatMap { line -> [LyricLine] in
+            // `[00:12.00][00:45.00]Chorus` is one line sung at each stamp: the compressed form
+            // many LRC files use for a repeated chorus (Android 1.10.1, 7ee0303a). Reading only
+            // the first stamp showed "[00:45.00]Chorus" at 0:12 and nothing at 0:45.
+            var stamps: [LyricsMatch] = []
+            var next = stamp.firstMatch(in: line)
+            while let match = next {
+                stamps.append(match)
+                next = stamp.firstMatch(in: line, from: match.end).flatMap { $0.start == match.end ? $0 : nil }
+            }
+            guard let last = stamps.last else { return [] }
+            let body = line.kSubstring(from: last.end)
             // Detect the RTL marker that was written by `enhancedLRC`.
             let (text, alignment) = strippingAlignmentMarker(body)
-            return LyricLine(
-                timeMs: milliseconds(match.groupValues[1], match.groupValues[2], match.groupValues[3]),
-                // Stripped rather than rebuilt from the runs below: the spacing and
-                // punctuation between two words belong to the line, and re-joining the words
-                // with single spaces would quietly rewrite a line that never had them.
-                text: wordStamp.replacing(in: text, with: "").kTrimmed,
-                words: wordRuns(text),
-                alignment: alignment
-            )
+            // Stripped rather than rebuilt from the runs below: the spacing and punctuation
+            // between two words belong to the line, and re-joining the words with single
+            // spaces would quietly rewrite a line that never had them.
+            let sung = wordStamp.replacing(in: text, with: "").kTrimmed
+            let words = wordRuns(text)
+            return stamps.map { match in
+                LyricLine(
+                    timeMs: milliseconds(match.groupValues[1], match.groupValues[2], match.groupValues[3]),
+                    text: sung,
+                    words: words,
+                    alignment: alignment
+                )
+            }
         }.kSortedBy(\.timeMs)
 
         let kept = all.enumerated().filter { index, line in

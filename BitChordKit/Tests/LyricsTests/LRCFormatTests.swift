@@ -196,4 +196,11 @@ final class LRCWriterTests: XCTestCase {
         // Clamped to run forwards: the background starts before the lead's last word.
         XCTAssertEqual(read.first?.background?.words.first?.startMs, 1_300)
     }
+
+    /// Android 1.10.1 (7ee0303a): a compressed chorus is sung at each of its stamps.
+    func testACompressedLineIsSungAtEveryStamp() {
+        let lines = LRCFormat.parse("[00:12.00][00:45.00]Chorus\n[00:20.00]Verse")
+        XCTAssertEqual(lines.filter { !$0.text.isEmpty }.map(\.timeMs), [12_000, 20_000, 45_000])
+        XCTAssertEqual(lines.filter { !$0.text.isEmpty }.map(\.text), ["Chorus", "Verse", "Chorus"])
+    }
 }

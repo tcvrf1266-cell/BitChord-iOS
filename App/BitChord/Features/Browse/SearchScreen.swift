@@ -54,6 +54,7 @@ struct SearchScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if search.catalog == nil { search.catalog = model.repository }
+            search.isSignedIn = { [weak model] in model?.accounts.isSignedIn ?? false }
             #if DEBUG
             if let text = BrowseDebugLaunch.take("typing:") { search.onQueryChange(text) }
             #endif

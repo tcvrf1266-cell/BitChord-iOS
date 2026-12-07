@@ -297,4 +297,24 @@ final class TrackMatcherTests: XCTestCase {
         XCTAssertTrue(SourceResolver.sameRecordingAs(jioSaavnCandidate, catalogue.durationSec))
         XCTAssertTrue(TrackMatcher.withinSeconds(song("Sao Paulo", "The Weeknd, Anitta", "5:02"), catalogue, 2))
     }
+
+    // MARK: TrackMatcherAccentsTest (Android 1.10.1, #1179)
+
+    func testATurkishTitleMatchesItsUnaccentedUpload() {
+        XCTAssertTrue(TrackMatcher.matches(song("Simarik", "Tarkan"), title: "Şımarık", artist: "Tarkan"))
+        XCTAssertTrue(TrackMatcher.matches(song("Şımarık", "Tarkan"), title: "Simarik", artist: "Tarkan"))
+    }
+
+    func testAnAccentedArtistMatchesItsUnaccentedSpelling() {
+        XCTAssertTrue(TrackMatcher.matches(song("Nilüfer", "Muslum Gurses"), title: "Nilüfer", artist: "Müslüm Gürses"))
+    }
+
+    func testADifferentTitleStillDoesNotMatch() {
+        XCTAssertFalse(TrackMatcher.matches(song("Kuzu Kuzu", "Tarkan"), title: "Şımarık", artist: "Tarkan"))
+    }
+
+    /// Hindi vowel signs are combining marks; they tell these two words apart.
+    func testOtherScriptsKeepTheirMarks() {
+        XCTAssertNotEqual(TrackMatcher.foldLatin("दिल"), TrackMatcher.foldLatin("दल"))
+    }
 }

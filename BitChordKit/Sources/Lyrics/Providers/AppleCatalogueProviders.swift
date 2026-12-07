@@ -117,7 +117,10 @@ public final class BiniLyricsProvider: LyricsProvider, LyricsRecordingIdentifier
         }
         // A miss is a 404 here rather than an empty result set, which `get` turns into nil.
         guard let body = await http.get(LyricsURL.make(Self.base, query)) else { return nil }
-        return Self.firstHit(body)
+        let hits = Self.hits(body)
+        // A lookup by ISRC names the recording; a search by name can put another first.
+        if let isrc = request.isrc, !isrc.kIsBlank { return hits.first }
+        return Self.best(hits, title: request.title, artist: request.artist, seconds: request.seconds)
     }
 
     /// The document a search already found, fetched and parsed.
@@ -129,18 +132,93 @@ public final class BiniLyricsProvider: LyricsProvider, LyricsRecordingIdentifier
         return LyricsProviderAnswer(lines: lines, isrc: hit.isrc.flatMap { $0.kIsBlank ? nil : $0 })
     }
 
-    static func firstHit(_ body: String) -> Hit? {
-        guard let root = LyricsJSON.parse(body)?.object, let first = root["results"]?.array?.first?.object else { return nil }
-        return Hit(
-            trackName: first["track_name"]?.content,
-            artistName: first["artist_name"]?.content,
-            albumName: first["album_name"]?.content,
-            duration: first["duration"]?.long,
-            isrc: first["isrc"]?.content,
-            timingType: first["timing_type"]?.content,
-            lyricsURL: first["lyricsUrl"]?.content
-        )
+    static func firstHit(_ body: String) -> Hit? { hits(body).first }
+
+    static func hits(_ body: String) -> [Hit] {
+        guard let root = LyricsJSON.parse(body)?.object, let results = root["results"]?.array else { return [] }
+        return results.compactMap(\.object).map { row in
+            Hit(
+                trackName: row["track_name"]?.content,
+                artistName: row["artist_name"]?.content,
+                albumName: row["album_name"]?.content,
+                duration: row["duration"]?.content.flatMap(Double.init).map { Int($0.rounded()) },
+                isrc: row["isrc"]?.content,
+                timingType: row["timing_type"]?.content,
+                lyricsURL: row["lyricsUrl"]?.content
+            )
+        }
     }
+
+    /// The search by name can put another recording first: for "Mockingbird" by Eminem the first
+    /// hit is a 118-second DJ-mix medley, and its ISRC was then handed to every other source
+    /// (Android 1.10.1, aec911e9). A hit is taken only if every check passes, as lrc.red's own
+    /// matcher requires: the title outside its brackets and any " - " suffix is the same; the
+    /// bracket words naming a different recording (live, remix, acoustic…) are the same; at
+    /// least one credited artist is shared; it carries an ISRC; and the length is within 3
+    /// seconds when both are known. The closest in length wins, the search's rank breaks a tie.
+    static func best(_ hits: [Hit], title: String, artist: String, seconds: Int) -> Hit? {
+        let wantedTitle = coreOf(title)
+        let wantedVersion = versionOf(title)
+        let wantedArtists = artistsOf(artist)
+        func distance(_ hit: Hit) -> Int {
+            guard seconds > 0, let duration = hit.duration else { return 0 }
+            return abs(duration - seconds)
+        }
+        let passing = hits.filter { hit in
+            guard let name = hit.trackName, let isrc = hit.isrc, isrcPattern.matches(isrc.kTrimmed.uppercased()) else {
+                return false
+            }
+            return coreOf(name) == wantedTitle
+                && versionOf(name) == wantedVersion
+                && (wantedArtists.isEmpty || !artistsOf(hit.artistName ?? "").isDisjoint(with: wantedArtists))
+                && distance(hit) <= durationToleranceSeconds
+        }
+        return passing.enumerated().min { lhs, rhs in
+            (distance(lhs.element), lhs.offset) < (distance(rhs.element), rhs.offset)
+        }?.element
+    }
+
+    /// "Song (Live) - 2011 Remaster" → "song".
+    private static func coreOf(_ title: String) -> String {
+        let stripped = bracketed.replacing(in: title, with: " ")
+        let head = stripped.range(of: " - ").map { String(stripped[..<$0.lowerBound]) } ?? stripped
+        let core = normalized(head)
+        return core.isEmpty ? normalized(title) : core
+    }
+
+    /// The version words in the parts `coreOf` throws away.
+    private static func versionOf(_ title: String) -> Set<String> {
+        let tail = title.range(of: " - ").map { String(title[$0.upperBound...]) } ?? ""
+        let extras = bracketed.allMatches(in: title).map(\.value).joined(separator: " ") + " " + tail
+        return Set(normalized(extras).split(separator: " ").map(String.init).filter { versionWords.contains($0) })
+    }
+
+    private static func artistsOf(_ artist: String) -> Set<String> {
+        Set(artistSeparators.split(artist).map(normalized).filter { !$0.isEmpty })
+    }
+
+    /// Lower case, accents off ("ROSÉ" is "rose"), and only letters and digits.
+    private static func normalized(_ value: String) -> String {
+        let bare = String(String.UnicodeScalarView(
+            value.decomposedStringWithCanonicalMapping.unicodeScalars.filter { $0.properties.generalCategory != .nonspacingMark }
+        )).lowercased()
+        return String(bare.map { $0.isLetter || $0.isNumber ? $0 : " " })
+            .split(separator: " ").joined(separator: " ")
+    }
+
+    private static let durationToleranceSeconds = 3
+    private static let isrcPattern = LyricsRegex("[A-Z]{2}[A-Z0-9]{3}[0-9]{7}")
+    private static let bracketed = LyricsRegex(#"[(\[][^)\]]*[)\]]"#)
+    private static let artistSeparators = LyricsRegex(
+        #"\s*(?:,|&|;|/|\s+and\s+|\s+x\s+|\s+with\s+|\s+feat\.?\s+|\s+ft\.?\s+)\s*"#,
+        caseInsensitive: true
+    )
+    /// Bracket words that make it a different recording, not a different label.
+    private static let versionWords: Set<String> = [
+        "live", "remix", "remixed", "mix", "acoustic", "unplugged", "instrumental",
+        "karaoke", "cappella", "acapella", "demo", "edit", "version", "cover",
+        "sped", "slowed", "reverb", "nightcore", "lofi", "orchestral", "extended",
+    ]
 }
 
 extension LyricsProviderRequest {

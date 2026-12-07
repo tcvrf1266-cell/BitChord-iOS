@@ -251,7 +251,7 @@ struct PlayerDeck: View {
         VStack(spacing: 0) {
             if model.panes.lyricsOpen {
                 PlayerLyricsStatus(session: model.lyrics) { model.sheet = .lyricsProvider }
-            } else {
+            } else if !app.settings.hideLyricsPreview {
                 PlayerLyricStrip(session: model.lyrics) {
                     withAnimation(NowPlayingMotion.collapse) { model.panes.openLyrics() }
                 }

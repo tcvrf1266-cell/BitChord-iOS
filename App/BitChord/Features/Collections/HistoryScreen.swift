@@ -29,7 +29,13 @@ struct HistoryScreen: View {
                     // something that could repeat is one bad response from a crash.
                     ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
                         CollectionsSongRow(song: song) {
-                            player.play(songs, startAt: index, source: QueueSource(title: L10n.history, type: .history))
+                            // The queue doesn't carry the history rows' removal tokens.
+                            let queue = songs.map { song -> Song in
+                                var copy = song
+                                copy.feedbackToken = nil
+                                return copy
+                            }
+                            player.play(queue, startAt: index, source: QueueSource(title: L10n.history, type: .history))
                         } onMore: {
                             model.router.present(.songActions(song))
                         }

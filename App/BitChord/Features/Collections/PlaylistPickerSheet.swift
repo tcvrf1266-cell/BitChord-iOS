@@ -18,6 +18,9 @@ struct PlaylistPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var creating: Bool
     @State private var selection = PlaylistPickerSelection()
+    /// Find a playlist (Android 1.10's PlaylistFilter.kt). Ticks a search hides are kept, so a
+    /// search can't quietly drop one already chosen.
+    @State private var query = ""
 
     private var store: CollectionsStore { CollectionsStore.shared(for: model) }
 
@@ -69,7 +72,17 @@ struct PlaylistPickerSheet: View {
                         .padding(.vertical, 18)
                 } else {
                     SheetDivider(vertical: 6)
-                    ForEach(store.playlists) { playlist in
+                    PlaylistSearchField(query: $query)
+                    let shown = PlaylistFilter.filter(store.playlists, query: query) { $0.title }
+                    if shown.isEmpty {
+                        Text(L10n.noPlaylistsMatch(query.trimmingCharacters(in: .whitespacesAndNewlines)))
+                            .font(CollectionsType.bodySmall)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 18)
+                    }
+                    ForEach(shown) { playlist in
                         PlaylistRow(playlist: playlist, selected: selection.isTicked(playlist.playlistId)) {
                             selection.toggle(playlist.playlistId)
                         }
@@ -92,6 +105,7 @@ struct PlaylistPickerSheet: View {
             .padding(.bottom, 24)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
     }
 
     /// One line for the whole batch, saying the outcome that matters most (MainActivity's `onAdd`).
@@ -142,6 +156,57 @@ struct PlaylistPickerSelection: Equatable {
     /// The ticked playlists in the list's order — the order they are added in.
     func picked(from playlists: [UserPlaylist]) -> [UserPlaylist] {
         playlists.filter { isTicked($0.playlistId) }
+    }
+}
+
+/// Add to playlist's Find a playlist (PlaylistFilter.kt): the playlists whose name holds every
+/// word of the query, in any order, ignoring case and accents, so "beyonce" finds "Beyoncé". All
+/// of them for a blank query, kept in the library's order.
+enum PlaylistFilter {
+    static func filter<T>(_ playlists: [T], query: String, name: (T) -> String) -> [T] {
+        let words = folded(query).split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard !words.isEmpty else { return playlists }
+        return playlists.filter { playlist in
+            let title = folded(name(playlist))
+            return words.allSatisfy { title.contains($0) }
+        }
+    }
+
+    private static func folded(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+    }
+}
+
+/// The search box over the picker's list.
+private struct PlaylistSearchField: View {
+    @Binding var query: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(.secondary)
+            TextField(L10n.findAPlaylist, text: $query)
+                .font(CollectionsType.body)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.clear)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .padding(.horizontal, 22)
+        .padding(.vertical, 8)
+        .accessibilityIdentifier("picker.search")
     }
 }
 

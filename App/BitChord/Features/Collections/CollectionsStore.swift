@@ -661,6 +661,20 @@ final class CollectionsStore {
 
     private(set) var history: LoadState<[Song]> = .loading
 
+    /// Removes one listen from the account's history (Android 1.9): gone from the page at once, and
+    /// the page reloads if YouTube Music refuses.
+    func removeFromHistory(_ song: Song, token: String) async {
+        if case .success(let songs) = history {
+            let remaining = songs.filter { $0.feedbackToken != token }
+            history = remaining.isEmpty ? .error(L10n.historyEmpty) : .success(remaining)
+        }
+        do {
+            try await service.setLibraryStatus(token: token)
+        } catch {
+            await loadHistory()
+        }
+    }
+
     /// Loaded on each visit: a page whose subject is what happened most recently must not open on
     /// the state it was in last time.
     func loadHistory() async {

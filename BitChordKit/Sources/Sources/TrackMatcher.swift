@@ -291,7 +291,7 @@ public enum TrackMatcher {
         while words.count > 1, let last = words.last, trailingNoise.contains(last) {
             words.removeLast()
         }
-        return TitleParts(words: words, core: words.joined(), versions: versions.sorted(), context: context)
+        return TitleParts(words: words, core: foldLatin(words.joined()), versions: versions.sorted(), context: context)
     }
 
     /// Files one dropped segment under versions or context. A segment naming a take is identity;
@@ -338,7 +338,7 @@ public enum TrackMatcher {
     /// "AR Rahman".
     static func artistNames(_ value: String) -> Set<[String]> {
         Set(
-            artistSeparators.split(value.lowercased())
+            artistSeparators.split(foldLatin(value.lowercased()))
                 .map { name in
                     wordSplit.split(name).map { nonAlnum.replacing(in: $0, with: "") }.filter { $0.count > 1 }
                 }
@@ -347,6 +347,37 @@ public enum TrackMatcher {
     }
 
     private static func sameArtist(_ a: [String], _ b: [String]) -> Bool { runOf(a, b) || runOf(b, a) }
+
+    /// Latin letters without their accents, for comparing only: "Şımarık" and the "Simarik" an
+    /// upload without a Turkish keyboard files it under are one title, and "Müslüm Gürses" is
+    /// "Muslum Gurses" (Android 1.10.1, #1179). Turkish dotless ı has no decomposition, so it is
+    /// mapped by hand. Latin only: other scripts carry vowels as combining marks (Hindi's matras),
+    /// and dropping those would make different words equal. Queries keep the accents.
+    static func foldLatin(_ text: String) -> String {
+        var folded = String.UnicodeScalarView()
+        for scalar in text.precomposedStringWithCanonicalMapping.unicodeScalars {
+            if scalar == "\u{0131}" {
+                folded.append("i")
+            } else if isLatinLetter(scalar) {
+                for piece in String(scalar).decomposedStringWithCanonicalMapping.unicodeScalars
+                where piece.properties.generalCategory != .nonspacingMark {
+                    folded.append(piece)
+                }
+            } else {
+                folded.append(scalar)
+            }
+        }
+        return String(folded)
+    }
+
+    /// Latin-1 Supplement through Latin Extended-B, and Latin Extended Additional: the blocks
+    /// whose letters decompose into a base letter and its accents.
+    private static func isLatinLetter(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x00C0...0x024F, 0x1E00...0x1EFF: return scalar.properties.isAlphabetic
+        default: return false
+        }
+    }
 
     /// Whether `outer` contains `inner` as a run of whole words.
     private static func runOf(_ outer: [String], _ inner: [String]) -> Bool {

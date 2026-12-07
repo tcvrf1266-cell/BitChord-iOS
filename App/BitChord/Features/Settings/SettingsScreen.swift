@@ -326,11 +326,17 @@ struct SettingsScreen: View {
         case .syncedLyrics:
             SettingsToggleRow(symbol: "text.alignleft", title: L10n.syncedLyrics,
                               subtitle: L10n.syncedLyricsSubtitle, isOn: $settings.syncedLyrics)
+        case .hideLyricsPreview:
+            SettingsToggleRow(symbol: "eye.slash", title: L10n.hideLyricsPreview,
+                              subtitle: L10n.hideLyricsPreviewSubtitle, isOn: $settings.hideLyricsPreview)
+        case .disableSpotifyCanvas:
+            SettingsToggleRow(symbol: "nosign", title: L10n.disableSpotifyCanvas,
+                              subtitle: L10n.disableSpotifyCanvasSubtitle, isOn: $settings.disableSpotifyCanvas)
         case .lyricsBlur:
             SettingsToggleRow(symbol: "aqi.medium", title: L10n.blurUnfocusedLyrics,
                               subtitle: L10n.blurUnfocusedLyricsSubtitle, isOn: $settings.lyricsBlur)
         case .lyricsSources:
-            let names = LyricsSource.allCases.filter { settings.lyricsSources.contains($0) }.map(\.label)
+            let names = LyricsSource.offered.filter { settings.lyricsSources.contains($0) }.map(\.label)
             SettingsRow(symbol: "globe", title: L10n.lyricsSources,
                         subtitle: names.isEmpty ? L10n.noLyricsSourcesEnabled : names.joined(separator: ", ")) {
                 router.present(.lyricsSources)
