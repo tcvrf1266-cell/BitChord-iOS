@@ -23,6 +23,7 @@ struct SongActionsSheet: View {
     @Environment(PlayerController.self) private var player
     @Environment(\.dismiss) private var dismiss
     @State private var pickingSleepTimer = false
+    @State private var showingSongInfo = false
     @State private var links: Song?
     @State private var resolvingLinks = false
 
@@ -47,6 +48,8 @@ struct SongActionsSheet: View {
                 VStack(spacing: 0) {
                     if pickingSleepTimer {
                         SleepTimerPicker(accent: palette.accentColor, divider: palette.dividerColor) { pickingSleepTimer = false }
+                    } else if showingSongInfo {
+                        SongInfoPanel(song: song, palette: palette) { showingSongInfo = false }
                     } else {
                         rows(palette: palette)
                     }
@@ -144,6 +147,9 @@ struct SongActionsSheet: View {
             }
         } else if resolvingLinks {
             loadingRow(symbol: "person", label: L10n.openArtist, palette: palette)
+        }
+        SheetActionRow(symbol: "info.circle", label: L10n.songInfo, accent: palette.accentColor, identifier: "songActions.songInfo") {
+            showingSongInfo = true
         }
         if fromPlayer {
             SheetActionRow(symbol: AppSymbol.sleepTimer, label: L10n.sleepTimer, value: sleepTimerStatus,
