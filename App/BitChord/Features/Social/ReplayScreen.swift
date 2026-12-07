@@ -298,10 +298,14 @@ struct ReplayPeriodPicker: View {
                 Button {
                     onSelect(period)
                 } label: {
+                    // Four chips since This week came in: they shrink a little rather than run off
+                    // a narrow phone in a long language.
                     Text(ReplayText.chip(period))
                         .font(.footnote.weight(.bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                         .foregroundStyle(active ? (dark ? Color.black : Color.white) : ink.opacity(0.75))
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, 10)
                         .padding(.vertical, 8)
                         .background(active ? ink.opacity(0.92) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
@@ -466,7 +470,8 @@ private struct ReplayEmptyState: View {
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(ink)
                 .padding(.top, 16)
-            Text(period == .thisMonth ? L10n.notEnoughThisMonth : L10n.replayEmptyDescription)
+            Text(period == .thisWeek ? L10n.notEnoughThisWeek
+                 : period == .thisMonth ? L10n.notEnoughThisMonth : L10n.replayEmptyDescription)
                 .font(.subheadline)
                 .foregroundStyle(ink.opacity(0.6))
                 .padding(.top, 8)

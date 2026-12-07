@@ -7,6 +7,42 @@ import Foundation
 // so a backup exported on Android restores on iOS and vice versa. Day maps encode with string
 // keys (`{"14": 90000}`), which both platforms' JSON mappers produce for integer-keyed maps.
 
+/// One day's share of an entry's totals (Android 1.10's `DayStats`), keyed `"YYYY-MM-DD"` in the
+/// entry's `days`. What "This week" ranks by: a week cuts across months, so the monthly totals
+/// alone can't answer it.
+public struct ReplayDayStats: Codable, Hashable, Sendable {
+    public var ms: Int64
+    public var plays: Int
+
+    public init(ms: Int64 = 0, plays: Int = 0) {
+        self.ms = ms
+        self.plays = plays
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ms = try c.decodeIfPresent(Int64.self, forKey: .ms) ?? 0
+        plays = try c.decodeIfPresent(Int.self, forKey: .plays) ?? 0
+    }
+
+    public mutating func add(_ other: ReplayDayStats) {
+        ms += other.ms
+        plays += other.plays
+    }
+}
+
+/// Adds every day of `other` into `days`.
+func replayMergeDays(_ days: inout [String: ReplayDayStats], _ other: [String: ReplayDayStats]) {
+    for (date, stats) in other { days[date, default: ReplayDayStats()].add(stats) }
+}
+
+/// The totals of the days in `range` (inclusive `"YYYY-MM-DD"` bounds, which compare as strings).
+func replayDaysTotal(_ days: [String: ReplayDayStats], in range: ClosedRange<String>) -> ReplayDayStats {
+    var total = ReplayDayStats()
+    for (date, stats) in days where range.contains(date) { total.add(stats) }
+    return total
+}
+
 /// One track's totals inside a monthly bucket.
 public struct ReplayTrackEntry: Codable, Hashable, Sendable {
     public var id: String
@@ -19,11 +55,13 @@ public struct ReplayTrackEntry: Codable, Hashable, Sendable {
     public var ms: Int64
     public var plays: Int
     public var last: Int64
+    /// Per-day breakdown, keyed `"YYYY-MM-DD"`. Empty in months recorded before it was kept.
+    public var days: [String: ReplayDayStats]
 
     public init(
         id: String, title: String = "", artist: String = "",
         album: String? = nil, albumId: String? = nil, artistId: String? = nil, art: String? = nil,
-        ms: Int64 = 0, plays: Int = 0, last: Int64 = 0
+        ms: Int64 = 0, plays: Int = 0, last: Int64 = 0, days: [String: ReplayDayStats] = [:]
     ) {
         self.id = id
         self.title = title
@@ -35,6 +73,7 @@ public struct ReplayTrackEntry: Codable, Hashable, Sendable {
         self.ms = ms
         self.plays = plays
         self.last = last
+        self.days = days
     }
 
     public init(from decoder: Decoder) throws {
@@ -49,6 +88,7 @@ public struct ReplayTrackEntry: Codable, Hashable, Sendable {
         ms = try c.decodeIfPresent(Int64.self, forKey: .ms) ?? 0
         plays = try c.decodeIfPresent(Int.self, forKey: .plays) ?? 0
         last = try c.decodeIfPresent(Int64.self, forKey: .last) ?? 0
+        days = try c.decodeIfPresent([String: ReplayDayStats].self, forKey: .days) ?? [:]
     }
 
     /// Folds `other` into this entry. Missing metadata fills in from whoever has it; totals add.
@@ -56,6 +96,7 @@ public struct ReplayTrackEntry: Codable, Hashable, Sendable {
         ms += other.ms
         plays += other.plays
         last = max(last, other.last)
+        replayMergeDays(&days, other.days)
         if album == nil { album = other.album }
         if albumId == nil { albumId = other.albumId }
         if artistId == nil { artistId = other.artistId }
@@ -78,10 +119,12 @@ public struct ReplayNameEntry: Codable, Hashable, Sendable {
     public var ms: Int64
     public var plays: Int
     public var key: String?
+    /// Per-day breakdown, keyed `"YYYY-MM-DD"`. Empty in months recorded before it was kept.
+    public var days: [String: ReplayDayStats]
 
     public init(
         name: String = "", sub: String? = nil, art: String? = nil, id: String? = nil,
-        ms: Int64 = 0, plays: Int = 0, key: String? = nil
+        ms: Int64 = 0, plays: Int = 0, key: String? = nil, days: [String: ReplayDayStats] = [:]
     ) {
         self.name = name
         self.sub = sub
@@ -90,6 +133,7 @@ public struct ReplayNameEntry: Codable, Hashable, Sendable {
         self.ms = ms
         self.plays = plays
         self.key = key
+        self.days = days
     }
 
     public init(from decoder: Decoder) throws {
@@ -101,11 +145,13 @@ public struct ReplayNameEntry: Codable, Hashable, Sendable {
         ms = try c.decodeIfPresent(Int64.self, forKey: .ms) ?? 0
         plays = try c.decodeIfPresent(Int.self, forKey: .plays) ?? 0
         key = try c.decodeIfPresent(String.self, forKey: .key)
+        days = try c.decodeIfPresent([String: ReplayDayStats].self, forKey: .days) ?? [:]
     }
 
     public mutating func absorb(_ other: ReplayNameEntry) {
         ms += other.ms
         plays += other.plays
+        replayMergeDays(&days, other.days)
         if art == nil { art = other.art }
         if id == nil { id = other.id }
     }

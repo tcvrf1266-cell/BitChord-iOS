@@ -229,6 +229,9 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
             let at = date
             let month = ReplayMonth(at, calendar: calendar)
             let bucket = bucketFor(month)
+            // This day's share, on every entry it touches, so "This week" can rank by it.
+            let dayKey = Self.dayKey(at, calendar: calendar)
+            let dayShare = ReplayDayStats(ms: playedMs, plays: countsAsPlay ? 1 : 0)
             var track = bucket.tracks[song.videoId] ?? ReplayTrackEntry(
                 id: song.videoId, title: song.title, artist: song.artist,
                 album: song.albumName, albumId: song.albumId, artistId: song.artistId,
@@ -243,6 +246,7 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
             if track.artistId == nil { track.artistId = song.artistId }
             if track.art == nil { track.art = song.thumbnailUrl }
             if countsAsPlay { track.plays += 1 }
+            track.days[dayKey, default: ReplayDayStats()].add(dayShare)
             bucket.tracks[song.videoId] = track
 
             // The lead artist, not the credit as a string. A track billed "Cheema Y & Gur Sidhu"
@@ -255,6 +259,7 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
                 var artist = bucket.artists[key] ?? ReplayNameEntry(name: lead, art: song.thumbnailUrl)
                 artist.ms += playedMs
                 if countsAsPlay { artist.plays += 1 }
+                artist.days[dayKey, default: ReplayDayStats()].add(dayShare)
                 if artist.id == nil { artist.id = song.artistId }
                 bucket.artists[key] = artist
             }
@@ -268,6 +273,7 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
                 var album = bucket.albums[key] ?? ReplayNameEntry(name: albumName, sub: song.artist, art: song.thumbnailUrl)
                 album.ms += playedMs
                 if countsAsPlay { album.plays += 1 }
+                album.days[dayKey, default: ReplayDayStats()].add(dayShare)
                 if album.id == nil { album.id = song.albumId }
                 bucket.albums[key] = album
             }
@@ -304,6 +310,7 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
                     )
                     row.ms += track.ms
                     row.plays += track.plays
+                    replayMergeDays(&row.days, track.days)
                     if row.id == nil { row.id = song.albumId ?? track.albumId }
                     if row.art == nil { row.art = song.thumbnailUrl ?? track.art }
                     bucket.albums[albumKey] = row
@@ -386,10 +393,7 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
         flush()
         let today = todayDate ?? now()
         let todayMonth = ReplayMonth(today, calendar: calendar)
-        let dayKey = String(format: "%04d-%02d-%02d",
-                            calendar.component(.year, from: today),
-                            calendar.component(.month, from: today),
-                            calendar.component(.day, from: today))
+        let dayKey = Self.dayKey(today, calendar: calendar)
         let factsRevision = facts?.replayFactsRevision ?? 0
         if let cached {
             if cached.period == period, cached.version == lock.withLock({ version }),
@@ -398,13 +402,28 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
             }
         }
         var merger = ReplayBucketMerger()
-        for month in months() where period.covers(monthKey: month.key, today: todayMonth) {
-            if let bucket = read(month.key) { merger.add(bucket) }
+        // A week may straddle two months: both are read, and only its days are counted.
+        let week = period.dayRange(today: today, calendar: calendar)
+        merger.dayRange = week
+        for month in months() {
+            let wanted: Bool
+            if let week {
+                wanted = month.key >= String(week.lowerBound.prefix(7)) && month.key <= String(week.upperBound.prefix(7))
+            } else {
+                wanted = period.covers(monthKey: month.key, today: todayMonth)
+            }
+            if wanted, let bucket = read(month.key) { merger.add(bucket) }
         }
         let summary = merger.toSummary(period: period, label: period.label(today: today, calendar: calendar), facts: facts)
         let currentVersion = lock.withLock { version }
         lock.withLock { cached = Cached(period: period, version: currentVersion, facts: factsRevision, day: dayKey, summary: summary) }
         return summary
+    }
+
+    /// `"YYYY-MM-DD"` of `date`, the key of an entry's day map.
+    static func dayKey(_ date: Date, calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 2000, parts.month ?? 1, parts.day ?? 1)
     }
 
     /// Every month with a file, oldest first. Unparseable files are ignored, never deleted here.

@@ -109,6 +109,7 @@ enum ReplayText {
 
     static func chip(_ period: ReplayPeriod) -> String {
         switch period {
+        case .thisWeek: return L10n.replayThisWeek
         case .thisMonth: return L10n.thisMonth
         case .thisYear: return L10n.thisYear
         case .allTime: return L10n.allTime
@@ -118,6 +119,8 @@ enum ReplayText {
     /// "September 2026", "2026" or "All time" (`localizedLabel`).
     static func label(_ period: ReplayPeriod, today: Date = Date(), calendar: Calendar = .current) -> String {
         switch period {
+        case .thisWeek:
+            return L10n.replayThisWeek
         case .thisMonth:
             let formatter = DateFormatter()
             formatter.locale = locale
