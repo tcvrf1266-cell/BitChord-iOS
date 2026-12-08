@@ -26,7 +26,7 @@ struct RootTabView: View {
                     .tag(tab)
             }
         }
-        .sheet(item: $router.sheet) { sheet in
+        .sheet(item: router.nowPlaying.isPresented ? .constant(nil) : $router.sheet) { sheet in
             presented(SheetDestination(sheet: sheet))
         }
         .fullScreenCover(isPresented: router.nowPlaying.presentation) {
@@ -160,8 +160,12 @@ private struct BottomAccessory: View {
                 QueueNoticeView(notice: notice)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .task(id: notice.id) {
-                        try? await Task.sleep(for: .seconds(2.5))
-                        guard player.notice?.id == notice.id else { return }
+                        do {
+                            try await Task.sleep(for: .seconds(2.5))
+                        } catch {
+                            return
+                        }
+                        guard !Task.isCancelled, player.notice?.id == notice.id else { return }
                         withAnimation(.easeOut(duration: 0.25)) { player.notice = nil }
                     }
             }
@@ -235,6 +239,8 @@ struct SheetDestination: View {
         case .playlistPicker(let songs):
             PlaylistPickerSheet(songs: songs)
                 .presentationDetents([.medium, .large])
+        case .reorderPlaylist(let item):
+            PlaylistReorderSheet(item: item)
         case .downloadManager:
             DownloadManagerSheet()
                 .presentationDetents([.medium, .large])

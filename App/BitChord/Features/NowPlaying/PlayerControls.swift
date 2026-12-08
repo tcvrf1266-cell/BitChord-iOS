@@ -169,7 +169,7 @@ struct PlayerScrubberView: View {
         .onChange(of: player.position) { _, position in
             scrub.positionDidChange(position, duration: duration)
         }
-        .onChange(of: player.currentSong?.id) {
+        .onChange(of: player.currentSong.map { "\($0.id)|\($0.videoId)" } ?? "") {
             scrub.trackDidChange()
         }
     }

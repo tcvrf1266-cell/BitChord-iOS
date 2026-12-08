@@ -25,6 +25,7 @@ final class LyricFrameClock {
     /// The lyric position (offset already applied), in ms.
     private(set) var positionMs: Int = 0
     private(set) var isPlaying = false
+    private(set) var playbackRate: Float = 1
 
     /// Called on every advance with the new position, before listeners draw.
     var onTick: ((Int) -> Void)?
@@ -50,6 +51,8 @@ final class LyricFrameClock {
     /// Reads the engine's position and play state (offset applied) directly, without waiting for
     /// the next report to make its way through SwiftUI. Used to re-sync the moment frames resume.
     var source: (@MainActor () -> (positionMs: Int, isPlaying: Bool))?
+    /// Reads the engine's current playback rate for speed-scaled frame interpolation and reconciliation.
+    var rateSource: (@MainActor () -> Float)?
 
     /// When the last frame arrived; a longer silence than ``frameGap`` means frames stopped (the
     /// window was covered, the app was inactive) and the clock re-syncs before carrying on.
@@ -70,11 +73,17 @@ final class LyricFrameClock {
     }
 
     /// A new track: forget the last one's reports so its position can't be taken for a seek.
-    func reset(positionMs: Int, isPlaying: Bool) {
+    func reset(positionMs: Int, isPlaying: Bool, rate: Float = 1) {
         let at = now()
-        reconciler = LyricClockReconciler(initialReportedMs: positionMs, initialObservedAtMs: Int((at * 1_000).rounded()), initialPlaying: isPlaying)
+        reconciler = LyricClockReconciler(
+            initialReportedMs: positionMs,
+            initialObservedAtMs: Int((at * 1_000).rounded()),
+            initialPlaying: isPlaying,
+            initialPlaybackRate: rate
+        )
         self.positionMs = positionMs
         self.isPlaying = isPlaying
+        self.playbackRate = rate
         reportedMs = positionMs
         reportedAt = at
         comparedWithPlayer = false
@@ -83,19 +92,22 @@ final class LyricFrameClock {
     }
 
     /// A position report from the player, already shifted by the lyrics offset.
-    func report(positionMs reported: Int, isPlaying: Bool) {
+    func report(positionMs reported: Int, isPlaying: Bool, rate: Float? = nil) {
+        let effectiveRate = rate ?? playbackRate
         let at = now()
         let displayed = positionMs
         positionMs = reconciler.reconcile(
             displayedMs: displayed,
             reportedMs: reported,
             observedAtMs: Int((at * 1_000).rounded()),
-            isPlaying: isPlaying
+            isPlaying: isPlaying,
+            playbackRate: effectiveRate
         )
         logComparison(displayed: displayed, reported: reported)
         reportedMs = reported
         reportedAt = at
         self.isPlaying = isPlaying
+        self.playbackRate = effectiveRate
         publish()
         updateLink()
     }
@@ -107,8 +119,9 @@ final class LyricFrameClock {
     func resync() {
         guard let source else { return }
         let current = source()
-        if current.isPlaying, isPlaying, current.positionMs == reportedMs { return }
-        report(positionMs: current.positionMs, isPlaying: current.isPlaying)
+        let rate = rateSource?() ?? playbackRate
+        if current.isPlaying, isPlaying, current.positionMs == reportedMs, rate == playbackRate { return }
+        report(positionMs: current.positionMs, isPlaying: current.isPlaying, rate: rate)
     }
 
     /// One frame: advance from the authoritative report, not the held display value — otherwise
@@ -119,7 +132,7 @@ final class LyricFrameClock {
         lastFrameAt = at
         if resumed { resync() }
         if reconciler.isAdvancing {
-            let elapsed = Int(((now() - reportedAt) * 1_000).rounded())
+            let elapsed = Int((max(now() - reportedAt, 0) * 1_000 * Double(max(playbackRate, 0.1))).rounded())
             positionMs = max(positionMs, reportedMs + max(elapsed, 0))
         }
         publish()

@@ -16,6 +16,7 @@ final class AppRouter {
     var paths: [AppTab: [AppRoute]] = [:]
     var sheet: AppSheet?
     let nowPlaying = PlayerDock()
+    @ObservationIgnored private var deferredSheetTask: Task<Void, Never>?
 
     /// A search the Search tab should run (a deep link, "Hey Siri, play …", an artist chip).
     /// SearchScreen takes it and clears it.
@@ -75,11 +76,43 @@ final class AppRouter {
     }
 
     func present(_ sheet: AppSheet) {
+        deferredSheetTask?.cancel()
+        deferredSheetTask = nil
         self.sheet = sheet
     }
 
+    /// Presents `sheet` after any currently active popover or modal finishes dismissing, preventing
+    /// UIKit from dropping the presentation when a caller closes itself in the same turn.
+    func presentAfterTransition(_ sheet: AppSheet) {
+        deferredSheetTask?.cancel()
+        self.sheet = nil
+        deferredSheetTask = Task { @MainActor [weak self] in
+            // Allow SwiftUI to begin the outgoing popover/sheet dismissal before polling UIKit.
+            try? await Task.sleep(for: .milliseconds(50))
+            let deadline = ContinuousClock.now + .milliseconds(900)
+            while ContinuousClock.now < deadline {
+                guard !Task.isCancelled else { return }
+                if !Self.hasActiveModalPresentation() { break }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            try? await Task.sleep(for: .milliseconds(60))
+            guard !Task.isCancelled, let self else { return }
+            self.sheet = sheet
+            self.deferredSheetTask = nil
+        }
+    }
+
     func dismissSheet() {
+        deferredSheetTask?.cancel()
+        deferredSheetTask = nil
         sheet = nil
+    }
+
+    private static func hasActiveModalPresentation() -> Bool {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow)
+            ?? scenes.flatMap(\.windows).first
+        return window?.rootViewController?.presentedViewController != nil
     }
 
     func popToRoot() {

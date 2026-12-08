@@ -48,10 +48,10 @@ struct HomeShelfRow: View {
             BrowseSectionHeader(title: shelf.title, subtitle: shelf.subtitle)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: BrowseMetrics.cardSpacing) {
-                    ForEach(Array(shelf.items.enumerated()), id: \.offset) { index, item in
-                        HomeShelfCard(item: item)
-                            .cardGestures(item: item, onOpen: onOpen, onMenu: onMenu)
-                            .prefetchingCovers(after: index, in: shelf.items, ahead: 6, pixels: ArtworkSize.card) { [$0.thumbnailUrl] }
+                    ForEach(IndexedShelfItem.list(shelf.items)) { entry in
+                        HomeShelfCard(item: entry.item)
+                            .cardGestures(item: entry.item, onOpen: onOpen, onMenu: onMenu)
+                            .prefetchingCovers(after: entry.index, in: shelf.items, ahead: 6, pixels: ArtworkSize.card) { [$0.thumbnailUrl] }
                     }
                 }
                 .padding(.horizontal, BrowseMetrics.gutter)
@@ -122,10 +122,10 @@ private struct HeroCardsRow: View {
         let cardWidth = BrowseMetrics.heroCardWidth(width)
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: BrowseMetrics.cardSpacing) {
-                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                    HeroCard(item: item, width: cardWidth)
-                        .cardGestures(item: item, onOpen: onOpen, onMenu: onMenu)
-                        .prefetchingCovers(after: index, in: items, ahead: 2, pixels: ArtworkSize.header) { [$0.thumbnailUrl] }
+                ForEach(IndexedShelfItem.list(items)) { entry in
+                    HeroCard(item: entry.item, width: cardWidth)
+                        .cardGestures(item: entry.item, onOpen: onOpen, onMenu: onMenu)
+                        .prefetchingCovers(after: entry.index, in: items, ahead: 2, pixels: ArtworkSize.header) { [$0.thumbnailUrl] }
                 }
             }
             .padding(.horizontal, BrowseMetrics.gutter)
@@ -196,10 +196,10 @@ struct RecentShelf: View {
                 let columnWidth = BrowseMetrics.trackColumnWidth(width)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
+                        ForEach(columns) { column in
                             VStack(spacing: 0) {
-                                ForEach(Array(column.enumerated()), id: \.offset) { _, item in
-                                    RecentTrackRow(item: item, onOpen: onOpen, onMenu: onMenu)
+                                ForEach(column.entries) { entry in
+                                    RecentTrackRow(item: entry.item, onOpen: onOpen, onMenu: onMenu)
                                 }
                             }
                             .frame(width: columnWidth, alignment: .top)
@@ -216,9 +216,11 @@ struct RecentShelf: View {
         .padding(.bottom, BrowseMetrics.shelfBottom)
     }
 
-    private var columns: [[ShelfItem]] {
-        stride(from: 0, to: shelf.items.count, by: Self.tracksPerColumn).map {
-            Array(shelf.items[$0..<min($0 + Self.tracksPerColumn, shelf.items.count)])
+    private var columns: [RecentColumn] {
+        let entries = IndexedShelfItem.list(shelf.items)
+        return stride(from: 0, to: entries.count, by: Self.tracksPerColumn).map { start in
+            let slice = Array(entries[start..<min(start + Self.tracksPerColumn, entries.count)])
+            return RecentColumn(id: slice.map(\.id).joined(separator: "|"), entries: slice)
         }
     }
 
@@ -236,6 +238,31 @@ struct RecentShelf: View {
         .buttonStyle(.plain)
         .accessibilityLabel(isList ? L10n.switchToGridView : L10n.switchToListView)
         .accessibilityIdentifier("home.recentsLayout")
+    }
+}
+
+private struct RecentColumn: Identifiable {
+    let id: String
+    let entries: [IndexedShelfItem]
+}
+
+/// Stable content-derived identity for horizontal shelf cards, distinguishing duplicates without index flash.
+struct IndexedShelfItem: Identifiable {
+    let id: String
+    let index: Int
+    let item: ShelfItem
+
+    static func list(_ items: [ShelfItem]) -> [IndexedShelfItem] {
+        var counts: [String: Int] = [:]
+        return items.enumerated().map { index, item in
+            let base = item.videoId.map { "v:\($0)" }
+                ?? item.browseId.map { "b:\($0)" }
+                ?? "t:\(item.title)|\(item.subtitle)"
+            let occurrence = counts[base, default: 0]
+            counts[base] = occurrence + 1
+            let id = occurrence == 0 ? base : "\(base)#\(occurrence)"
+            return IndexedShelfItem(id: id, index: index, item: item)
+        }
     }
 }
 

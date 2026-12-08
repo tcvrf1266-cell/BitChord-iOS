@@ -38,6 +38,7 @@ protocol CollectionsService: AnyObject {
     func addToPlaylist(playlistId: String, videoIds: [String]) async throws -> [String: String]
     func removeFromPlaylist(playlistId: String, entries: [PlaylistEntryRef]) async throws
     func renamePlaylist(playlistId: String, title: String) async throws
+    func moveInPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?) async throws
     func deletePlaylist(playlistId: String) async throws
     func songMenu(videoId: String) async throws -> SongMenu
     func setLibraryStatus(token: String) async throws
@@ -69,6 +70,7 @@ protocol CollectionsService: AnyObject {
     /// `downloadIdFor`).
     func downloadRecordId(for browseId: String) -> String?
     func deleteDownloadedCollection(_ recordId: String)
+    func reorderDownloadedCollection(_ browseId: String, videoIds: [String])
     /// Whether any track this release asked the queue for is still queued or running.
     func releaseIsDownloading(_ browseId: String) -> Bool
 }
@@ -133,6 +135,9 @@ final class LiveCollectionsService: CollectionsService {
         try await repository.removeFromPlaylist(playlistId: playlistId, entries: entries)
     }
     func renamePlaylist(playlistId: String, title: String) async throws { try await repository.renamePlaylist(playlistId: playlistId, title: title) }
+    func moveInPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?) async throws {
+        try await repository.moveInPlaylist(playlistId: playlistId, setVideoId: setVideoId, successorSetVideoId: successorSetVideoId)
+    }
     func deletePlaylist(playlistId: String) async throws { try await repository.deletePlaylist(playlistId: playlistId) }
     func songMenu(videoId: String) async throws -> SongMenu { try await repository.songMenu(videoId: videoId) }
     func setLibraryStatus(token: String) async throws { try await repository.setLibraryStatus(token: token) }
@@ -159,6 +164,11 @@ final class LiveCollectionsService: CollectionsService {
         _ = downloadLibrary().deleteCollection(recordId)
         // Taking the kept liked songs off the device says they're no longer wanted (Android 1.10).
         if recordId == LikedSongsDownloads.likedMusicId { AppModel.current?.settings.downloadLikedSongs = false }
+    }
+
+    func reorderDownloadedCollection(_ browseId: String, videoIds: [String]) {
+        guard let recordId = downloadRecordId(for: browseId) else { return }
+        downloadLibrary().reorderCollection(recordId, videoIds: videoIds)
     }
 
     func releaseIsDownloading(_ browseId: String) -> Bool {

@@ -421,6 +421,18 @@ extension InnerTubeClient {
         _ = try await editPlaylist(playlistId, actions: [["action": "ACTION_SET_PLAYLIST_NAME", "playlistName": .string(title)]])
     }
 
+    /// Moves a playlist entry before `successorSetVideoId`, or to the end when `successorSetVideoId`
+    /// is nil. Uses per-entry `setVideoId`s so duplicate songs in one playlist stay distinct.
+    public func moveInPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?) async throws {
+        var action = InnerTubeJSONObject()
+        action["action"] = .string("ACTION_MOVE_VIDEO_BEFORE")
+        action["setVideoId"] = .string(setVideoId)
+        if let successorSetVideoId, !successorSetVideoId.isEmpty {
+            action["movedSetVideoIdSuccessor"] = .string(successorSetVideoId)
+        }
+        _ = try await editPlaylist(playlistId, actions: [.object(action)])
+    }
+
     private static func throwIfRefused(_ response: InnerTubeJSON, what: String) throws {
         guard let error = response["error"] else { return }
         let message = error.s("message") ?? String(decoding: error.serialized(), as: UTF8.self)

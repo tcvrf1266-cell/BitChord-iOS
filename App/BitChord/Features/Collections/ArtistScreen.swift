@@ -19,7 +19,8 @@ struct ArtistScreen: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppSettings.self) private var settings
     @State private var opened = false
-    @State private var scrolled = false
+    @State private var loadedListener: String?
+    @State private var bar = DetailBarState()
     @State private var activeShelf: HomeShelf?
 
     private var store: CollectionsStore { CollectionsStore.shared(for: model) }
@@ -45,13 +46,18 @@ struct ArtistScreen: View {
                     .navigationTitle(shelf.title)
             }
         }
-        .navigationTitle(scrolled ? page.title : "")
+        .modifier(DetailBar(state: bar, title: page.title))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(scrolled ? .visible : .hidden, for: .navigationBar)
-        .task {
-            guard !opened else { return }
+        .task(id: store.service.listenerKey) {
+            let listener = store.service.listenerKey
+            let needsLoad = !opened
+                || loadedListener != listener
+                || store.page(browseId) == nil
+                || (store.page(browseId)?.songs.isLoading == true && !store.isPageLoading(browseId))
+            guard needsLoad else { return }
             opened = true
-            await store.openPage(browseId, seed: seed, type: .artist)
+            loadedListener = listener
+            await Task { await store.openPage(browseId, seed: seed, type: .artist) }.value
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.artist")
@@ -89,7 +95,7 @@ struct ArtistScreen: View {
                 case .success(let all):
                     topSongs(CollectionsLimits.topSongs(of: all), page: page, palette: palette, width: size.width)
                 }
-                ForEach(Array(page.sections.enumerated()), id: \.offset) { _, shelf in
+                ForEach(Array(page.sections.enumerated()), id: \.element.feedKey) { _, shelf in
                     releaseShelf(shelf, palette: palette)
                         .padding(.top, 22)
                 }
@@ -124,7 +130,7 @@ struct ArtistScreen: View {
         .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named("artist")).minY }) { minY in
             guard artHeight > 0 else { return }
             let now = -minY > artHeight - 40
-            if now != scrolled { withAnimation(.easeInOut(duration: 0.2)) { scrolled = now } }
+            if now != bar.scrolled { withAnimation(.easeInOut(duration: 0.2)) { bar.scrolled = now } }
         }
     }
 
@@ -200,10 +206,10 @@ struct ArtistScreen: View {
             DetailSectionHeading(title: shelf.title, palette: palette, onShowAll: canShowAll ? { activeShelf = shelf } : nil)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 14) {
-                    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                        SectionCard(item: item, palette: palette)
-                            .onTapGesture { open(item) }
-                            .onLongPressGesture(minimumDuration: 0.4) { longPress(item) }
+                    ForEach(IndexedShelfItem.list(items)) { entry in
+                        SectionCard(item: entry.item, palette: palette)
+                            .onTapGesture { open(entry.item) }
+                            .onLongPressGesture(minimumDuration: 0.4) { longPress(entry.item) }
                     }
                 }
                 .padding(.horizontal, CollectionsMetrics.gutter)
@@ -265,23 +271,26 @@ struct ArtistShelfGridPage: View {
     let onOpen: (ShelfItem) -> Void
     let onLongPress: (ShelfItem) -> Void
 
+    @State private var gridWidth: CGFloat = UIScreen.main.bounds.width
+
     var body: some View {
-        GeometryReader { proxy in
-            let available = proxy.size.width - CollectionsMetrics.gutter * 2
-            let count = CollectionsMetrics.gridColumns(available: available)
-            let columns = Array(repeating: GridItem(.flexible(), spacing: CollectionsMetrics.gridSpacing, alignment: .top), count: count)
-            ScrollView {
-                LazyVGrid(columns: columns, spacing: 20) {
-                    ForEach(Array(shelf.items.enumerated()), id: \.offset) { _, item in
-                        SectionCard(item: item, palette: palette, width: nil)
-                            .onTapGesture { onOpen(item) }
-                            .onLongPressGesture(minimumDuration: 0.4) { onLongPress(item) }
-                    }
+        let available = gridWidth - CollectionsMetrics.gutter * 2
+        let count = CollectionsMetrics.gridColumns(available: available)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: CollectionsMetrics.gridSpacing, alignment: .top), count: count)
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 20) {
+                ForEach(IndexedShelfItem.list(shelf.items)) { entry in
+                    SectionCard(item: entry.item, palette: palette, width: nil)
+                        .onTapGesture { onOpen(entry.item) }
+                        .onLongPressGesture(minimumDuration: 0.4) { onLongPress(entry.item) }
                 }
-                .padding(.horizontal, CollectionsMetrics.gutter)
-                .padding(.vertical, 16)
             }
-            .collectionsListBottomInset()
+            .padding(.horizontal, CollectionsMetrics.gutter)
+            .padding(.vertical, 16)
+        }
+        .collectionsListBottomInset()
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            if width > 0 { gridWidth = width }
         }
         .background(palette.backgroundColor.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)

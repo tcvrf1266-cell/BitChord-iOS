@@ -275,24 +275,42 @@ struct PlayerDeck: View {
 }
 
 /// The transport, reading the playhead in a scope of its own: back is lit once the track is far
-/// enough in to restart, and that check ticks with the position.
+/// enough in to restart, and that check ticks with the position inside a zero-size probe view.
 struct PlayerTransport: View {
     var compact = false
 
     @Environment(PlayerController.self) private var player
+    @State private var canRestartCurrent = false
 
     var body: some View {
         let locked = player.controlsLocked
         PlayerTransportRow(
             isPlaying: player.playWhenReady,
             isLoading: player.pipelineStatus == .resolving || player.isSwappingVersion,
-            previousEnabled: PlayerTransportState.previousEnabled(controlsLocked: locked, hasPrevious: player.hasPrevious, position: player.position),
+            previousEnabled: !locked && (player.hasPrevious || canRestartCurrent),
             nextEnabled: PlayerTransportState.nextEnabled(controlsLocked: locked, hasNext: player.hasNext),
             compact: compact,
             onPrevious: { player.previous() },
             onPlayPause: { player.togglePlayPause() },
             onNext: { player.next() }
         )
+        .background {
+            TransportPositionProbe(player: player, canRestartCurrent: $canRestartCurrent)
+        }
+    }
+}
+
+private struct TransportPositionProbe: View {
+    let player: PlayerController
+    @Binding var canRestartCurrent: Bool
+
+    var body: some View {
+        let restart = player.position > AudioPlayerEngine.backRestartsAfter
+        Color.clear
+            .onChange(of: restart, initial: true) { _, value in
+                if canRestartCurrent != value { canRestartCurrent = value }
+            }
+            .accessibilityHidden(true)
     }
 }
 

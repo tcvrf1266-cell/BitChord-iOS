@@ -434,6 +434,19 @@ public final class DownloadLibrary {
         persist()
     }
 
+    /// Persists a custom track order for downloaded collection `id`, keeping any unloaded tracks intact.
+    public func reorderCollection(_ id: String, videoIds: [String]) {
+        guard var existing = collections[id], !videoIds.isEmpty else { return }
+        var seen = Set<String>()
+        let leading = videoIds.filter { seen.insert($0).inserted }
+        let trailing = existing.videoIds.filter { seen.insert($0).inserted }
+        let updated = leading + trailing
+        guard updated != existing.videoIds else { return }
+        existing.videoIds = updated
+        collections[id] = existing
+        persist()
+    }
+
     /// Drop a release from the record without touching the files under it.
     public func forgetCollection(_ id: String) {
         guard collections.removeValue(forKey: id) != nil else { return }

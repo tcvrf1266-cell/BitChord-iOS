@@ -92,6 +92,7 @@ final class CollectionsDemoService: CollectionsService {
     func addToPlaylist(playlistId: String, videoIds: [String]) async throws -> [String: String] { [:] }
     func removeFromPlaylist(playlistId: String, entries: [PlaylistEntryRef]) async throws {}
     func renamePlaylist(playlistId: String, title: String) async throws {}
+    func moveInPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?) async throws {}
     func deletePlaylist(playlistId: String) async throws {}
     func songMenu(videoId: String) async throws -> SongMenu {
         SongMenu(likeStatus: nil, inLibrary: false, addToLibraryToken: nil, removeFromLibraryToken: nil)
@@ -124,6 +125,7 @@ final class CollectionsDemoService: CollectionsService {
     var isWaitingForWiFi: Bool { live.isWaitingForWiFi }
     func downloadRecordId(for browseId: String) -> String? { live.downloadRecordId(for: browseId) }
     func deleteDownloadedCollection(_ recordId: String) { live.deleteDownloadedCollection(recordId) }
+    func reorderDownloadedCollection(_ browseId: String, videoIds: [String]) { live.reorderDownloadedCollection(browseId, videoIds: videoIds) }
     func releaseIsDownloading(_ browseId: String) -> Bool { live.releaseIsDownloading(browseId) }
 }
 #endif

@@ -23,6 +23,7 @@ struct AlbumPlaylistScreen: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppSettings.self) private var settings
     @State private var opened = false
+    @State private var loadedListener: String?
     @State private var searching = false
     @State private var query = ""
     /// Whether the header has gone under the bar, read only by ``DetailBar``: it flips mid-scroll,
@@ -59,10 +60,16 @@ struct AlbumPlaylistScreen: View {
         }
         .modifier(DetailBar(state: bar, title: page.title))
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            guard !opened else { return }
+        .task(id: store.service.listenerKey) {
+            let listener = store.service.listenerKey
+            let needsLoad = !opened
+                || loadedListener != listener
+                || store.page(browseId) == nil
+                || (store.page(browseId)?.songs.isLoading == true && !store.isPageLoading(browseId))
+            guard needsLoad else { return }
             opened = true
-            await store.openPage(browseId, seed: seed, type: type)
+            loadedListener = listener
+            await Task { await store.openPage(browseId, seed: seed, type: type) }.value
         }
         .task(id: CanvasQuery(type: page.type, title: page.title, credit: credit(of: page), enabled: canvasAllowed,
                               spotifyFirst: settings.prioritizeSpotifyCanvas)) {
@@ -250,8 +257,8 @@ struct AlbumPlaylistScreen: View {
             if queue.isEmpty && !all.isEmpty {
                 MessageState(message: L10n.nothingMatches(query), textColor: palette.onBackgroundVariantColor)
             }
-            ForEach(queue.indices, id: \.self) { position in
-                let song = queue[position]
+            ForEach(IndexedSong.list(queue)) { entry in
+                let song = entry.song
                 CollectionsSongRow(
                     song: numbered ? song : song.withFallbackArtwork(page.thumbnailUrl),
                     // The track's place on the release, not in what a filter or sort left.
@@ -261,15 +268,15 @@ struct AlbumPlaylistScreen: View {
                     downloadedTint: downloadedTint,
                     activeTint: palette.accentColor
                 ) {
-                    player.play(queue, startAt: position, source: source(page))
+                    player.play(queue, startAt: entry.index, source: source(page))
                 } onMore: {
                     openSongMenu(song, page: page)
                 }
                 // An album's rows are numbered and draw no cover.
-                .prefetchingCovers(after: position, in: numbered ? [] : queue) {
+                .prefetchingCovers(after: entry.index, in: numbered ? [] : queue) {
                     [$0.withFallbackArtwork(page.thumbnailUrl).thumbnailUrl]
                 }
-                if position < queue.count - 1 { RowDivider(color: palette.dividerColor) }
+                if entry.index < queue.count - 1 { RowDivider(color: palette.dividerColor) }
             }
         }
     }
@@ -354,7 +361,7 @@ final class DetailBarState {
 /// The bar's title and background, which come in once the header's own title has gone under it
 /// (MainActivity's `detailScrolled`). A modifier of its own so the flag is read here alone: the
 /// page's body, and the track list it builds, stay put as the flag flips.
-private struct DetailBar: ViewModifier {
+struct DetailBar: ViewModifier {
     let state: DetailBarState
     let title: String
 

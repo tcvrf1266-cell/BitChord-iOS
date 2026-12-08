@@ -172,6 +172,7 @@ final class CurrentTrackCanvas {
         // would only spend downloads the dictionary has nowhere to put.
         guard #available(iOS 26.0, *) else { diagnostic.decision = "skipped: iOS below 26"; return }
         diagnostic.decision = "looking up a clip"
+        self.loader?.cancel()
         let tag = key
         let loader = Task { [weak self] in
             guard let self else { return }

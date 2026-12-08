@@ -1634,6 +1634,9 @@ enum L10n {
     static var softwareUpdate: String { tr("software_update") }
     /// Something went wrong
     static var somethingWentWrong: String { tr("something_went_wrong") }
+    static var reorderSongs: String { tr("reorder_songs") }
+    static var reorderPlaylist: String { tr("reorder_playlist") }
+    static var sortCustomOrder: String { tr("sort_custom_order") }
     /// Added to playlist
     static var songAddedToPlaylist: String { tr("song_added_to_playlist") }
     /// Song added to queue

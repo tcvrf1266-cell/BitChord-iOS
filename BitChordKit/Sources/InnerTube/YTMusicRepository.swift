@@ -842,6 +842,16 @@ public final class YTMusicRepository: Sendable {
         try await call("playlist:rename") { try await self.client.renamePlaylist(playlistId: playlistId, title: title) }
     }
 
+    public func moveInPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?) async throws {
+        try await call("playlist:move") {
+            try await self.client.moveInPlaylist(
+                playlistId: playlistId,
+                setVideoId: setVideoId,
+                successorSetVideoId: successorSetVideoId
+            )
+        }
+    }
+
     public func deletePlaylist(playlistId: String) async throws {
         try await call("playlist:delete") { try await self.client.deletePlaylist(playlistId: playlistId) }
     }

@@ -400,17 +400,26 @@ final class PlayerCanvasUIView: UIView {
         // attached before that copy decodes so a read on first display finds a buffer waiting.
         itemObservation = player.observe(\.currentItem, options: [.initial, .new]) { [weak self] player, _ in
             let current = player.currentItem
-            DispatchQueue.main.async { self?.attachOutput(to: current) }
+            DispatchQueue.main.async { [weak self, weak player] in
+                guard let self, let player, self.player === player else { return }
+                self.attachOutput(to: current)
+            }
         }
         attachOutput(to: player.currentItem)
         statusObservation = player.observe(\.currentItem?.status, options: [.new]) { [weak self] player, _ in
             guard player.currentItem?.status == .failed else { return }
-            DispatchQueue.main.async { self?.failed() }
+            DispatchQueue.main.async { [weak self, weak player] in
+                guard let self, let player, self.player === player, player.currentItem?.status == .failed else { return }
+                self.failed()
+            }
         }
         playerLayer.player = player
         readyObservation = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
             let ready = layer.isReadyForDisplay
-            DispatchQueue.main.async { self?.displayChanged(ready) }
+            DispatchQueue.main.async { [weak self, weak layer] in
+                guard let self, let layer, self.playerLayer === layer else { return }
+                self.displayChanged(ready)
+            }
         }
         if wantsPlay { player.play() }
     }

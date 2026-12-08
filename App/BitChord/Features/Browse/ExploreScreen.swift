@@ -31,6 +31,7 @@ struct ExploreScreen: View {
             }
             .padding(.bottom, 16)
         }
+        .collectionsListBottomInset()
         .refreshable { await explore.refresh(model.repository) }
         #if DEBUG
         .onChange(of: explore.state.value?.first?.items.first) { _, first in
@@ -68,14 +69,30 @@ private struct MoodGenreGrid: View {
         VStack(alignment: .leading, spacing: 0) {
             BrowseSectionHeader(title: section.title)
             LazyVGrid(columns: Self.columns, spacing: 12) {
-                ForEach(section.items.indices, id: \.self) { index in
-                    MoodGenreTile(item: section.items[index]) { onOpen(section.items[index]) }
+                ForEach(indexedItems) { entry in
+                    MoodGenreTile(item: entry.item) { onOpen(entry.item) }
                 }
             }
             .padding(.horizontal, BrowseMetrics.gutter)
         }
         .padding(.bottom, 22)
     }
+
+    private var indexedItems: [IndexedMoodGenre] {
+        var counts: [String: Int] = [:]
+        return section.items.map { item in
+            let base = "\(item.browseId)|\(item.params ?? item.title)"
+            let occurrence = counts[base, default: 0]
+            counts[base] = occurrence + 1
+            let id = occurrence == 0 ? base : "\(base)#\(occurrence)"
+            return IndexedMoodGenre(id: id, item: item)
+        }
+    }
+}
+
+private struct IndexedMoodGenre: Identifiable {
+    let id: String
+    let item: MoodGenre
 }
 
 /// `MoodGenreCard`: a tile in the category's colour, its name in the top corner and a cover

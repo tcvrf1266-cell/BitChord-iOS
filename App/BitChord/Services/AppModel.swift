@@ -260,6 +260,7 @@ final class AppModel {
         isSignedIn: { [innerTube] in await innerTube.isSignedIn },
         download: { [weak self] songs, target in _ = self?.downloads.download(songs, as: target) }
     )
+    @ObservationIgnored private var outputRouteTask: Task<Void, Never>?
     @ObservationIgnored private let artworkWarmer = PlayerArtworkWarmer()
 
     init(
@@ -498,6 +499,9 @@ final class AppModel {
             automixBudget.value = AutomixBudgetSetting(mode)
         })
         listenTogether.start()
+        // Keep the audio output route snapshot fresh even while Now Playing is closed (e.g. Discord status).
+        outputRouteTask?.cancel()
+        outputRouteTask = AudioOutputStatus.shared.followAudioSession()
         // What Replay already knows about each artist, and whether it may ask Last.fm for genres.
         let facts = replayFacts
         Task.detached { facts.load() }

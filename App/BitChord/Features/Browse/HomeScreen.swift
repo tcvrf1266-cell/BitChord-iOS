@@ -23,52 +23,55 @@ struct HomeScreen: View {
     @State private var topPicks = TopPicksModel()
     /// The shelves on screen (by `feedKey`), so paging only runs while the tail is in view.
     @State private var onScreen: Set<String> = []
+    @State private var contentWidth: CGFloat = UIScreen.main.bounds.width
 
     var body: some View {
         let state = feed.state
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !model.accounts.isSignedIn {
-                        SignInBanner { model.router.present(.googleSignIn) }
-                            .padding(.bottom, 8)
-                    }
-                    // December's way into the year story (Android 1.10's Replay year button).
-                    ReplayYearHomeButton()
-                    // Each state gets a container of its own. The shell's version switched states
-                    // inside one LazyVStack, skeletons as `ForEach(0..<4, id: \.self)` and shelves as
-                    // `ForEach(…, id: \.offset)`: the same ids, so the lazy stack kept the skeleton
-                    // rows it already had and Home stayed on its skeleton over a loaded feed.
-                    switch state {
-                    case .loading:
-                        VStack(alignment: .leading, spacing: 0) {
-                            if recentsLoading {
-                                RecentsSkeleton(listLayout: settings.homeRecentsViewType == .list, width: proxy.size.width)
-                                // Recents owns the leading layout while it loads, so the feed
-                                // behind it starts with ordinary shelves rather than a hero.
-                                FeedSkeleton(firstIsHero: false, width: proxy.size.width)
-                            } else {
-                                FeedSkeleton(width: proxy.size.width)
-                            }
-                        }
-                        .transition(.opacity)
-                    case .error(let message):
-                        BrowseMessage(message: message, actionTitle: L10n.retry) { reload() }
-                        // The feed needs a connection; what's already on the device doesn't.
-                        Button(DownloadsText.offlineBackup) { model.router.open(.offlineBackup) }
-                            .buttonStyle(.borderedProminent)
-                            .buttonBorderShape(.capsule)
-                            .frame(maxWidth: .infinity)
-                            .accessibilityIdentifier("home.offlineBackup")
-                    case .success(let shelves):
-                        shelfList(visible(shelves), width: proxy.size.width)
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if !model.accounts.isSignedIn {
+                    SignInBanner { model.router.present(.googleSignIn) }
+                        .padding(.bottom, 8)
                 }
-                .padding(.bottom, 16)
+                // December's way into the year story (Android 1.10's Replay year button).
+                ReplayYearHomeButton()
+                // Each state gets a container of its own. The shell's version switched states
+                // inside one LazyVStack, skeletons as `ForEach(0..<4, id: \.self)` and shelves as
+                // `ForEach(…, id: \.offset)`: the same ids, so the lazy stack kept the skeleton
+                // rows it already had and Home stayed on its skeleton over a loaded feed.
+                switch state {
+                case .loading:
+                    VStack(alignment: .leading, spacing: 0) {
+                        if recentsLoading {
+                            RecentsSkeleton(listLayout: settings.homeRecentsViewType == .list, width: contentWidth)
+                            // Recents owns the leading layout while it loads, so the feed
+                            // behind it starts with ordinary shelves rather than a hero.
+                            FeedSkeleton(firstIsHero: false, width: contentWidth)
+                        } else {
+                            FeedSkeleton(width: contentWidth)
+                        }
+                    }
+                    .transition(.opacity)
+                case .error(let message):
+                    BrowseMessage(message: message, actionTitle: L10n.retry) { reload() }
+                    // The feed needs a connection; what's already on the device doesn't.
+                    Button(DownloadsText.offlineBackup) { model.router.open(.offlineBackup) }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.capsule)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityIdentifier("home.offlineBackup")
+                case .success(let shelves):
+                    shelfList(visible(shelves), width: contentWidth)
+                }
             }
-            .refreshable {
-                await feed.refresh(model.repository, listener: model.accounts.listenerKey, signedIn: model.accounts.isSignedIn)
-            }
+            .padding(.bottom, 16)
+        }
+        .collectionsListBottomInset()
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            if width > 0 { contentWidth = width }
+        }
+        .refreshable {
+            await feed.refresh(model.repository, listener: model.accounts.listenerKey, signedIn: model.accounts.isSignedIn)
         }
         .navigationTitle(L10n.listenNow)
         .navigationBarTitleDisplayMode(.large)
@@ -138,6 +141,12 @@ struct HomeScreen: View {
             // away (HomeScreen.kt restarts its check on `loadingMore`). Only with the tail in view:
             // asking whenever a page settled would walk the whole feed with the reader at the top.
             if !busy { loadMoreIfNearEnd() }
+        }
+        .onChange(of: feed.refreshing) { _, busy in
+            if !busy { loadMoreIfNearEnd() }
+        }
+        .onChange(of: feed.continuation) { _, token in
+            if token != nil { loadMoreIfNearEnd() }
         }
     }
 

@@ -1,5 +1,8 @@
 import BitChordCore
 import Foundation
+import os
+
+private let exploreLog = Logger(subsystem: "com.music.bitchord", category: "Explore")
 
 /// Explore's categories (ports `loadExplore` / `fetchExplore` / `loadMoodGenreArtwork` from
 /// ui/MainViewModel.kt).
@@ -18,25 +21,32 @@ final class ExploreModel {
     func load(_ catalog: BrowseCatalog) async {
         hasLoaded = true
         state = .loading
-        await fetch(catalog)
+        await fetch(catalog, preserveExisting: false)
     }
 
-    /// Pull to refresh: the grid stays up until the answer lands.
+    /// Pull to refresh: runs outside SwiftUI's cancellable refreshable task and keeps the grid up if offline.
     func refresh(_ catalog: BrowseCatalog) async {
-        await fetch(catalog)
+        let hadContent = state.value != nil
+        await Task { await self.fetch(catalog, preserveExisting: hadContent) }.value
     }
 
-    private func fetch(_ catalog: BrowseCatalog) async {
+    private func fetch(_ catalog: BrowseCatalog, preserveExisting: Bool) async {
         generation += 1
         let mine = generation
+        artworkTask?.cancel()
         let next: LoadState<[MoodGenreSection]>
         do {
             let sections = try await catalog.moodAndGenres()
             next = sections.isEmpty ? .error(L10n.nothingToExplore) : .success(sections)
+        } catch is CancellationError {
+            return
         } catch {
+            exploreLog.error("Explore fetch failed: \(error.localizedDescription, privacy: .public)")
+            if preserveExisting, state.value != nil { return }
             next = .error(BrowseErrorText.friendly(error))
         }
         guard mine == generation else { return }
+        if preserveExisting, next.value == nil, state.value != nil { return }
         state = next
         if let sections = next.value { loadArtwork(for: sections, catalog: catalog) }
     }
@@ -98,15 +108,24 @@ final class ExploreModel {
 final class MoodGenreModel {
     private(set) var state: LoadState<[HomeShelf]> = .loading
     private(set) var hasLoaded = false
+    private var generation = 0
 
     func load(_ category: MoodGenre, catalog: BrowseCatalog) async {
+        generation += 1
+        let mine = generation
         hasLoaded = true
         state = .loading
+        let next: LoadState<[HomeShelf]>
         do {
             let shelves = try await catalog.moodGenreShelves(browseId: category.browseId, params: category.params)
-            state = shelves.isEmpty ? .error(L10n.nothingToExplore) : .success(shelves)
+            next = shelves.isEmpty ? .error(L10n.nothingToExplore) : .success(shelves)
+        } catch is CancellationError {
+            return
         } catch {
-            state = .error(BrowseErrorText.friendly(error))
+            exploreLog.error("MoodGenre load failed: \(error.localizedDescription, privacy: .public)")
+            next = .error(BrowseErrorText.friendly(error))
         }
+        guard mine == generation else { return }
+        state = next
     }
 }

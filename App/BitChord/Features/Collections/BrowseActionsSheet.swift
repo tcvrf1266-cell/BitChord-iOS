@@ -21,6 +21,8 @@ struct BrowseActionsSheet: View {
     @State private var renaming = false
     @State private var confirmingDelete = false
     @State private var confirmingDeleteDownload = false
+    @State private var resolvingPlaylists = false
+    @State private var playlistFetchTask: Task<Void, Never>?
 
     private var store: CollectionsStore { CollectionsStore.shared(for: model) }
 
@@ -64,7 +66,11 @@ struct BrowseActionsSheet: View {
             }
         }
         .presentationDragIndicator(.visible)
-        .onDisappear { store.pageMenuContext = nil }
+        .onDisappear {
+            playlistFetchTask?.cancel()
+            playlistFetchTask = nil
+            store.pageMenuContext = nil
+        }
         .task(id: item.browseId) {
             await store.loadPlaylistsIfNeeded()
             await store.resolvePlaylistOwnership(item.browseId)
@@ -92,6 +98,9 @@ struct BrowseActionsSheet: View {
         }
         SheetActionRow(symbol: AppSymbol.addToQueue, label: L10n.addToQueue, identifier: "browseActions.addToQueue") {
             act { player.addToQueue($0) }
+        }
+        if remote, item.type == .album || item.type == .playlist {
+            addToPlaylistRow
         }
         if remote {
             downloadAllRow
@@ -121,6 +130,13 @@ struct BrowseActionsSheet: View {
                 close()
             }
         }
+        if store.isPlaylistReorderable(item.browseId), (context == nil || songs.count >= 2) {
+            SheetActionRow(symbol: "arrow.up.and.down.text.horizontal", label: L10n.reorderSongs, identifier: "browseActions.reorder") {
+                settings.setDetailSongSort(.default, for: item.browseId)
+                close()
+                model.router.presentAfterTransition(.reorderPlaylist(item))
+            }
+        }
         if playlist != nil {
             SheetActionRow(symbol: "pencil", label: L10n.rename, identifier: "browseActions.rename") { renaming = true }
             if confirmingDelete {
@@ -147,6 +163,40 @@ struct BrowseActionsSheet: View {
                 SheetActionRow(symbol: "trash", label: L10n.deleteDownload, identifier: "browseActions.deleteDownload") {
                     withAnimation { confirmingDeleteDownload = true }
                 }
+            }
+        }
+    }
+
+    private var addToPlaylistRow: some View {
+        Button {
+            openPlaylistPicker()
+        } label: {
+            SheetActionRowLabel(
+                symbol: AppSymbol.playlistAdd,
+                label: L10n.addToPlaylist,
+                enabled: !resolvingPlaylists,
+                trailing: resolvingPlaylists ? AnyView(ProgressView().controlSize(.small)) : nil
+            )
+        }
+        .buttonStyle(SheetRowButtonStyle())
+        .disabled(resolvingPlaylists)
+        .accessibilityIdentifier("browseActions.addToPlaylist")
+    }
+
+    private func openPlaylistPicker() {
+        let known = songs
+        playlistFetchTask?.cancel()
+        resolvingPlaylists = true
+        playlistFetchTask = Task {
+            let outcome = await store.songs(for: item, known: known)
+            guard !Task.isCancelled else { return }
+            resolvingPlaylists = false
+            switch outcome {
+            case .success(let tracks):
+                model.router.present(.playlistPicker(tracks))
+            case .failure(let error):
+                close()
+                store.notify(error.text, AppSymbol.error)
             }
         }
     }

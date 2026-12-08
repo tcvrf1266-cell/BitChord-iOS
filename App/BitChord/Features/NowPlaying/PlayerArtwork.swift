@@ -59,16 +59,23 @@ final class PlayerArtworkLoader {
 
     /// Loads `url`, retrying a failure up to ``retries`` times. Call from `.task(id: url)`.
     func load(_ url: URL?) async {
-        if url != self.url {
+        let urlChanged = url != self.url
+        if urlChanged {
             self.url = url
             attempt = 0
-            // Two tracks off one album share a cover: keep it on screen rather than blanking it.
-            if url == nil { image = nil }
         }
-        guard let url else { return }
+        guard let url else {
+            image = nil
+            return
+        }
         if let cached = ArtworkImageCache.shared.memoryImage(for: url) {
             image = cached
             return
+        }
+        if urlChanged {
+            // Two tracks off one album share a cover URL so they hit the check above; a different
+            // uncached cover must clear immediately instead of lingering behind the next song.
+            image = nil
         }
         while !Task.isCancelled {
             if let fetched = await fetch(url) {

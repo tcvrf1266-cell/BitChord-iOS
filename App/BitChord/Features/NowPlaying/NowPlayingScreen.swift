@@ -110,10 +110,7 @@ struct NowPlayingScreen: View {
             )
         }
         .task {
-            // The route half of the pipeline, for the output caption and sheet, while the player
-            // is up; and the party's badge, which changes about twice a party.
-            let follow = AudioOutputStatus.shared.followAudioSession()
-            defer { follow.cancel() }
+            // The party's badge changes about twice a party; audio route monitoring lives in AppModel.
             while !Task.isCancelled {
                 let state = await app.party.state
                 let badge = PlayerPartyBadge(
@@ -125,7 +122,7 @@ struct NowPlayingScreen: View {
                 try? await Task.sleep(for: .seconds(2))
             }
         }
-        .onChange(of: player.currentSong?.id) {
+        .onChange(of: trackIdentity) {
             model.trackDidChange()
         }
         // Initial too: opened mid-track, the stream already playing is what an upgrade is judged
@@ -213,6 +210,11 @@ struct NowPlayingScreen: View {
         case .app(let sheet):
             SheetDestination(sheet: sheet)
         }
+    }
+
+    private var trackIdentity: String {
+        guard let song = player.currentSong else { return "" }
+        return "\(song.id)|\(song.videoId)"
     }
 
     private var meshKey: String {

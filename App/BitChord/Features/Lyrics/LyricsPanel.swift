@@ -122,7 +122,8 @@ struct LyricsPanel: View {
 
     private var ownLookupKey: String {
         guard injectedSession == nil, ownSession != nil, let player, let song = player.currentSong else { return "" }
-        return "\(song.videoId)|\(player.duration > 0)|\(settings.syncedLyrics)|\(settings.lyricsSources.count)"
+        let sources = settings.lyricsSources.map(\.rawValue).sorted().joined(separator: ",")
+        return "\(song.videoId)|\(player.duration > 0)|\(settings.syncedLyrics)|\(sources)"
     }
 
     /// The panel on its own does the player's lookup (the same inputs MainViewModel uses).
@@ -160,16 +161,18 @@ struct LyricClockFeed: View {
     var body: some View {
         let position = LyricsOffset.adjustedPosition(positionMs: Int(player.position * 1_000), offsetMs: offsetMs)
         let playing = player.isPlaying
+        let rate = player.speed
         Color.clear
             .onChange(of: trackKey, initial: true) {
                 connect()
-                clock.reset(positionMs: position, isPlaying: playing)
+                clock.reset(positionMs: position, isPlaying: playing, rate: rate)
             }
-            .onChange(of: position) { clock.report(positionMs: position, isPlaying: playing) }
-            .onChange(of: playing) { clock.report(positionMs: position, isPlaying: playing) }
+            .onChange(of: position) { clock.report(positionMs: position, isPlaying: playing, rate: rate) }
+            .onChange(of: playing) { clock.report(positionMs: position, isPlaying: playing, rate: rate) }
+            .onChange(of: rate) { clock.report(positionMs: position, isPlaying: playing, rate: rate) }
             .onChange(of: offsetMs) {
                 connect()
-                clock.reset(positionMs: position, isPlaying: playing)
+                clock.reset(positionMs: position, isPlaying: playing, rate: rate)
             }
             .onAppear { connect() }
             .accessibilityHidden(true)
@@ -181,6 +184,7 @@ struct LyricClockFeed: View {
             guard let player else { return (0, false) }
             return (LyricsOffset.adjustedPosition(positionMs: Int(player.position * 1_000), offsetMs: offset), player.isPlaying)
         }
+        clock.rateSource = { [weak player] in player?.speed ?? 1 }
     }
 }
 
@@ -571,6 +575,7 @@ private struct LyricsList: View {
                     until: model.lines.indices.contains(index + 1) ? model.lines[index + 1].timeMs : line.endMs,
                     open: openGap == index,
                     active: active,
+                    playing: playing,
                     alpha: alpha,
                     blur: blur,
                     clock: clock,
@@ -631,6 +636,7 @@ private struct ScrollInteractionTracking: ViewModifier {
     @State private var interacting = false
     @State private var lastOffset: CGFloat?
     @State private var lastDrag: CGFloat?
+    @GestureState private var dragging = false
 
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
@@ -649,19 +655,27 @@ private struct ScrollInteractionTracking: ViewModifier {
                 }
         } else {
             // iOS 17 has no scroll phases; a simultaneous drag sees the same finger.
-            content.simultaneousGesture(
-                DragGesture(minimumDistance: 10)
-                    .onChanged { value in
-                        if !model.browsing { model.browsing = true }
-                        if !model.isScrolling { model.isScrolling = true }
-                        if let lastDrag { onTravel(-(value.translation.height - lastDrag)) }
-                        lastDrag = value.translation.height
-                    }
-                    .onEnded { _ in
+            content
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 10)
+                        .updating($dragging) { _, state, _ in state = true }
+                        .onChanged { value in
+                            if !model.browsing { model.browsing = true }
+                            if !model.isScrolling { model.isScrolling = true }
+                            if let lastDrag { onTravel(-(value.translation.height - lastDrag)) }
+                            lastDrag = value.translation.height
+                        }
+                        .onEnded { _ in
+                            lastDrag = nil
+                            model.isScrolling = false
+                        }
+                )
+                .onChange(of: dragging) { _, now in
+                    if !now {
                         lastDrag = nil
                         model.isScrolling = false
                     }
-            )
+                }
         }
     }
 }
@@ -916,6 +930,7 @@ private struct LyricGapRow: View {
     /// Whether the row stands open; animated by the transaction that changes it.
     let open: Bool
     let active: Bool
+    let playing: Bool
     let alpha: Double
     let blur: CGFloat
     let clock: LyricFrameClock
@@ -930,7 +945,7 @@ private struct LyricGapRow: View {
         let swell: CGFloat = open ? 1 : 0
         let metrics = LyricsPanelMetrics.self
         Button(action: onTap) {
-            TimelineView(.animation(paused: !active)) { _ in
+            TimelineView(.animation(paused: !active || !playing)) { _ in
                 let span = max(until - line.timeMs, 1)
                 let through = min(max(Double(clock.positionMs - line.timeMs) / Double(span), 0), 1)
                 HStack(spacing: metrics.gapDotGap) {

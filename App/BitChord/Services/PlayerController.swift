@@ -140,6 +140,7 @@ final class PlayerController {
     @ObservationIgnored private var awaitingFirstCheckpoint: String?
     @ObservationIgnored private var lastReportedPlaying = false
     @ObservationIgnored private var reopenCount = 0
+    @ObservationIgnored private var transportGeneration = 0
     @ObservationIgnored private var holdingTransitionsForSwap = false
     /// A video the listener deliberately switched back to from its audio version: the music-only
     /// preference must leave it alone until the playing song changes (Android's `keepVideoId`).
@@ -419,10 +420,13 @@ final class PlayerController {
 
     func play() {
         guard currentSong != nil else { return }
+        transportGeneration &+= 1
         if let partyTransport, isInParty {
+            let generation = transportGeneration
             Task { @MainActor [weak self] in
-                guard await partyTransport(true) == false else { return }
-                self?.playNow()
+                guard let self, self.transportGeneration == generation else { return }
+                guard await partyTransport(true) == false, self.transportGeneration == generation else { return }
+                self.playNow()
             }
             return
         }
@@ -449,12 +453,15 @@ final class PlayerController {
 
     func pause() {
         musicOnlyHold = nil
+        transportGeneration &+= 1
         if let partyTransport, isInParty {
             // A listener in a locked party pauses their own device only; anyone else's pause is
             // published to the party.
+            let generation = transportGeneration
             Task { @MainActor [weak self] in
-                guard await partyTransport(false) == false else { return }
-                self?.engine.pause()
+                guard let self, self.transportGeneration == generation else { return }
+                guard await partyTransport(false) == false, self.transportGeneration == generation else { return }
+                self.engine.pause()
             }
             return
         }
@@ -902,6 +909,7 @@ final class PlayerController {
     // MARK: - Queue → engine
 
     private func queueDidChangeItem(_ change: QueueItemChange) {
+        transportGeneration &+= 1
         guard let song = change.song else {
             engine.stop()
             currentStream = nil

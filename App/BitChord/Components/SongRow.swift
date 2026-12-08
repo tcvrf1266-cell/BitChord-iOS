@@ -133,6 +133,7 @@ struct SwipeToQueue: ViewModifier {
     static let threshold: CGFloat = 80
     @State private var offset: CGFloat = 0
     @State private var armed = false
+    @GestureState private var dragging = false
 
     func body(content: Content) -> some View {
         if enabled {
@@ -149,9 +150,16 @@ struct SwipeToQueue: ViewModifier {
                 }
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 18)
+                        .updating($dragging) { _, state, _ in state = true }
                         .onChanged { value in
                             let dx = value.translation.width
-                            guard dx > 0, abs(dx) > abs(value.translation.height) * 1.5 else { return }
+                            guard dx > 0, abs(dx) > abs(value.translation.height) * 1.5 else {
+                                if dx <= 0, offset != 0 || armed {
+                                    armed = false
+                                    offset = 0
+                                }
+                                return
+                            }
                             offset = min(dx, Self.threshold * 1.4)
                             let nowArmed = dx >= Self.threshold
                             if nowArmed != armed {
@@ -168,6 +176,11 @@ struct SwipeToQueue: ViewModifier {
                             withAnimation(.spring(duration: 0.3)) { offset = 0 }
                         }
                 )
+                .onChange(of: dragging) { _, now in
+                    guard !now else { return }
+                    armed = false
+                    withAnimation(.spring(duration: 0.3)) { offset = 0 }
+                }
         } else {
             content
         }
