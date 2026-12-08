@@ -377,8 +377,9 @@ final class CrossfadeController {
             return
         }
         guard let end = host.transitionCurrentEnd, end > 0 else { return }
-        // Repeat-one would crossfade the track into itself.
-        if upcoming.id == current.id {
+        // Repeat-one: Automix mixes the song's end into its own start like any other pair (on its
+        // grid, clear of the singing); a plain crossfade would only blur the loop, so it doesn't.
+        if upcoming.id == current.id, !host.automixActive {
             host.transitionWindowChanged(nil)
             return
         }

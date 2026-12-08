@@ -118,6 +118,8 @@ struct PlayerScrubberView: View {
     let scrub: PlayerScrub
     var loading = false
     var badge: PlaybackQualityBadge?
+    /// What a quality upgrade is doing, in its place while it works.
+    var upgrade: PlayerUpgradeLine?
 
     @Environment(PlayerController.self) private var player
     @Environment(AppSettings.self) private var settings
@@ -150,15 +152,21 @@ struct PlayerScrubberView: View {
                 }
                 .font(.caption.weight(.medium).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.55))
-                if let badge {
+                if let upgrade {
+                    PlayerUpgradeLineView(line: upgrade)
+                        .padding(.horizontal, 44)
+                        .transition(.opacity)
+                } else if let badge {
                     PlayerQualityBadgeView(badge: badge)
                         .padding(.horizontal, 44)
+                        .transition(.opacity)
                 }
             }
+            .animation(.easeInOut(duration: 0.25), value: upgrade)
             .offset(y: -9)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(badge.map { "\(L10n.nowPlaying), \($0.playerLabel)" } ?? L10n.nowPlaying)
+        .accessibilityLabel((upgrade?.text ?? badge?.playerLabel).map { "\(L10n.nowPlaying), \($0)" } ?? L10n.nowPlaying)
         .accessibilityValue("\(labels.elapsed), \(labels.remaining)")
         .accessibilityAdjustableAction { direction in
             let step: TimeInterval = 10
@@ -172,6 +180,49 @@ struct PlayerScrubberView: View {
         .onChange(of: player.currentSong.map { "\($0.id)|\($0.videoId)" } ?? "") {
             scrub.trackDidChange()
         }
+    }
+}
+
+/// A quality upgrade in words, where the badge sits: what it is doing now ("Downloading FLAC ·
+/// 45%"), or for a moment how it ended short of a swap ("FLAC ready for the next play").
+struct PlayerUpgradeLine: Equatable {
+    var text: String
+    /// How much of the copy is on disk, while it downloads.
+    var fraction: Double?
+    /// Still at work (the arrow pulses), or a closing word.
+    var working: Bool
+}
+
+struct PlayerUpgradeLineView: View {
+    let line: PlayerUpgradeLine
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ZStack {
+                if let fraction = line.fraction {
+                    Circle().stroke(.white.opacity(0.18), lineWidth: 1.6)
+                    Circle()
+                        .trim(from: 0, to: max(0.02, fraction))
+                        .stroke(.white.opacity(0.7), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.easeOut(duration: 0.4), value: fraction)
+                }
+                Image(systemName: line.working ? "arrow.up" : "checkmark")
+                    .font(.system(size: line.fraction == nil ? 10 : 6.5, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .symbolEffect(.pulse, options: .repeating, isActive: line.working && line.fraction == nil && !reduceMotion)
+            }
+            .frame(width: 12, height: 12)
+            Text(line.text)
+                .font(.caption.weight(.medium).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.55))
+                .contentTransition(.numericText())
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .accessibilityElement(children: .combine)
     }
 }
 

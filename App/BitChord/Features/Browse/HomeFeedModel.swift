@@ -56,7 +56,10 @@ final class HomeFeedModel {
         generation += 1
         let mine = generation
         loadedFor = .some(listener)
+        // A cold launch has no snapshot in memory: the page the listener had last time, off the
+        // disk, paints at once instead of a skeleton for the seconds the first requests take.
         let snapshot = listener.flatMap { snapshots.removeValue(forKey: $0) }
+            ?? (state.value == nil ? HomeFeedDiskCache.read(listener: listener) : nil)
         state = snapshot.map { LoadState.success($0) } ?? .loading
         continuation = nil
         // Only what this load has published: a snapshot's shelves are stand-ins, each replaced in
@@ -104,6 +107,9 @@ final class HomeFeedModel {
         // the listener's own shelves stay up instead.
         if snapshot != nil, generation == mine, !seenTitles.isEmpty, let shelves = state.value {
             state = .success(shelves.filter { seenTitles.contains($0.feedKey) })
+        }
+        if generation == mine, !seenTitles.isEmpty, let shelves = state.value, !shelves.isEmpty {
+            HomeFeedDiskCache.write(shelves, listener: listener)
         }
     }
 
@@ -235,6 +241,9 @@ final class HomeFeedModel {
         if !coreLanded, state.value == nil, let coreFailure {
             state = .error(BrowseErrorText.friendly(coreFailure))
         }
+        if coreLanded, let shelves = state.value, !shelves.isEmpty {
+            HomeFeedDiskCache.write(shelves, listener: listener)
+        }
     }
 
     /// The next page, as the list nears its end. A no-op while a page is in flight, once the feed
@@ -349,5 +358,43 @@ final class HomeFeedModel {
         if let videoId = item.videoId, !videoId.isEmpty { return "v:\(videoId)" }
         if let browseId = item.browseId, !browseId.isEmpty { return "b:\(browseId)" }
         return "t:\(item.title.lowercased())|\(item.subtitle.lowercased())"
+    }
+}
+
+/// The last Home feed on disk, so a cold launch paints the page the listener had at once while the
+/// first page is fetched behind it (it is replaced shelf by shelf as the fresh one lands), instead
+/// of a skeleton for the two seconds the requests take and a layout that jumps when they land.
+enum HomeFeedDiskCache {
+    struct Saved: Codable, Sendable {
+        var listener: String?
+        var savedAt: Date
+        var shelves: [HomeShelf]
+    }
+
+    /// Older than this, the page is a skeleton again rather than yesterday's shelves.
+    static let maxAge: TimeInterval = 24 * 3_600
+
+    static var url: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: "HomeFeed.json")
+    }
+
+    static func read(listener: String?) -> [HomeShelf]? {
+        guard let data = try? Data(contentsOf: url),
+              let saved = try? JSONDecoder().decode(Saved.self, from: data),
+              saved.listener == listener, Date().timeIntervalSince(saved.savedAt) < maxAge,
+              !saved.shelves.isEmpty else { return nil }
+        return saved.shelves
+    }
+
+    static func write(_ shelves: [HomeShelf], listener: String?) {
+        let saved = Saved(listener: listener, savedAt: Date(), shelves: shelves)
+        Task.detached(priority: .utility) {
+            guard let data = try? JSONEncoder().encode(saved) else { return }
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    static func clear() {
+        try? FileManager.default.removeItem(at: url)
     }
 }

@@ -228,13 +228,76 @@ public final class YTMusicRepository: Sendable {
     /// The search screen's first page: ``searchPage(query:filter:)``, except that the mixed All page
     /// keeps the music videos YouTube Music lists there, for the screen to show under their own
     /// heading. Everything else that searches is looking for a song, and keeps the music-only page.
+    ///
+    /// The Videos filter also asks youtube.com, whose search covers every upload where YouTube
+    /// Music's covers the music ones: see ``mergedVideoRows(music:youTube:query:)``.
     public func searchScreenPage(query: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
-        try await call("search:\(filter.rawValue)") {
-            Self.deduplicated(InnerTubeParser.parseSearchPage(
-                try await self.client.search(query, params: filter.params),
-                videos: Self.screenVideoRows(filter)
-            ))
+        guard filter == .videos else {
+            return try await call("search:\(filter.rawValue)") {
+                Self.deduplicated(InnerTubeParser.parseSearchPage(
+                    try await self.client.search(query, params: filter.params),
+                    videos: Self.screenVideoRows(filter)
+                ))
+            }
         }
+        async let youTube = youTubeVideos(query: query)
+        let music: InnerTubeParser.SearchPage
+        do {
+            music = try await call("search:\(filter.rawValue)") {
+                Self.deduplicated(InnerTubeParser.parseSearchPage(
+                    try await self.client.search(query, params: filter.params),
+                    videos: Self.screenVideoRows(filter)
+                ))
+            }
+        } catch {
+            // YouTube Music failing leaves youtube.com's answer, if it has one.
+            let rows = await youTube
+            if rows.isEmpty { throw error }
+            return InnerTubeParser.SearchPage(rows: rows.map { .track($0) }, continuation: nil)
+        }
+        let rows = Self.mergedVideoRows(music: music.rows, youTube: await youTube, query: query)
+        return InnerTubeParser.SearchPage(rows: rows, continuation: music.continuation)
+    }
+
+    /// youtube.com's videos for `query`; empty when that search fails, which is never worth more
+    /// than YouTube Music's own answer.
+    private func youTubeVideos(query: String) async -> [Song] {
+        do {
+            let songs = InnerTubeParser.parseYouTubeVideoSearch(try await client.searchYouTubeVideos(query))
+            DebugLog.d(Self.log, "search:youtube ok (\(songs.count) videos)")
+            return songs
+        } catch {
+            if !(error is CancellationError) { DebugLog.w(Self.log, "search:youtube failed: \(error.localizedDescription)") }
+            return []
+        }
+    }
+
+    /// The Videos tab's first page: YouTube Music's videos and youtube.com's, each video once.
+    ///
+    /// A row whose title and channel carry every word of the query leads, from either source (the
+    /// video the listener typed the name of); within each rank YouTube Music's own order comes
+    /// first, then youtube.com's.
+    static func mergedVideoRows(music: [SearchResult], youTube: [Song], query: String) -> [SearchResult] {
+        var seen = Set(music.map(identityKey))
+        let extra: [SearchResult] = youTube.compactMap { song in
+            seen.insert("v:\(song.videoId)").inserted ? .track(song) : nil
+        }
+        let words = searchWords(query)
+        guard !words.isEmpty else { return music + extra }
+        func carriesQuery(_ result: SearchResult) -> Bool {
+            guard case .track(let song) = result else { return false }
+            let text = Set(searchWords("\(song.title) \(song.artist)"))
+            return words.allSatisfy(text.contains)
+        }
+        let all = music + extra
+        return all.filter(carriesQuery) + all.filter { !carriesQuery($0) }
+    }
+
+    /// Lowercased, accent-free words of `text`, for the match above.
+    private static func searchWords(_ text: String) -> [String] {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .split { !$0.isLetter && !$0.isNumber }
+            .map(String.init)
     }
 
     /// The next page of the search screen's results.

@@ -54,6 +54,24 @@ struct NowPlayingScreen: View {
             .dockStage()
             .ignoresSafeArea()
         }
+        // The queue's toast ("Radio started", "Added to queue") is drawn above the mini player,
+        // which this cover hides: shown here too, or an action taken from the player's own menus
+        // looked as if it did nothing. The tab bar's copy clears it on the same schedule.
+        .overlay(alignment: .top) {
+            if let notice = player.notice {
+                QueueNoticeView(notice: notice)
+                    .environment(\.colorScheme, .dark)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 6)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: notice.id) {
+                        guard (try? await Task.sleep(for: .seconds(2.5))) != nil,
+                              player.notice?.id == notice.id else { return }
+                        withAnimation(.easeOut(duration: 0.25)) { player.notice = nil }
+                    }
+            }
+        }
+        .animation(.spring(duration: 0.3), value: player.notice?.id)
         .preferredColorScheme(.dark)
         // Capped where the fixed-height strips (caption, lyric line, credits) still hold their text;
         // the sheets presented from here are outside the cap and scale fully.

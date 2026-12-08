@@ -540,6 +540,52 @@ public actor InnerTubeClient {
         }
     }
 
+    /// The WEB (youtube.com) client version claimed by ``searchYouTubeVideos(_:)``.
+    static let webClientVersion = "2.20260925.01.00"
+    /// youtube.com's "Videos" search filter.
+    static let youTubeVideosParams = "EgIQAQ=="
+
+    /// youtube.com's own search, videos only, for the uploads YouTube Music doesn't list: a
+    /// creator's video looked up by its exact title ("video epici favij") came back as six pages of
+    /// unrelated music videos. Anonymous like the typeahead: a lookup outside YouTube Music that the
+    /// account's music history has no business recording.
+    public func searchYouTubeVideos(_ query: String) async throws -> InnerTubeJSON {
+        let language = languageProvider()
+        return try await withRetry { () async throws -> InnerTubeJSON in
+            var components = URLComponents(string: "https://www.youtube.com/youtubei/v1/search")!
+            components.queryItems = [URLQueryItem(name: "prettyPrint", value: "false")]
+            var request = URLRequest(url: components.url!)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(InnerTubeLocale.acceptLanguage(for: language), forHTTPHeaderField: "Accept-Language")
+            request.setValue(BitChordHTTP.UserAgent.chromeDesktop, forHTTPHeaderField: "User-Agent")
+            request.setValue("https://www.youtube.com", forHTTPHeaderField: "Origin")
+            request.setValue("https://www.youtube.com/", forHTTPHeaderField: "Referer")
+            request.setValue("1", forHTTPHeaderField: "X-YouTube-Client-Name")
+            request.setValue(Self.webClientVersion, forHTTPHeaderField: "X-YouTube-Client-Version")
+            var client = InnerTubeJSONObject([
+                "clientName": "WEB",
+                "clientVersion": .string(Self.webClientVersion),
+                "hl": .string(language),
+                "gl": .string(Self.region),
+            ])
+            if let visitorData {
+                client["visitorData"] = .string(visitorData)
+                request.setValue(visitorData, forHTTPHeaderField: "X-Goog-Visitor-Id")
+            }
+            let body = InnerTubeJSONObject([
+                "context": .object(InnerTubeJSONObject([
+                    "client": .object(client),
+                    "user": .object(InnerTubeJSONObject(["lockedSafetyMode": false])),
+                ])),
+                "query": .string(query),
+                "params": .string(Self.youTubeVideosParams),
+            ])
+            request.httpBody = InnerTubeJSON.object(body).serialized()
+            return try Self.jsonObject(from: try await send(request, label: "yt-search").0, label: "yt-search")
+        }
+    }
+
     private func requestBody(
         clientVersion: String,
         language: String,

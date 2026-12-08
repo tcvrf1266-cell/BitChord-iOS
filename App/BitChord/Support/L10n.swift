@@ -3204,4 +3204,56 @@ enum L10n {
     static var aiProviderUse: String { tr("ai_provider_use") }
     /// Used for playlists
     static var aiProviderInUse: String { tr("ai_provider_in_use") }
+    /// Looking for better quality…
+    static var upgradeLooking: String { tr("upgrade_looking") }
+    /// %1$@ found · checking it
+    static func upgradeChecking(_ a1: String) -> String { String(format: tr("upgrade_checking"), locale: LanguageBundle.locale, a1) }
+    /// Downloading %1$@ · %2$lld%%
+    static func upgradeFetching(_ a1: String, _ a2: Int) -> String { String(format: tr("upgrade_fetching"), locale: LanguageBundle.locale, a1, a2) }
+    /// Lining up %1$@…
+    static func upgradeAligning(_ a1: String) -> String { String(format: tr("upgrade_aligning"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ ready for the next play
+    static func upgradeDeferred(_ a1: String) -> String { String(format: tr("upgrade_deferred"), locale: LanguageBundle.locale, a1) }
+    /// No better copy right now
+    static var upgradeNoneBetter: String { tr("upgrade_none_better") }
+    /// A better copy
+    static var upgradeBetterCopy: String { tr("upgrade_better_copy") }
+    /// Starting %1$@ radio…
+    static func radioStarting(_ a1: String) -> String { String(format: tr("radio_starting"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ radio started · %2$lld songs up next
+    static func radioStartedCount(_ a1: String, _ a2: Int) -> String { String(format: tr("radio_started_count"), locale: LanguageBundle.locale, a1, a2) }
+    /// Radio isn't available for this song
+    static var radioUnavailable: String { tr("radio_unavailable") }
+    /// Liked Songs
+    static var spotifyLikedSongs: String { tr("spotify_liked_songs") }
+    /// Discard this playlist?
+    static var aiDiscardTitle: String { tr("ai_discard_title") }
+    /// Discard
+    static var aiDiscard: String { tr("ai_discard") }
+    /// Keep editing
+    static var aiKeepEditing: String { tr("ai_keep_editing") }
+    /// Save
+    static var aiSave: String { tr("ai_save") }
+    /// Reading your listening
+    static var aiStepTaste: String { tr("ai_step_taste") }
+    /// %1$@ chooses the songs
+    static func aiStepAsking(_ a1: String) -> String { String(format: tr("ai_step_asking"), locale: LanguageBundle.locale, a1) }
+    /// Finding them on YouTube Music
+    static var aiStepMatching: String { tr("ai_step_matching") }
+    /// Thinking it over…
+    static var aiStepThinking: String { tr("ai_step_thinking") }
+    /// %1$lld of %2$lld written
+    static func aiStepWritten(_ a1: Int, _ a2: Int) -> String { String(format: tr("ai_step_written"), locale: LanguageBundle.locale, a1, a2) }
+    /// %1$lld of %2$lld checked · %3$lld found
+    static func aiStepChecked(_ a1: Int, _ a2: Int, _ a3: Int) -> String { String(format: tr("ai_step_checked"), locale: LanguageBundle.locale, a1, a2, a3) }
+    /// %1$@ elapsed
+    static func aiElapsed(_ a1: String) -> String { String(format: tr("ai_elapsed"), locale: LanguageBundle.locale, a1) }
+    /// A long playlist can take a few minutes
+    static var aiSlowHint: String { tr("ai_slow_hint") }
+    /// Playlist name
+    static var aiPlaylistName: String { tr("ai_playlist_name") }
+    /// Not saved yet. Tap a song to listen to it, swipe left to remove it, or use Reorder to move songs. Save puts it in your library.
+    static var aiDraftHint: String { tr("ai_draft_hint") }
+    /// Reorder
+    static var aiReorder: String { tr("ai_reorder") }
 }

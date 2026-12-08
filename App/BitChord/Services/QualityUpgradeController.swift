@@ -19,8 +19,16 @@ struct QualityUpgradeStatus: Hashable {
         case searching
         /// One was found and is being opened silently before the audio is touched.
         case proving(StreamFormat)
+        /// Its whole copy is coming down before the swap (a FLAC is read from its start);
+        /// `fraction` of it is on disk, rounded to the percent.
+        case fetching(StreamFormat, fraction: Double)
+        /// Lining the copy's audio up with the playing one's, moments before the swap.
+        case aligning(StreamFormat)
         /// The track now plays the better copy.
         case upgraded(from: StreamFormat?, to: StreamFormat)
+        /// Found and proved, but kept for the next play rather than swapped in mid-song (too near
+        /// the end, the copies wouldn't line up, the track moved on).
+        case deferred(StreamFormat)
         /// Nothing better exists (or the one found didn't hold up); the track stays as it is.
         case unavailable
     }
@@ -31,8 +39,8 @@ struct QualityUpgradeStatus: Hashable {
     /// Whether the badge should read "Upgrading quality".
     var isUpgrading: Bool {
         switch phase {
-        case .searching, .proving: return true
-        case .upgraded, .unavailable: return false
+        case .searching, .proving, .fetching, .aligning: return true
+        case .upgraded, .deferred, .unavailable: return false
         }
     }
 }
@@ -105,6 +113,8 @@ final class QualityUpgradeController {
 
     @ObservationIgnored let upgrade: QualityUpgrade
     @ObservationIgnored weak var player: PlayerController?
+    /// The cache's copies on disk, for lining an upgrade's copy up with the playing one.
+    @ObservationIgnored var renditions: AudioCacheRenditions?
     @ObservationIgnored private let search: SourceUpgradeSearch?
     @ObservationIgnored private let nerdStats: NerdStats
     @ObservationIgnored private let settings: AppSettings
@@ -154,6 +164,14 @@ final class QualityUpgradeController {
     /// How often the whole-copy warm (see ``warmWholeCopy(of:stream:tag:duration:)``) looks at how
     /// much of the copy has arrived.
     static let wholeCheck: Duration = .milliseconds(500)
+    /// The longest the alignment before a swap may take; past it the swap goes ahead unaligned only
+    /// when the copies' lengths agree within ``unalignedLengthSlack``.
+    static let alignTimeout: Duration = .seconds(4)
+    /// Copies whose lengths differ by more than this are never crossed over unaligned: the
+    /// difference is mostly lead-in, and it would be heard as a skip.
+    static let unalignedLengthSlack: TimeInterval = 0.1
+    /// How long a closing word ("kept for the next play", "no better copy") stays on the badge.
+    static let briefStatus: Duration = .seconds(5)
     /// How long the whole-copy warm measures, from its first new bytes, before it judges whether
     /// the rest can land in time: the time to the first byte is the server's, not the connection's.
     static let wholeRateGrace: TimeInterval = 2
@@ -644,6 +662,31 @@ final class QualityUpgradeController {
                 return
             }
         }
+        // Where the copy's audio sits against the playing one's at the playhead
+        // (``UpgradeCopyAligner``): the swap starts it that far along its own timeline, so the
+        // crossover meets on the same moment of the music instead of skipping or repeating a sliver.
+        var contentOffset: TimeInterval = 0
+        if isStillPlaying(song) {
+            if status?.videoId == song.videoId, status?.isUpgrading == true {
+                status = QualityUpgradeStatus(videoId: song.videoId, phase: .aligning(found.format))
+            }
+            let measuring = ContinuousClock.now
+            if let aligned = await alignment(of: song, tag: tag) {
+                contentOffset = abs(aligned.offset) < 0.0005 ? 0 : aligned.offset
+                Self.log("upgrade alignment: the copy's audio sits \(Int((abs(aligned.offset) * 1_000).rounded()))ms "
+                    + (aligned.offset < 0 ? "earlier" : "later") + " on its own timeline (correlation "
+                    + String(format: "%.2f", aligned.confidence) + (aligned.sampleAccurate ? ", waveform" : ", envelope only")
+                    + "), measured in \(TrackLog.ms(since: measuring))ms", song)
+            } else if let reference, abs(proved - reference) > Self.unalignedLengthSlack {
+                Self.log("upgrade shelved: the copies' lengths differ by " + String(format: "%.2f", abs(proved - reference))
+                    + " s and their audio couldn't be lined up; kept for a replay", song)
+                shelve(song, stream: found)
+                return
+            } else {
+                Self.log("upgrade alignment: not measured (\(TrackLog.ms(since: measuring))ms); the lengths agree, so the copies meet on the same timestamp", song)
+            }
+            guard !Task.isCancelled else { return }
+        }
         guard isStillPlaying(song), !isPinned(song.videoId) else {
             shelve(song, stream: found)
             return
@@ -674,7 +717,7 @@ final class QualityUpgradeController {
         // ready in time, and the track played on rather than cut over mid-song).
         Self.log("upgrade swap at \(String(format: "%.1f", player.engine.position)) s, "
             + "\(TrackLog.ms(since: warming))ms after the warm began", song)
-        player.reopenCurrent(onRendition: tag, stream: found, ifNotReady: .keepPlaying)
+        player.reopenCurrent(onRendition: tag, stream: found, ifNotReady: .keepPlaying, contentOffset: contentOffset)
         candidate = nil
         upgrade.unshelve(song.videoId)
         nerdStats.onLosslessRaceEnd(song.videoId)
@@ -697,7 +740,7 @@ final class QualityUpgradeController {
             TrackLog.w("PlaybackPolicy", "upgrade reverted: the replacement's length disagrees", about: song.videoId)
             upgrade.forget(song.videoId)
             upgrade.refuseUpgrades(song.videoId)
-            if isStillPlaying(song) { player.reopenCurrent(onRendition: previousTag, stream: previousStream) }
+            if isStillPlaying(song) { player.reopenCurrent(onRendition: previousTag, stream: previousStream, contentOffset: -contentOffset) }
             finish(song, phase: .unavailable)
             return
         }
@@ -717,14 +760,54 @@ final class QualityUpgradeController {
     private func shelve(_ song: Song, stream: ResolvedStream) {
         upgrade.shelve(song.videoId, stream: stream)
         nerdStats.onLosslessRaceEnd(song.videoId)
-        if status?.videoId == song.videoId, status?.isUpgrading == true { status = nil }
+        // Said for a moment, so a badge that was counting up doesn't just vanish: the copy waits
+        // for the next play, which opens it from the top.
+        if status?.videoId == song.videoId, status?.isUpgrading == true { showBriefly(song, .deferred(stream.format)) }
     }
 
     private func finish(_ song: Song, phase: QualityUpgradeStatus.Phase) {
         nerdStats.onLosslessRaceEnd(song.videoId)
         // Nothing found, or a copy that didn't hold up: nothing to come back for.
         if phase == .unavailable { upgrade.unshelve(song.videoId) }
-        if status?.videoId == song.videoId { status = QualityUpgradeStatus(videoId: song.videoId, phase: phase) }
+        guard status?.videoId == song.videoId else { return }
+        if phase == .unavailable, status?.isUpgrading == true {
+            showBriefly(song, phase)
+        } else {
+            status = QualityUpgradeStatus(videoId: song.videoId, phase: phase)
+        }
+    }
+
+    /// Sets `phase`, and takes it down again after ``briefStatus`` unless something replaced it.
+    private func showBriefly(_ song: Song, _ phase: QualityUpgradeStatus.Phase) {
+        let shown = QualityUpgradeStatus(videoId: song.videoId, phase: phase)
+        status = shown
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.briefStatus)
+            guard let self, self.status == shown else { return }
+            self.status = nil
+        }
+    }
+
+    /// The badge's download figure, while the copy is still this track's upgrade.
+    private func setFetching(_ song: Song, _ format: StreamFormat, fraction: Double) {
+        guard status?.videoId == song.videoId, status?.isUpgrading == true else { return }
+        let phase = QualityUpgradeStatus.Phase.fetching(format, fraction: (min(max(fraction, 0), 1) * 100).rounded() / 100)
+        if status?.phase != phase { status = QualityUpgradeStatus(videoId: song.videoId, phase: phase) }
+    }
+
+    /// Where the proved copy's audio sits against the playing one's around the playhead, read off
+    /// both copies in the cache; nil when either isn't readable there in time.
+    private func alignment(of song: Song, tag: String) async -> UpgradeCopyAligner.Alignment? {
+        guard let player, let renditions, let playingKey = player.sources.playingCacheKey(for: song.videoId) else { return nil }
+        let candidateKey = AudioCacheKey(trackID: song.videoId, rendition: tag).rawValue
+        guard playingKey.rawValue != candidateKey else { return nil }
+        let onDisk = await renditions.refresh(trackID: song.videoId)
+        guard let playing = onDisk.first(where: { $0.key == playingKey.rawValue })?.fileURL,
+              let candidate = onDisk.first(where: { $0.key == candidateKey })?.fileURL else { return nil }
+        let position = player.engine.position
+        return await withDeadline(Self.alignTimeout) { @Sendable () async -> UpgradeCopyAligner.Alignment? in
+            await UpgradeCopyAligner.measure(playing: playing, candidate: candidate, around: position)
+        }
     }
 
     /// Whether enough of a track `length` seconds long is left to swap in: ``minRemaining``, and with a
@@ -771,6 +854,7 @@ final class QualityUpgradeController {
         let sources = player.sources
         let started = ContinuousClock.now
         Self.log("upgrade warm: the whole copy, \(megabytes(length)) MB with \(megabytes(atStart)) MB in hand, before the swap", song)
+        setFetching(song, stream.format, fraction: Double(atStart) / Double(length))
         let fetch = Task { await sources.warmUpgradeRange(for: song, stream: stream, tag: tag, range: whole) }
         defer { fetch.cancel() }
         var held = atStart
@@ -780,6 +864,7 @@ final class QualityUpgradeController {
         while true {
             guard (try? await Task.sleep(for: Self.wholeCheck)) != nil else { return false }
             let inHand = UpgradeWarm.held(await cache.cachedRanges(of: key), in: whole)
+            setFetching(song, stream.format, fraction: Double(inHand) / Double(length))
             if inHand >= length {
                 Self.log("upgrade warm: the whole copy is on disk, in \(TrackLog.ms(since: started))ms", song)
                 return true

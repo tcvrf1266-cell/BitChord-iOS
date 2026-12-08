@@ -37,7 +37,8 @@ struct LibraryShowAllScreen: View {
         }
         switch store.library {
         case .success(let page):
-            return .success(page.shelves.first { $0.title == shelfTitle } ?? HomeShelf(title: shelfTitle, items: []))
+            let shelf = page.shelves.first { $0.title == shelfTitle } ?? HomeShelf(title: shelfTitle, items: [])
+            return .success(isPlaylists ? LibraryShelves.withSpotify(shelf) : shelf)
         case .loading: return .loading
         case .error(let message): return .error(message)
         }
@@ -106,11 +107,16 @@ struct LibraryShowAllScreen: View {
             model.player.playSong(song, source: QueueSource(title: title, type: .home))
             return
         }
+        if let id = item.browseId, let route = SpotifyPlaylistsFeed.shared.route(for: id) {
+            model.router.open(.spotifyPlaylist(route))
+            return
+        }
         guard let browse = item.asBrowseItem() else { return }
         model.router.open(AppRoute.browse(browse.browseId, seed: browse))
     }
 
     private func longPress(_ item: ShelfItem) {
+        guard !SpotifyPlaylistsFeed.isSpotify(item.browseId) else { return }
         if let videoId = item.videoId, !videoId.isEmpty {
             model.router.present(.songActions(Song(videoId: videoId, title: item.title,
                                                    artist: InnerTubeParser.artistFromSubtitle(item.subtitle), thumbnailUrl: item.thumbnailUrl)))

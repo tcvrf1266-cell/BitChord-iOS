@@ -3504,6 +3504,74 @@
         }
       }
     },
+    "ai_discard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scarta"
+          }
+        }
+      }
+    },
+    "ai_discard_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard this playlist?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scartare questa playlist?"
+          }
+        }
+      }
+    },
+    "ai_draft_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not saved yet. Tap a song to listen to it, swipe left to remove it, or use Reorder to move songs. Save puts it in your library."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non ancora salvata. Tocca un brano per ascoltarlo, scorri a sinistra per toglierlo o usa Riordina per spostarli. Salva la mette nella tua libreria."
+          }
+        }
+      }
+    },
+    "ai_elapsed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ elapsed"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tempo trascorso: %1$@"
+          }
+        }
+      }
+    },
     "ai_error_bad_answer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3653,6 +3721,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il servizio è occupato. Riprova tra poco. %1$@"
+          }
+        }
+      }
+    },
+    "ai_keep_editing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep editing"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continua a modificare"
           }
         }
       }
@@ -4133,6 +4218,23 @@
         }
       }
     },
+    "ai_playlist_name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist name"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nome della playlist"
+          }
+        }
+      }
+    },
     "ai_playlist_not_saved" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4384,6 +4486,159 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Usa per le playlist"
+          }
+        }
+      }
+    },
+    "ai_reorder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reorder"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riordina"
+          }
+        }
+      }
+    },
+    "ai_save" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salva"
+          }
+        }
+      }
+    },
+    "ai_slow_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A long playlist can take a few minutes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una playlist lunga può richiedere qualche minuto"
+          }
+        }
+      }
+    },
+    "ai_step_asking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ chooses the songs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ sceglie i brani"
+          }
+        }
+      }
+    },
+    "ai_step_checked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld checked · %3$lld found"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld di %2$lld controllati · %3$lld trovati"
+          }
+        }
+      }
+    },
+    "ai_step_matching" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finding them on YouTube Music"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Li cerco su YouTube Music"
+          }
+        }
+      }
+    },
+    "ai_step_taste" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading your listening"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leggo i tuoi ascolti"
+          }
+        }
+      }
+    },
+    "ai_step_thinking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thinking it over…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ci sta pensando…"
+          }
+        }
+      }
+    },
+    "ai_step_written" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld written"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld di %2$lld scritti"
           }
         }
       }
@@ -91692,6 +91947,57 @@
         }
       }
     },
+    "radio_started_count" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ radio started · %2$lld songs up next"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radio di %1$@ avviata · %2$lld brani in coda"
+          }
+        }
+      }
+    },
+    "radio_starting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting %1$@ radio…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avvio la radio di %1$@…"
+          }
+        }
+      }
+    },
+    "radio_unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radio isn't available for this song"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La radio non è disponibile per questo brano"
+          }
+        }
+      }
+    },
     "recent_album" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -128688,6 +128994,23 @@
         }
       }
     },
+    "spotify_liked_songs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liked Songs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brani che ti piacciono"
+          }
+        }
+      }
+    },
     "spotify_sign_in" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -137422,6 +137745,91 @@
         }
       }
     },
+    "upgrade_aligning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lining up %1$@…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allineo %1$@…"
+          }
+        }
+      }
+    },
+    "upgrade_better_copy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A better copy"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una copia migliore"
+          }
+        }
+      }
+    },
+    "upgrade_checking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ found · checking it"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trovato %1$@ · lo verifico"
+          }
+        }
+      }
+    },
+    "upgrade_deferred" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ready for the next play"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ pronto dal prossimo ascolto"
+          }
+        }
+      }
+    },
+    "upgrade_fetching" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading %1$@ · %2$lld%%"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scarico %1$@ · %2$lld%%"
+          }
+        }
+      }
+    },
     "upgrade_length_slack" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -137721,6 +138129,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "替换音频流允许的最大时长差"
+          }
+        }
+      }
+    },
+    "upgrade_looking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for better quality…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerco una qualità migliore…"
+          }
+        }
+      }
+    },
+    "upgrade_none_better" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No better copy right now"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna copia migliore per ora"
           }
         }
       }

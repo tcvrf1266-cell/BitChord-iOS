@@ -62,6 +62,7 @@ final class AutomixTransitionPlanner: TransitionPlanning {
     /// The pair the engine last asked about, published only when it changes.
     private(set) var pairStatus: AutomixPairStatus?
     @ObservationIgnored private var lastVerdict = ""
+    @ObservationIgnored private var lastGuardNote = ""
 
     /// A track's synced lyric lines, for the loop mix (nil: none). Set by the app model.
     @ObservationIgnored var loopMixLyrics: (@MainActor (Song, Double) async -> [LyricLine]?)?
@@ -109,7 +110,7 @@ final class AutomixTransitionPlanner: TransitionPlanning {
         }
         let current = analyzer.analysis(for: outgoing.videoId)
         let next = analyzer.analysis(for: incoming.videoId)
-        let plan = TransitionPlanner.plan(
+        let planned = TransitionPlanner.plan(
             analysis: current,
             nextAnalysis: next,
             currentTrack: Self.info(outgoing, durationSeconds: context.duration),
@@ -119,6 +120,24 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             fadeSeconds: context.fallbackOverlap,
             mode: .smart
         )
+        // No words lost to the mix: the incoming song isn't cued past its first sung line, nor the
+        // outgoing one faded out while it still sings (synced lyrics first, the vocal model else).
+        askLyrics(outgoing, seconds: context.duration)
+        askLyrics(incoming, seconds: incomingDuration ?? next.duration)
+        let guarded = VocalGuard.guarded(
+            planned,
+            outgoing: current,
+            incoming: next,
+            outgoingSung: lyricSpans[outgoing.videoId] ?? nil,
+            incomingSung: lyricSpans[incoming.videoId] ?? nil,
+            outgoingLength: context.duration,
+            playbackTime: context.position
+        )
+        let plan = guarded.plan
+        if let note = guarded.note, note != lastGuardNote {
+            lastGuardNote = note
+            DebugLog.d("Automix", "vocal guard \(outgoing.videoId)->\(incoming.videoId): \(note)")
+        }
         let currentState = analyzer.state(of: outgoing.videoId)
         let nextState = analyzer.state(of: incoming.videoId)
         publish(AutomixPairStatus(
@@ -186,6 +205,9 @@ final class AutomixTransitionPlanner: TransitionPlanning {
 
     func loopMix(for context: TransitionContext) -> LoopMixProposal? {
         guard let outgoing = context.outgoing.song, let incoming = context.incoming.song else { return nil }
+        // Repeat-one mixes the song into its own start as a blend; a loop mix of a song into itself
+        // would only repeat the bar it loops on.
+        guard outgoing.videoId != incoming.videoId else { return nil }
         let pair = "\(outgoing.videoId)->\(incoming.videoId)"
         if let refusal = loopRefused[pair] { return noteLoop(pair, refused: refusal) }
         let analyzer = self.analyzer

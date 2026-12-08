@@ -129,6 +129,7 @@ struct LibraryShelfCard: View {
                 .aspectRatio(1, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
+                .overlay(alignment: .topLeading) { LibraryCardMark(browseId: item.browseId) }
             HStack(spacing: 4) {
                 if isPinned {
                     Image(systemName: "pin.fill")
@@ -173,6 +174,35 @@ struct LibraryShelfCard: View {
             }
             .background(Color(.secondarySystemFill))
         }
+    }
+}
+
+/// The mark on a playlist card that came from somewhere else: Spotify's library, or the AI.
+struct LibraryCardMark: View {
+    let browseId: String?
+
+    var body: some View {
+        if SpotifyPlaylistsFeed.isSpotify(browseId) {
+            badge(symbol: "music.note", text: "Spotify", tint: Color(red: 0.11, green: 0.73, blue: 0.33))
+        } else if AIPlaylistRegistry.contains(browseId) {
+            badge(symbol: "sparkles", text: "AI", tint: Color(red: 0.55, green: 0.33, blue: 0.95))
+        }
+    }
+
+    private func badge(symbol: String, text: String, tint: Color) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: symbol)
+            Text(text)
+        }
+        .font(.caption2.weight(.bold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background(tint.gradient, in: Capsule())
+        .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+        .padding(6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
     }
 }
 

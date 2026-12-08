@@ -6,14 +6,69 @@ import Foundation
 struct AIPlaylistClient: Sendable {
     var session: URLSession = BitChordHTTP.session
 
+    /// The longest silence a streamed answer may keep before the request fails: a model thinking
+    /// hard still sends keep-alive events, a dead connection sends nothing.
+    static let stallTimeout: TimeInterval = 120
+    /// The whole answer's ceiling, however steadily it trickles.
+    static let answerTimeout: Duration = .seconds(600)
+
     /// The AI's playlist for `user`, already read and cleaned.
-    func draft(provider: AIProvider, key: String, model: String, system: String, user: String) async throws -> AIPlaylistDraft {
-        let request = try AIProviderAPI.generateRequest(provider, key: key, model: model, system: system, user: user)
-        let (data, response) = try await session.data(for: request)
+    ///
+    /// Streamed: `onProgress` hears how many songs the answer has named so far as it is written,
+    /// which is what the sheet shows, and an answer that takes minutes (a hundred songs from a
+    /// model that thinks first took almost four) is never cut off by an idle timeout while it is
+    /// still arriving. An answer that breaks off part way keeps the songs it had named
+    /// (``AIPlaylistPrompt/salvage(_:)``) when there are enough of them to be worth having.
+    func draft(provider: AIProvider, key: String, model: String, system: String, user: String,
+               wanted: Int = 1, onProgress: @escaping @Sendable (Int) async -> Void = { _ in }) async throws -> AIPlaylistDraft {
+        var request = try AIProviderAPI.generateRequest(provider, key: key, model: model, system: system, user: user, stream: true)
+        request.timeoutInterval = Self.stallTimeout
+        let started = ContinuousClock.now
+        let name = provider.shortName
+        let trimmedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        TrackLog.i("AIPlaylist", "asking \(name) (\(trimmedModel.isEmpty ? provider.defaultModel : trimmedModel)) for \(wanted) songs", about: nil)
+        let (bytes, response) = try await session.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else { throw AIProviderAPI.error(provider, status: status, body: data) }
-        let text = try AIProviderAPI.answerText(provider, data)
-        return try AIPlaylistPrompt.parseDraft(text)
+        guard (200..<300).contains(status) else {
+            var body = Data()
+            for try await byte in bytes {
+                body.append(byte)
+                if body.count >= 64 * 1_024 { break }
+            }
+            let error = AIProviderAPI.error(provider, status: status, body: body)
+            TrackLog.w("AIPlaylist", "\(name) answered HTTP \(status): \(error.localizedDescription)", about: nil)
+            throw error
+        }
+        TrackLog.i("AIPlaylist", "\(name) started answering after \(TrackLog.ms(since: started))ms", about: nil)
+        var reader = AIStreamReader(provider: provider)
+        do {
+            var reported = 0
+            for try await line in bytes.lines {
+                try reader.consume(line)
+                if reader.songsNamed != reported {
+                    reported = reader.songsNamed
+                    await onProgress(reported)
+                }
+                if reader.isDone { break }
+                if started.duration(to: .now) > Self.answerTimeout { throw URLError(.timedOut) }
+            }
+            let text = try reader.answer()
+            TrackLog.i("AIPlaylist", "\(name) answered \(reader.songsNamed) songs (\(text.utf8.count) bytes) in \(TrackLog.ms(since: started))ms", about: nil)
+            return try AIPlaylistPrompt.parseDraft(text)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            if Task.isCancelled { throw CancellationError() }
+            // Broken off (the connection, the token ceiling, a stall): what was written so far.
+            let salvaged = AIPlaylistPrompt.salvage(reader.text)
+            let enough = max(5, wanted / 3)
+            TrackLog.w("AIPlaylist", "\(name) answer broke off after \(reader.songsNamed) songs in \(TrackLog.ms(since: started))ms "
+                       + "(\(error.localizedDescription)); \(salvaged?.tracks.count ?? 0) usable", about: nil)
+            if let salvaged, salvaged.tracks.count >= enough, (error as? AIPlaylistError) != .refused {
+                return salvaged
+            }
+            throw error
+        }
     }
 
     /// The models the key can use, which also proves the key works. Costs nothing.
@@ -22,6 +77,111 @@ struct AIPlaylistClient: Sendable {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { throw AIProviderAPI.error(provider, status: status, body: data) }
         return AIProviderAPI.modelIds(provider, data)
+    }
+}
+
+/// Reads a provider's server-sent events into the answer's text, counting the songs it names as
+/// they arrive. Claude: `content_block_delta` text deltas, the stop reason on `message_delta`.
+/// OpenAI: `choices[0].delta.content`, then `[DONE]`. Gemini (`alt=sse`): each event a partial
+/// `generateContent` answer whose non-thought parts carry the text.
+struct AIStreamReader {
+    let provider: AIProvider
+    private(set) var text = ""
+    /// The songs named so far: each track object carries one `"artist"` key, the playlist none.
+    private(set) var songsNamed = 0
+    private(set) var isDone = false
+    private var stopReason: String?
+    private var refused = false
+    private var bytes: [UInt8] = []
+    private var scanned = 0
+    private static let marker = Array("\"artist\"".utf8)
+
+    init(provider: AIProvider) {
+        self.provider = provider
+    }
+
+    mutating func consume(_ line: String) throws {
+        guard line.hasPrefix("data:") else { return }
+        let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+        if payload == "[DONE]" {
+            isDone = true
+            return
+        }
+        guard let root = (try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any] else { return }
+        if let error = root["error"] as? [String: Any] {
+            let message = (error["message"] as? String) ?? (error["type"] as? String) ?? "error"
+            switch (error["type"] as? String) ?? (error["status"] as? String) ?? "" {
+            case "rate_limit_error", "RESOURCE_EXHAUSTED", "rate_limit_exceeded": throw AIPlaylistError.rateLimited(message)
+            case "authentication_error", "permission_error", "UNAUTHENTICATED", "PERMISSION_DENIED":
+                throw AIPlaylistError.invalidKey(provider, message)
+            default: throw AIPlaylistError.unavailable(message)
+            }
+        }
+        switch provider {
+        case .claude:
+            switch root["type"] as? String {
+            case "content_block_delta":
+                if let delta = root["delta"] as? [String: Any], (delta["type"] as? String) == "text_delta",
+                   let piece = delta["text"] as? String {
+                    append(piece)
+                }
+            case "message_delta":
+                if let reason = (root["delta"] as? [String: Any])?["stop_reason"] as? String { stopReason = reason }
+            case "message_stop":
+                isDone = true
+            default:
+                break
+            }
+        case .openAI:
+            guard let choice = (root["choices"] as? [[String: Any]])?.first else { return }
+            if let delta = choice["delta"] as? [String: Any] {
+                if let piece = delta["content"] as? String { append(piece) }
+                if let refusal = delta["refusal"] as? String, !refusal.isEmpty { refused = true }
+            }
+            if let reason = choice["finish_reason"] as? String { stopReason = reason }
+        case .gemini:
+            if let feedback = root["promptFeedback"] as? [String: Any], feedback["blockReason"] != nil { refused = true }
+            guard let candidate = (root["candidates"] as? [[String: Any]])?.first else { return }
+            let parts = (candidate["content"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
+            for part in parts where (part["thought"] as? Bool) != true {
+                if let piece = part["text"] as? String { append(piece) }
+            }
+            if let reason = candidate["finishReason"] as? String { stopReason = reason }
+        }
+    }
+
+    /// The finished answer's text, or why there isn't a usable one.
+    func answer() throws -> String {
+        if refused { throw AIPlaylistError.refused }
+        switch (provider, stopReason) {
+        case (.claude, "refusal"?), (.openAI, "content_filter"?),
+             (.gemini, "SAFETY"?), (.gemini, "PROHIBITED_CONTENT"?), (.gemini, "BLOCKLIST"?), (.gemini, "SPII"?):
+            throw AIPlaylistError.refused
+        case (.claude, "max_tokens"?), (.openAI, "length"?), (.gemini, "MAX_TOKENS"?):
+            throw AIPlaylistError.truncated
+        default:
+            break
+        }
+        guard !text.isEmpty else { throw AIPlaylistError.badAnswer }
+        return text
+    }
+
+    private mutating func append(_ piece: String) {
+        text += piece
+        bytes.append(contentsOf: piece.utf8)
+        // Every start position is tested once, when the whole marker fits after it, so a marker
+        // split across two pieces is still counted, and never twice.
+        let marker = Self.marker
+        var index = scanned
+        while index + marker.count <= bytes.count {
+            if bytes[index] == marker[0], bytes[index..<(index + marker.count)].elementsEqual(marker) {
+                songsNamed += 1
+                index += marker.count
+            } else {
+                index += 1
+            }
+        }
+        scanned = index
     }
 }
 
@@ -36,17 +196,21 @@ enum AIProviderAPI {
 
     // MARK: Asking for a playlist
 
-    static func generateRequest(_ provider: AIProvider, key: String, model: String, system: String, user: String) throws -> URLRequest {
+    static func generateRequest(_ provider: AIProvider, key: String, model: String, system: String, user: String,
+                                stream: Bool = false) throws -> URLRequest {
         let model = model.trimmingCharacters(in: .whitespacesAndNewlines)
         let chosen = model.isEmpty ? provider.defaultModel : model
         switch provider {
         case .claude:
             var body: [String: Any] = [
                 "model": chosen,
-                "max_tokens": 16_000,
+                // Room for the thinking a long list takes as well as the list itself; streamed,
+                // so a long answer is no request timeout.
+                "max_tokens": stream ? 32_000 : 16_000,
                 "system": system,
                 "messages": [["role": "user", "content": user]],
             ]
+            if stream { body["stream"] = true }
             var output: [String: Any] = ["format": ["type": "json_schema", "schema": AIPlaylistPrompt.jsonSchema] as [String: Any]]
             if claudeTakesEffort(chosen) { output["effort"] = "medium" }
             body["output_config"] = output
@@ -58,7 +222,7 @@ enum AIProviderAPI {
             if fallback { request.setValue(anthropicFallbackBeta, forHTTPHeaderField: "anthropic-beta") }
             return request
         case .openAI:
-            let body: [String: Any] = [
+            var body: [String: Any] = [
                 "model": chosen,
                 "messages": [
                     ["role": "system", "content": system],
@@ -69,6 +233,7 @@ enum AIProviderAPI {
                     "json_schema": ["name": "playlist", "strict": true, "schema": AIPlaylistPrompt.jsonSchema] as [String: Any],
                 ] as [String: Any],
             ]
+            if stream { body["stream"] = true }
             var request = post("https://api.openai.com/v1/chat/completions", body: body)
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
             return request
@@ -83,7 +248,8 @@ enum AIProviderAPI {
             ]
             let name = geminiModelName(chosen)
             let path = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
-            var request = post("https://generativelanguage.googleapis.com/v1beta/models/\(path):generateContent", body: body)
+            let method = stream ? "streamGenerateContent?alt=sse" : "generateContent"
+            var request = post("https://generativelanguage.googleapis.com/v1beta/models/\(path):\(method)", body: body)
             request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
             return request
         }

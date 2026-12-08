@@ -46,12 +46,18 @@ extension AudioPlayerEngine {
     /// a playhead stuck buffering) is cut over to the same way with ``SwapFallback/cut``; with
     /// ``SwapFallback/keepPlaying`` the track plays on where it is and the copy is let go. If the
     /// queue moves on first, the copy is dropped.
-    public func replaceCurrent(with item: PlayableItem, ifNotReady fallback: SwapFallback = .cut) {
+    ///
+    /// `contentOffset` is where the copy's audio sits against the playing one's (copy time =
+    /// playing time + offset): two uploads of one recording rarely start on the same sample, and
+    /// crossing over on the same timestamp of both was heard as a hiccup, a sliver skipped or
+    /// repeated. The copy is cued and started that far along its own timeline instead.
+    public func replaceCurrent(with item: PlayableItem, ifNotReady fallback: SwapFallback = .cut,
+                               contentOffset: TimeInterval = 0) {
         cancelSwap()
         lastSwap = nil
         abandonedSwap = nil
         guard let replacing = currentItem?.id, isPlaying, active.current?.item.id == replacing, !crossfade.isTransitioning else {
-            load(item, startingAt: position, playWhenReady: nil)
+            load(item, startingAt: max(position + contentOffset, 0), playWhenReady: nil)
             return
         }
         swapGeneration += 1
@@ -60,7 +66,7 @@ extension AudioPlayerEngine {
         swapTask = Task { [weak self] in
             guard let self else { return }
             let started = ContinuousClock.now
-            let crossed = await self.crossOver(to: item, on: deck, replacing: replacing)
+            let crossed = await self.crossOver(to: item, on: deck, replacing: replacing, offset: contentOffset)
             guard !Task.isCancelled, self.swapGeneration == generation else { return }
             self.swapTask = nil
             if crossed {
@@ -79,7 +85,7 @@ extension AudioPlayerEngine {
                 return
             }
             PlaybackLog.warning("\(item.id) wasn't ready to swap in after \(TrackLog.ms(since: started))ms; cutting over", about: item.trackID)
-            self.load(item, startingAt: self.position, playWhenReady: nil)
+            self.load(item, startingAt: max(self.position + contentOffset, 0), playWhenReady: nil)
         }
     }
 
@@ -96,7 +102,7 @@ extension AudioPlayerEngine {
     /// Opens `item` on `deck`, cues it ahead of the playhead until it's ready there in time, then
     /// starts it and hands the session over. False when it never got there, or the session left
     /// `replacing` (a skip, a stop) on the way.
-    private func crossOver(to item: PlayableItem, on deck: PlaybackDeck, replacing: String) async -> Bool {
+    private func crossOver(to item: PlayableItem, on deck: PlaybackDeck, replacing: String, offset: TimeInterval) async -> Bool {
         let deadline = ContinuousClock.now + Self.swapDeadline
         deck.retire(rate: rate)
         deck.volume = 0
@@ -114,7 +120,10 @@ extension AudioPlayerEngine {
             // A deck told to play is heard this long after, in the track's own seconds; and no less
             // than the time a synchronized start needs to be scheduled in (see `handOver`).
             let latency = max(crossfade.startLatency, Self.swapSyncLead) * Double(rate)
-            if let target = cue, deck.current === entry, target - at <= lead + 1 {
+            // How far past the playhead the copy is cued. A copy with less lead-in than the playing
+            // one (a negative offset) can't be cued before its own beginning: further, then.
+            let ahead = max(lead, -offset + lead - at)
+            if let target = cue, deck.current === entry, target - at <= ahead + 1 {
                 let late = at - (target - latency)
                 if late >= Self.swapSlack || (late >= 0 && !deck.isReadyToPlay) {
                     // The playhead got there first: cue further ahead.
@@ -123,19 +132,19 @@ extension AudioPlayerEngine {
                     continue
                 }
                 if late >= 0, playWhenReady {
-                    return await handOver(to: entry, on: deck, at: target, from: session, replacing: replacing)
+                    return await handOver(to: entry, on: deck, at: target, from: session, replacing: replacing, offset: offset)
                 }
             } else {
                 // Not cued yet, or a seek moved the playhead away from the cue.
-                let next = at + lead
+                let next = at + ahead
                 // Too near the end to cue ahead of the playhead: the cut, now, rather than a cue
                 // past the end that never gets ready while transitions are held.
-                if let end = entry.effectiveEnd, next >= end - 1 { return false }
+                if let end = entry.effectiveEnd, next + offset >= end - 1 { return false }
                 cue = next
                 deck.pause()
                 deck.volume = 0
                 deck.rate = rate
-                if deck.current === entry { deck.seek(to: next) } else { deck.setCurrent(entry, at: next) }
+                if deck.current === entry { deck.seek(to: next + offset) } else { deck.setCurrent(entry, at: next + offset) }
                 deck.preroll()
             }
             guard (try? await Task.sleep(for: .milliseconds(10))) != nil else { return false }
@@ -146,7 +155,7 @@ extension AudioPlayerEngine {
     /// Starts `deck` (silent), waits for it to be heard at `cue`, crosses the two over and moves the
     /// session onto it.
     private func handOver(to entry: DeckEntry, on deck: PlaybackDeck, at cue: TimeInterval, from session: PlaybackDeck,
-                          replacing: String) async -> Bool {
+                          replacing: String, offset: TimeInterval) async -> Bool {
         // Still the swap it began as: playing, on the same item and decks, and the two copies
         // still at the same point. They differ by at most the start latency plus the crossover;
         // more is a seek that moved only the session deck, and the fallback cut then lands where
@@ -154,7 +163,7 @@ extension AudioPlayerEngine {
         let agreement = max(crossfade.startLatency, Self.swapSyncLead) * Double(rate) + Self.swapFade + 0.15
         func stillOn() -> Bool {
             !Task.isCancelled && playWhenReady && currentItem?.id == replacing && active === session && standby === deck
-                && abs(session.position - deck.position) < agreement
+                && abs(session.position + offset - deck.position) < agreement
         }
         // In step with the session deck by the host clock, so the copy is heard at the cue exactly
         // when the session is, whatever each deck's or the route's latency. Timed off the measured
@@ -173,7 +182,7 @@ extension AudioPlayerEngine {
             deck.play()
         }
         let sounding = ContinuousClock.now + .seconds(1) + .seconds(max(cue - session.position, 0) / Double(rate))
-        while !(deck.isPlaying && deck.position > cue) {
+        while !(deck.isPlaying && deck.position > cue + offset) {
             guard ContinuousClock.now < sounding, stillOn(), (try? await Task.sleep(for: .milliseconds(5))) != nil else {
                 deck.pause()
                 return false
@@ -183,9 +192,10 @@ extension AudioPlayerEngine {
         deck.player.automaticallyWaitsToMinimizeStalling = true
         // Where the copy stands against the playing one as the fade begins: the swap's position,
         // pinned by the tests and the first thing to read in the log when a swap is heard to repeat.
-        let skew = deck.position - session.position
+        let skew = deck.position - offset - session.position
         PlaybackLog.info("swap crossover: the copy is \(Int((abs(skew) * 1_000).rounded()))ms \(skew < 0 ? "behind" : "ahead of") the playing one, "
-            + (inStep ? "started in step by the host clock" : "started by the measured latency"), about: entry.item.trackID)
+            + (inStep ? "started in step by the host clock" : "started by the measured latency")
+            + (offset != 0 ? ", its audio \(Int((offset * 1_000).rounded()))ms along its own timeline" : ""), about: entry.item.trackID)
         logClock("the swap's crossover", on: deck)
         defer { session.volume = 1 }
         let steps = 8

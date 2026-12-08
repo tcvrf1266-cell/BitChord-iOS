@@ -108,6 +108,33 @@ public enum InnerTubeParser {
         return SearchPage(rows: parsed, continuation: continuationToken(response))
     }
 
+    /// The videos of a youtube.com search (``InnerTubeClient/searchYouTubeVideos(_:)``), as rows the
+    /// Videos tab can list beside YouTube Music's own. Live streams (no length) and Shorts (their own
+    /// shelf type) are left out: neither is something to listen to.
+    static func parseYouTubeVideoSearch(_ response: InnerTubeJSON) -> [Song] {
+        var seen = Set<String>()
+        return collectRenderers(response, "videoRenderer").compactMap { renderer -> Song? in
+            guard let videoId = renderer.s("videoId"), !videoId.isBlankText, seen.insert(videoId).inserted else { return nil }
+            let title = renderer.o("title").s("simpleText") ?? renderer.o("title").runs()
+            guard !title.isBlankText else { return nil }
+            // "4:31" or "1:02:33"; a live stream has none.
+            guard let length = renderer.o("lengthText").s("simpleText"), length.contains(":"),
+                  length.allSatisfy({ $0.isNumber || $0 == ":" }) else { return nil }
+            let owner = renderer.o("ownerText").a("runs")?.first ?? renderer.o("longBylineText").a("runs")?.first
+            let channel = owner?.s("text")
+            let channelId = owner.o("navigationEndpoint").o("browseEndpoint").s("browseId")
+            return Song(
+                videoId: videoId,
+                title: title,
+                artist: channel.flatMap { $0.isBlankText ? nil : $0 } ?? "YouTube",
+                thumbnailUrl: renderer.o("thumbnail").a("thumbnails").bestThumbnail(),
+                durationText: length,
+                artistId: channelId,
+                isVideo: true
+            )
+        }
+    }
+
     /// The typeahead queries out of a `music/get_search_suggestions` response.
     ///
     /// Two sections come back. The first is what this reads: query strings, as

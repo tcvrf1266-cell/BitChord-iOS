@@ -61,11 +61,15 @@ struct LibraryScreen: View {
         .refreshable {
             async let replay: Void = store.loadReplay()
             if store.service.isSignedIn { await store.refreshLibrary() }
+            await SpotifyPlaylistsFeed.shared.refreshIfNeeded(token: settings.spotifySpdcToken, library: model.spotifyLibrary, force: true)
             await replay
         }
         .task(id: store.service.listenerKey) {
             await store.loadLibraryIfNeeded()
             await store.libraryShown()
+        }
+        .task(id: settings.spotifySpdcToken) {
+            await SpotifyPlaylistsFeed.shared.refreshIfNeeded(token: settings.spotifySpdcToken, library: model.spotifyLibrary)
         }
         .task { await store.loadReplay() }
         .accessibilityElement(children: .contain)
@@ -80,11 +84,11 @@ struct LibraryScreen: View {
         // that makes one, so the row is drawn either way.
         if !page.shelves.contains(where: { $0.title == playlistsTitle }) {
             let empty = HomeShelf(title: playlistsTitle, items: [])
-            playlistShelf(empty, pinned: pinned)
+            playlistShelf(LibraryShelves.withSpotify(empty), pinned: pinned)
         }
         ForEach(Array(page.shelves.enumerated()), id: \.element.title) { _, shelf in
             if shelf.title == playlistsTitle {
-                playlistShelf(shelf.pinnedFirst(pinned), pinned: pinned)
+                playlistShelf(LibraryShelves.withSpotify(shelf.pinnedFirst(pinned)), pinned: pinned)
             } else {
                 LibraryGridShelf(shelf: shelf, onOpen: open, onLongPress: longPress) { showAll(shelf) }
             }
@@ -101,15 +105,10 @@ struct LibraryScreen: View {
             NewShelfCard(label: L10n.aiPlaylistCard, subtitle: L10n.aiPlaylistCardSubtitle) {
                 creatingWithAI = true
             }
-            // Android 1.10: a Spotify playlist from its link, matched on YouTube Music.
+            // Android 1.10: a Spotify playlist from its link, matched on YouTube Music. The signed-in
+            // Spotify library's own playlists are cards of this shelf, not a folder of their own.
             NewShelfCard(label: L10n.importSpotify, subtitle: L10n.importSpotifySubtitle) {
                 importingSpotify = true
-            }
-            // Only while signed in to Spotify (Settings → Account).
-            if !settings.spotifySpdcToken.isEmpty {
-                NewShelfCard(label: L10n.spotify, subtitle: L10n.spotifyLibrarySubtitle) {
-                    model.router.open(.spotifyLibrary)
-                }
             }
         }, onShowAll: { showAll(shelf) })
         .sheet(isPresented: $importingSpotify) { SpotifyImportSheet() }
@@ -117,13 +116,19 @@ struct LibraryScreen: View {
     }
 
     private func open(_ item: ShelfItem) {
+        if let id = item.browseId, let route = SpotifyPlaylistsFeed.shared.route(for: id) {
+            model.router.open(.spotifyPlaylist(route))
+            return
+        }
         guard let browse = item.asBrowseItem() else { return }
         model.router.open(AppRoute.browse(browse.browseId, seed: browse))
     }
 
     /// Holding a card (MainActivity's `onBrowseLongPress`): the album or playlist menu. An artist is a
-    /// selection of work rather than a running order, so holding one does nothing.
+    /// selection of work rather than a running order, so holding one does nothing; nor does a
+    /// Spotify playlist, which no YouTube Music menu can act on.
     private func longPress(_ item: ShelfItem) {
+        guard !SpotifyPlaylistsFeed.isSpotify(item.browseId) else { return }
         guard let browse = item.asBrowseItem(), browse.type != .artist, browse.browseId != LocalBrowseID.offlineBackup else { return }
         Haptics.shared.play(.tap)
         model.router.present(.browseActions(browse))
@@ -141,6 +146,16 @@ enum LibraryShelves {
     static let keyPrefix = "library:shelf:"
 
     static func key(for shelf: HomeShelf) -> String { keyPrefix + shelf.title }
+
+    /// The Playlists shelf with the signed-in Spotify library's playlists after the account's own.
+    @MainActor
+    static func withSpotify(_ shelf: HomeShelf) -> HomeShelf {
+        let spotify = SpotifyPlaylistsFeed.shared.shelfItems
+        guard !spotify.isEmpty else { return shelf }
+        var merged = shelf
+        merged.items += spotify
+        return merged
+    }
 
     /// The On device shelf (LibraryScreen.kt): the two device folders, the two network shares
     /// (saying whether they are set up), then each playlist downloaded whole — billed with the

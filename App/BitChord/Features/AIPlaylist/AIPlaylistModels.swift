@@ -306,6 +306,33 @@ enum AIPlaylistPrompt {
         ]
     }
 
+    /// What can be read out of an answer that broke off part way: the playlist's title and
+    /// description if they were written, and every track object that was written whole. Nil when
+    /// not one track was.
+    static func salvage(_ text: String) -> AIPlaylistDraft? {
+        let quoted = #""((?:[^"\\]|\\.)*)""#
+        func unescape(_ raw: Substring) -> String {
+            let json = "\"\(raw)\""
+            return (try? JSONSerialization.jsonObject(with: Data(json.utf8), options: .fragmentsAllowed) as? String) ?? String(raw)
+        }
+        guard let trackPattern = try? Regex(#"\{\s*"title"\s*:\s*"# + quoted + #"\s*,\s*"artist"\s*:\s*"# + quoted + #"\s*\}"#) else {
+            return nil
+        }
+        let tracks = text.matches(of: trackPattern).compactMap { match -> AISuggestedTrack? in
+            guard match.output.count == 3, let title = match.output[1].substring, let artist = match.output[2].substring else { return nil }
+            return AISuggestedTrack(title: unescape(title), artist: unescape(artist))
+        }
+        guard !tracks.isEmpty else { return nil }
+        func field(_ name: String) -> String {
+            guard let pattern = try? Regex(#"^\s*\{\s*(?:"[a-z]+"\s*:\s*"(?:[^"\\]|\\.)*"\s*,\s*)*""# + name + #""\s*:\s*"# + quoted),
+                  let match = text.firstMatch(of: pattern), match.output.count == 2,
+                  let value = match.output[1].substring else { return "" }
+            return unescape(value)
+        }
+        let draft = AIPlaylistDraft(title: field("title"), description: field("description"), tracks: tracks).cleaned()
+        return draft.tracks.isEmpty ? nil : draft
+    }
+
     /// The draft in an answer's text. The JSON is asked for by schema; a stray code fence or a
     /// sentence around it is still read.
     static func parseDraft(_ text: String) throws -> AIPlaylistDraft {

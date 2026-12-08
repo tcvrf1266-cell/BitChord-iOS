@@ -256,7 +256,8 @@ struct PlayerDeck: View {
                     withAnimation(NowPlayingMotion.collapse) { model.panes.openLyrics() }
                 }
             }
-            PlayerScrubberView(scrub: model.scrub, loading: player.isSwappingVersion, badge: PlayerQuality.badge(player: player, app: app))
+            PlayerScrubberView(scrub: model.scrub, loading: player.isSwappingVersion, badge: PlayerQuality.badge(player: player, app: app),
+                               upgrade: PlayerQuality.upgradeLine(player: player))
             Spacer().frame(height: (compact ? 0 : 8) + spread / 2)
             PlayerTransport(compact: compact)
             Spacer().frame(height: (compact ? 0 : 12) + spread / 2)
@@ -377,6 +378,42 @@ enum PlayerQuality {
     /// reopens the row as `<id>#<tag>`, and the stats measured on that copy are the ones to show.
     static func playingItemID(_ player: PlayerController) -> String? {
         player.currentSong.map(player.sources.engineItemID(for:))
+    }
+
+    /// What the quality upgrade is doing, in words, while it works and for a moment after it stops
+    /// short of a swap; nil once the better copy plays (the badge names it then) or when idle.
+    static func upgradeLine(player: PlayerController) -> PlayerUpgradeLine? {
+        guard let status = player.qualityUpgrade else { return nil }
+        switch status.phase {
+        case .searching:
+            return PlayerUpgradeLine(text: L10n.upgradeLooking, fraction: nil, working: true)
+        case .proving(let format):
+            return PlayerUpgradeLine(text: L10n.upgradeChecking(shortName(format)), fraction: nil, working: true)
+        case .fetching(let format, let fraction):
+            return PlayerUpgradeLine(text: L10n.upgradeFetching(shortName(format), Int((fraction * 100).rounded())),
+                                     fraction: fraction, working: true)
+        case .aligning(let format):
+            return PlayerUpgradeLine(text: L10n.upgradeAligning(shortName(format)), fraction: nil, working: true)
+        case .deferred(let format):
+            return PlayerUpgradeLine(text: L10n.upgradeDeferred(shortName(format)), fraction: nil, working: false)
+        case .unavailable:
+            return PlayerUpgradeLine(text: L10n.upgradeNoneBetter, fraction: nil, working: false)
+        case .upgraded:
+            return nil
+        }
+    }
+
+    /// "FLAC 24/96", "ALAC", "Dolby Atmos": short enough for the line between the timestamps.
+    static func shortName(_ format: StreamFormat) -> String {
+        if format.isDolbyAtmos { return "Dolby Atmos" }
+        let codec = (format.codec ?? "").uppercased()
+        guard !codec.isEmpty else { return L10n.upgradeBetterCopy }
+        if format.isHiRes, let bits = format.bitDepth, let rate = format.sampleRateHz {
+            let khz = Double(rate) / 1_000
+            let rateText = khz.rounded() == khz ? String(Int(khz)) : String(format: "%.1f", khz)
+            return "\(codec) \(bits)/\(rateText)"
+        }
+        return codec
     }
 
     /// The badge between the timestamps, decided by PlaybackPolicy on measured figures.

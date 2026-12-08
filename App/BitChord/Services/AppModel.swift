@@ -419,6 +419,7 @@ final class AppModel {
         automix.loopMixLyrics = { [weak self] song, seconds in await self?.loopMixLyrics(for: song, seconds: seconds) }
         player.automix = automix
         player.qualityUpgrades = qualityUpgrades
+        qualityUpgrades.renditions = automixRenditions
         qualityUpgrades.follow(ceiling)
         let alignment = versionAlignment
         player.versionAligner = { source, target in await alignment.offset(from: source, to: target) }

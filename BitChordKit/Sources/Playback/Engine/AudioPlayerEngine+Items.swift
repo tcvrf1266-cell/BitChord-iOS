@@ -94,6 +94,18 @@ extension AudioPlayerEngine {
             asset = AudioStreamCache.preciselyTimed(asset)
             track = try await asset.loadTracks(withMediaType: .audio).first
             isPrecise = true
+            // The frame walk precise timing needs (a whole FLAC or MP3 read from its start) is done
+            // here, asynchronously on the asset, before the item reaches a player. Left to the
+            // player it ran inside the first synchronous calls made on it once inserted (the
+            // volume, the preroll), and the main thread waited them out: 3.5 s frozen arming an
+            // Automix cue into a 100 MB FLAC, 3.6 s restoring one mid-song at launch.
+            let walking = ContinuousClock.now
+            _ = try? await asset.load(.duration)
+            try Task.checkCancellation()
+            let walked = TrackLog.ms(since: walking)
+            if walked > 250 {
+                PlaybackLog.debug("\(item.id): precise timing walked in \(walked)ms, before the player had it", about: item.trackID)
+            }
         }
         let format = if let track { await AudioTrackFormat.load(track) } else { AudioTrackFormat() }
         try Task.checkCancellation()

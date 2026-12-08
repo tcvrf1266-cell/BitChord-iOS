@@ -70,7 +70,8 @@ final class AppHealthMonitor {
         RunLoop.main.add(timer, forMode: .common)
         heartbeat = timer
 
-        TrackLog.i(Self.category, "watching: \(Self.snapshot())", about: nil)
+        MainThreadSampler.prepare()
+        TrackLog.i(Self.category, "watching: \(Self.snapshot()) · binary \(MainThreadSampler.mainImageUUID() ?? "?")", about: nil)
         if UIApplication.shared.applicationState == .active { stallWatch.start() }
     }
 
@@ -148,10 +149,20 @@ final class AppHealthMonitor {
 }
 
 /// Notices the main thread not answering, from a queue of its own, while the app is on screen.
-/// A ping is sent to the main queue each second; one still unanswered after ``threshold`` is
-/// logged, and so is how long it took in the end.
+/// A ping is sent to the main queue every quarter second. One still unanswered after
+/// ``sampleAfter`` gets the main thread's stack read (``MainThreadSampler``), up to three times
+/// through the stall; after ``threshold`` the stall is logged as it runs, and when the main thread
+/// answers, a stall of ``reportOver`` or more is logged with the distinct stacks seen, so a freeze
+/// says where it was.
 final class MainThreadStallWatch: @unchecked Sendable {
     static let threshold: TimeInterval = 2
+    static let interval: TimeInterval = 0.25
+    /// Into a stall, when the stack is read.
+    static let sampleAfter: [TimeInterval] = [0.45, 1.5, 3.5]
+    /// Stalls shorter than this pass unlogged: a hitch, not a freeze.
+    static let reportOver: TimeInterval = 0.7
+    /// Short stalls logged per run of the watch, so a bad screen can't flood the log.
+    static let maxShortReports = 12
 
     private let queue = DispatchQueue(label: "com.music.bitchord.stall-watch", qos: .utility)
     private let lock = NSLock()
@@ -161,6 +172,9 @@ final class MainThreadStallWatch: @unchecked Sendable {
     private var reported = false
     /// Which run of the watch a ping belongs to, so a ping from before a restart changes nothing.
     private var generation = 0
+    private var samplesTaken = 0
+    private var stacks: [[UInt]] = []
+    private var shortReports = 0
 
     func start() {
         lock.withLock {
@@ -168,8 +182,10 @@ final class MainThreadStallWatch: @unchecked Sendable {
             generation += 1
             pingSentAt = nil
             reported = false
+            samplesTaken = 0
+            stacks = []
             let source = DispatchSource.makeTimerSource(queue: queue)
-            source.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(250))
+            source.schedule(deadline: .now() + Self.interval, repeating: Self.interval, leeway: .milliseconds(50))
             source.setEventHandler { [weak self] in self?.tick() }
             source.activate()
             timer = source
@@ -182,22 +198,36 @@ final class MainThreadStallWatch: @unchecked Sendable {
             timer = nil
             pingSentAt = nil
             reported = false
+            samplesTaken = 0
+            stacks = []
         }
     }
 
     private func tick() {
         let now = Date()
-        let (stalledSince, ping, generation) = lock.withLock { () -> (Date?, Bool, Int) in
-            guard timer != nil else { return (nil, false, self.generation) }
+        let (stalledSince, ping, generation, sample) = lock.withLock { () -> (Date?, Bool, Int, Bool) in
+            guard timer != nil else { return (nil, false, self.generation, false) }
             if let sent = pingSentAt {
-                if !reported, now.timeIntervalSince(sent) >= Self.threshold {
-                    reported = true
-                    return (sent, false, self.generation)
+                let waited = now.timeIntervalSince(sent)
+                var sample = false
+                if samplesTaken < Self.sampleAfter.count, waited >= Self.sampleAfter[samplesTaken] {
+                    samplesTaken += 1
+                    sample = true
                 }
-                return (nil, false, self.generation)
+                if !reported, waited >= Self.threshold {
+                    reported = true
+                    return (sent, false, self.generation, sample)
+                }
+                return (nil, false, self.generation, sample)
             }
             pingSentAt = now
-            return (nil, true, self.generation)
+            return (nil, true, self.generation, false)
+        }
+        // Outside the lock: the main thread takes it to answer, and it is suspended for the read.
+        if sample, let frames = MainThreadSampler.capture() {
+            lock.withLock {
+                if generation == self.generation, pingSentAt != nil, !stacks.contains(frames) { stacks.append(frames) }
+            }
         }
         if let stalledSince {
             let seconds = String(format: "%.1f", now.timeIntervalSince(stalledSince))
@@ -210,16 +240,33 @@ final class MainThreadStallWatch: @unchecked Sendable {
 
     private func answered(_ generation: Int) {
         let now = Date()
-        let stalled = lock.withLock { () -> TimeInterval? in
+        let finished = lock.withLock { () -> (seconds: TimeInterval, wasReported: Bool, stacks: [[UInt]])? in
             guard generation == self.generation, let sent = pingSentAt else { return nil }
-            let wasReported = reported
+            let result = (now.timeIntervalSince(sent), reported, stacks)
             pingSentAt = nil
             reported = false
-            return wasReported ? now.timeIntervalSince(sent) : nil
+            samplesTaken = 0
+            stacks = []
+            guard result.0 >= Self.reportOver else { return nil }
+            if !result.1 {
+                guard shortReports < Self.maxShortReports else { return nil }
+                shortReports += 1
+            }
+            return result
         }
-        if let stalled {
-            TrackLog.w(AppHealthMonitor.category, "the main thread answered again after \(String(format: "%.1f", stalled))s", about: nil)
+        guard let finished else { return }
+        let seconds = String(format: "%.1f", finished.seconds)
+        let headline = finished.wasReported ? "the main thread answered again after \(seconds)s"
+                                            : "the main thread was busy for \(seconds)s"
+        guard !finished.stacks.isEmpty else {
+            TrackLog.w(AppHealthMonitor.category, headline, about: nil)
+            return
         }
+        // Symbols are looked up here, on the main thread, now that it is free again: off the hot path.
+        let described = finished.stacks.enumerated().map { index, frames in
+            "stack \(index + 1) of \(finished.stacks.count):\n" + MainThreadSampler.describe(frames).joined(separator: "\n")
+        }
+        TrackLog.w(AppHealthMonitor.category, headline + "\n" + described.joined(separator: "\n"), about: nil)
     }
 }
 

@@ -328,14 +328,26 @@ final class PlayerController {
 
     /// "Start radio": replaces the queue with YouTube Music's radio for `song`.
     @discardableResult
+    ///
+    /// Said at once ("Starting radio…") and again once it is built, wherever the listener is: the
+    /// station loads for a second, and one started from the playing song changes only what is up
+    /// next, so without a word it looked as if the button did nothing.
     func startRadio(from song: Song) async -> RadioStartResult {
+        let starting = QueueNotice(message: L10n.radioStarting(song.title), symbol: AppSymbol.radio)
+        notice = starting
         let result = await queue.startRadio(from: song)
         switch result {
-        case .started(let name): notice = QueueNotice(message: L10n.radioStarted(name), symbol: AppSymbol.radio)
+        case .started(let name):
+            let upNext = queue.state.upcoming.count
+            notice = QueueNotice(message: upNext > 0 ? L10n.radioStartedCount(name, upNext) : L10n.radioStarted(name),
+                                 symbol: AppSymbol.radio)
         case .failed: notice = QueueNotice(message: L10n.couldntLoadTracks, symbol: AppSymbol.error)
         case .refusedByHost: notice = QueueNotice(message: L10n.listenTogetherHostOnlyNotice, symbol: nil)
-        case .superseded, .unavailable: break
+        case .unavailable: notice = QueueNotice(message: L10n.radioUnavailable, symbol: AppSymbol.error)
+        case .superseded:
+            if notice?.id == starting.id { notice = nil }
         }
+        TrackLog.i("Player", "start radio: \(result)", about: song.videoId)
         return result
     }
 
@@ -808,14 +820,15 @@ final class PlayerController {
 
     /// Puts the playing row onto another copy of the same recording at the current position: a
     /// quality upgrade's `stream` under `tag`, or (nil tag) back onto its ordinary copy.
-    func reopenCurrent(onRendition tag: String?, stream: ResolvedStream?, ifNotReady fallback: SwapFallback = .cut) {
+    func reopenCurrent(onRendition tag: String?, stream: ResolvedStream?, ifNotReady fallback: SwapFallback = .cut,
+                       contentOffset: TimeInterval = 0) {
         guard let song = currentSong else { return }
         if let tag {
             sources.setRendition(tag, stream: stream, for: song)
         } else {
             sources.clearRendition(for: song)
         }
-        reopenCurrent(ifNotReady: fallback)
+        reopenCurrent(ifNotReady: fallback, contentOffset: contentOffset)
     }
 
     /// A swap the engine let go rather than cut over to mid-song (``SwapFallback/keepPlaying``):
@@ -837,10 +850,10 @@ final class PlayerController {
 
     /// Same row, same timeline, another copy: crossed over without a gap while it plays (see
     /// ``AudioPlayerEngine/replaceCurrent(with:ifNotReady:)``), reopened in place while it's paused.
-    private func reopenCurrent(ifNotReady fallback: SwapFallback = .cut) {
+    private func reopenCurrent(ifNotReady fallback: SwapFallback = .cut, contentOffset: TimeInterval = 0) {
         guard let song = currentSong else { return }
         currentStream = nil
-        engine.replaceCurrent(with: sources.item(for: song), ifNotReady: fallback)
+        engine.replaceCurrent(with: sources.item(for: song), ifNotReady: fallback, contentOffset: contentOffset)
     }
 
     /// A copy above YouTube (a substitute, an upgrade) that died mid-play is not retried: the row
