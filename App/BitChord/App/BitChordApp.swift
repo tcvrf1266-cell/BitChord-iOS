@@ -16,6 +16,15 @@ struct BitChordApp: App {
 
 /// UIKit callbacks SwiftUI has no modifier for.
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        // Crash and hang reports, memory warnings and main-thread stalls go to the diagnostic log.
+        if !RootView.isUnitTestHost { AppHealthMonitor.shared.start() }
+        return true
+    }
+
     /// Finished background downloads wake the app here; the download queue takes them over. A wake
     /// that launched the process has no window and so no model yet, which ``SystemAppAccess`` builds.
     func application(

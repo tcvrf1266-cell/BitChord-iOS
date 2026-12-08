@@ -159,6 +159,10 @@ public enum AutomixAudioDecoder {
     /// interleaved multichannel audio at once — only what the caller actually keeps.
     class PCMSink: @unchecked Sendable {
         func consume(_ interleaved: UnsafeBufferPointer<Float>, channels: Int) {}
+        /// Makes room for `frames` more frames in one allocation. Without it a whole-track decode
+        /// grows its arrays by doubling, and at each doubling the old and the new buffer are alive
+        /// together: three times the audio's size at the peak instead of once.
+        func reserve(frames: Int) {}
         /// Frames consumed so far.
         var frames: Int { 0 }
         var isEmpty: Bool { frames == 0 }
@@ -172,6 +176,10 @@ public enum AutomixAudioDecoder {
     /// Downmixes to mono: the mean of every channel.
     final class MonoSink: PCMSink, @unchecked Sendable {
         var samples: [Float] = []
+
+        override func reserve(frames: Int) {
+            samples.reserveCapacity(samples.count + frames)
+        }
 
         override func consume(_ interleaved: UnsafeBufferPointer<Float>, channels: Int) {
             let frames = interleaved.count / channels
@@ -190,6 +198,11 @@ public enum AutomixAudioDecoder {
     final class StereoSink: PCMSink, @unchecked Sendable {
         var left: [Float] = []
         var right: [Float] = []
+
+        override func reserve(frames: Int) {
+            left.reserveCapacity(left.count + frames)
+            right.reserveCapacity(right.count + frames)
+        }
 
         override func consume(_ interleaved: UnsafeBufferPointer<Float>, channels: Int) {
             let frames = interleaved.count / channels
@@ -414,6 +427,23 @@ public enum AutomixAudioDecoder {
 
     private enum RangeOutcome { case finished, failed, aborted, unopened }
 
+    /// The longest range whose frames are reserved up front. A corrupt container can claim hours,
+    /// and reserving for that would itself be the allocation this is meant to avoid.
+    static let maxReservedSeconds = 20.0 * 60
+
+    /// Frames to reserve for decoding `start..<end` at `sampleRate`, or 0 when the range is
+    /// open-ended or implausibly long.
+    static func framesToReserve(start: Double, end: Double, sampleRate: Double) -> Int {
+        guard end.isFinite, sampleRate > 0, sampleRate < 1_000_000 else { return 0 }
+        let seconds = end - max(0, start)
+        guard seconds > 0, seconds <= maxReservedSeconds else { return 0 }
+        // A second over, for the decoder's priming and the last buffer running past `end`.
+        return Int(((seconds + 1) * sampleRate).rounded(.up))
+    }
+
+    /// What one pass of the read loop decided.
+    private enum BufferStep { case next, stop }
+
     /// Frames at the front of a decoded buffer that the sink already holds, because the reader
     /// primed before its seek point or a coarse seek landed early. Dropping them keeps the sink a
     /// single gapless timeline and keeps a recovery range — which starts where the sink's audio
@@ -475,6 +505,7 @@ public enum AutomixAudioDecoder {
         }
 
         var scratch: [Float] = []
+        var reserved = false
         while true {
             // Polled per buffer: everything decoded so far goes with the abort, and on a long
             // track that is most of what the analysis costs in both time and memory.
@@ -482,62 +513,15 @@ public enum AutomixAudioDecoder {
                 reader.cancelReading()
                 return .aborted
             }
-            guard let buffer = output.copyNextSampleBuffer() else { break }
-            if let format = CMSampleBufferGetFormatDescription(buffer),
-               let description = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee {
-                if state.channels == 0 {
-                    state.channels = Int(description.mChannelsPerFrame)
-                    state.sampleRate = description.mSampleRate
-                } else if Int(description.mChannelsPerFrame) != state.channels {
-                    // A mid-stream layout change would scramble the interleave; stop here.
-                    break
-                }
-            }
-            let channels = state.channels
-            if channels <= 0 { continue }
-            guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
-            let floats = CMBlockBufferGetDataLength(block) / MemoryLayout<Float>.stride
-            let usable = floats - floats % channels
-            if usable == 0 { continue }
-            if scratch.count < floats { scratch = [Float](repeating: 0, count: floats) }
-            let status = scratch.withUnsafeMutableBytes { bytes in
-                CMBlockBufferCopyDataBytes(
-                    block,
-                    atOffset: 0,
-                    dataLength: usable * MemoryLayout<Float>.stride,
-                    destination: bytes.baseAddress!
+            // Drained per buffer: the reader autoreleases as it decodes, and a whole-track decode
+            // is one long block on a queue whose own pool only drains when the block ends.
+            let step = autoreleasepool { () -> BufferStep in
+                readBuffer(
+                    from: output, start: start, end: end, sink: sink,
+                    state: &state, scratch: &scratch, reserved: &reserved
                 )
             }
-            if status != kCMBlockBufferNoErr { continue }
-            let presentation = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
-            if state.actualStart == nil {
-                state.actualStart = presentation.isFinite ? presentation : max(0, start)
-            }
-            // A re-read can hand back audio already in the sink: the decoder primes before the
-            // seek point and a coarse seek lands early. Drop the overlap so the sink stays one
-            // gapless timeline and the next range — which starts at `decodedEnd` — does not decode
-            // those frames a second time.
-            let frames = usable / channels
-            let leading = leadingOverlapFrames(
-                presentation: presentation,
-                decodedEnd: state.decodedEnd,
-                sampleRate: state.sampleRate,
-                frames: frames
-            )
-            let kept = usable - leading * channels
-            if kept > 0 {
-                scratch.withUnsafeBufferPointer { pointer in
-                    sink.consume(UnsafeBufferPointer(rebasing: pointer[(leading * channels)..<usable]), channels: channels)
-                }
-            }
-            if presentation.isFinite {
-                // `max` because a buffer wholly behind the seek point leaves `decodedEnd` where it
-                // was rather than moving it back.
-                let end = presentation + Double(frames) / state.sampleRate
-                state.decodedEnd = max(state.decodedEnd ?? end, end)
-            } else if let decodedEnd = state.decodedEnd {
-                state.decodedEnd = decodedEnd + Double(frames) / state.sampleRate
-            }
+            if step == .stop { break }
         }
 
         if reader.status == .failed {
@@ -549,6 +533,82 @@ public enum AutomixAudioDecoder {
             return .failed
         }
         return .finished
+    }
+
+    /// Takes the next decoded buffer from `output` into `sink`.
+    private static func readBuffer(
+        from output: AVAssetReaderTrackOutput,
+        start: Double,
+        end: Double,
+        sink: PCMSink,
+        state: inout ReadState,
+        scratch: inout [Float],
+        reserved: inout Bool
+    ) -> BufferStep {
+        guard let buffer = output.copyNextSampleBuffer() else { return .stop }
+        if let format = CMSampleBufferGetFormatDescription(buffer),
+           let description = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee {
+            if state.channels == 0 {
+                state.channels = Int(description.mChannelsPerFrame)
+                state.sampleRate = description.mSampleRate
+            } else if Int(description.mChannelsPerFrame) != state.channels {
+                // A mid-stream layout change would scramble the interleave; stop here.
+                return .stop
+            }
+        }
+        let channels = state.channels
+        if channels <= 0 { return .next }
+        // Once per decode, before its first frame: a recovery range reserving again would copy
+        // everything already decoded for a second or two more room.
+        if !reserved {
+            reserved = true
+            let frames = sink.isEmpty ? framesToReserve(start: start, end: end, sampleRate: state.sampleRate) : 0
+            if frames > 0 { sink.reserve(frames: frames) }
+        }
+        guard let block = CMSampleBufferGetDataBuffer(buffer) else { return .next }
+        let floats = CMBlockBufferGetDataLength(block) / MemoryLayout<Float>.stride
+        let usable = floats - floats % channels
+        if usable == 0 { return .next }
+        if scratch.count < floats { scratch = [Float](repeating: 0, count: floats) }
+        let status = scratch.withUnsafeMutableBytes { bytes in
+            CMBlockBufferCopyDataBytes(
+                block,
+                atOffset: 0,
+                dataLength: usable * MemoryLayout<Float>.stride,
+                destination: bytes.baseAddress!
+            )
+        }
+        if status != kCMBlockBufferNoErr { return .next }
+        let presentation = CMSampleBufferGetPresentationTimeStamp(buffer).seconds
+        if state.actualStart == nil {
+            state.actualStart = presentation.isFinite ? presentation : max(0, start)
+        }
+        // A re-read can hand back audio already in the sink: the decoder primes before the
+        // seek point and a coarse seek lands early. Drop the overlap so the sink stays one
+        // gapless timeline and the next range — which starts at `decodedEnd` — does not decode
+        // those frames a second time.
+        let frames = usable / channels
+        let leading = leadingOverlapFrames(
+            presentation: presentation,
+            decodedEnd: state.decodedEnd,
+            sampleRate: state.sampleRate,
+            frames: frames
+        )
+        let kept = usable - leading * channels
+        if kept > 0 {
+            scratch.withUnsafeBufferPointer { pointer in
+                sink.consume(UnsafeBufferPointer(rebasing: pointer[(leading * channels)..<usable]), channels: channels)
+            }
+        }
+        if presentation.isFinite {
+            // `max` because a buffer wholly behind the seek point leaves `decodedEnd` where it
+            // was rather than moving it back.
+            let end = presentation + Double(frames) / state.sampleRate
+            state.decodedEnd = max(state.decodedEnd ?? end, end)
+        } else if let decodedEnd = state.decodedEnd {
+            state.decodedEnd = decodedEnd + Double(frames) / state.sampleRate
+        }
+        return .next
     }
 }
 

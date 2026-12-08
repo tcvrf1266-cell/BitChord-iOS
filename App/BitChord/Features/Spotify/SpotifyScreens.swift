@@ -211,6 +211,10 @@ struct SpotifyPlaylistScreen: View {
     @State private var loading = true
 
     private static let parallelism = 4
+    /// Matches are shown in batches: one list update per match re-lays out every row of a long
+    /// playlist several times a second, on the main thread, while music plays.
+    private static let batchSize = 8
+    private static let batchInterval: Duration = .milliseconds(400)
 
     var body: some View {
         List {
@@ -302,26 +306,45 @@ struct SpotifyPlaylistScreen: View {
             error = L10n.spotifyEmptyTracks
             return
         }
-        await withTaskGroup(of: (Int, Song).self) { group in
+        await withTaskGroup(of: (Int, Song?).self) { group in
             var next = 0
             func enqueue() {
-                guard next < tracks.count else { return }
+                // Leaving the page cancels the load; nothing more is searched for it.
+                guard next < tracks.count, !Task.isCancelled else { return }
                 let index = next
                 let track = tracks[index]
                 next += 1
                 group.addTask {
+                    // A search cut short by leaving the page is not a song that isn't there.
                     let match = await SpotifyImporter.match(track, repository: repository)
+                    if match == nil && Task.isCancelled { return (index, nil) }
                     var missing = track.pendingSong
                     missing.videoId = SpotifyLibrary.missingPrefix + track.id
                     return (index, match ?? missing)
                 }
             }
             for _ in 0..<Self.parallelism { enqueue() }
+            var matched: [(Int, Song)] = []
+            var shown = ContinuousClock.now
             for await (index, song) in group {
-                if index < rows.count { rows[index] = song }
+                if let song { matched.append((index, song)) }
                 enqueue()
+                if matched.count >= Self.batchSize || ContinuousClock.now - shown >= Self.batchInterval {
+                    show(matched)
+                    matched.removeAll()
+                    shown = .now
+                }
             }
+            show(matched)
         }
+    }
+
+    /// Puts matched songs into their rows with one update.
+    private func show(_ matched: [(Int, Song)]) {
+        guard !matched.isEmpty else { return }
+        var updated = rows
+        for (index, song) in matched where index < updated.count { updated[index] = song }
+        rows = updated
     }
 }
 

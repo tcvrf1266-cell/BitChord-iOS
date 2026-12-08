@@ -22,6 +22,28 @@ final class AutomixAudioDecoderTests: XCTestCase {
         return url
     }
 
+    func testReservesOnlyForABoundedPlausibleRange() {
+        // A second over the range, for priming and the last buffer running past the end.
+        XCTAssertEqual(AutomixAudioDecoder.framesToReserve(start: 0, end: 10, sampleRate: 100), 1_100)
+        XCTAssertEqual(AutomixAudioDecoder.framesToReserve(start: -5, end: 10, sampleRate: 100), 1_100)
+        XCTAssertEqual(AutomixAudioDecoder.framesToReserve(start: 30, end: 75, sampleRate: 1_000), 46_000)
+        // Open-ended, empty, backwards, rateless or absurdly long: nothing reserved.
+        XCTAssertEqual(AutomixAudioDecoder.framesToReserve(start: 0, end: .infinity, sampleRate: 44_100), 0)
+        XCTAssertEqual(AutomixAudioDecoder.framesToReserve(start: 5, end: 5, sampleRate: 44_100), 0)
+        XCTAssertEqual(AutomixAudioDecoder.framesToReserve(start: 10, end: 5, sampleRate: 44_100), 0)
+        XCTAssertEqual(AutomixAudioDecoder.framesToReserve(start: 0, end: 10, sampleRate: 0), 0)
+        XCTAssertEqual(AutomixAudioDecoder.framesToReserve(start: 0, end: 3 * 3_600, sampleRate: 44_100), 0)
+    }
+
+    func testABoundedDecodeStillReadsEveryFrame() async throws {
+        let url = try stereoTones(extension: "caf")
+        let sink = AutomixAudioDecoder.MonoSink()
+        let format = await AutomixAudioDecoder.decode(url, from: 0, to: 4, into: sink, abort: { false })
+        XCTAssertNotNil(format)
+        XCTAssertEqual(sink.samples.count, 176_400)
+        XCTAssertGreaterThanOrEqual(sink.samples.capacity, AutomixAudioDecoder.framesToReserve(start: 0, end: 4, sampleRate: 44_100))
+    }
+
     func testStereoDecodeKeepsTheChannelsApart() async throws {
         let url = try stereoTones(extension: "caf")
         let pcm = try await XCTUnwrapAsync(await AutomixAudioDecoder.decodeStereo(url))

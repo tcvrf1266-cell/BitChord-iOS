@@ -375,7 +375,8 @@ final class AppModel {
                 renditions: renditions,
                 store: AutomixAnalysisStore(),
                 catalogMatcher: AutomixYouTubeMatcher(search: { try await search.searchSongs($0) }),
-                isStopped: { stopped.value },
+                // Also held for a minute after a memory warning: see AppHealthMonitor.
+                isStopped: { stopped.value || AppHealthMonitor.analysisHold.value },
                 budget: { budget.value },
                 conditions: {
                     let reading = battery.reading

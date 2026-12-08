@@ -57,23 +57,34 @@ final class ExploreModel {
                     group.addTask { (item, try? await catalog.moodGenreArtwork(browseId: item.browseId, params: item.params)) }
                 }
                 for _ in 0..<Self.artworkConcurrency { enqueue() }
+                // Shown a handful at a time: each update rebuilds every category button.
+                var arrived: [(MoodGenre, String)] = []
                 while let (item, artwork) = await group.next() {
                     if Task.isCancelled { break }
-                    if let artwork { self?.apply(artwork, to: item, generation: mine) }
+                    if let artwork { arrived.append((item, artwork)) }
                     enqueue()
+                    if arrived.count >= Self.artworkBatch {
+                        self?.apply(arrived, generation: mine)
+                        arrived.removeAll()
+                    }
                 }
+                if !Task.isCancelled { self?.apply(arrived, generation: mine) }
             }
         }
     }
 
-    private func apply(_ artwork: String, to item: MoodGenre, generation mine: Int) {
-        guard mine == generation, let sections = state.value else { return }
+    private static let artworkBatch = 8
+
+    private func apply(_ arrived: [(MoodGenre, String)], generation mine: Int) {
+        guard !arrived.isEmpty, mine == generation, let sections = state.value else { return }
+        var artwork: [String: String] = [:]
+        for (item, url) in arrived { artwork["\(item.browseId)|\(item.params ?? "")"] = url }
         state = .success(sections.map { section in
             var section = section
             section.items = section.items.map { current in
-                guard current.browseId == item.browseId, current.params == item.params else { return current }
+                guard let url = artwork["\(current.browseId)|\(current.params ?? "")"] else { return current }
                 var updated = current
-                updated.thumbnailUrl = artwork
+                updated.thumbnailUrl = url
                 return updated
             }
             return section
