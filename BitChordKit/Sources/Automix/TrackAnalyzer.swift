@@ -21,6 +21,7 @@
  * with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import BitChordCore
 import Foundation
 import os
 
@@ -78,11 +79,20 @@ public final class TrackAnalyzer: @unchecked Sendable {
     /// How much more of the file has to be cached before the head is worth decoding again.
     static let headRetryGrowth: Int64 = 2
 
+    /// How old a transition note may be and still be counting down. The planner notes every tick,
+    /// a quarter second apart; an older note means playback isn't moving (paused), so the seconds
+    /// it gave still stand.
+    static let transitionNoteFreshness: TimeInterval = 2
+
     private let renditions: AutomixRenditionProvider?
     private let store: AutomixAnalysisStore?
     private let catalogMatcher: AutomixCatalogMatcher?
     private let isStoppedProvider: @Sendable () -> Bool
-    private let budget: @Sendable () -> AutomixAnalysisBudget
+    private let budgetSetting: @Sendable () -> AutomixBudgetSetting
+    private let conditions: @Sendable () -> AutomixDeviceConditions
+    /// How long passes take on this phone, which the automatic budget plans with.
+    let pace = AutomixAnalysisPace()
+    private let activeBudget: AutomixActiveBudget
     private let tracker: BeatTracker
     private let vocals: VocalTracker
     private let jobs = AutomixSerialJobs()
@@ -113,6 +123,8 @@ public final class TrackAnalyzer: @unchecked Sendable {
     /// Clean-slate discards per rendition, so refuse-delete-refetch cannot loop.
     private var discarded: [String: Int] = [:]
     private var released = false
+    /// The seconds to the transition the analyses are for, and when the planner said so.
+    private var transitionNote: (seconds: TimeInterval, at: Date)?
 
     /// - Parameters:
     ///   - renditions: the playback cache. Nil analyses local files only.
@@ -121,21 +133,28 @@ public final class TrackAnalyzer: @unchecked Sendable {
     ///   - isStopped: read fresh at every entry point and between stages. While true, nothing is
     ///     started and work in flight is abandoned — a Listen Together party never mixes, so
     ///     measuring for it is pure cost.
-    ///   - budget: the analysis CPU budget, read per model session and per job.
+    ///   - budget: the analysis CPU budget, read at the start of every pass and held for all of
+    ///     it: a fixed level, or automatic, chosen from the time left before the transition
+    ///     (``noteTransition(in:)``), `conditions` and how fast this phone has been.
+    ///   - conditions: the phone's temperature, power mode and battery, for the automatic budget.
     public init(
         renditions: AutomixRenditionProvider? = nil,
         store: AutomixAnalysisStore? = AutomixAnalysisStore(),
         catalogMatcher: AutomixCatalogMatcher? = nil,
         isStopped: @escaping @Sendable () -> Bool = { false },
-        budget: @escaping @Sendable () -> AutomixAnalysisBudget = { .balanced }
+        budget: @escaping @Sendable () -> AutomixBudgetSetting = { .fixed(.balanced) },
+        conditions: @escaping @Sendable () -> AutomixDeviceConditions = { .current() }
     ) {
         self.renditions = renditions
         self.store = store
         self.catalogMatcher = catalogMatcher
         self.isStoppedProvider = isStopped
-        self.budget = budget
-        self.tracker = BeatTracker(threads: { budget().inferenceThreads })
-        self.vocals = VocalTracker(threads: { budget().inferenceThreads })
+        self.budgetSetting = budget
+        self.conditions = conditions
+        let active = AutomixActiveBudget(TrackAnalyzer.startingLevel(budget()))
+        self.activeBudget = active
+        self.tracker = BeatTracker(threads: { active.value.inferenceThreads })
+        self.vocals = VocalTracker(threads: { active.value.inferenceThreads })
     }
 
     init(
@@ -143,7 +162,8 @@ public final class TrackAnalyzer: @unchecked Sendable {
         store: AutomixAnalysisStore?,
         catalogMatcher: AutomixCatalogMatcher?,
         isStopped: @escaping @Sendable () -> Bool,
-        budget: @escaping @Sendable () -> AutomixAnalysisBudget,
+        budget: @escaping @Sendable () -> AutomixBudgetSetting,
+        conditions: @escaping @Sendable () -> AutomixDeviceConditions = { .current() },
         beatModelURL: URL?,
         vocalModelURL: URL?
     ) {
@@ -151,9 +171,12 @@ public final class TrackAnalyzer: @unchecked Sendable {
         self.store = store
         self.catalogMatcher = catalogMatcher
         self.isStoppedProvider = isStopped
-        self.budget = budget
-        self.tracker = BeatTracker(modelURL: beatModelURL, threads: { budget().inferenceThreads })
-        self.vocals = VocalTracker(modelURL: vocalModelURL, threads: { budget().inferenceThreads })
+        self.budgetSetting = budget
+        self.conditions = conditions
+        let active = AutomixActiveBudget(TrackAnalyzer.startingLevel(budget()))
+        self.activeBudget = active
+        self.tracker = BeatTracker(modelURL: beatModelURL, threads: { active.value.inferenceThreads })
+        self.vocals = VocalTracker(modelURL: vocalModelURL, threads: { active.value.inferenceThreads })
     }
 
     private var stopped: Bool { isStoppedProvider() || withLock { released } }
@@ -189,6 +212,19 @@ public final class TrackAnalyzer: @unchecked Sendable {
     public func waitUntilIdle() async { await jobs.drain() }
 
     // MARK: - Requesting
+
+    /// When the transition the analyses are for can begin, in seconds from now; nil when that
+    /// isn't known. Read by the automatic budget at the start of each pass. Cheap enough for the
+    /// planner to call on every tick.
+    public func noteTransition(in seconds: TimeInterval?) {
+        let note: (seconds: TimeInterval, at: Date)?
+        if let seconds, seconds.isFinite {
+            note = (seconds: max(0, seconds), at: Date())
+        } else {
+            note = nil
+        }
+        withLock { transitionNote = note }
+    }
 
     /// Queues `trackId` (playing at `uri`) for analysis if it is not already done or in flight.
     /// Cheap to call repeatedly; callers re-request as caching progresses.
@@ -292,9 +328,17 @@ public final class TrackAnalyzer: @unchecked Sendable {
         }
         if skip || stopped { return }
 
+        let pass: AutomixAnalysisJob.Pass = usableComplete ? .whole : .head
+        let level = budgetForPass(trackId: trackId, pass: pass, durationSeconds: durationSeconds)
+        activeBudget.value = level
+        let started = Date()
+
         if usableComplete {
             let outcome = await analyze(trackId: trackId, uri: uri, durationSeconds: durationSeconds)
             if let whole = outcome.analysis {
+                if whole.isUsable {
+                    pace.record(.whole, trackSeconds: whole.duration, budget: level, seconds: Date().timeIntervalSince(started))
+                }
                 withLock {
                     results[trackId] = whole
                     provisional.remove(trackId)
@@ -317,6 +361,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
             }
         } else if let headRendition,
                   let head = await analyzeHead(trackId: trackId, uri: uri, durationSeconds: durationSeconds, rendition: headRendition) {
+            pace.record(.head, trackSeconds: durationSeconds, budget: level, seconds: Date().timeIntervalSince(started))
             // Marked before it is published, so a reader can never see a provisional result that is
             // not flagged as one.
             withLock {
@@ -324,6 +369,29 @@ public final class TrackAnalyzer: @unchecked Sendable {
                 results[trackId] = head
             }
         }
+    }
+
+    /// A fixed setting's level, or balanced until the first automatic pass picks one.
+    private static func startingLevel(_ setting: AutomixBudgetSetting) -> AutomixAnalysisBudget {
+        if case .fixed(let level) = setting { return level }
+        return .balanced
+    }
+
+    /// The level this pass runs at. In automatic, the time left before the transition is shared
+    /// among the passes still waiting, this one included: both sides of the pair are needed by then.
+    private func budgetForPass(trackId: String, pass: AutomixAnalysisJob.Pass, durationSeconds: Double) -> AutomixAnalysisBudget {
+        let setting = budgetSetting()
+        guard setting == .automatic else { return Self.startingLevel(setting) }
+        let (note, passes) = withLock { (transitionNote, running.count) }
+        let available = note.map { note -> TimeInterval in
+            let age = Date().timeIntervalSince(note.at)
+            let left = age <= Self.transitionNoteFreshness ? note.seconds - age : note.seconds
+            return max(0, left) / Double(max(1, passes))
+        }
+        let job = AutomixAnalysisJob(pass: pass, trackSeconds: durationSeconds, secondsAvailable: available)
+        let choice = AutomixAutoBudget.choose(for: job, conditions: conditions(), pace: pace)
+        DebugLog.d("Automix", "automatic budget for \(trackId) (\(pass.rawValue) pass): \(choice.budget.rawValue), \(choice.reason)")
+        return choice.budget
     }
 
     /// Looks `trackId` up on disk, once per session, off the caller's thread.
@@ -837,7 +905,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
     /// Runs CPU-heavy synchronous work (the C++ analyzer, the models) on the analysis queue at the
     /// budget's priority, keeping it off Swift's cooperative pool.
     private func onWorker<T>(_ body: @escaping () -> T) async -> T {
-        let qos = budget().qos
+        let qos = activeBudget.value.qos
         let work = UncheckedSendable(body)
         return await withCheckedContinuation { continuation in
             workQueue.async(qos: qos) {

@@ -10485,6 +10485,40 @@
         }
       }
     },
+    "automix_mode_automatic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatico"
+          }
+        }
+      }
+    },
+    "automix_mode_automatic_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adapts to each song · light while there's time, faster only when the next mix is close · eases off when the phone is warm or the battery is low"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si adatta a ogni brano · leggero quando c'è tempo, più veloce solo quando il prossimo mix è vicino · rallenta se il telefono è caldo o la batteria è scarica"
+          }
+        }
+      }
+    },
     "automix_mode_balanced" : {
       "extractionState" : "manual",
       "localizations" : {

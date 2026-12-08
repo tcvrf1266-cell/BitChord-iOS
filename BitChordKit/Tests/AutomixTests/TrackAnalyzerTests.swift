@@ -32,7 +32,7 @@ final class TrackAnalyzerTests: XCTestCase {
             store: store,
             catalogMatcher: catalogMatcher,
             isStopped: isStopped,
-            budget: { .efficient },
+            budget: { .fixed(.efficient) },
             beatModelURL: nil,
             vocalModelURL: nil
         )
@@ -43,7 +43,7 @@ final class TrackAnalyzerTests: XCTestCase {
     func testALocalFileIsAnalysedWholeWithBothModelsAndPersisted() async throws {
         let file = try drumFile("local.m4a", bpm: 120, seconds: 40, rate: 44_100)
         let store = AutomixAnalysisStore(directory: directory.appendingPathComponent("store"))
-        let analyzer = TrackAnalyzer(store: store, budget: { .balanced })
+        let analyzer = TrackAnalyzer(store: store, budget: { .fixed(.balanced) })
 
         XCTAssertEqual(analyzer.state(of: "local"), .waiting)
         analyzer.request(trackId: "local", uri: file, durationSeconds: 40)
@@ -200,6 +200,30 @@ final class TrackAnalyzerTests: XCTestCase {
         XCTAssertFalse(complete.mixOutCandidates.isEmpty)
         XCTAssertEqual(analyzer.state(of: "vid"), .analysed)
         XCTAssertNotNil(store.load("vid"))
+    }
+
+    /// In automatic, a pass with minutes to spare runs at the lightest level, and its time becomes
+    /// this phone's pace for the next choice.
+    func testAnAutomaticPassRunsLightWithTimeToSpareAndIsTimed() async throws {
+        let file = try drumFile("auto.wav", bpm: 120, seconds: 40)
+        let analyzer = TrackAnalyzer(
+            renditions: nil,
+            store: nil,
+            catalogMatcher: nil,
+            isStopped: { false },
+            budget: { .automatic },
+            conditions: { AutomixDeviceConditions() },
+            beatModelURL: nil,
+            vocalModelURL: nil
+        )
+        analyzer.noteTransition(in: 150)
+        analyzer.request(trackId: "auto", uri: file, durationSeconds: 40)
+        await analyzer.waitUntilIdle()
+
+        XCTAssertTrue(analyzer.analysis(for: "auto").isUsable)
+        XCTAssertNotNil(analyzer.pace.measuredSeconds(.whole, budget: .efficient))
+        XCTAssertNil(analyzer.pace.measuredSeconds(.whole, budget: .balanced))
+        XCTAssertNil(analyzer.pace.measuredSeconds(.whole, budget: .performance))
     }
 
     func testTooLittleCachedAsksTheCacheForTheOpening() async throws {

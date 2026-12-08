@@ -224,7 +224,7 @@ final class AppModel {
     @ObservationIgnored let qualityUpgrades: QualityUpgradeController
     /// Read off the main actor by the analyzer: whether it may measure, and how hard.
     @ObservationIgnored private let automixStopped: AtomicFlag
-    @ObservationIgnored private let automixBudget: LockedValue<AutomixAnalysisBudget>
+    @ObservationIgnored private let automixBudget: LockedValue<AutomixBudgetSetting>
 
     /// Play-history pings, so plays show in the account's YouTube Music history.
     @ObservationIgnored private(set) lazy var historyTracker: PlaybackHistoryTracker = {
@@ -356,17 +356,23 @@ final class AppModel {
         }
         automixRenditions = renditions
         let stopped = AtomicFlag(false)
-        let budget = LockedValue(AutomixAnalysisBudget.balanced)
+        let budget = LockedValue(AutomixBudgetSetting.automatic)
         automixStopped = stopped
         automixBudget = budget
         let search = InnerTubeSongSearch(repository: repository)
         automix = AutomixTransitionPlanner(isStopped: { stopped.value }) {
-            TrackAnalyzer(
+            // Made with the analyzer, so nothing watches the battery for a listener who never mixes.
+            let battery = BatteryMonitor()
+            return TrackAnalyzer(
                 renditions: renditions,
                 store: AutomixAnalysisStore(),
                 catalogMatcher: AutomixYouTubeMatcher(search: { try await search.searchSongs($0) }),
                 isStopped: { stopped.value },
-                budget: { budget.value }
+                budget: { budget.value },
+                conditions: {
+                    let reading = battery.reading
+                    return .current(batteryLevel: reading.level, charging: reading.charging)
+                }
             )
         }
 
@@ -479,7 +485,7 @@ final class AppModel {
         // Direct source stream stands aside during a party: every member starts where the host is.
         trackers.append(ChangeTracker.track({ [player] in player.isInParty }) { [qualityCeiling] inParty in qualityCeiling.setInParty(inParty) })
         trackers.append(ChangeTracker.track({ [settings] in settings.automixPerformanceMode }) { [automixBudget] mode in
-            automixBudget.value = AutomixAnalysisBudget(mode)
+            automixBudget.value = AutomixBudgetSetting(mode)
         })
         listenTogether.start()
         // What Replay already knows about each artist, and whether it may ask Last.fm for genres.

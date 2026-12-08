@@ -628,6 +628,7 @@ extension PlayerTheme {
 extension AutomixPerformanceMode {
     var settingsLabel: String {
         switch self {
+        case .automatic: return L10n.automixModeAutomatic
         case .efficient: return L10n.automixModeEfficient
         case .balanced: return L10n.automixModeBalanced
         case .performance: return L10n.automixModePerformance
@@ -636,6 +637,7 @@ extension AutomixPerformanceMode {
 
     var settingsDetail: String {
         switch self {
+        case .automatic: return L10n.automixModeAutomaticSubtitle
         case .efficient: return L10n.automixModeEfficientSubtitle
         case .balanced: return L10n.automixModeBalancedSubtitle
         case .performance: return L10n.automixModePerformanceSubtitle

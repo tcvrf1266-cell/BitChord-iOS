@@ -17,6 +17,13 @@ protocol AutomixAnalysisProviding: AnyObject {
     func analysis(for trackId: String) -> TrackAnalysis
     func state(of trackId: String) -> AutomixAnalysisState
     func request(trackId: String, uri: URL, durationSeconds: Double)
+    /// When the transition the analyses are for can begin, in seconds from now, for the automatic
+    /// performance mode.
+    func noteTransition(in seconds: TimeInterval?)
+}
+
+extension AutomixAnalysisProviding {
+    func noteTransition(in seconds: TimeInterval?) {}
 }
 
 extension TrackAnalyzer: AutomixAnalysisProviding {}
@@ -80,6 +87,8 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             // caching mid-song gets picked up.
             analyzer.request(trackId: outgoing.videoId, uri: Self.analysisURI(for: outgoing), durationSeconds: context.duration)
             analyzer.request(trackId: incoming.videoId, uri: Self.analysisURI(for: incoming), durationSeconds: incomingDuration ?? 0)
+            // What the automatic performance mode sizes each pass against.
+            analyzer.noteTransition(in: AutomixAutoBudget.secondsUntilTransition(position: context.position, duration: context.duration))
         }
         let current = analyzer.analysis(for: outgoing.videoId)
         let next = analyzer.analysis(for: incoming.videoId)
@@ -212,13 +221,14 @@ struct AutomixYouTubeMatcher: AutomixCatalogMatcher {
     }
 }
 
-extension AutomixAnalysisBudget {
+extension AutomixBudgetSetting {
     /// The listener's Automix performance setting as the analyzer's CPU budget.
     init(_ mode: AutomixPerformanceMode) {
         switch mode {
-        case .efficient: self = .efficient
-        case .balanced: self = .balanced
-        case .performance: self = .performance
+        case .automatic: self = .automatic
+        case .efficient: self = .fixed(.efficient)
+        case .balanced: self = .fixed(.balanced)
+        case .performance: self = .fixed(.performance)
         }
     }
 }

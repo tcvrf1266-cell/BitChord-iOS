@@ -121,7 +121,7 @@ public final class AppSettings {
     }
 
     /// CPU budget for Automix's beat and vocal analysis.
-    public var automixPerformanceMode: AutomixPerformanceMode = .balanced {
+    public var automixPerformanceMode: AutomixPerformanceMode = .automatic {
         didSet { write(.automixPerformanceMode, automixPerformanceMode.rawValue) }
     }
 
@@ -966,7 +966,7 @@ public final class AppSettings {
 
         crossfadeSeconds = readInt(.crossfadeSeconds, default: 0)
         smartFadeEnabled = readBool(.smartFadeEnabled, default: false)
-        automixPerformanceMode = readEnum(.automixPerformanceMode, default: .balanced)
+        automixPerformanceMode = readEnum(.automixPerformanceMode, default: .automatic)
         skipSilence = readBool(.skipSilence, default: false)
         sleepTimerFadeOut = readBool(.sleepTimerFadeOut, default: true)
         showTotalDuration = readBool(.showTotalDuration, default: false)

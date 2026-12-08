@@ -162,18 +162,14 @@ public enum PlayerTheme: String, Codable, Hashable, Sendable, CaseIterable {
     case simple = "SIMPLE"
 }
 
+/// How much CPU Automix's background analysis may use. The fixed levels run 1, 2 or 4 inference
+/// threads; automatic picks one per analysis from the time left before the transition, the
+/// phone's temperature, Low Power Mode, the battery and the number of cores.
 public enum AutomixPerformanceMode: String, Codable, Hashable, Sendable, CaseIterable {
+    case automatic = "AUTOMATIC"
     case efficient = "EFFICIENT"
     case balanced = "BALANCED"
     case performance = "PERFORMANCE"
-
-    public var inferenceThreads: Int {
-        switch self {
-        case .efficient: return 1
-        case .balanced: return 2
-        case .performance: return 4
-        }
-    }
 }
 
 /// Ordering for the Downloads and imported-music libraries.

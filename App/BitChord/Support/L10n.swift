@@ -164,6 +164,10 @@ enum L10n {
     static var automixDisabledSubtitle: String { tr("automix_disabled_subtitle") }
     /// Times and blends every transition from the tracks themselves. Turn it off if the phone gets hot or p
     static var automixEnabledSubtitle: String { tr("automix_enabled_subtitle") }
+    /// Automatic
+    static var automixModeAutomatic: String { tr("automix_mode_automatic") }
+    /// Adapts to each song · light while there's time, faster only when the next mix is close · eases off…
+    static var automixModeAutomaticSubtitle: String { tr("automix_mode_automatic_subtitle") }
     /// Balanced
     static var automixModeBalanced: String { tr("automix_mode_balanced") }
     /// 2 threads · recommended balance of speed, heat and battery

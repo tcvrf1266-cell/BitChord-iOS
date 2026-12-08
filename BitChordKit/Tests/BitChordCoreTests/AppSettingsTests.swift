@@ -27,7 +27,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(s.upgradeLengthSlackSeconds, 3)
         XCTAssertEqual(s.crossfadeSeconds, 0)
         XCTAssertFalse(s.smartFadeEnabled)
-        XCTAssertEqual(s.automixPerformanceMode, .balanced)
+        XCTAssertEqual(s.automixPerformanceMode, .automatic)
         XCTAssertFalse(s.skipSilence)
         XCTAssertTrue(s.loudnessNormalization)
         XCTAssertTrue(s.dolbyAtmos)
