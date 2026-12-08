@@ -107858,6 +107858,23 @@
         }
       }
     },
+    "search_section_videos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videos"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        }
+      }
+    },
     "search_source_addons" : {
       "extractionState" : "manual",
       "localizations" : {

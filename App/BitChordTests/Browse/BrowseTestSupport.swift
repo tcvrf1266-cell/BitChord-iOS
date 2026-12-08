@@ -162,11 +162,11 @@ final class ScriptedCatalog: BrowseCatalog, @unchecked Sendable {
         record("artwork:\(params ?? browseId)")
         return try await artworkAnswer(params ?? browseId)
     }
-    func searchPage(query: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
+    func searchScreenPage(query: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
         record("search:\(filter.rawValue):\(query)")
         return try await searchAnswer(query, filter)
     }
-    func searchContinuation(token: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
+    func searchScreenContinuation(token: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
         record("continuation:\(token)")
         return try await continuationAnswer(token)
     }

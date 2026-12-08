@@ -32,6 +32,18 @@ final class SearchTests: XCTestCase {
         XCTAssertTrue(InnerTubeStub.requests.contains { $0.hasSuffix("/search daft punk") })
     }
 
+    /// The All page lists music videos under their own heading, after the songs; a filtered search
+    /// stays one run.
+    func testTheAllPageGroupsItsVideosAfterTheSongs() {
+        let song = Song(videoId: "song", title: "One More Time", artist: "Daft Punk")
+        let video = Song(videoId: "video", title: "One More Time (Official Video)", artist: "Daft Punk", isVideo: true)
+        let rows: [SearchResult] = [.track(video), .track(song)]
+        let sections = SearchSection.sections(rows, filter: .all)
+        XCTAssertEqual(sections.map(\.title), [L10n.songs, L10n.searchSectionVideos])
+        XCTAssertEqual(sections.map(\.rows), [[.track(song)], [.track(video)]])
+        XCTAssertEqual(SearchSection.sections(rows, filter: .videos).count, 1)
+    }
+
     func testTheNextPageIsFetchedAtTheEndAndMergedWithoutRepeats() async throws {
         let search = model(makeStubbedRepository())
         search.onQueryChange("daft punk")

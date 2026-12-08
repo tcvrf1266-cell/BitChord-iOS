@@ -38,12 +38,29 @@ public enum InnerTubeParser {
         parseSearchPage(response).rows
     }
 
+    /// Which music-video rows a search page keeps.
+    enum SearchVideoRows: Sendable {
+        /// None: songs, albums, artists and playlists. What every caller looking for a song wants.
+        case excluded
+        /// Only the videos: the Videos filter.
+        case only
+        /// Videos beside everything else, as YouTube Music's own All page lists them: the search
+        /// screen, where an upload with no catalogue release would otherwise be unfindable outside
+        /// the Videos filter.
+        case alongside
+    }
+
     static func parseSearchPage(_ response: InnerTubeJSON, includeVideos: Bool = false) -> SearchPage {
+        parseSearchPage(response, videos: includeVideos ? .only : .excluded)
+    }
+
+    static func parseSearchPage(_ response: InnerTubeJSON, videos: SearchVideoRows) -> SearchPage {
+        let videosOnly = videos == .only
         let cards = collectRenderers(response, "musicCardShelfRenderer")
         // The "All" tab spreads results across several shelf types (card shelf for the top result,
         // then one shelf per category). Its promoted top result lives on the card itself, not in a
         // responsive row, so read it first before walking the ordinary result rows.
-        let topResults: [SearchResult] = includeVideos ? [] : cards.compactMap { card in
+        let topResults: [SearchResult] = videosOnly ? [] : cards.compactMap { card in
             if let song = parseCardShelfSong(card) { return .topTrack(song) }
             if let item = parseCardShelfBrowse(card) { return .browse(item) }
             return nil
@@ -51,16 +68,20 @@ public enum InnerTubeParser {
         // The rows tucked inside an artist's promoted card carry the credit that card bills them
         // to — see cardShelfCredit. Android matched them by object identity against the card's own
         // rows; here each row is collected together with the credit of the card it sits in.
-        let rows = collectRowsWithCardCredit(response, includeCardCredit: !includeVideos)
+        let rows = collectRowsWithCardCredit(response, includeCardCredit: !videosOnly)
 
         var seen = Set<String>()
         var parsed: [SearchResult] = []
         for result in topResults {
             switch result {
             case .topTrack(let song):
-                // The mixed All page stays music-only; music-video uploads belong exclusively to
-                // the dedicated Videos tab.
-                if !song.isVideo, seen.insert("v:\(song.videoId)").inserted { parsed.append(result) }
+                // The top card is always a song. A promoted video is dropped from a music-only
+                // page, and listed first among the videos where they are kept.
+                if !song.isVideo {
+                    if seen.insert("v:\(song.videoId)").inserted { parsed.append(result) }
+                } else if videos == .alongside, seen.insert("v:\(song.videoId)").inserted {
+                    parsed.append(.track(song))
+                }
             case .browse(let item):
                 if seen.insert("b:\(item.browseId)").inserted { parsed.append(result) }
             case .track:
@@ -73,9 +94,13 @@ public enum InnerTubeParser {
             if let browse = parseBrowseItem(renderer) {
                 if seen.insert("b:\(browse.browseId)").inserted { parsed.append(.browse(browse)) }
             } else if let song = parseResponsiveListItem(renderer, fallback: cardCredit ?? Credits()) {
-                // The mixed All page stays music-only; the dedicated Videos filter is the one place
-                // music-video uploads belong.
-                if song.isVideo == includeVideos, seen.insert("v:\(song.videoId)").inserted {
+                let wanted: Bool
+                switch videos {
+                case .excluded: wanted = !song.isVideo
+                case .only: wanted = song.isVideo
+                case .alongside: wanted = true
+                }
+                if wanted, seen.insert("v:\(song.videoId)").inserted {
                     parsed.append(.track(song))
                 }
             }

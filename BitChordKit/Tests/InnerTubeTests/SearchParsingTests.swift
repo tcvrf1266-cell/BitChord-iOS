@@ -610,6 +610,22 @@ final class SearchParsingTests: XCTestCase {
         XCTAssertTrue(page.rows.contains { $0.browseItem?.type == .playlist })
     }
 
+    /// The search screen's All page keeps the videos the music-only page drops, and nothing else
+    /// changes: the same rows, in the same order, with the videos where YouTube Music put them.
+    func testAllTabFixtureKeepsItsVideosForTheSearchScreen() throws {
+        let response = try Fixtures.json("search_all.json")
+        let music = InnerTubeParser.parseSearchPage(response)
+        let page = InnerTubeParser.parseSearchPage(response, videos: .alongside)
+        let videos = page.rows.compactMap(\.trackSong).filter(\.isVideo)
+        XCTAssertEqual(videos.map(\.videoId), ["SCq6gwidMT4", "Mjpu0-o9iek", "0QVOc1aagSE"])
+        XCTAssertEqual(page.rows.filter { !($0.trackSong?.isVideo ?? false) }, music.rows)
+        XCTAssertEqual(Set(page.rows.map(\.id)).count, page.rows.count)
+
+        XCTAssertEqual(YTMusicRepository.screenVideoRows(.all), .alongside)
+        XCTAssertEqual(YTMusicRepository.screenVideoRows(.videos), .only)
+        XCTAssertEqual(YTMusicRepository.screenVideoRows(.songs), .excluded)
+    }
+
     func testSuggestionsFixture() throws {
         XCTAssertEqual(
             InnerTubeParser.parseSearchSuggestions(try Fixtures.json("search_suggestions.json")),

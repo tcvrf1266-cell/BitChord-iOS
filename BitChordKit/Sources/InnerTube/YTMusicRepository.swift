@@ -225,6 +225,37 @@ public final class YTMusicRepository: Sendable {
         }
     }
 
+    /// The search screen's first page: ``searchPage(query:filter:)``, except that the mixed All page
+    /// keeps the music videos YouTube Music lists there, for the screen to show under their own
+    /// heading. Everything else that searches is looking for a song, and keeps the music-only page.
+    public func searchScreenPage(query: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
+        try await call("search:\(filter.rawValue)") {
+            Self.deduplicated(InnerTubeParser.parseSearchPage(
+                try await self.client.search(query, params: filter.params),
+                videos: Self.screenVideoRows(filter)
+            ))
+        }
+    }
+
+    /// The next page of the search screen's results.
+    public func searchScreenContinuation(token: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
+        try await call("search:continuation") {
+            Self.deduplicated(InnerTubeParser.parseSearchPage(
+                try await self.client.searchContinuation(token),
+                videos: Self.screenVideoRows(filter)
+            ))
+        }
+    }
+
+    /// Which videos the search screen shows under `filter`.
+    static func screenVideoRows(_ filter: SearchFilter) -> InnerTubeParser.SearchVideoRows {
+        switch filter {
+        case .videos: return .only
+        case .all: return .alongside
+        case .songs, .albums, .artists, .playlists, .library: return .excluded
+        }
+    }
+
     /// The first, most relevant page only — for callers that need candidates rather than a
     /// scrolling result screen (autoplay fallbacks, version matching).
     public func search(query: String, filter: SearchFilter) async throws -> [SearchResult] {

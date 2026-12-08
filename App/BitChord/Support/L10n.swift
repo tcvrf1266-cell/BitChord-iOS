@@ -166,6 +166,8 @@ enum L10n {
     static var automixEnabledSubtitle: String { tr("automix_enabled_subtitle") }
     /// Automatic
     static var automixModeAutomatic: String { tr("automix_mode_automatic") }
+    /// Videos (the All search page's section of music videos)
+    static var searchSectionVideos: String { tr("search_section_videos") }
     /// Adapts to each song · light while there's time, faster only when the next mix is close · eases off…
     static var automixModeAutomaticSubtitle: String { tr("automix_mode_automatic_subtitle") }
     /// Balanced

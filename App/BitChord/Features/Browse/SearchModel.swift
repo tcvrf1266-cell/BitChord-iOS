@@ -173,7 +173,7 @@ final class SearchModel {
         Task {
             let outcome: Result<InnerTubeParser.SearchPage, Error>
             do {
-                outcome = .success(try await catalog.searchPage(query: query, filter: filter))
+                outcome = .success(try await catalog.searchScreenPage(query: query, filter: filter))
             } catch {
                 outcome = .failure(error)
             }
@@ -199,7 +199,7 @@ final class SearchModel {
     func loadMore() async {
         guard let session, let token = session.continuation, !loadingMore, let catalog else { return }
         loadingMore = true
-        let next = try? await catalog.searchContinuation(token: token, filter: session.filter)
+        let next = try? await catalog.searchScreenContinuation(token: token, filter: session.filter)
         guard self.session == session, session.requestId == newestRequestId else { return }
         if let next {
             let current = results?.value ?? []
@@ -321,7 +321,8 @@ struct SearchCache {
 }
 
 /// Ports `searchSections`: the unfiltered page split by kind so its mix reads at a glance; any
-/// other filter is one untitled run.
+/// other filter is one untitled run. Unlike Android, the All page has a Videos section, as YouTube
+/// Music's own does: an upload with no catalogue release is findable without the Videos filter.
 struct SearchSection: Identifiable {
     let title: String?
     let rows: [SearchResult]
@@ -332,9 +333,12 @@ struct SearchSection: Identifiable {
         func browse(_ type: BrowseType) -> [SearchResult] {
             rows.filter { if case .browse(let item) = $0 { return item.type == type } else { return false } }
         }
-        let tracks = rows.filter { if case .track = $0 { return true } else { return false } }
+        func tracks(videos: Bool) -> [SearchResult] {
+            rows.filter { if case .track(let song) = $0 { return song.isVideo == videos } else { return false } }
+        }
         return [
-            SearchSection(title: L10n.songs, rows: tracks),
+            SearchSection(title: L10n.songs, rows: tracks(videos: false)),
+            SearchSection(title: L10n.searchSectionVideos, rows: tracks(videos: true)),
             SearchSection(title: L10n.artists, rows: browse(.artist)),
             SearchSection(title: L10n.albums, rows: browse(.album)),
             SearchSection(title: L10n.playlists, rows: browse(.playlist)),

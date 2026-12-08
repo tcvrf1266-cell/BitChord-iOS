@@ -20,8 +20,9 @@ protocol BrowseCatalog: Sendable {
     func moodAndGenres() async throws -> [MoodGenreSection]
     func moodGenreShelves(browseId: String, params: String?) async throws -> [HomeShelf]
     func moodGenreArtwork(browseId: String, params: String?) async throws -> String?
-    func searchPage(query: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage
-    func searchContinuation(token: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage
+    /// The search screen's pages: the All page keeps its music videos, for their own section.
+    func searchScreenPage(query: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage
+    func searchScreenContinuation(token: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage
     func searchSuggestions(input: String) async throws -> [String]
     func searchTypeahead(input: String) async throws -> InnerTubeParser.SearchPage
 }
