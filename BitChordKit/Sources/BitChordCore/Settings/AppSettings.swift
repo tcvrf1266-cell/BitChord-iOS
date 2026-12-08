@@ -207,6 +207,12 @@ public final class AppSettings {
         didSet { write(.preferMusicOnly, preferMusicOnly) }
     }
 
+    /// Stream below the quality chosen for the connection while the connection measures too slow
+    /// for it, and back once it isn't (`PlaybackQualityCeiling`): never above the choice. iOS only.
+    public var adaptiveQuality: Bool = true {
+        didSet { write(.adaptiveQuality, adaptiveQuality) }
+    }
+
     /// Align the playback moment by waveform when switching between song and video versions.
     public var smartVersionAlignment: Bool = true {
         didSet { write(.smartVersionAlignment, smartVersionAlignment) }
@@ -977,6 +983,7 @@ public final class AppSettings {
         dontRepeatSuggestions = readBool(.dontRepeatSuggestions, default: false)
         preferMusicOnly = readBool(.preferMusicOnly, default: false)
         smartVersionAlignment = readBool(.smartVersionAlignment, default: true)
+        adaptiveQuality = readBool(.adaptiveQuality, default: true)
         showBestPart = readBool(.showBestPart, default: true)
         audioCacheLimitBytes = readInt64(.audioCacheLimitBytes, default: Self.defaultAudioCacheLimitBytes)
 

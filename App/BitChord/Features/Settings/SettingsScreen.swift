@@ -1,5 +1,6 @@
 import BitChordCore
 import Lyrics
+import PlaybackPolicy
 import Replay
 import Sources
 import SwiftUI
@@ -193,6 +194,9 @@ struct SettingsScreen: View {
             SettingsRow(symbol: "antenna.radiowaves.left.and.right", title: L10n.onMobileData,
                         value: settings.audioQualityCellular.settingsLabel,
                         badge: metered == true ? L10n.inUse : nil) { picking = .cellular }
+        case .adaptiveQuality:
+            SettingsToggleRow(symbol: "speedometer", title: L10n.adaptiveQuality, subtitle: adaptiveQualitySubtitle,
+                              badge: adaptiveQualityBadge, isOn: $settings.adaptiveQuality)
         case .dolbyAtmos:
             // Greyed rather than hidden where the device can't decode E-AC-3: a missing row reads as
             // a feature the app doesn't have; a disabled one says the phone has no decoder. The
@@ -470,6 +474,27 @@ struct SettingsScreen: View {
             case .cellular: settings.audioQualityCellular = quality
             }
         }
+    }
+
+    /// What the adaptive row does, and what the connection in hand measures now.
+    private var adaptiveQualitySubtitle: String {
+        guard settings.adaptiveQuality, let kbps = app.qualityCeiling.adaptiveReading.kbps else { return L10n.adaptiveQualitySubtitle }
+        return L10n.adaptiveQualityMeasured(L10n.adaptiveQualitySubtitle, Self.speedText(kbps))
+    }
+
+    /// "Limited to High" while the connection holds streams below the quality chosen for it.
+    private var adaptiveQualityBadge: String? {
+        guard settings.adaptiveQuality, let cap = app.qualityCeiling.adaptiveReading.cap else { return nil }
+        let chosen = metered == true ? settings.audioQualityCellular : settings.audioQualityWifi
+        guard AdaptiveQuality.lower(chosen, cap) != chosen else { return nil }
+        return L10n.adaptiveQualityLimited(cap.settingsLabel)
+    }
+
+    /// 850 kbit/s, 4.2 Mbit/s, 45 Mbit/s.
+    nonisolated static func speedText(_ kbps: Double) -> String {
+        if kbps >= 10_000 { return String(format: "%.0f Mbit/s", kbps / 1_000) }
+        if kbps >= 1_000 { return String(format: "%.1f Mbit/s", kbps / 1_000) }
+        return String(format: "%.0f kbit/s", kbps)
     }
 
     private var downloadQualitySheet: some View {

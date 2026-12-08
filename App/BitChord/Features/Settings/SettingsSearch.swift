@@ -44,7 +44,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // No header: the account and the party.
     case account, listenTogether
     // Audio quality
-    case source, onWifi, onMobileData, dolbyAtmos, directSourceStream
+    case source, onWifi, onMobileData, adaptiveQuality, dolbyAtmos, directSourceStream
     // Downloads
     case downloadQuality, downloadWifiOnly, downloadLikedSongs
     // Playback
@@ -171,6 +171,8 @@ enum SettingsCatalog {
                 row(.source, L10n.source, L10n.sourcesSubtitle, "addon", "lossless"),
                 row(.onWifi, L10n.onWifi, "wi-fi", "streaming quality"),
                 row(.onMobileData, L10n.onMobileData, "cellular", "streaming quality"),
+                row(.adaptiveQuality, L10n.adaptiveQuality, L10n.adaptiveQualitySubtitle, "signal", "slow", "automatic",
+                    "speed", "streaming quality"),
                 row(.dolbyAtmos, L10n.dolbyAtmos, "surround", "e-ac-3"),
                 row(.directSourceStream, L10n.directSourceStream, L10n.directSourceStreamSubtitle, "addon", "lossless", "atmos", "youtube", "fallback"),
             ]),

@@ -282,7 +282,10 @@ final class AppModel {
             clearBrowserCookies: { await YouTubeBrowserCookies.clearGoogleCookies(in: WKWebsiteDataStore.default().httpCookieStore) }
         )
 
-        let ceiling = PlaybackQualityCeiling(settings: settings, network: network)
+        // The radio the phone is on stands in for the signal on mobile data until a transfer has
+        // measured the connection (see `AdaptiveQuality`).
+        let radio = CellularRadio()
+        let ceiling = PlaybackQualityCeiling(settings: settings, network: network, radioTechnology: { radio.dataTechnology })
         qualityCeiling = ceiling
         streamResolver = StreamResolver.standard(
             session: BitChordHTTP.session,

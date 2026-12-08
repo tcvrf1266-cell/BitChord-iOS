@@ -561,6 +561,11 @@ public final class HTTPAudioSource: AudioRangeDataSource, @unchecked Sendable {
             continuation.yield(.data(data))
         }
 
+        /// How fast the response arrived, for the adaptive quality ceiling.
+        func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+            ConnectionSpeed.shared.record(metrics)
+        }
+
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
             if let error {
                 continuation.finish(throwing: error)

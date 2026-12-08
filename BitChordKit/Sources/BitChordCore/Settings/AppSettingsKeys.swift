@@ -10,6 +10,8 @@ extension AppSettings {
         case audioQualityLegacy = "audio_quality"
         case audioQualityWifi = "audio_quality_wifi"
         case audioQualityCellular = "audio_quality_cellular"
+        /// iOS only: Android has no such setting, and ignores the key in a backup.
+        case adaptiveQuality = "adaptive_audio_quality"
         case upgradeLengthSlackSeconds = "upgrade_length_slack_seconds"
         case downloadQuality = "audio_quality_download"
         case wifiOnlyDownloads = "wifi_only_downloads"

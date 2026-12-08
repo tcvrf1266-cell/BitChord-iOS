@@ -1320,6 +1320,74 @@
         }
       }
     },
+    "adaptive_quality" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adapt to the connection"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adatta alla connessione"
+          }
+        }
+      }
+    },
+    "adaptive_quality_limited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limited to %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limitata a %@"
+          }
+        }
+      }
+    },
+    "adaptive_quality_measured" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ Measured now: %2$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ Misurata ora: %2$@."
+          }
+        }
+      }
+    },
+    "adaptive_quality_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streams lower while the connection is too slow for your choice, never higher."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abbassa la qualità finché la connessione è troppo lenta per la tua scelta, mai oltre."
+          }
+        }
+      }
+    },
     "add_account" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24396,6 +24464,12 @@
             "state" : "translated",
             "value" : "Direct source stream"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming diretto dalla sorgente"
+          }
         }
       }
     },
@@ -24407,6 +24481,12 @@
             "state" : "translated",
             "value" : "Always"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sempre"
+          }
         }
       }
     },
@@ -24417,6 +24497,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Every track waits up to 12 seconds for a higher priority source; YouTube remains the fallback."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ogni brano attende fino a 12 secondi una sorgente con priorità più alta; YouTube resta la riserva."
           }
         }
       }
@@ -24530,6 +24616,12 @@
             "state" : "translated",
             "value" : "Every track starts on YouTube at once; a higher priority source takes over while it plays."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ogni brano parte subito da YouTube; una sorgente con priorità più alta subentra durante l'ascolto."
+          }
         }
       }
     },
@@ -24540,6 +24632,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Queue only"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo coda"
           }
         }
       }
@@ -24552,6 +24650,12 @@
             "state" : "translated",
             "value" : "Tracks coming up in the queue start on a higher priority source found ahead of time; anything else starts on YouTube at once."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I brani in arrivo nella coda partono da una sorgente con priorità più alta trovata in anticipo; tutto il resto parte subito da YouTube."
+          }
         }
       }
     },
@@ -24562,6 +24666,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Start on a higher priority source; YouTube remains the fallback."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parti da una sorgente con priorità più alta; YouTube resta la riserva."
           }
         }
       }

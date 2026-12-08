@@ -332,6 +332,10 @@ enum L10n {
     static var differentAlbums: String { tr("different_albums") }
     /// Direct source stream
     static var directSourceStream: String { tr("direct_source_stream") }
+    static var adaptiveQuality: String { tr("adaptive_quality") }
+    static var adaptiveQualitySubtitle: String { tr("adaptive_quality_subtitle") }
+    static func adaptiveQualityMeasured(_ a1: String, _ a2: String) -> String { String(format: tr("adaptive_quality_measured"), locale: LanguageBundle.locale, a1, a2) }
+    static func adaptiveQualityLimited(_ a1: String) -> String { String(format: tr("adaptive_quality_limited"), locale: LanguageBundle.locale, a1) }
     /// Always
     static var directSourceStreamAlways: String { tr("direct_source_stream_always") }
     /// Every track waits up to 12 seconds for a higher priority source; YouTube remains the fallback.
