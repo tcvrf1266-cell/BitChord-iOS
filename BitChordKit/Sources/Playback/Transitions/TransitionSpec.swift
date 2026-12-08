@@ -232,4 +232,79 @@ public struct TransitionContext: Sendable {
 @MainActor
 public protocol TransitionPlanning: AnyObject {
     func transitionSpec(for context: TransitionContext) -> TransitionSpec?
+    /// Automix's loop mix for this pair, when it can make one: tried before ``transitionSpec(for:)``,
+    /// which is what the pair gets otherwise. Asked on the same idle ticks, so it must be as cheap.
+    func loopMix(for context: TransitionContext) -> LoopMixProposal?
+    /// The loop mix offered for this pair could not be played (the decks would not build, a format
+    /// it can't carry, a pause): don't offer it again for the pair.
+    func loopMixFailed(_ cue: LoopMixCue, reason: String)
+}
+
+extension TransitionPlanning {
+    public func loopMix(for context: TransitionContext) -> LoopMixProposal? { nil }
+    public func loopMixFailed(_ cue: LoopMixCue, reason: String) {}
+}
+
+/// Where an Automix loop mix sits on the two items' timelines. Times are mix seconds, 0 being the
+/// moment the outgoing song reaches its loop start, unless they say item seconds.
+public struct LoopMixCue: Sendable, Equatable {
+    /// "outgoing->incoming", for the log and the planner's bookkeeping.
+    public var pair: String
+    /// The outgoing item second at mix second 0: its loop start.
+    public var outOrigin: TimeInterval
+    /// The incoming item second at mix second 0 (negative when the mix is longer than the incoming
+    /// song's opening): its player at item second x is at mix second x - inOrigin.
+    public var inOrigin: TimeInterval
+    /// Where the incoming player is started, silent, in its own item seconds (never negative).
+    public var incomingStart: TimeInterval
+    /// When the mix moves from the outgoing player to the incoming one, by preference, and at the
+    /// latest (the outgoing item has to still be playing).
+    public var switchAt: TimeInterval
+    public var latestSwitch: TimeInterval
+    /// Where the incoming song's own audio takes over from the mix.
+    public var elementAt: TimeInterval
+    /// The song <-> mix crossing at either end, seconds.
+    public var handover: TimeInterval
+    /// One line for the log ("out 4-bar, clear by mask · in 2-bar … · 111 → 85 BPM over 11 bars").
+    public var summary: String
+
+    public init(
+        pair: String, outOrigin: TimeInterval, inOrigin: TimeInterval, incomingStart: TimeInterval,
+        switchAt: TimeInterval, latestSwitch: TimeInterval, elementAt: TimeInterval, handover: TimeInterval,
+        summary: String
+    ) {
+        self.pair = pair
+        self.outOrigin = outOrigin
+        self.inOrigin = inOrigin
+        self.incomingStart = incomingStart
+        self.switchAt = switchAt
+        self.latestSwitch = latestSwitch
+        self.elementAt = elementAt
+        self.handover = handover
+        self.summary = summary
+    }
+
+    /// Mix second at which the incoming player is started.
+    public var incomingStartAt: TimeInterval { incomingStart - inOrigin }
+}
+
+/// A loop mix the planner can make: where it sits, and the work that renders it.
+public struct LoopMixProposal: Sendable {
+    public var cue: LoopMixCue
+    /// Decodes both songs' loops and renders the mix, off the main thread. `incomingLevel` scales
+    /// the incoming deck (the two songs' loudness normalization, as a ratio). Nil when it can't.
+    public var render: @Sendable (_ incomingLevel: Float) async -> RenderedLoopMix?
+    /// Where a song is musically at mix second `t` (looping, on the tempo ramp): the place to
+    /// settle a player on when the mix is abandoned. Nil where that side isn't sounding.
+    public var position: @Sendable (_ incoming: Bool, _ t: TimeInterval) -> TimeInterval?
+
+    public init(
+        cue: LoopMixCue,
+        render: @escaping @Sendable (_ incomingLevel: Float) async -> RenderedLoopMix?,
+        position: @escaping @Sendable (_ incoming: Bool, _ t: TimeInterval) -> TimeInterval?
+    ) {
+        self.cue = cue
+        self.render = render
+        self.position = position
+    }
 }

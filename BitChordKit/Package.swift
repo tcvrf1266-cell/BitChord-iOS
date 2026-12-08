@@ -43,7 +43,7 @@ let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("AudioCache", [core, "StreamResolution"]),
     ("PlaybackPolicy", [core]),
     ("Playback", [core, "PlaybackQueue", "AudioDSP", "AudioCache", "PlaybackPolicy"]),
-    ("Automix", [core, "AudioDSP", "AutomixAnalyzer", onnxRuntime]),
+    ("Automix", [core, "AudioDSP", "AutomixAnalyzer", "LoopMixRenderer", onnxRuntime]),
     ("Lyrics", [core]),
     ("Downloads", [core]),
     ("Sources", [core]),
@@ -97,6 +97,15 @@ let package = Package(
         // multiply is an out-of-line call and one track's analysis takes ten times longer.
         // Never -ffast-math: the analyzer is tuned against exact IEEE behaviour.
         .target(name: "AutomixAnalyzer", cxxSettings: [.unsafeFlags(["-O3"])]),
+        // The loop mix renderer (native/loopmix/*, GPL-3.0) on Signalsmith Stretch and its FFT
+        // (MIT, header-only, vendored under third_party), behind a plain C header like the
+        // analyzer's. Rendered ahead of time on a worker thread, so -O3 is for battery, not for a
+        // deadline.
+        .target(
+            name: "LoopMixRenderer",
+            exclude: ["third_party/signalsmith-stretch/LICENSE.txt", "third_party/signalsmith-linear/LICENSE.txt"],
+            cxxSettings: [.headerSearchPath("third_party"), .unsafeFlags(["-O3"])]
+        ),
         // Shared test helpers (URLProtocol stubs, in-memory stores, fixture loading).
         // Only test targets depend on it; it never ships in the app.
         .target(name: "BitChordTestSupport", dependencies: [core]),

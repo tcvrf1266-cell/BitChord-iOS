@@ -41,7 +41,9 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
     /// Bump whenever a stored number starts being computed differently. Entries from an older
     /// schema are ignored rather than migrated: a re-analysis costs seconds, and a beat grid
     /// interpreted under the wrong assumptions is silently wrong for the life of the file.
-    static let schemaVersion = 1
+    /// 2: the loop mix's head and tail grids, vocal windows and level windows. A version-1 entry
+    /// has none of them, and without a re-analysis its track could never be looped.
+    static let schemaVersion = 2
 
     /// A few thousand tracks' worth, at tens of kilobytes each.
     static let defaultMaxEntries = 2_000
@@ -188,6 +190,10 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
         var lowEnergyCurve: [StoredEnergy] = []
         var vocalActivityMask: [Double] = []
         var vocalProbability = 0.0
+        var headBeats: StoredBeats?
+        var tailBeats: StoredBeats?
+        var vocalWindows: [StoredCurve] = []
+        var levelWindows: [StoredCurve] = []
 
         init(_ analysis: TrackAnalysis) {
             duration = analysis.duration
@@ -212,6 +218,10 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
             lowEnergyCurve = analysis.lowEnergyCurve.map(StoredEnergy.init)
             vocalActivityMask = analysis.vocalActivityMask.map(AutomixAnalysisStore.round)
             vocalProbability = analysis.vocalProbability
+            headBeats = analysis.headBeats.map(StoredBeats.init)
+            tailBeats = analysis.tailBeats.map(StoredBeats.init)
+            vocalWindows = analysis.vocalWindows.map(StoredCurve.init)
+            levelWindows = analysis.levelWindows.map(StoredCurve.init)
         }
 
         init(from decoder: Decoder) throws {
@@ -239,6 +249,10 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
             lowEnergyCurve = try c.decodeIfPresent([StoredEnergy].self, forKey: .lowEnergyCurve) ?? []
             vocalActivityMask = try c.decodeIfPresent([Double].self, forKey: .vocalActivityMask) ?? []
             vocalProbability = try c.decodeIfPresent(Double.self, forKey: .vocalProbability) ?? 0
+            headBeats = try c.decodeIfPresent(StoredBeats.self, forKey: .headBeats)
+            tailBeats = try c.decodeIfPresent(StoredBeats.self, forKey: .tailBeats)
+            vocalWindows = try c.decodeIfPresent([StoredCurve].self, forKey: .vocalWindows) ?? []
+            levelWindows = try c.decodeIfPresent([StoredCurve].self, forKey: .levelWindows) ?? []
         }
 
         func toAnalysis(trackId: String) -> TrackAnalysis {
@@ -266,8 +280,45 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
                 energyCurve: energyCurve.map(\.sample),
                 lowEnergyCurve: lowEnergyCurve.map(\.sample),
                 vocalActivityMask: vocalActivityMask,
-                vocalProbability: vocalProbability
+                vocalProbability: vocalProbability,
+                headBeats: headBeats?.side,
+                tailBeats: tailBeats?.side,
+                vocalWindows: vocalWindows.map(\.window),
+                levelWindows: levelWindows.map(\.window)
             )
+        }
+    }
+
+    struct StoredBeats: Codable, Equatable {
+        var beats: [Double]
+        var downbeats: [Double]
+        var bpm: Double
+        var confidence: Double
+
+        init(_ side: BeatSide) {
+            beats = side.beats.map(AutomixAnalysisStore.round)
+            downbeats = side.downbeats.map(AutomixAnalysisStore.round)
+            bpm = side.bpm
+            confidence = AutomixAnalysisStore.round(side.confidence)
+        }
+
+        var side: BeatSide { BeatSide(beats: beats, downbeats: downbeats, bpm: bpm, confidence: confidence) }
+    }
+
+    /// A curve in hundredths: both kinds live in 0...1, and a hundredth is finer than either is read.
+    struct StoredCurve: Codable, Equatable {
+        var start: Double
+        var rate: Double
+        var values: [Int]
+
+        init(_ window: CurveWindow) {
+            start = AutomixAnalysisStore.round(window.startTime)
+            rate = window.frameRate
+            values = window.values.map { Int((min(max($0, 0), 1) * 100).rounded()) }
+        }
+
+        var window: CurveWindow {
+            CurveWindow(startTime: start, frameRate: rate, values: values.map { Float($0) / 100 })
         }
     }
 

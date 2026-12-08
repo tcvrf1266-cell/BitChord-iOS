@@ -1,3 +1,4 @@
+import AudioDSP
 import AVFoundation
 import BitChordCore
 
@@ -27,6 +28,10 @@ extension AudioPlayerEngine: CrossfadeHost {
     var now: TimeInterval { clock.now }
 
     func armIncoming(_ item: PlayableItem, cue: TimeInterval, rate: Float) {
+        armIncoming(item, cue: cue, rate: rate, splice: nil)
+    }
+
+    func armIncoming(_ item: PlayableItem, cue: TimeInterval, rate: Float, splice: LoopMixSplice?) {
         let deck = standby
         armTask?.cancel()
         deck.retire(rate: rate)
@@ -39,6 +44,9 @@ extension AudioPlayerEngine: CrossfadeHost {
                 var at = cue
                 if self.skipSilence, cue <= 0.05, let lead = await self.leadingSkipTarget(for: item.id) { at = lead }
                 guard self.crossfade.armedIncomingID == item.id, deck === self.standby else { return }
+                // On the tap before the item is prerolled: the first buffers it renders are
+                // already the loop mix's silence.
+                if let splice { entry.tap?.setLoopSplice(splice) }
                 deck.pause()
                 deck.volume = 0
                 deck.rate = rate
@@ -107,5 +115,32 @@ extension AudioPlayerEngine: CrossfadeHost {
 
     func transitionWindowChanged(_ window: TransitionWindow?) {
         if transitionWindow != window { transitionWindow = window }
+    }
+
+    // MARK: Loop mix
+
+    var loopMixAllowed: Bool { rate == 1 && !skipSilence }
+
+    func loopMixInfo(of deck: TransitionDeck) -> LoopMixDeckInfo? {
+        guard let deck = deck as? PlaybackDeck, let entry = deck.current, let tap = entry.tap else { return nil }
+        let gainDb = deck.binding.processor?.loudnessReadout(for: entry.item, loudnessDb: entry.loudnessDb)?.gainDb
+        let gain = gainDb.map { powf(10, $0 / 20) } ?? 1
+        return LoopMixDeckInfo(sampleRate: tap.currentFormat?.sampleRate ?? entry.trackFormat.sampleRate, gain: gain)
+    }
+
+    @discardableResult
+    func setLoopSplice(_ splice: LoopMixSplice?, on deck: TransitionDeck) -> Bool {
+        guard let deck = deck as? PlaybackDeck, let tap = deck.current?.tap else { return false }
+        tap.setLoopSplice(splice)
+        return true
+    }
+
+    func startInStep(_ deck: TransitionDeck, with other: TransitionDeck, at otherTime: TimeInterval) -> Bool {
+        guard let deck = deck as? PlaybackDeck, let other = other as? PlaybackDeck else { return false }
+        return deck.start(inStepWith: other, at: otherTime, margin: 0.05)
+    }
+
+    func settleSession(at position: TimeInterval) {
+        seek(to: position)
     }
 }

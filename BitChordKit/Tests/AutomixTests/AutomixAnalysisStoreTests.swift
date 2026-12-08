@@ -60,12 +60,27 @@ final class AutomixAnalysisStoreTests: XCTestCase {
 
     func testMissingKeysReadAsDefaultsAndUnknownKeysAreIgnored() throws {
         let store = try makeStore()
-        try Data(#"{"version": 1, "bpm": 128.5, "someFutureField": [1, 2]}"#.utf8).write(to: store.fileURL(for: "sparse"))
+        try Data(#"{"version": 2, "bpm": 128.5, "someFutureField": [1, 2]}"#.utf8).write(to: store.fileURL(for: "sparse"))
         let loaded = try XCTUnwrap(store.load("sparse"))
         XCTAssertEqual(loaded.bpm, 128.5)
         XCTAssertEqual(loaded.beatConfidence, 0)
         XCTAssertTrue(loaded.energyCurve.isEmpty)
         XCTAssertTrue(loaded.isUsable)
+    }
+
+    func testTheLoopMixFieldsSurviveARoundTrip() throws {
+        let store = try makeStore()
+        var analysis = TrackAnalysis(status: TrackAnalysis.statusReady, trackId: "loop", duration: 200, bpm: 120)
+        analysis.headBeats = BeatSide(beats: [0.5, 1.0, 1.5], downbeats: [0.5], bpm: 120, confidence: 0.9)
+        analysis.tailBeats = BeatSide(beats: [180.25, 180.75], downbeats: [180.25], bpm: 119.5, confidence: 0.8)
+        analysis.vocalWindows = [CurveWindow(startTime: 170.5, frameRate: 43.06640625, values: [0, 0.25, 1])]
+        analysis.levelWindows = [CurveWindow(startTime: 170.5, frameRate: 10, values: [0.5, 0.75])]
+        store.save("loop", analysis)
+        let loaded = try XCTUnwrap(store.load("loop"))
+        XCTAssertEqual(loaded.headBeats, analysis.headBeats)
+        XCTAssertEqual(loaded.tailBeats, analysis.tailBeats)
+        XCTAssertEqual(loaded.vocalWindows, analysis.vocalWindows)
+        XCTAssertEqual(loaded.levelWindows, analysis.levelWindows)
     }
 
     func testFileNamesAreJavaStringHashesSoTheyAreStableAcrossLaunches() {

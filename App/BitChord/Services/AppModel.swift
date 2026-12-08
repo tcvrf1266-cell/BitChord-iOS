@@ -415,6 +415,7 @@ final class AppModel {
         }
         player.versionFinder = { [weak self] song in await self?.otherVersion(of: song) }
         engine.transitionPlanner = automix
+        automix.loopMixLyrics = { [weak self] song, seconds in await self?.loopMixLyrics(for: song, seconds: seconds) }
         player.automix = automix
         player.qualityUpgrades = qualityUpgrades
         qualityUpgrades.follow(ceiling)
@@ -717,6 +718,33 @@ struct TrackMatcherVersions: SongVersionMatching {
 
     func bestOfficialAudio(forVideo song: Song, among candidates: [Song]) -> Song? {
         TrackMatcher.bestOfficialAudioForVideo(candidates, TrackMatcher.targetOf(song))
+    }
+}
+
+extension AppModel {
+    /// A track's synced lyrics for Automix's loop mix (Android's `PlaybackService.loopMixLyrics`),
+    /// which lets a loop be vouched instrumental by when its lines are sung rather than by the vocal
+    /// model. Only with synced lyrics switched on, and never for longer than four seconds: the
+    /// vocal mask stands in for whatever doesn't come.
+    func loopMixLyrics(for song: Song, seconds: Double) async -> [LyricLine]? {
+        let preferences = LyricsPreferences(settings: settings)
+        guard preferences.syncedLyricsEnabled else { return nil }
+        let track = LyricsTrack(
+            videoId: song.videoId, title: song.title, artist: song.artist, album: song.albumName,
+            durationMs: seconds > 0 ? Int(seconds * 1_000) : song.durationMillis,
+            localFileURL: PlaybackSourceFactory.localFileURL(of: song)
+        )
+        let repository = lyrics
+        return await withTaskGroup(of: [LyricLine]?.self) { group in
+            group.addTask { await repository.lyrics(for: track, preferences: preferences)?.lines }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(4))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
     }
 }
 

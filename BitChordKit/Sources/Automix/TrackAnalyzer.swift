@@ -511,6 +511,20 @@ public final class TrackAnalyzer: @unchecked Sendable {
         var url: URL
     }
 
+    /// The file Automix's loop mix decodes `trackId` from: the copy its analysis read, and only
+    /// while the player plays that same copy (a substitute or an upgrade is another master, timed
+    /// differently, and the mix is spliced onto what plays sample for sample). Nil otherwise.
+    public func loopMixSource(trackId: String, uri: URL) -> URL? {
+        if AutomixLocalAudioSource.isLocal(uri) {
+            return AutomixLocalAudioSource.isReadable(uri) ? uri : nil
+        }
+        guard let renditions, uri.host != "source" else { return nil }
+        let videoId = uri.automixQueryParameter("v") ?? trackId
+        guard renditions.cacheKey(of: uri) == videoId else { return nil }
+        let bad = withLock { badRenditions }
+        return renditions.renditions(of: uri).first { $0.key == videoId && $0.isComplete && !bad.contains($0.key) }?.fileURL
+    }
+
     private func copyToRead(trackId: String, uri: URL, durationSeconds: Double) async -> Copy? {
         if AutomixLocalAudioSource.isLocal(uri) {
             // An unreadable file is still returned as a copy: its key is what marks the file as
@@ -740,6 +754,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
 
         var downbeats = (headGrid?.downbeats ?? []) + (tailGrid?.downbeats ?? [])
         if downbeats.isEmpty { downbeats = features.downbeats }
+        let regions = [head, tail].compactMap { $0 }
         return WholeTrack(analysis: TrackAnalysis(
             status: TrackAnalysis.statusReady,
             trackId: trackId,
@@ -768,8 +783,17 @@ public final class TrackAnalyzer: @unchecked Sendable {
             // silently discard the estimate the DSP pass already had.
             vocalActivityMask: Self.mergeMasks(size: features.energyCurve.count, head: head?.vocalMask, tail: tail?.vocalMask)
                 ?? features.vocalActivityMask,
-            vocalProbability: features.vocalProbability
+            vocalProbability: features.vocalProbability,
+            headBeats: headGrid.map(Self.side),
+            tailBeats: tailGrid.map(Self.side),
+            vocalWindows: regions.compactMap(\.vocalWindow),
+            levelWindows: regions.compactMap(\.levelWindow)
         ))
+    }
+
+    /// A window's grid as the loop mix reads it.
+    private static func side(_ grid: BeatTracker.Grid) -> BeatSide {
+        BeatSide(beats: grid.beats, downbeats: grid.downbeats, bpm: grid.bpm, confidence: grid.beatConfidence)
     }
 
     /// Everything a decoded region contributes, once its audio has been let go of.
@@ -779,6 +803,10 @@ public final class TrackAnalyzer: @unchecked Sendable {
         /// What was actually decoded, which for a partially cached file is not what was asked for.
         var seconds: Double
         var features: TrackFeatures.Features?
+        /// The vocal model's raw output over this window, for the loop mix's vocal check.
+        var vocalWindow: CurveWindow?
+        /// RMS level over this window, for the loop mix's loudness check.
+        var levelWindow: CurveWindow?
     }
 
     /// Decodes one stereo region and runs both models over it, returning only their results. The
@@ -814,13 +842,42 @@ public final class TrackAnalyzer: @unchecked Sendable {
                 deriveFeatures: deriveFeatures,
                 modelInput: tracker.isConfigured
             )
+            let vocal = features.flatMap { Self.vocalMask(stereo, features: $0, actualStart: stereo.startSeconds, vocals: vocals) }
             return Region(
                 grid: forModel.flatMap { tracker.track($0, offsetSeconds: stereo.startSeconds) },
-                vocalMask: features.flatMap { Self.vocalMask(stereo, features: $0, actualStart: stereo.startSeconds, vocals: vocals) },
+                vocalMask: vocal?.mask,
                 seconds: seconds,
-                features: derived
+                features: derived,
+                vocalWindow: vocal.map { CurveWindow(startTime: stereo.startSeconds, frameRate: VocalSpectrogram.frameRate, values: $0.values) },
+                levelWindow: features != nil ? Self.levelCurve(stereo) : nil
             )
         }
+    }
+
+    /// RMS of the stereo mix in frames of 1 / ``CurveWindow/levelFrameRate`` s, on the
+    /// ``CurveWindow/levelFromRms(_:)`` scale. Every fourth sample: plenty for a level, and a
+    /// quarter of the reads.
+    static func levelCurve(_ stereo: AutomixAudioDecoder.StereoPCM) -> CurveWindow? {
+        let frame = Int(stereo.sampleRate / CurveWindow.levelFrameRate)
+        guard frame > 0 else { return nil }
+        let frames = min(stereo.left.count, stereo.right.count)
+        let count = frames / frame
+        guard count > 0 else { return nil }
+        var values = [Float](repeating: 0, count: count)
+        for index in 0..<count {
+            var sum = 0.0
+            var n = 0
+            var sample = index * frame
+            let end = sample + frame
+            while sample < end {
+                let mixed = Double(stereo.left[sample] + stereo.right[sample]) * 0.5
+                sum += mixed * mixed
+                n += 1
+                sample += 4
+            }
+            values[index] = Float(CurveWindow.levelFromRms(n > 0 ? (sum / Double(n)).squareRoot() : 0))
+        }
+        return CurveWindow(startTime: stereo.startSeconds, frameRate: CurveWindow.levelFrameRate, values: values)
     }
 
     private static func regionInputs(
@@ -859,7 +916,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
         features: TrackFeatures.Features,
         actualStart: Double,
         vocals: VocalTracker
-    ) -> [Double]? {
+    ) -> (mask: [Double], values: [Float])? {
         let curve = features.energyCurve
         // Android asks whether the native front end loaded; here the equivalent question is
         // whether there is a model to run, asked before the channels are copied and resampled.
@@ -881,7 +938,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
             let frame = Int((curve[index].time - actualStart) * VocalSpectrogram.frameRate)
             if values.indices.contains(frame) { mask[index] = Double(values[frame]) }
         }
-        return mask
+        return (mask, values)
     }
 
     /// Overlays the head and tail masks onto one full-length curve, or nil when neither ran —

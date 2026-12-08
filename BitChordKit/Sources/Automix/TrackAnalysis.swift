@@ -80,6 +80,19 @@ public struct TrackAnalysis: Sendable, Equatable {
     /// Whole-track vocal likelihood, distinct from the per-sample ``vocalActivityMask``.
     public var vocalProbability: Double
 
+    /// Beat This!'s grid over the opening (what the track is mixed *in* on) and over its ending
+    /// (what it is mixed *out* on), kept apart: one grid can't fit both when a breakdown comes back
+    /// half a beat off. Nil where the model found too few beats there. The loop mix reads these.
+    public var headBeats: BeatSide?
+    public var tailBeats: BeatSide?
+    /// The open-unmix model's own output over each window it ran on, unresampled. Unlike
+    /// ``vocalActivityMask`` this says where nothing was measured, which is what a loop must not
+    /// be cut from (see ``LoopMix/maskStats(_:from:to:)``).
+    public var vocalWindows: [CurveWindow]
+    /// RMS level over the same windows at ``CurveWindow/levelFrameRate``: fine enough to judge one
+    /// bar's loudness, which the energy curve is not.
+    public var levelWindows: [CurveWindow]
+
     public init(
         status: String = "",
         trackId: String = "",
@@ -104,7 +117,11 @@ public struct TrackAnalysis: Sendable, Equatable {
         energyCurve: [EnergySample] = [],
         lowEnergyCurve: [EnergySample] = [],
         vocalActivityMask: [Double] = [],
-        vocalProbability: Double = 0
+        vocalProbability: Double = 0,
+        headBeats: BeatSide? = nil,
+        tailBeats: BeatSide? = nil,
+        vocalWindows: [CurveWindow] = [],
+        levelWindows: [CurveWindow] = []
     ) {
         self.status = status
         self.trackId = trackId
@@ -130,6 +147,10 @@ public struct TrackAnalysis: Sendable, Equatable {
         self.lowEnergyCurve = lowEnergyCurve
         self.vocalActivityMask = vocalActivityMask
         self.vocalProbability = vocalProbability
+        self.headBeats = headBeats
+        self.tailBeats = tailBeats
+        self.vocalWindows = vocalWindows
+        self.levelWindows = levelWindows
     }
 
     /// Whether this analysis actually describes a track, as opposed to standing in for one that
@@ -141,6 +162,52 @@ public struct TrackAnalysis: Sendable, Equatable {
     /// ``bpm`` is what separates the second from a real result — and it is also the threshold the
     /// policy uses, since a tempo outside 40–220 drops a pairing to a plain crossfade anyway.
     public var isUsable: Bool { status == Self.statusReady && bpm > 0 }
+}
+
+/// The model's beats over one stretch of a track, in its own seconds. `bpm` is the tempo across
+/// them; `confidence` the grid's, 0...1.
+public struct BeatSide: Sendable, Equatable, Hashable {
+    public var beats: [Double]
+    public var downbeats: [Double]
+    public var bpm: Double
+    public var confidence: Double
+
+    public init(beats: [Double], downbeats: [Double], bpm: Double, confidence: Double) {
+        self.beats = beats
+        self.downbeats = downbeats
+        self.bpm = bpm
+        self.confidence = confidence
+    }
+}
+
+/// One curve over one analysed window: `values` at `frameRate` per second from `startTime` (track
+/// seconds). The vocal model's output (0...1, against ``TransitionPolicy`` 's vocal threshold), or
+/// the RMS level on the ``levelFromRms(_:)`` scale.
+public struct CurveWindow: Sendable, Equatable, Hashable {
+    /// Frames per second of ``TrackAnalysis/levelWindows``.
+    public static let levelFrameRate = 10.0
+
+    public var startTime: Double
+    public var frameRate: Double
+    public var values: [Float]
+
+    public init(startTime: Double, frameRate: Double, values: [Float]) {
+        self.startTime = startTime
+        self.frameRate = frameRate
+        self.values = values
+    }
+
+    public var endTime: Double { frameRate > 0 ? startTime + Double(values.count) / frameRate : startTime }
+
+    /// A level window's value for an RMS: -60...0 dBFS onto 0...1, so hundredths are 0.6 dB steps.
+    public static func levelFromRms(_ rms: Double) -> Double {
+        rms <= 1e-3 ? 0 : min(max((20 * log10(rms) + 60) / 60, 0), 1)
+    }
+
+    /// The RMS a ``levelFromRms(_:)`` value stands for.
+    public static func rmsFromLevel(_ level: Double) -> Double {
+        level <= 0 ? 0 : pow(10, (level * 60 - 60) / 20)
+    }
 }
 
 /// One point on an energy curve. `energy` is in whatever scale the analyzer chose.
