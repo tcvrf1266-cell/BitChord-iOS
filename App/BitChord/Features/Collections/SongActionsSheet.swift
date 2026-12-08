@@ -207,6 +207,16 @@ struct SongActionsSheet: View {
                 Task { await store.removeFromHistory(song, token: token) }
             }
         }
+        if !isOffline {
+            // Out of Home, search and the radio's picks on this device (Settings → Hidden songs).
+            SheetActionRow(symbol: "eye.slash", label: song.isVideo ? L10n.hideVideo : L10n.hideSong,
+                           accent: palette.accentColor, identifier: "songActions.hide") {
+                close()
+                Haptics.shared.play(.select)
+                HiddenSongs.shared.hide(song)
+                player.notice = QueueNotice(message: song.isVideo ? L10n.videoHidden : L10n.songHidden, symbol: "eye.slash")
+            }
+        }
         SheetActionRow(symbol: AppSymbol.radio, label: L10n.startRadio, accent: palette.accentColor, identifier: "songActions.radio") {
             close()
             Task { await player.startRadio(from: song) }

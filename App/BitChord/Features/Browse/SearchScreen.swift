@@ -161,6 +161,8 @@ struct SearchScreen: View {
     }
 
     private func resultList(_ rows: [SearchResult]) -> some View {
+        // Hidden songs and videos stay out of the results too.
+        let rows = HiddenSongs.shared.visible(rows)
         let top = rows.lazy.compactMap { row -> Song? in
             if case .topTrack(let song) = row { return song } else { return nil }
         }.first

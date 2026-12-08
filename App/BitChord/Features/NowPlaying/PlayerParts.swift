@@ -257,7 +257,10 @@ struct PlayerDeck: View {
                 }
             }
             PlayerScrubberView(scrub: model.scrub, loading: player.isSwappingVersion, badge: PlayerQuality.badge(player: player, app: app),
-                               upgrade: PlayerQuality.upgradeLine(player: player))
+                               upgrade: PlayerQuality.upgradeLine(player: player),
+                               caption: PlayerQuality.caption(player: player)) {
+                model.sheet = .quality
+            }
             Spacer().frame(height: (compact ? 0 : 8) + spread / 2)
             PlayerTransport(compact: compact)
             Spacer().frame(height: (compact ? 0 : 12) + spread / 2)
@@ -401,6 +404,14 @@ enum PlayerQuality {
         case .upgraded:
             return nil
         }
+    }
+
+    /// The stream named plainly where no badge is drawn ("AAC · 256 kbps"), so the quality in
+    /// hand is always on screen and the line always opens the quality panel.
+    static func caption(player: PlayerController) -> String? {
+        guard let snapshot = snapshot(player: player), let codec = NerdStats.codecLabel(snapshot.mimeType) else { return nil }
+        guard let kbps = snapshot.bitrateKbps else { return codec }
+        return "\(codec) · \(kbps) kbps"
     }
 
     /// "FLAC 24/96", "ALAC", "Dolby Atmos": short enough for the line between the timestamps.

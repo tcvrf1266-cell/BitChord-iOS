@@ -19,12 +19,22 @@ struct RootTabView: View {
 
     var body: some View {
         @Bindable var router = router
+        // Settings → Tabs and sections: the listener's order, hidden tabs left off.
+        let tabs = TabLayout.shared.visibleTabs
         TabView(selection: tabSelection) {
-            ForEach(AppTab.allCases) { tab in
+            ForEach(tabs) { tab in
                 TabStack(tab: tab)
                     .tabItem { Label(tab.title, systemImage: tab.symbol) }
                     .tag(tab)
             }
+        }
+        .onChange(of: tabs) { _, shown in
+            // A tab put away while it was the one on screen hands over to the first one left.
+            if !shown.contains(router.selectedTab), let first = shown.first { router.select(first) }
+        }
+        .onChange(of: router.selectedTab) { _, tab in
+            // A deep link or shortcut to a hidden tab lands on the first shown one instead.
+            if !tabs.contains(tab), let first = tabs.first { router.select(first) }
         }
         .sheet(item: router.nowPlaying.isPresented ? .constant(nil) : $router.sheet) { sheet in
             presented(SheetDestination(sheet: sheet))
@@ -78,6 +88,7 @@ struct RootTabView: View {
             .environment(\.layoutDirection, layoutDirection)
             // Light and Dark force the theme on presented screens too (Theme.kt).
             .preferredColorScheme(themed ? settings.themeMode.colorScheme : nil)
+            .modifier(AccentPaletteTint(settings: settings))
     }
 
     #if DEBUG

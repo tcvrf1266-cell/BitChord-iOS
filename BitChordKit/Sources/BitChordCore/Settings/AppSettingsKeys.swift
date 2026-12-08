@@ -54,6 +54,8 @@ extension AppSettings {
 
         // Appearance and player
         case themeMode = "theme_mode"
+        case accentPalette = "accent_palette"
+        case customAccentHex = "custom_accent_hex"
         case showNerdStats = "show_nerd_stats"
         case reduceAnimation = "reduce_animation"
         case reduceDynamicBlur = "reduce_dynamic_blur"
@@ -95,6 +97,7 @@ extension AppSettings {
         case hideHomeMoods = "hide_home_moods"
         case hideHomeVideos = "hide_home_videos"
         case hideLyricsPreview = "hide_lyrics_preview"
+        case keepLyricsControls = "keep_lyrics_controls"
         case disableSpotifyCanvas = "disable_spotify_canvas"
         case musicVideoQuality = "music_video_quality"
         case pinnedPlaylists = "pinned_playlists"
@@ -158,6 +161,7 @@ extension AppSettings {
                 return .float
             case .audioQualityLegacy, .audioQualityWifi, .audioQualityCellular, .downloadQuality,
                  .directSourceStream, .automixPerformanceMode, .equalizerMode, .equalizerBands, .themeMode,
+                 .accentPalette, .customAccentHex,
                  .lastPlayerScreen, .translationLanguage, .lyricsSources, .lyricsSourcesSeen,
                  .lyricsSourceOrder, .localMusicSort, .downloadedMusicSort, .librarySort,
                  .detailSongSorts, .localMusicViewType, .downloadedMusicViewType,

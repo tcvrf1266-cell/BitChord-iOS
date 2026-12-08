@@ -10160,6 +10160,193 @@
         }
       }
     },
+    "auto_eq_applied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ applied"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applicata: %1$@"
+          }
+        }
+      }
+    },
+    "auto_eq_apply_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load this correction, tap to try again"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile caricare questa correzione, tocca per riprovare"
+          }
+        }
+      }
+    },
+    "auto_eq_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load the headphone list. Check the connection and try again."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile caricare l'elenco delle cuffie. Controlla la connessione e riprova."
+          }
+        }
+      }
+    },
+    "auto_eq_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corrections come from AutoEq (github.com/jaakkopasanen/AutoEq), measured by oratory1990, crinacle and others, and are fitted to the equalizer's seven bands: close to the original, not identical."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le correzioni vengono da AutoEq (github.com/jaakkopasanen/AutoEq), misurate da oratory1990, crinacle e altri, e adattate alle sette bande dell'equalizzatore: simili all'originale, non identiche."
+          }
+        }
+      }
+    },
+    "auto_eq_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type the model, for example WH-1000XM4, AirPods Pro or HD 600. The list comes from the AutoEq project and updates itself every week."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrivi il modello, per esempio WH-1000XM4, AirPods Pro o HD 600. L'elenco viene dal progetto AutoEq e si aggiorna da solo ogni settimana."
+          }
+        }
+      }
+    },
+    "auto_eq_loading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading the headphone list…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carico l'elenco delle cuffie…"
+          }
+        }
+      }
+    },
+    "auto_eq_no_results" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No headphones match %1$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna cuffia corrisponde a %1$@"
+          }
+        }
+      }
+    },
+    "auto_eq_row_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applying a correction sets the seven sliders of the Manual tab; you can still adjust them afterwards."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applicare una correzione imposta i sette cursori della scheda Manuale; puoi comunque ritoccarli dopo."
+          }
+        }
+      }
+    },
+    "auto_eq_search_prompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Headphones or earphones"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuffie o auricolari"
+          }
+        }
+      }
+    },
+    "auto_eq_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find your headphones and apply their measured correction (AutoEq)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerca le tue cuffie e applica la loro correzione misurata (AutoEq)"
+          }
+        }
+      }
+    },
+    "auto_eq_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Headphone correction"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Correzione cuffie"
+          }
+        }
+      }
+    },
     "auto_liked" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17196,6 +17383,23 @@
         }
       }
     },
+    "cache_in_use" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ in use"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ occupati"
+          }
+        }
+      }
+    },
     "cached_song_partial" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22040,6 +22244,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭搜索"
+          }
+        }
+      }
+    },
+    "color_palette" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colour palette"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Palette colori"
           }
         }
       }
@@ -47297,6 +47518,108 @@
         }
       }
     },
+    "hidden_songs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden songs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brani nascosti"
+          }
+        }
+      }
+    },
+    "hidden_songs_count" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld hidden: not on Home, in search or in radio"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld nascosti: non compaiono in Home, nella ricerca e nella radio"
+          }
+        }
+      }
+    },
+    "hidden_songs_empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing hidden. Hold a song or video and choose Hide to keep it out of Home, search and radio."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun elemento nascosto. Tieni premuto un brano o un video e scegli Nascondi per toglierlo da Home, ricerca e radio."
+          }
+        }
+      }
+    },
+    "hidden_songs_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden songs and videos don't appear on Home, in search, in radio or in autoplay. They still play when you open a playlist or album that has them."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I brani e i video nascosti non compaiono in Home, nella ricerca, nella radio e nella riproduzione automatica. Vengono comunque riprodotti se apri una playlist o un album che li contiene."
+          }
+        }
+      }
+    },
+    "hidden_songs_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Songs and videos you hid with a long press"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brani e video nascosti con una pressione prolungata"
+          }
+        }
+      }
+    },
+    "hidden_video_label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        }
+      }
+    },
     "hide_home_moods" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -47903,6 +48226,23 @@
         }
       }
     },
+    "hide_song" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide song"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nascondi brano"
+          }
+        }
+      }
+    },
     "hide_song_status" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -48404,6 +48744,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hide Top Picks for You"
+          }
+        }
+      }
+    },
+    "hide_video" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide video"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nascondi video"
           }
         }
       }
@@ -49923,6 +50280,23 @@
         }
       }
     },
+    "home_pin_limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home holds up to %1$lld pins: remove one first"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La Home può avere al massimo %1$lld elementi fissati: togline uno prima"
+          }
+        }
+      }
+    },
     "hour_am" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -50604,6 +50978,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "图片缓存已清除"
+          }
+        }
+      }
+    },
+    "image_cache_cleared_freed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image cache cleared, %1$@ freed"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache delle immagini svuotata, liberati %1$@"
           }
         }
       }
@@ -52347,6 +52738,40 @@
         }
       }
     },
+    "keep_lyrics_controls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep controls with lyrics"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controlli sempre visibili con il testo"
+          }
+        }
+      }
+    },
+    "keep_lyrics_controls_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play, pause and the progress bar stay on screen when the lyrics fill it"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play, pausa e barra di avanzamento restano a schermo quando il testo è a tutto schermo"
+          }
+        }
+      }
+    },
     "korean" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -53017,6 +53442,142 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "以后再说"
+          }
+        }
+      }
+    },
+    "layout_home_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recommendations are YouTube Music's endless shelves, so they always come last."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I consigli sono gli scaffali infiniti di YouTube Music, quindi restano sempre in fondo."
+          }
+        }
+      }
+    },
+    "layout_recents" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recents"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recenti"
+          }
+        }
+      }
+    },
+    "layout_recommendations" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recommendations"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consigli"
+          }
+        }
+      }
+    },
+    "layout_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reorder or hide the tabs and the sections of Home, Library and Explore"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riordina o nascondi le schede e le sezioni di Home, Libreria ed Esplora"
+          }
+        }
+      }
+    },
+    "layout_tab_bar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tab bar"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barra delle schede"
+          }
+        }
+      }
+    },
+    "layout_tab_bar_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag the handles to reorder. Home and Search always stay on the bar."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trascina le maniglie per riordinare. Home e Cerca restano sempre nella barra."
+          }
+        }
+      }
+    },
+    "layout_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tabs and sections"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schede e sezioni"
+          }
+        }
+      }
+    },
+    "layout_your_library" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your library"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tua libreria"
           }
         }
       }
@@ -81030,6 +81591,176 @@
         }
       }
     },
+    "palette_apple_music_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Music's red (the default)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il rosso di Apple Music (predefinita)"
+          }
+        }
+      }
+    },
+    "palette_claude_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude's warm terracotta"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La terracotta calda di Claude"
+          }
+        }
+      }
+    },
+    "palette_custom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personalizzata"
+          }
+        }
+      }
+    },
+    "palette_custom_color" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colour"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colore"
+          }
+        }
+      }
+    },
+    "palette_custom_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Any colour you choose"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un colore a tua scelta"
+          }
+        }
+      }
+    },
+    "palette_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buttons, switches, progress bars and highlights take the palette's colour. Light or dark still comes from Theme."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pulsanti, interruttori, barre di avanzamento ed evidenziazioni prendono il colore della palette. Chiaro o scuro dipende sempre da Tema."
+          }
+        }
+      }
+    },
+    "palette_preview" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anteprima"
+          }
+        }
+      }
+    },
+    "palette_preview_button" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riproduci"
+          }
+        }
+      }
+    },
+    "palette_spotify_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spotify's green"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il verde di Spotify"
+          }
+        }
+      }
+    },
+    "palette_tidal_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidal's cyan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'azzurro di Tidal"
+          }
+        }
+      }
+    },
     "party_queue_full" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -82444,6 +83175,23 @@
         }
       }
     },
+    "pin_to_home" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin to Home"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fissa in Home"
+          }
+        }
+      }
+    },
     "pinned" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -82545,6 +83293,23 @@
         }
       }
     },
+    "pinned_on_home" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fissati"
+          }
+        }
+      }
+    },
     "pinned_playlist_limit" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -82642,6 +83407,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最多只能固定 %1$lld 个播放列表"
+          }
+        }
+      }
+    },
+    "pinned_to_home" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned to the top of Home"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fissato in cima alla Home"
           }
         }
       }
@@ -89435,6 +90217,108 @@
         }
       }
     },
+    "quality_adaptive_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adapt to connection lowers the quality while the network is too slow for the one you chose, so playback doesn't stop to buffer, and raises it again when the connection recovers."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adatta alla connessione abbassa la qualità finché la rete è troppo lenta per quella scelta, così la riproduzione non si ferma a caricare, e la rialza quando la connessione migliora."
+          }
+        }
+      }
+    },
+    "quality_allowed_now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allowed now"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consentita ora"
+          }
+        }
+      }
+    },
+    "quality_atmos_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When a source has a Dolby Atmos mix, it plays instead of the stereo one and the line under the progress bar says Dolby Atmos. You hear it in 3D on AirPods and Beats with spatial audio, and on speakers that support Atmos."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando una fonte ha un mix Dolby Atmos, viene riprodotto al posto di quello stereo e sotto la barra di avanzamento compare Dolby Atmos. Lo senti in 3D con AirPods e Beats con l'audio spaziale e con gli altoparlanti che supportano Atmos."
+          }
+        }
+      }
+    },
+    "quality_atmos_not_offered" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not available for this song: none of your sources has a Dolby Atmos version of it."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non disponibile per questo brano: nessuna delle tue fonti ne ha una versione Dolby Atmos."
+          }
+        }
+      }
+    },
+    "quality_atmos_off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off in Settings"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disattivato nelle impostazioni"
+          }
+        }
+      }
+    },
+    "quality_atmos_playing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playing in Dolby Atmos"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In riproduzione in Dolby Atmos"
+          }
+        }
+      }
+    },
     "quality_channels" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -89448,6 +90332,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Canali"
+          }
+        }
+      }
+    },
+    "quality_chosen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chosen for this network"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scelta per questa rete"
           }
         }
       }
@@ -89638,6 +90539,23 @@
         }
       }
     },
+    "quality_measuring" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Measuring the stream…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sto misurando lo stream…"
+          }
+        }
+      }
+    },
     "quality_no_tracks" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -89651,6 +90569,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nessun brano da esaminare"
+          }
+        }
+      }
+    },
+    "quality_now_playing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now playing"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In riproduzione"
+          }
+        }
+      }
+    },
+    "quality_offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline"
           }
         }
       }
@@ -89790,6 +90742,23 @@
         }
       }
     },
+    "quality_source" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source: %1$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fonte: %1$@"
+          }
+        }
+      }
+    },
     "quality_source_download" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -89837,6 +90806,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "File locale"
+          }
+        }
+      }
+    },
+    "quality_standard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard quality"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualità standard"
+          }
+        }
+      }
+    },
+    "quality_this_song" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This song"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo brano"
           }
         }
       }
@@ -89922,6 +90925,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sconosciuta"
+          }
+        }
+      }
+    },
+    "quality_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio quality"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualità audio"
           }
         }
       }
@@ -94220,6 +95240,23 @@
         }
       }
     },
+    "removed_from_home" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed from Home"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tolto dalla Home"
+          }
+        }
+      }
+    },
     "rename" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -96534,6 +97571,23 @@
         }
       }
     },
+    "replay_genres_both_sources" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asks MusicBrainz and Last.fm for an artist's genres and combines them. Only the artist's name is sent."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiede i generi di un artista a MusicBrainz e a Last.fm e li combina. Viene inviato solo il nome dell'artista."
+          }
+        }
+      }
+    },
     "replay_genres_disabled_subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -96648,6 +97702,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chiede a MusicBrainz i generi di un artista. Viene inviato solo il nome dell'artista."
+          }
+        }
+      }
+    },
+    "replay_genres_musicbrainz_only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asks MusicBrainz for an artist's genres; add a Last.fm API key in Account to use Last.fm as well. Only the artist's name is sent."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiede i generi di un artista a MusicBrainz; aggiungi una chiave API di Last.fm in Account per usare anche Last.fm. Viene inviato solo il nome dell'artista."
           }
         }
       }
@@ -120139,6 +121210,23 @@
         }
       }
     },
+    "song_cache_cleared_freed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Song cache cleared, %1$@ freed"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache dei brani svuotata, liberati %1$@"
+          }
+        }
+      }
+    },
     "song_cache_large_subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -121319,6 +122407,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@，%2$lld 分钟"
+          }
+        }
+      }
+    },
+    "song_hidden" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Song hidden from Home, search and radio"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brano nascosto da Home, ricerca e radio"
           }
         }
       }
@@ -126245,6 +127350,23 @@
         }
       }
     },
+    "spatial_audio_explained" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app's own effect: it widens stereo songs so they sound bigger, which suits ordinary headphones and speakers close together. Leave it off with AirPods or Beats when iOS Spatial Audio is on, and for a faithful sound; it pauses by itself for Dolby Atmos."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effetto dell'app: allarga i brani stereo per un suono più ampio, utile con cuffie normali o casse vicine. Lascialo spento con AirPods o Beats quando è attivo l'Audio spaziale di iOS e se vuoi un suono fedele; con Dolby Atmos si sospende da solo."
+          }
+        }
+      }
+    },
     "spatial_audio_subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -126342,6 +127464,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拓宽立体声音轨，带来更沉浸的体验"
+          }
+        }
+      }
+    },
+    "spatial_audio_system_on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS Spatial Audio on"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio spaziale di iOS attivo"
           }
         }
       }
@@ -136735,6 +137874,40 @@
         }
       }
     },
+    "unhide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra"
+          }
+        }
+      }
+    },
+    "unhide_all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show all again"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra di nuovo tutti"
+          }
+        }
+      }
+    },
     "unknown_artist" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -137034,6 +138207,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取消固定"
+          }
+        }
+      }
+    },
+    "unpin_from_home" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Home"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Togli dalla Home"
           }
         }
       }
@@ -141207,6 +142397,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Everyone in Listen Together hears the same version"
+          }
+        }
+      }
+    },
+    "video_hidden" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video hidden from Home, search and radio"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video nascosto da Home, ricerca e radio"
           }
         }
       }

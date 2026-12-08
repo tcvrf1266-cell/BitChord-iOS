@@ -51,11 +51,11 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     case preferMusicOnly, loudnessNormalization, crossfade, automix, automixPerformance, skipSilence,
          sleepTimerFadeOut, spatialAudio, equalizer
     // Appearance
-    case theme, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, showTotalDuration, playerTheme,
+    case theme, accentPalette, tabLayout, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, showTotalDuration, playerTheme,
          animatedCoverArt, animatedCoverCellular, spotifyCanvas, disableSpotifyCanvas, syncedLyrics, lyricsBlur,
-         lyricsSources, translationLanguage, hideLyricsPreview
+         lyricsSources, translationLanguage, hideLyricsPreview, keepLyricsControls
     // Content preferences
-    case hideRecents, hideTopPicks, hideHomeMoods, hideHomeVideos, musicVideoQuality
+    case hideRecents, hideTopPicks, hideHomeMoods, hideHomeVideos, musicVideoQuality, hiddenSongs
     // Storage
     case songCacheLimit, clearSongCache, clearImageCache
     // Your data
@@ -133,6 +133,8 @@ enum SettingsCatalog {
 
         var appearance = [
             row(.theme, L10n.theme, "dark mode", "light mode"),
+            row(.tabLayout, L10n.layoutTitle, "tabs", "tab bar", "sections", "order", "reorder", "schede", "sezioni", "ordine", "home", "library"),
+            row(.accentPalette, L10n.colorPalette, "colour", "color", "palette", "accent", "apple music", "spotify", "tidal", "claude", "colore", "tema"),
             row(.reduceAnimation, L10n.reduceAnimation, "motion"),
             row(.reduceDynamicBlur, L10n.reduceDynamicBlur, "blur", "performance"),
             row(.fullScreenCoverArt, L10n.fullScreenCoverArt, "artwork", "player"),
@@ -152,6 +154,7 @@ enum SettingsCatalog {
         appearance.append(row(.musicVideoQuality, L10n.videoQuality, "music video", "video", "quality", "player"))
         appearance.append(row(.syncedLyrics, L10n.syncedLyrics, "lyrics", "translation", "lrclib"))
         appearance.append(row(.hideLyricsPreview, L10n.hideLyricsPreview, "lyrics", "hide", "preview", "strip"))
+        appearance.append(row(.keepLyricsControls, L10n.keepLyricsControls, "lyrics", "controls", "full screen", "testo", "controlli"))
         if v.syncedLyrics {
             appearance += [
                 row(.lyricsBlur, L10n.blurUnfocusedLyrics, "lyrics", "blur"),
@@ -188,6 +191,7 @@ enum SettingsCatalog {
                 row(.hideTopPicks, L10n.hideTopPicks, "home", "top picks", "stations"),
                 row(.hideHomeMoods, L10n.hideHomeMoods, "home", "mood"),
                 row(.hideHomeVideos, L10n.hideHomeVideos, "home", "video", "music video"),
+                row(.hiddenSongs, L10n.hiddenSongs, "hidden", "hide", "nascosti", "nascondi", "song", "video"),
             ]),
             SettingsGroupSpec(id: "storage", header: L10n.storage, rows: [
                 row(.songCacheLimit, L10n.songCacheLimit, "cache", "space"),

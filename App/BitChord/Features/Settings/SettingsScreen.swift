@@ -43,6 +43,12 @@ struct SettingsScreen: View {
     @State private var exportMonths = 0
     @State private var showExporter = false
     @State private var showImporter = false
+    /// What each cache holds on disk, for the clear rows; nil until measured.
+    @State private var songCacheBytes: Int64?
+    @State private var imageCacheBytes: Int64?
+    @State private var showingHiddenSongs = false
+    @State private var pickingPalette = false
+    @State private var editingLayout = false
 
     var body: some View {
         let search = SettingsSearch(query)
@@ -80,6 +86,8 @@ struct SettingsScreen: View {
                 if search.isBlank {
                     Section {
                         SettingsColophon()
+                            .padding(.top, 8)
+                            .padding(.bottom, 16)
                             .listRowBackground(Color.clear)
                     }
                 }
@@ -101,6 +109,7 @@ struct SettingsScreen: View {
                 metered = status.isMetered
             }
         }
+        .task { await measureCaches() }
         .sheet(item: $picking) { target in qualitySheet(target) }
         .sheet(isPresented: $pickingDownloadQuality) { downloadQualitySheet }
         .sheet(isPresented: $pickingAutomixPerformance) { automixPerformanceSheet }
@@ -111,6 +120,12 @@ struct SettingsScreen: View {
             }
         }
         .sheet(isPresented: $pickingDirectSourceStream) { directSourceStreamSheet }
+        .sheet(isPresented: $showingHiddenSongs) { HiddenSongsSheet() }
+        .sheet(isPresented: $editingLayout) { TabLayoutEditor() }
+        .sheet(isPresented: $pickingPalette) {
+            AccentPaletteSheet()
+                .presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: $pickingLanguage) {
             AppLanguagePicker(selected: AppLanguage.current()) { language in
                 app.setLanguage(language.code)
@@ -228,6 +243,12 @@ struct SettingsScreen: View {
         case .hideHomeVideos:
             SettingsToggleRow(symbol: "play.slash", title: L10n.hideHomeVideos,
                               subtitle: L10n.hideHomeVideosSubtitle, isOn: $settings.hideHomeVideos)
+        case .hiddenSongs:
+            let count = HiddenSongs.shared.entries.count
+            SettingsRow(symbol: "eye.slash", title: L10n.hiddenSongs,
+                        subtitle: count == 0 ? L10n.hiddenSongsSubtitle : L10n.hiddenSongsCount(count)) {
+                showingHiddenSongs = true
+            }
         case .musicVideoQuality:
             SettingsRow(symbol: "play.rectangle", title: L10n.videoQuality,
                         value: settings.musicVideoQuality.settingsLabel) { pickingVideoQuality = true }
@@ -267,14 +288,27 @@ struct SettingsScreen: View {
         case .spatialAudio:
             // Held off for the length of an Atmos track (the object mix is spatialized already);
             // said on the row because the switch stays where the listener left it.
+            // What the switch is (the app's own stereo widening, not iOS's head-tracked Spatial
+            // Audio) and when it helps, with a word about the headphones in hand.
+            let systemSpatial = AudioOutputStatus.shared.current.systemSpatialAudioEnabled
             SettingsToggleRow(symbol: "dot.radiowaves.left.and.right", title: L10n.spatialAudio,
-                              subtitle: player.signalPath == .spatialPassthrough ? L10n.spatialAudioAtmosSubtitle : L10n.spatialAudioSubtitle,
+                              subtitle: player.signalPath == .spatialPassthrough ? L10n.spatialAudioAtmosSubtitle : L10n.spatialAudioExplained,
+                              badge: systemSpatial ? L10n.spatialAudioSystemOn : nil,
                               isOn: $settings.spatialAudio)
         case .equalizer:
             SettingsRow(symbol: "slider.vertical.3", title: L10n.equalizer, subtitle: L10n.equalizerSubtitle) {
                 router.open(.equalizer)
             }
 
+        case .tabLayout:
+            SettingsRow(symbol: "square.grid.3x1.below.line.grid.1x2", title: L10n.layoutTitle, subtitle: L10n.layoutSubtitle) {
+                editingLayout = true
+            }
+        case .accentPalette:
+            SettingsRow(symbol: "paintpalette", title: L10n.colorPalette,
+                        subtitle: AccentPalette(setting: settings.accentPalette).label) {
+                pickingPalette = true
+            }
         case .theme:
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: SettingsMetrics.iconGap) {
@@ -333,6 +367,9 @@ struct SettingsScreen: View {
         case .hideLyricsPreview:
             SettingsToggleRow(symbol: "eye.slash", title: L10n.hideLyricsPreview,
                               subtitle: L10n.hideLyricsPreviewSubtitle, isOn: $settings.hideLyricsPreview)
+        case .keepLyricsControls:
+            SettingsToggleRow(symbol: "playpause", title: L10n.keepLyricsControls,
+                              subtitle: L10n.keepLyricsControlsSubtitle, isOn: $settings.keepLyricsControls)
         case .disableSpotifyCanvas:
             SettingsToggleRow(symbol: "nosign", title: L10n.disableSpotifyCanvas,
                               subtitle: L10n.disableSpotifyCanvasSubtitle, isOn: $settings.disableSpotifyCanvas)
@@ -365,17 +402,21 @@ struct SettingsScreen: View {
                               range: Double(SongCacheLimit.minMB)...Double(SongCacheLimit.maxMB),
                               step: Double(SongCacheLimit.stepMB))
         case .clearSongCache:
-            SettingsRow(symbol: "trash", title: L10n.clearSongCache, subtitle: L10n.clearSongCacheSubtitle) {
+            SettingsRow(symbol: "trash", title: L10n.clearSongCache,
+                        subtitle: Self.cacheSubtitle(L10n.clearSongCacheSubtitle, bytes: songCacheBytes)) {
                 Task {
-                    await SettingsStorage.clearSongCache(app.audioCache)
-                    player.notice = QueueNotice(message: L10n.songCacheCleared, symbol: "trash")
+                    let freed = await SettingsStorage.clearSongCache(app.audioCache)
+                    player.notice = QueueNotice(message: L10n.songCacheClearedFreed(Self.byteText(freed)), symbol: "trash")
+                    await measureCaches()
                 }
             }
         case .clearImageCache:
-            SettingsRow(symbol: "trash", title: L10n.clearImageCache, subtitle: L10n.clearImageCacheSubtitle) {
+            SettingsRow(symbol: "trash", title: L10n.clearImageCache,
+                        subtitle: Self.cacheSubtitle(L10n.clearImageCacheSubtitle, bytes: imageCacheBytes)) {
                 Task {
-                    await SettingsStorage.clearImageCache(ArtworkImageCache.shared)
-                    player.notice = QueueNotice(message: L10n.imageCacheCleared, symbol: "trash")
+                    let freed = await SettingsStorage.clearImageCache(ArtworkImageCache.shared)
+                    player.notice = QueueNotice(message: L10n.imageCacheClearedFreed(Self.byteText(freed)), symbol: "trash")
+                    await measureCaches()
                 }
             }
 
@@ -385,7 +426,8 @@ struct SettingsScreen: View {
             }
         case .workOutGenres:
             SettingsToggleRow(symbol: "tag.fill", title: L10n.workOutGenres,
-                              subtitle: settings.replayGenres ? L10n.replayGenresEnabledSubtitle : L10n.replayGenresDisabledSubtitle,
+                              subtitle: !settings.replayGenres ? L10n.replayGenresDisabledSubtitle
+                                  : settings.lastfmApiKey.isEmpty ? L10n.replayGenresMusicbrainzOnly : L10n.replayGenresBothSources,
                               isOn: $settings.replayGenres)
         case .exportData:
             SettingsRow(symbol: "square.and.arrow.up", title: L10n.exportData,
@@ -488,6 +530,24 @@ struct SettingsScreen: View {
         let chosen = metered == true ? settings.audioQualityCellular : settings.audioQualityWifi
         guard AdaptiveQuality.lower(chosen, cap) != chosen else { return nil }
         return L10n.adaptiveQualityLimited(cap.settingsLabel)
+    }
+
+    /// What the song and image caches hold on disk, read away from the main thread (the image
+    /// half lists every file).
+    private func measureCaches() async {
+        if let cache = app.audioCache { songCacheBytes = await cache.usage().diskBytes }
+        imageCacheBytes = await Task.detached(priority: .utility) { ArtworkImageCache.shared.diskUsage() }.value
+    }
+
+    /// "312 MB" for a byte count.
+    nonisolated static func byteText(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: max(bytes, 0), countStyle: .file)
+    }
+
+    /// A clear row's subtitle with what the cache holds now, once that is known.
+    static func cacheSubtitle(_ base: String, bytes: Int64?) -> String {
+        guard let bytes else { return base }
+        return "\(base) · \(L10n.cacheInUse(byteText(bytes)))"
     }
 
     /// 850 kbit/s, 4.2 Mbit/s, 45 Mbit/s.

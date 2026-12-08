@@ -156,7 +156,7 @@ final class AppModel {
     /// and genres.
     @ObservationIgnored private(set) lazy var replayEnrichment: ReplayEnrichment = {
         let repository = self.repository
-        let lastFMKey = (Bundle.main.object(forInfoDictionaryKey: "LASTFM_API_KEY") as? String) ?? ""
+        let settings = self.settings
         return ReplayEnrichment(
             stats: replayStats,
             facts: replayFacts,
@@ -169,13 +169,12 @@ final class AppModel {
                 return nil
             },
             topTags: { name in
-                let genres = await MusicBrainzArtistGenres.fetch(artist: name, session: BitChordHTTP.session)
-                // Last.fm only fills a gap MusicBrainz left, and only for a build with its key.
-                if genres?.isEmpty ?? true, !lastFMKey.isEmpty {
-                    let tags = await LastFMArtistTags.fetch(artist: name, apiKey: lastFMKey, session: BitChordHTTP.session)
-                    if !tags.isEmpty { return tags }
-                }
-                return genres
+                // Both sources, asked side by side: MusicBrainz's curated genres lead, and Last.fm's
+                // listener tags (with the listener's own API key, or the build's) add what it lacks.
+                async let brainz = MusicBrainzArtistGenres.fetch(artist: name, session: BitChordHTTP.session)
+                let key = await settings.lastfmApiKey
+                let tags = key.isEmpty ? [] : await LastFMArtistTags.fetch(artist: name, apiKey: key, session: BitChordHTTP.session)
+                return ArtistGenreSources.merge(musicBrainz: await brainz, lastFM: tags)
             }
         )
     }()

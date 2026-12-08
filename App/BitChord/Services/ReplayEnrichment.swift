@@ -244,3 +244,48 @@ enum LastFMArtistTags {
         return names(in: data)
     }
 }
+
+/// An artist's genres from both of Replay's sources.
+enum ArtistGenreSources {
+    /// The most genres kept for one artist.
+    static let limit = 8
+
+    /// Listener tags that name no genre: opinions, voices, decades, places, bookkeeping.
+    static let notGenres: Set<String> = [
+        "seen live", "favorite", "favorites", "favourite", "favourites", "my favorite", "love", "loved",
+        "awesome", "beautiful", "amazing", "best", "cool", "female vocalists", "female vocalist",
+        "male vocalists", "male vocalist", "female", "male", "singer-songwriter-ish", "spotify",
+        "albums i own", "under 2000 listeners", "all", "music", "good", "sexy", "chill out favorites",
+        "american", "british", "uk", "usa", "english", "italian", "french", "german", "spanish",
+        "canadian", "australian", "swedish", "japanese", "korean", "brazilian", "irish", "scottish",
+    ]
+
+    /// MusicBrainz's genres first, then Last.fm's tags that are genres and not already there
+    /// (compared without case, spaces or hyphens: "hip hop" is "Hip-Hop"). Nil only when
+    /// MusicBrainz couldn't be asked and Last.fm had nothing, so the artist is tried again later.
+    static func merge(musicBrainz: [String]?, lastFM: [String]) -> [String]? {
+        let tags = lastFM.map { $0.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) }.filter(isGenre)
+        guard musicBrainz != nil || !tags.isEmpty else { return nil }
+        var seen = Set<String>()
+        var out: [String] = []
+        for genre in (musicBrainz ?? []) + tags {
+            let key = normalized(genre)
+            guard !key.isEmpty, seen.insert(key).inserted else { continue }
+            out.append(genre)
+            if out.count == limit { break }
+        }
+        return out
+    }
+
+    static func isGenre(_ tag: String) -> Bool {
+        guard !tag.isEmpty, tag.count <= 30, !notGenres.contains(tag) else { return false }
+        // "80s", "1990s", "00s", "2010": a time, not a sound.
+        let digits = tag.filter(\.isNumber).count
+        if digits > 0, digits + (tag.hasSuffix("s") ? 1 : 0) + (tag.hasPrefix("'") ? 1 : 0) >= tag.count { return false }
+        return true
+    }
+
+    static func normalized(_ genre: String) -> String {
+        genre.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+}

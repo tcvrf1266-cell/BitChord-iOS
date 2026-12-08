@@ -436,6 +436,9 @@ extension View {
         listStyle(.insetGrouped)
             .listSectionSpacing(0)
             .environment(\.defaultMinListRowHeight, 0)
+            // The last rows scroll clear of the mini player and the tab bar, as every list page's
+            // do (K007-K/BitChord 727c5a4): the inset the tab stack hangs below never reached here.
+            .collectionsListBottomInset()
     }
 }
 

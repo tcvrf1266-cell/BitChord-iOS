@@ -43,6 +43,8 @@ struct AppShell: View {
             // Theme.kt: System follows the device; Light and Dark force it on every screen,
             // presented sheets included.
             .preferredColorScheme(model.settings.themeMode.colorScheme)
+            // Settings → Colour palette.
+            .modifier(AccentPaletteTint(settings: model.settings))
             // The in-app language (LanguageBundle): number formats and right-to-left mirroring.
             .environment(\.locale, LanguageBundle.locale)
             .environment(\.layoutDirection, LanguageBundle.layoutDirection)

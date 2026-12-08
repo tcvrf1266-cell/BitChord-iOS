@@ -23,10 +23,12 @@ struct ExploreScreen: View {
                     BrowseMessage(message: message, actionTitle: L10n.retry) { reload() }
                 case .success(let sections):
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(sections, id: \.title) { section in
+                        // Settings → Tabs and sections orders and hides these.
+                        ForEach(TabLayout.shared.exploreSections(sections), id: \.title) { section in
                             MoodGenreGrid(section: section) { model.router.open(.moodGenre($0)) }
                         }
                     }
+                    .onAppear { TabLayout.shared.noteExploreSections(sections.map(\.title)) }
                 }
             }
             .padding(.bottom, 16)

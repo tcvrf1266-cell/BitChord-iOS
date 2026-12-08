@@ -33,8 +33,12 @@ struct HomeScreen: View {
                     SignInBanner { model.router.present(.googleSignIn) }
                         .padding(.bottom, 8)
                 }
-                // December's way into the year story (Android 1.10's Replay year button).
-                ReplayYearHomeButton()
+                // December's way into the year story (Android 1.10's Replay year button) is one of
+                // the feed's blocks, placed by Settings → Tabs and sections; while the feed loads it
+                // stays at the top where it always was.
+                if state.value == nil, TabLayout.shared.homeBlocks(settings: settings).contains(.replay) {
+                    ReplayYearHomeButton()
+                }
                 // Each state gets a container of its own. The shell's version switched states
                 // inside one LazyVStack, skeletons as `ForEach(0..<4, id: \.self)` and shelves as
                 // `ForEach(…, id: \.offset)`: the same ids, so the lazy stack kept the skeleton
@@ -108,28 +112,32 @@ struct HomeScreen: View {
     }
 
     private func shelfList(_ shelves: [HomeShelf], width: CGFloat) -> some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
-            if recentsLoading {
-                RecentsSkeleton(listLayout: settings.homeRecentsViewType == .list, width: width)
-            }
-            // Top Picks follows Recents, or leads the page without it.
-            if shelves.first.map({ !Self.isRecents($0) }) ?? true { topPicksRow }
-            // Keyed by position and title, like HomeScreen.kt's `shelf.title + index`.
-            ForEach(Array(shelves.enumerated()), id: \.element.feedKey) { index, shelf in
-                shelfView(index: index, shelf: shelf, width: width)
-                    .onAppear {
-                        onScreen.insert(shelf.feedKey)
-                        // Re-checked for every shelf that comes into view rather than on the edge
-                        // of "the tail is visible": a page that appends a shelf or two leaves the
-                        // list still near its end, and must ask again (HomeScreen.kt).
-                        loadMoreIfNearEnd()
+        let recents = shelves.first(where: Self.isRecents)
+        let rest = shelves.filter { !Self.isRecents($0) }
+        // Settings → Tabs and sections: the blocks in the listener's order, hidden ones left out.
+        let blocks = TabLayout.shared.homeBlocks(settings: settings)
+        // The feed's lead shelf is the big hero unless Recents is drawn (or still on its way).
+        let recentsDrawn = blocks.contains(.recents) && (recents != nil || recentsLoading)
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(blocks) { block in
+                switch block {
+                case .replay:
+                    ReplayYearHomeButton()
+                case .pinned:
+                    HomePinnedShelf()
+                case .recents:
+                    if let recents {
+                        RecentShelf(shelf: recents, width: width,
+                                    onOpen: { openItem($0, shelfTitle: recents.title) }, onMenu: openMenu)
+                    } else if recentsLoading {
+                        RecentsSkeleton(listLayout: settings.homeRecentsViewType == .list, width: width)
                     }
-                    .onDisappear { onScreen.remove(shelf.feedKey) }
-                    .prefetchingShelfCovers(after: index, in: shelves)
-                if index == 0 && Self.isRecents(shelf) { topPicksRow }
-                // Find Your Mood follows the lead shelf, as on Apple Music's Home.
-                if index == 1 && !settings.hideHomeMoods {
+                case .topPicks:
+                    topPicksRow
+                case .moods:
                     FindYourMoodShelf { TopPicksPlayer.play($0, app: model) }
+                case .feed:
+                    feedShelves(rest, width: width, hero: !recentsDrawn)
                 }
             }
             if feed.loadingMore {
@@ -150,13 +158,27 @@ struct HomeScreen: View {
         }
     }
 
+    /// YouTube Music's shelves after Recents. Keyed by title, like HomeScreen.kt's
+    /// `shelf.title + index`.
+    private func feedShelves(_ shelves: [HomeShelf], width: CGFloat, hero: Bool) -> some View {
+        ForEach(Array(shelves.enumerated()), id: \.element.feedKey) { index, shelf in
+            shelfView(index: index, shelf: shelf, width: width, hero: hero)
+                .onAppear {
+                    onScreen.insert(shelf.feedKey)
+                    // Re-checked for every shelf that comes into view rather than on the edge
+                    // of "the tail is visible": a page that appends a shelf or two leaves the
+                    // list still near its end, and must ask again (HomeScreen.kt).
+                    loadMoreIfNearEnd()
+                }
+                .onDisappear { onScreen.remove(shelf.feedKey) }
+                .prefetchingShelfCovers(after: index, in: shelves)
+        }
+    }
+
     @ViewBuilder
-    private func shelfView(index: Int, shelf: HomeShelf, width: CGFloat) -> some View {
+    private func shelfView(index: Int, shelf: HomeShelf, width: CGFloat, hero: Bool) -> some View {
         let open: (ShelfItem) -> Void = { item in openItem(item, shelfTitle: shelf.title) }
-        if index == 0 && shelf.title.caseInsensitiveCompare(Self.recentsTitle) == .orderedSame {
-            RecentShelf(shelf: shelf, width: width, onOpen: open, onMenu: openMenu)
-        } else if index == 0 && !recentsLoading {
-            // The loading skeleton already owns the hero slot until Recents lands.
+        if index == 0 && hero {
             HeroShelf(shelf: shelf, width: width, onOpen: open, onMenu: openMenu)
         } else {
             HomeShelfRow(shelf: shelf, onOpen: open, onMenu: openMenu)
@@ -193,7 +215,8 @@ struct HomeScreen: View {
                 return kept.items.isEmpty ? nil : kept
             }
         }
-        return shelves
+        // What the listener hid from a long press (and a shelf left with nothing, with it).
+        return HiddenSongs.shared.visible(shelves)
     }
 
     /// The Recents shelf's title as the repository names it (HomeScreen.kt's `RECENTS_TITLE`).

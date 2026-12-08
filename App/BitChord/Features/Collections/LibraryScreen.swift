@@ -26,31 +26,21 @@ struct LibraryScreen: View {
         let store = store
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ReplayEntry(cards: store.replayCards, holder: store.service.accountName,
-                            memberSince: store.replayMemberSince) { _ in
-                    // Android opens Replay at the tapped card's chart (the banner: the intro). The
-                    // shell's route carries no landing page yet — requested change in the
-                    // Collections report: `.replay(landing: page)`.
-                    model.router.open(.replay)
-                }
-                let onDevice = LibraryShelves.onDevice(settings: settings, downloadedPlaylists: store.service.downloadedPlaylists)
-                LibraryGridShelf(shelf: onDevice, onOpen: open, onLongPress: longPress) {
-                    showAll(onDevice)
-                }
-                if !store.service.isSignedIn {
-                    MessageState(message: L10n.librarySignInDescription, actionLabel: L10n.signIn) {
-                        model.router.present(.googleSignIn)
-                    }
-                } else {
-                    switch store.library {
-                    case .loading:
-                        ForEach(0..<3, id: \.self) { _ in ShelfSkeleton().padding(.bottom, 26) }
-                    case .error(let message):
-                        MessageState(message: message, actionLabel: L10n.retry) {
-                            Task { await store.loadLibrary() }
+                // Settings → Tabs and sections orders and hides these blocks.
+                ForEach(TabLayout.shared.libraryBlocks) { block in
+                    switch block {
+                    case .replay:
+                        ReplayEntry(cards: store.replayCards, holder: store.service.accountName,
+                                    memberSince: store.replayMemberSince) { _ in
+                            // Android opens Replay at the tapped card's chart (the banner: the intro). The
+                            // shell's route carries no landing page yet — requested change in the
+                            // Collections report: `.replay(landing: page)`.
+                            model.router.open(.replay)
                         }
-                    case .success(let page):
-                        accountShelves(page)
+                    case .onDevice:
+                        onDeviceShelf(store)
+                    case .account:
+                        accountBlock(store)
                     }
                 }
             }
@@ -74,6 +64,33 @@ struct LibraryScreen: View {
         .task { await store.loadReplay() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.library")
+    }
+
+    private func onDeviceShelf(_ store: CollectionsStore) -> some View {
+        let onDevice = LibraryShelves.onDevice(settings: settings, downloadedPlaylists: store.service.downloadedPlaylists)
+        return LibraryGridShelf(shelf: onDevice, onOpen: open, onLongPress: longPress) {
+            showAll(onDevice)
+        }
+    }
+
+    @ViewBuilder
+    private func accountBlock(_ store: CollectionsStore) -> some View {
+        if !store.service.isSignedIn {
+            MessageState(message: L10n.librarySignInDescription, actionLabel: L10n.signIn) {
+                model.router.present(.googleSignIn)
+            }
+        } else {
+            switch store.library {
+            case .loading:
+                ForEach(0..<3, id: \.self) { _ in ShelfSkeleton().padding(.bottom, 26) }
+            case .error(let message):
+                MessageState(message: message, actionLabel: L10n.retry) {
+                    Task { await store.loadLibrary() }
+                }
+            case .success(let page):
+                accountShelves(page)
+            }
+        }
     }
 
     @ViewBuilder

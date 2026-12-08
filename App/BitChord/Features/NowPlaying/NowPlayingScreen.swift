@@ -225,6 +225,11 @@ struct NowPlayingScreen: View {
                 LyricsShareSheet(request: request)
                     .id(request.id)
             }
+        case .quality:
+            AudioQualitySheet { model.sheet = .pipeline }
+                .presentationDetents([.medium, .large])
+                .presentationBackground(.ultraThinMaterial)
+                .preferredColorScheme(.dark)
         case .app(let sheet):
             SheetDestination(sheet: sheet)
         }
@@ -573,15 +578,15 @@ private struct PortraitPlayer: View {
         .allowsHitTesting(false)
     }
 
-    /// Android 1.10's Best Part button on the foot of the sleeve (or of the banner), above the
-    /// stats when they are shown.
+    /// Android 1.10's Best Part button, in the sleeve's top trailing corner: out of the middle of
+    /// the art, and clear of the stats for nerds along its foot however many lines they run to.
     private func bestPartOverlay(_ slots: [ArtworkSlot], main: Bool) -> some View {
         GeometryReader { proxy in
             if main, let slot = slots.last(where: { $0.surface == .card }) {
                 let rect = proxy[slot.bounds]
                 BestPartPill(song: song)
-                    .padding(.bottom, settings.showNerdStats ? 36 : 14)
-                    .frame(width: rect.width, height: rect.height, alignment: .bottom)
+                    .padding(10)
+                    .frame(width: rect.width, height: rect.height, alignment: .topTrailing)
                     .position(x: rect.midX, y: rect.midY)
                     .dockStats()
             }

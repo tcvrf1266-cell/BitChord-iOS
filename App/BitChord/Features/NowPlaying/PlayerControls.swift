@@ -120,6 +120,10 @@ struct PlayerScrubberView: View {
     var badge: PlaybackQualityBadge?
     /// What a quality upgrade is doing, in its place while it works.
     var upgrade: PlayerUpgradeLine?
+    /// The stream in plain words where no badge is drawn.
+    var caption: String?
+    /// Tapping the line between the timestamps: the quality panel.
+    var onQualityTap: (() -> Void)?
 
     @Environment(PlayerController.self) private var player
     @Environment(AppSettings.self) private var settings
@@ -152,15 +156,25 @@ struct PlayerScrubberView: View {
                 }
                 .font(.caption.weight(.medium).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.55))
-                if let upgrade {
-                    PlayerUpgradeLineView(line: upgrade)
-                        .padding(.horizontal, 44)
-                        .transition(.opacity)
-                } else if let badge {
-                    PlayerQualityBadgeView(badge: badge)
-                        .padding(.horizontal, 44)
-                        .transition(.opacity)
+                Group {
+                    if let upgrade {
+                        PlayerUpgradeLineView(line: upgrade)
+                    } else if let badge {
+                        PlayerQualityBadgeView(badge: badge)
+                    } else if let caption {
+                        Text(caption)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.35))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
                 }
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+                .onTapGesture { onQualityTap?() }
+                .padding(.vertical, -6)
+                .padding(.horizontal, 44)
+                .transition(.opacity)
             }
             .animation(.easeInOut(duration: 0.25), value: upgrade)
             .offset(y: -9)

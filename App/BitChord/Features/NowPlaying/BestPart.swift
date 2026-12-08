@@ -360,7 +360,7 @@ actor BestPartStore {
 
 // MARK: - The button
 
-/// "Best Part" on the foot of the sleeve: shown while the playhead is before the song's most
+/// "Best Part" in the sleeve's top corner: shown while the playhead is before the song's most
 /// replayed stretch, gone once that stretch has been heard (or skipped to), and never for a song
 /// whose best part is only a guess. Tapping seeks there.
 struct BestPartPill: View {
@@ -391,20 +391,28 @@ struct BestPartPill: View {
                     heard = true
                     player.seek(to: TimeInterval(start) / 1000)
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "music.note")
-                            .font(.system(size: 13, weight: .semibold))
+                    // A small chip in the sleeve's corner: the flame of YouTube's "most replayed",
+                    // the name, and where it jumps to.
+                    HStack(spacing: 5) {
+                        Image(systemName: "flame.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(LinearGradient(colors: [Color(red: 1, green: 0.84, blue: 0.3), Color(red: 1, green: 0.45, blue: 0.2)],
+                                                            startPoint: .top, endPoint: .bottom))
                         Text(L10n.bestPart)
-                            .font(.subheadline.weight(.bold))
+                            .font(.footnote.weight(.semibold))
                             .lineLimit(1)
+                        Text(Self.clock(start))
+                            .font(.caption2.weight(.medium).monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.6))
                     }
                     .foregroundStyle(.white)
-                    .padding(.leading, 12)
-                    .padding(.trailing, 15)
-                    .padding(.vertical, 7)
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
                     .background(.ultraThinMaterial, in: Capsule())
-                    .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
                     .environment(\.colorScheme, .dark)
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.bestPartDescription)
@@ -420,6 +428,12 @@ struct BestPartPill: View {
             guard settings.showBestPart, song.localUri == nil else { return }
             heat = await BestPartStore.shared.heatmap(for: song.videoId)
         }
+    }
+
+    /// "1:23" for a position in milliseconds.
+    static func clock(_ ms: Int64) -> String {
+        let seconds = max(Int(ms / 1_000), 0)
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
     /// Where to seek, or nil when nothing better than a fixed guess is known (Android's

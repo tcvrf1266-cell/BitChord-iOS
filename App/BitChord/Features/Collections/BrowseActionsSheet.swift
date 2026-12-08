@@ -130,6 +130,19 @@ struct BrowseActionsSheet: View {
                 close()
             }
         }
+        if item.type == .album || item.type == .playlist {
+            // Home's own pins: the shelf at the top of Home, on this device.
+            let onHome = HomePins.shared.contains(item.browseId)
+            SheetActionRow(symbol: onHome ? "house.slash" : "house", label: onHome ? L10n.unpinFromHome : L10n.pinToHome,
+                           identifier: "browseActions.pinHome") {
+                if HomePins.shared.toggle(item) {
+                    player.notice = QueueNotice(message: onHome ? L10n.removedFromHome : L10n.pinnedToHome, symbol: "house")
+                } else {
+                    player.notice = QueueNotice(message: L10n.homePinLimit(HomePins.limit), symbol: "house")
+                }
+                close()
+            }
+        }
         if store.isPlaylistReorderable(item.browseId), (context == nil || songs.count >= 2) {
             SheetActionRow(symbol: "arrow.up.and.down.text.horizontal", label: L10n.reorderSongs, identifier: "browseActions.reorder") {
                 settings.setDetailSongSort(.default, for: item.browseId)

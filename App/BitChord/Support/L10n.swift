@@ -3256,4 +3256,146 @@ enum L10n {
     static var aiDraftHint: String { tr("ai_draft_hint") }
     /// Reorder
     static var aiReorder: String { tr("ai_reorder") }
+    /// Audio quality
+    static var qualityTitle: String { tr("quality_title") }
+    /// Now playing
+    static var qualityNowPlaying: String { tr("quality_now_playing") }
+    /// Standard quality
+    static var qualityStandard: String { tr("quality_standard") }
+    /// Measuring the stream…
+    static var qualityMeasuring: String { tr("quality_measuring") }
+    /// Source: %1$@
+    static func qualitySource(_ a1: String) -> String { String(format: tr("quality_source"), locale: LanguageBundle.locale, a1) }
+    /// Playing in Dolby Atmos
+    static var qualityAtmosPlaying: String { tr("quality_atmos_playing") }
+    /// Off in Settings
+    static var qualityAtmosOff: String { tr("quality_atmos_off") }
+    /// Not available for this song: none of your sources has a Dolby Atmos version of it.
+    static var qualityAtmosNotOffered: String { tr("quality_atmos_not_offered") }
+    /// When a source has a Dolby Atmos mix, it plays instead of the stereo one and the line under the progress bar says Dolby Atmos. You hear it in 3D on AirPods and Beats with spatial audio, and on speakers that support Atmos.
+    static var qualityAtmosFooter: String { tr("quality_atmos_footer") }
+    /// Adapt to connection lowers the quality while the network is too slow for the one you chose, so playback doesn't stop to buffer, and raises it again when the connection recovers.
+    static var qualityAdaptiveFooter: String { tr("quality_adaptive_footer") }
+    /// Offline
+    static var qualityOffline: String { tr("quality_offline") }
+    /// Chosen for this network
+    static var qualityChosen: String { tr("quality_chosen") }
+    /// Allowed now
+    static var qualityAllowedNow: String { tr("quality_allowed_now") }
+    /// This song
+    static var qualityThisSong: String { tr("quality_this_song") }
+    /// Keep controls with lyrics
+    static var keepLyricsControls: String { tr("keep_lyrics_controls") }
+    /// Play, pause and the progress bar stay on screen when the lyrics fill it
+    static var keepLyricsControlsSubtitle: String { tr("keep_lyrics_controls_subtitle") }
+    /// The app's own effect: it widens stereo songs so they sound bigger, which suits ordinary headphones and speakers close together. Leave it off with AirPods or Beats when iOS Spatial Audio is on, and for a faithful sound; it pauses by itself for Dolby Atmos.
+    static var spatialAudioExplained: String { tr("spatial_audio_explained") }
+    /// iOS Spatial Audio on
+    static var spatialAudioSystemOn: String { tr("spatial_audio_system_on") }
+    /// Asks MusicBrainz and Last.fm for an artist's genres and combines them. Only the artist's name is sent.
+    static var replayGenresBothSources: String { tr("replay_genres_both_sources") }
+    /// Asks MusicBrainz for an artist's genres; add a Last.fm API key in Account to use Last.fm as well. Only the artist's name is sent.
+    static var replayGenresMusicbrainzOnly: String { tr("replay_genres_musicbrainz_only") }
+    /// %1$@ in use
+    static func cacheInUse(_ a1: String) -> String { String(format: tr("cache_in_use"), locale: LanguageBundle.locale, a1) }
+    /// Song cache cleared, %1$@ freed
+    static func songCacheClearedFreed(_ a1: String) -> String { String(format: tr("song_cache_cleared_freed"), locale: LanguageBundle.locale, a1) }
+    /// Image cache cleared, %1$@ freed
+    static func imageCacheClearedFreed(_ a1: String) -> String { String(format: tr("image_cache_cleared_freed"), locale: LanguageBundle.locale, a1) }
+    /// Hidden songs
+    static var hiddenSongs: String { tr("hidden_songs") }
+    /// Songs and videos you hid with a long press
+    static var hiddenSongsSubtitle: String { tr("hidden_songs_subtitle") }
+    /// %1$lld hidden: not on Home, in search or in radio
+    static func hiddenSongsCount(_ a1: Int) -> String { String(format: tr("hidden_songs_count"), locale: LanguageBundle.locale, a1) }
+    /// Nothing hidden. Hold a song or video and choose Hide to keep it out of Home, search and radio.
+    static var hiddenSongsEmpty: String { tr("hidden_songs_empty") }
+    /// Hidden songs and videos don't appear on Home, in search, in radio or in autoplay. They still play when you open a playlist or album that has them.
+    static var hiddenSongsFooter: String { tr("hidden_songs_footer") }
+    /// Video
+    static var hiddenVideoLabel: String { tr("hidden_video_label") }
+    /// Show
+    static var unhide: String { tr("unhide") }
+    /// Show all again
+    static var unhideAll: String { tr("unhide_all") }
+    /// Hide song
+    static var hideSong: String { tr("hide_song") }
+    /// Hide video
+    static var hideVideo: String { tr("hide_video") }
+    /// Song hidden from Home, search and radio
+    static var songHidden: String { tr("song_hidden") }
+    /// Video hidden from Home, search and radio
+    static var videoHidden: String { tr("video_hidden") }
+    /// Pinned
+    static var pinnedOnHome: String { tr("pinned_on_home") }
+    /// Pin to Home
+    static var pinToHome: String { tr("pin_to_home") }
+    /// Remove from Home
+    static var unpinFromHome: String { tr("unpin_from_home") }
+    /// Pinned to the top of Home
+    static var pinnedToHome: String { tr("pinned_to_home") }
+    /// Removed from Home
+    static var removedFromHome: String { tr("removed_from_home") }
+    /// Home holds up to %1$lld pins: remove one first
+    static func homePinLimit(_ a1: Int) -> String { String(format: tr("home_pin_limit"), locale: LanguageBundle.locale, a1) }
+    /// Colour palette
+    static var colorPalette: String { tr("color_palette") }
+    /// Custom
+    static var paletteCustom: String { tr("palette_custom") }
+    /// Colour
+    static var paletteCustomColor: String { tr("palette_custom_color") }
+    /// Apple Music's red (the default)
+    static var paletteAppleMusicDetail: String { tr("palette_apple_music_detail") }
+    /// Spotify's green
+    static var paletteSpotifyDetail: String { tr("palette_spotify_detail") }
+    /// Tidal's cyan
+    static var paletteTidalDetail: String { tr("palette_tidal_detail") }
+    /// Claude's warm terracotta
+    static var paletteClaudeDetail: String { tr("palette_claude_detail") }
+    /// Any colour you choose
+    static var paletteCustomDetail: String { tr("palette_custom_detail") }
+    /// Buttons, switches, progress bars and highlights take the palette's colour. Light or dark still comes from Theme.
+    static var paletteFooter: String { tr("palette_footer") }
+    /// Preview
+    static var palettePreview: String { tr("palette_preview") }
+    /// Play
+    static var palettePreviewButton: String { tr("palette_preview_button") }
+    /// Headphone correction
+    static var autoEqTitle: String { tr("auto_eq_title") }
+    /// Find your headphones and apply their measured correction (AutoEq)
+    static var autoEqSubtitle: String { tr("auto_eq_subtitle") }
+    /// %1$@ applied
+    static func autoEqApplied(_ a1: String) -> String { String(format: tr("auto_eq_applied"), locale: LanguageBundle.locale, a1) }
+    /// Applying a correction sets the seven sliders of the Manual tab; you can still adjust them afterwards.
+    static var autoEqRowFooter: String { tr("auto_eq_row_footer") }
+    /// Headphones or earphones
+    static var autoEqSearchPrompt: String { tr("auto_eq_search_prompt") }
+    /// Type the model, for example WH-1000XM4, AirPods Pro or HD 600. The list comes from the AutoEq project and updates itself every week.
+    static var autoEqHint: String { tr("auto_eq_hint") }
+    /// No headphones match %1$@
+    static func autoEqNoResults(_ a1: String) -> String { String(format: tr("auto_eq_no_results"), locale: LanguageBundle.locale, a1) }
+    /// Loading the headphone list…
+    static var autoEqLoading: String { tr("auto_eq_loading") }
+    /// Couldn't load the headphone list. Check the connection and try again.
+    static var autoEqFailed: String { tr("auto_eq_failed") }
+    /// Couldn't load this correction, tap to try again
+    static var autoEqApplyFailed: String { tr("auto_eq_apply_failed") }
+    /// Corrections come from AutoEq (github.com/jaakkopasanen/AutoEq), measured by oratory1990, crinacle and others, and are fitted to the equalizer's seven bands: close to the original, not identical.
+    static var autoEqFooter: String { tr("auto_eq_footer") }
+    /// Tabs and sections
+    static var layoutTitle: String { tr("layout_title") }
+    /// Reorder or hide the tabs and the sections of Home, Library and Explore
+    static var layoutSubtitle: String { tr("layout_subtitle") }
+    /// Tab bar
+    static var layoutTabBar: String { tr("layout_tab_bar") }
+    /// Drag the handles to reorder. Home and Search always stay on the bar.
+    static var layoutTabBarFooter: String { tr("layout_tab_bar_footer") }
+    /// Recommendations are YouTube Music's endless shelves, so they always come last.
+    static var layoutHomeFooter: String { tr("layout_home_footer") }
+    /// Recents
+    static var layoutRecents: String { tr("layout_recents") }
+    /// Recommendations
+    static var layoutRecommendations: String { tr("layout_recommendations") }
+    /// Your library
+    static var layoutYourLibrary: String { tr("layout_your_library") }
 }

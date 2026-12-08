@@ -297,6 +297,17 @@ public final class AppSettings {
         didSet { write(.themeMode, themeMode.rawValue) }
     }
 
+    /// The app's colour palette (Settings → Colour palette): "apple_music", "spotify", "tidal",
+    /// "claude" or "custom". The app maps it onto its accent colour.
+    public var accentPalette: String = "apple_music" {
+        didSet { write(.accentPalette, accentPalette) }
+    }
+
+    /// The custom palette's colour, "#RRGGBB".
+    public var customAccentHex: String = "#FA2D48" {
+        didSet { write(.customAccentHex, customAccentHex) }
+    }
+
     /// Put the playing track's codec, bitrate and sample rate on the player.
     public var showNerdStats: Bool = false {
         didSet { write(.showNerdStats, showNerdStats) }
@@ -498,6 +509,12 @@ public final class AppSettings {
     /// Android 1.10.1's Hide Lyrics Preview: no current-line strip above the scrubber.
     public var hideLyricsPreview: Bool = false {
         didSet { write(.hideLyricsPreview, hideLyricsPreview) }
+    }
+
+    /// The player's controls stay on screen while the lyrics fill it, instead of standing down
+    /// after a few idle seconds or a scroll through the words.
+    public var keepLyricsControls: Bool = false {
+        didSet { write(.keepLyricsControls, keepLyricsControls) }
     }
 
     /// Android 1.10's Disable Spotify Canvas: animated covers come from the other sources only.
@@ -1001,6 +1018,8 @@ public final class AppSettings {
         )
 
         themeMode = readEnum(.themeMode, default: .dark)
+        accentPalette = readString(.accentPalette) ?? "apple_music"
+        customAccentHex = readString(.customAccentHex) ?? "#FA2D48"
         showNerdStats = readBool(.showNerdStats, default: false)
         keepDiagnosticLog = readBool(.keepDiagnosticLog, default: true)
         reduceAnimation = readBool(.reduceAnimation, default: false)
@@ -1038,6 +1057,7 @@ public final class AppSettings {
         hideHomeMoods = readBool(.hideHomeMoods, default: false)
         hideHomeVideos = readBool(.hideHomeVideos, default: false)
         hideLyricsPreview = readBool(.hideLyricsPreview, default: false)
+        keepLyricsControls = readBool(.keepLyricsControls, default: false)
         disableSpotifyCanvas = readBool(.disableSpotifyCanvas, default: false)
         musicVideoQuality = readEnum(.musicVideoQuality, default: .auto)
         librarySort = readEnum(.librarySort, default: .default)
