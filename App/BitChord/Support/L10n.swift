@@ -2567,26 +2567,6 @@ enum L10n {
     static var removedFromCache: String { tr("removed_from_cache") }
     /// Couldn't save the new order
     static var reorderFailed: String { tr("reorder_failed") }
-    /// Reorder songs
-    static var reorderSongs: String { tr("reorder_songs") }
-    static var qualityTierHiResLossless: String { tr("quality_tier_hires_lossless") }
-    static var qualityTierHigh: String { tr("quality_tier_high") }
-    static var qualityTierHighShort: String { tr("quality_tier_high_short") }
-    static var qualityTierUnknown: String { tr("quality_tier_unknown") }
-    static var qualityDetailsUnavailable: String { tr("quality_details_unavailable") }
-    static var qualityNoTracks: String { tr("quality_no_tracks") }
-    static var qualitySongMenu: String { tr("quality_song_menu") }
-    static var qualityTier: String { tr("quality_tier") }
-    static var qualityCodec: String { tr("quality_codec") }
-    static var qualityChannels: String { tr("quality_channels") }
-    static var qualityContainer: String { tr("quality_container") }
-    static var qualityFileSize: String { tr("quality_file_size") }
-    static var qualityDownloadFormat: String { tr("quality_download_format") }
-    static var qualityView: String { tr("quality_view") }
-    static var qualityShort: String { tr("quality_short") }
-    static var qualitySourceDownload: String { tr("quality_source_download") }
-    static var qualitySourceImport: String { tr("quality_source_import") }
-    static var qualitySourceLocal: String { tr("quality_source_local") }
     /// This week, 
     static var replayArtistStartWeek: String { tr("replay_artist_start_week") }
     /// Lifetime
