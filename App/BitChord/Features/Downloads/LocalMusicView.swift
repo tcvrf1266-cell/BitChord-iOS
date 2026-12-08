@@ -29,6 +29,7 @@ struct LocalMusicView: View {
     var isDownloaded: (String) -> Bool = { _ in false }
 
     @State private var state: LocalMusicState
+    @State private var showingQuality = false
     /// The three tabs, kept until the songs, the sort or the filter change: a selection toggled or
     /// the playing row moving on re-runs the body, and must not sort and group the folder again.
     @State private var listings = ViewMemo<LocalMusicListing.Input, LocalMusicListing>()
@@ -107,6 +108,36 @@ struct LocalMusicView: View {
                     .accessibilityIdentifier("downloads.back")
                 }
             }
+            if !listing.songs.isEmpty && !state.isSelecting {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Haptics.shared.play(.tap)
+                        showingQuality = true
+                    } label: {
+                        Label(L10n.qualityShort, systemImage: "waveform")
+                            .labelStyle(.titleAndIcon)
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .accessibilityLabel(L10n.qualityView)
+                    .accessibilityIdentifier("downloads.viewQuality")
+                }
+            }
+        }
+        .sheet(isPresented: $showingQuality) {
+            DownloadedQualitySheet(
+                title: title,
+                songs: listing.songs,
+                onPlay: { song in
+                    if let idx = listing.songs.firstIndex(where: { $0.videoId == song.videoId }) {
+                        play(listing.songs, at: idx)
+                    } else {
+                        play([song], at: 0)
+                    }
+                },
+                onOpenActions: { song in
+                    router.present(.songActions(song))
+                }
+            )
         }
     }
 
@@ -125,6 +156,9 @@ struct LocalMusicView: View {
         if DownloadsDemoService.take("drill"), let album = listing.albums.first { state.tap(album) }
         if state.isDownloads, DownloadsDemoService.take("select") {
             for song in listing.songs.prefix(3) { _ = state.hold(song, fromDrillDown: true) }
+        }
+        if DownloadsDemoService.take("quality") {
+            showingQuality = true
         }
     }
     #endif
@@ -291,11 +325,33 @@ struct LocalMusicView: View {
         [GridItem(.adaptive(minimum: minimum), spacing: 12, alignment: .top)]
     }
 
+    private func songsHeader(count: Int) -> some View {
+        HStack(spacing: 8) {
+            LocalSectionHeader(symbol: "music.note.list", title: L10n.songCountPlural(count))
+            Spacer()
+            if count > 0 {
+                Button {
+                    Haptics.shared.play(.tap)
+                    showingQuality = true
+                } label: {
+                    Label(L10n.qualityView, systemImage: "waveform")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.accentColor.opacity(0.14), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("downloads.viewQualityButton")
+            }
+        }
+    }
+
     private func songsTab(_ rows: [Song]) -> some View {
         ScrollView {
             if isGrid {
                 VStack(spacing: 0) {
-                    LocalSectionHeader(symbol: "music.note.list", title: L10n.songCountPlural(rows.count))
+                    songsHeader(count: rows.count)
                         .padding(.vertical, 10)
                     LazyVGrid(columns: grid(minimum: 140), spacing: 16) {
                         ForEach(IndexedSong.list(rows)) { row in
@@ -310,9 +366,9 @@ struct LocalMusicView: View {
                 .padding(.bottom, 8)
             } else {
                 LazyVStack(spacing: 0) {
-                    LocalSectionHeader(symbol: "music.note.list", title: L10n.songCountPlural(rows.count))
+                    songsHeader(count: rows.count)
                         .padding(.horizontal, AppTheme.gutter)
-                        .padding(.vertical, 14)
+                        .padding(.vertical, 12)
                     ForEach(IndexedSong.list(rows)) { row in
                         let index = row.index, song = row.song
                         songRow(song, in: rows, at: index, number: nil, fromDrillDown: false)
@@ -436,6 +492,7 @@ struct LocalMusicView: View {
         return LocalSongRow(
             song: song,
             trackNumber: number,
+            fileURL: model.downloadLibrary.savedFileURL(for: song.videoId),
             selected: state.isSelected(song),
             isCurrent: current,
             isPlaying: current && player.isPlaying,

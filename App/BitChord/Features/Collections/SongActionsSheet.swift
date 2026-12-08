@@ -1,10 +1,13 @@
 import BitChordCore
 import Downloads
 import InnerTube
+import OSLog
 import Playback
 import PlaybackPolicy
 import SwiftUI
 import Theming
+
+private let songMenuQualityLog = Logger(subsystem: "com.music.bitchord", category: "DownloadQuality")
 
 /// The song menu (ports ui/components/SongActionsSheet.kt, with the callbacks MainActivity.kt wires
 /// into it).
@@ -24,8 +27,57 @@ struct SongActionsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var pickingSleepTimer = false
     @State private var showingSongInfo = false
+    @State private var viewingAudioQuality = false
+    @State private var audioSpecs: DownloadedAudioSpecs?
     @State private var links: Song?
     @State private var resolvingLinks = false
+
+    private var localAudioURL: URL? {
+        model.downloadLibrary.savedFileURL(for: song.videoId)
+            ?? song.localPath.map { URL(fileURLWithPath: $0) }
+            ?? song.localUri.flatMap(URL.init(string:)).flatMap { $0.isFileURL ? $0 : nil }
+    }
+
+    private var hasAudioQualityInfo: Bool {
+        localAudioURL != nil
+            || !(song.downloadFormat ?? "").isEmpty
+            || song.localUri != nil
+            || model.downloadLibrary.records[song.videoId] != nil
+    }
+
+    private var resolvedAudioSpecs: DownloadedAudioSpecs? {
+        if let audioSpecs { return audioSpecs }
+        guard hasAudioQualityInfo else { return nil }
+        return DownloadedAudioSpecs.fallback(for: song, fileURL: localAudioURL)
+    }
+
+    private var audioSourceLabel: String? {
+        if let record = model.downloadLibrary.records[song.videoId] {
+            return record.origin == .download ? L10n.qualitySourceDownload : L10n.qualitySourceImport
+        }
+        if song.localPath != nil || song.localUri != nil {
+            return L10n.qualitySourceLocal
+        }
+        return nil
+    }
+
+    @MainActor
+    private func loadAudioQualityIfAvailable() async {
+        do {
+            try Task.checkCancellation()
+            guard hasAudioQualityInfo else {
+                audioSpecs = nil
+                return
+            }
+            let inspected = await DownloadedAudioInspector.shared.inspect(song, fileURL: localAudioURL)
+            guard !Task.isCancelled else { return }
+            audioSpecs = inspected
+        } catch is CancellationError {
+            return
+        } catch {
+            songMenuQualityLog.error("Failed inspecting song menu quality for \(song.videoId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
+    }
 
     private var store: CollectionsStore { CollectionsStore.shared(for: model) }
 
@@ -50,6 +102,18 @@ struct SongActionsSheet: View {
                         SleepTimerPicker(accent: palette.accentColor, divider: palette.dividerColor) { pickingSleepTimer = false }
                     } else if showingSongInfo {
                         SongInfoPanel(song: song, palette: palette) { showingSongInfo = false }
+                    } else if viewingAudioQuality, let specs = resolvedAudioSpecs {
+                        AudioQualityPanel(
+                            specs: specs,
+                            sourceLabel: audioSourceLabel,
+                            labelColor: palette.onBackgroundVariantColor,
+                            valueColor: palette.onBackgroundColor,
+                            dividerColor: palette.dividerColor
+                        ) {
+                            withAnimation(.snappy(duration: 0.25)) {
+                                viewingAudioQuality = false
+                            }
+                        }
                     } else {
                         rows(palette: palette)
                     }
@@ -67,6 +131,9 @@ struct SongActionsSheet: View {
             await store.loadSongMenu(song.videoId)
         }
         .task(id: song.videoId) { await resolveLinksIfNeeded() }
+        .task(id: "\(song.videoId)|\(song.localPath ?? "")|\(song.downloadFormat ?? "")") {
+            await loadAudioQualityIfAvailable()
+        }
         .onDisappear {
             // A failure is worth stating once, not again next week.
             if case .failed = store.service.downloadState(song.videoId) { store.service.dismissDownloadFailure(song.videoId) }
@@ -118,6 +185,19 @@ struct SongActionsSheet: View {
         }
 
         SongDownloadRow(song: song, isOffline: isOffline, accent: palette.accentColor)
+        if let specs = resolvedAudioSpecs {
+            SheetActionRow(
+                symbol: specs.tier.symbol,
+                label: L10n.audioQuality,
+                value: specs.shortBadge ?? specs.tier.shortLabel,
+                accent: palette.accentColor,
+                identifier: "songActions.audioQuality"
+            ) {
+                withAnimation(.snappy(duration: 0.25)) {
+                    viewingAudioQuality = true
+                }
+            }
+        }
         // Android 1.9: only a history row carries the token (its own menu's DELETE item).
         if let token = song.feedbackToken, store.service.isSignedIn {
             SheetActionRow(symbol: AppSymbol.history, label: L10n.removeFromHistory, accent: palette.accentColor,
