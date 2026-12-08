@@ -168,7 +168,15 @@ final class AppModel {
                 }
                 return nil
             },
-            topTags: { await LastFMArtistTags.fetch(artist: $0, apiKey: lastFMKey, session: BitChordHTTP.session) }
+            topTags: { name in
+                let genres = await MusicBrainzArtistGenres.fetch(artist: name, session: BitChordHTTP.session)
+                // Last.fm only fills a gap MusicBrainz left, and only for a build with its key.
+                if genres?.isEmpty ?? true, !lastFMKey.isEmpty {
+                    let tags = await LastFMArtistTags.fetch(artist: name, apiKey: lastFMKey, session: BitChordHTTP.session)
+                    if !tags.isEmpty { return tags }
+                }
+                return genres
+            }
         )
     }()
 

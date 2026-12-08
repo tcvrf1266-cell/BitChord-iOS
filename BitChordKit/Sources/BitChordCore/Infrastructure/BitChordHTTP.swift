@@ -66,5 +66,14 @@ public enum BitChordHTTP {
             guard let resolved, !resolved.isEmpty else { return app }
             return "\(app)/\(resolved)"
         }
+
+        /// The iOS port's public repository: the contact MusicBrainz asks a client to name. Never
+        /// anything about the listener.
+        public static let projectURL = "https://github.com/maanya145/BitChord-iOS"
+
+        /// What MusicBrainz asks every caller to send: `name/version ( contact )`.
+        public static func musicBrainz(_ version: String? = nil) -> String {
+            "\(versioned(version)) ( \(projectURL) )"
+        }
     }
 }

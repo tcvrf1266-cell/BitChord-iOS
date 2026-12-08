@@ -15,7 +15,7 @@ import Replay
 @MainActor
 final class ReplayEnrichment {
     /// The gap between artist lookups (Android's `REQUEST_SPACING_MS`), so a backfill after an
-    /// update doesn't hammer YouTube Music or Last.fm.
+    /// update doesn't hammer YouTube Music or MusicBrainz.
     static let requestSpacing: Duration = .milliseconds(1_500)
     private static let youTubeIdLength = 11
 
@@ -31,7 +31,7 @@ final class ReplayEnrichment {
     private var draining = false
 
     /// - `searchArtist`: the top hit of a YouTube Music artist search for the name.
-    /// - `topTags`: Last.fm's top tags for the name, highest first.
+    /// - `topTags`: the genres for the name, highest first; nil when they couldn't be asked for.
     init(
         stats: ReplayListeningStats,
         facts: ReplayArtistFacts,
@@ -39,7 +39,7 @@ final class ReplayEnrichment {
         retryGap: Duration = .seconds(60),
         trackLinks: @escaping @Sendable (String) async throws -> Song,
         searchArtist: @escaping @Sendable (String) async -> ReplayArtistCard?,
-        topTags: @escaping @Sendable (String) async -> [String]
+        topTags: @escaping @Sendable (String) async -> [String]?
     ) {
         self.stats = stats
         self.facts = facts
@@ -102,7 +102,119 @@ final class ReplayEnrichment {
     }
 }
 
-/// Last.fm's `artist.getTopTags`, which is where Replay's genres come from.
+/// MusicBrainz's genres for an artist: where Replay's genre chart comes from. Free, no key, and
+/// curated by its community (a genre is a tag MusicBrainz has accepted as one). Two requests per
+/// artist, find it and then read its genres, a second apart as MusicBrainz asks of every client;
+/// only the artist's name is sent.
+enum MusicBrainzArtistGenres {
+    static let endpoint = "https://musicbrainz.org/ws/2/artist"
+    /// MusicBrainz allows one request a second on average from an address, and answers 503 past it.
+    static let requestGap: Duration = .milliseconds(1_100)
+    /// How sure the search has to be. An exact name scores 100.
+    static let minimumScore = 90
+
+    /// The artist the search found: its id, and the tags the search answer carries, most votes first.
+    struct Candidate: Equatable {
+        let id: String
+        let tags: [String]
+        let votes: Int
+    }
+
+    static func searchURL(artist: String) -> URL? {
+        // A Lucene phrase: the name in quotes, its own quotes and backslashes escaped.
+        let phrase = artist
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        var components = URLComponents(string: "\(endpoint)/")
+        components?.queryItems = [
+            URLQueryItem(name: "query", value: "artist:\"\(phrase)\""),
+            URLQueryItem(name: "fmt", value: "json"),
+            URLQueryItem(name: "limit", value: "10"),
+        ]
+        return components?.url
+    }
+
+    static func lookupURL(id: String) -> URL? {
+        var components = URLComponents(string: "\(endpoint)/\(id)")
+        components?.queryItems = [
+            URLQueryItem(name: "inc", value: "genres"),
+            URLQueryItem(name: "fmt", value: "json"),
+        ]
+        return components?.url
+    }
+
+    /// The artist in a search answer that is `artist`: by name or alias, ignoring case and accents,
+    /// and scored high. When several share the name, the most tagged, which is usually the one
+    /// people play. Nil when none is: a stranger's genres are worse than none.
+    static func match(_ artist: String, in data: Data) -> Candidate? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let artists = json["artists"] as? [[String: Any]]
+        else { return nil }
+        func same(_ name: String) -> Bool {
+            name.compare(artist, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }
+        var best: Candidate?
+        for entry in artists {
+            guard let id = entry["id"] as? String, let name = entry["name"] as? String else { continue }
+            // A number in today's answers, a string in the documentation's examples.
+            let score = (entry["score"] as? Int) ?? Int(entry["score"] as? String ?? "") ?? 0
+            let aliases = (entry["aliases"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+            guard score >= minimumScore, same(name) || aliases.contains(where: same) else { continue }
+            let tags = votes(entry["tags"])
+            let candidate = Candidate(id: id, tags: ranked(tags), votes: tags.reduce(0) { $0 + $1.count })
+            if best.map({ candidate.votes > $0.votes }) ?? true { best = candidate }
+        }
+        return best
+    }
+
+    /// The genres in a lookup answer, most votes first.
+    static func genres(in data: Data) -> [String] {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
+        return ranked(votes(json["genres"]))
+    }
+
+    private static func votes(_ list: Any?) -> [(name: String, count: Int)] {
+        (list as? [[String: Any]] ?? []).compactMap { item -> (name: String, count: Int)? in
+            guard let name = item["name"] as? String else { return nil }
+            return (name: name, count: item["count"] as? Int ?? 0)
+        }
+    }
+
+    /// Most votes first; ties keep MusicBrainz's order.
+    private static func ranked(_ items: [(name: String, count: Int)]) -> [String] {
+        items.enumerated()
+            .sorted { ($0.element.count, $1.offset) > ($1.element.count, $0.offset) }
+            .map(\.element.name)
+    }
+
+    /// The artist's genres, most votes first: [] when MusicBrainz was asked and knows none (or
+    /// doesn't know the artist), nil when it couldn't be asked (offline, or busy), so the artist is
+    /// tried again later.
+    static func fetch(artist: String, session: URLSession) async -> [String]? {
+        guard let url = searchURL(artist: artist), let found = await get(url, session) else { return nil }
+        guard let candidate = match(artist, in: found) else { return [] }
+        try? await Task.sleep(for: requestGap)
+        guard let detailURL = lookupURL(id: candidate.id), let detail = await get(detailURL, session) else {
+            // The search's own tags are still MusicBrainz's word on the artist.
+            return candidate.tags.isEmpty ? nil : candidate.tags
+        }
+        let curated = genres(in: detail)
+        return curated.isEmpty ? candidate.tags : curated
+    }
+
+    private static func get(_ url: URL, _ session: URLSession) async -> Data? {
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.setValue(BitChordHTTP.UserAgent.musicBrainz(), forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        guard let (data, response) = try? await session.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200
+        else { return nil }
+        return data
+    }
+}
+
+/// Last.fm's `artist.getTopTags`, Android's genre source: asked only by a build that carries a
+/// Last.fm key, for an artist MusicBrainz has no genre for.
 enum LastFMArtistTags {
     static func url(artist: String, apiKey: String) -> URL? {
         var components = URLComponents(string: LastFMConfiguration.defaultEndpoint)

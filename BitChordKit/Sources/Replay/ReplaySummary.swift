@@ -267,7 +267,7 @@ struct ReplayBucketMerger {
         // way for these to fill in — the first being playing the music, which is no help to
         // someone who has just installed a build that started collecting them.
         rankedArtists.prefix(ReplayListeningStats.artistsToResolve)
-            .filter { $0.artworkUrl == nil || $0.browseId == nil }
+            .filter { $0.artworkUrl == nil || $0.browseId == nil || facts?.replayGenres(for: $0.title).isEmpty == true }
             .forEach { facts?.noteReplayArtist($0.title) }
 
         let rankedGenres = genreOrder

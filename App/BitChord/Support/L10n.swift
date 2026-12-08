@@ -1366,7 +1366,7 @@ enum L10n {
     static var replayGenreStart: String { tr("replay_genre_start") }
     /// The Replay genre chart stays hidden while this is off
     static var replayGenresDisabledSubtitle: String { tr("replay_genres_disabled_subtitle") }
-    /// Asks Last.fm for an artist’s genres. Only the artist name is sent.
+    /// Asks MusicBrainz for an artist’s genres. Only the artist name is sent.
     static var replayGenresEnabledSubtitle: String { tr("replay_genres_enabled_subtitle") }
     ///  from 
     static var replayHabitsMiddle: String { tr("replay_habits_middle") }

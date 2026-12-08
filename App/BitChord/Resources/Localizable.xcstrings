@@ -95158,100 +95158,16 @@
     "replay_genres_enabled_subtitle" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fragt Last.fm nach den Genres eines Künstlers. Nur der Künstlername wird gesendet."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Asks Last.fm for an artist’s genres. Only the artist name is sent."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Consulta en Last.fm los géneros de un artista. Solo se envía el nombre del artista."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Demande à Last.fm les genres d'un artiste. Seul le nom de l'artiste est envoyé."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "מבקש מ-Last.fm את הז'אנרים של האמן. רק שם האמן נשלח."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "किसी कलाकार की शैलियों के लिए Last.fm से पूछता है। केवल कलाकार का नाम भेजा जाता है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Meminta genre artis dari Last.fm. Hanya nama artis yang dikirim."
+            "value" : "Asks MusicBrainz for an artist’s genres. Only the artist name is sent."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chiede a Last.fm i generi di un artista. Viene inviato solo il nome dell'artista."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last.fmにアーティストのジャンルを問い合わせます。送信されるのはアーティスト名のみです。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pobiera z Last.fm gatunki artysty. Wysłane zostaje tylko imię/nazwa artysty."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pede os gêneros de um artista ao Last.fm. Apenas o nome do artista é enviado."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Запрашивает у Last.fm жанры исполнителя. Отправляется только имя исполнителя."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ขอข้อมูลแนวเพลงของศิลปินจาก Last.fm โดยส่งเฉพาะชื่อศิลปินเท่านั้น"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last.fm'den bir sanatçının türlerini ister. Yalnızca sanatçı adı gönderilir."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hỏi Last.fm về thể loại của nghệ sĩ. Chỉ tên nghệ sĩ được gửi đi."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "向 Last.fm 请求艺人的流派信息，仅会发送艺人名称。"
+            "value" : "Chiede a MusicBrainz i generi di un artista. Viene inviato solo il nome dell'artista."
           }
         }
       }
