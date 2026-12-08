@@ -20,6 +20,8 @@ final class DeckEntry {
     private(set) var signalPath: PlaybackSignalPath = .unprocessed
     /// Where playback is trimmed to end because of a silent outro, when skip silence found one.
     private(set) var trimmedEnd: TimeInterval?
+    /// Set when playback of this entry failed, so a trailing end notice can't reopen it.
+    fileprivate(set) var hasFailed = false
     /// The whole length the cache's source knows ahead of the bytes (a segmented copy's playlist).
     let knownLength: TimeInterval?
 
@@ -119,6 +121,13 @@ final class DeckEntry {
     var loadedDescription: String {
         playerItem.loadedTimeRanges.map(\.timeRangeValue)
             .map { String(format: "%.1f-%.1fs", $0.start.seconds, $0.end.seconds) }.joined(separator: ", ")
+    }
+
+    /// This entry's own playback time, unaffected by the queue player having already moved on to
+    /// the queued item before `currentItemChanged()` runs on the main queue.
+    var itemPosition: TimeInterval {
+        let time = playerItem.currentTime()
+        return time.isNumeric && time.seconds.isFinite ? max(time.seconds, 0) : 0
     }
 
     func trimEnd(at time: TimeInterval?) {
@@ -569,6 +578,9 @@ final class PlaybackDeck: TransitionDeck {
     private func seekFinished(_ entry: DeckEntry) {
         guard current === entry else { return }
         pendingSeek = nil
+        // A seek that hit the end may find the queue player already on the next item: don't
+        // preroll or start the entry that has finished.
+        guard player.currentItem === entry.playerItem else { return }
         attemptPreroll()
         startIfBuffered()
         resumeIfBytesArrived()
@@ -664,8 +676,11 @@ final class PlaybackDeck: TransitionDeck {
     }
 
     var position: TimeInterval {
+        guard let entry = current else { return 0 }
+        // The queue player advances its current item before `currentItemChanged()` runs: read the
+        // outgoing entry's own clock rather than the queued item's 0.0 s.
+        guard player.currentItem === entry.playerItem else { return entry.itemPosition }
         if let pendingSeek { return pendingSeek }
-        guard current != nil else { return 0 }
         let time = player.currentTime()
         return time.isNumeric && time.seconds.isFinite ? max(time.seconds, 0) : 0
     }
@@ -787,6 +802,7 @@ final class PlaybackDeck: TransitionDeck {
 
     private func failed(_ entry: DeckEntry, _ error: Error) {
         guard entry === current || entry === queued else { return }
+        entry.hasFailed = true
         if entry === current { failure = error }
         onEvent?(self, .itemFailed(entry, error))
     }

@@ -141,7 +141,15 @@ extension AudioPlayerEngine {
     /// same place with nothing new on disk is taken as real: each reopen has to have gained position
     /// or bytes, so a wrong length can't send it round for ever.
     func itemEnded(_ entry: DeckEntry, genuine: @escaping @MainActor () -> Void) {
-        let at = position
+        // A copy that failed ends for good: its trailing end notice is not a reason to reopen it.
+        guard !entry.hasFailed else {
+            genuine()
+            return
+        }
+        // The ending item's own clock: the engine's position is sampled every 0.25 s, and the queue
+        // player may already be on the next item (at 0.0 s), which would look like an early end and
+        // reopen the song that just finished (fix from K007-K/BitChord).
+        let at = entry.itemPosition
         guard let known = entry.lengthBeyondEnd(at: at) else {
             genuine()
             return

@@ -18,6 +18,7 @@ struct LibraryScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @State private var importingSpotify = false
+    @State private var creatingWithAI = false
 
     private var store: CollectionsStore { CollectionsStore.shared(for: model) }
 
@@ -96,6 +97,10 @@ struct LibraryScreen: View {
             NewShelfCard(label: L10n.newPlaylist, subtitle: L10n.savedToYoutubeMusic) {
                 model.router.present(.playlistPicker([]))
             }
+            // A playlist described in words: the listener's own AI suggests it, YouTube Music plays it.
+            NewShelfCard(label: L10n.aiPlaylistCard, subtitle: L10n.aiPlaylistCardSubtitle) {
+                creatingWithAI = true
+            }
             // Android 1.10: a Spotify playlist from its link, matched on YouTube Music.
             NewShelfCard(label: L10n.importSpotify, subtitle: L10n.importSpotifySubtitle) {
                 importingSpotify = true
@@ -108,6 +113,7 @@ struct LibraryScreen: View {
             }
         }, onShowAll: { showAll(shelf) })
         .sheet(isPresented: $importingSpotify) { SpotifyImportSheet() }
+        .sheet(isPresented: $creatingWithAI) { AIPlaylistSheet() }
     }
 
     private func open(_ item: ShelfItem) {

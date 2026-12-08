@@ -3075,4 +3075,114 @@ enum L10n {
     static var watchOutput: String { tr("watch_output") }
     /// Play on your watch’s speaker or headphones
     static var watchOutputSubtitle: String { tr("watch_output_subtitle") }
+    /// Create with AI
+    static var aiPlaylistCard: String { tr("ai_playlist_card") }
+    /// Gemini, ChatGPT or Claude
+    static var aiPlaylistCardSubtitle: String { tr("ai_playlist_card_subtitle") }
+    /// AI playlist
+    static var aiPlaylistTitle: String { tr("ai_playlist_title") }
+    /// Connect an AI first: you need your own API key from Google Gemini, OpenAI or Anthropic. Gemini’s API has a free tier.
+    static var aiPlaylistConnectPrompt: String { tr("ai_playlist_connect_prompt") }
+    /// Connect an AI
+    static var aiPlaylistConnect: String { tr("ai_playlist_connect") }
+    /// Create
+    static var aiPlaylistCreate: String { tr("ai_playlist_create") }
+    /// What do you want to hear?
+    static var aiPlaylistPromptHeader: String { tr("ai_playlist_prompt_header") }
+    /// e.g. jazz with voices only, no instruments
+    static var aiPlaylistPromptPlaceholder: String { tr("ai_playlist_prompt_placeholder") }
+    /// Length
+    static var aiPlaylistLength: String { tr("ai_playlist_length") }
+    /// Songs
+    static var aiPlaylistBySongs: String { tr("ai_playlist_by_songs") }
+    /// Duration
+    static var aiPlaylistByTime: String { tr("ai_playlist_by_time") }
+    /// %1$lld songs
+    static func aiPlaylistSongCount(_ a1: Int) -> String { String(format: tr("ai_playlist_song_count"), locale: LanguageBundle.locale, a1) }
+    /// %1$lld min
+    static func aiPlaylistMinutes(_ a1: Int) -> String { String(format: tr("ai_playlist_minutes"), locale: LanguageBundle.locale, a1) }
+    /// %1$lld h %2$lld min
+    static func aiPlaylistHoursMinutes(_ a1: Int, _ a2: Int) -> String { String(format: tr("ai_playlist_hours_minutes"), locale: LanguageBundle.locale, a1, a2) }
+    /// Use my listening
+    static var aiPlaylistUseTaste: String { tr("ai_playlist_use_taste") }
+    /// Sends %1$@ your most played artists, genres and songs and some of your liked songs, so the playlist fits your taste. Nothing else about your account is sent.
+    static func aiPlaylistUseTasteFooter(_ a1: String) -> String { String(format: tr("ai_playlist_use_taste_footer"), locale: LanguageBundle.locale, a1) }
+    /// AI
+    static var aiPlaylistProvider: String { tr("ai_playlist_provider") }
+    /// Model: %1$@. The songs are found on YouTube Music and the playlist is saved to your library.
+    static func aiPlaylistModelFooter(_ a1: String) -> String { String(format: tr("ai_playlist_model_footer"), locale: LanguageBundle.locale, a1) }
+    /// Reading your listening…
+    static var aiPlaylistReadingTaste: String { tr("ai_playlist_reading_taste") }
+    /// Asking %1$@…
+    static func aiPlaylistAsking(_ a1: String) -> String { String(format: tr("ai_playlist_asking"), locale: LanguageBundle.locale, a1) }
+    /// Finding songs on YouTube Music: %1$lld of %2$lld
+    static func aiPlaylistMatching(_ a1: Int, _ a2: Int) -> String { String(format: tr("ai_playlist_matching"), locale: LanguageBundle.locale, a1, a2) }
+    /// Saving the playlist…
+    static var aiPlaylistSaving: String { tr("ai_playlist_saving") }
+    /// Couldn't create the playlist: %1$@
+    static func aiPlaylistFailed(_ a1: String) -> String { String(format: tr("ai_playlist_failed"), locale: LanguageBundle.locale, a1) }
+    /// %1$lld songs · %2$@
+    static func aiPlaylistSummary(_ a1: Int, _ a2: String) -> String { String(format: tr("ai_playlist_summary"), locale: LanguageBundle.locale, a1, a2) }
+    /// Saved to your YouTube Music library.
+    static var aiPlaylistSaved: String { tr("ai_playlist_saved") }
+    /// Couldn't save it to YouTube Music, but you can still play it.
+    static var aiPlaylistNotSaved: String { tr("ai_playlist_not_saved") }
+    /// Open playlist
+    static var aiPlaylistOpen: String { tr("ai_playlist_open") }
+    /// Make another
+    static var aiPlaylistAgain: String { tr("ai_playlist_again") }
+    /// %1$lld suggestions weren't found on YouTube Music and were left out.
+    static func aiPlaylistMissed(_ a1: Int) -> String { String(format: tr("ai_playlist_missed"), locale: LanguageBundle.locale, a1) }
+    /// No API key for %1$@.
+    static func aiErrorNoKey(_ a1: String) -> String { String(format: tr("ai_error_no_key"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ refused the key: %2$@
+    static func aiErrorInvalidKey(_ a1: String, _ a2: String) -> String { String(format: tr("ai_error_invalid_key"), locale: LanguageBundle.locale, a1, a2) }
+    /// Too many requests, or the account's credit or free quota is used up: %1$@
+    static func aiErrorRateLimited(_ a1: String) -> String { String(format: tr("ai_error_rate_limited"), locale: LanguageBundle.locale, a1) }
+    /// The service is busy. Try again in a moment. %1$@
+    static func aiErrorUnavailable(_ a1: String) -> String { String(format: tr("ai_error_unavailable"), locale: LanguageBundle.locale, a1) }
+    /// The AI declined this request. Try wording it differently.
+    static var aiErrorRefused: String { tr("ai_error_refused") }
+    /// The answer was cut short. Try fewer songs.
+    static var aiErrorTruncated: String { tr("ai_error_truncated") }
+    /// The AI's answer couldn't be read. Try again.
+    static var aiErrorBadAnswer: String { tr("ai_error_bad_answer") }
+    /// Error %1$lld: %2$@
+    static func aiErrorHttp(_ a1: Int, _ a2: String) -> String { String(format: tr("ai_error_http"), locale: LanguageBundle.locale, a1, a2) }
+    /// None of the suggested songs were found on YouTube Music.
+    static var aiErrorNothingFound: String { tr("ai_error_nothing_found") }
+    /// AI for playlists
+    static var aiAccountsTitle: String { tr("ai_accounts_title") }
+    /// Connect Gemini, ChatGPT or Claude with your own API key to create playlists from a description.
+    static var aiAccountsFooter: String { tr("ai_accounts_footer") }
+    /// BitChord uses your own API key. Requests go straight from this iPhone to the provider and are billed to your account there; the key stays in this iPhone's Keychain. ChatGPT Plus, Claude Pro and Gemini subscriptions can't be used by other apps. Gemini's API has a free tier: create a key in Google AI Studio.
+    static var aiAccountsIntro: String { tr("ai_accounts_intro") }
+    /// API key
+    static var aiKey: String { tr("ai_key") }
+    /// •••• %1$@
+    static func aiKeySaved(_ a1: String) -> String { String(format: tr("ai_key_saved"), locale: LanguageBundle.locale, a1) }
+    /// Paste your API key
+    static var aiKeyPlaceholder: String { tr("ai_key_placeholder") }
+    /// Connect
+    static var aiKeyConnect: String { tr("ai_key_connect") }
+    /// Get a key
+    static var aiKeyGet: String { tr("ai_key_get") }
+    /// Check key and list models
+    static var aiKeyCheck: String { tr("ai_key_check") }
+    /// Checking the key…
+    static var aiKeyChecking: String { tr("ai_key_checking") }
+    /// The key works.
+    static var aiKeyValid: String { tr("ai_key_valid") }
+    /// Saved, but it couldn't be checked: %1$@
+    static func aiKeyUnverified(_ a1: String) -> String { String(format: tr("ai_key_unverified"), locale: LanguageBundle.locale, a1) }
+    /// Disconnect
+    static var aiKeyDisconnect: String { tr("ai_key_disconnect") }
+    /// Choose a model
+    static var aiModelChoose: String { tr("ai_model_choose") }
+    /// Model: leave empty to use %1$@.
+    static func aiModelFooter(_ a1: String) -> String { String(format: tr("ai_model_footer"), locale: LanguageBundle.locale, a1) }
+    /// Use for playlists
+    static var aiProviderUse: String { tr("ai_provider_use") }
+    /// Used for playlists
+    static var aiProviderInUse: String { tr("ai_provider_in_use") }
 }

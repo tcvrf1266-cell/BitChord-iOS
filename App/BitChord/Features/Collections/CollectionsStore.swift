@@ -364,14 +364,16 @@ final class CollectionsStore {
     }
 
     /// Creates a playlist, seeded with the tracks that opened the picker in the same request, so it
-    /// can't half-succeed into an empty playlist (MainViewModel's `createPlaylist`).
-    func createPlaylist(title: String, privacy: PlaylistPrivacy, songs: [Song]) async {
-        guard service.isSignedIn else { return }
+    /// can't half-succeed into an empty playlist (MainViewModel's `createPlaylist`). Returns the new
+    /// playlist's id, or nil when it wasn't made (or the account changed while it was).
+    @discardableResult
+    func createPlaylist(title: String, privacy: PlaylistPrivacy, songs: [Song]) async -> String? {
+        guard service.isSignedIn else { return nil }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = trimmed.isEmpty ? L10n.newPlaylist : trimmed
         let listener = service.listenerKey
         guard let playlistId = try? await service.createPlaylist(title: name, privacy: privacy, videoIds: songs.map(\.videoId)),
-              listener == service.listenerKey else { return }
+              listener == service.listenerKey else { return nil }
         let created = UserPlaylist(
             playlistId: playlistId,
             title: name,
@@ -386,6 +388,7 @@ final class CollectionsStore {
             [ShelfItem(title: created.title, subtitle: created.subtitle, thumbnailUrl: created.thumbnailUrl, videoId: nil, browseId: created.browseId)]
                 + items.filter { $0.browseId != created.browseId }
         }
+        return playlistId
     }
 
     /// Drops `song` from the playlist page it is being read on, taking the row out from under the

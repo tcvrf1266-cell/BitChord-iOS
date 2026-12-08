@@ -105,11 +105,7 @@ struct Downloader: Sendable {
             // A URL that sat out a long Wi-Fi wait, or a relaunch days later, has expired: resolve
             // again before asking, and hold the new stream to the same length.
             if state.stream.isExpired() {
-                let fresh = try await hooks.reresolve()
-                guard try await contentLength(of: fresh) == total else {
-                    throw DownloadError("The stream changed mid-download — try again")
-                }
-                state.stream = fresh
+                try await moveToFreshStream(&state, total: total, hooks: hooks)
             }
 
             let url = state.stream.url
@@ -118,8 +114,18 @@ struct Downloader: Sendable {
             for (name, value) in state.stream.headers { request.setValue(value, forHTTPHeaderField: name) }
             request.setValue("bytes=\(state.written)-\(state.written + length - 1)", forHTTPHeaderField: "Range")
             let base = state.written
-            let result = try await transfer(request, key: "\(jobKey)@\(state.written)", hooks: hooks) { received, _ in
-                hooks.progress(base + min(received, length), total)
+            let result: TransportResult
+            do {
+                result = try await transfer(request, key: "\(jobKey)@\(state.written)", hooks: hooks) { received, _ in
+                    hooks.progress(base + min(received, length), total)
+                }
+            } catch let error as URLError where error.code == .secureConnectionFailed && !state.reresolved {
+                // A TLS handshake that still fails after the retries is usually the server behind
+                // this URL, not the network: one fresh URL is worth a try (from K007-K/BitChord).
+                state.reresolved = true
+                TrackLog.w("Downloads", "re-resolving \(jobKey) after a TLS failure at \(state.written)")
+                try await moveToFreshStream(&state, total: total, hooks: hooks)
+                continue
             }
             defer { try? FileManager.default.removeItem(at: result.fileURL) }
             // The range's own status in the shareable log (what was *requested*; a stopped-short
@@ -138,19 +144,16 @@ struct Downloader: Sendable {
                 }
                 state.reresolved = true
                 TrackLog.w("Downloads", "re-resolving \(jobKey) after HTTP \(result.statusCode) at \(state.written)")
-                let fresh = try await hooks.reresolve()
-                // Resolving again can land on a different format. Resuming one stream into the
-                // middle of another produces a file that is the right length and unplayable, so a
-                // length that has moved is a failure rather than something to work around.
-                guard try await contentLength(of: fresh) == total else {
-                    throw DownloadError("The stream changed mid-download — try again")
-                }
-                state.stream = fresh
-                await hooks.checkpoint(state)
+                try await moveToFreshStream(&state, total: total, hooks: hooks)
                 continue
             }
             guard (200..<300).contains(result.statusCode) else {
                 throw DownloadError("Download failed (HTTP \(result.statusCode))")
+            }
+            // A captive portal answers with its sign-in page, a 2xx that would be spliced into the
+            // song as if it were audio.
+            if Self.isWebPage(contentType: result.header("Content-Type"), file: result.fileURL) {
+                throw DownloadError("The network sent a web page, not the song. Sign in to the Wi-Fi, then try again")
             }
             // A server that ignores Range answers 200 with the whole file. From the start that is
             // simply the file; anywhere else it would splice the opening into the middle.
@@ -171,6 +174,19 @@ struct Downloader: Sendable {
         }
         try handle.synchronize()
         return state.written
+    }
+
+    /// Resolves the track again and moves the transfer onto the new stream. Resolving again can land
+    /// on a different format, and resuming one stream into the middle of another produces a file
+    /// that is the right length and unplayable, so a length that has moved is a failure rather than
+    /// something to work around.
+    private func moveToFreshStream(_ state: inout TransferCheckpoint, total: Int64, hooks: TransferHooks) async throws {
+        let fresh = try await hooks.reresolve()
+        guard try await contentLength(of: fresh) == total else {
+            throw DownloadError("The stream changed mid-download — try again")
+        }
+        state.stream = fresh
+        await hooks.checkpoint(state)
     }
 
     /// How many bytes the whole track is.

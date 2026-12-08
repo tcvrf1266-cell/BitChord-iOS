@@ -16,6 +16,8 @@ struct AccountScreen: View {
     @Environment(AppRouter.self) private var router
     @State private var alert: AccountAlert?
     @State private var signingInSpotify = false
+    @State private var openingAI = false
+    @State private var aiAccounts = AIPlaylistAccounts.shared
 
     var body: some View {
         let identity = AccountIdentity(model.accounts)
@@ -84,6 +86,15 @@ struct AccountScreen: View {
                 }
             }
 
+            // AI playlists: the listener's own Gemini, OpenAI or Anthropic key.
+            SettingsGroup(header: L10n.aiAccountsTitle, footer: L10n.aiAccountsFooter) {
+                let names = AIProvider.allCases.filter { aiAccounts.isConnected($0) }.map(\.shortName)
+                SettingsRow(symbol: "sparkles", title: L10n.aiAccountsTitle,
+                            subtitle: names.isEmpty ? L10n.tapToConnect : names.joined(separator: ", ")) {
+                    openingAI = true
+                }
+            }
+
             if AppSettings.scrobblingAvailable {
                 scrobblingGroups
             } else {
@@ -98,6 +109,7 @@ struct AccountScreen: View {
         .settingsGroupList()
         .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle(L10n.accountScrobbling)
+        .navigationDestination(isPresented: $openingAI) { AIPlaylistAccountsScreen() }
         .navigationBarTitleDisplayMode(.inline)
         .accountAlert($alert) { which in
             switch which {
