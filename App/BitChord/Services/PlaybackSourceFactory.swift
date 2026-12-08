@@ -471,6 +471,14 @@ final class PlaybackSourceFactory {
         return window
     }
 
+    /// Every byte of `range` of an upgrade's copy onto disk: the whole of a FLAC or an MP3 ahead of
+    /// its swap (see ``UpgradeWarm/Layout/isWalkedFromTheStart``). Bytes already there aren't
+    /// fetched again; cancelling the task stops the fetch.
+    func warmUpgradeRange(for song: Song, stream: ResolvedStream, tag: String, range: Range<Int64>) async {
+        guard let cache, let source = upgradeSource(for: stream) else { return }
+        await cache.warmRange(AudioCacheKey(trackID: song.videoId, rendition: tag), source: source, range: range)
+    }
+
     /// What an upgrade's warm-ups fetch through (the session read-ahead and playback use), or nil
     /// for a stream the cache never serves: a file on this device, HLS, or a playlist the source
     /// loader answers itself. No re-mint on refusal, as in ``forcedAssetFactory(for:stream:tag:silent:)``:

@@ -149,7 +149,7 @@ public final class AudioPlayerEngine {
 
     /// No transitions while true: a Listen Together party (every member would start the next song
     /// at a different moment), or a version swap that owns the standby deck. Also true, whatever it
-    /// was set to, while ``replaceCurrent(with:)`` holds the standby deck.
+    /// was set to, while ``replaceCurrent(with:ifNotReady:)`` holds the standby deck.
     public var transitionsSuspended: Bool {
         get { storedTransitionsSuspended || swapTask != nil }
         set { storedTransitionsSuspended = newValue }
@@ -220,7 +220,7 @@ public final class AudioPlayerEngine {
     /// The ``loadTask`` waiting to reopen after a media-services reset an item reported, which the
     /// other items reporting the same reset don't start again.
     @ObservationIgnored var resetWait: Task<Void, Never>?
-    /// A ``replaceCurrent(with:)`` in flight, and which one (a newer swap supersedes it).
+    /// A ``replaceCurrent(with:ifNotReady:)`` in flight, and which one (a newer swap supersedes it).
     @ObservationIgnored var swapTask: Task<Void, Never>?
     @ObservationIgnored var swapGeneration = 0
     /// How the last swap's crossover began: how far the better copy was from the playing one, in
@@ -229,6 +229,10 @@ public final class AudioPlayerEngine {
     /// (not when it was cut over instead).
     /// For the log and the tests.
     @ObservationIgnored var lastSwap: (skew: TimeInterval, inStep: Bool)?
+    /// The item the latest swap let go rather than cut over to mid-song (see
+    /// ``SwapFallback/keepPlaying``): the current item never changed. Nil while a swap runs, and
+    /// after one that landed.
+    @ObservationIgnored public internal(set) var abandonedSwap: String?
     @ObservationIgnored var preloadTask: Task<Void, Never>?
     /// The item ``preloadTask`` is opening, so a refresh that asks for the same one leaves it be.
     @ObservationIgnored var preloadingItemID: String?

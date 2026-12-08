@@ -153,6 +153,42 @@ final class UpgradeWarmTests: XCTestCase {
         XCTAssertEqual(UpgradeWarm.window(layout, position: 300, duration: 600), 42..<(42 + 312 * bytesPerSecond))
     }
 
+    /// An MP3 is walked from its first frame as a FLAC is: past its ID3 tag when it has one.
+    func testAnMP3IsWalkedFromItsFirstFrame() {
+        // ID3v2.4, no footer, a syncsafe size of 0x01 0x7F = 255 bytes.
+        let tagged = Data("ID3".utf8) + [0x04, 0x00, 0x00, 0x00, 0x00, 0x01, 0x7F]
+        XCTAssertEqual(UpgradeWarm.scan(tagged, length: 5_000_000),
+                       .found(UpgradeWarm.Layout(headerEnd: 265, audio: 265..<5_000_000, isWalkedFromTheStart: true)))
+        // With a footer, ten bytes more.
+        let footed = Data("ID3".utf8) + [0x04, 0x00, 0x10, 0x00, 0x00, 0x01, 0x7F]
+        XCTAssertEqual(UpgradeWarm.scan(footed, length: 5_000_000),
+                       .found(UpgradeWarm.Layout(headerEnd: 275, audio: 275..<5_000_000, isWalkedFromTheStart: true)))
+        // No tag: MPEG-1 Layer III frames from byte zero.
+        XCTAssertEqual(UpgradeWarm.scan(Data([0xFF, 0xFB, 0x90, 0x64] + [UInt8](repeating: 0, count: 60)), length: 3_000_000),
+                       .found(UpgradeWarm.Layout(headerEnd: 0, audio: 0..<3_000_000, isWalkedFromTheStart: true)))
+        // ADTS AAC shares the sync bits but says layer 0: not walked, not read.
+        XCTAssertEqual(UpgradeWarm.scan(Data([0xFF, 0xF1, 0x50, 0x80] + [UInt8](repeating: 0, count: 60)), length: 3_000_000), .unknown)
+    }
+
+    /// Progress counts only the bytes inside the file's range, however the cache's runs lie.
+    func testHeldCountsOnlyTheBytesInTheRange() {
+        XCTAssertEqual(UpgradeWarm.held([0..<100, 200..<300], in: 0..<1_000), 200)
+        XCTAssertEqual(UpgradeWarm.held([0..<100, 200..<300], in: 50..<250), 100)
+        XCTAssertEqual(UpgradeWarm.held([], in: 0..<1_000), 0)
+    }
+
+    /// A walked copy is fetched whole before the swap only while there is still a swap worth
+    /// making once it is in: the 172 MB FLAC that cut over mid-song, at the 113 Mbit/s it arrived
+    /// at, is in well before the end of a nine-minute track; at 2 Mbit/s it never would be.
+    func testAWholeCopyIsWaitedForOnlyWhileItCanStillLandInTime() {
+        let fast = 113_000_000.0 / 8
+        XCTAssertTrue(UpgradeWarm.arrivesInTime(missing: 172_000_000, bytesPerSecond: fast, trackLeft: 540, room: 20))
+        XCTAssertFalse(UpgradeWarm.arrivesInTime(missing: 172_000_000, bytesPerSecond: 2_000_000.0 / 8, trackLeft: 540, room: 20))
+        XCTAssertFalse(UpgradeWarm.arrivesInTime(missing: 1, bytesPerSecond: 0, trackLeft: 540, room: 20), "nothing measured yet")
+        XCTAssertTrue(UpgradeWarm.arrivesInTime(missing: 0, bytesPerSecond: 0, trackLeft: 21, room: 20), "already whole")
+        XCTAssertFalse(UpgradeWarm.arrivesInTime(missing: 0, bytesPerSecond: 0, trackLeft: 19, room: 20), "whole, but too late")
+    }
+
     // MARK: Helpers
 
     /// A STREAMINFO body (34 bytes) whose only meaningful field is the sample rate.

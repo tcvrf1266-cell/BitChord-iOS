@@ -3,7 +3,7 @@ import XCTest
 @testable import Playback
 
 /// A quality upgrade's swap moves the track onto another copy of the same recording while it plays
-/// (``AudioPlayerEngine/replaceCurrent(with:)``). Where the copy stands when the crossover begins is
+/// (``AudioPlayerEngine/replaceCurrent(with:ifNotReady:)``). Where the copy stands when the crossover begins is
 /// the whole of whether the listener hears a moment twice (behind the playhead) or misses one (ahead).
 @MainActor
 final class UpgradeSwapTests: EngineTestCase {

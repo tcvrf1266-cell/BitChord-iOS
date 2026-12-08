@@ -801,14 +801,27 @@ final class PlayerController {
 
     /// Puts the playing row onto another copy of the same recording at the current position: a
     /// quality upgrade's `stream` under `tag`, or (nil tag) back onto its ordinary copy.
-    func reopenCurrent(onRendition tag: String?, stream: ResolvedStream?) {
+    func reopenCurrent(onRendition tag: String?, stream: ResolvedStream?, ifNotReady fallback: SwapFallback = .cut) {
         guard let song = currentSong else { return }
         if let tag {
             sources.setRendition(tag, stream: stream, for: song)
         } else {
             sources.clearRendition(for: song)
         }
-        reopenCurrent()
+        reopenCurrent(ifNotReady: fallback)
+    }
+
+    /// A swap the engine let go rather than cut over to mid-song (``SwapFallback/keepPlaying``):
+    /// the row is still on the copy it plays, so the sources name that copy again, and `playing`,
+    /// the stream that described it, is put back.
+    func stayOnPlayingCopy(rendition tag: String?, stream: ResolvedStream?, describedBy playing: ResolvedStream?) {
+        guard let song = currentSong else { return }
+        if let tag {
+            sources.setRendition(tag, stream: stream, for: song)
+        } else {
+            sources.clearRendition(for: song)
+        }
+        if currentStream == nil { currentStream = playing }
     }
 
     private func updateTransitionSuspension() {
@@ -816,11 +829,11 @@ final class PlayerController {
     }
 
     /// Same row, same timeline, another copy: crossed over without a gap while it plays (see
-    /// ``AudioPlayerEngine/replaceCurrent(with:)``), reopened in place while it's paused.
-    private func reopenCurrent() {
+    /// ``AudioPlayerEngine/replaceCurrent(with:ifNotReady:)``), reopened in place while it's paused.
+    private func reopenCurrent(ifNotReady fallback: SwapFallback = .cut) {
         guard let song = currentSong else { return }
         currentStream = nil
-        engine.replaceCurrent(with: sources.item(for: song))
+        engine.replaceCurrent(with: sources.item(for: song), ifNotReady: fallback)
     }
 
     /// A copy above YouTube (a substitute, an upgrade) that died mid-play is not retried: the row

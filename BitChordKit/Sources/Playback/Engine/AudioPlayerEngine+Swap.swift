@@ -1,6 +1,17 @@
 import AVFoundation
 import BitChordCore
 
+/// What ``AudioPlayerEngine/replaceCurrent(with:ifNotReady:)`` does when the copy isn't ready to
+/// cross over in time while the track plays.
+public enum SwapFallback: Sendable {
+    /// Cut over to it, as a load does: the copy has to replace the playing one (a revert the
+    /// listener asked for, a reopen).
+    case cut
+    /// Keep playing the copy that plays now and let this one go (``AudioPlayerEngine/abandonedSwap``
+    /// names it): a quality upgrade isn't worth a gap. Paused, the cut is silent, so it's still made.
+    case keepPlaying
+}
+
 extension AudioPlayerEngine {
     /// How far ahead of the playhead a copy being swapped in is cued: room to open it and buffer
     /// there while the playing copy carries on. Doubled each time the playhead gets there first.
@@ -32,11 +43,13 @@ extension AudioPlayerEngine {
     ///
     /// Paused, or mid-transition, it reopens as `load` does: there is nothing to hear, or the
     /// standby deck is the blend's. A copy that isn't ready within ``swapDeadline`` (a dead server,
-    /// a playhead stuck buffering) is cut over to the same way; if the queue moves on first, the
-    /// copy is dropped.
-    public func replaceCurrent(with item: PlayableItem) {
+    /// a playhead stuck buffering) is cut over to the same way with ``SwapFallback/cut``; with
+    /// ``SwapFallback/keepPlaying`` the track plays on where it is and the copy is let go. If the
+    /// queue moves on first, the copy is dropped.
+    public func replaceCurrent(with item: PlayableItem, ifNotReady fallback: SwapFallback = .cut) {
         cancelSwap()
         lastSwap = nil
+        abandonedSwap = nil
         guard let replacing = currentItem?.id, isPlaying, active.current?.item.id == replacing, !crossfade.isTransitioning else {
             load(item, startingAt: position, playWhenReady: nil)
             return
@@ -57,6 +70,14 @@ extension AudioPlayerEngine {
             }
             if deck === self.standby { deck.retire(rate: self.rate) }
             guard self.currentItem?.id == replacing else { return }
+            // Still playing: a cut now is heard as silence mid-song (4.2 s on a 172 MB FLAC that
+            // wasn't whole on disk), which an upgrade isn't worth. The copy plays on instead.
+            if fallback == .keepPlaying, self.playWhenReady {
+                PlaybackLog.warning("\(item.id) wasn't ready to swap in after \(TrackLog.ms(since: started))ms; "
+                    + "\(replacing) plays on rather than cut over mid-song", about: item.trackID)
+                self.abandonedSwap = item.id
+                return
+            }
             PlaybackLog.warning("\(item.id) wasn't ready to swap in after \(TrackLog.ms(since: started))ms; cutting over", about: item.trackID)
             self.load(item, startingAt: self.position, playWhenReady: nil)
         }
