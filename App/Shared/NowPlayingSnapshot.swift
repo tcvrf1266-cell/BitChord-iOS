@@ -31,6 +31,12 @@ struct NowPlayingSnapshot: Codable, Hashable {
     var durationMs: Int64
     /// When ``positionMs`` was sampled, so a widget can extrapolate a progress bar while playing.
     var updatedAt: Date
+    /// The playback speed when it isn't 1×, so a running bar moves as fast as the track does; nil
+    /// is 1× (and what a snapshot written before this field reads as).
+    var rate: Double? = nil
+
+    /// ``rate``, or 1×.
+    var speed: Double { rate ?? 1 }
 
     /// Where snapshots live: the App Group's defaults.
     static let defaultsKey = "now_playing_snapshot"

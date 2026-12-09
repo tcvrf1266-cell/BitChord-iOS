@@ -491,7 +491,8 @@ final class WidgetSnapshotObserver: PlaybackEventObserver {
             hasPrevious: player.hasPrevious,
             positionMs: Int64(player.position * 1_000),
             durationMs: Int64(player.duration * 1_000),
-            updatedAt: now
+            updatedAt: now,
+            rate: player.speed == 1 ? nil : Double(player.speed)
         )
     }
 
@@ -527,9 +528,9 @@ final class WidgetSnapshotObserver: PlaybackEventObserver {
         guard drawn.videoId == now.videoId else { return true }
         if (drawn.durationMs > 0) != (now.durationMs > 0) { return true }
         guard now.durationMs > 0 else { return false }
-        if abs(drawn.durationMs - now.durationMs) > 2_000 { return true }
+        if abs(drawn.durationMs - now.durationMs) > 2_000 || abs(drawn.speed - now.speed) > 0.01 { return true }
         var expected = drawn.positionMs
-        if drawn.isPlaying { expected += Int64(now.updatedAt.timeIntervalSince(drawn.updatedAt) * 1_000) }
+        if drawn.isPlaying { expected += Int64(now.updatedAt.timeIntervalSince(drawn.updatedAt) * 1_000 * drawn.speed) }
         return abs(expected - now.positionMs) > 3_000
     }
 

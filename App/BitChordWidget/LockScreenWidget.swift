@@ -179,14 +179,16 @@ struct LockScreenWidgetView: View {
         }
     }
 
-    /// When the track started and when it ends, counted from the moment the app sampled it; nil
+    /// When the track started and when it ends, counted from the moment the app sampled it, in
+    /// wall-clock time at the playback speed (a 3-minute track at 1.5× spans 2 minutes); nil
     /// unless playing with a known length.
     static func playingSpan(_ snapshot: NowPlayingSnapshot?) -> ClosedRange<Date>? {
         guard let snapshot, snapshot.isPlaying, snapshot.durationMs > 0 else { return nil }
+        let speed = min(max(snapshot.speed, 0.25), 4)
         let duration = Double(snapshot.durationMs) / 1_000
         let position = min(max(Double(snapshot.positionMs) / 1_000, 0), duration)
-        let start = snapshot.updatedAt.addingTimeInterval(-position)
-        return start...start.addingTimeInterval(duration)
+        let start = snapshot.updatedAt.addingTimeInterval(-position / speed)
+        return start...start.addingTimeInterval(duration / speed)
     }
 
     static func pausedFraction(_ snapshot: NowPlayingSnapshot?) -> Double? {
