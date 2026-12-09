@@ -255,6 +255,9 @@ struct SettingsScreen: View {
         case .downloadLikedSongs:
             SettingsToggleRow(symbol: "heart.circle", title: L10n.downloadLikedSongs,
                               subtitle: L10n.downloadLikedSongsSubtitle, isOn: $settings.downloadLikedSongs)
+        case .syncDownloadedPlaylists:
+            SettingsToggleRow(symbol: "arrow.triangle.2.circlepath", title: L10n.syncDownloadedPlaylists,
+                              subtitle: L10n.syncDownloadedPlaylistsSubtitle, isOn: $settings.syncDownloadedPlaylists)
 
         case .preferMusicOnly:
             SettingsToggleRow(symbol: "play.rectangle", title: L10n.preferMusicOnly,

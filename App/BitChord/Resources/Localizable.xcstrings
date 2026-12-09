@@ -81693,6 +81693,40 @@
         }
       }
     },
+    "palette_monochrome" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monochrome"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monocromatica"
+          }
+        }
+      }
+    },
+    "palette_monochrome_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Graphite grey instead of a colour, for a quieter look"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grigio grafite al posto del colore, per un aspetto più sobrio"
+          }
+        }
+      }
+    },
     "palette_preview" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -148126,6 +148160,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "专辑封面"
+          }
+        }
+      }
+    },
+    "widget_lock_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The track with live progress and play/pause, on the Lock Screen."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il brano con l'avanzamento in tempo reale e play/pausa, nella schermata di blocco."
+          }
+        }
+      }
+    },
+    "widget_lock_label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now playing (Lock Screen)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In riproduzione (blocco schermo)"
           }
         }
       }

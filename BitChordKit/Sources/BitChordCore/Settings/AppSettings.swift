@@ -102,6 +102,12 @@ public final class AppSettings {
         didSet { write(.downloadLikedSongs, downloadLikedSongs) }
     }
 
+    /// Keep the playlists downloaded whole in step with their online copies (Android 1.10's
+    /// "Keep playlists updated"): new tracks are downloaded, nothing is ever removed.
+    public var syncDownloadedPlaylists: Bool = false {
+        didSet { write(.syncDownloadedPlaylists, syncDownloadedPlaylists) }
+    }
+
     // MARK: Playback
 
     /// Crossfade length in seconds; 0 is off. Clamped to ``crossfadeRange``.
@@ -980,6 +986,7 @@ public final class AppSettings {
         downloadQuality = readEnum(.downloadQuality, default: .lossless)
         wifiOnlyDownloads = readBool(.wifiOnlyDownloads, default: true)
         downloadLikedSongs = readBool(.downloadLikedSongs, default: false)
+        syncDownloadedPlaylists = readBool(.syncDownloadedPlaylists, default: false)
 
         crossfadeSeconds = readInt(.crossfadeSeconds, default: 0)
         smartFadeEnabled = readBool(.smartFadeEnabled, default: false)

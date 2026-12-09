@@ -257,7 +257,12 @@ final class AppModel {
     @ObservationIgnored private(set) lazy var likedDownloads = LikedSongsDownloads(
         settings: settings, likeState: likeState, repository: repository,
         isSignedIn: { [innerTube] in await innerTube.isSignedIn },
-        download: { [weak self] songs, target in _ = self?.downloads.download(songs, as: target) }
+        download: { [weak self] songs, target in _ = self?.downloads.download(songs, as: target, upgrading: false) }
+    )
+    /// Settings → Keep playlists updated: new tracks of downloaded playlists, downloaded.
+    @ObservationIgnored private(set) lazy var playlistSync = PlaylistSyncDownloads(
+        settings: settings, repository: repository, library: downloadLibrary,
+        download: { [weak self] songs, target in _ = self?.downloads.download(songs, as: target, upgrading: false) }
     )
     @ObservationIgnored private var outputRouteTask: Task<Void, Never>?
     @ObservationIgnored private let artworkWarmer = PlayerArtworkWarmer()
@@ -551,6 +556,7 @@ final class AppModel {
             try? await Task.sleep(for: .seconds(2))
             _ = self.downloads
             self.likedDownloads.start()
+            self.playlistSync.start()
         }
         Task.detached(priority: .utility) { [streamResolver] in
             await streamResolver.prewarm()

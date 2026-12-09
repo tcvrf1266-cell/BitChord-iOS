@@ -10,6 +10,9 @@ enum AccentPalette: String, CaseIterable, Identifiable {
     case spotify
     case tidal
     case claude
+    /// Graphite rather than a colour (K007-K/BitChord's monochrome palette). Grey, not black and
+    /// white: a switch's white knob and a filled button's white label stay readable on it.
+    case monochrome
     case custom
 
     var id: String { rawValue }
@@ -24,6 +27,7 @@ enum AccentPalette: String, CaseIterable, Identifiable {
         case .spotify: return "Spotify"
         case .tidal: return "Tidal"
         case .claude: return "Claude"
+        case .monochrome: return L10n.paletteMonochrome
         case .custom: return L10n.paletteCustom
         }
     }
@@ -34,6 +38,7 @@ enum AccentPalette: String, CaseIterable, Identifiable {
         case .spotify: return L10n.paletteSpotifyDetail
         case .tidal: return L10n.paletteTidalDetail
         case .claude: return L10n.paletteClaudeDetail
+        case .monochrome: return L10n.paletteMonochromeDetail
         case .custom: return L10n.paletteCustomDetail
         }
     }
@@ -45,6 +50,7 @@ enum AccentPalette: String, CaseIterable, Identifiable {
         case .spotify: return Self.adaptive(light: 0x14A048, dark: 0x1ED760)
         case .tidal: return Self.adaptive(light: 0x00968F, dark: 0x33FFEE)
         case .claude: return Self.adaptive(light: 0xC15F3C, dark: 0xD97757)
+        case .monochrome: return Self.adaptive(light: 0x3A3A3C, dark: 0x8E8E93)
         case .custom: return Self.color(hex: customHex)
         }
     }

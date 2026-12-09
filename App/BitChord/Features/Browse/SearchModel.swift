@@ -35,6 +35,10 @@ final class SearchModel {
     /// Whether a YouTube Music account is signed in, for the Library filter, which has nothing to
     /// search without one.
     @ObservationIgnored var isSignedIn: @MainActor () -> Bool = { true }
+    /// The songs on the device (downloads and imports): searched first in the Library filter, and
+    /// what a track search falls back to when YouTube Music can't be reached (K007-K/BitChord's
+    /// "In Your Library", 7cf0afc7). Nil leaves the device out.
+    @ObservationIgnored var localSongs: (@MainActor () async -> [Song])?
     @ObservationIgnored private var searchSubmitted = false
     @ObservationIgnored private var newestRequestId = 0
     @ObservationIgnored private var session: Session?
@@ -153,9 +157,22 @@ final class SearchModel {
         session = nil
         loadingMore = false
         let filter = self.filter
+        let localSongs = Self.searchesDevice(filter) ? self.localSongs : nil
         if filter.requiresAuth && !isSignedIn() {
-            results = .error(L10n.librarySignInDescription)
-            resultsAreFinal = true
+            // No account: the library is what is on the device.
+            guard let localSongs else {
+                results = .error(L10n.librarySignInDescription)
+                resultsAreFinal = true
+                return
+            }
+            results = .loading
+            resultsAreFinal = false
+            Task {
+                let local = Self.localMatches(query, in: await localSongs())
+                guard id == newestRequestId else { return }
+                results = local.isEmpty ? .error(L10n.librarySignInDescription) : .success(local)
+                resultsAreFinal = true
+            }
             return
         }
         let key = Self.cacheKey(query, filter)
@@ -179,18 +196,36 @@ final class SearchModel {
             }
             // A search that has been superseded doesn't land, whatever its outcome.
             guard id == newestRequestId else { return }
+            // The device's matches: ahead of the account's in the Library filter; on their own when
+            // the catalogue failed (offline, most likely), so a downloaded song is still found.
+            var local: [SearchResult] = []
+            let wantsLocal: Bool
+            switch outcome {
+            case .success: wantsLocal = filter == .library
+            case .failure: wantsLocal = true
+            }
+            if wantsLocal, let localSongs {
+                local = Self.localMatches(query, in: await localSongs())
+                guard id == newestRequestId else { return }
+            }
             switch outcome {
             case .success(let page):
-                if page.rows.isEmpty {
+                let rows = Self.merged(local, page.rows)
+                if rows.isEmpty {
                     results = .error(L10n.noResults)
                 } else {
-                    cache.put(key, SearchCache.Entry(rows: page.rows, continuation: page.continuation))
+                    cache.put(key, SearchCache.Entry(rows: rows, continuation: page.continuation))
                     session = Session(key: key, requestId: id, filter: filter, continuation: page.continuation)
-                    results = .success(page.rows)
+                    results = .success(rows)
                     resultsAreFinal = true
                 }
             case .failure(let error):
-                results = .error(BrowseErrorText.friendly(error))
+                if local.isEmpty {
+                    results = .error(BrowseErrorText.friendly(error))
+                } else {
+                    results = .success(local)
+                    resultsAreFinal = true
+                }
             }
         }
     }
@@ -271,6 +306,40 @@ final class SearchModel {
         case .topTrack(let song), .track(let song): return "v:\(song.videoId)"
         case .browse(let item): return "b:\(item.browseId)"
         }
+    }
+
+    /// `first`, then whatever of `second` it doesn't already hold.
+    static func merged(_ first: [SearchResult], _ second: [SearchResult]) -> [SearchResult] {
+        guard !first.isEmpty else { return second }
+        var seen = Set<String>()
+        return (first + second).filter { seen.insert(identity($0)).inserted }
+    }
+
+    /// The filters whose rows a song on the device can answer.
+    static func searchesDevice(_ filter: SearchFilter) -> Bool {
+        switch filter {
+        case .all, .songs, .videos, .library: return true
+        case .albums, .artists, .playlists: return false
+        }
+    }
+
+    /// The songs whose title, artist or album hold every word of `query`; titles that start with
+    /// the first word first, then by title.
+    static func localMatches(_ query: String, in songs: [Song], limit: Int = 40) -> [SearchResult] {
+        let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: \.isWhitespace).map(String.init)
+        guard let first = words.first?.lowercased() else { return [] }
+        let hits = songs.filter { song in
+            let fields = [song.title, song.artist, song.albumName ?? ""]
+            return words.allSatisfy { word in fields.contains { $0.localizedStandardContains(word) } }
+        }
+        func leads(_ song: Song) -> Bool { song.title.lowercased().hasPrefix(first) }
+        let sorted = hits.sorted { lhs, rhs in
+            let (left, right) = (leads(lhs), leads(rhs))
+            if left != right { return left }
+            return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+        }
+        return sorted.prefix(limit).map { SearchResult.track($0) }
     }
 }
 

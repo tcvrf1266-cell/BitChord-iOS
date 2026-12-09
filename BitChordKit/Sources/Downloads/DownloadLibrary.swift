@@ -288,7 +288,8 @@ public final class DownloadLibrary {
     /// those differ for a music video swapped for its catalogue track; on iOS the queue saves the
     /// exact row asked for (as Android now does too), but the two-id shape is kept so a resolver
     /// that does swap still files under both.
-    func remember(asked: Song, fetched: Song, file: URL, downloadFormat: String? = nil, artworkPath: String? = nil) {
+    func remember(asked: Song, fetched: Song, file: URL, downloadFormat: String? = nil, artworkPath: String? = nil,
+                  requestedQuality: DownloadQuality? = nil) {
         guard let path = store.relativePath(of: file) else {
             DebugLog.e("Downloads", "refusing to record \(file.lastPathComponent): outside the download folder")
             return
@@ -313,10 +314,51 @@ public final class DownloadLibrary {
                 path: path,
                 downloadFormat: downloadFormat,
                 dateAddedSeconds: added,
-                origin: .download
+                origin: .download,
+                requestedQuality: requestedQuality ?? records[song.videoId]?.requestedQuality
             )
         }
         persist()
+    }
+
+    /// Whether the file saved for `videoId` already answers a download asked at `quality`
+    /// (K007-K/BitChord 91b6c045). A lossy file doesn't answer Lossless, and a Standard one doesn't
+    /// answer High, unless it was already checked at that quality and no source had better.
+    /// Imported files and files with no record always do: there is nothing to compare them with.
+    public func satisfiesQuality(_ videoId: String, target quality: DownloadQuality) -> Bool {
+        guard savedFileURL(for: videoId) != nil else { return false }
+        guard let record = records[videoId], record.origin != .imported else { return true }
+        if record.requestedQuality == .lossless || record.requestedQuality == quality { return true }
+        let ext = (record.path as NSString).pathExtension.lowercased()
+        let badge = record.downloadFormat?.uppercased() ?? ""
+        let lossless = ext == "flac" || ext == "wav"
+            || badge.contains("FLAC") || badge.contains("ALAC") || badge.contains("DOLBY")
+        switch quality {
+        case .lossless: return lossless
+        case .high: return lossless || record.requestedQuality != .standard
+        case .standard: return true
+        }
+    }
+
+    /// Records that `videoId`'s file was checked at `quality` and no source had better, so the next
+    /// request at that quality doesn't search again.
+    func markCheckedQuality(_ videoId: String, quality: DownloadQuality) {
+        guard let path = saved[videoId] else { return }
+        var changed = false
+        for (id, var record) in records where id == videoId || record.path == path {
+            guard record.requestedQuality != quality else { continue }
+            record.requestedQuality = quality
+            records[id] = record
+            changed = true
+        }
+        if changed { persist() }
+    }
+
+    /// Deletes the file an upgrade replaced (an `.m4a` for its `.flac`), once no record names it.
+    func removeReplacedFileIfUnused(_ relativePath: String) {
+        guard !records.values.contains(where: { $0.path == relativePath }),
+              !saved.values.contains(relativePath) else { return }
+        store.delete(relativePath: relativePath)
     }
 
     /// Record a file copied in from Files.

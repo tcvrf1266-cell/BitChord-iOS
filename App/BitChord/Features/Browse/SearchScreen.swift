@@ -75,6 +75,12 @@ struct SearchScreen: View {
         .onAppear {
             if search.catalog == nil { search.catalog = model.repository }
             search.isSignedIn = { [weak model] in model?.accounts.isSignedIn ?? false }
+            if search.localSongs == nil {
+                search.localSongs = { [weak model] in
+                    guard let model else { return [] }
+                    return await model.downloadLibrary.listSongs(includeImported: true)
+                }
+            }
             #if DEBUG
             if let text = BrowseDebugLaunch.take("typing:") { search.onQueryChange(text) }
             #endif

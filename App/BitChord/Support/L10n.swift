@@ -3398,4 +3398,8 @@ enum L10n {
     static var layoutRecommendations: String { tr("layout_recommendations") }
     /// Your library
     static var layoutYourLibrary: String { tr("layout_your_library") }
+    /// Monochrome
+    static var paletteMonochrome: String { tr("palette_monochrome") }
+    /// Graphite grey instead of a colour, for a quieter look
+    static var paletteMonochromeDetail: String { tr("palette_monochrome_detail") }
 }

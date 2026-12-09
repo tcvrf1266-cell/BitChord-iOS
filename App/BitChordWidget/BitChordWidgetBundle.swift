@@ -10,6 +10,7 @@ struct BitChordWidgetBundle: WidgetBundle {
         NowPlayingSquareWidget()
         NowPlayingWideWidget()
         NowPlayingPillWidget()
+        NowPlayingLockScreenWidget()
     }
 }
 
