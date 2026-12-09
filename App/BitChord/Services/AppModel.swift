@@ -373,7 +373,7 @@ final class AppModel {
         automixStopped = stopped
         automixBudget = budget
         let search = InnerTubeSongSearch(repository: repository)
-        automix = AutomixTransitionPlanner(isStopped: { stopped.value }) {
+        let automixPlanner = AutomixTransitionPlanner(isStopped: { stopped.value }) {
             // Made with the analyzer, so nothing watches the battery for a listener who never mixes.
             let battery = BatteryMonitor()
             return TrackAnalyzer(
@@ -389,6 +389,9 @@ final class AppModel {
                 }
             )
         }
+
+        automixPlanner.lyricSafe = { [settings] in settings.automixLyricSafe }
+        automix = automixPlanner
 
         versionAlignment = VersionAlignmentService(
             aligner: VersionAlignmentService.makeAligner(renditions: renditions, session: BitChordHTTP.session),

@@ -64,6 +64,9 @@ final class AutomixTransitionPlanner: TransitionPlanning {
     @ObservationIgnored private var lastVerdict = ""
     @ObservationIgnored private var lastGuardNote = ""
 
+    /// Whether the listener asked for lyric-safe Automix (``VocalGuard/lyricSafe(_:outgoing:incoming:outgoingSung:incomingSung:outgoingLength:playbackTime:)``).
+    /// Off, the planner's mix plays as planned: on the music alone, as Automix always mixed.
+    @ObservationIgnored var lyricSafe: @MainActor () -> Bool = { false }
     /// A track's synced lyric lines, for the loop mix (nil: none). Set by the app model.
     @ObservationIgnored var loopMixLyrics: (@MainActor (Song, Double) async -> [LyricLine]?)?
     /// Each track's sung stretches once its lyrics have been asked for: `.some(nil)` when it has
@@ -120,23 +123,27 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             fadeSeconds: context.fallbackOverlap,
             mode: .smart
         )
-        // No words lost to the mix: the incoming song isn't cued past its first sung line, nor the
-        // outgoing one faded out while it still sings (synced lyrics first, the vocal model else).
-        askLyrics(outgoing, seconds: context.duration)
-        askLyrics(incoming, seconds: incomingDuration ?? next.duration)
-        let guarded = VocalGuard.guarded(
-            planned,
-            outgoing: current,
-            incoming: next,
-            outgoingSung: lyricSpans[outgoing.videoId] ?? nil,
-            incomingSung: lyricSpans[incoming.videoId] ?? nil,
-            outgoingLength: context.duration,
-            playbackTime: context.position
-        )
-        let plan = guarded.plan
-        if let note = guarded.note, note != lastGuardNote {
-            lastGuardNote = note
-            DebugLog.d("Automix", "vocal guard \(outgoing.videoId)->\(incoming.videoId): \(note)")
+        var plan = planned
+        if lyricSafe() {
+            // No words lost to the mix: the incoming song isn't cued past its first sung line, nor
+            // the outgoing one faded out while it still sings (synced lyrics first, the vocal model
+            // else), and a mix the guard had to move is rebuilt to fit where it now lands.
+            askLyrics(outgoing, seconds: context.duration)
+            askLyrics(incoming, seconds: incomingDuration ?? next.duration)
+            let guarded = VocalGuard.lyricSafe(
+                planned,
+                outgoing: current,
+                incoming: next,
+                outgoingSung: lyricSpans[outgoing.videoId] ?? nil,
+                incomingSung: lyricSpans[incoming.videoId] ?? nil,
+                outgoingLength: context.duration,
+                playbackTime: context.position
+            )
+            plan = guarded.plan
+            if let note = guarded.note, note != lastGuardNote {
+                lastGuardNote = note
+                DebugLog.d("Automix", "vocal guard \(outgoing.videoId)->\(incoming.videoId): \(note)")
+            }
         }
         let currentState = analyzer.state(of: outgoing.videoId)
         let nextState = analyzer.state(of: incoming.videoId)

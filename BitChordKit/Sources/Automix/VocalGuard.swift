@@ -170,3 +170,126 @@ public enum VocalGuard {
 
     private static func format(_ seconds: Double) -> String { String(format: "%.1f", seconds) }
 }
+
+// MARK: - Lyric-safe Automix
+
+extension VocalGuard {
+    /// The tempo stretch a lyric-safe mix keeps: undoing it when the mix ends is a change too small
+    /// to hear. More than that, undone two seconds after it began (the guard often leaves no
+    /// longer), was heard as the incoming song stumbling.
+    public static let steadyStretch = 0.02
+    /// The shortest mix the lyric-safe mode makes, unless the guard left even less.
+    public static let steadyMinFade = 1.5
+    /// The longest mix of two beat grids that drift apart, in the outgoing song's beats: one bar,
+    /// so they part by a fraction of a beat before the outgoing song is gone.
+    public static let steadyDriftBeats = 4.0
+
+    /// Automix that keeps its transitions off the singing, the listener's choice (plain Automix
+    /// mixes on the music alone). Runs ``guarded(_:outgoing:incoming:outgoingSung:incomingSung:outgoingLength:playbackTime:)``
+    /// and, when the guard had to move the plan, rebuilds it as one consistent mix around the moves
+    /// instead of the planner's mix with its times shifted underneath it (its bass swap, filter ride
+    /// and stretch had been sized for a different window).
+    ///
+    /// The rebuilt mix is a crossfade that follows the beat: it starts on the outgoing song's beat,
+    /// the incoming song enters on one of its downbeats (where the guard cued it), the low end
+    /// changes hands on the beat nearest the middle, and a stretch is kept only when undoing it
+    /// can't be heard (``steadyStretch``). Grids that would drift apart get one bar at most, with
+    /// the outgoing song pulled behind a closing filter; with no grid worth trusting it is an
+    /// equal-power crossfade, the floor every mix falls back to.
+    public static func lyricSafe(
+        _ plan: TransitionPlan,
+        outgoing: TrackAnalysis,
+        incoming: TrackAnalysis,
+        outgoingSung: [LoopMix.Span]?,
+        incomingSung: [LoopMix.Span]?,
+        outgoingLength: Double,
+        playbackTime: Double
+    ) -> Outcome {
+        let moved = guarded(plan, outgoing: outgoing, incoming: incoming, outgoingSung: outgoingSung,
+                            incomingSung: incomingSung, outgoingLength: outgoingLength, playbackTime: playbackTime)
+        guard let note = moved.note else { return moved }
+        var result = moved.plan
+        let planned = result.incomingPlaybackRate.isFinite && result.incomingPlaybackRate > 0 ? result.incomingPlaybackRate : 1
+        let rate = abs(planned - 1) <= steadyStretch ? planned : 1
+        let outBPM = outgoing.bpm.isFinite ? outgoing.bpm : 0
+        let inBPM = TransitionPolicy.alignTempoOctave(outgoingBPM: outBPM, incomingBPM: incoming.bpm.isFinite ? incoming.bpm : 0)
+        let trusted = outBPM >= TransitionPolicy.minBPM && outBPM <= TransitionPolicy.maxBPM && inBPM > 0
+            && min(outgoing.beatConfidence, incoming.beatConfidence) >= TransitionPolicy.minDJConfidence
+        // Whether the two grids stay together through the mix, at the rate it now runs at.
+        let together = trusted && abs(outBPM / (inBPM * rate) - 1) <= steadyStretch
+        let beat = trusted ? 60 / outBPM : 0
+
+        var start = result.transitionStart
+        var fade = result.fadeSeconds
+        if !together {
+            let longest = max(steadyMinFade, beat > 0 ? steadyDriftBeats * beat : 3)
+            if fade > longest + 0.05 {
+                // The end stays where the guard put it, so whatever singing it let into the fade's
+                // first stretch is still heard at nearly full level; the start moves up, onto the
+                // beat nearest that if there is one close enough not to give that back.
+                let end = start + fade
+                var newStart = end - longest
+                let earliest = newStart - 0.7 * (fade - longest)
+                if beat > 0, let onBeat = nearestBeat(outgoing, to: newStart, within: beat / 2),
+                   onBeat >= max(start, earliest), onBeat + longest <= end + 0.05 {
+                    newStart = onBeat
+                }
+                start = newStart
+                fade = longest
+            }
+        }
+
+        result.transitionStart = start
+        result.fadeSeconds = fade
+        result.transitionEnd = start + fade
+        result.handoffStartSeconds = 0
+        result.handoffDuration = fade
+        result.incomingPlaybackRate = rate
+        result.incomingHandoffTime = result.incomingCueTime + fade * rate
+        result.transitionBeats = beat > 0 ? Int((fade / beat).rounded()) : 0
+        result.handoffFraction = TransitionPlan.defaultHandoffFraction
+        result.bedPosition = TransitionPlan.defaultBedPosition
+        // Zero unless beat-matched, as the plan documents them.
+        result.outgoingBPM = together ? outBPM : 0
+        result.incomingBPM = together ? inBPM : 0
+        if trusted {
+            result.transitionStyle = together ? .djBlend : .djFilter
+            result.bassSwap = true
+            let middle = beat > 0 ? (fade / 2 / beat).rounded() * beat : fade / 2
+            result.bassSwapFraction = fade > 0 ? min(max(middle / fade, 0.3), 0.7) : 0.5
+            result.filterSweep = together ? 0 : TransitionPlanner.filterSweep
+        } else {
+            result.transitionStyle = .equalPower
+            result.bassSwap = false
+            result.filterSweep = 0
+        }
+        result.shouldStart = playbackTime >= result.transitionStart
+        result.vocalOverlap = TransitionPolicy.simultaneousVocalFraction(
+            outgoing: outgoing,
+            incoming: incoming,
+            outStart: result.transitionStart,
+            outEnd: result.transitionEnd,
+            inStart: result.incomingCueTime,
+            rate: rate
+        ) ?? result.vocalOverlap
+        result.reason += "+steady"
+        let shape = trusted ? (together ? "on one grid" : "one bar, filtered") : "plain"
+        return Outcome(plan: result, note: note + " · steady mix \(format(fade)) s, \(shape), rate \(String(format: "%.3f", rate))")
+    }
+
+    /// The outgoing song's beat nearest `time`, within `reach`: its downbeats, filled in a beat at
+    /// a time.
+    static func nearestBeat(_ analysis: TrackAnalysis, to time: Double, within reach: Double) -> Double? {
+        let interval = analysis.beatInterval
+        var best: Double?
+        for downbeat in analysis.downbeats where downbeat.isFinite && abs(downbeat - time) <= reach + 4 * max(interval, 0) {
+            for step in 0..<4 {
+                let beat = downbeat + Double(step) * max(interval, 0)
+                guard abs(beat - time) <= reach else { continue }
+                if best.map({ abs(beat - time) < abs($0 - time) }) ?? true { best = beat }
+                if interval <= 0 { break }
+            }
+        }
+        return best
+    }
+}

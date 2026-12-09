@@ -165,10 +165,23 @@ final class AddonClient: @unchecked Sendable {
         // accepted (the device decodes it and the listener wants it). Asked on every call rather
         // than memoised with the rest, so a listener switching Atmos, or the audio route changing
         // to one that decodes it, is heard by the next request.
-        if !params.contains(where: { $0.0 == Self.atmosKey }), await atmosWanted() {
-            params.append((Self.atmosKey, Self.atmosAuto))
+        if !params.contains(where: { $0.0 == Self.atmosKey }) {
+            if await atmosWanted() { params.append((Self.atmosKey, Self.atmosAuto)) }
+        } else if await atmosWanted(), let index = params.firstIndex(where: { $0.0 == Self.atmosKey }),
+                  await declaredAtmosOptions().contains(where: { $0.caseInsensitiveCompare(Self.atmosAuto) == .orderedSame }) {
+            // An addon whose own `atmos` setting offers `auto` but defaults to stereo: the listener
+            // asked for Atmos in Settings, and `auto` still answers stereo where there's no
+            // immersive mix, so nothing is lost by asking. Its other values are left alone (a
+            // strict "on" would turn a stereo-only track into an error).
+            params[index].1 = Self.atmosAuto
         }
         return params
+    }
+
+    /// The values the addon's manifest offers for its own `atmos` setting (empty: none declared).
+    private func declaredAtmosOptions() async -> [String] {
+        let declared = (try? await manifest().get())?.settings ?? []
+        return declared.first { $0.key == Self.atmosKey }?.options ?? []
     }
 
     /// What the manifest and the tier decide, without the `atmos` hint.
@@ -197,6 +210,12 @@ final class AddonClient: @unchecked Sendable {
             let quality = declared.first { $0.key == Self.qualityKey }
             set(Self.qualityKey, Self.matchTier(tier, options: quality?.options ?? [], labels: quality?.optionLabels ?? [:]) ?? tier)
         }
+        // Once per manifest read: whether this addon says anything about immersive audio at all,
+        // the first thing to look at when Dolby Atmos never arrives from it.
+        let atmos = declared.first { $0.key == Self.atmosKey }
+        SourcesLog.d("addon \(Self.redact(baseUrl)) settings for \(tier.nonBlank ?? "any tier"): "
+            + "quality=\(params.first { $0.0 == Self.qualityKey }?.1 ?? "-"), atmos "
+            + (atmos.map { "declared (default \($0.defaultValue ?? "none"), options \($0.options))" } ?? "not declared; the auto hint is sent when Atmos is on"))
         quietLock.withLock { settingsMemo[tier] = (Date(), params) }
         return params
     }

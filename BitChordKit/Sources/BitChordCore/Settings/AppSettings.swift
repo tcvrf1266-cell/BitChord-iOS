@@ -131,6 +131,13 @@ public final class AppSettings {
         didSet { write(.automixPerformanceMode, automixPerformanceMode.rawValue) }
     }
 
+    /// Automix keeps its transitions off the singing (synced lyrics first, the vocal model else),
+    /// falling back to a short beat-following crossfade where that leaves no room for a blend.
+    /// Off, Automix mixes on the music alone, as it always has. iOS only.
+    public var automixLyricSafe: Bool = false {
+        didSet { write(.automixLyricSafe, automixLyricSafe) }
+    }
+
     public var skipSilence: Bool = false {
         didSet { write(.skipSilence, skipSilence) }
     }
@@ -991,6 +998,7 @@ public final class AppSettings {
         crossfadeSeconds = readInt(.crossfadeSeconds, default: 0)
         smartFadeEnabled = readBool(.smartFadeEnabled, default: false)
         automixPerformanceMode = readEnum(.automixPerformanceMode, default: .automatic)
+        automixLyricSafe = readBool(.automixLyricSafe, default: false)
         skipSilence = readBool(.skipSilence, default: false)
         sleepTimerFadeOut = readBool(.sleepTimerFadeOut, default: true)
         showTotalDuration = readBool(.showTotalDuration, default: false)

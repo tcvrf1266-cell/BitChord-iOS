@@ -123,6 +123,11 @@ final class QualityUpgradeController {
     @ObservationIgnored private let prove: @MainActor (Song, ResolvedStream, String) async -> TimeInterval?
     @ObservationIgnored private var job: Task<Void, Never>?
     @ObservationIgnored private var jobVideoId: String?
+    /// The play (``playKey(_:)``) whose proved copy was shelved while it went on playing — the
+    /// copies wouldn't line up, the copy arrived too late, the end was too near. Nothing about it
+    /// changes before the play ends, so it waits for the replay rather than being proved, aligned
+    /// and shelved again at every checkpoint: a hi-res 'Thriller' went round every 5 s for minutes.
+    @ObservationIgnored private var heldForReplay: String?
     /// The copy the running look has in hand and hasn't swapped in yet, so a lowered ceiling can
     /// tell one it still allows from one it doesn't (``follow(_:)``).
     @ObservationIgnored private var candidate: ResolvedStream?
@@ -164,11 +169,11 @@ final class QualityUpgradeController {
     /// How often the whole-copy warm (see ``warmWholeCopy(of:stream:tag:duration:)``) looks at how
     /// much of the copy has arrived.
     static let wholeCheck: Duration = .milliseconds(500)
-    /// The longest the alignment before a swap may take; past it the swap goes ahead unaligned only
-    /// when the copies' lengths agree within ``unalignedLengthSlack``.
+    /// The longest the alignment before a swap may take; past it the copy is kept for a replay
+    /// (no swap is ever made unaligned).
     static let alignTimeout: Duration = .seconds(4)
-    /// Copies whose lengths differ by more than this are never crossed over unaligned: the
-    /// difference is mostly lead-in, and it would be heard as a skip.
+    /// Copies whose lengths differ by more than this mostly differ in lead-in, which only the
+    /// alignment can say; kept for the record (no swap is made unaligned, whatever the lengths).
     static let unalignedLengthSlack: TimeInterval = 0.1
     /// How long a closing word ("kept for the next play", "no better copy") stays on the badge.
     static let briefStatus: Duration = .seconds(5)
@@ -259,6 +264,7 @@ final class QualityUpgradeController {
     /// A new track (or a repeat) started: the previous one's search is abandoned, and a fresh
     /// play of this one may be looked at again.
     func trackStarted(_ song: Song, previous: Song?) {
+        heldForReplay = nil
         if let previous, previous.videoId != song.videoId { setAside(previous) }
         upgrade.onPlaybackStarted(song.videoId, rendition: player?.sources.renditionTag(for: song))
         if status?.videoId != song.videoId { status = nil }
@@ -282,6 +288,8 @@ final class QualityUpgradeController {
         // Nothing found now could be swapped in: the question waits for a replay, rather than
         // being searched for, or a shelved copy proved and shelved again, at every checkpoint.
         guard roomToSwap(length: player.engine.duration) else { return }
+        // Shelved earlier in this same play: the replay takes it from the top.
+        guard heldForReplay != Self.playKey(song) else { return }
         // Back on a row whose better copy was found on an earlier visit: the row plays its ordinary
         // copy again, and the shelved one is proved back in rather than searched for.
         let returning = player.sources.renditionTag(for: song) == nil && !isPinned(song.videoId)
@@ -677,13 +685,15 @@ final class QualityUpgradeController {
                     + (aligned.offset < 0 ? "earlier" : "later") + " on its own timeline (correlation "
                     + String(format: "%.2f", aligned.confidence) + (aligned.sampleAccurate ? ", waveform" : ", envelope only")
                     + "), measured in \(TrackLog.ms(since: measuring))ms", song)
-            } else if let reference, abs(proved - reference) > Self.unalignedLengthSlack {
-                Self.log("upgrade shelved: the copies' lengths differ by " + String(format: "%.2f", abs(proved - reference))
-                    + " s and their audio couldn't be lined up; kept for a replay", song)
+            } else {
+                // Equal lengths don't make equal timelines ('...Baby One More Time' lined up 29 ms
+                // apart at the same length), and a crossover even that far off is heard as a
+                // stutter. Without a certain alignment the copy waits for the next play, from the top.
+                Self.log("upgrade shelved: the copies' audio couldn't be lined up with certainty"
+                    + (reference.map { " (lengths " + String(format: "%.2f", abs(proved - $0)) + " s apart)" } ?? "")
+                    + " in \(TrackLog.ms(since: measuring))ms; kept for a replay", song)
                 shelve(song, stream: found)
                 return
-            } else {
-                Self.log("upgrade alignment: not measured (\(TrackLog.ms(since: measuring))ms); the lengths agree, so the copies meet on the same timestamp", song)
             }
             guard !Task.isCancelled else { return }
         }
@@ -758,6 +768,7 @@ final class QualityUpgradeController {
     /// kept for a return visit and the badge goes out, rather than reading "Upgrading quality"
     /// the next time this track plays.
     private func shelve(_ song: Song, stream: ResolvedStream) {
+        if isStillPlaying(song) { heldForReplay = Self.playKey(song) }
         upgrade.shelve(song.videoId, stream: stream)
         nerdStats.onLosslessRaceEnd(song.videoId)
         // Said for a moment, so a badge that was counting up doesn't just vanish: the copy waits
@@ -936,6 +947,11 @@ final class QualityUpgradeController {
             try? await Task.sleep(for: .milliseconds(100))
         }
         return nil
+    }
+
+    /// One play of one queue row: a repeat or a return visit is another.
+    private static func playKey(_ song: Song) -> String {
+        "\(song.queueEntryId ?? "-")|\(song.videoId)"
     }
 
     private func isStillPlaying(_ song: Song) -> Bool {

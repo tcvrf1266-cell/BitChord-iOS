@@ -22,6 +22,8 @@ extension AppSettings {
         case crossfadeSeconds = "crossfade_seconds"
         case smartFadeEnabled = "smart_fade_enabled"
         case automixPerformanceMode = "automix_performance_mode"
+        /// iOS only: Automix that keeps its transitions off the singing.
+        case automixLyricSafe = "automix_lyric_safe"
         case skipSilence = "skip_silence"
         case sleepTimerFadeOut = "sleep_timer_fade_out"
         case showTotalDuration = "show_total_duration"

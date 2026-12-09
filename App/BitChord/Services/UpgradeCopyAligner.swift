@@ -11,9 +11,13 @@ import Foundation
 /// moment of both timelines (``AudioPlayerEngine/replaceCurrent(with:ifNotReady:contentOffset:)``),
 /// so without the offset the difference is heard as a hiccup: a sliver skipped or heard twice.
 ///
-/// Two passes. Onset envelopes (10 ms frames, ±3 s) find the region, robust to the copies' different
-/// mastering; the waveforms (11.025 kHz, ±20 ms around it) then pin it to a fraction of a
-/// millisecond. A pass that doesn't agree well enough leaves the coarser answer, or none.
+/// Two passes. Onset envelopes (10 ms frames, ±3 s) find the candidate regions, robust to the
+/// copies' different mastering; the waveforms (11.025 kHz, ±20 ms around each) then pin the right
+/// one to a fraction of a millisecond. Only an answer the waveforms confirm, and that no other
+/// candidate comes close to, is given: music built from repeated bars matches itself a bar (or a
+/// beat) along almost as well as at the true offset, and crossing over there skipped or repeated
+/// that bar ('OCCHIALE + SWAG': copies of equal length, aligned 766 ms off at a correlation of 0.57).
+/// Anything less certain is no answer, and the copy waits for the next play, which needs none.
 enum UpgradeCopyAligner {
     struct Alignment: Equatable, Sendable {
         /// Seconds: new-copy time = playing-copy time + offset.
@@ -32,7 +36,15 @@ enum UpgradeCopyAligner {
     /// How far the fine pass looks either side of the envelope's answer.
     static let fineReach: TimeInterval = 0.02
     static let minEnvelopeConfidence = 0.45
-    static let minWaveConfidence = 0.5
+    /// The waveforms of two encodings of one master agree almost perfectly (1.00 was logged for
+    /// AAC against FLAC); a different master, or the wrong bar, comes well below this.
+    static let minWaveConfidence = 0.8
+    /// How far below the best a candidate at another offset must score for the best to stand.
+    static let ambiguityMargin = 0.08
+    /// Envelope peaks whose waveforms are compared.
+    static let candidatePeaks = 6
+    /// Lags closer than this (in samples at ``sampleRate``, about 15 ms) are the same answer.
+    static let sameAnswer = 165
 
     /// Measures around `position` (the playing copy's playhead). Nil when either copy doesn't decode
     /// there (bytes not on disk yet, an unreadable container) or the two don't agree anywhere.
@@ -70,30 +82,52 @@ enum UpgradeCopyAligner {
         guard lowFrame <= highFrame else { return nil }
         let minFrames = Int(Double(es.count) * 0.7)
         var envelopeScores = [Double](repeating: -2, count: highFrame - lowFrame + 1)
-        var bestFrame = lowFrame
-        var bestEnvelope = -2.0
         for lag in lowFrame...highFrame {
             guard let r = pearson(es, et, lag: lag, minOverlap: minFrames) else { continue }
             envelopeScores[lag - lowFrame] = r
-            if r > bestEnvelope { bestEnvelope = r; bestFrame = lag }
         }
-        guard bestEnvelope >= minEnvelopeConfidence else { return nil }
-        var coarseFrames = Double(bestFrame)
-        let index = bestFrame - lowFrame
-        if index > 0, index < envelopeScores.count - 1 {
-            coarseFrames += parabolicPeak(envelopeScores[index - 1], bestEnvelope, envelopeScores[index + 1])
+        // Every local peak good enough to be the answer, best first: the true offset and, in music
+        // made of repeated bars, the same bar one along.
+        var peaks: [(frame: Int, score: Double)] = []
+        for index in envelopeScores.indices {
+            let r = envelopeScores[index]
+            guard r >= minEnvelopeConfidence,
+                  index == 0 || envelopeScores[index - 1] <= r,
+                  index == envelopeScores.count - 1 || envelopeScores[index + 1] < r else { continue }
+            peaks.append((lowFrame + index, r))
         }
-        let coarseSamples = coarseFrames * Double(hop)
-        let coarse = Alignment(offset: base + coarseSamples / rate, confidence: bestEnvelope, sampleAccurate: false)
+        guard !peaks.isEmpty else { return nil }
+        peaks.sort { $0.score > $1.score }
 
-        // Pass 2: the waveforms, within `fineReach` of the envelope's lag.
-        let reach = Int(fineReach * rate)
-        let center = Int(coarseSamples.rounded())
-        let minSamples = Int(Double(s.count) * 0.7)
+        // Pass 2: each peak's waveforms, within `fineReach` of its lag.
         var squares = [Double](repeating: 0, count: t.count + 1)
         for j in 0..<t.count { squares[j + 1] = squares[j] + Double(t[j]) * Double(t[j]) }
         var sourceSquares = [Double](repeating: 0, count: s.count + 1)
         for i in 0..<s.count { sourceSquares[i + 1] = sourceSquares[i] + Double(s[i]) * Double(s[i]) }
+        var answers: [(samples: Double, score: Double)] = []
+        for peak in peaks.prefix(candidatePeaks) {
+            var coarseFrames = Double(peak.frame)
+            let index = peak.frame - lowFrame
+            if index > 0, index < envelopeScores.count - 1 {
+                coarseFrames += parabolicPeak(envelopeScores[index - 1], peak.score, envelopeScores[index + 1])
+            }
+            let center = Int((coarseFrames * Double(hop)).rounded())
+            guard let fine = waveformPeak(s, t, around: center, sourceSquares: sourceSquares, squares: squares, rate: rate) else { continue }
+            answers.append(fine)
+        }
+        guard let best = answers.max(by: { $0.score < $1.score }), best.score >= minWaveConfidence else { return nil }
+        // Another offset nearly as good: the music repeats itself here, and no answer is safe.
+        let rival = answers.filter { abs($0.samples - best.samples) > Double(sameAnswer) }.map(\.score).max() ?? -2
+        guard rival < best.score - ambiguityMargin else { return nil }
+        return Alignment(offset: base + best.samples / rate, confidence: best.score, sampleAccurate: true)
+    }
+
+    /// The best waveform lag within ``fineReach`` of `center` (samples: s[i] against t[i + lag]),
+    /// refined between samples, and its normalized correlation; nil when no lag overlaps enough.
+    static func waveformPeak(_ s: [Float], _ t: [Float], around center: Int, sourceSquares: [Double], squares: [Double],
+                             rate: Double) -> (samples: Double, score: Double)? {
+        let reach = Int(fineReach * rate)
+        let minSamples = Int(Double(s.count) * 0.7)
         var waveScores = [Double](repeating: -2, count: 2 * reach + 1)
         var bestLag = center
         var bestWave = -2.0
@@ -115,13 +149,13 @@ enum UpgradeCopyAligner {
                 }
             }
         }
-        guard bestWave >= minWaveConfidence else { return coarse }
+        guard bestWave > -2 else { return nil }
         var fineSamples = Double(bestLag)
         let waveIndex = bestLag - (center - reach)
         if waveIndex > 0, waveIndex < waveScores.count - 1 {
             fineSamples += parabolicPeak(waveScores[waveIndex - 1], bestWave, waveScores[waveIndex + 1])
         }
-        return Alignment(offset: base + fineSamples / rate, confidence: bestWave, sampleAccurate: true)
+        return (fineSamples, bestWave)
     }
 
     /// Half-wave-rectified rise of log frame energy: where notes and beats begin, the part of the

@@ -74,7 +74,14 @@ enum PlaybackStatsSampler {
         var stats = PlaybackStats(itemID: itemID, declared: declared)
         // An HLS asset has no asset-level tracks; its variant's track shows up on the player item.
         let assetTrack = try? await playerItem.asset.loadTracks(withMediaType: .audio).first
-        let itemTrack = playerItem.tracks.lazy.compactMap(\.assetTrack).first { $0.mediaType == .audio }
+        // `tracks` and `accessLog()` are synchronous, and while the item is still opening (its
+        // start, a precisely timed reopen for a seek) they wait on the media server: 1.7 and 2.3 s
+        // of frozen main thread were logged inside them. Read only once the item is ready (the
+        // `.itemReady` sample comes then), and `tracks` only when the asset had no track to give.
+        let ready = playerItem.status == .readyToPlay
+        let itemTrack = assetTrack == nil && ready
+            ? playerItem.tracks.lazy.compactMap(\.assetTrack).first(where: { $0.mediaType == .audio })
+            : nil
         if let track = assetTrack ?? itemTrack {
             if let descriptions = try? await track.load(.formatDescriptions),
                let description = descriptions.first,
@@ -88,7 +95,7 @@ enum PlaybackStatsSampler {
                 stats.estimatedBitrateKbps = Int((Double(rate) / 1_000).rounded())
             }
         }
-        if let event = playerItem.accessLog()?.events.last {
+        if ready, playerItem.status == .readyToPlay, let event = playerItem.accessLog()?.events.last {
             if event.indicatedBitrate > 0 { stats.indicatedBitrateKbps = Int((event.indicatedBitrate / 1_000).rounded()) }
             if event.observedBitrate > 0 { stats.observedBitrateKbps = Int((event.observedBitrate / 1_000).rounded()) }
             if event.numberOfBytesTransferred > 0 { stats.bytesTransferred = event.numberOfBytesTransferred }
