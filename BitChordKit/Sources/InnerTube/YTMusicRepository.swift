@@ -927,6 +927,14 @@ public final class YTMusicRepository: Sendable {
         try await call("playlist:create") { try await self.client.createPlaylist(title: title, privacy: privacy, description: description) }
     }
 
+    /// A playlist's description as its page carries it (the playlist page itself doesn't keep it,
+    /// since its header shows none), or nil when it has none.
+    public func playlistDescription(playlistId: String) async throws -> String? {
+        try await call("playlist:description") {
+            InnerTubeParser.parseDescription(try await self.client.browse("VL" + playlistId))
+        }
+    }
+
     public func setPlaylistDescription(playlistId: String, description: String) async throws {
         try await call("playlist:describe") {
             try await self.client.setPlaylistDescription(playlistId: playlistId, description: description)

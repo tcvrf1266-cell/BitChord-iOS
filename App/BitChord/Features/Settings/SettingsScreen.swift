@@ -342,6 +342,12 @@ struct SettingsScreen: View {
         case .reduceDynamicBlur:
             SettingsToggleRow(symbol: "drop.halffull", title: L10n.reduceDynamicBlur,
                               subtitle: L10n.reduceDynamicBlurSubtitle, isOn: $settings.reduceDynamicBlur)
+        case .artworkGlow:
+            SettingsToggleRow(symbol: "rays", title: L10n.artworkGlow,
+                              subtitle: L10n.artworkGlowSubtitle, isOn: $settings.artworkGlow)
+        case .tintedMiniPlayer:
+            SettingsToggleRow(symbol: "paintpalette", title: L10n.tintedMiniPlayer,
+                              subtitle: L10n.tintedMiniPlayerSubtitle, isOn: $settings.tintedMiniPlayer)
         case .fullScreenCoverArt:
             // Android hides this where its player can't fill the window; the iOS player always
             // does (a full-screen cover on iPhone and iPad), so the row is always here.

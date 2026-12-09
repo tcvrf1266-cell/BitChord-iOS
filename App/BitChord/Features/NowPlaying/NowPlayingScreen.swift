@@ -32,6 +32,13 @@ struct NowPlayingScreen: View {
     /// the rows, the bar under them and the deck that stands down all read one state.
     @State private var lyricsShare = LyricsShareController()
 
+    /// Settings → Cover glow: the strongest colour of the cover (its accent as the dark player
+    /// shows it), or nil for the plain shadow.
+    private var glowColor: Color? {
+        guard settings.artworkGlow else { return nil }
+        return model.tint.palette(for: PlayerArtworkLoader.url(for: player.currentSong), scheme: .dark).accent.color
+    }
+
     var body: some View {
         @Bindable var model = model
         GeometryReader { proxy in
@@ -45,6 +52,7 @@ struct NowPlayingScreen: View {
                     }
                 }
             }
+            .environment(\.artworkGlow, glowColor)
             // The window is claimed above the stage's offset, because SwiftUI resolves a safe area
             // against where a view is drawn. The portrait player takes the insets as values and has
             // no safe area below this line: ignoring one from inside the offset re-laid the player

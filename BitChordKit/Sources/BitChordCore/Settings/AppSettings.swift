@@ -352,6 +352,16 @@ public final class AppSettings {
         didSet { write(.reduceDynamicBlur, reduceDynamicBlur) }
     }
 
+    /// The player's cover casts a soft glow in its own colours instead of a dark shadow. iOS only.
+    public var artworkGlow: Bool = false {
+        didSet { write(.artworkGlow, artworkGlow) }
+    }
+
+    /// The mini player is washed with the colour of the playing song's cover. iOS only.
+    public var tintedMiniPlayer: Bool = false {
+        didSet { write(.tintedMiniPlayer, tintedMiniPlayer) }
+    }
+
     /// Hides the volume slider on the player.
     public var hideVolumeBar: Bool = false {
         didSet { write(.hideVolumeBar, hideVolumeBar) }
@@ -1072,6 +1082,8 @@ public final class AppSettings {
         keepDiagnosticLog = readBool(.keepDiagnosticLog, default: true)
         reduceAnimation = readBool(.reduceAnimation, default: false)
         reduceDynamicBlur = readBool(.reduceDynamicBlur, default: false)
+        artworkGlow = readBool(.artworkGlow, default: false)
+        tintedMiniPlayer = readBool(.tintedMiniPlayer, default: false)
         hideVolumeBar = readBool(.hideVolumeBar, default: false)
         showQueueHistory = readBool(.showQueueHistory, default: false)
         hideSongStatus = readBool(.hideSongStatus, default: false)

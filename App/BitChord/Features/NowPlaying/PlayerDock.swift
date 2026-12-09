@@ -689,6 +689,7 @@ private struct Docked: ViewModifier {
     let shape: ArtworkShape
     let pose: ArtworkPose
     @Environment(AppRouter.self) private var router
+    @Environment(\.artworkGlow) private var glow
 
     func body(content: Content) -> some View {
         let dock = router.nowPlaying
@@ -708,8 +709,11 @@ private struct Docked: ViewModifier {
                 #endif
                 .modifier(BannerDissolve(share: shape.dissolves ? placed.dissolve : nil))
                 .clipShape(RoundedRectangle(cornerRadius: placed.corner, style: .continuous))
-                .shadow(color: .black.opacity(0.35 * placed.shadow), radius: 14 * placed.shadow, y: 8 * placed.shadow)
+                // Settings → Cover glow: the same shadow, cast wider in the cover's own colour.
+                .shadow(color: (glow ?? .black).opacity((glow == nil ? 0.35 : 0.55) * placed.shadow),
+                        radius: (glow == nil ? 14 : 30) * placed.shadow, y: (glow == nil ? 8 : 10) * placed.shadow)
                 .animation(.easeOut(duration: 0.25), value: shape.castsShadow)
+                .animation(.easeInOut(duration: 0.6), value: glow)
                 .scaleEffect(placed.scale)
                 .offset(placed.offset)
                 .position(x: rect.midX - origin.x, y: rect.midY - origin.y)
@@ -797,3 +801,16 @@ private struct DockProbe: View {
     }
 }
 #endif
+
+private struct ArtworkGlowKey: EnvironmentKey {
+    static let defaultValue: Color? = nil
+}
+
+extension EnvironmentValues {
+    /// Settings → Cover glow: the colour the player's cover casts in place of its dark shadow, or
+    /// nil for the shadow.
+    var artworkGlow: Color? {
+        get { self[ArtworkGlowKey.self] }
+        set { self[ArtworkGlowKey.self] = newValue }
+    }
+}

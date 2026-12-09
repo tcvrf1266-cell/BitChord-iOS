@@ -3622,4 +3622,12 @@ enum L10n {
     static var quizAOlder: String { tr("quiz_a_older") }
     /// Lighter visual effects, and Automix analyses less
     static var quizAOlderDetail: String { tr("quiz_a_older_detail") }
+    /// Cover glow
+    static var artworkGlow: String { tr("artwork_glow") }
+    /// In the player, the cover glows in its own colours
+    static var artworkGlowSubtitle: String { tr("artwork_glow_subtitle") }
+    /// Coloured mini player
+    static var tintedMiniPlayer: String { tr("tinted_mini_player") }
+    /// The mini player takes on the colour of the cover
+    static var tintedMiniPlayerSubtitle: String { tr("tinted_mini_player_subtitle") }
 }

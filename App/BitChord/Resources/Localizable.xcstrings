@@ -9344,6 +9344,40 @@
         }
       }
     },
+    "artwork_glow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cover glow"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bagliore della copertina"
+          }
+        }
+      }
+    },
+    "artwork_glow_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the player, the cover glows in its own colours"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nel player la copertina si illumina dei suoi colori"
+          }
+        }
+      }
+    },
     "audio_files_on_device" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113251,6 +113285,40 @@
         }
       }
     },
+    "settings_info_artwork_glow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swaps the dark shadow under the player's cover for a soft glow in the artwork's colours."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sostituisce l'ombra scura sotto la copertina del player con un bagliore morbido nei colori dell'artwork."
+          }
+        }
+      }
+    },
+    "settings_info_artwork_glow_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off by default. The glow takes the strongest colour of each cover, fades from one song's colour to the next, and opens and closes with the player. It is drawn the same way as the usual shadow, only wider, so it costs about the same; if opening the player ever stutters on an older iPhone, turn it off."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disattivato di default. Il bagliore prende il colore più acceso di ogni copertina, sfuma da un brano al successivo e si apre e chiude insieme al player. Viene disegnato come la normale ombra, solo più ampio, quindi costa più o meno uguale; se su un iPhone più vecchio l'apertura del player dovesse scattare, spegnilo."
+          }
+        }
+      }
+    },
     "settings_info_automix" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115219,6 +115287,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sistema passa da chiaro a scuro insieme a iOS (per esempio scuro di sera). Chiaro e Scuro mantengono sempre lo stesso aspetto. Lo scuro fa risparmiare un po' di batteria sugli iPhone con schermo OLED."
+          }
+        }
+      }
+    },
+    "settings_info_tinted_mini_player" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tints the mini player with the colour of the playing song's cover."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colora il mini player con il colore della copertina del brano in riproduzione."
+          }
+        }
+      }
+    },
+    "settings_info_tinted_mini_player_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off by default. A light wash of the cover's colour sits under the title and buttons, strongest by the artwork and fading towards the controls so the text stays readable in light and dark mode. The colour is read once per song, so it costs nothing while the music plays. With Reduce blur on, it tints the solid bar instead."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disattivato di default. Una leggera velatura del colore della copertina sta sotto titolo e pulsanti, più intensa vicino all'artwork e sfumata verso i controlli, così il testo resta leggibile in modalità chiara e scura. Il colore viene letto una volta per brano, quindi non costa nulla durante la riproduzione. Con Riduci sfocatura attivo, colora la barra piena."
           }
         }
       }
@@ -139628,6 +139730,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "今年"
+          }
+        }
+      }
+    },
+    "tinted_mini_player" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coloured mini player"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mini player colorato"
+          }
+        }
+      }
+    },
+    "tinted_mini_player_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The mini player takes on the colour of the cover"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il mini player prende il colore della copertina"
           }
         }
       }

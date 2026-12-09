@@ -52,6 +52,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
          sleepTimerFadeOut, spatialAudio, equalizer
     // Appearance
     case theme, accentPalette, tabLayout, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, showTotalDuration, playerTheme,
+         artworkGlow, tintedMiniPlayer,
          animatedCoverArt, animatedCoverCellular, spotifyCanvas, disableSpotifyCanvas, syncedLyrics, lyricsBlur,
          lyricsSources, translationLanguage, hideLyricsPreview, keepLyricsControls
     // Content preferences
@@ -146,6 +147,10 @@ enum SettingsCatalog {
             row(.fullScreenCoverArt, L10n.fullScreenCoverArt, "artwork", "player"),
             row(.showTotalDuration, L10n.showTotalDuration, "seek bar", "remaining time", "duration", "song length"),
             row(.playerTheme, L10n.playerTheme, "background", "player", "mesh", "gradient", "legacy", "simple", "blur"),
+            row(.artworkGlow, L10n.artworkGlow, "glow", "shadow", "cover", "artwork", "player", "effects",
+                "bagliore", "ombra", "copertina", "effetti"),
+            row(.tintedMiniPlayer, L10n.tintedMiniPlayer, "mini player", "colour", "color", "tint", "effects",
+                "colore", "colorato", "effetti"),
             // Carries the keywords of the rows that only appear once it is on, so searching
             // "spotify" with animated covers off turns up the switch that brings that row back.
             row(.animatedCoverArt, L10n.animatedCoverArt, "canvas", "video", "spotify"),

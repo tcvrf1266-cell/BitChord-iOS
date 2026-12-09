@@ -178,15 +178,15 @@ final class SettingsSync {
     }
 
     private func read(playlistId: String, listener: String) async throws -> Payload? {
-        let page: YTMusicRepository.SongPage
+        let description: String?
         do {
-            page = try await repository.browseSongs(browseId: "VL" + playlistId)
+            description = try await repository.playlistDescription(playlistId: playlistId)
         } catch {
+            // Deleted from another device or the web: found again (or made again) next time.
             defaults.removeObject(forKey: playlistKey(listener))
             throw error
         }
-        guard let description = page.description else { return nil }
-        return decode(description)
+        return description.flatMap(decode)
     }
 
     // MARK: - Payload

@@ -107,6 +107,9 @@ struct MiniPlayer: View {
             } else {
                 shape.fill(.regularMaterial)
             }
+            if settings.tintedMiniPlayer {
+                MiniPlayerWash(artwork: song.thumbnailUrl, shape: shape)
+            }
         }
         .overlay(alignment: .bottom) {
             MiniPlayerProgress()
@@ -308,5 +311,25 @@ struct MiniPlayerQualityMark: View {
         case .dolbyAtmos: return "Dolby Atmos"
         default: return nil
         }
+    }
+}
+
+/// Settings → Coloured mini player: a wash of the cover's accent over the bar's material, strongest
+/// under the artwork and fading towards the buttons, so the title and controls keep their contrast.
+/// The colour is read once per song from the palette cache and cross-fades into the next.
+private struct MiniPlayerWash: View {
+    let artwork: String?
+    let shape: Capsule
+
+    var body: some View {
+        ArtworkPaletteReader(artwork: artwork, artPixels: ArtworkSize.row) { palette in
+            shape.fill(LinearGradient(
+                colors: [palette.accent.withAlpha(0.32).color, palette.accent.withAlpha(0.08).color],
+                startPoint: .leading,
+                endPoint: .trailing
+            ))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
