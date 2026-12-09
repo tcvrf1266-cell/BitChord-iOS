@@ -7,8 +7,12 @@ struct AIPlaylistClient: Sendable {
     var session: URLSession = BitChordHTTP.session
 
     /// The longest silence a streamed answer may keep before the request fails: a model thinking
-    /// hard still sends keep-alive events, a dead connection sends nothing.
+    /// hard still sends keep-alive events, a dead connection sends nothing. Gemini sends nothing
+    /// at all until its thinking is done, so this is also how long it may think. One overloaded
+    /// model once held a request for the whole two minutes, while the next model answered in 30 s.
     static let stallTimeout: TimeInterval = 120
+    /// The same with quick thinking asked for, when something has gone wrong well before this.
+    static let fastStallTimeout: TimeInterval = 60
     /// The whole answer's ceiling, however steadily it trickles.
     static let answerTimeout: Duration = .seconds(600)
 
@@ -19,15 +23,35 @@ struct AIPlaylistClient: Sendable {
     /// model that thinks first took almost four) is never cut off by an idle timeout while it is
     /// still arriving. An answer that breaks off part way keeps the songs it had named
     /// (``AIPlaylistPrompt/salvage(_:)``) when there are enough of them to be worth having.
+    ///
+    /// `onTrack` hears each song as soon as it is written whole, so it can be looked up on YouTube
+    /// Music while the rest is still being written; once `stopEarly` says enough have been found,
+    /// the rest of the answer isn't waited for. `fast` asks the model to think only briefly
+    /// (``AIProviderAPI/generateRequest(_:key:model:system:user:stream:fast:)``).
     func draft(provider: AIProvider, key: String, model: String, system: String, user: String,
-               wanted: Int = 1, onProgress: @escaping @Sendable (Int) async -> Void = { _ in }) async throws -> AIPlaylistDraft {
-        var request = try AIProviderAPI.generateRequest(provider, key: key, model: model, system: system, user: user, stream: true)
-        request.timeoutInterval = Self.stallTimeout
+               wanted: Int = 1, fast: Bool = false,
+               onProgress: @escaping @Sendable (Int) async -> Void = { _ in },
+               onTrack: @escaping @Sendable (AISuggestedTrack) async -> Void = { _ in },
+               stopEarly: @escaping @Sendable () async -> Bool = { false }) async throws -> AIPlaylistDraft {
+        var request = try AIProviderAPI.generateRequest(provider, key: key, model: model, system: system, user: user,
+                                                        stream: true, fast: fast)
+        let stall = fast ? Self.fastStallTimeout : Self.stallTimeout
+        request.timeoutInterval = stall
         let started = ContinuousClock.now
         let name = provider.shortName
         let trimmedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
-        TrackLog.i("AIPlaylist", "asking \(name) (\(trimmedModel.isEmpty ? provider.defaultModel : trimmedModel)) for \(wanted) songs", about: nil)
-        let (bytes, response) = try await session.bytes(for: request)
+        TrackLog.i("AIPlaylist", "asking \(name) (\(trimmedModel.isEmpty ? provider.defaultModel : trimmedModel)) for \(wanted) songs"
+                   + (fast ? ", quick thinking" : ""), about: nil)
+        let bytes: URLSession.AsyncBytes
+        let response: URLResponse
+        do {
+            (bytes, response) = try await session.bytes(for: request)
+        } catch {
+            if Task.isCancelled { throw CancellationError() }
+            let failure = AIPlaylistError.from(error, stall: stall)
+            TrackLog.w("AIPlaylist", "\(name) didn't answer after \(TrackLog.ms(since: started))ms: \(failure.localizedDescription)", about: nil)
+            throw failure
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             var body = Data()
@@ -48,11 +72,20 @@ struct AIPlaylistClient: Sendable {
                 if reader.songsNamed != reported {
                     reported = reader.songsNamed
                     await onProgress(reported)
+                    // Read once per song named: by then the song before it is written whole.
+                    for track in reader.takeNewTracks() { await onTrack(track) }
+                    if await stopEarly(), let enough = AIPlaylistPrompt.salvage(reader.text) {
+                        TrackLog.i("AIPlaylist", "\(name) had named enough songs after \(reader.songsNamed) "
+                                   + "in \(TrackLog.ms(since: started))ms; the rest isn't waited for", about: nil)
+                        bytes.task.cancel()
+                        return enough
+                    }
                 }
                 if reader.isDone { break }
                 if started.duration(to: .now) > Self.answerTimeout { throw URLError(.timedOut) }
             }
             let text = try reader.answer()
+            for track in reader.takeNewTracks() { await onTrack(track) }
             TrackLog.i("AIPlaylist", "\(name) answered \(reader.songsNamed) songs (\(text.utf8.count) bytes) in \(TrackLog.ms(since: started))ms", about: nil)
             return try AIPlaylistPrompt.parseDraft(text)
         } catch is CancellationError {
@@ -65,9 +98,10 @@ struct AIPlaylistClient: Sendable {
             TrackLog.w("AIPlaylist", "\(name) answer broke off after \(reader.songsNamed) songs in \(TrackLog.ms(since: started))ms "
                        + "(\(error.localizedDescription)); \(salvaged?.tracks.count ?? 0) usable", about: nil)
             if let salvaged, salvaged.tracks.count >= enough, (error as? AIPlaylistError) != .refused {
+                for track in reader.takeNewTracks() { await onTrack(track) }
                 return salvaged
             }
-            throw error
+            throw AIPlaylistError.from(error, stall: stall)
         }
     }
 
@@ -95,9 +129,21 @@ struct AIStreamReader {
     private var bytes: [UInt8] = []
     private var scanned = 0
     private static let marker = Array("\"artist\"".utf8)
+    /// Where ``takeNewTracks()`` read up to, in UTF-8 bytes of `text`.
+    private var tracksRead = 0
+    private let trackPattern = AIPlaylistPrompt.trackPattern()
 
     init(provider: AIProvider) {
         self.provider = provider
+    }
+
+    /// The track objects written whole since the last call, in order.
+    mutating func takeNewTracks() -> [AISuggestedTrack] {
+        guard let trackPattern, tracksRead < text.utf8.count else { return [] }
+        let start = text.utf8.index(text.startIndex, offsetBy: tracksRead)
+        let found = AIPlaylistPrompt.tracks(in: text[start...], pattern: trackPattern)
+        if let end = found.end { tracksRead = text.utf8.distance(from: text.startIndex, to: end) }
+        return found.tracks
     }
 
     mutating func consume(_ line: String) throws {
@@ -196,8 +242,12 @@ enum AIProviderAPI {
 
     // MARK: Asking for a playlist
 
+    /// `fast` asks a thinking model to think only briefly (Claude's effort `low`, OpenAI's
+    /// `reasoning_effort` `low`, Gemini's thinking level or budget): picking songs needs little
+    /// reasoning, and a Gemini model thinking at length was logged taking 28 s before its first
+    /// word. A model that rejects the setting is asked again without it (``AIPlaylistBuilder``).
     static func generateRequest(_ provider: AIProvider, key: String, model: String, system: String, user: String,
-                                stream: Bool = false) throws -> URLRequest {
+                                stream: Bool = false, fast: Bool = false) throws -> URLRequest {
         let model = model.trimmingCharacters(in: .whitespacesAndNewlines)
         let chosen = model.isEmpty ? provider.defaultModel : model
         switch provider {
@@ -212,7 +262,7 @@ enum AIProviderAPI {
             ]
             if stream { body["stream"] = true }
             var output: [String: Any] = ["format": ["type": "json_schema", "schema": AIPlaylistPrompt.jsonSchema] as [String: Any]]
-            if claudeTakesEffort(chosen) { output["effort"] = "medium" }
+            if claudeTakesEffort(chosen) { output["effort"] = fast ? "low" : "medium" }
             body["output_config"] = output
             let fallback = claudeHasFallback(chosen)
             if fallback { body["fallbacks"] = "default" }
@@ -234,17 +284,20 @@ enum AIProviderAPI {
                 ] as [String: Any],
             ]
             if stream { body["stream"] = true }
+            if fast, openAIReasons(chosen) { body["reasoning_effort"] = "low" }
             var request = post("https://api.openai.com/v1/chat/completions", body: body)
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
             return request
         case .gemini:
+            var generation: [String: Any] = [
+                "responseMimeType": "application/json",
+                "responseSchema": AIPlaylistPrompt.geminiSchema,
+            ]
+            if fast, let thinking = geminiQuickThinking(chosen) { generation["thinkingConfig"] = thinking }
             let body: [String: Any] = [
                 "systemInstruction": ["parts": [["text": system]]],
                 "contents": [["role": "user", "parts": [["text": user]]] as [String: Any]],
-                "generationConfig": [
-                    "responseMimeType": "application/json",
-                    "responseSchema": AIPlaylistPrompt.geminiSchema,
-                ] as [String: Any],
+                "generationConfig": generation,
             ]
             let name = geminiModelName(chosen)
             let path = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
@@ -258,6 +311,26 @@ enum AIProviderAPI {
     /// Effort is how hard a Claude model thinks; the Claude 3 and Haiku 4 models don't take it.
     static func claudeTakesEffort(_ model: String) -> Bool {
         !(model.hasPrefix("claude-3") || model.hasPrefix("claude-haiku-4"))
+    }
+
+    /// Whether an OpenAI model reasons before answering and so takes `reasoning_effort`: the
+    /// GPT-5 family and later, and the o-series.
+    static func openAIReasons(_ model: String) -> Bool {
+        let lower = model.lowercased()
+        if lower.hasPrefix("o1") || lower.hasPrefix("o3") || lower.hasPrefix("o4") { return true }
+        return lower.hasPrefix("gpt-") && AIModelLadder.version(lower, after: "gpt-") >= 5 && !lower.contains("chat")
+    }
+
+    /// The thinking setting that keeps a Gemini model's thinking short: a level from Gemini 3 on
+    /// (and for the `-latest` aliases, which point there), a budget on 2.5 (512 is within every
+    /// 2.5 model's range), nothing for older models, which don't think.
+    static func geminiQuickThinking(_ model: String) -> [String: Any]? {
+        let lower = geminiModelName(model).lowercased()
+        if lower.hasSuffix("-latest") { return ["thinkingLevel": "low"] }
+        let version = AIModelLadder.version(lower, after: "gemini-")
+        if version >= 3 { return ["thinkingLevel": "low"] }
+        if version >= 2.5 { return ["thinkingBudget": 512] }
+        return nil
     }
 
     /// The models whose declined requests Anthropic can hand to a fallback model.
@@ -328,7 +401,10 @@ enum AIProviderAPI {
     static func error(_ provider: AIProvider, status: Int, body: Data) -> AIPlaylistError {
         let detail = errorMessage(body) ?? HTTPURLResponse.localizedString(forStatusCode: status)
         switch status {
-        case 401, 403: return .invalidKey(provider, detail)
+        case 401, 403:
+            // A 403 can also be a model this key may not use, which another model gets past.
+            if status == 403, detail.localizedCaseInsensitiveContains("model") { return .http(status, detail) }
+            return .invalidKey(provider, detail)
         // Gemini answers a bad key with 400 API_KEY_INVALID.
         case 400 where provider == .gemini && detail.localizedCaseInsensitiveContains("api key"):
             return .invalidKey(provider, detail)

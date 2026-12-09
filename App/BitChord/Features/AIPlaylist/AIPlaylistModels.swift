@@ -31,15 +31,33 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    /// The model used until the listener picks another. Gemini's `-latest` alias follows Google's
-    /// newest Flash model (it has a free tier); the others are each provider's current models.
-    var defaultModel: String {
+    /// The models Automatic goes through when the key's own model list hasn't been read: the
+    /// provider's strongest current model, then its faster and cheaper ones. Gemini's `-latest`
+    /// aliases follow Google's newest model of each tier. Claude starts at Opus: Fable is stronger
+    /// still but slower and twice the price, more than a playlist needs (it can be picked by hand).
+    var curatedLadder: [String] {
         switch self {
-        case .gemini: return "gemini-flash-latest"
-        case .openAI: return "gpt-5.6-terra"
-        case .claude: return "claude-opus-5-5"
+        case .gemini: return ["gemini-pro-latest", "gemini-flash-latest", "gemini-flash-lite-latest"]
+        case .openAI: return ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"]
+        case .claude: return ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
         }
     }
+
+    /// The model Automatic tries first when nothing better is known.
+    var defaultModel: String { curatedLadder[0] }
+
+    /// What a key costs, in a sentence: Gemini has a free tier, the other two are paid per use,
+    /// and no chat subscription (ChatGPT Plus, Claude Pro, Google One) covers the API.
+    var pricing: String {
+        switch self {
+        case .gemini: return L10n.aiPricingGemini
+        case .openAI: return L10n.aiPricingOpenai
+        case .claude: return L10n.aiPricingClaude
+        }
+    }
+
+    /// Whether a key can be had and used without paying anything.
+    var hasFreeTier: Bool { self == .gemini }
 
     /// Where the listener makes a key.
     var keyPageURL: URL {
@@ -59,7 +77,14 @@ enum AIPlaylistSize: Hashable, Sendable {
     case songs(Int)
     case minutes(Int)
 
-    static let maxSongs = 100
+    /// The most a request may ask for: about twelve hours of music, still one answer for every
+    /// provider's output limit.
+    static let maxSongs = 200
+    static let maxMinutes = 600
+    /// Past these a playlist counts as large: it takes minutes rather than seconds, uses more of a
+    /// key's quota or credit, and more of its suggestions go unfound.
+    static let largeSongs = 100
+    static let largeMinutes = 360
     /// What one song is taken to last when only a running time was asked for.
     static let typicalSongSeconds = 210
     /// Counted for a song whose length YouTube Music didn't give.
@@ -86,6 +111,14 @@ enum AIPlaylistSize: Hashable, Sendable {
     var targetSeconds: Int? {
         if case .minutes(let minutes) = self { return max(minutes, 1) * 60 }
         return nil
+    }
+
+    /// Whether this is a large request (see ``largeSongs``), which the sheet warns about.
+    var isLarge: Bool {
+        switch self {
+        case .songs(let count): return count > Self.largeSongs
+        case .minutes(let minutes): return minutes > Self.largeMinutes
+        }
     }
 
     /// Whether `songs` (in order, already without repeats) are enough for this size.
@@ -210,6 +243,10 @@ enum AIPlaylistError: LocalizedError, Equatable {
     case badAnswer
     case http(Int, String)
     case nothingFound
+    /// Nothing arrived for this many seconds: a model overloaded or thinking far too long.
+    case tooSlow(Int)
+    /// The phone has no connection: no other model or AI would do better.
+    case offline
 
     var errorDescription: String? {
         switch self {
@@ -222,7 +259,175 @@ enum AIPlaylistError: LocalizedError, Equatable {
         case .badAnswer: return L10n.aiErrorBadAnswer
         case .http(let status, let detail): return L10n.aiErrorHttp(status, detail)
         case .nothingFound: return L10n.aiErrorNothingFound
+        case .tooSlow(let seconds): return L10n.aiErrorTooSlow(seconds)
+        case .offline: return L10n.aiErrorOffline
         }
+    }
+
+    /// A few words for the list of attempts the sheet shows ("busy", "no credit").
+    var shortReason: String {
+        switch self {
+        case .noKey: return L10n.aiReasonNoKey
+        case .invalidKey: return L10n.aiReasonKey
+        case .rateLimited: return L10n.aiReasonLimit
+        case .unavailable: return L10n.aiReasonBusy
+        case .refused: return L10n.aiReasonRefused
+        case .truncated, .badAnswer: return L10n.aiReasonBadAnswer
+        case .http(let status, let detail):
+            if status == 404 { return L10n.aiReasonNoModel }
+            return Self.mentionsBilling(detail) || status == 402 ? L10n.aiReasonCredit : "HTTP \(status)"
+        case .nothingFound: return L10n.aiReasonNothingFound
+        case .tooSlow: return L10n.aiReasonSlow
+        case .offline: return L10n.aiReasonOffline
+        }
+    }
+
+    /// Where a request goes after this failure.
+    enum Next: Equatable {
+        /// Another model of the same AI may well answer: this one is busy, slow, unknown, or at its limit.
+        case nextModel
+        /// The key itself is the problem (refused, out of credit): no model of this AI will answer.
+        case nextProvider
+        /// Nothing else would do better: the request was refused, or the phone is offline.
+        case stop
+    }
+
+    func next(for provider: AIProvider) -> Next {
+        switch self {
+        case .noKey, .invalidKey:
+            return .nextProvider
+        case .rateLimited(let detail):
+            // Gemini counts its free quota per model, so another model still has room; OpenAI's
+            // "insufficient_quota" is an account with no credit left.
+            return provider != .gemini && Self.mentionsBilling(detail) ? .nextProvider : .nextModel
+        case .http(let status, let detail):
+            return status == 402 || Self.mentionsBilling(detail) ? .nextProvider : .nextModel
+        case .unavailable, .truncated, .badAnswer, .tooSlow:
+            return .nextModel
+        case .refused, .nothingFound, .offline:
+            return .stop
+        }
+    }
+
+    /// Whether a provider's message is about money rather than load: no credit, billing, quota.
+    static func mentionsBilling(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        return ["credit", "billing", "insufficient_quota", "insufficient quota", "payment", "balance is too low"]
+            .contains { lower.contains($0) }
+    }
+
+    /// Any error from an attempt as one of these: a dropped or idle connection becomes ``tooSlow``
+    /// or ``offline``, anything else unknown a plain HTTP-style failure.
+    static func from(_ error: Error, stall: TimeInterval) -> AIPlaylistError {
+        if let known = error as? AIPlaylistError { return known }
+        if let url = error as? URLError {
+            switch url.code {
+            case .timedOut: return .tooSlow(Int(stall))
+            case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: return .offline
+            default: return .unavailable(url.localizedDescription)
+            }
+        }
+        return .unavailable(error.localizedDescription)
+    }
+}
+
+/// One try at a playlist: an AI and the model asked.
+struct AIPlaylistAttempt: Hashable, Sendable {
+    var provider: AIProvider
+    var model: String
+
+    /// "Gemini · gemini-flash-latest", for the sheet and the log.
+    var label: String { "\(provider.shortName) · \(model)" }
+}
+
+/// The models Automatic goes through for one AI, best first, chosen from the models the key can
+/// use: one per tier (the strongest model, then a faster one, then the fastest), newest first
+/// within a tier. The listener's own pick, when they made one, goes before them all.
+enum AIModelLadder {
+    /// At most this many models of one AI are tried for one playlist.
+    static let perProvider = 3
+
+    static func ladder(for provider: AIProvider, chosen: String?, available: [String]) -> [String] {
+        var picks: [String] = []
+        if let chosen = chosen?.trimmingCharacters(in: .whitespacesAndNewlines), !chosen.isEmpty {
+            picks.append(chosen)
+        }
+        let ranked = rank(provider, available)
+        for model in ranked.isEmpty ? provider.curatedLadder : ranked where !picks.contains(model) {
+            picks.append(model)
+        }
+        return Array(picks.prefix(perProvider))
+    }
+
+    private struct Candidate {
+        var id: String
+        var tier: Int
+        var version: Double
+        var alias: Bool
+        var pinned: Bool
+        var preview: Bool
+    }
+
+    /// The best model of each tier among `ids`, strongest tier first.
+    static func rank(_ provider: AIProvider, _ ids: [String]) -> [String] {
+        var best: [Int: Candidate] = [:]
+        for id in Set(ids) {
+            guard let candidate = candidate(provider, id) else { continue }
+            if let held = best[candidate.tier], !isBetter(candidate, than: held) { continue }
+            best[candidate.tier] = candidate
+        }
+        return best.keys.sorted().compactMap { best[$0]?.id }
+    }
+
+    private static func isBetter(_ a: Candidate, than b: Candidate) -> Bool {
+        if a.alias != b.alias { return a.alias }
+        if a.version != b.version { return a.version > b.version }
+        if a.pinned != b.pinned { return !a.pinned }
+        if a.preview != b.preview { return !a.preview }
+        return a.id.count != b.id.count ? a.id.count < b.id.count : a.id < b.id
+    }
+
+    private static func candidate(_ provider: AIProvider, _ id: String) -> Candidate? {
+        let lower = id.lowercased()
+        let pinned = lower.firstMatch(of: #/\d{4}-?\d{2}-?\d{2}$|-\d{3}$/#) != nil
+        let preview = lower.contains("preview") || lower.contains("-exp")
+        switch provider {
+        case .gemini:
+            guard lower.hasPrefix("gemini") else { return nil }
+            let skipped = ["image", "tts", "audio", "live", "embed", "robotics", "computer", "veo", "imagen",
+                           "aqa", "learnlm", "gemma", "banana", "native", "lyria", "research", "customtools", "nano"]
+            guard !skipped.contains(where: { lower.contains($0) }) else { return nil }
+            let tier = lower.contains("lite") ? 2 : lower.contains("flash") ? 1 : lower.contains("pro") ? 0 : 1
+            let alias = lower.hasSuffix("-latest")
+            return Candidate(id: id, tier: tier, version: alias ? 1_000 : version(lower, after: "gemini-"),
+                             alias: alias, pinned: pinned, preview: preview)
+        case .openAI:
+            guard lower.hasPrefix("gpt-") else { return nil }
+            let skipped = ["audio", "realtime", "tts", "transcribe", "image", "embedding", "search", "moderation",
+                           "instruct", "codex", "-pro", "chat-latest", "oss", "research", "computer", "diarize"]
+            guard !skipped.contains(where: { lower.contains($0) }) else { return nil }
+            let tier = lower.contains("nano") || lower.contains("luna") ? 2
+                : lower.contains("mini") || lower.contains("terra") ? 1 : 0
+            return Candidate(id: id, tier: tier, version: version(lower, after: "gpt-"), alias: false, pinned: pinned, preview: preview)
+        case .claude:
+            guard lower.hasPrefix("claude-"), !lower.contains("mythos"), !lower.contains("fable") else { return nil }
+            let tier: Int
+            if lower.contains("opus") { tier = 0 } else if lower.contains("sonnet") { tier = 1 } else if lower.contains("haiku") { tier = 2 } else { return nil }
+            var version = 0.0
+            if let match = lower.firstMatch(of: #/claude-(?:opus|sonnet|haiku)-(\d+)(?:-(\d{1,2})(?=$|-))?/#) {
+                version = Double(match.output.1) ?? 0
+                if let minor = match.output.2.flatMap({ Double($0) }) { version += minor / 10 }
+            }
+            return Candidate(id: id, tier: tier, version: version, alias: false, pinned: pinned, preview: preview)
+        }
+    }
+
+    /// The version number right after `prefix` ("5.6" in "gpt-5.6-terra"), 0 when there is none.
+    static func version(_ id: String, after prefix: String) -> Double {
+        guard id.hasPrefix(prefix) else { return 0 }
+        let rest = id.dropFirst(prefix.count)
+        guard let match = rest.prefixMatch(of: #/(\d+(?:\.\d+)?)/#) else { return 0 }
+        return Double(match.output.1) ?? 0
     }
 }
 
@@ -309,19 +514,35 @@ enum AIPlaylistPrompt {
     /// What can be read out of an answer that broke off part way: the playlist's title and
     /// description if they were written, and every track object that was written whole. Nil when
     /// not one track was.
+    private static let quoted = #""((?:[^"\\]|\\.)*)""#
+
+    /// A JSON string's raw contents, unescaped.
+    private static func unescape(_ raw: Substring) -> String {
+        let json = "\"\(raw)\""
+        return (try? JSONSerialization.jsonObject(with: Data(json.utf8), options: .fragmentsAllowed) as? String) ?? String(raw)
+    }
+
+    /// The pattern of one whole track object, `{"title": "…", "artist": "…"}`.
+    static func trackPattern() -> Regex<AnyRegexOutput>? {
+        try? Regex(#"\{\s*"title"\s*:\s*"# + quoted + #"\s*,\s*"artist"\s*:\s*"# + quoted + #"\s*\}"#)
+    }
+
+    /// Every track object written whole in `text`, in order, and where the last one ends (nil
+    /// when there is none), so a growing answer can be read on from there.
+    static func tracks(in text: Substring, pattern: Regex<AnyRegexOutput>) -> (tracks: [AISuggestedTrack], end: String.Index?) {
+        var tracks: [AISuggestedTrack] = []
+        var end: String.Index?
+        for match in text.matches(of: pattern) {
+            end = match.range.upperBound
+            guard match.output.count == 3, let title = match.output[1].substring, let artist = match.output[2].substring else { continue }
+            tracks.append(AISuggestedTrack(title: unescape(title), artist: unescape(artist)))
+        }
+        return (tracks, end)
+    }
+
     static func salvage(_ text: String) -> AIPlaylistDraft? {
-        let quoted = #""((?:[^"\\]|\\.)*)""#
-        func unescape(_ raw: Substring) -> String {
-            let json = "\"\(raw)\""
-            return (try? JSONSerialization.jsonObject(with: Data(json.utf8), options: .fragmentsAllowed) as? String) ?? String(raw)
-        }
-        guard let trackPattern = try? Regex(#"\{\s*"title"\s*:\s*"# + quoted + #"\s*,\s*"artist"\s*:\s*"# + quoted + #"\s*\}"#) else {
-            return nil
-        }
-        let tracks = text.matches(of: trackPattern).compactMap { match -> AISuggestedTrack? in
-            guard match.output.count == 3, let title = match.output[1].substring, let artist = match.output[2].substring else { return nil }
-            return AISuggestedTrack(title: unescape(title), artist: unescape(artist))
-        }
+        guard let trackPattern = trackPattern() else { return nil }
+        let tracks = Self.tracks(in: text[...], pattern: trackPattern).tracks
         guard !tracks.isEmpty else { return nil }
         func field(_ name: String) -> String {
             guard let pattern = try? Regex(#"^\s*\{\s*(?:"[a-z]+"\s*:\s*"(?:[^"\\]|\\.)*"\s*,\s*)*""# + name + #""\s*:\s*"# + quoted),

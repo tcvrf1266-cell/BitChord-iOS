@@ -3504,6 +3504,108 @@
         }
       }
     },
+    "ai_auto_retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic retry"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riprova automatica"
+          }
+        }
+      }
+    },
+    "ai_auto_retry_details" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each AI has several models, from the most capable to the fastest. With the model on Automatic, the best one your key offers is tried first, then a faster one, then the fastest: at most three for each AI and six tries in all. A key that is refused or has no credit left skips straight to the next AI. Nothing is retried when the AI declines the request itself or the phone is offline.\n\nTurned off, a request stops at the first failure and tells you why."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ogni AI ha diversi modelli, dal più capace al più veloce. Con il modello su Automatico, prima viene provato il migliore disponibile per la tua chiave, poi uno più veloce, poi il più veloce: al massimo tre per ogni AI e sei tentativi in tutto. Una chiave rifiutata o senza credito passa subito all'AI successiva. Non si riprova quando è l'AI stessa a rifiutare la richiesta o quando il telefono è offline.\n\nDisattivata, la richiesta si ferma al primo errore e ti dice il motivo."
+          }
+        }
+      }
+    },
+    "ai_auto_retry_footer_off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off: a request stops at the first failure."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disattivata: la richiesta si ferma al primo errore."
+          }
+        }
+      }
+    },
+    "ai_auto_retry_footer_on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On: a busy or slow model is replaced by the next one automatically."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attiva: un modello occupato o lento viene sostituito da solo con il successivo."
+          }
+        }
+      }
+    },
+    "ai_auto_retry_info" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If a model is busy, too slow, out of quota or not available, BitChord tries the next model and then your other connected AIs, without you doing anything."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se un modello è occupato, troppo lento, senza quota o non disponibile, BitChord prova il modello successivo e poi le altre AI collegate, senza che tu debba fare nulla."
+          }
+        }
+      }
+    },
+    "ai_behaviour_header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "During a request"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durante la richiesta"
+          }
+        }
+      }
+    },
     "ai_discard" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3657,6 +3759,23 @@
         }
       }
     },
+    "ai_error_offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No internet connection."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna connessione a internet."
+          }
+        }
+      }
+    },
     "ai_error_rate_limited" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3691,6 +3810,23 @@
         }
       }
     },
+    "ai_error_too_slow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No answer for %1$lld seconds: the model is overloaded or thinking for too long."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna risposta per %1$lld secondi: il modello è sovraccarico o sta ragionando troppo a lungo."
+          }
+        }
+      }
+    },
     "ai_error_truncated" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3721,6 +3857,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il servizio è occupato. Riprova tra poco. %1$@"
+          }
+        }
+      }
+    },
+    "ai_fast_answers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fast answers"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Risposte veloci"
+          }
+        }
+      }
+    },
+    "ai_fast_answers_details" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent models think before they answer, and that thinking is most of the wait: one model was seen thinking for 28 seconds before naming a single song. With Fast answers on, Gemini, ChatGPT and Claude are asked for their lowest thinking level.\n\nTurn it off if you want the AI to weigh a very specific request more carefully, and expect longer waits. A model that doesn't support the setting is simply asked again without it."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I modelli recenti ragionano prima di rispondere, e quel ragionamento è quasi tutta l'attesa: un modello è stato visto ragionare 28 secondi prima di nominare un solo brano. Con Risposte veloci attivo, a Gemini, ChatGPT e Claude viene chiesto il livello di ragionamento più basso.\n\nDisattivalo se vuoi che l'AI valuti con più cura una richiesta molto specifica, mettendo in conto attese più lunghe. Un modello che non supporta l'impostazione viene semplicemente interpellato di nuovo senza."
+          }
+        }
+      }
+    },
+    "ai_fast_answers_info" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asks the AI to think only briefly before writing. Choosing songs needs little reasoning, so playlists arrive much sooner and cost less."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiede all'AI di ragionare solo brevemente prima di scrivere. Scegliere brani richiede poco ragionamento: le playlist arrivano molto prima e costano meno."
           }
         }
       }
@@ -3912,6 +4099,74 @@
         }
       }
     },
+    "ai_made_by" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Made by %1$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creata da %1$@"
+          }
+        }
+      }
+    },
+    "ai_model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modello"
+          }
+        }
+      }
+    },
+    "ai_model_automatic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatico"
+          }
+        }
+      }
+    },
+    "ai_model_automatic_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic tries, in order: %1$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatico prova, in ordine: %1$@."
+          }
+        }
+      }
+    },
     "ai_model_choose" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3929,6 +4184,40 @@
         }
       }
     },
+    "ai_model_chosen_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uses %1$@. Clear it to go back to Automatic."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa %1$@. Cancellalo per tornare ad Automatico."
+          }
+        }
+      }
+    },
+    "ai_model_custom_placeholder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Or type a model ID"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oppure scrivi l'ID di un modello"
+          }
+        }
+      }
+    },
     "ai_model_footer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3942,6 +4231,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modello: lascia vuoto per usare %1$@."
+          }
+        }
+      }
+    },
+    "ai_model_starts_automatic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starts with %1$@ (Automatic: the best model your key offers)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parte da %1$@ (Automatico: il modello migliore disponibile per la tua chiave)."
+          }
+        }
+      }
+    },
+    "ai_model_starts_chosen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starts with %1$@, the model you picked."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parte da %1$@, il modello che hai scelto."
           }
         }
       }
@@ -4133,6 +4456,23 @@
         }
       }
     },
+    "ai_playlist_large_warning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A large playlist: it can take a few minutes, uses more of your key's free quota or credit, and a few more songs may not be found."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist grande: può richiedere qualche minuto, usa più quota gratuita o credito della tua chiave e qualche brano in più potrebbe non essere trovato."
+          }
+        }
+      }
+    },
     "ai_playlist_length" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4180,6 +4520,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld min"
+          }
+        }
+      }
+    },
+    "ai_playlist_minutes_unit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "minutes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "minuti"
+          }
+        }
+      }
+    },
+    "ai_playlist_minutes_unit_long" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "minutes (%1$@)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "minuti (%1$@)"
           }
         }
       }
@@ -4320,6 +4694,23 @@
         }
       }
     },
+    "ai_playlist_provider_first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI to ask first"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI da usare per prima"
+          }
+        }
+      }
+    },
     "ai_playlist_reading_taste" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4371,6 +4762,23 @@
         }
       }
     },
+    "ai_playlist_size_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type any number or use + and −, up to %1$lld songs."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrivi qualsiasi numero o usa + e −, fino a %1$lld brani."
+          }
+        }
+      }
+    },
     "ai_playlist_song_count" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4384,6 +4792,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld brani"
+          }
+        }
+      }
+    },
+    "ai_playlist_songs_unit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "songs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "brani"
           }
         }
       }
@@ -4456,6 +4881,142 @@
         }
       }
     },
+    "ai_pricing_claude" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paid per use: prepaid API credit in the Claude Console (a playlist usually costs under a cent with Haiku, a few cents with Opus). A Claude Pro or Max subscription doesn't include the API."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A pagamento, a consumo: credito API prepagato nella Claude Console (una playlist di solito costa meno di un centesimo con Haiku, pochi centesimi con Opus). L'abbonamento Claude Pro o Max non include l'API."
+          }
+        }
+      }
+    },
+    "ai_pricing_gemini" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free tier: a Google AI Studio key works without a card, within daily limits for each model. With billing turned on you pay per use. A Gemini or Google One subscription doesn't cover the API."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piano gratuito: una chiave di Google AI Studio funziona senza carta, entro limiti giornalieri per ogni modello. Attivando la fatturazione paghi a consumo. Un abbonamento Gemini o Google One non copre l'API."
+          }
+        }
+      }
+    },
+    "ai_pricing_openai" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paid per use: prepaid API credit on platform.openai.com (a playlist usually costs from under a cent to a few cents). A ChatGPT Plus or Pro subscription doesn't include the API."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A pagamento, a consumo: credito API prepagato su platform.openai.com (una playlist di solito costa da meno di un centesimo a pochi centesimi). L'abbonamento ChatGPT Plus o Pro non include l'API."
+          }
+        }
+      }
+    },
+    "ai_progress_header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Progress"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avanzamento"
+          }
+        }
+      }
+    },
+    "ai_progress_info_details" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. Your listening (with “Use my listening” on): only names are read on this iPhone (most played artists, genres and songs, some liked songs) and sent with the request.\n\n2. The AI: the request goes straight from this iPhone to the AI you connected, with your own key. Many models think before writing, which is the pause with no songs yet; “Fast answers” keeps it short. If a model is busy, too slow or out of quota, Automatic retry moves on to the next model and then to your other AIs; each try that failed is listed above the steps.\n\n3. YouTube Music: each suggestion is searched by title and artist. A song that isn't found is left out, never swapped for a different one. As soon as there are enough songs, the rest isn't waited for.\n\nTypical times: 5 to 40 seconds for 25 songs, a few minutes for 150 or more."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. I tuoi ascolti (con “Usa i miei ascolti” attivo): su questo iPhone vengono letti solo dei nomi (artisti, generi e brani più ascoltati, alcuni Mi piace) e inviati con la richiesta.\n\n2. L'AI: la richiesta va direttamente da questo iPhone all'AI che hai collegato, con la tua chiave. Molti modelli ragionano prima di scrivere: è la pausa in cui non compare ancora nessun brano; “Risposte veloci” la accorcia. Se un modello è occupato, troppo lento o senza quota, Riprova automatica passa al modello successivo e poi alle altre AI; ogni tentativo fallito compare sopra i passaggi.\n\n3. YouTube Music: ogni suggerimento viene cercato per titolo e artista. Un brano non trovato viene escluso, mai sostituito con un altro. Appena ci sono abbastanza brani, il resto non viene aspettato.\n\nTempi tipici: da 5 a 40 secondi per 25 brani, qualche minuto per 150 o più."
+          }
+        }
+      }
+    },
+    "ai_progress_info_summary" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The AI reads your request and writes a list of songs, and BitChord looks each one up on YouTube Music while the list is still being written. Most of the waiting is the AI thinking before its first song: that part depends on the model, not on the app."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'AI legge la tua richiesta e scrive un elenco di brani, e BitChord cerca ognuno su YouTube Music mentre l'elenco viene ancora scritto. Quasi tutta l'attesa è l'AI che ragiona prima del primo brano: dipende dal modello, non dall'app."
+          }
+        }
+      }
+    },
+    "ai_progress_info_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How an AI playlist is made"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Come nasce una playlist AI"
+          }
+        }
+      }
+    },
+    "ai_provider_first_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The AI asked first. With Automatic retry on, the others step in when it can't answer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'AI interpellata per prima. Con Riprova automatica attiva, le altre subentrano quando questa non riesce a rispondere."
+          }
+        }
+      }
+    },
     "ai_provider_in_use" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4486,6 +5047,193 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Usa per le playlist"
+          }
+        }
+      }
+    },
+    "ai_reason_bad_answer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unreadable answer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "risposta illeggibile"
+          }
+        }
+      }
+    },
+    "ai_reason_busy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "busy"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "occupato"
+          }
+        }
+      }
+    },
+    "ai_reason_credit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no credit left"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "credito esaurito"
+          }
+        }
+      }
+    },
+    "ai_reason_key" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "key refused"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "chiave rifiutata"
+          }
+        }
+      }
+    },
+    "ai_reason_limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "limit reached"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "limite raggiunto"
+          }
+        }
+      }
+    },
+    "ai_reason_no_key" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no key"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nessuna chiave"
+          }
+        }
+      }
+    },
+    "ai_reason_no_model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "model not available"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "modello non disponibile"
+          }
+        }
+      }
+    },
+    "ai_reason_nothing_found" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no songs found"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nessun brano trovato"
+          }
+        }
+      }
+    },
+    "ai_reason_offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "offline"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "offline"
+          }
+        }
+      }
+    },
+    "ai_reason_refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "request declined"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "richiesta rifiutata"
+          }
+        }
+      }
+    },
+    "ai_reason_slow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "too slow"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "troppo lento"
           }
         }
       }
@@ -4575,6 +5323,23 @@
         }
       }
     },
+    "ai_step_found" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld found · %3$lld checked"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld di %2$lld trovati · %3$lld controllati"
+          }
+        }
+      }
+    },
     "ai_step_matching" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4588,6 +5353,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Li cerco su YouTube Music"
+          }
+        }
+      }
+    },
+    "ai_step_model_try" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · try %2$lld of %3$lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · tentativo %2$lld di %3$lld"
           }
         }
       }
@@ -4639,6 +5421,125 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld di %2$lld scritti"
+          }
+        }
+      }
+    },
+    "ai_step_written_all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld songs written"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld brani scritti"
+          }
+        }
+      }
+    },
+    "ai_then_other_models" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If it's busy, too slow or out of quota, the next model is tried automatically."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se è occupato, troppo lento o senza quota, si passa da solo al modello successivo."
+          }
+        }
+      }
+    },
+    "ai_then_other_models_and_ais" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If it's busy, too slow or out of quota, the next model and then your other AIs are tried automatically."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se è occupato, troppo lento o senza quota, si passa da solo al modello successivo e poi alle altre AI collegate."
+          }
+        }
+      }
+    },
+    "ai_then_stop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If it can't answer, the request stops (Automatic retry is off)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se non riesce a rispondere, la richiesta si ferma (Riprova automatica è disattivata)."
+          }
+        }
+      }
+    },
+    "ai_thinking_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thinking first: often the longest part"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prima ragiona: spesso è la parte più lunga"
+          }
+        }
+      }
+    },
+    "ai_tries_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tried:\n%1$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tentativi:\n%1$@"
+          }
+        }
+      }
+    },
+    "ai_try_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ → trying the next one"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ → provo il successivo"
           }
         }
       }
@@ -52106,6 +53007,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "印度尼西亚语"
+          }
+        }
+      }
+    },
+    "info_about" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About %1$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Informazioni: %1$@"
+          }
+        }
+      }
+    },
+    "info_in_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In detail"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spiegazione dettagliata"
           }
         }
       }

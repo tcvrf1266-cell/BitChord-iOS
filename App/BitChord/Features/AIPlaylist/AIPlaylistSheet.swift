@@ -18,18 +18,20 @@ struct AIPlaylistSheet: View {
     @State private var phase: Phase?
     @State private var startedAt = Date()
     @State private var failure: String?
+    /// The tries that failed on the way, kept for the failure message.
+    @State private var failedTries: [String] = []
     @State private var draft: Draft?
     @State private var saving = false
     @State private var saveFailed = false
     @State private var confirmingDiscard = false
     @State private var editMode: EditMode = .inactive
     @State private var job: Task<Void, Never>?
+    @FocusState private var numberFocused: Bool
 
     /// Where a request stands, shown step by step.
     enum Phase: Equatable {
         case readingTaste
-        case asking(named: Int, of: Int)
-        case matching(done: Int, found: Int, of: Int)
+        case working(AIPlaylistProgress)
     }
 
     /// A playlist the AI made, not saved yet: the listener can rename it, drop and reorder songs.
@@ -38,9 +40,12 @@ struct AIPlaylistSheet: View {
         var description: String
         var songs: [Song]
         var missed: Int
+        var madeBy: AIPlaylistAttempt
     }
 
-    private var size: AIPlaylistSize { byMinutes ? .minutes(minutes) : .songs(songCount) }
+    private var size: AIPlaylistSize {
+        byMinutes ? .minutes(min(max(minutes, 5), AIPlaylistSize.maxMinutes)) : .songs(min(max(songCount, 1), AIPlaylistSize.maxSongs))
+    }
     private var working: Bool { phase != nil }
 
     var body: some View {
@@ -50,7 +55,7 @@ struct AIPlaylistSheet: View {
                     draftSections
                 } else if let provider = accounts.active {
                     if let phase {
-                        progressSection(phase, provider: provider)
+                        progressSection(phase)
                     }
                     requestSections(provider)
                 } else {
@@ -60,6 +65,7 @@ struct AIPlaylistSheet: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .environment(\.editMode, $editMode)
             .navigationTitle(L10n.aiPlaylistTitle)
             .navigationBarTitleDisplayMode(.inline)
@@ -72,6 +78,8 @@ struct AIPlaylistSheet: View {
         // An unsaved draft or a request in flight isn't thrown away by a stray swipe.
         .interactiveDismissDisabled(working || draft != nil)
         .onDisappear { job?.cancel() }
+        // Keeps what Automatic knows of each key's models current, without making a request wait.
+        .task { await accounts.refreshModelLists() }
     }
 
     @ToolbarContentBuilder
@@ -103,6 +111,10 @@ struct AIPlaylistSheet: View {
                     .disabled(prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
+        ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button(L10n.done) { numberFocused = false }
+        }
     }
 
     // MARK: Asking
@@ -116,7 +128,12 @@ struct AIPlaylistSheet: View {
             Text(L10n.aiPlaylistPromptHeader)
         } footer: {
             if let failure {
-                Text(failure).foregroundStyle(.red)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(failure).foregroundStyle(.red)
+                    if failedTries.count > 1 {
+                        Text(L10n.aiTriesFailed(failedTries.joined(separator: "\n")))
+                    }
+                }
             }
         }
         .disabled(working)
@@ -128,13 +145,20 @@ struct AIPlaylistSheet: View {
             }
             .pickerStyle(.segmented)
             if byMinutes {
-                Stepper(value: $minutes, in: 15...300, step: 15) {
-                    Text(Self.durationLabel(minutes: minutes))
+                AINumberField(value: $minutes, range: 5...AIPlaylistSize.maxMinutes, step: 5, focus: $numberFocused) { value in
+                    value >= 60 ? L10n.aiPlaylistMinutesUnitLong(Self.durationLabel(minutes: value)) : L10n.aiPlaylistMinutesUnit
                 }
             } else {
-                Stepper(value: $songCount, in: 5...AIPlaylistSize.maxSongs, step: 5) {
-                    Text(L10n.aiPlaylistSongCount(songCount))
+                AINumberField(value: $songCount, range: 1...AIPlaylistSize.maxSongs, step: 1, focus: $numberFocused) { _ in
+                    L10n.aiPlaylistSongsUnit
                 }
+            }
+        } footer: {
+            if size.isLarge {
+                Label(L10n.aiPlaylistLargeWarning, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            } else {
+                Text(L10n.aiPlaylistSizeFooter(AIPlaylistSize.maxSongs))
             }
         }
         .disabled(working)
@@ -148,7 +172,7 @@ struct AIPlaylistSheet: View {
 
         Section {
             if accounts.connected.count > 1 {
-                Picker(L10n.aiPlaylistProvider, selection: Binding(get: { provider }, set: { accounts.select($0) })) {
+                Picker(L10n.aiPlaylistProviderFirst, selection: Binding(get: { provider }, set: { accounts.select($0) })) {
                     ForEach(AIProvider.allCases.filter { accounts.isConnected($0) }) { option in
                         Text(option.shortName).tag(option)
                     }
@@ -161,27 +185,58 @@ struct AIPlaylistSheet: View {
             }
             NavigationLink(L10n.aiAccountsTitle) { AIPlaylistAccountsScreen() }
         } footer: {
-            Text(L10n.aiPlaylistModelFooter(accounts.model(for: provider)))
+            Text(modelFooter(provider))
         }
         .disabled(working)
     }
 
-    /// The three steps of a request, each ticked off as it finishes, with counts and the time
-    /// taken so far, so a long answer reads as work under way rather than a hang.
-    private func progressSection(_ phase: Phase, provider: AIProvider) -> some View {
+    /// Which model starts, and what happens if it can't answer.
+    private func modelFooter(_ provider: AIProvider) -> String {
+        let model = accounts.model(for: provider)
+        let start = accounts.isAutomaticModel(provider) ? L10n.aiModelStartsAutomatic(model) : L10n.aiModelStartsChosen(model)
+        let others = accounts.connected.count > 1
+        let then = !accounts.autoRetry ? L10n.aiThenStop : others ? L10n.aiThenOtherModelsAndAis : L10n.aiThenOtherModels
+        return "\(start) \(then)"
+    }
+
+    /// The steps of a request, each ticked off as it finishes, with counts, the model at work, any
+    /// try that failed on the way, and the time taken so far, so a long answer reads as work under
+    /// way rather than a hang.
+    private func progressSection(_ phase: Phase) -> some View {
         Section {
-            AIStepRow(title: L10n.aiStepTaste, state: stepState(0, phase), detail: nil)
-            AIStepRow(title: L10n.aiStepAsking(provider.shortName), state: stepState(1, phase), detail: askingDetail(phase))
-            AIStepRow(title: L10n.aiStepMatching, state: stepState(2, phase), detail: matchingDetail(phase))
+            if useTaste {
+                AIStepRow(title: L10n.aiStepTaste, state: phase == .readingTaste ? .active : .done, detail: nil)
+            }
+            switch phase {
+            case .readingTaste:
+                AIStepRow(title: L10n.aiStepAsking(accounts.active?.shortName ?? "AI"), state: .pending, detail: nil)
+                AIStepRow(title: L10n.aiStepMatching, state: .pending, detail: nil)
+            case .working(let progress):
+                ForEach(progress.failures, id: \.self) { failed in
+                    Label(L10n.aiTryFailed(failed), systemImage: "arrow.uturn.forward.circle")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+                AIStepRow(title: L10n.aiStepAsking(progress.attempt.provider.shortName),
+                          state: progress.writing ? .active : .done,
+                          detail: askingDetail(progress))
+                AIStepRow(title: L10n.aiStepMatching,
+                          state: progress.found >= progress.wanted ? .done : (progress.checked > 0 || !progress.writing) ? .active : .pending,
+                          detail: progress.checked > 0 ? L10n.aiStepFound(progress.found, progress.wanted, progress.checked) : nil)
+            }
             VStack(alignment: .leading, spacing: 6) {
                 ProgressView(value: Self.fraction(phase))
                     .animation(.easeInOut(duration: 0.3), value: Self.fraction(phase))
                 TimelineView(.periodic(from: startedAt, by: 1)) { context in
-                    HStack {
+                    HStack(alignment: .firstTextBaseline) {
                         Text(L10n.aiElapsed(Self.clock(context.date.timeIntervalSince(startedAt))))
                             .monospacedDigit()
                         Spacer()
-                        if case .asking = phase { Text(L10n.aiSlowHint).multilineTextAlignment(.trailing) }
+                        if case .working(let progress) = phase, progress.writing, progress.named == 0 {
+                            Text(L10n.aiThinkingHint).multilineTextAlignment(.trailing)
+                        } else if size.isLarge {
+                            Text(L10n.aiSlowHint).multilineTextAlignment(.trailing)
+                        }
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -191,56 +246,58 @@ struct AIPlaylistSheet: View {
             Button(L10n.cancel, role: .destructive) {
                 job?.cancel()
             }
+        } header: {
+            HStack {
+                Text(L10n.aiProgressHeader)
+                Spacer()
+                InfoButton(title: L10n.aiProgressInfoTitle, summary: L10n.aiProgressInfoSummary, details: L10n.aiProgressInfoDetails)
+                    .textCase(nil)
+            }
         }
     }
 
-    private func stepState(_ step: Int, _ phase: Phase) -> AIStepRow.State {
-        let current: Int
-        switch phase {
-        case .readingTaste: current = 0
-        case .asking: current = 1
-        case .matching: current = 2
+    private func askingDetail(_ progress: AIPlaylistProgress) -> String {
+        let status: String
+        if progress.writing {
+            status = progress.named == 0 ? L10n.aiStepThinking : L10n.aiStepWritten(min(progress.named, progress.asked), progress.asked)
+        } else {
+            status = L10n.aiStepWrittenAll(progress.named)
         }
-        if step < current { return .done }
-        return step == current ? .active : .pending
+        let model = progress.planned > 1 ? L10n.aiStepModelTry(progress.attempt.model, progress.number, progress.planned) : progress.attempt.model
+        return "\(status)\n\(model)"
     }
 
-    private func askingDetail(_ phase: Phase) -> String? {
-        switch phase {
-        case .asking(let named, let of): return named == 0 ? L10n.aiStepThinking : L10n.aiStepWritten(min(named, of), of)
-        default: return nil
-        }
-    }
-
-    private func matchingDetail(_ phase: Phase) -> String? {
-        guard case .matching(let done, let found, let of) = phase else { return nil }
-        return L10n.aiStepChecked(done, of, found)
-    }
-
-    /// Writing counts for the first 60 % of the bar, the YouTube Music lookups for the rest.
     static func fraction(_ phase: Phase) -> Double {
         switch phase {
         case .readingTaste: return 0.02
-        case .asking(let named, let of): return 0.05 + 0.55 * min(Double(named) / Double(max(of, 1)), 1)
-        case .matching(let done, _, let of): return 0.6 + 0.4 * min(Double(done) / Double(max(of, 1)), 1)
+        case .working(let progress): return progress.fraction
         }
     }
 
     private func start() {
-        guard let provider = accounts.active, let key = accounts.key(for: provider) else {
+        numberFocused = false
+        let plan = accounts.plan()
+        var keys: [AIProvider: String] = [:]
+        for provider in Set(plan.map(\.provider)) {
+            if let key = accounts.key(for: provider) { keys[provider] = key }
+        }
+        guard let first = plan.first, keys[first.provider] != nil else {
             failure = AIPlaylistError.noKey(accounts.active ?? .gemini).localizedDescription
             return
         }
         let request = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let size = size
-        let model = accounts.model(for: provider)
+        let fast = accounts.fastAnswers
         let builder = AIPlaylistBuilder(repository: app.repository)
         let useTaste = useTaste
         let app = app
         failure = nil
+        failedTries = []
         startedAt = Date()
-        phase = useTaste ? .readingTaste : .asking(named: 0, of: size.songsToAsk)
-        TrackLog.i("AIPlaylist", "request: \(size) with \(provider.shortName), taste \(useTaste ? "on" : "off")", about: nil)
+        phase = useTaste ? .readingTaste : .working(AIPlaylistProgress(attempt: first, number: 1, planned: plan.count,
+                                                                         asked: size.songsToAsk, wanted: size.songsWanted))
+        TrackLog.i("AIPlaylist", "request: \(size), taste \(useTaste ? "on" : "off"), quick thinking \(fast ? "on" : "off"); "
+                   + "plan: \(plan.map(\.label).joined(separator: " → "))", about: nil)
         job = Task {
             do {
                 var taste: AITasteProfile?
@@ -250,20 +307,20 @@ struct AIPlaylistSheet: View {
                     if taste == nil { TrackLog.w("AIPlaylist", "listening profile took too long; asking without it", about: nil) }
                 }
                 try Task.checkCancellation()
-                let outcome = try await builder.build(prompt: request, size: size, taste: taste, provider: provider,
-                                                      key: key, model: model) { step in
+                let outcome = try await builder.build(prompt: request, size: size, taste: taste, plan: plan, keys: keys,
+                                                      fast: fast) { step in
                     await MainActor.run {
                         guard !Task.isCancelled else { return }
-                        switch step {
-                        case .asking(let named, let of): phase = .asking(named: named, of: of)
-                        case .matching(let done, let found, let of): phase = .matching(done: done, found: found, of: of)
-                        }
+                        phase = .working(step)
+                        failedTries = step.failures
                     }
                 }
                 try Task.checkCancellation()
                 let title = outcome.draft.title.isEmpty ? String(request.prefix(60)) : outcome.draft.title
-                draft = Draft(title: title, description: outcome.draft.description, songs: outcome.songs, missed: outcome.missed.count)
-                TrackLog.i("AIPlaylist", "draft ready: \(outcome.songs.count) songs in \(Int(Date().timeIntervalSince(startedAt)))s", about: nil)
+                draft = Draft(title: title, description: outcome.draft.description, songs: outcome.songs,
+                              missed: outcome.missed.count, madeBy: outcome.attempt)
+                TrackLog.i("AIPlaylist", "draft ready: \(outcome.songs.count) songs from \(outcome.attempt.label) "
+                           + "in \(Int(Date().timeIntervalSince(startedAt)))s", about: nil)
             } catch is CancellationError {
                 TrackLog.i("AIPlaylist", "request cancelled after \(Int(Date().timeIntervalSince(startedAt)))s", about: nil)
             } catch {
@@ -292,6 +349,8 @@ struct AIPlaylistSheet: View {
                 }
                 Text(L10n.aiPlaylistSummary(draft.songs.count, Self.durationLabel(seconds: Self.totalSeconds(draft.songs))))
                     .font(.footnote).foregroundStyle(.secondary)
+                Text(L10n.aiMadeBy(draft.madeBy.label))
+                    .font(.caption).foregroundStyle(.tertiary)
             } footer: {
                 if saveFailed {
                     Text(L10n.aiPlaylistNotSaved).foregroundStyle(.red)
@@ -408,6 +467,58 @@ struct AIPlaylistSheet: View {
     }
 }
 
+/// A whole number typed in or stepped: the field takes any number in range (23 songs, 95
+/// minutes), the stepper moves by `step`. While typing only the top of the range is enforced, so
+/// "15" can be typed through its "1"; leaving the field brings it up to the bottom.
+private struct AINumberField: View {
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    let step: Int
+    var focus: FocusState<Bool>.Binding
+    let unit: (Int) -> String
+    @State private var text = ""
+
+    var body: some View {
+        HStack(spacing: 10) {
+            TextField(String(range.lowerBound), text: $text)
+                .keyboardType(.numberPad)
+                .focused(focus)
+                .multilineTextAlignment(.center)
+                .monospacedDigit()
+                .frame(width: 64)
+                .padding(.vertical, 6)
+                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            Text(unit(value))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Stepper("", value: $value, in: range, step: step)
+                .labelsHidden()
+        }
+        .onAppear {
+            value = min(max(value, range.lowerBound), range.upperBound)
+            text = String(value)
+        }
+        .onChange(of: text) { _, typed in
+            let digits = String(typed.filter(\.isWholeNumber).prefix(4))
+            if digits != typed {
+                text = digits
+                return
+            }
+            if let number = Int(digits), number > 0 { value = min(number, range.upperBound) }
+        }
+        .onChange(of: value) { _, now in
+            if Int(text) != now { text = String(now) }
+        }
+        .onChange(of: focus.wrappedValue) { _, focused in
+            guard !focused else { return }
+            value = min(max(value, range.lowerBound), range.upperBound)
+            text = String(value)
+        }
+    }
+}
+
 /// One step of a request: a tick once done, a spinner while under way, a dim dot before.
 private struct AIStepRow: View {
     enum State { case done, active, pending }
@@ -435,6 +546,7 @@ private struct AIStepRow: View {
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                         .contentTransition(.numericText())
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

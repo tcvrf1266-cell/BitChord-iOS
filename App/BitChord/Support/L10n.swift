@@ -3402,4 +3402,125 @@ enum L10n {
     static var paletteMonochrome: String { tr("palette_monochrome") }
     /// Graphite grey instead of a colour, for a quieter look
     static var paletteMonochromeDetail: String { tr("palette_monochrome_detail") }
+    /// Free tier: a Google AI Studio key works without a card, within daily limits for each model. With billing turned on you pay per use. A Gemini or Google One subscription doesn't cover the API.
+    static var aiPricingGemini: String { tr("ai_pricing_gemini") }
+    /// Paid per use: prepaid API credit on platform.openai.com (a playlist usually costs from under a cent to a few cents). A ChatGPT Plus or Pro subscription doesn't include the API.
+    static var aiPricingOpenai: String { tr("ai_pricing_openai") }
+    /// Paid per use: prepaid API credit in the Claude Console (a playlist usually costs under a cent with Haiku, a few cents with Opus). A Claude Pro or Max subscription doesn't include the API.
+    static var aiPricingClaude: String { tr("ai_pricing_claude") }
+    /// No answer for %1$lld seconds: the model is overloaded or thinking for too long.
+    static func aiErrorTooSlow(_ a1: Int) -> String { String(format: tr("ai_error_too_slow"), locale: LanguageBundle.locale, a1) }
+    /// No internet connection.
+    static var aiErrorOffline: String { tr("ai_error_offline") }
+    /// no key
+    static var aiReasonNoKey: String { tr("ai_reason_no_key") }
+    /// key refused
+    static var aiReasonKey: String { tr("ai_reason_key") }
+    /// limit reached
+    static var aiReasonLimit: String { tr("ai_reason_limit") }
+    /// busy
+    static var aiReasonBusy: String { tr("ai_reason_busy") }
+    /// request declined
+    static var aiReasonRefused: String { tr("ai_reason_refused") }
+    /// unreadable answer
+    static var aiReasonBadAnswer: String { tr("ai_reason_bad_answer") }
+    /// model not available
+    static var aiReasonNoModel: String { tr("ai_reason_no_model") }
+    /// no credit left
+    static var aiReasonCredit: String { tr("ai_reason_credit") }
+    /// no songs found
+    static var aiReasonNothingFound: String { tr("ai_reason_nothing_found") }
+    /// too slow
+    static var aiReasonSlow: String { tr("ai_reason_slow") }
+    /// offline
+    static var aiReasonOffline: String { tr("ai_reason_offline") }
+    /// About %1$@
+    static func infoAbout(_ a1: String) -> String { String(format: tr("info_about"), locale: LanguageBundle.locale, a1) }
+    /// In detail
+    static var infoInDetail: String { tr("info_in_detail") }
+    /// Tried:
+%1$@
+    static func aiTriesFailed(_ a1: String) -> String { String(format: tr("ai_tries_failed"), locale: LanguageBundle.locale, a1) }
+    /// songs
+    static var aiPlaylistSongsUnit: String { tr("ai_playlist_songs_unit") }
+    /// minutes
+    static var aiPlaylistMinutesUnit: String { tr("ai_playlist_minutes_unit") }
+    /// minutes (%1$@)
+    static func aiPlaylistMinutesUnitLong(_ a1: String) -> String { String(format: tr("ai_playlist_minutes_unit_long"), locale: LanguageBundle.locale, a1) }
+    /// A large playlist: it can take a few minutes, uses more of your key's free quota or credit, and a few more songs may not be found.
+    static var aiPlaylistLargeWarning: String { tr("ai_playlist_large_warning") }
+    /// Type any number or use + and −, up to %1$lld songs.
+    static func aiPlaylistSizeFooter(_ a1: Int) -> String { String(format: tr("ai_playlist_size_footer"), locale: LanguageBundle.locale, a1) }
+    /// AI to ask first
+    static var aiPlaylistProviderFirst: String { tr("ai_playlist_provider_first") }
+    /// Starts with %1$@ (Automatic: the best model your key offers).
+    static func aiModelStartsAutomatic(_ a1: String) -> String { String(format: tr("ai_model_starts_automatic"), locale: LanguageBundle.locale, a1) }
+    /// Starts with %1$@, the model you picked.
+    static func aiModelStartsChosen(_ a1: String) -> String { String(format: tr("ai_model_starts_chosen"), locale: LanguageBundle.locale, a1) }
+    /// If it can't answer, the request stops (Automatic retry is off).
+    static var aiThenStop: String { tr("ai_then_stop") }
+    /// If it's busy, too slow or out of quota, the next model is tried automatically.
+    static var aiThenOtherModels: String { tr("ai_then_other_models") }
+    /// If it's busy, too slow or out of quota, the next model and then your other AIs are tried automatically.
+    static var aiThenOtherModelsAndAis: String { tr("ai_then_other_models_and_ais") }
+    /// %1$@ → trying the next one
+    static func aiTryFailed(_ a1: String) -> String { String(format: tr("ai_try_failed"), locale: LanguageBundle.locale, a1) }
+    /// %1$lld of %2$lld found · %3$lld checked
+    static func aiStepFound(_ a1: Int, _ a2: Int, _ a3: Int) -> String { String(format: tr("ai_step_found"), locale: LanguageBundle.locale, a1, a2, a3) }
+    /// Thinking first: often the longest part
+    static var aiThinkingHint: String { tr("ai_thinking_hint") }
+    /// Progress
+    static var aiProgressHeader: String { tr("ai_progress_header") }
+    /// How an AI playlist is made
+    static var aiProgressInfoTitle: String { tr("ai_progress_info_title") }
+    /// The AI reads your request and writes a list of songs, and BitChord looks each one up on YouTube Music while the list is still being written. Most of the waiting is the AI thinking before its first song: that part depends on the model, not on the app.
+    static var aiProgressInfoSummary: String { tr("ai_progress_info_summary") }
+    /// 1. Your listening (with “Use my listening” on): only names are read on this iPhone (most played artists, genres and songs, some liked songs) and sent with the request.
+
+2. The AI: the request goes straight from this iPhone to the AI you connected, with your own key. Many models think before writing, which is the pause with no songs yet; “Fast answers” keeps it short. If a model is busy, too slow or out of quota, Automatic retry moves on to the next model and then to your other AIs; each try that failed is listed above the steps.
+
+3. YouTube Music: each suggestion is searched by title and artist. A song that isn't found is left out, never swapped for a different one. As soon as there are enough songs, the rest isn't waited for.
+
+Typical times: 5 to 40 seconds for 25 songs, a few minutes for 150 or more.
+    static var aiProgressInfoDetails: String { tr("ai_progress_info_details") }
+    /// %1$lld songs written
+    static func aiStepWrittenAll(_ a1: Int) -> String { String(format: tr("ai_step_written_all"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ · try %2$lld of %3$lld
+    static func aiStepModelTry(_ a1: String, _ a2: Int, _ a3: Int) -> String { String(format: tr("ai_step_model_try"), locale: LanguageBundle.locale, a1, a2, a3) }
+    /// Made by %1$@
+    static func aiMadeBy(_ a1: String) -> String { String(format: tr("ai_made_by"), locale: LanguageBundle.locale, a1) }
+    /// The AI asked first. With Automatic retry on, the others step in when it can't answer.
+    static var aiProviderFirstFooter: String { tr("ai_provider_first_footer") }
+    /// During a request
+    static var aiBehaviourHeader: String { tr("ai_behaviour_header") }
+    /// Automatic retry
+    static var aiAutoRetry: String { tr("ai_auto_retry") }
+    /// If a model is busy, too slow, out of quota or not available, BitChord tries the next model and then your other connected AIs, without you doing anything.
+    static var aiAutoRetryInfo: String { tr("ai_auto_retry_info") }
+    /// Each AI has several models, from the most capable to the fastest. With the model on Automatic, the best one your key offers is tried first, then a faster one, then the fastest: at most three for each AI and six tries in all. A key that is refused or has no credit left skips straight to the next AI. Nothing is retried when the AI declines the request itself or the phone is offline.
+
+Turned off, a request stops at the first failure and tells you why.
+    static var aiAutoRetryDetails: String { tr("ai_auto_retry_details") }
+    /// On: a busy or slow model is replaced by the next one automatically.
+    static var aiAutoRetryFooterOn: String { tr("ai_auto_retry_footer_on") }
+    /// Off: a request stops at the first failure.
+    static var aiAutoRetryFooterOff: String { tr("ai_auto_retry_footer_off") }
+    /// Fast answers
+    static var aiFastAnswers: String { tr("ai_fast_answers") }
+    /// Asks the AI to think only briefly before writing. Choosing songs needs little reasoning, so playlists arrive much sooner and cost less.
+    static var aiFastAnswersInfo: String { tr("ai_fast_answers_info") }
+    /// Recent models think before they answer, and that thinking is most of the wait: one model was seen thinking for 28 seconds before naming a single song. With Fast answers on, Gemini, ChatGPT and Claude are asked for their lowest thinking level.
+
+Turn it off if you want the AI to weigh a very specific request more carefully, and expect longer waits. A model that doesn't support the setting is simply asked again without it.
+    static var aiFastAnswersDetails: String { tr("ai_fast_answers_details") }
+    /// Model
+    static var aiModel: String { tr("ai_model") }
+    /// Automatic
+    static var aiModelAutomatic: String { tr("ai_model_automatic") }
+    /// Or type a model ID
+    static var aiModelCustomPlaceholder: String { tr("ai_model_custom_placeholder") }
+    /// Automatic tries, in order: %1$@.
+    static func aiModelAutomaticFooter(_ a1: String) -> String { String(format: tr("ai_model_automatic_footer"), locale: LanguageBundle.locale, a1) }
+    /// Uses %1$@. Clear it to go back to Automatic.
+    static func aiModelChosenFooter(_ a1: String) -> String { String(format: tr("ai_model_chosen_footer"), locale: LanguageBundle.locale, a1) }
 }

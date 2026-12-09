@@ -2,7 +2,8 @@ import BitChordCore
 import SwiftUI
 
 /// Connect the AIs that make playlists: paste your own API key (it stays in this iPhone's
-/// Keychain), check it, pick the model, and choose which AI is used.
+/// Keychain), check it, pick the model (or leave it on Automatic), choose which AI is asked
+/// first, and how a request copes with a busy or slow model.
 struct AIPlaylistAccountsScreen: View {
     @State private var accounts = AIPlaylistAccounts.shared
 
@@ -15,12 +16,28 @@ struct AIPlaylistAccountsScreen: View {
             }
             if accounts.connected.count > 1, let active = accounts.active {
                 Section {
-                    Picker(L10n.aiPlaylistProvider, selection: Binding(get: { active }, set: { accounts.select($0) })) {
+                    Picker(L10n.aiPlaylistProviderFirst, selection: Binding(get: { active }, set: { accounts.select($0) })) {
                         ForEach(AIProvider.allCases.filter { accounts.isConnected($0) }) { option in
                             Text(option.shortName).tag(option)
                         }
                     }
+                } footer: {
+                    Text(L10n.aiProviderFirstFooter)
                 }
+            }
+            Section {
+                HStack {
+                    Toggle(L10n.aiAutoRetry, isOn: Binding(get: { accounts.autoRetry }, set: { accounts.setAutoRetry($0) }))
+                    InfoButton(title: L10n.aiAutoRetry, summary: L10n.aiAutoRetryInfo, details: L10n.aiAutoRetryDetails)
+                }
+                HStack {
+                    Toggle(L10n.aiFastAnswers, isOn: Binding(get: { accounts.fastAnswers }, set: { accounts.setFastAnswers($0) }))
+                    InfoButton(title: L10n.aiFastAnswers, summary: L10n.aiFastAnswersInfo, details: L10n.aiFastAnswersDetails)
+                }
+            } header: {
+                Text(L10n.aiBehaviourHeader)
+            } footer: {
+                Text(accounts.autoRetry ? L10n.aiAutoRetryFooterOn : L10n.aiAutoRetryFooterOff)
             }
             ForEach(AIProvider.allCases) { provider in
                 AIProviderSection(provider: provider, accounts: accounts)
@@ -28,10 +45,11 @@ struct AIPlaylistAccountsScreen: View {
         }
         .navigationTitle(L10n.aiAccountsTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .task { await accounts.refreshModelLists() }
     }
 }
 
-/// One provider: its key (pasted, checked, removed) and its model.
+/// One provider: what its key costs, the key (pasted, checked, removed) and its model.
 private struct AIProviderSection: View {
     let provider: AIProvider
     let accounts: AIPlaylistAccounts
@@ -40,10 +58,19 @@ private struct AIProviderSection: View {
     @State private var checking = false
     @State private var status: String?
     @State private var failed = false
-    @State private var available: [String] = []
+
+    private var available: [String] { accounts.modelLists[provider] ?? [] }
 
     var body: some View {
         Section {
+            Label {
+                Text(provider.pricing)
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: provider.hasFreeTier ? "gift" : "creditcard")
+                    .foregroundStyle(provider.hasFreeTier ? .green : .orange)
+            }
             if accounts.isConnected(provider) {
                 LabeledContent(L10n.aiKey, value: L10n.aiKeySaved(accounts.keyHint(for: provider)))
                 if accounts.active == provider {
@@ -52,22 +79,11 @@ private struct AIProviderSection: View {
                 } else {
                     Button(L10n.aiProviderUse) { accounts.select(provider) }
                 }
-                TextField(provider.defaultModel, text: $modelField)
+                modelPicker
+                TextField(L10n.aiModelCustomPlaceholder, text: $modelField)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .onSubmit { accounts.setModel(modelField, for: provider) }
-                if !available.isEmpty {
-                    Menu {
-                        ForEach(available, id: \.self) { model in
-                            Button(model) {
-                                modelField = model
-                                accounts.setModel(model, for: provider)
-                            }
-                        }
-                    } label: {
-                        Label(L10n.aiModelChoose, systemImage: "list.bullet")
-                    }
-                }
                 Button {
                     check(accounts.key(for: provider) ?? "", saveIfValid: false)
                 } label: {
@@ -76,7 +92,6 @@ private struct AIProviderSection: View {
                 .disabled(checking)
                 Button(L10n.aiKeyDisconnect, role: .destructive) {
                     accounts.setKey(nil, for: provider)
-                    available = []
                     status = nil
                 }
             } else {
@@ -97,13 +112,52 @@ private struct AIProviderSection: View {
             if let status {
                 Text(status).foregroundStyle(failed ? .red : .secondary)
             } else if accounts.isConnected(provider) {
-                Text(L10n.aiModelFooter(provider.defaultModel))
+                Text(accounts.isAutomaticModel(provider)
+                     ? L10n.aiModelAutomaticFooter(AIModelLadder.ladder(for: provider, chosen: nil, available: available).joined(separator: " → "))
+                     : L10n.aiModelChosenFooter(accounts.model(for: provider)))
             }
         }
         .onAppear { modelField = accounts.customModel(for: provider) }
         .onChange(of: modelField) { _, value in
-            // Cleared by hand: back to the default straight away.
+            // Cleared by hand: back to Automatic straight away.
             if value.isEmpty { accounts.setModel("", for: provider) }
+        }
+    }
+
+    /// Automatic, or one of the models the key offers.
+    private var modelPicker: some View {
+        Menu {
+            Button {
+                modelField = ""
+                accounts.setModel("", for: provider)
+            } label: {
+                if accounts.isAutomaticModel(provider) {
+                    Label(L10n.aiModelAutomatic, systemImage: "checkmark")
+                } else {
+                    Text(L10n.aiModelAutomatic)
+                }
+            }
+            if !available.isEmpty {
+                Divider()
+                ForEach(available, id: \.self) { model in
+                    Button {
+                        modelField = model
+                        accounts.setModel(model, for: provider)
+                    } label: {
+                        if accounts.customModel(for: provider) == model {
+                            Label(model, systemImage: "checkmark")
+                        } else {
+                            Text(model)
+                        }
+                    }
+                }
+            }
+        } label: {
+            LabeledContent(L10n.aiModel) {
+                Text(accounts.isAutomaticModel(provider) ? L10n.aiModelAutomatic : accounts.model(for: provider))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
         }
     }
 
@@ -119,12 +173,12 @@ private struct AIProviderSection: View {
         Task {
             do {
                 let models = try await AIPlaylistClient().models(provider: provider, key: key)
-                available = models
-                status = L10n.aiKeyValid
                 if saveIfValid {
                     accounts.setKey(key, for: provider)
                     keyField = ""
                 }
+                accounts.setModelList(models, for: provider)
+                status = L10n.aiKeyValid
             } catch let error as AIPlaylistError {
                 if case .invalidKey = error {
                     status = error.localizedDescription
