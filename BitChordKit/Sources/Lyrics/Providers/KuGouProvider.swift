@@ -37,7 +37,18 @@ public struct KuGouProvider: LyricsProvider {
             candidate = await searchLyrics(keyword: keyword, seconds: seconds)?.first
         }
         guard let candidate, let lrc = await download(id: candidate.id, accessKey: candidate.accessKey) else { return nil }
-        return LRCFormat.parse(lrc).nonEmpty
+        return Self.playableLines(lrc, durationMs: durationMs)
+    }
+
+    /// The lines of `lrc`, or nil when they aren't this recording's lyrics: lines still being sung
+    /// seconds after the recording ends belong to a longer one (razzsecdev/Auvio 54d6c08a). An
+    /// instrumental's "please enjoy" notice is turned away by the repository, for every source.
+    static func playableLines(_ lrc: String, durationMs: Int) -> [LyricLine]? {
+        let lines = LRCFormat.parse(lrc)
+        let sung = lines.filter { !$0.isGap }
+        guard !sung.isEmpty else { return nil }
+        if durationMs > 0, let last = sung.last, last.timeMs - durationMs > 2_000 { return nil }
+        return lines
     }
 
     struct Candidate: Equatable {
@@ -142,11 +153,8 @@ public struct KuGouProvider: LyricsProvider {
     /// instrumental, once parsed. The repository asks this of every source's answer, since several
     /// relay those catalogues, so none of them sings it (Android 1.10.1, e0ce3161).
     public static func isInstrumentalNotice(_ lines: [LyricLine]) -> Bool {
-        let sung = lines.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        return !sung.isEmpty && sung.allSatisfy { instrumental.containsMatch(in: $0) }
+        InstrumentalNotice.isOnlyNotice(lines)
     }
-
-    private static let instrumental = LyricsRegex("纯音乐.*欣赏")
     private static let parenthetical = LyricsRegex(#"[(（].*?[)）]"#)
     private static let stamped = LyricsRegex(#"\[[0-9]{2}:[0-9]{2}\.[0-9]{2,3}\].*"#)
     private static let credit = LyricsRegex(#".+\][^\[]+[:：].+"#)

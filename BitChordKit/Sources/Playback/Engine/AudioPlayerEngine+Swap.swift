@@ -57,6 +57,15 @@ extension AudioPlayerEngine {
         lastSwap = nil
         abandonedSwap = nil
         guard let replacing = currentItem?.id, isPlaying, active.current?.item.id == replacing, !crossfade.isTransitioning else {
+            // Meant to be playing but not sounding right now (a moment's buffering) or mid-blend:
+            // a load here is a cut mid-song, which an upgrade isn't worth either. It's let go like
+            // a copy that wasn't ready (04pril/BitChord-iOS 1feebcb9). Paused, the cut is silent.
+            if fallback == .keepPlaying, playWhenReady, currentItem != nil {
+                PlaybackLog.info("\(item.id) not swapped in: the playing copy can't cross over now, so it plays on",
+                                 about: item.trackID)
+                abandonedSwap = item.id
+                return
+            }
             load(item, startingAt: max(position + contentOffset, 0), playWhenReady: nil)
             return
         }

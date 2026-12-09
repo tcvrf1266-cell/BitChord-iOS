@@ -160,9 +160,12 @@ extension AudioPlayerEngine {
             let bytes = await AudioStreamCache.bytesOnDisk(of: entry.asset)
             let reads = await AudioStreamCache.readReport(of: entry.asset) ?? "not through the cache"
             guard let self, generation == self.loadGeneration, self.currentItem?.id == entry.item.id else { return }
+            let partial: String = entry.openedWithIncompleteCache ? ", opened over a partial cache" : ""
             let report = "\(entry.item.id) reported its end at \(String(format: "%.1f", at))s of \(String(format: "%.1f", known))s "
-                + "with [\(entry.loadedDescription)] loaded; \(reads)"
-            let catalogueIsWrong = whole && entry.knownLength == nil
+                + "with [\(entry.loadedDescription)] loaded\(partial); \(reads)"
+            // Whole now isn't whole when it opened: a timeline frozen on the prefix it saw still
+            // ends short with every byte there, and gets its reopen.
+            let catalogueIsWrong = whole && !entry.openedWithIncompleteCache && entry.knownLength == nil
             let nothingGained = self.gainedNothing(entry, at: at, bytes: bytes)
             guard !catalogueIsWrong, !nothingGained else {
                 PlaybackLog.info(report + (catalogueIsWrong ? "; whole on disk, so that is its end" : "; again with nothing new, so that is its end"), about: entry.item.trackID)

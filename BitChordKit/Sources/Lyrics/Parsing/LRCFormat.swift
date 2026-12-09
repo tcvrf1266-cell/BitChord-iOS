@@ -14,7 +14,14 @@ public enum LRCFormat {
     ///
     /// Lines written by `enhancedLRC` come back word-synced, with their duet side.
     public static func parse(_ lrc: String) -> [LyricLine] {
-        let all = lrc.kLines.flatMap { line -> [LyricLine] in
+        let lines = lrc.kLines
+        // `[offset:+500]`: the file's own correction in milliseconds, positive showing the words
+        // earlier (razzsecdev/Auvio c34e55cc). Applied to line and word stamps alike; read the
+        // stamps of a file that has one as they are, and every line is that far out.
+        let offset = lines.lazy.compactMap { line in
+            offsetTag.firstMatch(in: line).flatMap { Int($0.groupValues[1]) }
+        }.first ?? 0
+        let all = lines.flatMap { line -> [LyricLine] in
             // `[00:12.00][00:45.00]Chorus` is one line sung at each stamp: the compressed form
             // many LRC files use for a repeated chorus (Android 1.10.1, 7ee0303a). Reading only
             // the first stamp showed "[00:45.00]Chorus" at 0:12 and nothing at 0:45.
@@ -32,10 +39,10 @@ public enum LRCFormat {
             // between two words belong to the line, and re-joining the words with single
             // spaces would quietly rewrite a line that never had them.
             let sung = wordStamp.replacing(in: text, with: "").kTrimmed
-            let words = wordRuns(text)
+            let words = wordRuns(text, offset: offset)
             return stamps.map { match in
                 LyricLine(
-                    timeMs: milliseconds(match.groupValues[1], match.groupValues[2], match.groupValues[3]),
+                    timeMs: shifted(milliseconds(match.groupValues[1], match.groupValues[2], match.groupValues[3]), by: offset),
                     text: sung,
                     words: words,
                     alignment: alignment
@@ -78,13 +85,13 @@ public enum LRCFormat {
     ///
     /// Empty for a plain line, which is what keeps `isWordSynced` honest — a line-synced
     /// source stays line-synced through this.
-    private static func wordRuns(_ body: String) -> [LyricWord] {
+    private static func wordRuns(_ body: String, offset: Int = 0) -> [LyricWord] {
         let marks = wordStamp.allMatches(in: body)
         if marks.isEmpty { return [] }
         let runs = marks.enumerated().map { index, mark -> (Int, String) in
             let until = marks.kGet(index + 1)?.start ?? body.kLength
             return (
-                milliseconds(mark.groupValues[1], mark.groupValues[2], mark.groupValues[3]),
+                shifted(milliseconds(mark.groupValues[1], mark.groupValues[2], mark.groupValues[3]), by: offset),
                 body.kSubstring(mark.end, until)
             )
         }
@@ -98,6 +105,9 @@ public enum LRCFormat {
         }
     }
 
+    /// A stamp moved by the file's `[offset:]`, never before the start.
+    private static func shifted(_ ms: Int, by offset: Int) -> Int { max(0, ms - offset) }
+
     /// Two digits mean centiseconds, three mean milliseconds.
     static func milliseconds(_ minutes: String, _ seconds: String, _ fraction: String) -> Int {
         let fractionMs: Int = switch fraction.count {
@@ -110,6 +120,7 @@ public enum LRCFormat {
 
     // Three minute digits, not two: `stampText` writes `[100:00.00]` for a line past 99 minutes
     // rather than wrapping it, and a reader that couldn't take that back would lose the line.
+    private static let offsetTag = LyricsRegex(#"^\s*\[offset:\s*([+-]?\d{1,9})\s*\]\s*$"#, caseInsensitive: true)
     private static let stamp = LyricsRegex(#"\[([0-9]{1,3}):([0-9]{2})[.:]([0-9]{2,3})\]"#)
     private static let wordStamp = LyricsRegex(#"<([0-9]{1,3}):([0-9]{2})[.:]([0-9]{2,3})>"#)
 

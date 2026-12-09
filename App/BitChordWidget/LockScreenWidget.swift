@@ -60,7 +60,7 @@ struct LockScreenProvider: TimelineProvider {
 }
 
 struct NowPlayingLockScreenWidget: Widget {
-    static let kind = "com.music.bitchord.widget.lockscreen"
+    static let kind = SharedConstants.lockScreenWidgetKind
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: Self.kind, provider: LockScreenProvider()) { entry in

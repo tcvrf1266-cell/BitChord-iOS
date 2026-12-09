@@ -251,6 +251,10 @@ private struct PlayerCanvasClipView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: PlayerCanvasUIView, coordinator: ()) {
+        // A read already queued must not call into a view SwiftUI has let go (razzsecdev/Auvio 8dd21ff9).
+        view.onRendered = { _ in }
+        view.onAspect = { _ in }
+        view.onFrame = nil
         view.tearDown()
     }
 }

@@ -24,6 +24,10 @@ final class DeckEntry {
     fileprivate(set) var hasFailed = false
     /// The whole length the cache's source knows ahead of the bytes (a segmented copy's playlist).
     let knownLength: TimeInterval?
+    /// Whether the cache was still partial when this item opened. A fragmented item's timeline can
+    /// stop at the prefix it saw then, even once read-ahead fills the rest, so a whole cache at its
+    /// end doesn't prove that end (04pril/BitChord-iOS c6fa443d).
+    var openedWithIncompleteCache = false
 
     init(
         item: PlayableItem,

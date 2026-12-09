@@ -86,6 +86,10 @@ extension AudioPlayerEngine {
         // An HLS asset has no asset-level tracks (they live on the player item's variants), so an
         // empty list only means "no audio" for a non-playlist asset.
         var asset = opened.asset
+        var openedWithIncompleteCache = false
+        if asset.url.scheme == AudioStreamCache.urlScheme {
+            openedWithIncompleteCache = !(await AudioStreamCache.isWhole(asset))
+        }
         var track = try await asset.loadTracks(withMediaType: .audio).first
         guard track != nil || asset.isStreamingPlaylist else { throw PlaybackSourceError.noAudioTrack }
         var isPrecise = asset.isStreamingPlaylist
@@ -122,6 +126,7 @@ extension AudioPlayerEngine {
             declaredFormat: opened.settlesFormat ? opened.declaredFormat : opened.declaredFormat ?? item.declaredFormat
         )
         entry.isPreciselyTimed = isPrecise
+        entry.openedWithIncompleteCache = openedWithIncompleteCache
         if entry.content == .dolbyAtmos {
             // Let the system render the object mix spatially (multichannel out over HDMI/AirPlay,
             // head-tracked on AirPods) rather than folding it to stereo first.

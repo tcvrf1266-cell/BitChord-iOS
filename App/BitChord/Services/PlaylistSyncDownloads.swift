@@ -21,6 +21,8 @@ final class PlaylistSyncDownloads {
     static let largeGrowth = 50
     /// Between playlists, so a library of them isn't one burst at YouTube Music.
     private static let pause: Duration = .milliseconds(400)
+    /// A launch's check waits this long, so Home's first page and the player go first.
+    private static let launchDelay: Duration = .seconds(45)
 
     private let settings: AppSettings
     private let repository: YTMusicRepository
@@ -46,7 +48,10 @@ final class PlaylistSyncDownloads {
         }
         let last = UserDefaults.standard.double(forKey: Self.lastCheckKey)
         if settings.syncDownloadedPlaylists, Date().timeIntervalSince1970 - last > Self.checkInterval {
-            check()
+            Task { [weak self] in
+                try? await Task.sleep(for: Self.launchDelay)
+                self?.check()
+            }
         }
     }
 
@@ -56,11 +61,13 @@ final class PlaylistSyncDownloads {
         Task { [weak self] in
             guard let self else { return }
             defer { self.checking = false }
-            var whole = true
+            var stopped = false
+            var reads = 0
+            var failures = 0
             let records = self.library.collections.values.sorted { $0.title.lowercased() < $1.title.lowercased() }
             for record in records {
                 guard self.settings.syncDownloadedPlaylists else {
-                    whole = false
+                    stopped = true
                     break
                 }
                 guard let browseId = Self.syncableBrowseId(record) else { continue }
@@ -69,8 +76,9 @@ final class PlaylistSyncDownloads {
                 let listing: [Song]
                 do {
                     listing = try await self.repository.allSongs(browseId: browseId)
+                    reads += 1
                 } catch {
-                    whole = false
+                    failures += 1
                     continue
                 }
                 // Read again: the download may have been deleted meanwhile, and filing into it
@@ -80,7 +88,11 @@ final class PlaylistSyncDownloads {
                 }
                 try? await Task.sleep(for: Self.pause)
             }
-            if whole { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey) }
+            // A playlist since deleted or made private online fails every time and mustn't bring
+            // the whole check back at each launch; one that reached nothing (offline) does come back.
+            if !stopped, reads > 0 || failures == 0 {
+                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.lastCheckKey)
+            }
         }
     }
 

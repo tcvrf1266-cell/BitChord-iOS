@@ -435,6 +435,8 @@ final class WidgetSnapshotObserver: PlaybackEventObserver {
     private let reloadsWidgets: Bool
     private var lastArtworkURL: String?
     private(set) var lastWritten: NowPlayingSnapshot?
+    /// What the widgets were last drawn from: the Lock Screen widget's bar runs on from it.
+    private var lastDrawn: NowPlayingSnapshot?
     private var queueShapeTracker: ChangeTracker?
 
     init(player: PlayerController, defaults: UserDefaults? = NowPlayingSnapshot.sharedDefaults, reloadsWidgets: Bool = true) {
@@ -514,7 +516,21 @@ final class WidgetSnapshotObserver: PlaybackEventObserver {
 
     private func reload() {
         guard reloadsWidgets else { return }
+        lastDrawn = lastWritten
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Whether a progress bar drawn from `drawn`, and left running, no longer shows `now`: the track
+    /// was sought or stalled, or its length is only now known. A few seconds' slack, so the bar is
+    /// redrawn after a seek but not for the ordinary jitter of the samples.
+    static func barDrifted(from drawn: NowPlayingSnapshot, to now: NowPlayingSnapshot) -> Bool {
+        guard drawn.videoId == now.videoId else { return true }
+        if (drawn.durationMs > 0) != (now.durationMs > 0) { return true }
+        guard now.durationMs > 0 else { return false }
+        if abs(drawn.durationMs - now.durationMs) > 2_000 { return true }
+        var expected = drawn.positionMs
+        if drawn.isPlaying { expected += Int64(now.updatedAt.timeIntervalSince(drawn.updatedAt) * 1_000) }
+        return abs(expected - now.positionMs) > 3_000
     }
 
     /// Copies the cover into the App Group, then writes the snapshot again pointing at it.
@@ -545,11 +561,16 @@ final class WidgetSnapshotObserver: PlaybackEventObserver {
     }
 
     func playback(progress song: Song, positionMs: Int64, durationMs: Int64, isPlaying: Bool) {
-        // Position only: saved for extrapolation, but not worth a widget reload.
+        // Position only: saved for extrapolation, and the Lock Screen widget alone redrawn when
+        // its running bar would be wrong; the Home Screen widgets show no position.
         guard let player, var snapshot = Self.snapshot(of: player, playing: isPlaying) else { return }
         snapshot.artworkFileName = lastWritten?.artworkFileName
         snapshot.save(to: defaults)
         lastWritten = snapshot
+        if reloadsWidgets, let drawn = lastDrawn, Self.barDrifted(from: drawn, to: snapshot) {
+            lastDrawn = snapshot
+            WidgetCenter.shared.reloadTimelines(ofKind: SharedConstants.lockScreenWidgetKind)
+        }
     }
 
     func playback(didChangeLike status: LikeStatus, song: Song) {
