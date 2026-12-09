@@ -468,6 +468,9 @@ public final class YTMusicRepository: Sendable {
     ]
     /// A runaway feed can't hold a background load open forever.
     public static let maxPages = 10
+    /// The private playlist settings sync keeps its copy in (the app's own bookkeeping): left out of
+    /// every playlist list the app shows.
+    public static let settingsSyncPlaylistTitle = "BitChord · settings sync"
 
     /// The whole library in one shot — requires a signed-in session.
     ///
@@ -486,7 +489,8 @@ public final class YTMusicRepository: Sendable {
             let shelves = await withTaskGroup(of: (Int, HomeShelf).self) { group -> [HomeShelf] in
                 for (index, feed) in Self.libraryFeeds.enumerated() {
                     group.addTask {
-                        (index, HomeShelf(title: feed.title, items: (try? await self.itemsPaged(feed.browseId)) ?? []))
+                        let items = (try? await self.itemsPaged(feed.browseId)) ?? []
+                        return (index, HomeShelf(title: feed.title, items: items.filter { $0.title != Self.settingsSyncPlaylistTitle }))
                     }
                 }
                 var collected: [(Int, HomeShelf)] = []
@@ -545,6 +549,18 @@ public final class YTMusicRepository: Sendable {
     public func userPlaylists() async throws -> [UserPlaylist] {
         try await call("playlists") {
             InnerTubeParser.parseUserPlaylists(try await self.itemsPaged(Self.libraryPlaylistsBrowseId))
+                .filter { $0.title != Self.settingsSyncPlaylistTitle }
+        }
+    }
+
+    /// The id (without `VL`) of the account's playlist titled `title`, looked for through every
+    /// page of the library, or nil when there is none.
+    public func playlistId(titled title: String) async throws -> String? {
+        try await call("playlist:find") {
+            guard let browseId = try await self.itemsPaged(Self.libraryPlaylistsBrowseId).first(where: { $0.title == title })?.browseId else {
+                return nil
+            }
+            return browseId.hasPrefix("VL") ? String(browseId.dropFirst(2)) : browseId
         }
     }
 
@@ -552,6 +568,7 @@ public final class YTMusicRepository: Sendable {
     public func libraryPlaylists() async throws -> [ShelfItem] {
         try await call("libraryPlaylists") {
             InnerTubeParser.parseLibraryItems(try await self.client.browse(Self.libraryPlaylistsBrowseId))
+                .filter { $0.title != Self.settingsSyncPlaylistTitle }
         }
     }
 
@@ -903,6 +920,17 @@ public final class YTMusicRepository: Sendable {
 
     public func renamePlaylist(playlistId: String, title: String) async throws {
         try await call("playlist:rename") { try await self.client.renamePlaylist(playlistId: playlistId, title: title) }
+    }
+
+    /// Creates an empty playlist carrying `description`; returns its id.
+    public func createPlaylist(title: String, privacy: PlaylistPrivacy, description: String) async throws -> String {
+        try await call("playlist:create") { try await self.client.createPlaylist(title: title, privacy: privacy, description: description) }
+    }
+
+    public func setPlaylistDescription(playlistId: String, description: String) async throws {
+        try await call("playlist:describe") {
+            try await self.client.setPlaylistDescription(playlistId: playlistId, description: description)
+        }
     }
 
     public func moveInPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?) async throws {

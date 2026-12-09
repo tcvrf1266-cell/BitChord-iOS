@@ -59,13 +59,15 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // Storage
     case songCacheLimit, clearSongCache, clearImageCache
     // Your data
-    case replay, workOutGenres, exportData, importData
+    case settingsSync, replay, workOutGenres, exportData, importData
     // Miscellaneous
     case playNextOnSwipe, dontRepeatSongs, hideVolumeBar, showQueueHistory, hideSongStatus
     // Language
     case appLanguage
     // Advanced
     case smartVersionAlignment, showBestPart, showNerdStats, appIcon, keepDiagnosticLog, shareDiagnosticLog
+    // The foot of the screen, under no header.
+    case listeningQuiz
 }
 
 /// One searchable setting: what somebody might type looking for it, and whether it is drawn as
@@ -205,6 +207,8 @@ enum SettingsCatalog {
                 row(.clearImageCache, L10n.clearImageCache, "cache", "artwork", "free space"),
             ]),
             SettingsGroupSpec(id: "yourData", header: L10n.yourData, rows: [
+                row(.settingsSync, L10n.settingsSync, "sync", "account", "devices", "ipad", "cloud", "google",
+                    "sincronizza", "dispositivi"),
                 row(.replay, L10n.replay, "stats", "history", "wrapped"),
                 row(.workOutGenres, L10n.workOutGenres, "genre", "replay"),
                 row(.exportData, L10n.exportData, "backup"),
@@ -227,6 +231,10 @@ enum SettingsCatalog {
                 row(.keepDiagnosticLog, L10n.keepDiagnosticLog, "debug", "logs", "bug report", "support"),
             ] + (v.diagnosticLog ? [row(.shareDiagnosticLog, L10n.shareDiagnosticLog, "debug", "logs", "bug report", "support", "export")] : [])
               + (v.alternateIcons ? [row(.appIcon, L10n.appIcon, "icon", "launcher", "logo")] : [])),
+            SettingsGroupSpec(id: "quiz", header: nil, rows: [
+                row(.listeningQuiz, L10n.listeningQuizRedo, "quiz", "onboarding", "setup", "questions", "domande",
+                    "configura", "welcome"),
+            ]),
         ]
     }
 }

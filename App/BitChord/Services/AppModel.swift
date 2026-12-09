@@ -233,6 +233,9 @@ final class AppModel {
     @ObservationIgnored private let automixStopped: AtomicFlag
     @ObservationIgnored private let automixBudget: LockedValue<AutomixBudgetSetting>
 
+    /// The settings, kept in step with the other devices signed in to the same account.
+    @ObservationIgnored private(set) lazy var settingsSync = SettingsSync(settings: settings, repository: repository, accounts: accounts)
+
     /// Play-history pings, so plays show in the account's YouTube Music history.
     @ObservationIgnored private(set) lazy var historyTracker: PlaybackHistoryTracker = {
         let resolver = streamResolver
@@ -506,6 +509,14 @@ final class AppModel {
         trackers.append(ChangeTracker.track({ [settings] in settings.automixPerformanceMode }) { [automixBudget] mode in
             automixBudget.value = AutomixBudgetSetting(mode)
         })
+        // Settings follow the account: read again whenever a different account or profile signs
+        // in, or the sync is turned back on; the listening quiz is offered once that read is in.
+        trackers.append(ChangeTracker.track({ [accounts] in accounts.isSignedIn ? accounts.listenerKey : nil }) { [weak self] _ in
+            self?.syncAccount(force: true)
+        })
+        trackers.append(ChangeTracker.track({ [settings] in settings.settingsSync }, initial: false) { [weak self] on in
+            if on { self?.syncAccount(force: true) }
+        })
         listenTogether.start()
         // Keep the audio output route snapshot fresh even while Now Playing is closed (e.g. Discord status).
         outputRouteTask?.cancel()
@@ -569,6 +580,29 @@ final class AppModel {
     /// The app went to the background: write the restart snapshot now.
     func didEnterBackground() {
         player.flushPersistence()
+        settingsSync.pushInBackground()
+    }
+
+    /// Brings the settings in line with the account's copy (at most every five minutes unless
+    /// `force`), then offers the listening quiz to an account that hasn't taken it.
+    func syncAccount(force: Bool) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.settingsSync.syncNow(force: force)
+            self.offerListeningQuizIfDue()
+        }
+    }
+
+    /// Once per account, after sign-in, when the app is on screen and nothing but the sign-in page
+    /// is presented. Waits for the account's settings to be read, so a quiz answered on another
+    /// device isn't asked again here.
+    private func offerListeningQuizIfDue() {
+        guard isInForeground, !settings.onboardingDone, accounts.isSignedIn,
+              let listener = accounts.listenerKey, settingsSync.pulledFor == listener else { return }
+        switch router.sheet {
+        case nil, .googleSignIn?: router.presentAfterTransition(.listeningQuiz)
+        default: return
+        }
     }
 
     func scenePhaseChanged(_ phase: ScenePhase) {
@@ -585,6 +619,7 @@ final class AppModel {
             let nowPlayingSet = MPNowPlayingInfoCenter.default().nowPlayingInfo != nil
             let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.prefix(4).map(\.portType.rawValue)
             TrackLog.i("Activation", "bundle=\(Bundle.main.bundleIdentifier ?? "?") top=\(top) np=\(nowPlayingSet) route=\(outputs)")
+            if started { syncAccount(force: false) }
         }
         if phase == .background {
             // Held open until the list is on disk: the process may be suspended a moment from now.

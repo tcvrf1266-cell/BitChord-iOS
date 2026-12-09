@@ -138,6 +138,17 @@ public final class AppSettings {
         didSet { write(.automixLyricSafe, automixLyricSafe) }
     }
 
+    /// Settings follow the signed-in account to every device (a private playlist on the account
+    /// holds them). iOS only.
+    public var settingsSync: Bool = true {
+        didSet { write(.settingsSync, settingsSync) }
+    }
+
+    /// The listening quiz has been answered or skipped, on this account, so it isn't offered again.
+    public var onboardingDone: Bool = false {
+        didSet { write(.onboardingDone, onboardingDone) }
+    }
+
     public var skipSilence: Bool = false {
         didSet { write(.skipSilence, skipSilence) }
     }
@@ -979,6 +990,26 @@ public final class AppSettings {
         return applied
     }
 
+    /// Applies `values` over the stored settings and re-reads them: keys it names change, every
+    /// other setting stays as it is (an import from a backup file is ``importPrefs(_:)``, which
+    /// replaces). Unknown keys, device-local ones and values of the wrong type are skipped. Returns
+    /// the number of settings applied.
+    @discardableResult
+    public func mergePrefs(_ values: [String: SettingValue]) -> Int {
+        var applied = 0
+        for (name, value) in values {
+            guard let key = Key(rawValue: name), !key.isDeviceLocal else { continue }
+            let restored = key == .pinnedPlaylists
+                ? value.stringSetValue.map { $0.sorted().prefix(Self.maxPinnedPlaylists).joined(separator: ",") }
+                : nil
+            guard let object = restored ?? value.defaultsObject(as: key.kind) else { continue }
+            defaults.set(object, forKey: name)
+            applied += 1
+        }
+        if applied > 0 { readAll() }
+        return applied
+    }
+
     // MARK: Reading
 
     private func readAll() {
@@ -999,6 +1030,8 @@ public final class AppSettings {
         smartFadeEnabled = readBool(.smartFadeEnabled, default: false)
         automixPerformanceMode = readEnum(.automixPerformanceMode, default: .automatic)
         automixLyricSafe = readBool(.automixLyricSafe, default: false)
+        settingsSync = readBool(.settingsSync, default: true)
+        onboardingDone = readBool(.onboardingDone, default: false)
         skipSilence = readBool(.skipSilence, default: false)
         sleepTimerFadeOut = readBool(.sleepTimerFadeOut, default: true)
         showTotalDuration = readBool(.showTotalDuration, default: false)

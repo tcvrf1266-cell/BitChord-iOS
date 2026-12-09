@@ -24,6 +24,8 @@ extension AppSettings {
         case automixPerformanceMode = "automix_performance_mode"
         /// iOS only: Automix that keeps its transitions off the singing.
         case automixLyricSafe = "automix_lyric_safe"
+        case settingsSync = "settings_sync"
+        case onboardingDone = "onboarding_done"
         case skipSilence = "skip_silence"
         case sleepTimerFadeOut = "sleep_timer_fade_out"
         case showTotalDuration = "show_total_duration"

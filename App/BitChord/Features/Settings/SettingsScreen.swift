@@ -447,6 +447,12 @@ struct SettingsScreen: View {
         case .importData:
             SettingsRow(symbol: "square.and.arrow.down", title: L10n.importData,
                         subtitle: importStatus ?? L10n.importDataSubtitle) { confirmImport = true }
+        case .settingsSync:
+            SettingsToggleRow(symbol: "arrow.triangle.2.circlepath", title: L10n.settingsSync,
+                              subtitle: L10n.settingsSyncSubtitle, isOn: $settings.settingsSync)
+        case .listeningQuiz:
+            SettingsRow(symbol: "wand.and.stars", title: L10n.listeningQuizRedo,
+                        subtitle: L10n.listeningQuizRedoSubtitle) { router.present(.listeningQuiz) }
 
         case .playNextOnSwipe:
             SettingsToggleRow(symbol: "text.line.first.and.arrowtriangle.forward", title: L10n.playNextOnSwipe,

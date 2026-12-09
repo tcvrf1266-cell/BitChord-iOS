@@ -303,6 +303,8 @@ struct SheetDestination: View {
             // sign-in page, and swiping it down is the back gesture that closed Android's.
             GoogleSignInScreen()
                 .presentationDetents([.large])
+        case .listeningQuiz:
+            ListeningQuiz()
         case .partyInvite:
             NavigationStack { ListenTogetherScreen() }
         }

@@ -421,6 +421,12 @@ extension InnerTubeClient {
         _ = try await editPlaylist(playlistId, actions: [["action": "ACTION_SET_PLAYLIST_NAME", "playlistName": .string(title)]])
     }
 
+    public func setPlaylistDescription(playlistId: String, description: String) async throws {
+        _ = try await editPlaylist(playlistId, actions: [
+            ["action": "ACTION_SET_PLAYLIST_DESCRIPTION", "playlistDescription": .string(description)],
+        ])
+    }
+
     /// Moves a playlist entry before `successorSetVideoId`, or to the end when `successorSetVideoId`
     /// is nil. Uses per-entry `setVideoId`s so duplicate songs in one playlist stay distinct.
     public func moveInPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?) async throws {

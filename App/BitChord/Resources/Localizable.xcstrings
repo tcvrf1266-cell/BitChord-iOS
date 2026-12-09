@@ -67356,6 +67356,40 @@
         }
       }
     },
+    "listening_quiz_redo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redo the listening quiz"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rifai il quiz d'ascolto"
+          }
+        }
+      }
+    },
+    "listening_quiz_redo_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Five quick questions to set up your sound again"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cinque domande veloci per reimpostare il suono"
+          }
+        }
+      }
+    },
     "listening_shape" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -93785,6 +93819,703 @@
         }
       }
     },
+    "quiz_a_airpods" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirPods or Beats"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AirPods o Beats"
+          }
+        }
+      }
+    },
+    "quiz_a_airpods_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS Spatial Audio does the surround, so BitChord's own widening stays off"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il surround lo fa l'Audio spaziale di iOS, quindi l'allargamento di BitChord resta spento"
+          }
+        }
+      }
+    },
+    "quiz_a_audio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Just the songs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo le canzoni"
+          }
+        }
+      }
+    },
+    "quiz_a_audio_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A music video plays as its official audio: cleaner sound, no talking"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un video musicale viene riprodotto con l'audio ufficiale: suono più pulito, niente parlato"
+          }
+        }
+      }
+    },
+    "quiz_a_automix" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blended, like a DJ"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mixati, come un DJ"
+          }
+        }
+      }
+    },
+    "quiz_a_automix_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automix finds where two songs fit together"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automix trova il punto in cui due brani si incastrano"
+          }
+        }
+      }
+    },
+    "quiz_a_crossfade" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A gentle crossfade"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una dissolvenza morbida"
+          }
+        }
+      }
+    },
+    "quiz_a_crossfade_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Five seconds of overlap between songs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cinque secondi di sovrapposizione tra i brani"
+          }
+        }
+      }
+    },
+    "quiz_a_gapless" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Straight on, as on the album"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diretto, come sull'album"
+          }
+        }
+      }
+    },
+    "quiz_a_gapless_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No overlap: live albums and DJ sets stay seamless"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna sovrapposizione: album live e DJ set restano continui"
+          }
+        }
+      }
+    },
+    "quiz_a_headphones" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other headphones or earbuds"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altre cuffie o auricolari"
+          }
+        }
+      }
+    },
+    "quiz_a_headphones_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wired or Bluetooth: stereo songs are widened to sound roomier"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con filo o Bluetooth: i brani stereo vengono allargati per un suono più ampio"
+          }
+        }
+      }
+    },
+    "quiz_a_limited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A monthly allowance"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un pacchetto mensile"
+          }
+        }
+      }
+    },
+    "quiz_a_limited_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High quality on mobile data, downloads on Wi-Fi only"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alta qualità con i dati mobili, download solo in Wi-Fi"
+          }
+        }
+      }
+    },
+    "quiz_a_older" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's older, or I want to save battery"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "È datato, o voglio risparmiare batteria"
+          }
+        }
+      }
+    },
+    "quiz_a_older_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lighter visual effects, and Automix analyses less"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effetti visivi più leggeri, e Automix analizza meno"
+          }
+        }
+      }
+    },
+    "quiz_a_recent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's fast"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "È veloce"
+          }
+        }
+      }
+    },
+    "quiz_a_recent_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every effect on; Automix adapts to the phone and the battery"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutti gli effetti attivi; Automix si adatta al telefono e alla batteria"
+          }
+        }
+      }
+    },
+    "quiz_a_speaker" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A speaker or the iPhone itself"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una cassa o l'iPhone stesso"
+          }
+        }
+      }
+    },
+    "quiz_a_speaker_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The most faithful sound, no effects added"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il suono più fedele, senza effetti aggiunti"
+          }
+        }
+      }
+    },
+    "quiz_a_unlimited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlimited, or plenty"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Illimitati, o tanti"
+          }
+        }
+      }
+    },
+    "quiz_a_unlimited_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossless on mobile data too, and downloads anywhere"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossless anche con i dati mobili, e download ovunque"
+          }
+        }
+      }
+    },
+    "quiz_a_video" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videos too"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anche i video"
+          }
+        }
+      }
+    },
+    "quiz_a_video_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music videos play with their own soundtrack"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I video musicali si sentono con la loro colonna sonora"
+          }
+        }
+      }
+    },
+    "quiz_a_wifi" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I'm nearly always on Wi-Fi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uso quasi sempre il Wi-Fi"
+          }
+        }
+      }
+    },
+    "quiz_a_wifi_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saves data: medium quality away from Wi-Fi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Risparmia dati: qualità media fuori dal Wi-Fi"
+          }
+        }
+      }
+    },
+    "quiz_back" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indietro"
+          }
+        }
+      }
+    },
+    "quiz_done_text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord will use the settings that suit how you listen. Each one can still be changed in Settings, and they follow your account to your other devices."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord userà le impostazioni adatte a come ascolti. Puoi comunque cambiarle una per una nelle Impostazioni, e seguono il tuo account sugli altri dispositivi."
+          }
+        }
+      }
+    },
+    "quiz_done_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All set"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutto pronto"
+          }
+        }
+      }
+    },
+    "quiz_duration" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About 1 minute · 5 questions"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Circa 1 minuto · 5 domande"
+          }
+        }
+      }
+    },
+    "quiz_finish" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start listening"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inizia ad ascoltare"
+          }
+        }
+      }
+    },
+    "quiz_intro" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A few questions about how you listen, and BitChord picks the quality, transitions and effects that suit you. You can skip it now and take it any time from the bottom of Settings."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualche domanda su come ascolti, e BitChord sceglie per te qualità, transizioni ed effetti più adatti. Puoi saltarlo ora e farlo quando vuoi dal fondo delle Impostazioni."
+          }
+        }
+      }
+    },
+    "quiz_q_data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How much mobile data do you have?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quanti dati mobili hai?"
+          }
+        }
+      }
+    },
+    "quiz_q_device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How does your iPhone keep up?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Come se la cava il tuo iPhone?"
+          }
+        }
+      }
+    },
+    "quiz_q_output" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What do you usually listen with?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con cosa ascolti di solito?"
+          }
+        }
+      }
+    },
+    "quiz_q_transitions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How should one song lead into the next?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Come deve passare un brano al successivo?"
+          }
+        }
+      }
+    },
+    "quiz_q_videos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music videos, or just the songs?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video musicali, o solo le canzoni?"
+          }
+        }
+      }
+    },
+    "quiz_skip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salta"
+          }
+        }
+      }
+    },
+    "quiz_start" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inizia"
+          }
+        }
+      }
+    },
+    "quiz_step" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Question %1$lld of %2$lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Domanda %1$lld di %2$lld"
+          }
+        }
+      }
+    },
+    "quiz_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up your sound"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imposta il tuo suono"
+          }
+        }
+      }
+    },
     "radio" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113472,6 +114203,40 @@
         }
       }
     },
+    "settings_info_listening_quiz" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Five quick questions, and BitChord sets up your sound."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cinque domande veloci, e BitChord imposta il suono per te."
+          }
+        }
+      }
+    },
+    "settings_info_listening_quiz_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The quiz asks what you listen with, how much mobile data you have, how songs should lead into each other, whether you want music videos and how fast your iPhone is. It then sets streaming quality, downloads, transitions, stereo widening and visual effects to match. Nothing is locked: every setting can still be changed here. Skipping it changes nothing."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il quiz chiede con cosa ascolti, quanti dati mobili hai, come devono passare i brani uno nell'altro, se vuoi i video musicali e quanto è veloce il tuo iPhone. Poi imposta di conseguenza qualità dello streaming, download, transizioni, allargamento stereo ed effetti visivi. Niente resta bloccato: ogni impostazione si può ancora cambiare qui. Saltarlo non cambia nulla."
+          }
+        }
+      }
+    },
     "settings_info_loudness_normalization" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113876,6 +114641,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "BitChord conta cosa ascolti e mostra le classifiche per mese e per anno, come un riepilogo personale. I dati restano su questo telefono (e si possono esportare)."
+          }
+        }
+      }
+    },
+    "settings_info_settings_sync" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps your settings the same on every device signed in to this account."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantiene le stesse impostazioni su ogni dispositivo collegato a questo account."
+          }
+        }
+      }
+    },
+    "settings_info_settings_sync_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord keeps a compressed copy of your settings in a private playlist on your YouTube Music account (\"BitChord · settings sync\", hidden in the app) and reads it back when you open the app on another device; the most recent copy wins. Passwords, keys and tokens are never included, nor are the cache size and network shares. Your listening history needs nothing extra: every play is already added to the account's YouTube Music history, which every device shows. Deleting the playlist only stops the sync."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord tiene una copia compressa delle impostazioni in una playlist privata del tuo account YouTube Music («BitChord · settings sync», nascosta nell'app) e la rilegge quando apri l'app su un altro dispositivo; vince la copia più recente. Password, chiavi e token non vengono mai inclusi, né la dimensione della cache e le condivisioni di rete. La cronologia d'ascolto non richiede altro: ogni ascolto viene già aggiunto alla cronologia YouTube Music dell'account, che ogni dispositivo mostra. Eliminare la playlist interrompe solo la sincronizzazione."
           }
         }
       }
@@ -114690,6 +115489,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search settings"
+          }
+        }
+      }
+    },
+    "settings_sync" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync with your account"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizza con l'account"
+          }
+        }
+      }
+    },
+    "settings_sync_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings follow your Google account to your other devices"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le impostazioni seguono il tuo account Google sugli altri dispositivi"
           }
         }
       }

@@ -3532,4 +3532,94 @@ enum L10n {
     static var automixLyricSafeSubtitle: String { tr("automix_lyric_safe_subtitle") }
     /// Only %1$lld items can be pinned in the Library
     static func pinnedLibraryLimit(_ a1: Int) -> String { String(format: tr("pinned_library_limit"), locale: LanguageBundle.locale, a1) }
+    /// Sync with your account
+    static var settingsSync: String { tr("settings_sync") }
+    /// Settings follow your Google account to your other devices
+    static var settingsSyncSubtitle: String { tr("settings_sync_subtitle") }
+    /// Redo the listening quiz
+    static var listeningQuizRedo: String { tr("listening_quiz_redo") }
+    /// Five quick questions to set up your sound again
+    static var listeningQuizRedoSubtitle: String { tr("listening_quiz_redo_subtitle") }
+    /// Set up your sound
+    static var quizTitle: String { tr("quiz_title") }
+    /// About 1 minute · 5 questions
+    static var quizDuration: String { tr("quiz_duration") }
+    /// A few questions about how you listen, and BitChord picks the quality, transitions and effects that suit you. You can skip it now and take it any time from the bottom of Settings.
+    static var quizIntro: String { tr("quiz_intro") }
+    /// Start
+    static var quizStart: String { tr("quiz_start") }
+    /// Skip
+    static var quizSkip: String { tr("quiz_skip") }
+    /// Back
+    static var quizBack: String { tr("quiz_back") }
+    /// Question %1$lld of %2$lld
+    static func quizStep(_ a1: Int, _ a2: Int) -> String { String(format: tr("quiz_step"), locale: LanguageBundle.locale, a1, a2) }
+    /// All set
+    static var quizDoneTitle: String { tr("quiz_done_title") }
+    /// BitChord will use the settings that suit how you listen. Each one can still be changed in Settings, and they follow your account to your other devices.
+    static var quizDoneText: String { tr("quiz_done_text") }
+    /// Start listening
+    static var quizFinish: String { tr("quiz_finish") }
+    /// What do you usually listen with?
+    static var quizQOutput: String { tr("quiz_q_output") }
+    /// AirPods or Beats
+    static var quizAAirpods: String { tr("quiz_a_airpods") }
+    /// iOS Spatial Audio does the surround, so BitChord's own widening stays off
+    static var quizAAirpodsDetail: String { tr("quiz_a_airpods_detail") }
+    /// Other headphones or earbuds
+    static var quizAHeadphones: String { tr("quiz_a_headphones") }
+    /// Wired or Bluetooth: stereo songs are widened to sound roomier
+    static var quizAHeadphonesDetail: String { tr("quiz_a_headphones_detail") }
+    /// A speaker or the iPhone itself
+    static var quizASpeaker: String { tr("quiz_a_speaker") }
+    /// The most faithful sound, no effects added
+    static var quizASpeakerDetail: String { tr("quiz_a_speaker_detail") }
+    /// How much mobile data do you have?
+    static var quizQData: String { tr("quiz_q_data") }
+    /// Unlimited, or plenty
+    static var quizAUnlimited: String { tr("quiz_a_unlimited") }
+    /// Lossless on mobile data too, and downloads anywhere
+    static var quizAUnlimitedDetail: String { tr("quiz_a_unlimited_detail") }
+    /// A monthly allowance
+    static var quizALimited: String { tr("quiz_a_limited") }
+    /// High quality on mobile data, downloads on Wi-Fi only
+    static var quizALimitedDetail: String { tr("quiz_a_limited_detail") }
+    /// I'm nearly always on Wi-Fi
+    static var quizAWifi: String { tr("quiz_a_wifi") }
+    /// Saves data: medium quality away from Wi-Fi
+    static var quizAWifiDetail: String { tr("quiz_a_wifi_detail") }
+    /// How should one song lead into the next?
+    static var quizQTransitions: String { tr("quiz_q_transitions") }
+    /// Blended, like a DJ
+    static var quizAAutomix: String { tr("quiz_a_automix") }
+    /// Automix finds where two songs fit together
+    static var quizAAutomixDetail: String { tr("quiz_a_automix_detail") }
+    /// A gentle crossfade
+    static var quizACrossfade: String { tr("quiz_a_crossfade") }
+    /// Five seconds of overlap between songs
+    static var quizACrossfadeDetail: String { tr("quiz_a_crossfade_detail") }
+    /// Straight on, as on the album
+    static var quizAGapless: String { tr("quiz_a_gapless") }
+    /// No overlap: live albums and DJ sets stay seamless
+    static var quizAGaplessDetail: String { tr("quiz_a_gapless_detail") }
+    /// Music videos, or just the songs?
+    static var quizQVideos: String { tr("quiz_q_videos") }
+    /// Just the songs
+    static var quizAAudio: String { tr("quiz_a_audio") }
+    /// A music video plays as its official audio: cleaner sound, no talking
+    static var quizAAudioDetail: String { tr("quiz_a_audio_detail") }
+    /// Videos too
+    static var quizAVideo: String { tr("quiz_a_video") }
+    /// Music videos play with their own soundtrack
+    static var quizAVideoDetail: String { tr("quiz_a_video_detail") }
+    /// How does your iPhone keep up?
+    static var quizQDevice: String { tr("quiz_q_device") }
+    /// It's fast
+    static var quizARecent: String { tr("quiz_a_recent") }
+    /// Every effect on; Automix adapts to the phone and the battery
+    static var quizARecentDetail: String { tr("quiz_a_recent_detail") }
+    /// It's older, or I want to save battery
+    static var quizAOlder: String { tr("quiz_a_older") }
+    /// Lighter visual effects, and Automix analyses less
+    static var quizAOlderDetail: String { tr("quiz_a_older_detail") }
 }
