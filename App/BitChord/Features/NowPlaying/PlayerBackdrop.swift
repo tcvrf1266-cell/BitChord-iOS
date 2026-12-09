@@ -112,15 +112,20 @@ struct PlayerArtworkBlurBackdrop: View {
 
     @State private var image: CGImage?
     @State private var shownURL: URL?
+    /// The shown cover's mean brightness: a dark cover gets a thinner scrim and a little lift, so it
+    /// is a dark colour rather than a black screen.
+    @State private var luminance: Double = 0.5
 
     /// Starts on the cached blur when there is one, so a player reopened on the lyrics or the queue
     /// paints it on its first frame rather than the floor colour until the task runs.
     init(url: URL?, palettes: ArtworkPaletteCache) {
         self.url = url
         self.palettes = palettes
-        let cached = url.flatMap(palettes.cachedBlurredArtwork(for:))?.makeCGImage()
+        let pixels = url.flatMap(palettes.cachedBlurredArtwork(for:))
+        let cached = pixels?.makeCGImage()
         _image = State(initialValue: cached)
         _shownURL = State(initialValue: cached == nil ? nil : url)
+        _luminance = State(initialValue: cached == nil ? 0.5 : pixels?.meanLuminance ?? 0.5)
     }
 
     var body: some View {
@@ -134,11 +139,12 @@ struct PlayerArtworkBlurBackdrop: View {
                         .resizable()
                         .interpolation(.medium)
                         .scaledToFill()
+                        .brightness(ArtworkBlur.lift(meanLuminance: luminance))
                         .transition(.opacity)
                         .id(shownURL)
                 }
             }
-            .overlay(PlayerScrimGradient(stops: ArtworkBlur.scrimStops))
+            .overlay(PlayerScrimGradient(stops: ArtworkBlur.scrimStops(scale: scrimScale)))
             .clipped()
         .ignoresSafeArea()
         .accessibilityHidden(true)
@@ -150,16 +156,23 @@ struct PlayerArtworkBlurBackdrop: View {
                 shownURL = nil
                 return
             }
-            if let cached = palettes.cachedBlurredArtwork(for: url)?.makeCGImage() {
+            if let pixels = palettes.cachedBlurredArtwork(for: url), let cached = pixels.makeCGImage() {
                 image = cached
+                luminance = pixels.meanLuminance
                 shownURL = url
                 return
             }
             guard let pixels = await palettes.blurredArtwork(for: url, artPixels: ArtworkSize.player),
                   !Task.isCancelled, let made = pixels.makeCGImage() else { return }
             image = made
+            luminance = pixels.meanLuminance
             shownURL = url
         }
+    }
+
+    /// The full scrim over the floor colour while no cover shows; else as dark as the cover needs.
+    private var scrimScale: Double {
+        image == nil ? 1 : ArtworkBlur.scrimScale(meanLuminance: luminance)
     }
 }
 
