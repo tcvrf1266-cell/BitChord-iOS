@@ -1,44 +1,63 @@
-# Builds the unsigned sideload IPA (scripts/make-ipa.sh) on a GitHub-hosted Mac and uploads it as
-# an artifact. Install the result with AltStore, SideStore or Sideloadly, which re-sign it with your
-# own Apple ID.
+# Builds BitChord on a GitHub-hosted Mac, reusing what the previous run compiled.
+#   mode release: the Release IPAs (scripts/make-ipa.sh), uploaded as the BitChord-ipa artifact:
+#     BitChord-<version>-<build>-full.ipa  with the Lock Screen widget and share extension, for a
+#                                          paid or enterprise certificate (Feather, ESign, …)
+#     BitChord-<version>-<build>-lite.ipa  the app alone, for AltStore/SideStore with a free Apple ID
+#   mode check: compiles everything in Debug (scripts/check-build.sh), the quick way to learn whether
+#     a change builds. No IPA.
+# Each mode keeps its own build cache (the derived data), saved after every run that finished and
+# restored by the next. Before building, every input file is stamped with a modification time
+# derived from its content (scripts/ci-stamp-inputs.py), so an unchanged file looks exactly as it
+# did to the cached build and only what really changed is compiled again. `clean` builds from
+# nothing, for when the cache is suspected.
 name: Build IPA
 
 on:
-  push:
-    branches: [port-android-1.10]
   workflow_dispatch:
     inputs:
+      mode:
+        description: release (the IPAs) or check (compile only)
+        type: choice
+        options: [release, check]
+        default: release
       runner:
-        description: Runner label (macos-latest is arm64; macos-15-intel when arm64 capacity is short)
-        default: macos-latest
+        description: Runner label (macos-15-intel starts at once; macos-latest is Apple silicon but can queue for hours)
+        default: macos-15-intel
+      clean:
+        description: Ignore the build cache and compile everything
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  # Deleting this mode's older build caches once a newer one is saved.
+  actions: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.runner || 'push' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.mode }}
   cancel-in-progress: true
 
 jobs:
-  ipa:
-    name: Build IPA
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
+  build:
+    name: Build (${{ inputs.mode }})
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 120
+    env:
+      DERIVED: .derived-${{ inputs.mode }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The app uses the iOS 26 SDK (Liquid Glass), so take the newest Xcode on the image.
+      # The app uses the iOS 26 SDK (Liquid Glass), so take the newest Xcode on the image. Its build
+      # number is part of the cache key: another compiler can't reuse this one's work.
       - name: Pick the newest Xcode
+        id: xcode
         run: |
-          ls -d /Applications/Xcode*.app
           XCODE=$(ls -d /Applications/Xcode_*.app | sed -E 's#.*/Xcode_([0-9.]+)\.app#\1#' | sort -V | tail -1)
-          echo "DEVELOPER_DIR=/Applications/Xcode_${XCODE}.app/Contents/Developer" >> "$GITHUB_ENV"
-          echo "using Xcode $XCODE"
-
-      - name: Show tools
-        run: |
-          xcodebuild -version
-          sysctl -n hw.ncpu
+          DEV="/Applications/Xcode_${XCODE}.app/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEV" >> "$GITHUB_ENV"
+          BUILD=$(DEVELOPER_DIR="$DEV" xcodebuild -version | awk '/Build version/ {print $3}')
+          echo "key=$XCODE-$BUILD" >> "$GITHUB_OUTPUT"
+          echo "using Xcode $XCODE ($BUILD) on $(sysctl -n hw.ncpu) cores"
 
       - name: Cache Swift package checkouts
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -47,17 +66,39 @@ jobs:
           key: spm-ipa-${{ runner.os }}-${{ hashFiles('BitChordKit/Package.resolved', 'BitChord.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
           restore-keys: spm-ipa-${{ runner.os }}-
 
+      - name: Cache ONNX Runtime
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            Vendor/onnxruntime/objectivec
+            Vendor/onnxruntime/onnxruntime.xcframework
+          key: onnxruntime-${{ hashFiles('scripts/vendor-onnxruntime.sh') }}
+
       # Microsoft took ONNX Runtime's Swift package and pod archives down; this assembles the same
       # package from its GitHub sources and NuGet xcframework (see Vendor/onnxruntime/Package.swift).
+      # Does nothing when the cache above already put it there.
       - name: Fetch ONNX Runtime
         run: scripts/vendor-onnxruntime.sh
 
-      - name: Build the IPA
+      - name: Restore the build cache
+        if: ${{ !inputs.clean }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.DERIVED }}
+          key: build-${{ inputs.mode }}-${{ runner.arch }}-${{ steps.xcode.outputs.key }}-${{ github.run_id }}
+          restore-keys: build-${{ inputs.mode }}-${{ runner.arch }}-${{ steps.xcode.outputs.key }}-
+
+      - name: Stamp build inputs by content
+        run: python3 scripts/ci-stamp-inputs.py Vendor/onnxruntime .spm/checkouts .spm/artifacts
+
+      - name: Build
+        id: build
         env:
           # Optional repository secrets: your own Last.fm API app (last.fm/api/account/create), as
           # Android's CI bakes in its own. Without them the app asks for a key at Last.fm sign-in.
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
+          MODE: ${{ inputs.mode }}
         run: |
           set -o pipefail
           EXTRA="-clonedSourcePackagesDirPath .spm"
@@ -70,9 +111,45 @@ jobs:
           defaults write com.apple.dt.Xcode IDESkipMacroFingerprintValidation -bool YES
           # Report every target's errors in one run rather than stopping at the first.
           defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES
-          JOBS=$(sysctl -n hw.ncpu) XCB_EXTRA="$EXTRA" scripts/make-ipa.sh
+          # Tell files apart by time and size, not inode: every file a restored cache holds has a new one.
+          defaults write com.apple.dt.XCBuild IgnoreFileSystemDeviceInodeChanges -bool YES
+          START=$(date +%s)
+          if [ "$MODE" = check ]; then
+            JOBS=$(sysctl -n hw.ncpu) XCB_EXTRA="$EXTRA" scripts/check-build.sh
+          else
+            JOBS=$(sysctl -n hw.ncpu) XCB_EXTRA="$EXTRA" scripts/make-ipa.sh
+          fi
+          echo "built in $(( $(date +%s) - START ))s"
 
-      - name: Upload the IPA
+      # Kept after a compile error too, so the next run redoes only what failed or changed. The
+      # per-build logs aren't needed again.
+      - name: Prune the build cache
+        if: ${{ !cancelled() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') }}
+        run: rm -rf "$DERIVED/Logs" "$DERIVED/Index.noindex"
+      - name: Save the build cache
+        if: ${{ !cancelled() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.DERIVED }}
+          key: build-${{ inputs.mode }}-${{ runner.arch }}-${{ steps.xcode.outputs.key }}-${{ github.run_id }}
+
+      # Only the newest build cache of a mode is ever restored; the older ones would just crowd the
+      # repository's 10 GB of cache space.
+      - name: Delete older build caches
+        if: ${{ !cancelled() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREFIX: build-${{ inputs.mode }}-
+          KEEP: build-${{ inputs.mode }}-${{ runner.arch }}-${{ steps.xcode.outputs.key }}-${{ github.run_id }}
+        run: |
+          gh cache list -R "$GITHUB_REPOSITORY" --key "$PREFIX" --limit 100 --json key --jq '.[].key' |
+            while read -r key; do
+              [ "$key" = "$KEEP" ] || gh cache delete -R "$GITHUB_REPOSITORY" "$key"
+            done
+
+      - name: Upload the IPAs
+        if: ${{ inputs.mode == 'release' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: BitChord-ipa
