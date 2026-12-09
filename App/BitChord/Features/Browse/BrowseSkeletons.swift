@@ -116,7 +116,10 @@ struct ShelfCardsSkeleton: View {
                 }
             }
             .padding(.horizontal, BrowseMetrics.gutter)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Three cards run past a phone's width (510 pt on a 393 pt screen). Without the zero
+            // minimum the frame takes the cards' width, not the screen's, and widens the whole page
+            // while it loads: Home drawn zoomed, then snapping back when the shelves land.
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .clipped()
         }
         .padding(.bottom, BrowseMetrics.shelfBottom)

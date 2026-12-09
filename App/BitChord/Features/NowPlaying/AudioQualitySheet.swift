@@ -1,6 +1,7 @@
 import BitChordCore
 import Playback
 import PlaybackPolicy
+import Sources
 import SwiftUI
 
 /// What the player is playing and why, opened from the quality line between the timestamps: the

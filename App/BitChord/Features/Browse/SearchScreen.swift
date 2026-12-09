@@ -52,6 +52,26 @@ struct SearchScreen: View {
         // so the bar's title is always up, as on Android.
         .navigationTitle(L10n.search)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // A way back (K007-K/BitChord d920c9f8): while typing it puts the keyboard away; over
+            // results it clears them, back to recent searches.
+            if fieldFocused || !queryBinding.wrappedValue.isEmpty {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        if fieldFocused {
+                            fieldFocused = false
+                        } else {
+                            queryBinding.wrappedValue = ""
+                        }
+                    } label: {
+                        Image(systemName: "chevron.backward")
+                            .fontWeight(.semibold)
+                    }
+                    .accessibilityLabel(L10n.back)
+                    .accessibilityIdentifier("search.back")
+                }
+            }
+        }
         .onAppear {
             if search.catalog == nil { search.catalog = model.repository }
             search.isSignedIn = { [weak model] in model?.accounts.isSignedIn ?? false }

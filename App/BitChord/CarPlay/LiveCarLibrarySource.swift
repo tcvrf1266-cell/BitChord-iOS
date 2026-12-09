@@ -35,12 +35,12 @@ final class LiveCarLibrarySource: CarLibrarySource {
         }
     }
 
-    /// Liked Music, trying the ids PlaybackService does in turn: the liked playlist, its bare id,
-    /// the library's "liked" card, then liked videos. Whatever loads seeds the like state.
+    /// Liked Music, trying in turn: the liked playlist, the library's "liked" card, then liked
+    /// videos. Whatever loads seeds the like state. (The bare "LM" PlaybackService also tried is
+    /// answered with HTTP 400 by YouTube Music today, so it is no longer asked.)
     func likedSongs() async throws -> [Song] {
         let repository = model.repository
         var songs = (try? await repository.browseSongs(browseId: YTMusicRepository.likedMusicBrowseId).songs) ?? []
-        if songs.isEmpty { songs = (try? await repository.browseSongs(browseId: "LM").songs) ?? [] }
         if songs.isEmpty,
            let card = try? await repository.libraryPlaylists().first(where: { $0.browseId == "VLLM" || $0.title.localizedCaseInsensitiveContains("liked") }),
            let browseId = card.browseId {

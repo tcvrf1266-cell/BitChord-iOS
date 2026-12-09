@@ -63,6 +63,9 @@ struct ShelfSkeleton: View {
                 }
             }
             .padding(.horizontal, AppTheme.gutter)
+            // Cut at the screen's edge rather than widening the page to the cards' 506 pt.
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .clipped()
         }
         .accessibilityHidden(true)
     }

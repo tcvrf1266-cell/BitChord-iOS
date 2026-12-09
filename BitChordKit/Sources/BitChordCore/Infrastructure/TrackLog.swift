@@ -117,7 +117,9 @@ public final class TrackLog: @unchecked Sendable {
         if writesDiagnosticLog {
             DiagnosticLog.shared.record(level, category: category, track: about, message: message)
         }
-        let text = DiagnosticLog.cap(message, to: maxLineCharacters)
+        // Scrubbed here too: Copy Log hands these lines to whoever the listener pastes them to
+        // (K007-K/BitChord 54df32af).
+        let text = DiagnosticLog.scrub(DiagnosticLog.cap(message, to: maxLineCharacters))
         let line = Line(at: now(), level: level, text: text, track: about)
         lock.withLock {
             lines.append(line)
@@ -187,7 +189,7 @@ public final class TrackLog: @unchecked Sendable {
 
         var out = "BitChord log — \(song.title) — \(song.artist)\n"
         out += "id=\(song.videoId) duration=\(song.durationText ?? "?") album=\(song.albumName ?? "?")\n"
-        for line in context { out += line + "\n" }
+        for line in context { out += DiagnosticLog.scrub(line) + "\n" }
         let windowStart = from.map(Self.clock) ?? "everything held"
         out += "window: \(windowStart) → \(Self.clock(now())) (\(window.count) lines"
             + (elsewhere > 0 ? ", \(elsewhere) for other tracks left out)\n" : ")\n")

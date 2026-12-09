@@ -116,14 +116,14 @@ public final class DiagnosticLog: @unchecked Sendable {
 
     private static let queryString = try! NSRegularExpression(pattern: #"(https?://[^\s"'<>?#]*)\?[^\s"'<>]*"#)
     private static let secretPair = try! NSRegularExpression(
-        pattern: #"(?i)\b((?:[a-z_]*(?:token|cookie|password|passwd|secret|sapisid|spdc|api[_-]?key|authorization|session[_-]?key))["']?\s*[:=]\s*["']?)[^\s"',;&)\]}]+"#
+        pattern: #"(?i)\b((?:[a-z_]*(?:token|cookie|password|passwd|secret|sapisid|spdc|api[_-]?key|api[_-]?sig|authorization|session[_-]?key)|sk)["']?\s*[:=]\s*["']?)[^\s"',;&)\]}]+"#
     )
     private static let bearer = try! NSRegularExpression(pattern: #"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+"#)
 
     /// Takes what must not sit in a file the owner shares: a URL's query string (signatures and
     /// tokens ride there; a reflected `URLError` carries the whole URL), `token=`-style pairs, and
     /// bearer credentials. Call sites already keep these out; this is the net under them.
-    static func scrub(_ text: String) -> String {
+    public static func scrub(_ text: String) -> String {
         var out = text
         for (expression, template) in [(queryString, "$1?***"), (bearer, "$1 ***"), (secretPair, "$1***")] {
             out = expression.stringByReplacingMatches(

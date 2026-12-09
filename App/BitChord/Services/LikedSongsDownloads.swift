@@ -10,6 +10,8 @@ import InnerTube
 /// check reads the whole list again. Downloads follow the Wi-Fi-only rule like any other.
 @MainActor
 final class LikedSongsDownloads {
+    /// The downloaded playlist's record id (Android's). Not a browse id: YouTube Music answers a
+    /// browse of a bare "LM" with HTTP 400; the list itself is `YTMusicRepository.likedMusicBrowseId`.
     static let likedMusicId = "LM"
     private static let lastCheckKey = "liked_songs_downloads_last_check"
     private static let checkInterval: TimeInterval = 12 * 60 * 60
@@ -78,8 +80,8 @@ final class LikedSongsDownloads {
             let songs: [Song]
             do {
                 songs = whole
-                    ? try await self.repository.allSongs(browseId: Self.likedMusicId)
-                    : try await self.repository.browseSongs(browseId: Self.likedMusicId).songs
+                    ? try await self.repository.allSongs(browseId: YTMusicRepository.likedMusicBrowseId)
+                    : try await self.repository.browseSongs(browseId: YTMusicRepository.likedMusicBrowseId).songs
             } catch {
                 return
             }

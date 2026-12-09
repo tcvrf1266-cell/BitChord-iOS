@@ -43,6 +43,13 @@ final class AddonClient: @unchecked Sendable {
     /// behind it too, and the addon gets the quiet it asked for.
     private let quietLock = NSLock()
     private var quietUntil: Date = .distantPast
+    /// Until when the addon is left alone altogether: set when a 429 outlasts the retries, or asks
+    /// for a longer pause than a retry waits. A call in that window fails at once (the race plays
+    /// YouTube) instead of queueing yet another request behind the limit, which is what kept the
+    /// limit on: a run of skips piled half a dozen searches onto one addon (log 2026-12-08).
+    private var cooldownUntil: Date = .distantPast
+    /// Cooldowns in a row without an answer in between; each doubles the next.
+    private var cooldownStrikes = 0
     /// The derived request parameters, per tier, with when they were derived. See `settings(for:)`.
     private var settingsMemo: [String: (at: Date, params: [(String, String)])] = [:]
     /// Long enough to cover one resolve's burst of settings calls, short enough that a fresh
@@ -187,8 +194,8 @@ final class AddonClient: @unchecked Sendable {
             set(key, value)
         }
         if tier.nonBlank != nil {
-            let options = declared.first { $0.key == Self.qualityKey }?.options ?? []
-            set(Self.qualityKey, Self.matchTier(tier, options: options) ?? tier)
+            let quality = declared.first { $0.key == Self.qualityKey }
+            set(Self.qualityKey, Self.matchTier(tier, options: quality?.options ?? [], labels: quality?.optionLabels ?? [:]) ?? tier)
         }
         quietLock.withLock { settingsMemo[tier] = (Date(), params) }
         return params
@@ -196,16 +203,25 @@ final class AddonClient: @unchecked Sendable {
 
     /// The option that best answers a request for `tier`, matched on what an option says rather
     /// than its position; failing a word match, the first listed.
-    static func matchTier(_ tier: String, options: [String]) -> String? {
+    static func matchTier(_ tier: String, options: [String], labels: [String: String] = [:]) -> String? {
         guard !options.isEmpty else { return nil }
-        if let exact = options.first(where: { $0.caseInsensitiveCompare(tier) == .orderedSame }) { return exact }
-        let wanted: [String]
-        switch tier.uppercased() {
-        case tierLossless: wanted = losslessWords
-        case tierLow: wanted = lowWords
-        default: wanted = highWords
+        let upper = tier.uppercased()
+        // An option's value with its label: "27 hi-res 24-bit / 192 khz".
+        let words: (String) -> String = { value in
+            guard let label = labels[value] else { return value.lowercased() }
+            return "\(value) \(label)".lowercased()
         }
-        return options.first { option in wanted.contains { option.lowercased().contains($0) } } ?? options.first
+        if upper == tierLossless {
+            // The best lossless the addon has: Hi-Res above CD resolution, whatever order it lists
+            // them in; with no lossless option at all, its high tier rather than whichever comes
+            // first (K007-K/BitChord cf53c876). `max(by:)` keeps the first of equal scores.
+            let scored = options.map { (option: $0, score: losslessScore(value: $0, text: words($0))) }.filter { $0.score > 0 }
+            if let best = scored.max(by: { $0.score < $1.score }) { return best.option }
+            return options.first { option in highWords.contains { words(option).contains($0) } } ?? options.first
+        }
+        if let exact = options.first(where: { $0.caseInsensitiveCompare(tier) == .orderedSame }) { return exact }
+        let wanted = upper == tierLow ? lowWords : highWords
+        return options.first { option in wanted.contains { words(option).contains($0) } } ?? options.first
     }
 
     // MARK: Transport
@@ -258,7 +274,8 @@ final class AddonClient: @unchecked Sendable {
     private func body(_ url: URL) async throws -> Data {
         var attempt = 0
         while true {
-            let wait = quietLock.withLock { quietUntil.timeIntervalSinceNow }
+            let (wait, coolingDown) = quietLock.withLock { (quietUntil.timeIntervalSinceNow, cooldownUntil > Date()) }
+            if coolingDown { throw AddonError.unavailable(Self.rateLimited) }
             if wait > 0 { try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
 
             var request = URLRequest(url: url)
@@ -271,6 +288,7 @@ final class AddonClient: @unchecked Sendable {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 200
             switch status {
             case 200..<300:
+                quietLock.withLock { cooldownStrikes = 0 }
                 guard let text = String(data: data, encoding: .utf8), text.nonBlank != nil else {
                     throw AddonError.rejected("Empty response")
                 }
@@ -281,13 +299,25 @@ final class AddonClient: @unchecked Sendable {
             // something it will never be given. The Sources screen renders the two differently.
             case 500...:
                 throw AddonError.unavailable("HTTP \(status)")
-            case 429 where attempt < Self.maxRetries:
-                let header = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After")
-                let delay = Self.retryAfter(header, attempt: attempt)
-                quietLock.withLock { quietUntil = Date().addingTimeInterval(delay) }
-                attempt += 1
             case 429:
-                throw AddonError.unavailable("This addon is rate limiting BitChord")
+                let header = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After")
+                let stated = Self.statedRetryAfter(header)
+                // A short pause is waited out and the call tried again; a long one, or a third
+                // refusal, sends the addon into a cooldown and this call back empty-handed.
+                if attempt < Self.maxRetries, (stated ?? 0) <= Self.backoffCap {
+                    let delay = Self.retryAfter(header, attempt: attempt)
+                    quietLock.withLock { quietUntil = max(quietUntil, Date().addingTimeInterval(delay)) }
+                    attempt += 1
+                } else {
+                    let pause = quietLock.withLock { () -> TimeInterval in
+                        cooldownStrikes = min(cooldownStrikes + 1, 4)
+                        let pause = Self.cooldown(stated: stated, strikes: cooldownStrikes)
+                        cooldownUntil = max(cooldownUntil, Date().addingTimeInterval(pause))
+                        return pause
+                    }
+                    SourcesLog.d("addon \(URL(string: baseUrl)?.host ?? "?") is rate limiting; left alone for \(Int(pause)) s")
+                    throw AddonError.unavailable(Self.rateLimited)
+                }
             default:
                 throw AddonError.rejected("HTTP \(status)")
             }
@@ -296,9 +326,20 @@ final class AddonClient: @unchecked Sendable {
 
     /// Seconds to wait after a 429, from the header when it sent one.
     static func retryAfter(_ header: String?, attempt: Int) -> TimeInterval {
-        let stated = header.flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }
         let backoff = backoffBase * Double(1 << attempt)
-        return min(max(stated ?? backoff, backoffBase), backoffCap)
+        return min(max(statedRetryAfter(header) ?? backoff, backoffBase), backoffCap)
+    }
+
+    /// `Retry-After` in seconds, when it is a number (an HTTP date reads as unstated).
+    static func statedRetryAfter(_ header: String?) -> TimeInterval? {
+        header.flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }.flatMap { $0 >= 0 ? $0 : nil }
+    }
+
+    /// How long a rate-limiting addon is left alone: what it asked for, else 30 s doubling with each
+    /// cooldown in a row, never past five minutes.
+    static func cooldown(stated: TimeInterval?, strikes: Int) -> TimeInterval {
+        let doubling = cooldownBase * Double(1 << max(strikes - 1, 0))
+        return min(max(stated ?? doubling, cooldownBase), cooldownCap)
     }
 
     // MARK: Lifecycle
@@ -310,6 +351,8 @@ final class AddonClient: @unchecked Sendable {
         await streams.clear()
         quietLock.withLock {
             quietUntil = .distantPast
+            cooldownUntil = .distantPast
+            cooldownStrikes = 0
             settingsMemo = [:]
         }
     }
@@ -331,6 +374,31 @@ final class AddonClient: @unchecked Sendable {
     private static let atmosKey = "atmos"
     private static let atmosAuto = "auto"
     private static let losslessWords = ["lossless", "flac", "hifi", "hi-res", "hires", "max", "best"]
+    private static let hiResWords = ["hi-res", "hires", "hi_res", "hi res", "24-bit", "24bit", "24 bit", "24/"]
+    private static let masterWords = ["master", "studio", "max", "ultra"]
+    /// A lossy codec named outright: never a lossless answer, whatever else the option says.
+    private static let lossyFormats = ["mp3", "aac", "opus", "ogg", "vorbis", "kbps", "m4a"]
+    /// Words that put a "max"/"master" option among the lossy tiers (a bitrate, "normal").
+    private static let lossyHints = ["320", "256", "128", "96", "64", "low", "normal", "standard"]
+
+    /// Hi-Res options told apart by the highest sample rate they name.
+    private static let hiResRates: [(word: String, bonus: Int)] = [
+        ("384", 6), ("352", 5), ("192", 4), ("176", 3), ("96", 2), ("88", 1),
+    ]
+
+    /// How good a lossless answer an option promises (`text` is its value and label, lowercased):
+    /// Hi-Res, the higher sample rate first, then a "master"/"max" tier that names no lossy format
+    /// or bitrate, then plain lossless. 0 for anything else, and always for a lossy codec.
+    static func losslessScore(value: String, text: String) -> Int {
+        if lossyFormats.contains(where: { text.contains($0) }) { return 0 }
+        if hiResWords.contains(where: { text.contains($0) }) {
+            return 100 + (hiResRates.filter { text.contains($0.word) }.map(\.bonus).max() ?? 0)
+        }
+        if masterWords.contains(where: { text.contains($0) }), !lossyHints.contains(where: { text.contains($0) }) { return 90 }
+        if value.caseInsensitiveCompare(tierLossless) == .orderedSame { return 20 }
+        if losslessWords.contains(where: { text.contains($0) }) { return 10 }
+        return 0
+    }
     private static let highWords = ["high", "320", "normal", "standard"]
     private static let lowWords = ["low", "96", "128", "min"]
 
@@ -345,6 +413,9 @@ final class AddonClient: @unchecked Sendable {
     private static let maxRetries = 2
     private static let backoffBase: TimeInterval = 0.5
     private static let backoffCap: TimeInterval = 8
+    private static let cooldownBase: TimeInterval = 30
+    private static let cooldownCap: TimeInterval = 5 * 60
+    static let rateLimited = "This addon is rate limiting BitChord"
     /// A ceiling on the whole call: a server dribbling a byte at a time never trips an idle timeout.
     /// The spec asks addons to answer search in under 5 s and streams in under 3.
     static let callTimeout: TimeInterval = 20

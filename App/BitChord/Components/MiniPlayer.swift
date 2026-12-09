@@ -1,4 +1,5 @@
 import BitChordCore
+import PlaybackPolicy
 import SwiftUI
 
 // Ports ui/components/MiniPlayer.kt: the frosted bar above the tab bar. Play/pause, next, a
@@ -70,11 +71,14 @@ struct MiniPlayer: View {
                         Image(systemName: AppSymbol.explicit).font(.caption2).foregroundStyle(.secondary)
                     }
                 }
-                Text(song.artist)
-                    .font(AppTheme.Typeface.bodySmall)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .accessibilityIdentifier("miniPlayer.artist")
+                HStack(spacing: 5) {
+                    MiniPlayerQualityMark()
+                    Text(song.artist)
+                        .font(AppTheme.Typeface.bodySmall)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("miniPlayer.artist")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .offset(x: dragOffset * 0.35)
@@ -265,5 +269,44 @@ private struct MiniPlayerProgress: View {
         .accessibilityIdentifier("miniPlayer.progress")
         .accessibilityLabel(L10n.nowPlaying)
         .accessibilityValue(String(format: "%.1f", position))
+    }
+}
+
+/// Lossless, Hi-Res or Dolby Atmos, ahead of the artist once the player has confirmed it (the badge
+/// under the seek bar, decided the same way). Static, unlike the player's shimmer: the bar is on
+/// screen all the time, and a running animation there would cost battery for nothing. Its own view
+/// so the measurements it reads re-render only this, not the whole bar.
+struct MiniPlayerQualityMark: View {
+    @Environment(PlayerController.self) private var player
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if let badge = PlayerQuality.badge(player: player, app: app), let label = Self.label(badge) {
+            HStack(spacing: 2) {
+                Image(systemName: badge.usesDolbyAtmosGlyph ? "dot.radiowaves.left.and.right" : "waveform")
+                Text(label)
+            }
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 4)
+            .padding(.vertical, 1.5)
+            .overlay(Capsule(style: .continuous).strokeBorder(Color.secondary.opacity(0.45), lineWidth: 0.5))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(badge.playerLabel)
+            .accessibilityIdentifier("miniPlayer.quality")
+        }
+    }
+
+    /// Only the confirmed premium renditions; "Upgrading quality" and the lossy tiers stay in the
+    /// player.
+    static func label(_ badge: PlaybackQualityBadge) -> String? {
+        switch badge {
+        case .lossless: return L10n.lossless
+        case .hiResLossless: return "Hi-Res"
+        case .dolbyAtmos: return "Dolby Atmos"
+        default: return nil
+        }
     }
 }

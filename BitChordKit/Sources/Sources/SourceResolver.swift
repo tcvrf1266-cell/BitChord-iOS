@@ -276,11 +276,21 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         let pinned = active.first { $0.configId == configId }
 
         if tier == .lossless, pinned?.kind.canServeLossless != true {
+            var bestUpgrade: (source: MusicSource, stream: ResolvedStream)?
             for source in Self.rankedAbove(configId, active) where source.kind.canServeLossless {
                 guard let upgraded = try await matchAndStream(source, target, tier) else { continue }
                 // Only a genuinely lossless answer beats the pin: a lossless-capable source that
                 // settled for a transcode of this track has not beaten the listener's own source.
                 guard upgraded.format.isLossless == true else { continue }
+                // Hi-Res (or Atmos) is the top of the ladder; a CD-resolution answer is kept while the
+                // other sources are asked for better (K007-K/BitChord cf53c876).
+                if upgraded.format.isHiRes || upgraded.format.isDolbyAtmos {
+                    SourcesLog.d("lossless upgrade: '\(target.title)' served by \(source.displayName)")
+                    return upgraded
+                }
+                if Self.isBetter(upgraded.format, than: bestUpgrade?.stream.format) { bestUpgrade = (source, upgraded) }
+            }
+            if let (source, upgraded) = bestUpgrade {
                 SourcesLog.d("lossless upgrade: '\(target.title)' served by \(source.displayName)")
                 return upgraded
             }
@@ -428,13 +438,23 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
             guard let stream = try await matchAndStream(source, target, request.tier, waitForAll: true, strictLength: strictLength) else {
                 continue
             }
-            // Atmos is not bit-exact PCM but it is the premium rendition playback prefers.
-            if stream.format.isLossless == true || stream.format.isDolbyAtmos {
+            // Hi-Res and Dolby Atmos sit at the top of the ladder (Atmos is not bit-exact PCM but it
+            // is the premium rendition playback prefers). A CD-resolution copy is kept while the
+            // remaining bit-exact sources are asked for Hi-Res (K007-K/BitChord cf53c876).
+            if stream.format.isHiRes || stream.format.isDolbyAtmos {
                 SourcesLog.d("download: '\(target.title)' from \(source.displayName) at \(stream.format.summary)")
                 return stream
             }
-            SourcesLog.d("\(source.displayName) offered \(stream.format.summary) to download; not lossless or Dolby")
+            if stream.format.isLossless == true {
+                SourcesLog.d("\(source.displayName) offered \(stream.format.summary) to download; asking the rest for Hi-Res")
+            } else {
+                SourcesLog.d("\(source.displayName) offered \(stream.format.summary) to download; not lossless or Dolby")
+            }
             if Self.isBetter(stream.format, than: best?.1.format) { best = (source, stream) }
+        }
+        if let (source, stream) = best, stream.format.isLossless == true {
+            SourcesLog.d("download: '\(target.title)' from \(source.displayName) at \(stream.format.summary)")
+            return stream
         }
         if let (source, stream) = try await elsewhereBest, Self.isBetter(stream.format, than: best?.1.format) {
             best = (source, stream)
@@ -722,6 +742,14 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         guard let current else { return true }
         if candidate.isDolbyAtmos != current.isDolbyAtmos { return candidate.isDolbyAtmos }
         if candidate.isLossless != current.isLossless { return candidate.isLossless == true }
+        if candidate.isLossless == true {
+            // Between two lossless copies: Hi-Res first, then the deeper, then the faster-sampled.
+            if candidate.isHiRes != current.isHiRes { return candidate.isHiRes }
+            let depths = (candidate.bitDepth ?? 0, current.bitDepth ?? 0)
+            if depths.0 != depths.1 { return depths.0 > depths.1 }
+            let rates = (candidate.sampleRateHz ?? 0, current.sampleRateHz ?? 0)
+            if rates.0 != rates.1 { return rates.0 > rates.1 }
+        }
         return (candidate.kbps ?? 0) > (current.kbps ?? 0)
     }
 

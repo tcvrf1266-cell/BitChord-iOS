@@ -136,7 +136,7 @@ enum AITasteReader {
         }.value
         var liked: [Song] = []
         if app.accounts.isSignedIn {
-            liked = (try? await app.repository.browseSongs(browseId: LikedSongsDownloads.likedMusicId).songs) ?? []
+            liked = (try? await app.repository.browseSongs(browseId: YTMusicRepository.likedMusicBrowseId).songs) ?? []
         }
         return profile(allTime: allTime, month: month, liked: liked)
     }

@@ -57,14 +57,30 @@ struct AddonSetting: Decodable, Hashable, Sendable {
     var key: String
     var defaultValue: String?
     var options: [String]
+    /// What each option calls itself, by value ("Hi-Res 24-bit / 192 kHz" for a value of "27"): a
+    /// quality request is matched on words, and a bare code carries none (K007-K/BitChord cf53c876).
+    var optionLabels: [String: String]
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyCodingKey.self)
         key = c.lenientString("key") ?? ""
         defaultValue = c.json("default")?.queryValue
-        options = c.lenientArray("options", of: JSONValue.self).compactMap { option in
-            option.objectValue?["value"]?.queryValue
+        var values: [String] = []
+        var labels: [String: String] = [:]
+        for option in c.lenientArray("options", of: JSONValue.self) {
+            if let object = option.objectValue {
+                guard let value = object["value"]?.queryValue else { continue }
+                values.append(value)
+                if let label = (object["label"] ?? object["name"])?.queryValue, !label.isEmpty {
+                    labels[value] = label
+                }
+            } else if let value = option.queryValue {
+                // A bare list of values ("LOW", "HIGH", "LOSSLESS") is a list of options too.
+                values.append(value)
+            }
         }
+        options = values
+        optionLabels = labels
     }
 }
 
