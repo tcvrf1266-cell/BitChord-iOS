@@ -3,9 +3,12 @@
 import Foundation
 
 enum L10n {
-    /// Looks a key up in the app's string catalog, honouring the in-app language override.
+    /// Looks a key up in the app's string catalog, honouring the in-app language override. A string
+    /// the chosen language hasn't been given yet reads in English rather than as its raw key.
     static func tr(_ key: String) -> String {
-        NSLocalizedString(key, tableName: "Localizable", bundle: LanguageBundle.current, comment: "")
+        let value = LanguageBundle.current.localizedString(forKey: key, value: LanguageBundle.missing, table: "Localizable")
+        guard value == LanguageBundle.missing else { return value }
+        return LanguageBundle.fallback.localizedString(forKey: key, value: key, table: "Localizable")
     }
 
     /// About the album
@@ -3439,7 +3442,7 @@ enum L10n {
     /// In detail
     static var infoInDetail: String { tr("info_in_detail") }
     /// Tried:
-%1$@
+    /// %1$@
     static func aiTriesFailed(_ a1: String) -> String { String(format: tr("ai_tries_failed"), locale: LanguageBundle.locale, a1) }
     /// songs
     static var aiPlaylistSongsUnit: String { tr("ai_playlist_songs_unit") }
@@ -3476,12 +3479,12 @@ enum L10n {
     /// The AI reads your request and writes a list of songs, and BitChord looks each one up on YouTube Music while the list is still being written. Most of the waiting is the AI thinking before its first song: that part depends on the model, not on the app.
     static var aiProgressInfoSummary: String { tr("ai_progress_info_summary") }
     /// 1. Your listening (with “Use my listening” on): only names are read on this iPhone (most played artists, genres and songs, some liked songs) and sent with the request.
-
-2. The AI: the request goes straight from this iPhone to the AI you connected, with your own key. Many models think before writing, which is the pause with no songs yet; “Fast answers” keeps it short. If a model is busy, too slow or out of quota, Automatic retry moves on to the next model and then to your other AIs; each try that failed is listed above the steps.
-
-3. YouTube Music: each suggestion is searched by title and artist. A song that isn't found is left out, never swapped for a different one. As soon as there are enough songs, the rest isn't waited for.
-
-Typical times: 5 to 40 seconds for 25 songs, a few minutes for 150 or more.
+    ///
+    /// 2. The AI: the request goes straight from this iPhone to the AI you connected, with your own key. Many models think before writing, which is the pause with no songs yet; “Fast answers” keeps it short. If a model is busy, too slow or out of quota, Automatic retry moves on to the next model and then to your other AIs; each try that failed is listed above the steps.
+    ///
+    /// 3. YouTube Music: each suggestion is searched by title and artist. A song that isn't found is left out, never swapped for a different one. As soon as there are enough songs, the rest isn't waited for.
+    ///
+    /// Typical times: 5 to 40 seconds for 25 songs, a few minutes for 150 or more.
     static var aiProgressInfoDetails: String { tr("ai_progress_info_details") }
     /// %1$lld songs written
     static func aiStepWrittenAll(_ a1: Int) -> String { String(format: tr("ai_step_written_all"), locale: LanguageBundle.locale, a1) }
@@ -3498,8 +3501,8 @@ Typical times: 5 to 40 seconds for 25 songs, a few minutes for 150 or more.
     /// If a model is busy, too slow, out of quota or not available, BitChord tries the next model and then your other connected AIs, without you doing anything.
     static var aiAutoRetryInfo: String { tr("ai_auto_retry_info") }
     /// Each AI has several models, from the most capable to the fastest. With the model on Automatic, the best one your key offers is tried first, then a faster one, then the fastest: at most three for each AI and six tries in all. A key that is refused or has no credit left skips straight to the next AI. Nothing is retried when the AI declines the request itself or the phone is offline.
-
-Turned off, a request stops at the first failure and tells you why.
+    ///
+    /// Turned off, a request stops at the first failure and tells you why.
     static var aiAutoRetryDetails: String { tr("ai_auto_retry_details") }
     /// On: a busy or slow model is replaced by the next one automatically.
     static var aiAutoRetryFooterOn: String { tr("ai_auto_retry_footer_on") }
@@ -3510,8 +3513,8 @@ Turned off, a request stops at the first failure and tells you why.
     /// Asks the AI to think only briefly before writing. Choosing songs needs little reasoning, so playlists arrive much sooner and cost less.
     static var aiFastAnswersInfo: String { tr("ai_fast_answers_info") }
     /// Recent models think before they answer, and that thinking is most of the wait: one model was seen thinking for 28 seconds before naming a single song. With Fast answers on, Gemini, ChatGPT and Claude are asked for their lowest thinking level.
-
-Turn it off if you want the AI to weigh a very specific request more carefully, and expect longer waits. A model that doesn't support the setting is simply asked again without it.
+    ///
+    /// Turn it off if you want the AI to weigh a very specific request more carefully, and expect longer waits. A model that doesn't support the setting is simply asked again without it.
     static var aiFastAnswersDetails: String { tr("ai_fast_answers_details") }
     /// Model
     static var aiModel: String { tr("ai_model") }
@@ -3523,4 +3526,8 @@ Turn it off if you want the AI to weigh a very specific request more carefully, 
     static func aiModelAutomaticFooter(_ a1: String) -> String { String(format: tr("ai_model_automatic_footer"), locale: LanguageBundle.locale, a1) }
     /// Uses %1$@. Clear it to go back to Automatic.
     static func aiModelChosenFooter(_ a1: String) -> String { String(format: tr("ai_model_chosen_footer"), locale: LanguageBundle.locale, a1) }
+    /// Respect the lyrics
+    static var automixLyricSafe: String { tr("automix_lyric_safe") }
+    /// Never blends two voices: the mix waits for the singing to end and still follows the beat
+    static var automixLyricSafeSubtitle: String { tr("automix_lyric_safe_subtitle") }
 }

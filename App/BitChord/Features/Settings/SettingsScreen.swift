@@ -60,6 +60,7 @@ struct SettingsScreen: View {
                         ForEach(Array(group.rows.enumerated()), id: \.element.id) { index, spec in
                             let nextIsSub = index + 1 < group.rows.count && group.rows[index + 1].isSubRow
                             rowView(spec.id)
+                                .environment(\.settingsInfo, spec.id.info)
                                 .id(spec.id)
                                 .listRowSeparator(nextIsSub ? .hidden : .automatic, edges: .bottom)
                                 .listRowSeparator(spec.isSubRow && index > 0 ? .hidden : .automatic, edges: .top)
@@ -276,6 +277,11 @@ struct SettingsScreen: View {
             SettingsToggleRow(symbol: "sparkles", title: L10n.automix,
                               subtitle: settings.smartFadeEnabled ? L10n.automixEnabledSubtitle : L10n.automixDisabledSubtitle,
                               isOn: $settings.smartFadeEnabled)
+        case .automixLyricSafe:
+            // Off by default: the classic mix follows the beat alone and never moves a cue for
+            // the words, which is what keeps it seamless.
+            SettingsSubToggleRow(title: L10n.automixLyricSafe, subtitle: L10n.automixLyricSafeSubtitle,
+                                 isOn: $settings.automixLyricSafe)
         case .automixPerformance:
             SettingsRow(symbol: "slider.horizontal.3", title: L10n.automixPerformance,
                         subtitle: L10n.automixPerformanceSubtitle,
@@ -318,6 +324,8 @@ struct SettingsScreen: View {
                     SettingsIcon(symbol: "circle.lefthalf.filled")
                     Text(L10n.theme)
                         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                    Spacer(minLength: 0)
+                    SettingsInfoAccessory(title: L10n.theme)
                 }
                 Picker(L10n.theme, selection: $settings.themeMode) {
                     ForEach(ThemeMode.allCases) { mode in
@@ -354,7 +362,8 @@ struct SettingsScreen: View {
         case .spotifyCanvas:
             Button { openingSpotifyCanvas = true } label: {
                 HStack {
-                    Text(L10n.integrateSpotifyCanvas).foregroundStyle(.primary).lineLimit(1)
+                    Text(L10n.integrateSpotifyCanvas).foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
                         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                     Spacer()
                     SettingsChevron()

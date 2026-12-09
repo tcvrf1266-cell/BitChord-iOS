@@ -48,7 +48,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // Downloads
     case downloadQuality, downloadWifiOnly, downloadLikedSongs, syncDownloadedPlaylists
     // Playback
-    case preferMusicOnly, loudnessNormalization, crossfade, automix, automixPerformance, skipSilence,
+    case preferMusicOnly, loudnessNormalization, crossfade, automix, automixLyricSafe, automixPerformance, skipSilence,
          sleepTimerFadeOut, spatialAudio, equalizer
     // Appearance
     case theme, accentPalette, tabLayout, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, showTotalDuration, playerTheme,
@@ -122,8 +122,12 @@ enum SettingsCatalog {
         if !v.automix {
             playback.append(row(.crossfade, L10n.crossfade, "fade", "gapless"))
         }
+        playback.append(row(.automix, L10n.automix, "crossfade", "smart fade", "mix"))
+        if v.automix {
+            playback.append(row(.automixLyricSafe, L10n.automixLyricSafe, "lyrics", "vocals", "voice", "words",
+                                "testo", "testi", "voci", "cantato", sub: true))
+        }
         playback += [
-            row(.automix, L10n.automix, "crossfade", "smart fade", "mix"),
             row(.automixPerformance, L10n.automixPerformance, "cpu", "battery"),
             row(.skipSilence, L10n.skipSilence, "silence"),
             row(.sleepTimerFadeOut, L10n.sleepTimerFadeOut, "sleep", "timer", "fade"),

@@ -51,7 +51,39 @@ struct SettingsBadge: View {
     }
 }
 
-/// Title (with an optional badge) over an optional subtitle.
+/// What a Settings row's ⓘ says: a line for everyone and a fuller explanation for someone new to
+/// the app. Handed down the environment by the Settings page, so the shared row views draw the ⓘ
+/// without every call site passing it (and rows on other pages, which have none, draw nothing).
+struct SettingsInfo: Equatable, Sendable {
+    let summary: String
+    var details: String?
+}
+
+private struct SettingsInfoKey: EnvironmentKey {
+    static let defaultValue: SettingsInfo? = nil
+}
+
+extension EnvironmentValues {
+    var settingsInfo: SettingsInfo? {
+        get { self[SettingsInfoKey.self] }
+        set { self[SettingsInfoKey.self] = newValue }
+    }
+}
+
+/// The ⓘ at the end of a row's text, when the row has an explanation. Nothing otherwise.
+struct SettingsInfoAccessory: View {
+    let title: String
+    @Environment(\.settingsInfo) private var info
+
+    var body: some View {
+        if let info {
+            InfoButton(title: title, summary: info.summary, details: info.details)
+                .font(.subheadline)
+        }
+    }
+}
+
+/// Title (with an optional badge) over an optional subtitle, and the row's ⓘ after them.
 struct SettingsRowText: View {
     let title: String
     var subtitle: String?
@@ -63,39 +95,41 @@ struct SettingsRowText: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // Android's one-line titles and five-line subtitles, relaxed at accessibility sizes,
-        // where a single line holds a word or two and truncation would hide what the row is.
+        // Titles and subtitles wrap rather than end in an ellipsis: translations run longer than
+        // the English (Italian especially), and a cut-off line hides what the switch does.
         let large = typeSize.isAccessibilitySize
-        VStack(alignment: .leading, spacing: 2) {
-            if large {
-                Text(title)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let badge { SettingsBadge(text: badge) }
-            } else {
-                HStack(spacing: 8) {
+        HStack(alignment: .center, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
+                if large {
                     Text(title)
                         .font(.body)
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let badge { SettingsBadge(text: badge) }
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(title)
+                            .font(.body)
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let badge { SettingsBadge(text: badge) }
+                    }
+                }
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(subtitleColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let stackedValue {
+                    Text(stackedValue)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if let subtitle {
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(subtitleColor)
-                    .lineLimit(large ? nil : 5)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let stackedValue {
-                Text(stackedValue)
-                    .foregroundStyle(.secondary)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            SettingsInfoAccessory(title: title)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         // List separators start where the text does, not under the glyph (as on iOS and Android).
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }
@@ -127,9 +161,11 @@ struct SettingsRow<Trailing: View>: View {
                 trailing()
             } else if value != nil || action != nil {
                 if let value, !stacked {
+                    // The value keeps its width; the title beside it wraps instead.
                     Text(value)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .fixedSize()
                         .padding(.trailing, 4)
                 }
                 SettingsChevron()
