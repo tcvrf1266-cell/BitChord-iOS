@@ -3530,4 +3530,6 @@ enum L10n {
     static var automixLyricSafe: String { tr("automix_lyric_safe") }
     /// Never blends two voices: the mix waits for the singing to end and still follows the beat
     static var automixLyricSafeSubtitle: String { tr("automix_lyric_safe_subtitle") }
+    /// Only %1$lld items can be pinned in the Library
+    static func pinnedLibraryLimit(_ a1: Int) -> String { String(format: tr("pinned_library_limit"), locale: LanguageBundle.locale, a1) }
 }

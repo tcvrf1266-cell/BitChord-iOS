@@ -155,7 +155,7 @@ struct SpotifyLibraryScreen: View {
         }
         .listStyle(.plain)
         .navigationTitle(L10n.spotify)
-        .refreshable { await load() }
+        .boundedRefreshable { await load() }
         .task(id: settings.spotifySpdcToken) { await load() }
         .sheet(isPresented: $signingIn) {
             SpotifyLoginView { cookie in settings.spotifySpdcToken = cookie }

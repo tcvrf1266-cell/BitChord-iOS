@@ -29,11 +29,35 @@ func detailArtHeight(size: CGSize, isArtist: Bool) -> CGFloat {
 }
 
 /// The track list's bottom inset, so the last rows scroll clear of the tab bar and the mini
-/// player (MainActivity's `listPadding.bottom`: 210 dp with something playing, 140 dp without).
-/// The scroll view's own safe-area inset already covers what the system reports it covers; the
-/// rest of Android's inset is added on top of it.
-func detailBottomInset(bottomInset: CGFloat, isPlaying: Bool) -> CGFloat {
-    max(0, (isPlaying ? 210 : 140) - bottomInset)
+/// player. The scroll view's own safe-area inset already covers what the system reports it
+/// covers; the rest is added on top of it.
+///
+/// With the tab's `clearance` known (how far above the window's bottom the mini player's top
+/// edge is) the page ends `bottomBreathingRoom` above the mini player. Android's fixed
+/// `listPadding.bottom` (210 dp playing, 140 dp not) is only the fallback for a page with no tab
+/// around it: on iOS the bar and the mini player are shorter than on Android, and those numbers
+/// left a wide empty band between the end of the page and the mini player.
+func detailBottomInset(bottomInset: CGFloat, isPlaying: Bool, clearance: CGFloat? = nil) -> CGFloat {
+    if let clearance {
+        return max(0, clearance + bottomBreathingRoom - bottomInset)
+    }
+    return max(0, (isPlaying ? 210 : 140) - bottomInset)
+}
+
+/// The gap left between the last row of a page and the mini player (or the tab bar).
+let bottomBreathingRoom: CGFloat = 12
+
+private struct BottomAccessoryClearanceKey: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
+}
+
+extension EnvironmentValues {
+    /// How far above the bottom of the window the tab's bottom accessory starts: the mini
+    /// player's top edge while something is loaded, the tab bar's otherwise. Nil outside a tab.
+    var bottomAccessoryClearance: CGFloat? {
+        get { self[BottomAccessoryClearanceKey.self] }
+        set { self[BottomAccessoryClearanceKey.self] = newValue }
+    }
 }
 
 /// `detailBottomInset` for a page that isn't laid out in a GeometryReader of its own (the Library,
@@ -42,12 +66,14 @@ func detailBottomInset(bottomInset: CGFloat, isPlaying: Bool) -> CGFloat {
 /// view's reported bottom inset and adds the rest of Android's as a content margin.
 struct CollectionsListBottomInset: ViewModifier {
     @Environment(PlayerController.self) private var player
+    @Environment(\.bottomAccessoryClearance) private var clearance
     @State private var reported: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { reported = $0 }
-            .contentMargins(.bottom, detailBottomInset(bottomInset: reported, isPlaying: player.currentSong != nil),
+            .contentMargins(.bottom, detailBottomInset(bottomInset: reported, isPlaying: player.currentSong != nil,
+                                                       clearance: clearance),
                             for: .scrollContent)
     }
 }

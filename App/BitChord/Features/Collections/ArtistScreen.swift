@@ -236,9 +236,10 @@ struct ArtistScreen: View {
         return AppRoute.browse(id, seed: seed)
     }
 
-    /// Holding a card: the release's menu, the same one every shelf opens; an artist card gets none.
+    /// Holding a card: the release's menu, the same one every shelf opens; an artist card gets
+    /// its short one (open, pin).
     private func longPress(_ item: ShelfItem) {
-        guard let browse = item.asBrowseItem(), browse.type != .artist else { return }
+        guard let browse = item.asBrowseItem() else { return }
         Haptics.shared.play(.tap)
         model.router.present(.browseActions(browse))
     }

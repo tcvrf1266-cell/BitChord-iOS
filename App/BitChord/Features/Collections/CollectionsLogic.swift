@@ -237,7 +237,7 @@ enum DetailText {
 extension HomeShelf {
     /// Moves whichever of this shelf's cards are pinned to the front, in pin order, leaving
     /// everything else in its order behind them (LibraryScreen.kt's `pinnedFirst`). A no-op on any
-    /// shelf with no pinned card: pins only ever hold playlist browse ids.
+    /// shelf with no pinned card: pins hold the browse ids of playlists, albums and artists.
     func pinnedFirst(_ pinned: [String]) -> HomeShelf {
         guard !pinned.isEmpty else { return self }
         var byId: [String: ShelfItem] = [:]

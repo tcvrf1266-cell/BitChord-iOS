@@ -22,6 +22,7 @@ struct AlbumPlaylistScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(PlayerController.self) private var player
     @Environment(AppSettings.self) private var settings
+    @Environment(\.bottomAccessoryClearance) private var accessoryClearance
     @State private var opened = false
     @State private var loadedListener: String?
     @State private var searching = false
@@ -126,7 +127,8 @@ struct AlbumPlaylistScreen: View {
                     }
                 }
                 }
-                .padding(.bottom, detailBottomInset(bottomInset: bottomInset, isPlaying: player.currentSong != nil))
+                .padding(.bottom, detailBottomInset(bottomInset: bottomInset, isPlaying: player.currentSong != nil,
+                                                    clearance: accessoryClearance))
             }
             .ignoresSafeArea(edges: .top)
             .scrollDismissesKeyboard(.interactively)

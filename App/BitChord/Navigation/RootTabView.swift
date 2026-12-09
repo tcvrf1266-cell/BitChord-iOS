@@ -129,6 +129,10 @@ struct RootTabView: View {
 struct TabStack: View {
     let tab: AppTab
     @Environment(AppRouter.self) private var router
+    /// Where the window ends and where the accessory starts, in global coordinates, so pages can
+    /// end just above the mini player instead of guessing its height.
+    @State private var windowBottom: CGFloat?
+    @State private var accessoryTop: CGFloat?
 
     var body: some View {
         NavigationStack(path: pathBinding) {
@@ -139,9 +143,20 @@ struct TabStack: View {
                         .appTopBar(TopBarPlacement(tab: tab, route: route, path: router.path(for: tab)))
                 }
         }
+        .environment(\.bottomAccessoryClearance, clearance)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            BottomAccessory(tab: tab)
+            BottomAccessory(tab: tab, top: $accessoryTop)
         }
+        .background {
+            Color.clear
+                .ignoresSafeArea()
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { windowBottom = $0 }
+        }
+    }
+
+    private var clearance: CGFloat? {
+        guard let windowBottom, let accessoryTop, windowBottom > accessoryTop else { return nil }
+        return (windowBottom - accessoryTop).rounded()
     }
 
     private var pathBinding: Binding<[AppRoute]> {
@@ -163,7 +178,17 @@ struct TabStack: View {
 /// The queue notice and the mini player, stacked above the tab bar.
 private struct BottomAccessory: View {
     let tab: AppTab
+    /// The mini player's top edge, or the accessory's foot when nothing is loaded (global).
+    @Binding var top: CGFloat?
     @Environment(PlayerController.self) private var player
+    @State private var miniTop: CGFloat?
+    @State private var base: CGFloat?
+
+    /// The queue notice doesn't count: it comes and goes in seconds, and a page shouldn't jump
+    /// for it.
+    private var reportedTop: CGFloat? {
+        player.currentSong != nil ? (miniTop ?? base) : base
+    }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -182,10 +207,15 @@ private struct BottomAccessory: View {
             }
             if player.currentSong != nil {
                 MiniPlayer(tab: tab)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { miniTop = $0 }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .padding(.bottom, player.currentSong == nil && player.notice == nil ? 0 : 8)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { base = $0 }
+        .onChange(of: reportedTop, initial: true) { _, value in
+            if top != value { top = value }
+        }
         .animation(.spring(duration: 0.3), value: player.notice?.id)
         .animation(.spring(duration: 0.3), value: player.currentSong == nil)
     }

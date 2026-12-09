@@ -48,7 +48,7 @@ struct LibraryScreen: View {
         .collectionsListBottomInset()
         .navigationTitle(L10n.library)
         .navigationBarTitleDisplayMode(.large)
-        .refreshable {
+        .boundedRefreshable {
             async let replay: Void = store.loadReplay()
             if store.service.isSignedIn { await store.refreshLibrary() }
             await SpotifyPlaylistsFeed.shared.refreshIfNeeded(token: settings.spotifySpdcToken, library: model.spotifyLibrary, force: true)
@@ -107,7 +107,8 @@ struct LibraryScreen: View {
             if shelf.title == playlistsTitle {
                 playlistShelf(LibraryShelves.withSpotify(shelf.pinnedFirst(pinned)), pinned: pinned)
             } else {
-                LibraryGridShelf(shelf: shelf, onOpen: open, onLongPress: longPress) { showAll(shelf) }
+                // Albums and artists pinned in the Library lead their shelves, as playlists do.
+                LibraryGridShelf(shelf: shelf.pinnedFirst(pinned), pinned: pinned, onOpen: open, onLongPress: longPress) { showAll(shelf) }
             }
         }
     }
@@ -146,7 +147,7 @@ struct LibraryScreen: View {
     /// Spotify playlist, which no YouTube Music menu can act on.
     private func longPress(_ item: ShelfItem) {
         guard !SpotifyPlaylistsFeed.isSpotify(item.browseId) else { return }
-        guard let browse = item.asBrowseItem(), browse.type != .artist, browse.browseId != LocalBrowseID.offlineBackup else { return }
+        guard let browse = item.asBrowseItem(), browse.browseId != LocalBrowseID.offlineBackup else { return }
         Haptics.shared.play(.tap)
         model.router.present(.browseActions(browse))
     }

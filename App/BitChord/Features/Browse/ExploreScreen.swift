@@ -34,7 +34,7 @@ struct ExploreScreen: View {
             .padding(.bottom, 16)
         }
         .collectionsListBottomInset()
-        .refreshable { await explore.refresh(model.repository) }
+        .boundedRefreshable { await explore.refresh(model.repository) }
         #if DEBUG
         .onChange(of: explore.state.value?.first?.items.first) { _, first in
             if let first, BrowseDebugLaunch.take("moodGenre") != nil { model.router.open(.moodGenre(first)) }

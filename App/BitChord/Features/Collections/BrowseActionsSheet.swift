@@ -42,7 +42,10 @@ struct BrowseActionsSheet: View {
     private var playlist: UserPlaylist? {
         store.service.isSignedIn ? store.editablePlaylist(item.browseId) : nil
     }
-    private var pinnableId: String? { item.type == .playlist ? item.browseId : nil }
+    /// Library pins order the Library's own shelves: playlists, albums and artists.
+    private var pinnableId: String? {
+        remote && (item.type == .playlist || item.type == .album || item.type == .artist) ? item.browseId : nil
+    }
     private var downloadId: String? { store.service.downloadRecordId(for: item.browseId) }
 
     init(item: BrowseItem) {
@@ -84,6 +87,57 @@ struct BrowseActionsSheet: View {
     private var rows: some View {
         BrowseSheetHeader(item: item, songCount: songs.count)
         SheetDivider()
+        if item.type == .artist {
+            artistRows
+        } else {
+            collectionRows
+        }
+    }
+
+    /// An artist has no tracks of its own to queue: open it, or pin it.
+    @ViewBuilder
+    private var artistRows: some View {
+        if fromCard {
+            SheetActionRow(symbol: AppSymbol.chevronRight, label: DetailText.openLabel(of: item.type), identifier: "browseActions.open") {
+                close()
+                model.router.open(AppRoute.item(item))
+            }
+        }
+        pinRows
+    }
+
+    /// Pin in the Library (first in its shelf there) and pin to the top of Home.
+    @ViewBuilder
+    private var pinRows: some View {
+        if let pinnableId {
+            let pinned = settings.pinnedPlaylists.contains(pinnableId)
+            SheetActionRow(symbol: pinned ? "pin.slash" : AppSymbol.pin, label: pinned ? L10n.unpin : L10n.pin, identifier: "browseActions.pin") {
+                // Pinning touches only this device's Library order, never the account. Past the cap
+                // it is refused rather than evicting a pin made on purpose.
+                let nowPinned = settings.togglePinnedPlaylist(pinnableId)
+                if !nowPinned && !pinned {
+                    player.notice = QueueNotice(message: L10n.pinnedLibraryLimit(AppSettings.maxPinnedPlaylists), symbol: AppSymbol.pin)
+                }
+                close()
+            }
+        }
+        if item.type == .album || item.type == .playlist || item.type == .artist {
+            // Home's own pins: the shelf at the top of Home, on this device.
+            let onHome = HomePins.shared.contains(item.browseId)
+            SheetActionRow(symbol: onHome ? "house.slash" : "house", label: onHome ? L10n.unpinFromHome : L10n.pinToHome,
+                           identifier: "browseActions.pinHome") {
+                if HomePins.shared.toggle(item) {
+                    player.notice = QueueNotice(message: onHome ? L10n.removedFromHome : L10n.pinnedToHome, symbol: "house")
+                } else {
+                    player.notice = QueueNotice(message: L10n.homePinLimit(HomePins.limit), symbol: "house")
+                }
+                close()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var collectionRows: some View {
         if fromCard {
             SheetActionRow(symbol: AppSymbol.play, label: L10n.play, identifier: "browseActions.play") {
                 act { player.play($0, startAt: 0, source: source) }
@@ -118,31 +172,7 @@ struct BrowseActionsSheet: View {
             .buttonStyle(SheetRowButtonStyle())
             .accessibilityIdentifier("browseActions.share")
         }
-        if let pinnableId {
-            let pinned = settings.pinnedPlaylists.contains(pinnableId)
-            SheetActionRow(symbol: pinned ? "pin.slash" : AppSymbol.pin, label: pinned ? L10n.unpin : L10n.pin, identifier: "browseActions.pin") {
-                // Pinning touches only this device's Library order, never the account. Past the cap
-                // it is refused rather than evicting a pin made on purpose.
-                let nowPinned = settings.togglePinnedPlaylist(pinnableId)
-                if !nowPinned && !pinned {
-                    player.notice = QueueNotice(message: L10n.pinnedPlaylistLimit(AppSettings.maxPinnedPlaylists), symbol: AppSymbol.pin)
-                }
-                close()
-            }
-        }
-        if item.type == .album || item.type == .playlist {
-            // Home's own pins: the shelf at the top of Home, on this device.
-            let onHome = HomePins.shared.contains(item.browseId)
-            SheetActionRow(symbol: onHome ? "house.slash" : "house", label: onHome ? L10n.unpinFromHome : L10n.pinToHome,
-                           identifier: "browseActions.pinHome") {
-                if HomePins.shared.toggle(item) {
-                    player.notice = QueueNotice(message: onHome ? L10n.removedFromHome : L10n.pinnedToHome, symbol: "house")
-                } else {
-                    player.notice = QueueNotice(message: L10n.homePinLimit(HomePins.limit), symbol: "house")
-                }
-                close()
-            }
-        }
+        pinRows
         if store.isPlaylistReorderable(item.browseId), (context == nil || songs.count >= 2) {
             SheetActionRow(symbol: "arrow.up.and.down.text.horizontal", label: L10n.reorderSongs, identifier: "browseActions.reorder") {
                 settings.setDetailSongSort(.default, for: item.browseId)

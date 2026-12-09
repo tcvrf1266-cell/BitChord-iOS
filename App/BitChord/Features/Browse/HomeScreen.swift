@@ -74,7 +74,7 @@ struct HomeScreen: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
             if width > 0 { contentWidth = width }
         }
-        .refreshable {
+        .boundedRefreshable {
             await feed.refresh(model.repository, listener: model.accounts.listenerKey, signedIn: model.accounts.isSignedIn)
         }
         .navigationTitle(L10n.listenNow)

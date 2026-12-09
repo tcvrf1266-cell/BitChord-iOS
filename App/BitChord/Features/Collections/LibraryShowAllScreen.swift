@@ -122,7 +122,7 @@ struct LibraryShowAllScreen: View {
                                                    artist: InnerTubeParser.artistFromSubtitle(item.subtitle), thumbnailUrl: item.thumbnailUrl)))
             return
         }
-        guard let browse = item.asBrowseItem(), browse.type != .artist else { return }
+        guard let browse = item.asBrowseItem() else { return }
         Haptics.shared.play(.tap)
         model.router.present(.browseActions(browse))
     }

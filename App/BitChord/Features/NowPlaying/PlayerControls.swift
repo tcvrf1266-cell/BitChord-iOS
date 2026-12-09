@@ -621,7 +621,63 @@ struct PlayerActionRow: View {
                 Haptics.shared.play(.tap)
                 onParty()
             }
+            BestPartSegment()
         }
+    }
+}
+
+/// Android 1.10's Best Part button, as the last segment of the controls' capsule rather than a
+/// chip on the artwork (where it covered the cover): the same glyph weight and colour as the
+/// segments beside it, and where it jumps to. Shown while the playhead is before the song's most
+/// replayed stretch, gone once that stretch has been heard (or skipped to), and never for a song
+/// whose best part is only a guess. Tapping seeks there.
+private struct BestPartSegment: View {
+    @Environment(PlayerController.self) private var player
+    @Environment(AppModel.self) private var app
+    @Environment(AppSettings.self) private var settings
+
+    @State private var heat: Heatmap?
+    @State private var heard = false
+
+    var body: some View {
+        let song = player.currentSong
+        let start = song.flatMap(startMs(for:))
+        let positionMs = Int64(player.position * 1000)
+        let ahead = start.map { positionMs < $0 - BestPart.aheadSlackMs } ?? false
+        let reaching = start.map { positionMs >= $0 - BestPart.aheadSlackMs && positionMs <= $0 + BestPart.heardWindowMs } ?? false
+        let visible = settings.showBestPart && start != nil && ahead && !heard && !player.engine.isSmartMixInProgress
+        // Always in the capsule, empty while there's nothing to offer, so the heatmap is fetched
+        // for each song whether or not the segment is showing.
+        HStack(spacing: 0) {
+            if visible, let start {
+                PillDivider()
+                PillSegment(symbol: "flame", highlighted: false, width: 80, trailing: BestPart.clock(start),
+                            label: L10n.bestPartDescription) {
+                    Haptics.shared.play(.select)
+                    heard = true
+                    player.seek(to: TimeInterval(start) / 1000)
+                }
+                .accessibilityIdentifier("nowPlaying.bestPart")
+                .transition(.opacity.combined(with: .move(edge: .trailing)))
+            }
+        }
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: visible)
+        .onChange(of: reaching) { _, now in if now { heard = true } }
+        .task(id: song?.videoId) {
+            heard = false
+            heat = nil
+            guard let song, settings.showBestPart, song.localUri == nil else { return }
+            heat = await BestPartStore.shared.heatmap(for: song.videoId)
+        }
+    }
+
+    /// Where to seek, or nil when nothing better than a fixed guess is known (Android's
+    /// `bestPartMs`, which drops the fallback).
+    private func startMs(for song: Song) -> Int64? {
+        let durationMs = Int64(max(player.duration, 0) * 1000)
+        let lines = app.currentLyrics.trackId == song.videoId ? (app.currentLyrics.session.lines ?? []) : []
+        let pick = BestPart.pick(heat, lines: lines, durationMs: durationMs)
+        return pick.source == .fallback ? nil : pick.startMs
     }
 }
 

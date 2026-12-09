@@ -358,90 +358,18 @@ actor BestPartStore {
     }
 }
 
-// MARK: - The button
+// MARK: - Where the button leads
 
-/// "Best Part" in the sleeve's top corner: shown while the playhead is before the song's most
-/// replayed stretch, gone once that stretch has been heard (or skipped to), and never for a song
-/// whose best part is only a guess. Tapping seeks there.
-struct BestPartPill: View {
-    let song: Song
-
-    @Environment(PlayerController.self) private var player
-    @Environment(AppModel.self) private var app
-    @Environment(AppSettings.self) private var settings
-
-    @State private var heat: Heatmap?
-    @State private var heard = false
-
-    /// Just short of the best part already counts as there, so the pill doesn't flash back on a late reading.
-    private static let aheadSlackMs: Int64 = 400
+extension BestPart {
+    /// Just short of the best part already counts as there, so the button doesn't flash back on a
+    /// late reading.
+    static let aheadSlackMs: Int64 = 400
     /// How far into the best part a playhead still counts as having heard it.
-    private static let heardWindowMs: Int64 = 20_000
-
-    var body: some View {
-        let start = startMs
-        let positionMs = Int64(player.position * 1000)
-        let ahead = start.map { positionMs < $0 - Self.aheadSlackMs } ?? false
-        let reaching = start.map { positionMs >= $0 - Self.aheadSlackMs && positionMs <= $0 + Self.heardWindowMs } ?? false
-        let visible = settings.showBestPart && start != nil && ahead && !heard && !player.engine.isSmartMixInProgress
-        ZStack {
-            if visible, let start {
-                Button {
-                    Haptics.shared.play(.select)
-                    heard = true
-                    player.seek(to: TimeInterval(start) / 1000)
-                } label: {
-                    // A small chip in the sleeve's corner: the flame of YouTube's "most replayed",
-                    // the name, and where it jumps to.
-                    HStack(spacing: 5) {
-                        Image(systemName: "flame.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(LinearGradient(colors: [Color(red: 1, green: 0.84, blue: 0.3), Color(red: 1, green: 0.45, blue: 0.2)],
-                                                            startPoint: .top, endPoint: .bottom))
-                        Text(L10n.bestPart)
-                            .font(.footnote.weight(.semibold))
-                            .lineLimit(1)
-                        Text(Self.clock(start))
-                            .font(.caption2.weight(.medium).monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.6))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay(Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
-                    .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
-                    .environment(\.colorScheme, .dark)
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.bestPartDescription)
-                .accessibilityIdentifier("nowPlaying.bestPart")
-                .transition(.opacity.combined(with: .scale(scale: 0.92)))
-            }
-        }
-        .animation(.easeInOut(duration: 0.28), value: visible)
-        .onChange(of: reaching) { _, now in if now { heard = true } }
-        .task(id: song.videoId) {
-            heard = false
-            heat = nil
-            guard settings.showBestPart, song.localUri == nil else { return }
-            heat = await BestPartStore.shared.heatmap(for: song.videoId)
-        }
-    }
+    static let heardWindowMs: Int64 = 20_000
 
     /// "1:23" for a position in milliseconds.
     static func clock(_ ms: Int64) -> String {
         let seconds = max(Int(ms / 1_000), 0)
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
-    }
-
-    /// Where to seek, or nil when nothing better than a fixed guess is known (Android's
-    /// `bestPartMs`, which drops the fallback).
-    private var startMs: Int64? {
-        let durationMs = Int64(max(player.duration, 0) * 1000)
-        let lines = app.currentLyrics.trackId == song.videoId ? (app.currentLyrics.session.lines ?? []) : []
-        let pick = BestPart.pick(heat, lines: lines, durationMs: durationMs)
-        return pick.source == .fallback ? nil : pick.startMs
     }
 }

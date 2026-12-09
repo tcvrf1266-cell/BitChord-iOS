@@ -84296,6 +84296,23 @@
         }
       }
     },
+    "pinned_library_limit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only %1$lld items can be pinned in the Library"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nella Libreria puoi fissare al massimo %1$lld elementi"
+          }
+        }
+      }
+    },
     "pinned_on_home" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -119458,7 +119475,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A button on the artwork that skips to the part of the song people replay most"
+            "value" : "A button among the player controls that jumps to the part of the song people replay most"
           }
         },
         "es" : {
@@ -119494,7 +119511,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un pulsante sulla copertina che salta alla parte del brano più riascoltata"
+            "value" : "Un pulsante tra i controlli del player che salta alla parte del brano più riascoltata"
           }
         },
         "ja" : {

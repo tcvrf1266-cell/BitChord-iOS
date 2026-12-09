@@ -41,7 +41,7 @@ public final class AppSettings {
     /// PORTING Q10: 0.5×–2×.
     nonisolated public static let playbackSpeedRange: ClosedRange<Float> = 0.5...2.0
     /// How many playlists ``pinnedPlaylists`` can hold.
-    nonisolated public static let maxPinnedPlaylists = 5
+    nonisolated public static let maxPinnedPlaylists = 12
     /// The manual equaliser's band count (60, 150, 400, 1k, 2.5k, 6k, 14k Hz).
     nonisolated public static let equalizerBandCount = 7
     /// How far a manual slider travels either way, in dB.

@@ -37,7 +37,7 @@ struct RadioScreen: View {
                 }
                 .padding(.bottom, 16)
             }
-            .refreshable {
+            .boundedRefreshable {
                 guard model.accounts.isSignedIn else { return }
                 await radio.load(model.repository, listener: model.accounts.listenerKey)
             }

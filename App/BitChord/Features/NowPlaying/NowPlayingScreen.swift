@@ -380,10 +380,6 @@ private struct PortraitPlayer: View {
         .overlayPreferenceValue(ArtworkSlotKey.self) { slots in
             artworkOverlay(slots, main: main, hero: hero)
         }
-        // Best Part rides on the same slot but takes touches, which the artwork overlay doesn't.
-        .overlayPreferenceValue(ArtworkSlotKey.self) { slots in
-            bestPartOverlay(slots, main: main)
-        }
         .onChange(of: heroMode, initial: true) { _, now in
             router.nowPlaying.reportBanner(now)
         }
@@ -576,21 +572,6 @@ private struct PortraitPlayer: View {
             }
         }
         .allowsHitTesting(false)
-    }
-
-    /// Android 1.10's Best Part button, in the sleeve's top trailing corner: out of the middle of
-    /// the art, and clear of the stats for nerds along its foot however many lines they run to.
-    private func bestPartOverlay(_ slots: [ArtworkSlot], main: Bool) -> some View {
-        GeometryReader { proxy in
-            if main, let slot = slots.last(where: { $0.surface == .card }) {
-                let rect = proxy[slot.bounds]
-                BestPartPill(song: song)
-                    .padding(10)
-                    .frame(width: rect.width, height: rect.height, alignment: .topTrailing)
-                    .position(x: rect.midX, y: rect.midY)
-                    .dockStats()
-            }
-        }
     }
 
     /// A glyph under the sleeve that fades in with the drag to say which way a release would skip.

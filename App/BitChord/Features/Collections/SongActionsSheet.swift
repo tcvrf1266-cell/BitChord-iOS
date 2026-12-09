@@ -174,6 +174,17 @@ struct SongActionsSheet: View {
                 // The picker is the next step, replacing this sheet rather than stacking on it.
                 model.router.present(.playlistPicker([song]))
             }
+            // Songs and videos pin to the top of Home too, to play from there with one tap.
+            let onHome = HomePins.shared.containsTrack(song.videoId)
+            SheetActionRow(symbol: onHome ? "pin.slash" : AppSymbol.pin, label: onHome ? L10n.unpinFromHome : L10n.pinToHome,
+                           accent: palette.accentColor, identifier: "songActions.pinHome") {
+                if HomePins.shared.toggle(track: song) {
+                    player.notice = QueueNotice(message: onHome ? L10n.removedFromHome : L10n.pinnedToHome, symbol: AppSymbol.pin)
+                } else {
+                    player.notice = QueueNotice(message: L10n.homePinLimit(HomePins.limit), symbol: AppSymbol.pin)
+                }
+                close()
+            }
             if let editable = editablePlaylist {
                 SheetActionRow(symbol: "text.badge.minus", label: L10n.removeFromPlaylist, accent: palette.accentColor,
                                identifier: "songActions.removeFromPlaylist") {

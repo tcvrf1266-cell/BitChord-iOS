@@ -402,7 +402,7 @@ struct AutoEqSheet: View {
                     Button(L10n.done) { dismiss() }
                 }
             }
-            .refreshable { await load(force: true) }
+            .boundedRefreshable { await load(force: true) }
         }
         .task { await load(force: false) }
     }

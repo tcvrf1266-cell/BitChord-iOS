@@ -335,11 +335,9 @@ extension View {
 }
 
 extension ShelfItem {
-    /// Whether holding the card opens a menu: a track's, or an album's / playlist's (never an
-    /// artist's), as BrowseNavigator.openCardMenu decides.
+    /// Whether holding the card opens a menu: a track's, an album's / playlist's, or an
+    /// artist's short one (open, pin), as BrowseNavigator.openCardMenu decides.
     var hasCardMenu: Bool {
-        if shelfSong != nil { return true }
-        guard let page = shelfBrowseItem else { return false }
-        return page.type != .artist
+        shelfSong != nil || shelfBrowseItem != nil
     }
 }

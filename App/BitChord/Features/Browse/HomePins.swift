@@ -1,62 +1,120 @@
 import BitChordCore
 import Observation
+import PlaybackQueue
 import SwiftUI
 
-/// Albums and playlists pinned to the top of Home from their long-press menu, in pin order, on
-/// this device. Separate from the Library's pins, which order the Library itself.
+/// Something pinned to the top of Home from its long-press menu: a page to open (an album, a
+/// playlist, an artist) or something to play (a song or a music video).
+enum HomePin: Codable, Hashable, Sendable {
+    case page(BrowseItem)
+    case track(ShelfItem)
+
+    /// What makes two pins the same pin.
+    var key: String {
+        switch self {
+        case .page(let item): return item.browseId
+        case .track(let card): return Self.trackKey(card.videoId ?? "")
+        }
+    }
+
+    static func trackKey(_ videoId: String) -> String { "track:" + videoId }
+
+    /// The pin as a card on the Pinned shelf.
+    var card: ShelfItem {
+        switch self {
+        case .page(let item):
+            return ShelfItem(title: item.title, subtitle: item.subtitle, thumbnailUrl: item.thumbnailUrl, videoId: nil, browseId: item.browseId)
+        case .track(let card):
+            return card
+        }
+    }
+}
+
+/// Albums, playlists, artists, songs and videos pinned to the top of Home from their long-press
+/// menu, in pin order, on this device. Separate from the Library's pins, which order the Library
+/// itself.
 @MainActor @Observable
 final class HomePins {
     static let shared = HomePins()
-    /// One shelf's worth.
-    static let limit = 10
-    private static let key = "home_pins_v1"
+    /// A shelf's worth, with room for every kind.
+    static let limit = 20
+    private static let key = "home_pins_v2"
+    /// Albums and playlists only, before songs, videos and artists could be pinned.
+    private static let legacyKey = "home_pins_v1"
 
-    private(set) var items: [BrowseItem] = []
+    private(set) var pins: [HomePin] = []
     @ObservationIgnored private let defaults: UserDefaults
+
+    /// The pinned pages, for code that only deals in those.
+    var items: [BrowseItem] {
+        pins.compactMap { pin in
+            if case .page(let item) = pin { return item }
+            return nil
+        }
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         if let data = defaults.data(forKey: Self.key),
-           let saved = try? JSONDecoder().decode([BrowseItem].self, from: data) {
-            items = saved
+           let saved = try? JSONDecoder().decode([HomePin].self, from: data) {
+            pins = saved
+        } else if let data = defaults.data(forKey: Self.legacyKey),
+                  let saved = try? JSONDecoder().decode([BrowseItem].self, from: data) {
+            pins = saved.map(HomePin.page)
         }
     }
 
     func contains(_ browseId: String) -> Bool {
-        items.contains { $0.browseId == browseId }
+        pins.contains { $0.key == browseId }
     }
 
-    /// Pins `item`, or unpins it when it is pinned already. False when a pin was refused at the
+    func containsTrack(_ videoId: String) -> Bool {
+        pins.contains { $0.key == HomePin.trackKey(videoId) }
+    }
+
+    /// Pins the page, or unpins it when it is pinned already. False when a pin was refused at the
     /// limit: a pin made on purpose is never pushed out by a newer one.
     @discardableResult
     func toggle(_ item: BrowseItem) -> Bool {
-        if let index = items.firstIndex(where: { $0.browseId == item.browseId }) {
-            items.remove(at: index)
+        toggle(.page(item))
+    }
+
+    /// Pins a song or video (to play from Home), or unpins it.
+    @discardableResult
+    func toggle(track song: Song) -> Bool {
+        toggle(.track(ShelfItem(title: song.title, subtitle: song.artist, thumbnailUrl: song.thumbnailUrl,
+                                videoId: song.videoId, browseId: nil, isVideo: song.isVideo ? true : nil)))
+    }
+
+    @discardableResult
+    func toggle(_ pin: HomePin) -> Bool {
+        if let index = pins.firstIndex(where: { $0.key == pin.key }) {
+            pins.remove(at: index)
             save()
             return true
         }
-        guard items.count < Self.limit else { return false }
-        items.append(item)
+        guard pins.count < Self.limit else { return false }
+        pins.append(pin)
         save()
-        TrackLog.i("HomePins", "pinned \(item.type) \(item.browseId) (\(items.count) on Home)", about: nil)
+        TrackLog.i("HomePins", "pinned \(pin.key) (\(pins.count) on Home)", about: nil)
         return true
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(items) { defaults.set(data, forKey: Self.key) }
+        if let data = try? JSONEncoder().encode(pins) { defaults.set(data, forKey: Self.key) }
     }
 }
 
-/// The "Pinned" shelf at the top of Home: what was pinned there, opened with a tap and given its
-/// own menu (Unpin among it) with a hold.
+/// The "Pinned" shelf at the top of Home: what was pinned there, opened (or played) with a tap and
+/// given its own menu (Unpin among it) with a hold.
 struct HomePinnedShelf: View {
     @Environment(AppModel.self) private var model
     private var pins: HomePins { .shared }
 
     var body: some View {
-        if !pins.items.isEmpty {
+        if !pins.pins.isEmpty {
             HomeShelfRow(
-                shelf: HomeShelf(title: L10n.pinnedOnHome, items: pins.items.map(Self.card)),
+                shelf: HomeShelf(title: L10n.pinnedOnHome, items: pins.pins.map(\.card)),
                 onOpen: { open($0) },
                 onMenu: { menu($0) }
             )
@@ -64,21 +122,29 @@ struct HomePinnedShelf: View {
     }
 
     static func card(_ item: BrowseItem) -> ShelfItem {
-        ShelfItem(title: item.title, subtitle: item.subtitle, thumbnailUrl: item.thumbnailUrl, videoId: nil, browseId: item.browseId)
+        HomePin.page(item).card
     }
 
-    private func pin(for card: ShelfItem) -> BrowseItem? {
-        pins.items.first { $0.browseId == card.browseId }
+    /// The pinned page behind a card, with the type it was pinned as.
+    private func page(for card: ShelfItem) -> BrowseItem? {
+        guard card.videoId == nil, let browseId = card.browseId else { return nil }
+        return pins.items.first { $0.browseId == browseId }
     }
 
     private func open(_ card: ShelfItem) {
-        guard let item = pin(for: card) else { return }
-        model.router.open(AppRoute.item(item))
+        if let item = page(for: card) {
+            model.router.open(AppRoute.item(item))
+        } else {
+            BrowseNavigator(app: model).openCard(card, source: QueueSource(title: L10n.pinnedOnHome, type: .home))
+        }
     }
 
     private func menu(_ card: ShelfItem) {
-        guard let item = pin(for: card) else { return }
-        Haptics.shared.play(.tap)
-        model.router.present(.browseActions(item))
+        if let item = page(for: card) {
+            Haptics.shared.play(.tap)
+            model.router.present(.browseActions(item))
+        } else {
+            BrowseNavigator(app: model).openCardMenu(card)
+        }
     }
 }
