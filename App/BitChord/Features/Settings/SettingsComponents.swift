@@ -73,13 +73,25 @@ extension EnvironmentValues {
 /// The ⓘ at the end of a row's text, when the row has an explanation. Nothing otherwise.
 struct SettingsInfoAccessory: View {
     let title: String
+    /// The row's description, moved off the row into the sheet.
+    var brief: String?
     @Environment(\.settingsInfo) private var info
 
     var body: some View {
         if let info {
-            InfoButton(title: title, summary: info.summary, details: info.details)
+            InfoButton(title: title, summary: info.summary, details: info.details, brief: brief)
                 .font(.subheadline)
         }
+    }
+}
+
+extension SettingsInfo {
+    /// Whether a row's subtitle is a description of the setting (which the ⓘ sheet now carries)
+    /// rather than its state ("Connected", "Gemini", "Off"), which stays on the row. Descriptions
+    /// are sentences; states are a word or two.
+    static func isDescription(_ subtitle: String?) -> Bool {
+        guard let subtitle else { return false }
+        return subtitle.split(whereSeparator: \.isWhitespace).count >= 4
     }
 }
 
@@ -93,8 +105,13 @@ struct SettingsRowText: View {
     /// the title to an ellipsis beside it.
     var stackedValue: String?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.settingsInfo) private var info
 
     var body: some View {
+        // A row with an ⓘ carries its title only: the description is the first thing its sheet
+        // says, with the fuller explanation under it.
+        let moved = info != nil && SettingsInfo.isDescription(subtitle)
+        let subtitle = moved ? nil : self.subtitle
         // Titles and subtitles wrap rather than end in an ellipsis: translations run longer than
         // the English (Italian especially), and a cut-off line hides what the switch does.
         let large = typeSize.isAccessibilitySize
@@ -128,7 +145,7 @@ struct SettingsRowText: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            SettingsInfoAccessory(title: title)
+            SettingsInfoAccessory(title: title, brief: moved ? self.subtitle : nil)
         }
         // List separators start where the text does, not under the glyph (as on iOS and Android).
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }

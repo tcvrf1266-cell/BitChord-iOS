@@ -6,6 +6,9 @@ struct InfoText: Equatable, Sendable {
     var title: String
     var summary: String
     var details: String?
+    /// The one-line description a Settings row used to show under its title, shown first here
+    /// now that the row leaves it out (the listener asked for the rows to carry titles only).
+    var brief: String? = nil
 }
 
 /// A small ⓘ beside a setting or a step. A tap opens its explanation in a sheet: the short one
@@ -18,8 +21,8 @@ struct InfoButton: View {
         self.info = info
     }
 
-    init(title: String, summary: String, details: String? = nil) {
-        info = InfoText(title: title, summary: summary, details: details)
+    init(title: String, summary: String, details: String? = nil, brief: String? = nil) {
+        info = InfoText(title: title, summary: summary, details: details, brief: brief)
     }
 
     var body: some View {
@@ -49,6 +52,11 @@ struct InfoSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    if let brief = info.brief, !brief.isEmpty, brief != info.summary {
+                        Text(brief)
+                            .font(.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Text(info.summary)
                         .font(.body)
                         .fixedSize(horizontal: false, vertical: true)
