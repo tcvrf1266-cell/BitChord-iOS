@@ -25,10 +25,14 @@ public struct InstallProfile: Sendable, Equatable {
 
     public var variant: Variant
     public var signer: Signer
+    /// What the provisioning profile says, for the log's opening line: its kind, team, expiry
+    /// and device count. Empty when there is none to read.
+    public var profileDetails: String
 
-    public init(variant: Variant, signer: Signer) {
+    public init(variant: Variant, signer: Signer, profileDetails: String = "") {
         self.variant = variant
         self.signer = signer
+        self.profileDetails = profileDetails
     }
 
     /// This install.
@@ -40,7 +44,28 @@ public struct InstallProfile: Sendable, Equatable {
             .flatMap { try? Data(contentsOf: $0) }
             .flatMap(Self.provisioningPlist)
         self.init(variant: Self.variant(pluginsDirectory: bundle.builtInPlugInsURL),
-                  signer: Self.signer(info: info, provision: provision))
+                  signer: Self.signer(info: info, provision: provision),
+                  profileDetails: provision.map(Self.details) ?? "no provisioning profile in the bundle")
+    }
+
+    /// `ad hoc/development profile "iOS Team Provisioning", team X, 3 devices, expires 2027-03-01`.
+    static func details(_ provision: [String: Any]) -> String {
+        var parts: [String] = []
+        let kind = (provision["ProvisionsAllDevices"] as? Bool) == true ? "enterprise"
+            : provision["ProvisionedDevices"] != nil ? "ad hoc/development" : "distribution"
+        parts.append("\(kind) profile \"\((provision["Name"] as? String) ?? "?")\"")
+        if let team = provision["TeamName"] as? String { parts.append("team \(team)") }
+        if let devices = provision["ProvisionedDevices"] as? [Any] { parts.append("\(devices.count) devices") }
+        if let expiry = provision["ExpirationDate"] as? Date {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyy-MM-dd"
+            parts.append("expires \(formatter.string(from: expiry))")
+        }
+        let entitlements = provision["Entitlements"] as? [String: Any] ?? [:]
+        let groups = entitlements["com.apple.security.application-groups"] as? [String] ?? []
+        parts.append(groups.isEmpty ? "no app groups" : "app groups \(groups.joined(separator: ","))")
+        return parts.joined(separator: ", ")
     }
 
     /// Full when the bundle carries any app extension (the widget, the share extension).
@@ -54,8 +79,10 @@ public struct InstallProfile: Sendable, Equatable {
         if info["ALTDeviceID"] != nil { return .altStore }
         guard let provision else { return .unknown }
         if (provision["ProvisionsAllDevices"] as? Bool) == true { return .enterprise }
-        if provision["ProvisionedDevices"] != nil { return .paid }
-        return .unknown
+        // A profile that lists devices, or any other one that isn't enterprise: a paid developer
+        // account (a free Apple ID comes through AltStore/SideStore, caught above). Feather with
+        // a paid certificate was read as unknown before this (2026-12-12).
+        return .paid
     }
 
     /// The XML property list inside a `.mobileprovision` (a CMS envelope around plain XML).
@@ -78,5 +105,7 @@ public struct InstallProfile: Sendable, Equatable {
     }
 
     /// For the log's opening line.
-    public var summary: String { "\(variant.rawValue) IPA, \(signer.rawValue) signature" }
+    public var summary: String {
+        "\(variant.rawValue) IPA, \(signer.rawValue) signature" + (profileDetails.isEmpty ? "" : " (\(profileDetails))")
+    }
 }
