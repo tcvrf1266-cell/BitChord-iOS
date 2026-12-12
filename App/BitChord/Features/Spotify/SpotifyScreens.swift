@@ -214,6 +214,7 @@ struct SpotifyPlaylistScreen: View {
     let route: SpotifyPlaylistRoute
 
     @Environment(AppModel.self) private var app
+    @Environment(\.bottomAccessoryClearance) private var accessoryClearance
     @State private var rows: [Song] = []
     @State private var cover: String?
     @State private var error: String?
@@ -226,54 +227,107 @@ struct SpotifyPlaylistScreen: View {
     private static let batchInterval: Duration = .milliseconds(400)
 
     var body: some View {
-        List {
-            header
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
-            if let error {
-                Text(error).foregroundStyle(.red).font(.subheadline)
-            } else if loading && rows.isEmpty {
-                HStack { Spacer(); ProgressView(); Spacer() }.listRowSeparator(.hidden)
-            }
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, song in
-                let pending = song.videoId.hasPrefix(SpotifyLibrary.pendingPrefix)
-                let missing = song.videoId.hasPrefix(SpotifyLibrary.missingPrefix)
-                SongRow(song: song, subtitle: missing ? L10n.spotifyTrackUnavailable : nil, swipeToQueue: !pending && !missing) {
-                    play(from: index)
+        let artwork = cover ?? route.imageUrl
+        // The same page as an album or a YouTube Music playlist (AlbumPlaylistScreen): the sleeve
+        // across the top washed into the page, the title over it, the round buttons, the rows.
+        ArtworkPaletteReader(artwork: artwork) { palette in
+            GeometryReader { proxy in
+                let artHeight = detailArtHeight(size: proxy.size, isArtist: false)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        header(artwork: artwork, palette: palette, artHeight: artHeight)
+                        LazyVStack(spacing: 0) {
+                            if let error {
+                                MessageState(message: error, textColor: palette.onBackgroundVariantColor)
+                            } else if loading && rows.isEmpty {
+                                ForEach(0..<8, id: \.self) { _ in SongRowSkeleton() }
+                            }
+                            ForEach(Array(rows.enumerated()), id: \.offset) { index, song in
+                                let pending = song.videoId.hasPrefix(SpotifyLibrary.pendingPrefix)
+                                let missing = song.videoId.hasPrefix(SpotifyLibrary.missingPrefix)
+                                CollectionsSongRow(
+                                    song: song,
+                                    subtitleColor: palette.onBackgroundVariantColor,
+                                    titleColor: palette.onBackgroundColor,
+                                    activeTint: palette.accentColor,
+                                    swipeToQueue: !pending && !missing
+                                ) {
+                                    play(from: index)
+                                } onMore: {
+                                    guard !pending && !missing else { return }
+                                    app.router.present(.songActions(song))
+                                }
+                                .opacity(pending ? 0.55 : missing ? 0.35 : 1)
+                                .disabled(pending || missing)
+                                .overlay(alignment: .bottomTrailing) {
+                                    if missing {
+                                        Text(L10n.spotifyTrackUnavailable)
+                                            .font(.caption2)
+                                            .foregroundStyle(palette.onBackgroundVariantColor)
+                                            .padding(.trailing, 56)
+                                            .padding(.bottom, 6)
+                                    }
+                                }
+                                if index < rows.count - 1 { RowDivider(color: palette.dividerColor) }
+                            }
+                        }
+                    }
+                    .padding(.bottom, detailBottomInset(bottomInset: proxy.safeAreaInsets.bottom, isPlaying: app.player.currentSong != nil,
+                                                        clearance: accessoryClearance))
                 }
-                .opacity(pending ? 0.55 : missing ? 0.35 : 1)
-                .disabled(pending || missing)
+                .ignoresSafeArea(edges: .top)
             }
+            .background(ArtworkWash(palette: palette))
+            .environment(\.colorScheme, palette.background.luminance < 0.5 ? .dark : .light)
         }
-        .listStyle(.plain)
-        .collectionsListBottomInset()
-        .navigationTitle(route.name)
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
     }
 
-    private var header: some View {
-        VStack(spacing: 12) {
-            ArtworkImage(cover ?? route.imageUrl, pixels: ArtworkSize.header, cornerRadius: 12)
-                .frame(width: 200, height: 200)
-                .shadow(radius: 12)
-            Text(route.name).font(.title2.weight(.bold)).multilineTextAlignment(.center)
-            if let owner = route.owner, !owner.isEmpty {
-                Text(owner).font(.subheadline).foregroundStyle(.secondary)
-            }
-            HStack(spacing: 12) {
-                Button { play(from: 0) } label: {
-                    Label(L10n.play, systemImage: "play.fill").frame(maxWidth: .infinity)
+    private func header(artwork: String?, palette: ArtworkPalette, artHeight: CGFloat) -> some View {
+        let ready = rows.contains(where: Self.playable)
+        let size: CGFloat = 50
+        return ZStack(alignment: .bottom) {
+            DetailArtworkHeaderBackground(artwork: artwork, palette: palette, artHeight: artHeight,
+                                          reduceBlur: app.settings.reduceDynamicBlur)
+            VStack(spacing: 0) {
+                Text(route.name)
+                    .font(CollectionsType.headline)
+                    .foregroundStyle(palette.onBackgroundColor)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .accessibilityAddTraits(.isHeader)
+                Text(route.owner.flatMap { $0.isEmpty ? nil : "Spotify · \($0)" } ?? "Spotify")
+                    .font(CollectionsType.title)
+                    .foregroundStyle(palette.accentColor)
+                    .lineLimit(1)
+                    .padding(.top, 2)
+                HStack(spacing: 10) {
+                    CircleIconButton(symbol: AppSymbol.shuffle, label: L10n.shuffle, size: size, haptic: .resume) {
+                        play(from: 0, shuffled: true)
+                    }
+                    PlayPill(iconOnly: true, size: size) { play(from: 0) }
+                    let browseId = SpotifyPlaylistsFeed.browsePrefix + route.id
+                    let onHome = HomePins.shared.contains(browseId)
+                    CircleIconButton(symbol: onHome ? "house.slash" : "house", label: onHome ? L10n.unpinFromHome : L10n.pinToHome,
+                                     size: size, haptic: onHome ? .toggleOff : .toggleOn) {
+                        let item = BrowseItem(browseId: browseId, title: route.name, subtitle: "Spotify",
+                                              thumbnailUrl: route.imageUrl, type: .playlist)
+                        if HomePins.shared.toggle(item) {
+                            app.player.notice = QueueNotice(message: onHome ? L10n.removedFromHome : L10n.pinnedToHome, symbol: "house")
+                        } else {
+                            app.player.notice = QueueNotice(message: L10n.homePinLimit(HomePins.limit), symbol: "house")
+                        }
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                Button { play(from: 0, shuffled: true) } label: {
-                    Label(L10n.shuffle, systemImage: "shuffle").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
+                .disabled(!ready)
+                .opacity(ready ? 1 : 0.5)
+                .padding(.top, 14)
             }
-            .disabled(!rows.contains(where: Self.playable))
+            .padding(.horizontal, CollectionsMetrics.headerGutter)
+            .padding(.bottom, 14)
         }
-        .frame(maxWidth: .infinity)
     }
 
     private static func playable(_ song: Song) -> Bool {
