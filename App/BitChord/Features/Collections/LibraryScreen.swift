@@ -19,6 +19,8 @@ struct LibraryScreen: View {
     @Environment(AppSettings.self) private var settings
     @State private var importingSpotify = false
     @State private var creatingWithAI = false
+    /// A held Spotify card: no YouTube Music menu applies to it, so it gets its own (Pin to Home).
+    @State private var heldSpotify: ShelfItem?
 
     private var store: CollectionsStore { CollectionsStore.shared(for: model) }
 
@@ -62,6 +64,21 @@ struct LibraryScreen: View {
             await SpotifyPlaylistsFeed.shared.refreshIfNeeded(token: settings.spotifySpdcToken, library: model.spotifyLibrary)
         }
         .task { await store.loadReplay() }
+        .confirmationDialog(heldSpotify?.title ?? "", isPresented: Binding(get: { heldSpotify != nil },
+                                                                          set: { if !$0 { heldSpotify = nil } }),
+                            titleVisibility: .visible, presenting: heldSpotify) { card in
+            let browseId = card.browseId ?? ""
+            let onHome = HomePins.shared.contains(browseId)
+            Button(onHome ? L10n.unpinFromHome : L10n.pinToHome) {
+                guard let item = card.asBrowseItem(fallback: .playlist) else { return }
+                if HomePins.shared.toggle(item) {
+                    model.player.notice = QueueNotice(message: onHome ? L10n.removedFromHome : L10n.pinnedToHome, symbol: "house")
+                } else {
+                    model.player.notice = QueueNotice(message: L10n.homePinLimit(HomePins.limit), symbol: "house")
+                }
+            }
+            Button(L10n.cancel, role: .cancel) {}
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.library")
     }
@@ -142,11 +159,14 @@ struct LibraryScreen: View {
         model.router.open(AppRoute.browse(browse.browseId, seed: browse))
     }
 
-    /// Holding a card (MainActivity's `onBrowseLongPress`): the album or playlist menu. An artist is a
-    /// selection of work rather than a running order, so holding one does nothing; nor does a
-    /// Spotify playlist, which no YouTube Music menu can act on.
+    /// Holding a card (MainActivity's `onBrowseLongPress`): the album or playlist menu. A Spotify
+    /// playlist, which no YouTube Music menu can act on, gets a menu of its own: pin to Home.
     private func longPress(_ item: ShelfItem) {
-        guard !SpotifyPlaylistsFeed.isSpotify(item.browseId) else { return }
+        if SpotifyPlaylistsFeed.isSpotify(item.browseId) {
+            Haptics.shared.play(.tap)
+            heldSpotify = item
+            return
+        }
         guard let browse = item.asBrowseItem(), browse.browseId != LocalBrowseID.offlineBackup else { return }
         Haptics.shared.play(.tap)
         model.router.present(.browseActions(browse))

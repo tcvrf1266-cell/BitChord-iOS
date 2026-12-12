@@ -189,6 +189,13 @@ struct SpotifyPlaylistRoute: Hashable {
     let owner: String?
     let imageUrl: String?
 
+    init(id: String, name: String, owner: String?, imageUrl: String?) {
+        self.id = id
+        self.name = name
+        self.owner = owner
+        self.imageUrl = imageUrl
+    }
+
     init(_ playlist: SpotifyPlaylist) {
         id = playlist.id
         name = playlist.name

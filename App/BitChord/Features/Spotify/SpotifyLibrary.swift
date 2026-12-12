@@ -314,20 +314,119 @@ enum SpotifyImporter {
     }
 
     /// The YouTube Music song that is `track`: the best candidate by title, artist, length and
-    /// album, and failing that the search's first song.
+    /// album over the matcher's queries (title and artist, then the title alone). Failing that,
+    /// a search's first song only when it credits the same artist and runs within
+    /// ``looseDurationSec`` of the Spotify track: taking whatever came first turned "Murder in My
+    /// Mind" into another artist's "Booty in My Mind". A miss stays a greyed-out row, which is
+    /// better than the wrong song. A search that failed (the network, not the catalogue) is tried
+    /// once more. Matches are remembered (``SpotifyMatchCache``), so a playlist opens at once the
+    /// second time.
     static func match(_ track: SpotifyTrack, repository: YTMusicRepository) async -> Song? {
-        let query = [track.title, track.artist].filter { !$0.isEmpty }.joined(separator: " ")
-        guard let results = try? await repository.search(query: query, filter: .songs) else { return nil }
-        let candidates: [Song] = results.compactMap { result in
-            if case let .track(song) = result { return song }
-            return nil
-        }
+        if let known = await SpotifyMatchCache.shared.song(for: track) { return known }
         let target = TrackMatcher.Target(track.title, track.artist,
                                          durationSec: track.durationMs > 0 ? track.durationMs / 1_000 : nil,
                                          album: track.album)
-        guard var found = TrackMatcher.best(candidates, target) ?? candidates.first else { return nil }
+        var queries = TrackMatcher.queries(target)
+        if queries.isEmpty { queries = [[track.title, track.artist].filter { !$0.isEmpty }.joined(separator: " ")] }
+        var fallback: Song?
+        for query in queries {
+            if Task.isCancelled { return nil }
+            guard let results = await search(query, repository: repository) else { continue }
+            let candidates: [Song] = results.compactMap { result in
+                if case let .track(song) = result { return song }
+                return nil
+            }
+            if var found = TrackMatcher.best(candidates, target) {
+                if found.thumbnailUrl == nil { found.thumbnailUrl = track.imageUrl }
+                await SpotifyMatchCache.shared.remember(found, for: track)
+                return found
+            }
+            if fallback == nil {
+                fallback = candidates.first { candidate in
+                    guard !track.artist.isEmpty, TrackMatcher.sharesArtist(track.artist, candidate.artist) else { return false }
+                    guard let wanted = target.durationSec else { return true }
+                    return TrackMatcher.withinSeconds(candidate, target, looseDurationSec)
+                        || TrackMatcher.secondsOf(candidate.durationText) == nil && wanted > 0
+                }
+            }
+        }
+        guard var found = fallback else { return nil }
         if found.thumbnailUrl == nil { found.thumbnailUrl = track.imageUrl }
+        await SpotifyMatchCache.shared.remember(found, for: track)
         return found
+    }
+
+    /// How far a same-artist fallback's runtime may stray from the Spotify track's.
+    static let looseDurationSec = 15
+
+    /// One search, tried a second time if the first failed for any reason other than leaving.
+    private static func search(_ query: String, repository: YTMusicRepository) async -> [SearchResult]? {
+        for attempt in 0..<2 {
+            if Task.isCancelled { return nil }
+            do {
+                return try await repository.search(query: query, filter: .songs)
+            } catch {
+                if attempt == 0 { try? await Task.sleep(for: .milliseconds(600)) }
+            }
+        }
+        return nil
+    }
+}
+
+/// Spotify track id → its YouTube Music match, kept across launches in Caches so a playlist that
+/// was opened before shows its songs at once instead of searching for every row again.
+actor SpotifyMatchCache {
+    static let shared = SpotifyMatchCache()
+
+    private struct Entry: Codable {
+        var song: Song
+        /// The Spotify title and artist it was matched for: a stale entry (the id reused or the
+        /// matcher changed its mind) is dropped rather than trusted.
+        var title: String
+        var artist: String
+    }
+
+    private var entries: [String: Entry]?
+    private var saveTask: Task<Void, Never>?
+    private static let limit = 20_000
+
+    private static var fileURL: URL {
+        URL.cachesDirectory.appending(path: "spotify-matches-v2.json")
+    }
+
+    func song(for track: SpotifyTrack) -> Song? {
+        guard let entry = load()[track.id], entry.title == track.title, entry.artist == track.artist else { return nil }
+        return entry.song
+    }
+
+    func remember(_ song: Song, for track: SpotifyTrack) {
+        var all = load()
+        all[track.id] = Entry(song: song, title: track.title, artist: track.artist)
+        if all.count > Self.limit { all.removeAll() }
+        entries = all
+        scheduleSave()
+    }
+
+    private func load() -> [String: Entry] {
+        if let entries { return entries }
+        let loaded = (try? Data(contentsOf: Self.fileURL)).flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
+        entries = loaded
+        return loaded
+    }
+
+    /// Written a moment after the last change, not once per matched row.
+    private func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            self.save()
+        }
+    }
+
+    private func save() {
+        guard let entries, let data = try? JSONEncoder().encode(entries) else { return }
+        try? data.write(to: Self.fileURL, options: .atomic)
     }
 }
 
