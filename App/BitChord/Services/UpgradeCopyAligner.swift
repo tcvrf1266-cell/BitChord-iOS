@@ -52,8 +52,23 @@ enum UpgradeCopyAligner {
                         abort: @escaping @Sendable () -> Bool = { false }) async -> Alignment? {
         // The swap is cued a couple of seconds past the playhead: measure there, on bytes the
         // player has already buffered, against the new copy's swap window (warmed past the playhead).
-        let sourceStart = max(0, position + 2)
-        guard let source = await AutomixAudioDecoder.decodeMono(playing, from: sourceStart, to: sourceStart + 8,
+        if let near = await measure(playing: playing, candidate: candidate, from: max(0, position + 2), seconds: 8, abort: abort) {
+            return near
+        }
+        // Eight seconds of a track built from one repeated bar match themselves a beat along nearly
+        // as well as at the true offset, and the copy was shelved even at equal lengths (logs of
+        // 2026-12-09 to 12: "couldn't be lined up with certainty (lengths 0.01 s apart)", six times,
+        // all electronic). The offset is the same all through the track, so the stretch already
+        // played is measured as well: up to half a minute, long enough to take in a change of
+        // section, which only the true offset lines up. The same certainty is asked of it.
+        let longStart = max(0, position - 20)
+        guard position + 10 - longStart >= 16 else { return nil }
+        return await measure(playing: playing, candidate: candidate, from: longStart, seconds: position + 10 - longStart, abort: abort)
+    }
+
+    private static func measure(playing: URL, candidate: URL, from sourceStart: TimeInterval, seconds: TimeInterval,
+                                abort: @escaping @Sendable () -> Bool) async -> Alignment? {
+        guard let source = await AutomixAudioDecoder.decodeMono(playing, from: sourceStart, to: sourceStart + seconds,
                                                                  sampleRate: sampleRate, abort: abort),
               source.durationSeconds >= 4 else { return nil }
         let targetStart = max(0, source.startSeconds - maxShift)
