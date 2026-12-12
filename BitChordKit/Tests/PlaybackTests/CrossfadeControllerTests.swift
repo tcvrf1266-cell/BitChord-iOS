@@ -200,13 +200,18 @@ final class CrossfadeCurveTests: XCTestCase {
         XCTAssertTrue(host.deckA.playWhenReady)
     }
 
-    func testTheOutgoingTrackEndingFinishesTheFade() {
+    func testTheOutgoingTrackEndingLetsTheIncomingOneRiseTheRestOfTheWay() {
         let host = FakeCrossfadeHost.playing()
         let controller = CrossfadeController(host: host)
         startStandardFade(host, controller)
         host.deckB.position = 2
         controller.tick()
+        let partway = host.deckB.volume
         host.deckA.hasEnded = true
+        controller.tick()
+        XCTAssertEqual(controller.phase, .fading, "no jump to full volume where the outgoing track ran out")
+        XCTAssertEqual(host.deckB.volume, partway, accuracy: 0.001)
+        host.deckB.position = 1_000
         controller.tick()
         XCTAssertEqual(controller.phase, .idle)
         XCTAssertEqual(host.deckB.volume, 1)
