@@ -29,7 +29,8 @@ on:
         default: false
 
 permissions:
-  contents: read
+  # Publishing the IPAs as the test-build prerelease (release mode).
+  contents: write
   # Deleting this mode's older build caches once a newer one is saved.
   actions: write
 
@@ -94,10 +95,8 @@ jobs:
       - name: Build
         id: build
         env:
-          # Optional repository secrets: your own Last.fm API app (last.fm/api/account/create), as
-          # Android's CI bakes in its own. Without them the app asks for a key at Last.fm sign-in.
-          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
-          LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
+          # No Last.fm key is baked in: the IPAs are published at a public address (below), and the
+          # app asks for a key at Last.fm sign-in. Scrobbling goes to ListenBrainz, which is free.
           MODE: ${{ inputs.mode }}
         run: |
           set -o pipefail
@@ -159,3 +158,36 @@ jobs:
           path: build/*.ipa
           if-no-files-found: error
           retention-days: 30
+
+      # The same IPAs at fixed addresses, so the tester installs from the iPhone alone:
+      #   .../releases/download/test-build/source.json        Feather source, added once
+      #   .../releases/download/test-build/BitChord-full.ipa  or imported from this URL
+      # Every release build replaces the files of the one test-build prerelease.
+      - name: Publish the test build
+        if: ${{ inputs.mode == 'release' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: test-build
+          RUN: ${{ github.run_number }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cp "$(ls build/*-full.ipa | head -1)" build/BitChord-full.ipa
+          cp "$(ls build/*-lite.ipa | head -1)" build/BitChord-lite.ipa
+          VERSION=$(ls build/*-full.ipa | grep -v BitChord-full | head -1 | xargs basename | cut -d- -f2)
+          BASE="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          SIZE=$(stat -f%z build/BitChord-full.ipa)
+          SHA=$(shasum -a 256 build/BitChord-full.ipa | cut -d' ' -f1)
+          ICON="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/App/BitChord/Assets.xcassets/AppIconPreviews/AppIconGlassDarkPreview.imageset/light.png"
+          NOTE="Build #$RUN, $BRANCH @ ${GITHUB_SHA:0:7}, $NOW UTC"
+          python3 scripts/feather-source.py "$VERSION.$RUN" "$NOW" "$SIZE" "$BASE/BitChord-full.ipa" "$ICON" "$NOTE" > build/source.json
+          NOTES="$NOTE. SHA-256 of BitChord-full.ipa: $SHA"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title "BitChord test build" --notes "$NOTES"
+          fi
+          gh release upload "$TAG" build/BitChord-full.ipa build/BitChord-lite.ipa build/source.json --clobber
+          echo "Source: $BASE/source.json"
+          echo "IPA: $BASE/BitChord-full.ipa"
