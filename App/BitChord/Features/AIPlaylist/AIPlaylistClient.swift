@@ -14,7 +14,12 @@ struct AIPlaylistClient: Sendable {
     /// The same with quick thinking asked for, when something has gone wrong well before this.
     static let fastStallTimeout: TimeInterval = 60
     /// The whole answer's ceiling, however steadily it trickles.
-    static let answerTimeout: Duration = .seconds(600)
+    static let answerTimeout: Duration = .seconds(300)
+    /// The longest an answer that has started may go without naming another song. OpenRouter keeps
+    /// a slow free model's connection alive with comments, so no idle timeout ever fired: one
+    /// request sat 350 s with nothing named until the listener gave up (2026-12-12). A model
+    /// that is really writing names a song every second or two.
+    static let songlessTimeout: Duration = .seconds(75)
 
     /// The AI's playlist for `user`, already read and cleaned.
     ///
@@ -67,10 +72,12 @@ struct AIPlaylistClient: Sendable {
         var reader = AIStreamReader(provider: provider)
         do {
             var reported = 0
+            var lastSong = ContinuousClock.now
             for try await line in bytes.lines {
                 try reader.consume(line)
                 if reader.songsNamed != reported {
                     reported = reader.songsNamed
+                    lastSong = .now
                     await onProgress(reported)
                     // Read once per song named: by then the song before it is written whole.
                     for track in reader.takeNewTracks() { await onTrack(track) }
@@ -83,6 +90,7 @@ struct AIPlaylistClient: Sendable {
                 }
                 if reader.isDone { break }
                 if started.duration(to: .now) > Self.answerTimeout { throw URLError(.timedOut) }
+                if lastSong.duration(to: .now) > Self.songlessTimeout { throw URLError(.timedOut) }
             }
             let text = try reader.answer()
             for track in reader.takeNewTracks() { await onTrack(track) }
@@ -242,7 +250,11 @@ enum AIProviderAPI {
                     ["role": "user", "content": user],
                 ],
                 "response_format": ["type": "json_object"],
-                "max_tokens": 16_000,
+                // Small Groq models cap the answer at 4,096 tokens and refuse a request that asks
+                // for more (HTTP 400, 2026-12-12). A round names at most 60 songs (about 2,000
+                // tokens), so 4,096 is enough everywhere; a reasoning model's thinking is kept
+                // short by `reasoning_effort` and doesn't count against it on Groq.
+                "max_tokens": openAICompatibleReasons(chosen) ? 16_000 : 4_096,
             ]
             if stream { body["stream"] = true }
             if fast, openAICompatibleReasons(chosen) { body["reasoning_effort"] = "low" }

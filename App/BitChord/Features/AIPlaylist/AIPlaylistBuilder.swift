@@ -83,8 +83,15 @@ struct AIPlaylistBuilder: Sendable {
             var quick = fast
             while true {
                 do {
+                    // The tries after this one, for the top-up rounds to fall back on when this
+                    // model gets busy part way (Gemini answered 503 on round 3 or 4 twice on
+                    // 2026-12-12, and the playlist stopped at 118 and 65 of 200).
+                    let fallbacks: [(AIPlaylistAttempt, String)] = plan.dropFirst(index + 1).compactMap { later in
+                        guard !skipped.contains(later.provider), let laterKey = keys[later.provider] else { return nil }
+                        return (later, laterKey)
+                    }
                     return try await run(attempt, key: key, prompt: prompt, size: size, taste: taste, fast: quick,
-                                         start: start, progress: progress)
+                                         fallbacks: fallbacks, start: start, progress: progress)
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch {
@@ -120,6 +127,7 @@ struct AIPlaylistBuilder: Sendable {
         size: AIPlaylistSize,
         taste: AITasteProfile?,
         fast: Bool,
+        fallbacks: [(AIPlaylistAttempt, String)] = [],
         start: AIPlaylistProgress,
         progress: @escaping @Sendable (AIPlaylistProgress) async -> Void
     ) async throws -> Outcome {
@@ -152,20 +160,25 @@ struct AIPlaylistBuilder: Sendable {
             // when a round finds nothing new, or after a few rounds; a later round that fails
             // keeps what the earlier ones found.
             var round = 1
-            while round < Self.maxRounds {
+            // Who the top-ups ask: this try's model first, then the later tries in the plan.
+            var askers: [(AIPlaylistAttempt, String)] = [(attempt, key)] + fallbacks
+            var retries = 0
+            var barren = 0
+            while round < Self.maxRounds, let next = askers.first {
+                let (asker, askerKey) = next
                 if await queue.isSatisfied { break }
                 let found = await queue.result().songs
                 let needed = size.songsStillNeeded(after: Self.unique(found))
                 guard needed > 0 else { break }
                 let ask = min(needed + max(3, needed / 4), AIPlaylistPrompt.maxPerRound)
-                TrackLog.i("AIPlaylist", "round \(round + 1): \(found.count) songs so far, asking \(attempt.label) for \(ask) more", about: nil)
+                TrackLog.i("AIPlaylist", "round \(round + 1): \(found.count) songs so far, asking \(asker.label) for \(ask) more", about: nil)
                 let before = found.count
                 do {
                     let more = try await client.draft(
-                        provider: attempt.provider, key: key, model: attempt.model,
+                        provider: asker.provider, key: askerKey, model: asker.model,
                         system: AIPlaylistPrompt.system,
                         user: AIPlaylistPrompt.user(prompt: prompt, size: size, taste: taste, more: ask, already: named),
-                        wanted: ask, fast: fast,
+                        wanted: ask, fast: fast && asker.provider == attempt.provider,
                         onProgress: { _ in },
                         onTrack: { track in await queue.add(track) },
                         stopEarly: { await queue.isSatisfied }
@@ -177,15 +190,33 @@ struct AIPlaylistBuilder: Sendable {
                     throw CancellationError()
                 } catch {
                     if Task.isCancelled { throw CancellationError() }
-                    TrackLog.w("AIPlaylist", "round \(round + 1) failed (\(error.localizedDescription)); keeping \(before) songs", about: nil)
-                    break
+                    let failure = AIPlaylistError.from(error, stall: AIPlaylistClient.fastStallTimeout)
+                    // Busy is usually a spike of seconds: the same model once more after a pause,
+                    // then the next one in the plan. Anything else goes straight to the next.
+                    if case .unavailable = failure, retries < Self.busyRetries {
+                        retries += 1
+                        TrackLog.w("AIPlaylist", "round \(round + 1) failed (\(failure.localizedDescription)); "
+                                   + "asking \(asker.label) again in \(Int(Self.busyPause.components.seconds)) s", about: nil)
+                        try await Task.sleep(for: Self.busyPause)
+                        continue
+                    }
+                    retries = 0
+                    askers.removeFirst()
+                    TrackLog.w("AIPlaylist", "round \(round + 1) failed (\(failure.localizedDescription)); keeping \(before) songs, "
+                               + (askers.first.map { "going on with \($0.0.label)" } ?? "no other AI left to ask"), about: nil)
+                    continue
                 }
+                retries = 0
                 let after = await queue.result().songs.count
-                if after <= before {
-                    TrackLog.w("AIPlaylist", "round \(round + 1) found nothing new; stopping at \(before) songs", about: nil)
-                    break
-                }
                 round += 1
+                if after <= before {
+                    // A model that has run out of ideas: the next one may still have some.
+                    barren += 1
+                    askers.removeFirst()
+                    TrackLog.w("AIPlaylist", "round \(round) found nothing new at \(before) songs; "
+                               + (askers.first.map { "going on with \($0.0.label)" } ?? "stopping"), about: nil)
+                    if barren >= 2 { break }
+                }
             }
             try Task.checkCancellation()
             let result = await queue.result()
@@ -204,7 +235,11 @@ struct AIPlaylistBuilder: Sendable {
     }
 
     /// Rounds of asking for one playlist: the first answer and up to this many minus one top-ups.
-    static let maxRounds = 5
+    /// 200 songs at 60 a round, with misses, take five or six.
+    static let maxRounds = 10
+    /// How often a busy model is asked again in one round, and the pause before each.
+    static let busyRetries = 1
+    static let busyPause: Duration = .seconds(4)
 
     private func settle(_ queue: AIMatchQueue) async throws {
         await withTaskCancellationHandler {

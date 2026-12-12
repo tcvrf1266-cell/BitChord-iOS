@@ -28,6 +28,9 @@ final class AIPlaylistTests: XCTestCase {
 
         let llama = try AIProviderAPI.generateRequest(.groq, key: "gsk", model: "llama-3.3-70b-versatile", system: "s", user: "u", fast: true)
         XCTAssertNil(try body(llama)["reasoning_effort"], "Llama rejects the field")
+        XCTAssertEqual(try body(llama)["max_tokens"] as? Int, 4_096, "small Groq models refuse more")
+        XCTAssertTrue(AIPlaylistPrompt.system.lowercased().contains("json"),
+                      "Groq refuses JSON mode unless the messages say json")
 
         let router = try AIProviderAPI.generateRequest(.openRouter, key: "sk-or", model: "x:free", system: "s", user: "u")
         XCTAssertEqual(router.url?.absoluteString, "https://openrouter.ai/api/v1/chat/completions")
@@ -49,6 +52,8 @@ final class AIPlaylistTests: XCTestCase {
         XCTAssertTrue(plain.contains("Request: jazz, voices only"))
         XCTAssertTrue(plain.contains("Suggest 25 songs"))
         XCTAssertFalse(plain.contains("profile"))
+        let big = AIPlaylistPrompt.user(prompt: "90s dance", size: .songs(200), taste: nil)
+        XCTAssertTrue(big.contains("Suggest 60 songs"), "a long list is asked for a batch at a time")
 
         let taste = AITasteProfile(topArtists: ["Chet Baker"], topGenres: ["Jazz"], likedSongs: ["So What — Miles Davis"])
         let personal = AIPlaylistPrompt.user(prompt: "jazz", size: .minutes(60), taste: taste)

@@ -43,7 +43,7 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable, Sendable {
         // logs of 2026-12-10), so Automatic starts at Flash; Pro can still be picked by hand.
         case .gemini: return ["gemini-flash-latest", "gemini-flash-lite-latest"]
         case .groq: return ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"]
-        case .openRouter: return ["openrouter/free", "deepseek/deepseek-chat-v3.1:free", "meta-llama/llama-3.3-70b-instruct:free"]
+        case .openRouter: return ["deepseek/deepseek-chat-v3.1:free", "meta-llama/llama-3.3-70b-instruct:free", "openrouter/free"]
         }
     }
 
@@ -425,14 +425,21 @@ enum AIModelLadder {
             // Chat models only; gpt-oss writes long JSON reliably, then Llama 3.3, then the small ones.
             let skipped = ["whisper", "tts", "guard", "playai", "orpheus", "compound", "embed", "vision", "distil"]
             guard !skipped.contains(where: { lower.contains($0) }) else { return nil }
+            // Anything else (allam-2-7b and the like) is too small to name 60 real songs: left out.
             let tier = lower.contains("gpt-oss-120b") ? 0 : lower.contains("llama-3.3-70b") || lower.contains("kimi") ? 1
-                : lower.contains("gpt-oss") || lower.contains("qwen") || lower.contains("llama-4") ? 2 : 3
+                : lower.contains("gpt-oss") || lower.contains("qwen") || lower.contains("llama-4") ? 2 : nil
+            guard let tier else { return nil }
             return Candidate(id: id, tier: tier, version: 0, alias: false, pinned: false, preview: preview)
         case .openRouter:
             // Only the free models: anything else spends credit.
             guard lower.hasSuffix(":free") || lower == "openrouter/free" else { return nil }
-            let tier = lower == "openrouter/free" ? 0 : lower.contains("deepseek") ? 1
-                : lower.contains("llama-3.3-70b") || lower.contains("qwen") || lower.contains("gpt-oss") ? 2 : 3
+            // A named large model first: `openrouter/free` hands the request to any free model, and
+            // one sat 350 s without naming a song (2026-12-12). Small models (1.7b and the like)
+            // are left out.
+            let tier = lower.contains("deepseek") ? 0
+                : lower.contains("llama-3.3-70b") || lower.contains("qwen3") || lower.contains("gpt-oss") ? 1
+                : lower == "openrouter/free" ? 2 : nil
+            guard let tier else { return nil }
             return Candidate(id: id, tier: tier, version: 0, alias: false, pinned: false, preview: preview)
         }
     }
@@ -467,6 +474,8 @@ enum AIPlaylistPrompt {
     they know. The request always wins over the profile.
     - Write the playlist title (short) and the one-sentence description in the language of the \
     request.
+    - Answer with one JSON object and nothing else, shaped exactly like \
+    {"title": "…", "description": "…", "tracks": [{"title": "…", "artist": "…"}]}.
     """
 
     /// The listener's request with the size and, when allowed, their listening profile.
@@ -495,11 +504,17 @@ enum AIPlaylistPrompt {
             }
             return parts.joined(separator: "\n\n")
         }
+        // A long list is asked for a batch at a time: asked for 250 at once, Gemini Flash-Lite
+        // named 20 and stopped (2026-12-12); asked for 60, it named 60. The rest come in later
+        // rounds (``AIPlaylistBuilder``).
+        let first = min(size.songsToAsk, maxPerRound)
+        let batched = first < size.songsToAsk
+            ? " Start with these; more will be asked for in later rounds." : ""
         switch size {
         case .songs:
-            parts.append("Suggest \(size.songsToAsk) songs (the playlist needs \(size.songsWanted); a few extra cover songs that can't be found).")
+            parts.append("Suggest \(first) songs (the playlist needs \(size.songsWanted); a few extra cover songs that can't be found).\(batched)")
         case .minutes(let minutes):
-            parts.append("The playlist should last about \(minutes) minutes. Suggest \(size.songsToAsk) songs (about \(size.songsWanted) are needed; a few extra cover songs that can't be found).")
+            parts.append("The playlist should last about \(minutes) minutes. Suggest \(first) songs (about \(size.songsWanted) are needed; a few extra cover songs that can't be found).\(batched)")
         }
         if let taste, !taste.isEmpty {
             parts.append("The listener's profile, from their listening history:\n\(taste.promptText)")
