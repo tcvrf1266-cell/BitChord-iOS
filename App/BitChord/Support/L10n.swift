@@ -3411,6 +3411,10 @@ enum L10n {
     static var aiPricingOpenai: String { tr("ai_pricing_openai") }
     /// Paid per use: prepaid API credit in the Claude Console (a playlist usually costs under a cent with Haiku, a few cents with Opus). A Claude Pro or Max subscription doesn't include the API.
     static var aiPricingClaude: String { tr("ai_pricing_claude") }
+    /// Free tier: a GroqCloud key works without a card, within daily limits for each model.
+    static var aiPricingGroq: String { tr("ai_pricing_groq") }
+    /// Free models only: BitChord uses just OpenRouter's models marked free, which need no credit.
+    static var aiPricingOpenRouter: String { tr("ai_pricing_openrouter") }
     /// No answer for %1$lld seconds: the model is overloaded or thinking for too long.
     static func aiErrorTooSlow(_ a1: Int) -> String { String(format: tr("ai_error_too_slow"), locale: LanguageBundle.locale, a1) }
     /// No internet connection.
@@ -3628,6 +3632,10 @@ enum L10n {
     static var artworkGlowSubtitle: String { tr("artwork_glow_subtitle") }
     /// Coloured mini player
     static var tintedMiniPlayer: String { tr("tinted_mini_player") }
+    /// Audio first
+    static var audioFirst: String { tr("audio_first") }
+    /// No animated covers or music-video picture: all the connection goes to the music.
+    static var audioFirstSubtitle: String { tr("audio_first_subtitle") }
     /// The mini player takes on the colour of the cover
     static var tintedMiniPlayerSubtitle: String { tr("tinted_mini_player_subtitle") }
 }

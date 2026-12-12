@@ -191,6 +191,34 @@ public final class DiagnosticLog: @unchecked Sendable {
 
     /// The line that opens the log: which build, on which device, in which time zone.
     public static func launchHeader() -> String {
-        "log started: BitChord \(TrackLog.buildDescription()) · \(TrackLog.deviceDescription()) · tz \(TimeZone.current.identifier)"
+        "log started: BitChord \(TrackLog.buildDescription()) · \(InstallProfile.current.summary) · \(TrackLog.deviceDescription()) · tz \(TimeZone.current.identifier)"
+    }
+
+    // MARK: Sharing
+
+    /// A copy of the `index`-th of ``existingFileURLs`` (0 the current file, 1 the rotated one)
+    /// under a name that says which install it came from and when it was shared
+    /// (``InstallProfile/logFileName(at:timeZone:index:)``), in a scratch folder. The file itself
+    /// if the copy fails; nil if there is no such file.
+    public func shareableCopy(of index: Int, profile: InstallProfile = .current, at date: Date = Date()) -> URL? {
+        waitUntilWritten()
+        let files = existingFileURLs
+        guard files.indices.contains(index) else { return nil }
+        let manager = FileManager.default
+        let folder = URL.temporaryDirectory.appending(path: "DiagnosticShare", directoryHint: .isDirectory)
+        let copy = folder.appending(path: profile.logFileName(at: date, index: index))
+        do {
+            try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+            // Older shares of the same part are dropped, so the folder holds one of each.
+            let suffix = index > 0 ? "_part\(index + 1).log" : ".log"
+            for old in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            where old.lastPathComponent.hasSuffix(suffix) && (index > 0 || !old.lastPathComponent.contains("_part")) {
+                try? manager.removeItem(at: old)
+            }
+            try manager.copyItem(at: files[index], to: copy)
+            return copy
+        } catch {
+            return files[index]
+        }
     }
 }

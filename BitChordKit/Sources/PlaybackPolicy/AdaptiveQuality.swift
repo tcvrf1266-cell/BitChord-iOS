@@ -69,3 +69,27 @@ public struct AdaptiveQualityReading: Hashable, Sendable {
         self.cap = cap
     }
 }
+
+
+/// "Audio first": on a connection too weak for the chosen audio quality and the extras together,
+/// the extras (a looping canvas, the music-video picture) are paused before the audio quality is
+/// lowered, and come back once the connection recovers. Low Data Mode counts as weak. Nothing
+/// measured yet leaves things as they are.
+public enum AudioFirstPolicy {
+    /// What the extras take on top of the audio: a canvas loop or a music video runs at about
+    /// 1–2.5 Mbps.
+    public static let extrasKbps: Double = 2_500
+    /// How far above the line the connection must measure before paused extras come back, so a
+    /// connection hovering at the line doesn't flip them on and off.
+    public static let resumeFactor = 1.3
+
+    /// Whether the extras should be paused on `status` measuring `kbps`, for audio at `wanted`.
+    public static func pausesExtras(status: NetworkStatus, kbps: Double?, wanted: AudioQuality, pausedNow: Bool) -> Bool {
+        guard status.isOnline else { return false }
+        if status.isConstrained { return true }
+        guard let kbps else { return pausedNow }
+        let audio = AdaptiveQuality.floors.first { $0.quality == wanted }?.kbps ?? AdaptiveQuality.floors.last?.kbps ?? 300
+        let line = audio + extrasKbps
+        return pausedNow ? kbps < line * resumeFactor : kbps < line
+    }
+}

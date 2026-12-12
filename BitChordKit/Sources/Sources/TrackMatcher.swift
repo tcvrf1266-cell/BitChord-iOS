@@ -31,6 +31,10 @@ public enum TrackMatcher {
         public var isExplicit: Bool?
         /// Music-video timing includes visual intros/outros that catalogue audio omits.
         public var isVideo: Bool
+        /// The YouTube video this is a copy of, when it is one. An addon that files its catalogue
+        /// under YouTube ids can be asked for it straight away, with no search (see
+        /// ``DirectLookups``).
+        public var youTubeId: String?
 
         public init(
             _ title: String,
@@ -38,7 +42,8 @@ public enum TrackMatcher {
             durationSec: Int? = nil,
             album: String? = nil,
             isExplicit: Bool? = nil,
-            isVideo: Bool = false
+            isVideo: Bool = false,
+            youTubeId: String? = nil
         ) {
             self.title = title
             self.artist = artist
@@ -46,6 +51,7 @@ public enum TrackMatcher {
             self.album = album
             self.isExplicit = isExplicit
             self.isVideo = isVideo
+            self.youTubeId = youTubeId.flatMap(TrackMatcher.youTubeId(of:))
         }
     }
 
@@ -56,8 +62,22 @@ public enum TrackMatcher {
             durationSec: secondsOf(song.durationText),
             album: song.albumName,
             isExplicit: song.isExplicit,
-            isVideo: song.isVideo
+            isVideo: song.isVideo,
+            youTubeId: song.videoId
         )
+    }
+
+    /// `id` when it is a YouTube video id (eleven of `A–Z a–z 0–9 - _`), nil for anything else — a
+    /// source-backed track's packed key, a local file, an empty string.
+    public static func youTubeId(of id: String) -> String? {
+        guard id.utf8.count == 11, SourceRegistry.parseTrackKey(id) == nil else { return nil }
+        let allowed = id.unicodeScalars.allSatisfy { scalar in
+            switch scalar {
+            case "A"..."Z", "a"..."z", "0"..."9", "-", "_": return true
+            default: return false
+            }
+        }
+        return allowed ? id : nil
     }
 
     // MARK: Asking

@@ -215,6 +215,13 @@ final class CrossfadeController {
     /// When the incoming deck was told to play, and whether its start latency has been measured yet
     /// for this transition.
     private var fadeStartedAt: TimeInterval = 0
+    /// When the fade was last driven, and the longest wait between two drives this fade: the
+    /// gains step only when it is driven, so a main thread held up mid-fade is heard as a jolt.
+    private var lastFadeDrive: TimeInterval = 0
+    private var longestFadeGap: TimeInterval = 0
+    /// The outgoing track ran out before the fade was through: the incoming one is still faded up
+    /// the rest of the way rather than jumped to full volume.
+    private var outgoingEndedAt: Double?
     private var latencyMeasured = true
     /// Where the incoming deck stood when it was told to play: the spec's cue, or past it when the
     /// engine opened the track past a silent intro.
@@ -522,6 +529,9 @@ final class CrossfadeController {
         fadeCue = into.position
         into.playWhenReady = true
         fadeStartedAt = host.now
+        lastFadeDrive = host.now
+        longestFadeGap = 0
+        outgoingEndedAt = nil
         latencyMeasured = false
         handedOff = true
         // Fading before the host hears of it: the handoff asks the queue what follows the incoming
@@ -545,14 +555,36 @@ final class CrossfadeController {
         let progress = min(max(elapsed / span, 0), 1)
         if !latencyMeasured, elapsed > 0 { measureStartLatency(contentElapsed: elapsed) }
 
+        let gap = host.now - lastFadeDrive
+        lastFadeDrive = host.now
+        if gap > longestFadeGap { longestFadeGap = gap }
+
         into.volume = spec.incomingGain.gain(at: progress)
         out.volume = spec.outgoingGain.gain(at: progress)
         rideFilters(progress)
 
         let switchedOff = smart ? !host.automixActive : host.crossfadeSeconds <= 0
-        if progress >= 1 || out.hasEnded || out.isIdle || switchedOff {
+        let outgoingDone = out.hasEnded || out.isIdle
+        if outgoingDone, outgoingEndedAt == nil, progress < 1 { outgoingEndedAt = progress }
+        // An outgoing track that ends before the fade is through used to end the fade there,
+        // jumping the incoming one from part volume to full: heard as a jolt at the handover.
+        // The incoming one now rises the rest of the way, at most a second more.
+        let overdue = outgoingDone && elapsed > span * (outgoingEndedAt ?? 1) + 1
+        if progress >= 1 || overdue || switchedOff {
+            logFade(span: span, progress: progress)
             finish()
         }
+    }
+
+    /// One line per finished fade: how long it was, whether the outgoing track ran out first, and
+    /// the longest the gains went unchanged (over 0.1 s is a step that can be heard).
+    private func logFade(span: TimeInterval, progress: Double) {
+        let gapMs = Int((longestFadeGap * 1_000).rounded())
+        PlaybackLog.debug("fade done: \(String(format: "%.1f", span)) s" + (smart ? " (Automix)" : " (crossfade)")
+            + (outgoingEndedAt.map { ", the outgoing track ran out at \(Int(($0 * 100).rounded()))% of it" } ?? "")
+            + (progress < 1 ? ", cut at \(Int((progress * 100).rounded()))%" : "")
+            + ", longest step \(gapMs) ms" + (gapMs > 100 ? " (the main thread was held up: heard as a jolt)" : "")
+            + ", start latency \(Int((startLatency * 1_000).rounded())) ms")
     }
 
     /// The first tick the incoming track is heard: how much of the wall time since `play()` its

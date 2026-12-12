@@ -53,7 +53,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // Appearance
     case theme, accentPalette, tabLayout, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, showTotalDuration, playerTheme,
          artworkGlow, tintedMiniPlayer,
-         animatedCoverArt, animatedCoverCellular, spotifyCanvas, disableSpotifyCanvas, syncedLyrics, lyricsBlur,
+         audioFirst, animatedCoverArt, animatedCoverCellular, spotifyCanvas, disableSpotifyCanvas, syncedLyrics, lyricsBlur,
          lyricsSources, translationLanguage, hideLyricsPreview, keepLyricsControls
     // Content preferences
     case hideRecents, hideTopPicks, hideHomeMoods, hideHomeVideos, musicVideoQuality, hiddenSongs
@@ -153,6 +153,7 @@ enum SettingsCatalog {
                 "colore", "colorato", "effetti"),
             // Carries the keywords of the rows that only appear once it is on, so searching
             // "spotify" with animated covers off turns up the switch that brings that row back.
+            row(.audioFirst, L10n.audioFirst, "audio", "data", "canvas", "video", "connection", "priorità", "connessione", "dati"),
             row(.animatedCoverArt, L10n.animatedCoverArt, "canvas", "video", "spotify"),
         ]
         if v.animatedCanvas {

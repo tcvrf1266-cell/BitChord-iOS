@@ -92,7 +92,7 @@ final class SourceUpgradeSearch: QualityUpgradeSearching, @unchecked Sendable {
         isWorthSwapping: @escaping @Sendable (ResolvedStream) -> Bool
     ) async throws -> ResolvedStream? {
         let matcherTarget = TrackMatcher.Target(target.title, target.artist, durationSec: target.durationSec, album: target.album,
-                                                isExplicit: target.isExplicit, isVideo: target.isVideo)
+                                                isExplicit: target.isExplicit, isVideo: target.isVideo, youTubeId: target.mediaId)
         guard let found = try await resolver.upgradeFor(matcherTarget, playing: format, servedBy: servedBy, request: request()) else { return nil }
         return isWorthSwapping(found) ? found : nil
     }
@@ -870,8 +870,6 @@ final class QualityUpgradeController {
         defer { fetch.cancel() }
         var held = atStart
         var lastArrival = started
-        // The rate is measured from the first new bytes on.
-        var measuredFrom: (at: ContinuousClock.Instant, bytes: Int64)?
         while true {
             guard (try? await Task.sleep(for: Self.wholeCheck)) != nil else { return false }
             let inHand = UpgradeWarm.held(await cache.cachedRanges(of: key), in: whole)
@@ -886,7 +884,6 @@ final class QualityUpgradeController {
                 return false
             }
             if inHand > held {
-                if measuredFrom == nil { measuredFrom = (ContinuousClock.now, inHand) }
                 held = inHand
                 lastArrival = ContinuousClock.now
             }
@@ -896,10 +893,15 @@ final class QualityUpgradeController {
                 finish(song, phase: .unavailable)
                 return false
             }
-            guard let from = measuredFrom else { continue }
-            let elapsed = Double(TrackLog.ms(since: from.at)) / 1_000
+            // The rate is averaged over everything fetched since the warm began. The cache hands
+            // bytes over in large blocks, so measuring from the first block on read 0 kbps whenever
+            // the next one hadn't landed within the grace, and shelved copies that were arriving
+            // fine ("at 0 kbps the rest of its copy (102.4 MB) would land too near the end").
+            // Nothing new at all is left to the stall check above.
+            guard held > atStart else { continue }
+            let elapsed = Double(TrackLog.ms(since: started)) / 1_000
             guard elapsed >= Self.wholeRateGrace else { continue }
-            let bytesPerSecond = Double(held - from.bytes) / elapsed
+            let bytesPerSecond = Double(held - atStart) / elapsed
             let trackLeft = (duration - player.engine.position) / Double(max(player.engine.rate, 0.25))
             if !UpgradeWarm.arrivesInTime(missing: length - held, bytesPerSecond: bytesPerSecond, trackLeft: trackLeft, room: swapRoom()) {
                 Self.log("upgrade shelved: at \(Int(bytesPerSecond * 8 / 1_000)) kbps the rest of its copy (\(megabytes(length - held)) MB) "

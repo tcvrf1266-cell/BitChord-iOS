@@ -38,15 +38,19 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     private let directSourceWait: TimeInterval
     private let aheadSourceWait: TimeInterval
     private let substituteTimeout: TimeInterval
+    private let directLookups: DirectLookups
     private let lookupsLock = NSLock()
     /// The ranked sources' lookups a YouTube win left running, by video id; see ``takeStillLooking(_:)``.
     private var stillLooking: [String: Task<ResolvedStream?, Never>] = [:]
 
     /// `directSourceWait`, `aheadSourceWait` and `substituteTimeout` replace the caps of the same
-    /// names; tests use them to avoid sleeping that long.
+    /// names; tests use them to avoid sleeping that long. `directLookups` is what has been learned
+    /// about addons keyed by YouTube id: the app passes ``DirectLookups/shared``, which outlives a
+    /// launch; the default forgets with the resolver.
     public init(registry: SourceRegistry, directSourceWait: TimeInterval? = nil, aheadSourceWait: TimeInterval? = nil,
-                substituteTimeout: TimeInterval? = nil) {
+                substituteTimeout: TimeInterval? = nil, directLookups: DirectLookups = DirectLookups(defaults: nil)) {
         self.registry = registry
+        self.directLookups = directLookups
         self.directSourceWait = directSourceWait ?? Self.directSourceWait
         self.aheadSourceWait = aheadSourceWait ?? Self.aheadSourceWait
         self.substituteTimeout = substituteTimeout ?? Self.substituteTimeout
@@ -588,6 +592,13 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     ) async throws -> ResolvedStream? {
         let atmos: Bool
         if let atmosWanted { atmos = atmosWanted } else { atmos = await environment.atmosWanted() }
+        // By the YouTube id first, where the addon is known to file its catalogue that way: no
+        // search, so nothing spent from a search quota.
+        var askedDirectly = false
+        if let youTubeId = target.youTubeId, source.kind == .addon, directLookups.asksDirectly(source.configId) {
+            askedDirectly = true
+            if let stream = try await directStream(source, youTubeId, target, tier) { return stream }
+        }
         for query in TrackMatcher.queries(target) {
             guard let candidates = try await attempt(source, {
                 try await source.search(query, limit: Self.matchCandidates, waitForAll: waitForAll, tier: tier)
@@ -615,9 +626,38 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                 matches = matches.filter { Self.mayStartSongRow($0, target, from: source) }
             }
             if matches.isEmpty { continue }
-            return try await streamBest(source, matches, target, tier, atmosWanted: atmos)
+            return try await streamBest(source, matches, target, tier, atmosWanted: atmos, askedDirectly: askedDirectly)
         }
         return nil
+    }
+
+    /// `source`'s copy of the YouTube video `youTubeId`, asked for by that id with no search, or nil
+    /// to fall back to searching.
+    ///
+    /// The id is the identity check: it names the very recording playing, so the matcher's title,
+    /// artist and length tests have nothing to add, and the row's length is the YouTube row's. A
+    /// lossy copy when lossless was asked is still taken (marked ``ResolvedStream/belowRequest``):
+    /// the log showed a search almost never finding a lossless copy where the id had only AAC (4
+    /// tracks of 54), and that search is what costs quota.
+    private func directStream(
+        _ source: MusicSource,
+        _ youTubeId: String,
+        _ target: TrackMatcher.Target,
+        _ tier: StreamRequest.Tier
+    ) async throws -> ResolvedStream? {
+        guard var stream = try await attempt(source, { try await source.stream(trackId: youTubeId, tier: tier) }) else {
+            SourcesLog.d("\(source.displayName) has nothing under \(youTubeId) asked directly; searching for '\(target.title)'")
+            return nil
+        }
+        stream.durationSeconds = stream.durationSeconds ?? target.durationSec
+        stream.sourceConfigId = source.configId
+        let served = stream.format
+        if tier == .lossless, served.isLossless != true, !served.isDolbyAtmos, !Self.statesNothingLossy(served) {
+            stream.belowRequest = true
+        }
+        SourcesLog.d("\(source.displayName) asked directly for '\(target.title)' (\(youTubeId)), no search → \(served.summary)"
+            + (stream.belowRequest ? " (below request)" : ""))
+        return stream
     }
 
     /// Whether `match` is near enough to a song row's length to start it (``startDriftSec``). The
@@ -641,7 +681,8 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         _ matches: [Song],
         _ target: TrackMatcher.Target,
         _ tier: StreamRequest.Tier,
-        atmosWanted: Bool
+        atmosWanted: Bool,
+        askedDirectly: Bool = false
     ) async throws -> ResolvedStream? {
         let wantsLossless = tier == .lossless
         var settleFor: ResolvedStream?
@@ -650,6 +691,11 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
             guard var stream = try await attempt(source, { try await source.stream(trackId: trackId, tier: tier) }) else {
                 SourcesLog.d("\(source.displayName) has no stream for '\(match.title)' (\(trackId)); trying its next match, if any")
                 continue
+            }
+            // A row filed under the YouTube id asked about: this addon can be asked by id next time.
+            // Unless it was just asked by that id and had nothing — then it needs the search first.
+            if source.kind == .addon, let youTubeId = target.youTubeId, trackId == youTubeId {
+                if askedDirectly { directLookups.noteRefused(source.configId) } else { directLookups.noteKeyed(source.configId) }
             }
             // The row knows how long the recording is; the URL doesn't.
             stream.durationSeconds = TrackMatcher.secondsOf(match.durationText) ?? stream.durationSeconds
@@ -683,11 +729,41 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         let session = environment.session
         let sounded = try? await withDeadline(Self.firstBytesTimeout) { @Sendable () async throws -> Bool in
             let (bytes, response) = try await session.bytes(for: request)
-            guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else { return false }
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return false }
+            if let total = Self.totalLength(http), Self.tooSmallToBeWhole(stream, bytes: total) {
+                let seconds = stream.durationSeconds ?? 0
+                SourcesLog.w("a \(stream.format.summary) copy of \(total / 1_048_576) MB for \(seconds / 60):"
+                    + (seconds % 60 < 10 ? "0" : "") + "\(seconds % 60) (\(total * 8 / Int64(max(seconds, 1)) / 1_000) kbps) is too small "
+                    + "to be the whole recording: most likely a 30 s preview followed by silence; passing over it")
+                return false
+            }
             for try await _ in bytes { return true }
             return false
         }
         return sounded ?? false
+    }
+
+    /// The whole file's length, from a ranged answer's `Content-Range` (`bytes 0-16383/6212098`)
+    /// or a whole answer's `Content-Length`.
+    static func totalLength(_ response: HTTPURLResponse) -> Int64? {
+        if let range = response.value(forHTTPHeaderField: "Content-Range"),
+           let slash = range.lastIndex(of: "/"), let total = Int64(range[range.index(after: slash)...]), total > 0 {
+            return total
+        }
+        if response.statusCode == 200, response.expectedContentLength > 0 { return response.expectedContentLength }
+        return nil
+    }
+
+    /// The lowest average bitrate a lossless copy of a whole song is believed at. CD-quality FLAC
+    /// of music runs 600–1,100 kbps and very quiet recordings about 400; a 30 s preview padded
+    /// with silence to the song's length comes out far lower ('Fireball' by Pitbull: 6.2 MB for
+    /// 3:56, 210 kbps, silent from 0:29; 2026-12-12).
+    static let losslessFloorKbps: Int64 = 300
+
+    /// Whether `bytes` is too few for `stream` to hold its whole recording losslessly.
+    static func tooSmallToBeWhole(_ stream: ResolvedStream, bytes: Int64) -> Bool {
+        guard stream.format.isLossless == true, let seconds = stream.durationSeconds, seconds >= 60 else { return false }
+        return bytes * 8 / Int64(seconds) / 1_000 < losslessFloorKbps
     }
 
     /// Runs `block`, turning a failure into nil and a log line: a source that throws costs the

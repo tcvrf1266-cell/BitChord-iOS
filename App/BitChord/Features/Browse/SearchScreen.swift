@@ -50,6 +50,8 @@ struct SearchScreen: View {
         }
         // Search has no big in-list heading to hand its title to — the field takes that space —
         // so the bar's title is always up, as on Android.
+        // The last row scrolls clear of the mini player and the tab bar (on iPad too).
+        .collectionsListBottomInset()
         .navigationTitle(L10n.search)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

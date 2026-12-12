@@ -76,6 +76,9 @@ extension AppSettings {
 
         // Canvas
         case animatedCanvas = "animated_canvas"
+        case audioFirst = "audio_first"
+        case audioFirstSavedCanvas = "audio_first_saved_canvas"
+        case audioFirstSavedVideo = "audio_first_saved_video"
         case canvasOverCellular = "canvas_over_cellular"
         case spotifyCanvasAutoHide = "spotify_canvas_auto_hide"
         case prioritizeSpotifyCanvas = "prioritize_spotify_canvas"

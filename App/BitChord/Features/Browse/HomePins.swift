@@ -132,6 +132,15 @@ struct HomePinnedShelf: View {
     }
 
     private func open(_ card: ShelfItem) {
+        // A Spotify playlist opens its own page, from what was pinned if the Spotify library
+        // hasn't been read yet this launch.
+        if let browseId = card.browseId, SpotifyPlaylistsFeed.isSpotify(browseId) {
+            let route = SpotifyPlaylistsFeed.shared.route(for: browseId)
+                ?? SpotifyPlaylistRoute(id: String(browseId.dropFirst(SpotifyPlaylistsFeed.browsePrefix.count)),
+                                        name: card.title, owner: nil, imageUrl: card.thumbnailUrl)
+            model.router.open(.spotifyPlaylist(route))
+            return
+        }
         if let item = page(for: card) {
             model.router.open(AppRoute.item(item))
         } else {
@@ -140,11 +149,50 @@ struct HomePinnedShelf: View {
     }
 
     private func menu(_ card: ShelfItem) {
+        // No YouTube Music menu acts on a Spotify playlist: holding its pin takes it off Home.
+        if let item = page(for: card), SpotifyPlaylistsFeed.isSpotify(item.browseId) {
+            Haptics.shared.play(.tap)
+            HomePins.shared.toggle(item)
+            model.player.notice = QueueNotice(message: L10n.removedFromHome, symbol: "house")
+            return
+        }
         if let item = page(for: card) {
             Haptics.shared.play(.tap)
             model.router.present(.browseActions(item))
         } else {
             BrowseNavigator(app: model).openCardMenu(card)
         }
+    }
+}
+
+
+/// The menu a held Spotify playlist card opens (Library and its Show all): pin it to Home or
+/// take it off. No YouTube Music menu can act on a Spotify playlist.
+struct SpotifyPinDialog: ViewModifier {
+    @Binding var held: ShelfItem?
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(held?.title ?? "", isPresented: Binding(get: { held != nil },
+                                                                           set: { if !$0 { held = nil } }),
+                                   titleVisibility: .visible, presenting: held) { card in
+            let browseId = card.browseId ?? ""
+            let onHome = HomePins.shared.contains(browseId)
+            Button(onHome ? L10n.unpinFromHome : L10n.pinToHome) {
+                guard let item = card.asBrowseItem(fallback: .playlist) else { return }
+                if HomePins.shared.toggle(item) {
+                    model.player.notice = QueueNotice(message: onHome ? L10n.removedFromHome : L10n.pinnedToHome, symbol: "house")
+                } else {
+                    model.player.notice = QueueNotice(message: L10n.homePinLimit(HomePins.limit), symbol: "house")
+                }
+            }
+            Button(L10n.cancel, role: .cancel) {}
+        }
+    }
+}
+
+extension View {
+    func spotifyPinDialog(held: Binding<ShelfItem?>) -> some View {
+        modifier(SpotifyPinDialog(held: held))
     }
 }

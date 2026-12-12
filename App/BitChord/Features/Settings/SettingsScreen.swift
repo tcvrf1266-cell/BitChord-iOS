@@ -360,6 +360,9 @@ struct SettingsScreen: View {
             SettingsRow(symbol: "circle.hexagongrid.fill", title: L10n.playerTheme,
                         subtitle: settings.playerTheme.settingsDetail,
                         value: settings.playerTheme.settingsLabel) { pickingPlayerTheme = true }
+        case .audioFirst:
+            SettingsToggleRow(symbol: "waveform.badge.exclamationmark", title: L10n.audioFirst,
+                              subtitle: L10n.audioFirstSubtitle, isOn: $settings.audioFirst)
         case .animatedCoverArt:
             SettingsToggleRow(symbol: "play.square.stack", title: L10n.animatedCoverArt,
                               subtitle: L10n.animatedCoverArtSubtitle, isOn: $settings.animatedCanvas)
@@ -497,8 +500,10 @@ struct SettingsScreen: View {
         case .shareDiagnosticLog:
             // Both files once the log has rotated. Turning the log on writes its first line at
             // once, so the current file is there to share even when this row was drawn before it.
-            let files = DiagnosticLog.shared.existingFileURLs
-            ShareLink(items: files.isEmpty ? [DiagnosticLog.shared.fileURL] : files) {
+            // Each part is copied under a name saying which IPA, which signature and when
+            // (bitchord_full_Enterprise_2026-12-12_16-43.log) only once the share is picked.
+            let parts = (0..<max(DiagnosticLog.shared.existingFileURLs.count, 1)).map(SharedDiagnosticLog.init)
+            ShareLink(items: parts, preview: { part in SharePreview(part.previewName) }) {
                 SettingsRow(symbol: "square.and.arrow.up", title: L10n.shareDiagnosticLog,
                             subtitle: L10n.shareDiagnosticLogSubtitle)
             }
@@ -770,6 +775,20 @@ extension MusicVideoQuality {
         case .off: return L10n.off
         case .auto: return L10n.videoQualityAuto
         default: return "\(rawValue)p"
+        }
+    }
+}
+
+/// One part of the diagnostic log as the share sheet hands it over: copied under its descriptive
+/// name (``DiagnosticLog/shareableCopy(of:profile:at:)``) when the receiving app asks for it.
+struct SharedDiagnosticLog: Transferable {
+    let index: Int
+
+    var previewName: String { InstallProfile.current.logFileName(at: Date(), index: index) }
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .plainText) { part in
+            SentTransferredFile(DiagnosticLog.shared.shareableCopy(of: part.index) ?? DiagnosticLog.shared.fileURL)
         }
     }
 }

@@ -19,8 +19,11 @@ extension AudioPlayerEngine {
     /// The longest a swap holds the standby deck before it falls back to a cut.
     static let swapDeadline: Duration = .seconds(8)
     /// The crossover between the two copies once both are sounding: short enough to hide nothing,
-    /// long enough not to click.
-    static let swapFade: TimeInterval = 0.08
+    /// long enough not to click. 80 ms in eight steps was heard as a small jolt at swaps that
+    /// lined up to the millisecond (2026-12-12); 200 ms in twenty is smoother and, with the copies
+    /// in step, hides no more of the music.
+    static let swapFade: TimeInterval = 0.2
+    static let swapFadeSteps = 20
     /// How late past its cue the copy may still start: the two then sound this far apart for the
     /// crossover, where any more would be heard as a repeat.
     static let swapSlack: TimeInterval = 0.05
@@ -207,11 +210,15 @@ extension AudioPlayerEngine {
             + (offset != 0 ? ", its audio \(Int((offset * 1_000).rounded()))ms along its own timeline" : ""), about: entry.item.trackID)
         logClock("the swap's crossover", on: deck)
         defer { session.volume = 1 }
-        let steps = 8
+        // Equal gain, not equal power: the two copies are the same recording in step, so their
+        // signals add coherently. Equal power (0.71 + 0.71 at the middle) made the middle of the
+        // crossover about 3 dB louder than either copy, a bump heard as a jolt; equal gain keeps
+        // the level flat.
+        let steps = Self.swapFadeSteps
         for step in 1...steps {
-            let progress = Double(step) / Double(steps)
-            deck.volume = TransitionGainCurve.equalPowerRise.gain(at: progress)
-            session.volume = TransitionGainCurve.equalPowerFall.gain(at: progress)
+            let progress = Float(step) / Float(steps)
+            deck.volume = progress
+            session.volume = 1 - progress
             guard (try? await Task.sleep(for: .seconds(Self.swapFade / Double(steps)))) != nil, stillOn() else {
                 // Whoever interrupted (a skip, a stop, another swap) has the decks now; the copy
                 // goes quiet and the session deck, whatever it holds, back to full volume.

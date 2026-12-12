@@ -3459,13 +3459,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connect Gemini, ChatGPT or Claude with your own API key to create playlists from a description."
+            "value" : "Connect Gemini, Groq or OpenRouter with your own free API key to create playlists from a description."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Collega Gemini, ChatGPT o Claude con una tua chiave API per creare playlist da una descrizione."
+            "value" : "Collega Gemini, Groq o OpenRouter con una tua chiave API gratuita per creare playlist da una descrizione."
           }
         }
       }
@@ -3476,13 +3476,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BitChord uses your own API key. Requests go straight from this iPhone to the provider and are billed to your account there; the key stays in this iPhone's Keychain. ChatGPT Plus, Claude Pro and Gemini subscriptions can't be used by other apps. Gemini's API has a free tier: create a key in Google AI Studio."
+            "value" : "BitChord uses your own API key, from a service with a free tier: Google AI Studio (Gemini), GroqCloud or OpenRouter. Requests go straight from this device to the service; the key stays in this device's Keychain. No card is needed."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BitChord usa una tua chiave API. Le richieste vanno direttamente da questo iPhone al servizio e sono addebitate al tuo account; la chiave resta nel Portachiavi di questo iPhone. Gli abbonamenti ChatGPT Plus, Claude Pro e Gemini non si possono usare in altre app. L'API di Gemini ha un piano gratuito: crea una chiave in Google AI Studio."
+            "value" : "BitChord usa una tua chiave API di un servizio con piano gratuito: Google AI Studio (Gemini), GroqCloud oppure OpenRouter. Le richieste vanno direttamente da questo dispositivo al servizio; la chiave resta nel Portachiavi del dispositivo. Non serve una carta."
           }
         }
       }
@@ -3884,13 +3884,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recent models think before they answer, and that thinking is most of the wait: one model was seen thinking for 28 seconds before naming a single song. With Fast answers on, Gemini, ChatGPT and Claude are asked for their lowest thinking level.\n\nTurn it off if you want the AI to weigh a very specific request more carefully, and expect longer waits. A model that doesn't support the setting is simply asked again without it."
+            "value" : "Recent models think before they answer, and that thinking is most of the wait: one model was seen thinking for 28 seconds before naming a single song. With Fast answers on, the AI is asked for their lowest thinking level.\n\nTurn it off if you want the AI to weigh a very specific request more carefully, and expect longer waits. A model that doesn't support the setting is simply asked again without it."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I modelli recenti ragionano prima di rispondere, e quel ragionamento è quasi tutta l'attesa: un modello è stato visto ragionare 28 secondi prima di nominare un solo brano. Con Risposte veloci attivo, a Gemini, ChatGPT e Claude viene chiesto il livello di ragionamento più basso.\n\nDisattivalo se vuoi che l'AI valuti con più cura una richiesta molto specifica, mettendo in conto attese più lunghe. Un modello che non supporta l'impostazione viene semplicemente interpellato di nuovo senza."
+            "value" : "I modelli recenti ragionano prima di rispondere, e quel ragionamento è quasi tutta l'attesa: un modello è stato visto ragionare 28 secondi prima di nominare un solo brano. Con Risposte veloci attivo, all'AI viene chiesto il livello di ragionamento più basso.\n\nDisattivalo se vuoi che l'AI valuti con più cura una richiesta molto specifica, mettendo in conto attese più lunghe. Un modello che non supporta l'impostazione viene semplicemente interpellato di nuovo senza."
           }
         }
       }
@@ -4360,13 +4360,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gemini, ChatGPT or Claude"
+            "value" : "Gemini, Groq or OpenRouter"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gemini, ChatGPT o Claude"
+            "value" : "Gemini, Groq o OpenRouter"
           }
         }
       }
@@ -14489,6 +14489,12 @@
             "state" : "translated",
             "value" : "No Automix transition coming up"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna transizione Automix in arrivo"
+          }
         }
       }
     },
@@ -15611,6 +15617,12 @@
             "state" : "translated",
             "value" : "Best Part"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parte migliore"
+          }
         }
       }
     },
@@ -15621,6 +15633,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skip to the best part"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salta alla parte migliore"
           }
         }
       }
@@ -53727,6 +53745,12 @@
             "state" : "translated",
             "value" : "Keep a diagnostic log"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registro diagnostico"
+          }
         }
       }
     },
@@ -53737,6 +53761,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Writes what BitChord does to a file on this device, to help find bugs. Turning it off deletes the file."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrive su questo dispositivo cosa fa BitChord, per aiutare a trovare i bug. Disattivandolo il file viene eliminato."
           }
         }
       }
@@ -72583,6 +72613,12 @@
             "state" : "translated",
             "value" : "Make it a story"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trasformala in una storia"
+          }
         }
       }
     },
@@ -72593,6 +72629,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Back to the card"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Torna alla scheda"
           }
         }
       }
@@ -75209,6 +75251,12 @@
             "state" : "translated",
             "value" : "%1$lld Bars"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld battute"
+          }
         }
       }
     },
@@ -75231,6 +75279,12 @@
             "state" : "translated",
             "value" : "1 Bar"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 battuta"
+          }
         }
       }
     },
@@ -75241,6 +75295,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld sec"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld s"
           }
         }
       }
@@ -75859,6 +75919,12 @@
             "state" : "translated",
             "value" : "After Hours"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notte fonda"
+          }
         }
       }
     },
@@ -75869,6 +75935,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Late-night grooves for when the city goes quiet."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Groove notturni per quando la città si fa silenziosa."
           }
         }
       }
@@ -75881,6 +75953,12 @@
             "state" : "translated",
             "value" : "Alone Time"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tempo per te"
+          }
         }
       }
     },
@@ -75891,6 +75969,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mellow songs for time to yourself."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canzoni tranquille per stare un po' con te stesso."
           }
         }
       }
@@ -75903,6 +75987,12 @@
             "state" : "translated",
             "value" : "Chill"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relax e chill"
+          }
         }
       }
     },
@@ -75913,6 +76003,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Laid-back sounds to take it easy."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suoni rilassati per prendersela comoda."
           }
         }
       }
@@ -75925,6 +76021,12 @@
             "state" : "translated",
             "value" : "Commuting"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In viaggio"
+          }
         }
       }
     },
@@ -75935,6 +76037,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The right soundtrack for the road."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La colonna sonora giusta per la strada."
           }
         }
       }
@@ -75947,6 +76055,12 @@
             "state" : "translated",
             "value" : "Eating & Cooking"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cucina e tavola"
+          }
         }
       }
     },
@@ -75957,6 +76071,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Warm, easy music for the kitchen and the table."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musica calda e leggera per la cucina e la tavola."
           }
         }
       }
@@ -75969,6 +76089,12 @@
             "state" : "translated",
             "value" : "Energy"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energia"
+          }
         }
       }
     },
@@ -75979,6 +76105,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "High-voltage tracks to keep you moving."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brani ad alta tensione per non fermarti."
           }
         }
       }
@@ -75991,6 +76123,12 @@
             "state" : "translated",
             "value" : "Evening"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sera"
+          }
         }
       }
     },
@@ -76001,6 +76139,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gentle songs to wind the day down."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canzoni morbide per chiudere la giornata."
           }
         }
       }
@@ -76013,6 +76157,12 @@
             "state" : "translated",
             "value" : "Feel Good"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buonumore"
+          }
         }
       }
     },
@@ -76023,6 +76173,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bright, upbeat songs to lift the day."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canzoni allegre e luminose per tirarti su."
           }
         }
       }
@@ -76035,6 +76191,12 @@
             "state" : "translated",
             "value" : "Feeling Blue"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Malinconia"
+          }
         }
       }
     },
@@ -76045,6 +76207,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sad songs for when you need them."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canzoni tristi per quando servono."
           }
         }
       }
@@ -76057,6 +76225,12 @@
             "state" : "translated",
             "value" : "Fitness"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allenamento"
+          }
         }
       }
     },
@@ -76067,6 +76241,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hard-hitting tracks to push you further."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brani potenti per spingerti oltre."
           }
         }
       }
@@ -76079,6 +76259,12 @@
             "state" : "translated",
             "value" : "Focus"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Concentrazione"
+          }
         }
       }
     },
@@ -76090,6 +76276,12 @@
             "state" : "translated",
             "value" : "Steady music to keep you in the zone."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musica costante per restare concentrato."
+          }
         }
       }
     },
@@ -76097,6 +76289,12 @@
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gaming"
+          }
+        },
+        "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gaming"
@@ -76112,6 +76310,12 @@
             "state" : "translated",
             "value" : "Soundtracks to level up to."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colonne sonore per salire di livello."
+          }
         }
       }
     },
@@ -76122,6 +76326,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Heartbreak"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuore spezzato"
           }
         }
       }
@@ -76134,6 +76344,12 @@
             "state" : "translated",
             "value" : "Breakup anthems, one tear at a time."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inni da rottura, una lacrima alla volta."
+          }
         }
       }
     },
@@ -76144,6 +76360,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Holiday"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feste"
           }
         }
       }
@@ -76156,6 +76378,12 @@
             "state" : "translated",
             "value" : "Festive favourites for the season."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I classici delle feste."
+          }
         }
       }
     },
@@ -76166,6 +76394,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Home"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Casa"
           }
         }
       }
@@ -76178,6 +76412,12 @@
             "state" : "translated",
             "value" : "Easy listening for a slow day in."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ascolto leggero per una giornata tranquilla in casa."
+          }
         }
       }
     },
@@ -76188,6 +76428,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Love"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amore"
           }
         }
       }
@@ -76200,6 +76446,12 @@
             "state" : "translated",
             "value" : "Romantic songs for the moment."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canzoni romantiche per il momento giusto."
+          }
         }
       }
     },
@@ -76210,6 +76462,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Morning"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mattina"
           }
         }
       }
@@ -76222,6 +76480,12 @@
             "state" : "translated",
             "value" : "Bright songs to start the day right."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canzoni luminose per iniziare bene la giornata."
+          }
         }
       }
     },
@@ -76232,6 +76496,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Motivation"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Motivazione"
           }
         }
       }
@@ -76244,6 +76514,12 @@
             "state" : "translated",
             "value" : "Anthems to get you up and going."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inni per alzarti e partire."
+          }
         }
       }
     },
@@ -76254,6 +76530,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Outdoors"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All'aperto"
           }
         }
       }
@@ -76266,6 +76548,12 @@
             "state" : "translated",
             "value" : "Music for fresh air and open roads."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musica per l'aria aperta e le strade libere."
+          }
         }
       }
     },
@@ -76276,6 +76564,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Party"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Festa"
           }
         }
       }
@@ -76288,6 +76582,12 @@
             "state" : "translated",
             "value" : "Crowd-pleasers to keep the night going."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Successi per far durare la serata."
+          }
         }
       }
     },
@@ -76295,6 +76595,12 @@
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relax"
+          }
+        },
+        "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Relax"
@@ -76310,6 +76616,12 @@
             "state" : "translated",
             "value" : "Easy, soothing sounds to slow things down."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suoni rilassanti per rallentare."
+          }
         }
       }
     },
@@ -76320,6 +76632,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sleep"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dormire"
           }
         }
       }
@@ -76332,6 +76650,12 @@
             "state" : "translated",
             "value" : "Soft, calming sounds to drift off to."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suoni morbidi e calmi per addormentarsi."
+          }
         }
       }
     },
@@ -76342,6 +76666,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Social"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In compagnia"
           }
         }
       }
@@ -76354,6 +76684,12 @@
             "state" : "translated",
             "value" : "Songs everyone in the room will know."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canzoni che tutti conoscono."
+          }
         }
       }
     },
@@ -76364,6 +76700,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sports"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sport"
           }
         }
       }
@@ -76376,6 +76718,12 @@
             "state" : "translated",
             "value" : "Game-day energy, start to finish."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energia da partita, dall'inizio alla fine."
+          }
         }
       }
     },
@@ -76386,6 +76734,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Summertime Sounds"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suoni d'estate"
           }
         }
       }
@@ -76398,6 +76752,12 @@
             "state" : "translated",
             "value" : "Sunny songs for long, warm days."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canzoni solari per lunghe giornate calde."
+          }
         }
       }
     },
@@ -76405,6 +76765,12 @@
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weekend"
+          }
+        },
+        "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Weekend"
@@ -76420,6 +76786,12 @@
             "state" : "translated",
             "value" : "Feel-good music for your days off."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musica di buonumore per i giorni liberi."
+          }
         }
       }
     },
@@ -76430,6 +76802,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wellbeing"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benessere"
           }
         }
       }
@@ -76442,6 +76820,12 @@
             "state" : "translated",
             "value" : "Calm music for mindfulness and yoga."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musica calma per mindfulness e yoga."
+          }
         }
       }
     },
@@ -76453,6 +76837,12 @@
             "state" : "translated",
             "value" : "Work"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lavoro"
+          }
         }
       }
     },
@@ -76463,6 +76853,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Steady instrumentals to get things done."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strumentali costanti per portare a termine le cose."
           }
         }
       }
@@ -86342,6 +86738,12 @@
             "state" : "translated",
             "value" : "PCM Data Rate"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flusso dati PCM"
+          }
         }
       }
     },
@@ -90594,6 +90996,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Previously played"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ascoltati di recente"
           }
         }
       }
@@ -111378,6 +111786,12 @@
             "state" : "translated",
             "value" : "Search every enabled addon at once. Tracks play straight from the addon."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerca in tutti gli addon attivi insieme. I brani vengono riprodotti direttamente dall'addon."
+          }
         }
       }
     },
@@ -111389,6 +111803,12 @@
             "state" : "translated",
             "value" : "Search your addons"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerca nei tuoi addon"
+          }
         }
       }
     },
@@ -111399,6 +111819,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No addon has “%1$@”."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun addon ha “%1$@”."
           }
         }
       }
@@ -115738,6 +116164,12 @@
             "state" : "translated",
             "value" : "Share diagnostic log"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condividi registro diagnostico"
+          }
         }
       }
     },
@@ -115748,6 +116180,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send the log file when no Mac is around"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invia il file di log, ad esempio su Telegram"
           }
         }
       }
@@ -122223,6 +122661,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sign in with Google"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accedi con Google"
           }
         }
       }
@@ -133678,6 +134122,12 @@
             "state" : "translated",
             "value" : "e.g. Punjabi, Marathi, Korean…"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "es. italiano, spagnolo, coreano…"
+          }
         }
       }
     },
@@ -133688,6 +134138,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Language preference"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lingua preferita"
           }
         }
       }
@@ -139070,6 +139526,12 @@
             "state" : "translated",
             "value" : "For BitChord testers. Lets addon verification work on this phone with an unlocked bootloader."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per i tester di BitChord. Permette la verifica degli addon su questo telefono con il bootloader sbloccato."
+          }
         }
       }
     },
@@ -139080,6 +139542,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A tester code is saved on this phone. Enter a new one to replace it, or remove it."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su questo telefono è salvato un codice tester. Inseriscine uno nuovo per sostituirlo, oppure rimuovilo."
           }
         }
       }
@@ -139103,6 +139571,12 @@
             "state" : "translated",
             "value" : "Tester code removed"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codice tester rimosso"
+          }
         }
       }
     },
@@ -139114,6 +139588,12 @@
             "state" : "translated",
             "value" : "Tester code saved"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codice tester salvato"
+          }
         }
       }
     },
@@ -139124,6 +139604,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tester code"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codice tester"
           }
         }
       }
@@ -140483,6 +140969,12 @@
             "state" : "translated",
             "value" : "%1$@ & Similar Artists"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ e artisti simili"
+          }
         }
       }
     },
@@ -140493,6 +140985,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Discovery Station"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stazione scoperta"
           }
         }
       }
@@ -140505,6 +141003,12 @@
             "state" : "translated",
             "value" : "Featuring %1$@"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con %1$@"
+          }
         }
       }
     },
@@ -140515,6 +141019,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Made for You"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creato per te"
           }
         }
       }
@@ -140527,6 +141037,12 @@
             "state" : "translated",
             "value" : "Mood for You"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo mood"
+          }
         }
       }
     },
@@ -140537,6 +141053,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@’s Station"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stazione di %1$@"
           }
         }
       }
@@ -140549,6 +141071,12 @@
             "state" : "translated",
             "value" : "New from %1$@"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Novità da %1$@"
+          }
         }
       }
     },
@@ -140560,6 +141088,12 @@
             "state" : "translated",
             "value" : "Your Station"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tua stazione"
+          }
         }
       }
     },
@@ -140570,6 +141104,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Top Picks for You"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scelti per te"
           }
         }
       }
@@ -146861,6 +147401,12 @@
             "state" : "translated",
             "value" : "Watch"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orologio"
+          }
         }
       }
     },
@@ -146871,6 +147417,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Play on your watch’s speaker or headphones"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riproduci dall'altoparlante o dalle cuffie dell'orologio"
           }
         }
       }
@@ -155288,6 +155840,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "YouTube Music 拒绝了此请求，请尝试重新登录。"
+          }
+        }
+      }
+    },
+    "ai_pricing_groq" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free tier: a GroqCloud key works without a card, within daily limits for each model (about a thousand requests a day on the larger models)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piano gratuito: una chiave GroqCloud funziona senza carta, entro limiti giornalieri per ogni modello (circa mille richieste al giorno sui modelli più grandi)."
+          }
+        }
+      }
+    },
+    "ai_pricing_openrouter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free models only: BitChord uses just OpenRouter's models marked free, which need no credit (about 50 requests a day without a top-up)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo modelli gratuiti: BitChord usa soltanto i modelli di OpenRouter segnati come gratuiti, che non richiedono credito (circa 50 richieste al giorno senza ricarica)."
+          }
+        }
+      }
+    },
+    "audio_first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio first"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Priorità all'audio"
+          }
+        }
+      }
+    },
+    "audio_first_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When the connection is weak, animated covers and music videos pause first so the music keeps its quality."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con una connessione debole mette in pausa prima copertine animate e video, così la musica mantiene la qualità."
+          }
+        }
+      }
+    },
+    "settings_info_audio_first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps the connection for the music when it gets weak."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiene la connessione per la musica quando diventa debole."
+          }
+        }
+      }
+    },
+    "settings_info_audio_first_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animated covers (canvas) and the music-video picture stream for the whole song and compete with the audio. With this on, the app watches the connection: when it measures too slow for your audio quality and those extras together, or Low Data Mode is on, it pauses them first, before Adapt to the connection has to lower the audio. When the connection recovers they come back on their own. Your canvas and video settings are not changed."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le copertine animate (canvas) e il video musicale restano in streaming per tutto il brano e tolgono banda all'audio. Con questa opzione l'app controlla la connessione: quando è troppo lenta per la qualità audio scelta più questi extra, o è attiva la modalità Dati ridotti, li mette in pausa per primi, prima che Adatta alla connessione debba abbassare l'audio. Quando la connessione torna buona riappaiono da soli. Le tue impostazioni di canvas e video non vengono cambiate."
           }
         }
       }

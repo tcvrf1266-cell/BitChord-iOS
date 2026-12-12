@@ -92,6 +92,8 @@ final class AppModel {
     @ObservationIgnored let audioCache: AudioStreamCache?
     @ObservationIgnored let offlineBackup: OfflineBackup
     @ObservationIgnored let qualityCeiling: PlaybackQualityCeiling
+    /// Whether the connection is too weak for the audio and the canvas or video together.
+    @ObservationIgnored let audioFirstGate: AudioFirstGate
     @ObservationIgnored let engine: AudioPlayerEngine
     @ObservationIgnored let queue: PlaybackQueueController
     @ObservationIgnored let streamFacts: StreamFactsBook
@@ -303,6 +305,7 @@ final class AppModel {
         let radio = CellularRadio()
         let ceiling = PlaybackQualityCeiling(settings: settings, network: network, radioTechnology: { radio.dataTechnology })
         qualityCeiling = ceiling
+        audioFirstGate = AudioFirstGate(ceiling: ceiling)
         streamResolver = StreamResolver.standard(
             session: BitChordHTTP.session,
             configuration: Self.streamConfiguration(ceiling: ceiling),
@@ -315,7 +318,7 @@ final class AppModel {
             youTubeSearch: InnerTubeSongSearch(repository: repository),
             youTubeStreams: youTubeStreams
         ))
-        sourceResolver = SourceResolver(registry: sourceRegistry)
+        sourceResolver = SourceResolver(registry: sourceRegistry, directLookups: .shared)
 
         // Tests share no figures through the real defaults.
         let facts = StreamFactsBook(defaults: launch.integratesWithSystem ? .standard : nil)
@@ -440,6 +443,12 @@ final class AppModel {
     static func live(launch: AppLaunchOptions = .current) -> AppModel {
         // Before anything that logs: the file opens with the build and the device, or stays off.
         DiagnosticLog.shared.setEnabled(AppSettings.shared.keepDiagnosticLog, header: DiagnosticLog.launchHeader())
+        // The widget reads what plays from the app group. A re-signing tool whose certificate has
+        // no app groups drops it, and the widget then says "Nothing played yet" forever.
+        let sharedContainer = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: SharedConstants.appGroup) != nil
+        TrackLog.i("App", "app group \(SharedConstants.appGroup): "
+                   + (sharedContainer ? "available, the widget can follow playback" : "missing, so the widget can't see what plays (the signature has no app groups)"),
+                   about: nil)
         // First, before any cache opens: the first launch of a new build drops what the old one
         // wrote, the audio cache an earlier build left in Caches included.
         VersionUpdateWipe.run(settings: .shared)

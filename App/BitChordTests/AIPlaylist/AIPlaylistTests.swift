@@ -17,36 +17,27 @@ final class AIPlaylistTests: XCTestCase {
 
     // MARK: Requests
 
-    func testClaudeIsAskedForTheSchemaWithItsVersionKeyAndFallback() throws {
-        let request = try AIProviderAPI.generateRequest(.claude, key: "sk-test", model: "", system: "sys", user: "jazz")
-        XCTAssertEqual(request.url?.absoluteString, "https://api.anthropic.com/v1/messages")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "x-api-key"), "sk-test")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "anthropic-version"), "2026-10-21")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "anthropic-beta"), "server-side-fallback-2026-07-01")
-        let json = try body(request)
-        XCTAssertEqual(json["model"] as? String, "claude-opus-5-5", "blank means the default model")
-        XCTAssertEqual(json["fallbacks"] as? String, "default")
-        XCTAssertEqual(json["system"] as? String, "sys")
-        XCTAssertNil(json["temperature"])
-        let output = try XCTUnwrap(json["output_config"] as? [String: Any])
-        XCTAssertEqual(output["effort"] as? String, "medium")
-        let format = try XCTUnwrap(output["format"] as? [String: Any])
-        XCTAssertEqual(format["type"] as? String, "json_schema")
-        XCTAssertNotNil(format["schema"] as? [String: Any])
+    func testGroqAndOpenRouterAreAskedThroughTheirOpenAIStyleAPIs() throws {
+        let groq = try AIProviderAPI.generateRequest(.groq, key: "gsk", model: "", system: "s", user: "u", fast: true)
+        XCTAssertEqual(groq.url?.absoluteString, "https://api.groq.com/openai/v1/chat/completions")
+        XCTAssertEqual(groq.value(forHTTPHeaderField: "Authorization"), "Bearer gsk")
+        let groqBody = try body(groq)
+        XCTAssertEqual(groqBody["model"] as? String, "openai/gpt-oss-120b", "blank means the default model")
+        XCTAssertEqual((groqBody["response_format"] as? [String: Any])?["type"] as? String, "json_object")
+        XCTAssertEqual(groqBody["reasoning_effort"] as? String, "low", "gpt-oss takes a reasoning effort")
 
-        let haiku = try AIProviderAPI.generateRequest(.claude, key: "k", model: "claude-haiku-5-5", system: "s", user: "u")
-        XCTAssertNil(haiku.value(forHTTPHeaderField: "anthropic-beta"), "no server-side fallback for Haiku")
-        XCTAssertNil(try body(haiku)["fallbacks"])
+        let llama = try AIProviderAPI.generateRequest(.groq, key: "gsk", model: "llama-3.3-70b-versatile", system: "s", user: "u", fast: true)
+        XCTAssertNil(try body(llama)["reasoning_effort"], "Llama rejects the field")
+        XCTAssertEqual(try body(llama)["max_tokens"] as? Int, 4_096, "small Groq models refuse more")
+        XCTAssertTrue(AIPlaylistPrompt.system.lowercased().contains("json"),
+                      "Groq refuses JSON mode unless the messages say json")
+
+        let router = try AIProviderAPI.generateRequest(.openRouter, key: "sk-or", model: "x:free", system: "s", user: "u")
+        XCTAssertEqual(router.url?.absoluteString, "https://openrouter.ai/api/v1/chat/completions")
+        XCTAssertEqual(router.value(forHTTPHeaderField: "Authorization"), "Bearer sk-or")
     }
 
-    func testOpenAIAndGeminiRequests() throws {
-        let openAI = try AIProviderAPI.generateRequest(.openAI, key: "sk-o", model: "gpt-x", system: "s", user: "u")
-        XCTAssertEqual(openAI.url?.absoluteString, "https://api.openai.com/v1/chat/completions")
-        XCTAssertEqual(openAI.value(forHTTPHeaderField: "Authorization"), "Bearer sk-o")
-        let format = try XCTUnwrap(try body(openAI)["response_format"] as? [String: Any])
-        XCTAssertEqual(format["type"] as? String, "json_schema")
-        XCTAssertEqual((format["json_schema"] as? [String: Any])?["strict"] as? Bool, true)
-
+    func testGeminiRequests() throws {
         let gemini = try AIProviderAPI.generateRequest(.gemini, key: "AIza", model: "models/gemini-test", system: "s", user: "u")
         XCTAssertEqual(gemini.url?.absoluteString,
                        "https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent")
@@ -61,6 +52,8 @@ final class AIPlaylistTests: XCTestCase {
         XCTAssertTrue(plain.contains("Request: jazz, voices only"))
         XCTAssertTrue(plain.contains("Suggest 25 songs"))
         XCTAssertFalse(plain.contains("profile"))
+        let big = AIPlaylistPrompt.user(prompt: "90s dance", size: .songs(200), taste: nil)
+        XCTAssertTrue(big.contains("Suggest 60 songs"), "a long list is asked for a batch at a time")
 
         let taste = AITasteProfile(topArtists: ["Chet Baker"], topGenres: ["Jazz"], likedSongs: ["So What — Miles Davis"])
         let personal = AIPlaylistPrompt.user(prompt: "jazz", size: .minutes(60), taste: taste)
@@ -74,16 +67,11 @@ final class AIPlaylistTests: XCTestCase {
 
     func testEachProvidersAnswerIsReadFromItsOwnShape() throws {
         let draft = #"{"title":"Voci","description":"Solo voci","tracks":[{"title":"Nature Boy","artist":"Nat King Cole"}]}"#
-        let claude = try JSONSerialization.data(withJSONObject: [
-            "stop_reason": "end_turn",
-            "content": [["type": "thinking", "thinking": ""], ["type": "text", "text": draft]],
-        ] as [String: Any])
-        XCTAssertEqual(try AIProviderAPI.answerText(.claude, claude), draft)
-
         let openAI = try JSONSerialization.data(withJSONObject: [
             "choices": [["finish_reason": "stop", "message": ["role": "assistant", "content": draft]] as [String: Any]],
         ])
-        XCTAssertEqual(try AIProviderAPI.answerText(.openAI, openAI), draft)
+        XCTAssertEqual(try AIProviderAPI.answerText(.groq, openAI), draft)
+        XCTAssertEqual(try AIProviderAPI.answerText(.openRouter, openAI), draft)
 
         let gemini = try JSONSerialization.data(withJSONObject: [
             "candidates": [["finishReason": "STOP", "content": ["parts": [["text": "thinking", "thought": true] as [String: Any], ["text": draft]]]] as [String: Any]],
@@ -96,12 +84,14 @@ final class AIPlaylistTests: XCTestCase {
     }
 
     func testRefusalsAndCutOffAnswersAreSaidPlainly() throws {
-        let refused = try JSONSerialization.data(withJSONObject: ["stop_reason": "refusal", "content": [] as [Any]] as [String: Any])
-        XCTAssertThrowsError(try AIProviderAPI.answerText(.claude, refused)) { XCTAssertEqual($0 as? AIPlaylistError, .refused) }
+        let refused = try JSONSerialization.data(withJSONObject: [
+            "choices": [["finish_reason": "content_filter", "message": ["content": ""]] as [String: Any]],
+        ])
+        XCTAssertThrowsError(try AIProviderAPI.answerText(.groq, refused)) { XCTAssertEqual($0 as? AIPlaylistError, .refused) }
         let cut = try JSONSerialization.data(withJSONObject: [
             "choices": [["finish_reason": "length", "message": ["content": "{"]] as [String: Any]],
         ])
-        XCTAssertThrowsError(try AIProviderAPI.answerText(.openAI, cut)) { XCTAssertEqual($0 as? AIPlaylistError, .truncated) }
+        XCTAssertThrowsError(try AIProviderAPI.answerText(.openRouter, cut)) { XCTAssertEqual($0 as? AIPlaylistError, .truncated) }
         let blocked = try JSONSerialization.data(withJSONObject: ["promptFeedback": ["blockReason": "SAFETY"]])
         XCTAssertThrowsError(try AIProviderAPI.answerText(.gemini, blocked)) { XCTAssertEqual($0 as? AIPlaylistError, .refused) }
     }
@@ -121,21 +111,25 @@ final class AIPlaylistTests: XCTestCase {
 
     func testErrorsBecomeSomethingToActOn() {
         let body = Data(#"{"error":{"type":"authentication_error","message":"invalid x-api-key"}}"#.utf8)
-        XCTAssertEqual(AIProviderAPI.error(.claude, status: 401, body: body), .invalidKey(.claude, "invalid x-api-key"))
-        XCTAssertEqual(AIProviderAPI.error(.openAI, status: 429, body: Data(#"{"error":{"message":"quota"}}"#.utf8)), .rateLimited("quota"))
-        XCTAssertEqual(AIProviderAPI.error(.claude, status: 529, body: Data(#"{"error":{"message":"Overloaded"}}"#.utf8)), .unavailable("Overloaded"))
+        XCTAssertEqual(AIProviderAPI.error(.groq, status: 401, body: body), .invalidKey(.groq, "invalid x-api-key"))
+        XCTAssertEqual(AIProviderAPI.error(.openRouter, status: 429, body: Data(#"{"error":{"message":"quota"}}"#.utf8)), .rateLimited("quota"))
+        XCTAssertEqual(AIProviderAPI.error(.groq, status: 529, body: Data(#"{"error":{"message":"Overloaded"}}"#.utf8)), .unavailable("Overloaded"))
         let gemini = Data(#"{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}"#.utf8)
         XCTAssertEqual(AIProviderAPI.error(.gemini, status: 400, body: gemini),
                        .invalidKey(.gemini, "API key not valid. Please pass a valid API key."))
     }
 
     func testModelListsKeepTheChatModels() throws {
-        let openAI = Data(#"{"data":[{"id":"gpt-5-mini"},{"id":"gpt-realtime"},{"id":"text-embedding-3"},{"id":"gpt-5.6-terra"}]}"#.utf8)
-        XCTAssertEqual(Set(AIProviderAPI.modelIds(.openAI, openAI)), ["gpt-5.6-terra", "gpt-5-mini"])
+        let router = Data(#"{"data":[{"id":"deepseek/deepseek-chat-v3.1:free"},{"id":"openai/gpt-5"},{"id":"meta-llama/llama-3.3-70b-instruct:free"}]}"#.utf8)
+        XCTAssertEqual(Set(AIProviderAPI.modelIds(.openRouter, router)),
+                       ["deepseek/deepseek-chat-v3.1:free", "meta-llama/llama-3.3-70b-instruct:free"], "only the free models")
         let gemini = Data(#"{"models":[{"name":"models/gemini-flash-latest","supportedGenerationMethods":["generateContent"]},{"name":"models/embedding-001","supportedGenerationMethods":["embedContent"]}]}"#.utf8)
         XCTAssertEqual(AIProviderAPI.modelIds(.gemini, gemini), ["gemini-flash-latest"])
-        let claude = Data(#"{"data":[{"id":"claude-opus-5-5","type":"model"}]}"#.utf8)
-        XCTAssertEqual(AIProviderAPI.modelIds(.claude, claude), ["claude-opus-5-5"])
+        let groq = Data(#"{"data":[{"id":"openai/gpt-oss-120b"},{"id":"whisper-large-v3"}]}"#.utf8)
+        XCTAssertEqual(AIProviderAPI.modelIds(.groq, groq), ["openai/gpt-oss-120b", "whisper-large-v3"])
+        XCTAssertEqual(AIModelLadder.rank(.groq, AIProviderAPI.modelIds(.groq, groq)), ["openai/gpt-oss-120b"], "Whisper isn't a chat model")
+        XCTAssertFalse(AIModelLadder.rank(.gemini, ["gemini-pro-latest", "gemini-flash-latest"]).contains("gemini-pro-latest"),
+                       "Pro has no free quota, so Automatic leaves it out")
     }
 
     // MARK: Size
@@ -171,23 +165,23 @@ final class AIPlaylistTests: XCTestCase {
         let accounts = AIPlaylistAccounts(credentials: store, defaults: defaults)
         XCTAssertNil(accounts.active)
 
-        accounts.setKey("  sk-ant-123456  ", for: .claude)
-        XCTAssertEqual(try store.string(forKey: AIProvider.claude.keychainKey), "sk-ant-123456")
-        XCTAssertEqual(accounts.active, .claude, "the first AI connected makes the playlists")
-        XCTAssertEqual(accounts.keyHint(for: .claude), "3456")
-        XCTAssertNil(defaults.string(forKey: AIProvider.claude.keychainKey), "keys never go to the defaults")
+        accounts.setKey("  gsk-123456  ", for: .groq)
+        XCTAssertEqual(try store.string(forKey: AIProvider.groq.keychainKey), "gsk-123456")
+        XCTAssertEqual(accounts.active, .groq, "the first AI connected makes the playlists")
+        XCTAssertEqual(accounts.keyHint(for: .groq), "3456")
+        XCTAssertNil(defaults.string(forKey: AIProvider.groq.keychainKey), "keys never go to the defaults")
 
         accounts.setKey("AIza", for: .gemini)
-        XCTAssertEqual(accounts.active, .claude)
+        XCTAssertEqual(accounts.active, .groq)
         accounts.select(.gemini)
         accounts.setModel("gemini-test", for: .gemini)
         let reopened = AIPlaylistAccounts(credentials: store, defaults: defaults)
         XCTAssertEqual(reopened.active, .gemini)
         XCTAssertEqual(reopened.model(for: .gemini), "gemini-test")
-        XCTAssertEqual(reopened.model(for: .claude), "claude-opus-5-5")
+        XCTAssertEqual(reopened.model(for: .groq), "openai/gpt-oss-120b")
 
         reopened.setKey(nil, for: .gemini)
-        XCTAssertEqual(reopened.active, .claude, "a disconnected pick falls back to one still connected")
+        XCTAssertEqual(reopened.active, .groq, "a disconnected pick falls back to one still connected")
     }
 
     func testTheTasteProfileKeepsNamesOnly() {

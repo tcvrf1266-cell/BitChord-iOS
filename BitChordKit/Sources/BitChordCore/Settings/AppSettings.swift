@@ -407,6 +407,14 @@ public final class AppSettings {
 
     // MARK: Canvas
 
+    /// Audio first: on a connection too weak for the chosen audio quality and the extras together,
+    /// animated covers (canvas) and the music-video picture pause before the audio quality is
+    /// lowered, and come back on their own once the connection recovers (the app's AudioFirstGate).
+    /// The canvas and video settings themselves are left as they are.
+    public var audioFirst: Bool = false {
+        didSet { write(.audioFirst, audioFirst) }
+    }
+
     /// A looping video behind the cover when one is published for the track.
     public var animatedCanvas: Bool = true {
         didSet { write(.animatedCanvas, animatedCanvas) }
@@ -1093,6 +1101,7 @@ public final class AppSettings {
         lastPlayerScreen = readEnum(.lastPlayerScreen, default: .main)
 
         animatedCanvas = readBool(.animatedCanvas, default: true)
+        audioFirst = readBool(.audioFirst, default: false)
         canvasOverCellular = readBool(.canvasOverCellular, default: false)
         spotifyCanvasAutoHide = readBool(.spotifyCanvasAutoHide, default: true)
         prioritizeSpotifyCanvas = readBool(.prioritizeSpotifyCanvas, default: false)
@@ -1120,6 +1129,20 @@ public final class AppSettings {
         keepLyricsControls = readBool(.keepLyricsControls, default: false)
         disableSpotifyCanvas = readBool(.disableSpotifyCanvas, default: false)
         musicVideoQuality = readEnum(.musicVideoQuality, default: .auto)
+        // The first "Audio first" (one test build, 2026-12-12) switched the canvas and the video
+        // off and kept the old choices aside; it now pauses them only while the connection is
+        // weak, so those choices are put back (written directly: writes wait while loading).
+        if let savedCanvas = defaults.object(forKey: Key.audioFirstSavedCanvas.rawValue) as? Bool {
+            animatedCanvas = savedCanvas
+            defaults.set(savedCanvas, forKey: Key.animatedCanvas.rawValue)
+            defaults.removeObject(forKey: Key.audioFirstSavedCanvas.rawValue)
+        }
+        if let savedVideo = defaults.string(forKey: Key.audioFirstSavedVideo.rawValue),
+           let restored = MusicVideoQuality(rawValue: savedVideo) {
+            musicVideoQuality = restored
+            defaults.set(savedVideo, forKey: Key.musicVideoQuality.rawValue)
+        }
+        defaults.removeObject(forKey: Key.audioFirstSavedVideo.rawValue)
         librarySort = readEnum(.librarySort, default: .default)
         detailSongSorts = readDetailSongSorts()
         pinnedPlaylists = (readString(.pinnedPlaylists) ?? "")

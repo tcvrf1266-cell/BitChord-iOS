@@ -24,7 +24,8 @@ struct MusicVideoOverlay: View {
 
     var body: some View {
         let song = app.player.currentSong
-        let quality = app.settings.musicVideoQuality
+        // "Audio first" on a weak connection: no picture until the connection recovers.
+        let quality = app.extrasHeldForAudio ? .off : app.settings.musicVideoQuality
         ZStack {
             if let stream {
                 // Letterboxed on black in the sleeve, so the cover doesn't show around the edges.
