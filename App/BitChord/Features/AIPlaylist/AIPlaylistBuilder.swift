@@ -145,23 +145,74 @@ struct AIPlaylistBuilder: Sendable {
             // Any song the streamed reading missed (it reads whole objects only) is looked up too.
             for track in draft.tracks { await queue.add(track) }
             await reporter.update { $0.writing = false; $0.named = max($0.named, draft.tracks.count) }
-            await withTaskCancellationHandler {
-                await queue.settle()
-            } onCancel: {
-                Task { await queue.cancel() }
+            try await settle(queue)
+            var named = draft.tracks
+            // Short of the size (asked for 200, an answer of 10 was taken as the playlist): ask the
+            // same AI for the rest, a batch at a time, listing what is already in. Stops when full,
+            // when a round finds nothing new, or after a few rounds; a later round that fails
+            // keeps what the earlier ones found.
+            var round = 1
+            while round < Self.maxRounds {
+                if await queue.isSatisfied { break }
+                let found = await queue.result().songs
+                let needed = size.songsStillNeeded(after: Self.unique(found))
+                guard needed > 0 else { break }
+                let ask = min(needed + max(3, needed / 4), AIPlaylistPrompt.maxPerRound)
+                TrackLog.i("AIPlaylist", "round \(round + 1): \(found.count) songs so far, asking \(attempt.label) for \(ask) more", about: nil)
+                let before = found.count
+                do {
+                    let more = try await client.draft(
+                        provider: attempt.provider, key: key, model: attempt.model,
+                        system: AIPlaylistPrompt.system,
+                        user: AIPlaylistPrompt.user(prompt: prompt, size: size, taste: taste, more: ask, already: named),
+                        wanted: ask, fast: fast,
+                        onProgress: { _ in },
+                        onTrack: { track in await queue.add(track) },
+                        stopEarly: { await queue.isSatisfied }
+                    )
+                    for track in more.tracks { await queue.add(track) }
+                    named += more.tracks
+                    try await settle(queue)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    if Task.isCancelled { throw CancellationError() }
+                    TrackLog.w("AIPlaylist", "round \(round + 1) failed (\(error.localizedDescription)); keeping \(before) songs", about: nil)
+                    break
+                }
+                let after = await queue.result().songs.count
+                if after <= before {
+                    TrackLog.w("AIPlaylist", "round \(round + 1) found nothing new; stopping at \(before) songs", about: nil)
+                    break
+                }
+                round += 1
             }
             try Task.checkCancellation()
             let result = await queue.result()
             let songs = size.fit(Self.unique(result.songs))
-            TrackLog.i("AIPlaylist", "matched \(result.found) of \(result.checked) looked up (\(draft.tracks.count) suggested) "
-                       + "in \(TrackLog.ms(since: matching))ms from the first word; kept \(songs.count); missed: "
+            TrackLog.i("AIPlaylist", "matched \(result.found) of \(result.checked) looked up (\(named.count) suggested in \(round) round(s)) "
+                       + "in \(TrackLog.ms(since: matching))ms from the first word; kept \(songs.count) of \(size.songsWanted) wanted; missed: "
                        + result.missed.prefix(5).map { "\($0.title) — \($0.artist)" }.joined(separator: "; "), about: nil)
             guard !songs.isEmpty else { throw AIPlaylistError.nothingFound }
-            return Outcome(draft: draft, songs: songs, missed: result.missed, attempt: attempt)
+            var whole = draft
+            whole.tracks = named
+            return Outcome(draft: whole, songs: songs, missed: result.missed, attempt: attempt)
         } catch {
             await queue.cancel()
             throw error
         }
+    }
+
+    /// Rounds of asking for one playlist: the first answer and up to this many minus one top-ups.
+    static let maxRounds = 5
+
+    private func settle(_ queue: AIMatchQueue) async throws {
+        await withTaskCancellationHandler {
+            await queue.settle()
+        } onCancel: {
+            Task { await queue.cancel() }
+        }
+        try Task.checkCancellation()
     }
 
     /// The YouTube Music song that is `track`: the best candidate by title and artist. A search's
