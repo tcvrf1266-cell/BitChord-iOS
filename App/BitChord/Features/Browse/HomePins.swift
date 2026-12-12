@@ -164,3 +164,35 @@ struct HomePinnedShelf: View {
         }
     }
 }
+
+
+/// The menu a held Spotify playlist card opens (Library and its Show all): pin it to Home or
+/// take it off. No YouTube Music menu can act on a Spotify playlist.
+struct SpotifyPinDialog: ViewModifier {
+    @Binding var held: ShelfItem?
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(held?.title ?? "", isPresented: Binding(get: { held != nil },
+                                                                           set: { if !$0 { held = nil } }),
+                                   titleVisibility: .visible, presenting: held) { card in
+            let browseId = card.browseId ?? ""
+            let onHome = HomePins.shared.contains(browseId)
+            Button(onHome ? L10n.unpinFromHome : L10n.pinToHome) {
+                guard let item = card.asBrowseItem(fallback: .playlist) else { return }
+                if HomePins.shared.toggle(item) {
+                    model.player.notice = QueueNotice(message: onHome ? L10n.removedFromHome : L10n.pinnedToHome, symbol: "house")
+                } else {
+                    model.player.notice = QueueNotice(message: L10n.homePinLimit(HomePins.limit), symbol: "house")
+                }
+            }
+            Button(L10n.cancel, role: .cancel) {}
+        }
+    }
+}
+
+extension View {
+    func spotifyPinDialog(held: Binding<ShelfItem?>) -> some View {
+        modifier(SpotifyPinDialog(held: held))
+    }
+}

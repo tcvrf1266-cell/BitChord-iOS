@@ -64,21 +64,7 @@ struct LibraryScreen: View {
             await SpotifyPlaylistsFeed.shared.refreshIfNeeded(token: settings.spotifySpdcToken, library: model.spotifyLibrary)
         }
         .task { await store.loadReplay() }
-        .confirmationDialog(heldSpotify?.title ?? "", isPresented: Binding(get: { heldSpotify != nil },
-                                                                          set: { if !$0 { heldSpotify = nil } }),
-                            titleVisibility: .visible, presenting: heldSpotify) { card in
-            let browseId = card.browseId ?? ""
-            let onHome = HomePins.shared.contains(browseId)
-            Button(onHome ? L10n.unpinFromHome : L10n.pinToHome) {
-                guard let item = card.asBrowseItem(fallback: .playlist) else { return }
-                if HomePins.shared.toggle(item) {
-                    model.player.notice = QueueNotice(message: onHome ? L10n.removedFromHome : L10n.pinnedToHome, symbol: "house")
-                } else {
-                    model.player.notice = QueueNotice(message: L10n.homePinLimit(HomePins.limit), symbol: "house")
-                }
-            }
-            Button(L10n.cancel, role: .cancel) {}
-        }
+        .spotifyPinDialog(held: $heldSpotify)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.library")
     }

@@ -220,6 +220,7 @@ struct SpotifyPlaylistScreen: View {
     @State private var cover: String?
     @State private var error: String?
     @State private var loading = true
+    @State private var showingMenu = false
 
     private static let parallelism = 4
     /// Matches are shown in batches: one list update per match re-lays out every row of a long
@@ -284,6 +285,12 @@ struct SpotifyPlaylistScreen: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
+        .confirmationDialog(route.name, isPresented: $showingMenu, titleVisibility: .visible) {
+            let onHome = HomePins.shared.contains(SpotifyPlaylistsFeed.browsePrefix + route.id)
+            Button(onHome ? L10n.unpinFromHome : L10n.pinToHome) { togglePin() }
+            Button(L10n.shuffle) { play(from: 0, shuffled: true) }
+            Button(L10n.cancel, role: .cancel) {}
+        }
     }
 
     private func header(artwork: String?, palette: ArtworkPalette, artHeight: CGFloat) -> some View {
@@ -304,22 +311,25 @@ struct SpotifyPlaylistScreen: View {
                     .foregroundStyle(palette.accentColor)
                     .lineLimit(1)
                     .padding(.top, 2)
+                // "PLAYLIST • 24 TRACKS • 1H 32M", as every other playlist page shows it.
+                let found = rows.filter(Self.playable)
+                let meta = DetailText.headerLines(subtitle: "", type: .playlist, trackCount: rows.count,
+                                                  playtime: found.playtime).meta
+                if !meta.isEmpty {
+                    Text(meta)
+                        .font(CollectionsType.labelSmall)
+                        .tracking(0.7)
+                        .foregroundStyle(palette.onBackgroundVariantColor)
+                        .lineLimit(1)
+                        .padding(.top, 5)
+                }
                 HStack(spacing: 10) {
                     CircleIconButton(symbol: AppSymbol.shuffle, label: L10n.shuffle, size: size, haptic: .resume) {
                         play(from: 0, shuffled: true)
                     }
                     PlayPill(iconOnly: true, size: size) { play(from: 0) }
-                    let browseId = SpotifyPlaylistsFeed.browsePrefix + route.id
-                    let onHome = HomePins.shared.contains(browseId)
-                    CircleIconButton(symbol: onHome ? "house.slash" : "house", label: onHome ? L10n.unpinFromHome : L10n.pinToHome,
-                                     size: size, haptic: onHome ? .toggleOff : .toggleOn) {
-                        let item = BrowseItem(browseId: browseId, title: route.name, subtitle: "Spotify",
-                                              thumbnailUrl: route.imageUrl, type: .playlist)
-                        if HomePins.shared.toggle(item) {
-                            app.player.notice = QueueNotice(message: onHome ? L10n.removedFromHome : L10n.pinnedToHome, symbol: "house")
-                        } else {
-                            app.player.notice = QueueNotice(message: L10n.homePinLimit(HomePins.limit), symbol: "house")
-                        }
+                    CircleIconButton(symbol: AppSymbol.more, label: L10n.more, size: size) {
+                        showingMenu = true
                     }
                 }
                 .disabled(!ready)
@@ -328,6 +338,20 @@ struct SpotifyPlaylistScreen: View {
             }
             .padding(.horizontal, CollectionsMetrics.headerGutter)
             .padding(.bottom, 14)
+        }
+    }
+
+    /// Pins the playlist to Home or takes it off: the "…" button's menu, and the same as holding
+    /// its card in the Library.
+    private func togglePin() {
+        let browseId = SpotifyPlaylistsFeed.browsePrefix + route.id
+        let onHome = HomePins.shared.contains(browseId)
+        let item = BrowseItem(browseId: browseId, title: route.name, subtitle: "Spotify",
+                              thumbnailUrl: route.imageUrl, type: .playlist)
+        if HomePins.shared.toggle(item) {
+            app.player.notice = QueueNotice(message: onHome ? L10n.removedFromHome : L10n.pinnedToHome, symbol: "house")
+        } else {
+            app.player.notice = QueueNotice(message: L10n.homePinLimit(HomePins.limit), symbol: "house")
         }
     }
 
