@@ -21,8 +21,8 @@ on:
         options: [release, check]
         default: release
       runner:
-        description: Runner label (macos-15-intel starts at once; macos-latest is Apple silicon but can queue for hours)
-        default: macos-15-intel
+        description: Runner label (xcode-27, as Tests uses, started at once on 2026-12-12 while macos-15-intel and macos-15 went unassigned for 15 min)
+        default: xcode-27
       clean:
         description: Ignore the build cache and compile everything
         type: boolean
