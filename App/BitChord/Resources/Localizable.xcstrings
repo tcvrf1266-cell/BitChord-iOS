@@ -155901,13 +155901,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No animated covers or music-video picture: all the connection goes to the music."
+            "value" : "When the connection is weak, animated covers and music videos pause first so the music keeps its quality."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Niente copertine animate né video musicali: tutta la connessione va alla musica."
+            "value" : "Con una connessione debole mette in pausa prima copertine animate e video, così la musica mantiene la qualità."
           }
         }
       }
@@ -155918,13 +155918,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keeps the connection for the music."
+            "value" : "Keeps the connection for the music when it gets weak."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tiene la connessione per la musica."
+            "value" : "Tiene la connessione per la musica quando diventa debole."
           }
         }
       }
@@ -155935,13 +155935,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Animated covers (canvas) and the music-video picture stream for the whole song and compete with the audio, which on a weak connection means lower quality or pauses. With this on they are not loaded; turning it off brings back your previous choices."
+            "value" : "Animated covers (canvas) and the music-video picture stream for the whole song and compete with the audio. With this on, the app watches the connection: when it measures too slow for your audio quality and those extras together, or Low Data Mode is on, it pauses them first, before Adapt to the connection has to lower the audio. When the connection recovers they come back on their own. Your canvas and video settings are not changed."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le copertine animate (canvas) e il video musicale restano in streaming per tutto il brano e tolgono banda all'audio: con una connessione debole significa qualità più bassa o pause. Con questa opzione non vengono caricati; disattivandola tornano le scelte di prima."
+            "value" : "Le copertine animate (canvas) e il video musicale restano in streaming per tutto il brano e tolgono banda all'audio. Con questa opzione l'app controlla la connessione: quando è troppo lenta per la qualità audio scelta più questi extra, o è attiva la modalità Dati ridotti, li mette in pausa per primi, prima che Adatta alla connessione debba abbassare l'audio. Quando la connessione torna buona riappaiono da soli. Le tue impostazioni di canvas e video non vengono cambiate."
           }
         }
       }

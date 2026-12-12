@@ -253,7 +253,8 @@ struct NowPlayingScreen: View {
     }
 
     private var canvasAllowed: Bool {
-        CanvasPolicy.isAllowed(animatedCanvas: settings.animatedCanvas, canvasOverCellular: settings.canvasOverCellular, network: app.network.status)
+        CanvasPolicy.isAllowed(animatedCanvas: settings.animatedCanvas && !app.extrasHeldForAudio,
+                               canvasOverCellular: settings.canvasOverCellular, network: app.network.status)
     }
 
     private var canvasKey: String {

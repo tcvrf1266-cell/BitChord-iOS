@@ -92,6 +92,8 @@ final class AppModel {
     @ObservationIgnored let audioCache: AudioStreamCache?
     @ObservationIgnored let offlineBackup: OfflineBackup
     @ObservationIgnored let qualityCeiling: PlaybackQualityCeiling
+    /// Whether the connection is too weak for the audio and the canvas or video together.
+    @ObservationIgnored let audioFirstGate: AudioFirstGate
     @ObservationIgnored let engine: AudioPlayerEngine
     @ObservationIgnored let queue: PlaybackQueueController
     @ObservationIgnored let streamFacts: StreamFactsBook
@@ -303,6 +305,7 @@ final class AppModel {
         let radio = CellularRadio()
         let ceiling = PlaybackQualityCeiling(settings: settings, network: network, radioTechnology: { radio.dataTechnology })
         qualityCeiling = ceiling
+        audioFirstGate = AudioFirstGate(ceiling: ceiling)
         streamResolver = StreamResolver.standard(
             session: BitChordHTTP.session,
             configuration: Self.streamConfiguration(ceiling: ceiling),
