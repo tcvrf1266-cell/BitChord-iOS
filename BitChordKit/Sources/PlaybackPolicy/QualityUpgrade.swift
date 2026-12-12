@@ -95,6 +95,10 @@ public final class QualityUpgrade: @unchecked Sendable {
         public var isExplicit: Bool?
         /// Music-video timing includes visual intros/outros that catalogue audio omits.
         public var isVideo: Bool
+        /// The queued row's media id (a YouTube video id, or a source-backed track's key). Lets the
+        /// second look ask an addon that files its catalogue under YouTube ids directly, with no
+        /// search; the resolver decides whether it is a YouTube id.
+        public var mediaId: String?
 
         public init(
             title: String,
@@ -102,7 +106,8 @@ public final class QualityUpgrade: @unchecked Sendable {
             durationSec: Int? = nil,
             album: String? = nil,
             isExplicit: Bool? = nil,
-            isVideo: Bool = false
+            isVideo: Bool = false,
+            mediaId: String? = nil
         ) {
             self.title = title
             self.artist = artist
@@ -110,6 +115,7 @@ public final class QualityUpgrade: @unchecked Sendable {
             self.album = album
             self.isExplicit = isExplicit
             self.isVideo = isVideo
+            self.mediaId = mediaId
         }
 
         /// The target a queued song describes (Android `TrackMatcher.targetOf`).
@@ -120,7 +126,8 @@ public final class QualityUpgrade: @unchecked Sendable {
                 durationSec: PlaybackURI.durationSeconds(of: song),
                 album: song.albumName,
                 isExplicit: song.isExplicit,
-                isVideo: song.isVideo
+                isVideo: song.isVideo,
+                mediaId: song.videoId
             )
         }
 
