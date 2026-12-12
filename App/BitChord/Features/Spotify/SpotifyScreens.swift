@@ -1,6 +1,7 @@
 import BitChordCore
 import PlaybackQueue
 import SwiftUI
+import Theming
 import WebKit
 
 // Ports Android 1.10's Spotify screens: the in-app sign-in (auth/SpotifyLoginScreen.kt), the
