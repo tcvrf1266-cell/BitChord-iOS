@@ -17,6 +17,20 @@ final class SourceResolverTests: XCTestCase {
         XCTAssertNil(StreamFormat().isLossless)
     }
 
+    func testALosslessCopyTooSmallForItsLengthIsTakenForAPaddedPreview() {
+        var flac = ResolvedStream(url: URL(string: "https://addon.test/x")!, origin: .addon, mimeType: "audio/flac",
+                                  format: StreamFormat(codec: "flac"))
+        flac.durationSeconds = 236
+        XCTAssertTrue(SourceResolver.tooSmallToBeWhole(flac, bytes: 6_212_098), "Fireball: 6.2 MB for 3:56 is a preview")
+        XCTAssertFalse(SourceResolver.tooSmallToBeWhole(flac, bytes: 27_448_666), "a real FLAC of that length")
+        flac.durationSeconds = nil
+        XCTAssertFalse(SourceResolver.tooSmallToBeWhole(flac, bytes: 1_000), "no length, no judgement")
+        var aac = flac
+        aac.format = StreamFormat(codec: "aac", kbps: 128)
+        aac.durationSeconds = 236
+        XCTAssertFalse(SourceResolver.tooSmallToBeWhole(aac, bytes: 3_800_000), "lossy copies are small by design")
+    }
+
     func testSummaryStatesDepthAndRateAndDropsBitrateWhenLossless() {
         XCTAssertEqual(StreamFormat(codec: "flac", kbps: 4608, sampleRateHz: 192_000, bitDepth: 24).summary, "FLAC · 24-bit · 192 kHz")
         XCTAssertEqual(StreamFormat(codec: "mp3", kbps: 320, sampleRateHz: 44_100).summary, "MP3 · 44.1 kHz · 320 kbps")

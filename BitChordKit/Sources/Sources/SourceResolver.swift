@@ -683,11 +683,41 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         let session = environment.session
         let sounded = try? await withDeadline(Self.firstBytesTimeout) { @Sendable () async throws -> Bool in
             let (bytes, response) = try await session.bytes(for: request)
-            guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else { return false }
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return false }
+            if let total = Self.totalLength(http), Self.tooSmallToBeWhole(stream, bytes: total) {
+                let seconds = stream.durationSeconds ?? 0
+                SourcesLog.w("a \(stream.format.summary) copy of \(total / 1_048_576) MB for \(seconds / 60):"
+                    + (seconds % 60 < 10 ? "0" : "") + "\(seconds % 60) (\(total * 8 / Int64(max(seconds, 1)) / 1_000) kbps) is too small "
+                    + "to be the whole recording: most likely a 30 s preview followed by silence; passing over it")
+                return false
+            }
             for try await _ in bytes { return true }
             return false
         }
         return sounded ?? false
+    }
+
+    /// The whole file's length, from a ranged answer's `Content-Range` (`bytes 0-16383/6212098`)
+    /// or a whole answer's `Content-Length`.
+    static func totalLength(_ response: HTTPURLResponse) -> Int64? {
+        if let range = response.value(forHTTPHeaderField: "Content-Range"),
+           let slash = range.lastIndex(of: "/"), let total = Int64(range[range.index(after: slash)...]), total > 0 {
+            return total
+        }
+        if response.statusCode == 200, response.expectedContentLength > 0 { return response.expectedContentLength }
+        return nil
+    }
+
+    /// The lowest average bitrate a lossless copy of a whole song is believed at. CD-quality FLAC
+    /// of music runs 600–1,100 kbps and very quiet recordings about 400; a 30 s preview padded
+    /// with silence to the song's length comes out far lower ('Fireball' by Pitbull: 6.2 MB for
+    /// 3:56, 210 kbps, silent from 0:29; 2026-12-12).
+    static let losslessFloorKbps: Int64 = 300
+
+    /// Whether `bytes` is too few for `stream` to hold its whole recording losslessly.
+    static func tooSmallToBeWhole(_ stream: ResolvedStream, bytes: Int64) -> Bool {
+        guard stream.format.isLossless == true, let seconds = stream.durationSeconds, seconds >= 60 else { return false }
+        return bytes * 8 / Int64(seconds) / 1_000 < losslessFloorKbps
     }
 
     /// Runs `block`, turning a failure into nil and a log line: a source that throws costs the
