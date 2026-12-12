@@ -315,7 +315,7 @@ final class AppModel {
             youTubeSearch: InnerTubeSongSearch(repository: repository),
             youTubeStreams: youTubeStreams
         ))
-        sourceResolver = SourceResolver(registry: sourceRegistry)
+        sourceResolver = SourceResolver(registry: sourceRegistry, directLookups: .shared)
 
         // Tests share no figures through the real defaults.
         let facts = StreamFactsBook(defaults: launch.integratesWithSystem ? .standard : nil)

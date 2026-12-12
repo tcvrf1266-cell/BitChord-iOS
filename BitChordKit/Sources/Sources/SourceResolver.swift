@@ -38,15 +38,19 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     private let directSourceWait: TimeInterval
     private let aheadSourceWait: TimeInterval
     private let substituteTimeout: TimeInterval
+    private let directLookups: DirectLookups
     private let lookupsLock = NSLock()
     /// The ranked sources' lookups a YouTube win left running, by video id; see ``takeStillLooking(_:)``.
     private var stillLooking: [String: Task<ResolvedStream?, Never>] = [:]
 
     /// `directSourceWait`, `aheadSourceWait` and `substituteTimeout` replace the caps of the same
-    /// names; tests use them to avoid sleeping that long.
+    /// names; tests use them to avoid sleeping that long. `directLookups` is what has been learned
+    /// about addons keyed by YouTube id: the app passes ``DirectLookups/shared``, which outlives a
+    /// launch; the default forgets with the resolver.
     public init(registry: SourceRegistry, directSourceWait: TimeInterval? = nil, aheadSourceWait: TimeInterval? = nil,
-                substituteTimeout: TimeInterval? = nil) {
+                substituteTimeout: TimeInterval? = nil, directLookups: DirectLookups = DirectLookups(defaults: nil)) {
         self.registry = registry
+        self.directLookups = directLookups
         self.directSourceWait = directSourceWait ?? Self.directSourceWait
         self.aheadSourceWait = aheadSourceWait ?? Self.aheadSourceWait
         self.substituteTimeout = substituteTimeout ?? Self.substituteTimeout
@@ -588,6 +592,13 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     ) async throws -> ResolvedStream? {
         let atmos: Bool
         if let atmosWanted { atmos = atmosWanted } else { atmos = await environment.atmosWanted() }
+        // By the YouTube id first, where the addon is known to file its catalogue that way: no
+        // search, so nothing spent from a search quota.
+        var askedDirectly = false
+        if let youTubeId = target.youTubeId, source.kind == .addon, directLookups.asksDirectly(source.configId) {
+            askedDirectly = true
+            if let stream = try await directStream(source, youTubeId, target, tier) { return stream }
+        }
         for query in TrackMatcher.queries(target) {
             guard let candidates = try await attempt(source, {
                 try await source.search(query, limit: Self.matchCandidates, waitForAll: waitForAll, tier: tier)
@@ -615,9 +626,38 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                 matches = matches.filter { Self.mayStartSongRow($0, target, from: source) }
             }
             if matches.isEmpty { continue }
-            return try await streamBest(source, matches, target, tier, atmosWanted: atmos)
+            return try await streamBest(source, matches, target, tier, atmosWanted: atmos, askedDirectly: askedDirectly)
         }
         return nil
+    }
+
+    /// `source`'s copy of the YouTube video `youTubeId`, asked for by that id with no search, or nil
+    /// to fall back to searching.
+    ///
+    /// The id is the identity check: it names the very recording playing, so the matcher's title,
+    /// artist and length tests have nothing to add, and the row's length is the YouTube row's. A
+    /// lossy copy when lossless was asked is still taken (marked ``ResolvedStream/belowRequest``):
+    /// the log showed a search almost never finding a lossless copy where the id had only AAC (4
+    /// tracks of 54), and that search is what costs quota.
+    private func directStream(
+        _ source: MusicSource,
+        _ youTubeId: String,
+        _ target: TrackMatcher.Target,
+        _ tier: StreamRequest.Tier
+    ) async throws -> ResolvedStream? {
+        guard var stream = try await attempt(source, { try await source.stream(trackId: youTubeId, tier: tier) }) else {
+            SourcesLog.d("\(source.displayName) has nothing under \(youTubeId) asked directly; searching for '\(target.title)'")
+            return nil
+        }
+        stream.durationSeconds = stream.durationSeconds ?? target.durationSec
+        stream.sourceConfigId = source.configId
+        let served = stream.format
+        if tier == .lossless, served.isLossless != true, !served.isDolbyAtmos, !Self.statesNothingLossy(served) {
+            stream.belowRequest = true
+        }
+        SourcesLog.d("\(source.displayName) asked directly for '\(target.title)' (\(youTubeId)), no search → \(served.summary)"
+            + (stream.belowRequest ? " (below request)" : ""))
+        return stream
     }
 
     /// Whether `match` is near enough to a song row's length to start it (``startDriftSec``). The
@@ -641,7 +681,8 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         _ matches: [Song],
         _ target: TrackMatcher.Target,
         _ tier: StreamRequest.Tier,
-        atmosWanted: Bool
+        atmosWanted: Bool,
+        askedDirectly: Bool = false
     ) async throws -> ResolvedStream? {
         let wantsLossless = tier == .lossless
         var settleFor: ResolvedStream?
@@ -650,6 +691,11 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
             guard var stream = try await attempt(source, { try await source.stream(trackId: trackId, tier: tier) }) else {
                 SourcesLog.d("\(source.displayName) has no stream for '\(match.title)' (\(trackId)); trying its next match, if any")
                 continue
+            }
+            // A row filed under the YouTube id asked about: this addon can be asked by id next time.
+            // Unless it was just asked by that id and had nothing — then it needs the search first.
+            if source.kind == .addon, let youTubeId = target.youTubeId, trackId == youTubeId {
+                if askedDirectly { directLookups.noteRefused(source.configId) } else { directLookups.noteKeyed(source.configId) }
             }
             // The row knows how long the recording is; the URL doesn't.
             stream.durationSeconds = TrackMatcher.secondsOf(match.durationText) ?? stream.durationSeconds

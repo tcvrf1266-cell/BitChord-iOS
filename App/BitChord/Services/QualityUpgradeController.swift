@@ -92,7 +92,7 @@ final class SourceUpgradeSearch: QualityUpgradeSearching, @unchecked Sendable {
         isWorthSwapping: @escaping @Sendable (ResolvedStream) -> Bool
     ) async throws -> ResolvedStream? {
         let matcherTarget = TrackMatcher.Target(target.title, target.artist, durationSec: target.durationSec, album: target.album,
-                                                isExplicit: target.isExplicit, isVideo: target.isVideo)
+                                                isExplicit: target.isExplicit, isVideo: target.isVideo, youTubeId: target.mediaId)
         guard let found = try await resolver.upgradeFor(matcherTarget, playing: format, servedBy: servedBy, request: request()) else { return nil }
         return isWorthSwapping(found) ? found : nil
     }

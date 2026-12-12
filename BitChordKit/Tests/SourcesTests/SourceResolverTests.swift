@@ -710,6 +710,126 @@ final class SourceResolverTests: XCTestCase {
         let target = SourceResolver.target(in: "bitchord://source?s=c&t=t&n=Paniyon%20Sa&a=Atif%20Aslam&d=247&l=Satyameva&e=1&m=1")
         XCTAssertEqual(target, TrackMatcher.Target("Paniyon Sa", "Atif Aslam", durationSec: 247, album: "Satyameva", isExplicit: true, isVideo: true))
     }
+
+    // MARK: Asking an addon by YouTube id (no search, no quota)
+
+    private let youTubeId = "dQw4w9WgXcQ"
+
+    private func directTarget() -> TrackMatcher.Target {
+        TrackMatcher.Target(raceTitle, raceArtist, durationSec: 120, youTubeId: youTubeId)
+    }
+
+    /// An addon whose own row is the YouTube video playing (Muzo Data's are) is learned as keyed by
+    /// YouTube id: the next track goes straight to `/stream`, and the search it skipped is the one
+    /// that costs quota.
+    @MainActor
+    func testAnAddonFilingTracksUnderYouTubeIdsIsAskedByIdWithoutSearching() async throws {
+        let row = Song(videoId: youTubeId, title: raceTitle, artist: raceArtist, durationText: "2:00")
+        let addon = FakeSource("Muzo Data", after: 0, format: StreamFormat(codec: "flac"), kind: .addon, candidates: [row])
+        let (resolver, _) = resolver()
+
+        let first = try await resolver.matchAndStream(addon, directTarget(), .lossless)
+        XCTAssertEqual(first?.format.codec, "flac")
+        XCTAssertEqual(addon.searchCount, 1, "the first time there is nothing learned yet: it searches")
+
+        let second = try await resolver.matchAndStream(addon, directTarget(), .lossless)
+        XCTAssertEqual(second?.format.codec, "flac")
+        XCTAssertEqual(second?.durationSeconds, 120, "the YouTube row's length stands in for the row a search would have given")
+        XCTAssertEqual(second?.sourceConfigId, "Muzo Data")
+        XCTAssertEqual(addon.searchCount, 1, "asked by id: no second search")
+        XCTAssertEqual(addon.streamedIds, [youTubeId, youTubeId])
+    }
+
+    /// Learned, not assumed: an addon whose ids are its own is searched every time, and a track with
+    /// no YouTube id (a source-backed row) never goes direct.
+    @MainActor
+    func testAnAddonWithItsOwnIdsKeepsBeingSearched() async throws {
+        let addon = FakeSource("Tidal addon", after: 0, format: StreamFormat(codec: "flac"), kind: .addon)
+        let (resolver, _) = resolver()
+        _ = try await resolver.matchAndStream(addon, directTarget(), .lossless)
+        _ = try await resolver.matchAndStream(addon, directTarget(), .lossless)
+        XCTAssertEqual(addon.searchCount, 2)
+        XCTAssertEqual(addon.streamedIds, ["Tidal addon-1", "Tidal addon-1"])
+    }
+
+    /// AAC where FLAC was asked is still taken by id, marked below the request: a search almost
+    /// never found FLAC where the id had only AAC, and the search is what costs.
+    @MainActor
+    func testALossyAnswerByIdIsTakenAsBelowRequest() async throws {
+        let row = Song(videoId: youTubeId, title: raceTitle, artist: raceArtist, durationText: "2:00")
+        let addon = FakeSource("Muzo Data", after: 0, format: StreamFormat(codec: "aac", kbps: 256), kind: .addon, candidates: [row])
+        let directLookups = DirectLookups(defaults: nil)
+        directLookups.noteKeyed("Muzo Data")
+        let (base, registry) = resolver()
+        _ = base
+        let resolver = SourceResolver(registry: registry, directLookups: directLookups)
+        let found = try await resolver.matchAndStream(addon, directTarget(), .lossless)
+        XCTAssertEqual(found?.format.codec, "aac")
+        XCTAssertEqual(found?.belowRequest, true)
+        XCTAssertEqual(addon.searchCount, 0)
+    }
+
+    /// An addon that only serves what it was just asked to search for: the direct ask comes back
+    /// empty, the search finds the same id, and the addon goes back to search-first, so it never
+    /// pays for two calls per track.
+    @MainActor
+    func testAnAddonThatNeedsTheSearchFirstStopsBeingAskedById() async throws {
+        let row = Song(videoId: youTubeId, title: raceTitle, artist: raceArtist, durationText: "2:00")
+        let addon = FakeSource("Picky", after: 0, format: StreamFormat(codec: "flac"), kind: .addon, candidates: [row],
+                               servesOnlySearched: true)
+        let (resolver, _) = resolver()
+
+        _ = try await resolver.matchAndStream(addon, directTarget(), .lossless)   // searched; learned keyed
+        let refused = try await resolver.matchAndStream(addon, directTarget(), .lossless)   // by id: nothing; searched
+        XCTAssertEqual(refused?.format.codec, "flac", "the search still plays the track")
+        XCTAssertEqual(addon.searchCount, 2)
+        _ = try await resolver.matchAndStream(addon, directTarget(), .lossless)   // search first again
+        XCTAssertEqual(addon.searchCount, 3)
+        XCTAssertEqual(addon.streamedIds.count, 4, "one wasted direct ask, once")
+    }
+
+    func testOnlyAnElevenCharacterYouTubeIdCountsAsOne() {
+        XCTAssertEqual(TrackMatcher.youTubeId(of: "1IQtaIM3EwU"), "1IQtaIM3EwU")
+        XCTAssertEqual(TrackMatcher.youTubeId(of: "-_aZ09-_aZ0"), "-_aZ09-_aZ0")
+        XCTAssertNil(TrackMatcher.youTubeId(of: SourceRegistry.trackKey(configId: "c", trackId: "1IQtaIM3EwU")))
+        XCTAssertNil(TrackMatcher.youTubeId(of: "short"))
+        XCTAssertNil(TrackMatcher.youTubeId(of: "1IQtaIM3Ew/"))
+        XCTAssertNil(TrackMatcher.youTubeId(of: ""))
+        XCTAssertEqual(TrackMatcher.targetOf(Song(videoId: "1IQtaIM3EwU", title: "t", artist: "a")).youTubeId, "1IQtaIM3EwU")
+        XCTAssertNil(TrackMatcher.targetOf(Song(videoId: "src:c::t", title: "t", artist: "a")).youTubeId)
+    }
+
+    func testDirectLookupsRememberAcrossLaunchesAndRefusalsExpire() throws {
+        let suite = "DirectLookupsTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let clock = TestClock(Date(timeIntervalSince1970: 1_000_000))
+
+        let first = DirectLookups(defaults: defaults, now: { clock.now })
+        first.noteKeyed("muzo")
+        first.noteRefused("picky")
+        let relaunched = DirectLookups(defaults: defaults, now: { clock.now })
+        XCTAssertTrue(relaunched.asksDirectly("muzo"))
+        XCTAssertEqual(relaunched.state(of: "picky"), .refused(since: clock.now))
+        relaunched.noteKeyed("picky")
+        XCTAssertFalse(relaunched.asksDirectly("picky"), "a standing refusal isn't overturned by one more search")
+
+        clock.now += DirectLookups.refusalLifetime + 1
+        XCTAssertEqual(relaunched.state(of: "picky"), .unknown, "a refusal is given another chance in time")
+        relaunched.noteKeyed("picky")
+        XCTAssertTrue(relaunched.asksDirectly("picky"))
+    }
+}
+
+/// A settable clock for ``DirectLookups``.
+private final class TestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _now: Date
+    init(_ now: Date) { _now = now }
+    var now: Date {
+        get { lock.withLock { _now } }
+        set { lock.withLock { _now = newValue } }
+    }
 }
 
 extension StreamRequest {
@@ -735,10 +855,16 @@ final class FakeSource: MusicSource, @unchecked Sendable {
     private var _asked = false
     private var _cancelled = false
     private var _streamed: [String] = []
+    private var _searches = 0
+    /// Like an addon whose `/stream` only knows what its last search returned.
+    private let servesOnlySearched: Bool
+    private var _searchedSinceStream = false
 
     init(_ name: String, after milliseconds: UInt64, format: StreamFormat?, kind: SourceKind = .jioSaavn,
-         candidates: [Song]? = nil, formats: [String: StreamFormat] = [:], config: SourceConfig? = nil) {
+         candidates: [Song]? = nil, formats: [String: StreamFormat] = [:], config: SourceConfig? = nil,
+         servesOnlySearched: Bool = false) {
         self.config = config
+        self.servesOnlySearched = servesOnlySearched
         configId = name
         displayName = name
         self.kind = kind
@@ -751,11 +877,16 @@ final class FakeSource: MusicSource, @unchecked Sendable {
     var asked: Bool { lock.withLock { _asked } }
     var cancelled: Bool { lock.withLock { _cancelled } }
     var streamedIds: [String] { lock.withLock { _streamed } }
+    var searchCount: Int { lock.withLock { _searches } }
 
     func health() async -> SourceHealth { .ok() }
 
     func search(_ query: String, limit: Int, waitForAll: Bool, tier: StreamRequest.Tier?) async throws -> [Song] {
-        lock.withLock { _asked = true }
+        lock.withLock {
+            _asked = true
+            _searches += 1
+            _searchedSinceStream = true
+        }
         do {
             try await Task.sleep(nanoseconds: delay * 1_000_000)
         } catch {
@@ -768,7 +899,12 @@ final class FakeSource: MusicSource, @unchecked Sendable {
     }
 
     func stream(trackId: String, tier: StreamRequest.Tier) async throws -> ResolvedStream? {
-        lock.withLock { _streamed.append(trackId) }
+        let searched: Bool = lock.withLock {
+            _streamed.append(trackId)
+            defer { _searchedSinceStream = false }
+            return _searchedSinceStream
+        }
+        if servesOnlySearched, !searched { return nil }
         guard let chosen = formats[trackId] ?? format else { return nil }
         return ResolvedStream(url: URL(string: "https://\(configId.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "'", with: ""))/\(trackId)")!,
                               origin: kind == .addon ? .addon : .jioSaavn, format: chosen)
