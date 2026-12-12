@@ -154,6 +154,8 @@ struct SpotifyLibraryScreen: View {
             }
         }
         .listStyle(.plain)
+        // The last row scrolls clear of the mini player and the tab bar (on iPad too).
+        .collectionsListBottomInset()
         .navigationTitle(L10n.spotify)
         .boundedRefreshable { await load() }
         .task(id: settings.spotifySpdcToken) { await load() }
@@ -244,6 +246,7 @@ struct SpotifyPlaylistScreen: View {
             }
         }
         .listStyle(.plain)
+        .collectionsListBottomInset()
         .navigationTitle(route.name)
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }

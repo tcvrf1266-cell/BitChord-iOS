@@ -107,7 +107,6 @@ struct AccountScreen: View {
             }
         }
         .settingsGroupList()
-        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle(L10n.accountScrobbling)
         .navigationDestination(isPresented: $openingAI) { AIPlaylistAccountsScreen() }
         .navigationBarTitleDisplayMode(.inline)
