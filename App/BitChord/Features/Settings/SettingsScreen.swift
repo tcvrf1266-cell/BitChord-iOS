@@ -360,6 +360,9 @@ struct SettingsScreen: View {
             SettingsRow(symbol: "circle.hexagongrid.fill", title: L10n.playerTheme,
                         subtitle: settings.playerTheme.settingsDetail,
                         value: settings.playerTheme.settingsLabel) { pickingPlayerTheme = true }
+        case .audioFirst:
+            SettingsToggleRow(symbol: "waveform.badge.exclamationmark", title: L10n.audioFirst,
+                              subtitle: L10n.audioFirstSubtitle, isOn: $settings.audioFirst)
         case .animatedCoverArt:
             SettingsToggleRow(symbol: "play.square.stack", title: L10n.animatedCoverArt,
                               subtitle: L10n.animatedCoverArtSubtitle, isOn: $settings.animatedCanvas)

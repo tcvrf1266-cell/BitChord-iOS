@@ -407,6 +407,25 @@ public final class AppSettings {
 
     // MARK: Canvas
 
+    /// Audio first: every byte goes to the music. Turning it on stops animated covers (canvas) and
+    /// the music-video picture, which stream for the whole track and compete with the audio on a
+    /// weak connection; turning it off puts back what they were set to before.
+    public var audioFirst: Bool = false {
+        didSet {
+            write(.audioFirst, audioFirst)
+            guard !isLoading, audioFirst != oldValue else { return }
+            if audioFirst {
+                defaults.set(animatedCanvas, forKey: Key.audioFirstSavedCanvas.rawValue)
+                defaults.set(musicVideoQuality.rawValue, forKey: Key.audioFirstSavedVideo.rawValue)
+                animatedCanvas = false
+                musicVideoQuality = .off
+            } else {
+                animatedCanvas = defaults.object(forKey: Key.audioFirstSavedCanvas.rawValue) as? Bool ?? true
+                musicVideoQuality = defaults.string(forKey: Key.audioFirstSavedVideo.rawValue).flatMap(MusicVideoQuality.init(rawValue:)) ?? .auto
+            }
+        }
+    }
+
     /// A looping video behind the cover when one is published for the track.
     public var animatedCanvas: Bool = true {
         didSet { write(.animatedCanvas, animatedCanvas) }
@@ -1093,6 +1112,7 @@ public final class AppSettings {
         lastPlayerScreen = readEnum(.lastPlayerScreen, default: .main)
 
         animatedCanvas = readBool(.animatedCanvas, default: true)
+        audioFirst = readBool(.audioFirst, default: false)
         canvasOverCellular = readBool(.canvasOverCellular, default: false)
         spotifyCanvasAutoHide = readBool(.spotifyCanvasAutoHide, default: true)
         prioritizeSpotifyCanvas = readBool(.prioritizeSpotifyCanvas, default: false)

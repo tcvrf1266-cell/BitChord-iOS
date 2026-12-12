@@ -3632,6 +3632,10 @@ enum L10n {
     static var artworkGlowSubtitle: String { tr("artwork_glow_subtitle") }
     /// Coloured mini player
     static var tintedMiniPlayer: String { tr("tinted_mini_player") }
+    /// Audio first
+    static var audioFirst: String { tr("audio_first") }
+    /// No animated covers or music-video picture: all the connection goes to the music.
+    static var audioFirstSubtitle: String { tr("audio_first_subtitle") }
     /// The mini player takes on the colour of the cover
     static var tintedMiniPlayerSubtitle: String { tr("tinted_mini_player_subtitle") }
 }

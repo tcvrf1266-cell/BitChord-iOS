@@ -155877,6 +155877,74 @@
           }
         }
       }
+    },
+    "audio_first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio first"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Priorità all'audio"
+          }
+        }
+      }
+    },
+    "audio_first_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No animated covers or music-video picture: all the connection goes to the music."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niente copertine animate né video musicali: tutta la connessione va alla musica."
+          }
+        }
+      }
+    },
+    "settings_info_audio_first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps the connection for the music."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiene la connessione per la musica."
+          }
+        }
+      }
+    },
+    "settings_info_audio_first_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animated covers (canvas) and the music-video picture stream for the whole song and compete with the audio, which on a weak connection means lower quality or pauses. With this on they are not loaded; turning it off brings back your previous choices."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le copertine animate (canvas) e il video musicale restano in streaming per tutto il brano e tolgono banda all'audio: con una connessione debole significa qualità più bassa o pause. Con questa opzione non vengono caricati; disattivandola tornano le scelte di prima."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
