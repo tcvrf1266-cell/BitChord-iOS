@@ -134,7 +134,9 @@ jobs:
           key: build-${{ inputs.mode }}-${{ runner.arch }}-${{ steps.xcode.outputs.key }}-${{ github.run_id }}
 
       # Only the newest build cache of a mode is ever restored; the older ones would just crowd the
-      # repository's 10 GB of cache space.
+      # repository's 10 GB of cache space. Only this branch's are deleted: a run can restore caches
+      # of its own branch and the default branch alone, so deleting another branch's newest cache
+      # sends that branch's next build back to compiling everything.
       - name: Delete older build caches
         if: ${{ !cancelled() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') }}
         continue-on-error: true
@@ -143,7 +145,8 @@ jobs:
           PREFIX: build-${{ inputs.mode }}-
           KEEP: build-${{ inputs.mode }}-${{ runner.arch }}-${{ steps.xcode.outputs.key }}-${{ github.run_id }}
         run: |
-          gh cache list -R "$GITHUB_REPOSITORY" --key "$PREFIX" --limit 100 --json key --jq '.[].key' |
+          gh cache list -R "$GITHUB_REPOSITORY" --key "$PREFIX" --limit 100 --json key,ref \
+            --jq ".[] | select(.ref == \"$GITHUB_REF\") | .key" |
             while read -r key; do
               [ "$key" = "$KEEP" ] || gh cache delete -R "$GITHUB_REPOSITORY" "$key"
             done
