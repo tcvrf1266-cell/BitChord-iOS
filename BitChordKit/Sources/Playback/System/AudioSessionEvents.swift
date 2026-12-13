@@ -149,6 +149,7 @@ final class AudioSessionController {
     private func observe() {
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] note in
+            PlaybackLog.info(Self.describeInterruption(note.userInfo))
             guard let event = Self.interruptionEvent(note.userInfo) else { return }
             MainActor.assumeIsolated {
                 if case .interruptionBegan = event { self?.isActive = false }
@@ -158,16 +159,77 @@ final class AudioSessionController {
         observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) { [weak self] note in
             let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
             let reason = raw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+            let previous = (note.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription)
+                .map { Self.describe(outputs: $0.outputs) } ?? "?"
             MainActor.assumeIsolated {
+                if let self {
+                    let now = Self.describe(outputs: self.session.currentRoute.outputs)
+                    PlaybackLog.info("audio route changed (\(Self.name(of: reason))): \(previous) → \(now)")
+                }
                 // A DAC plugged in or out: follow it with the preferred rate. Not for the change our
                 // own rate request causes, which would only ask again for the same thing.
                 if reason != .categoryChange, reason != .routeConfigurationChange { self?.applyPreferredSampleRate() }
                 if reason == .oldDeviceUnavailable { self?.onEvent(.outputDeviceUnavailable) }
             }
         })
+        observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereLostNotification, object: session, queue: .main) { _ in
+            PlaybackLog.warning("media services were lost (the system audio server stopped)")
+        })
+        observers.append(center.addObserver(forName: AVAudioSession.silenceSecondaryAudioHintNotification, object: session, queue: .main) { note in
+            let raw = note.userInfo?[AVAudioSessionSilenceSecondaryAudioHintTypeKey] as? UInt
+            let began = raw.flatMap(AVAudioSession.SilenceSecondaryAudioHintType.init(rawValue:)) == .begin
+            PlaybackLog.debug("another app's audio \(began ? "started" : "stopped") (silence-secondary-audio hint)")
+        })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.onEvent(.mediaServicesReset) }
         })
+    }
+
+    /// One diagnostic line for an interruption notification, including the ones the engine ignores
+    /// (an "app was suspended" interruption is history, but it still explains a gap in the log).
+    nonisolated static func describeInterruption(_ info: [AnyHashable: Any]?) -> String {
+        guard let raw = info?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: raw) else { return "audio interruption (no type)" }
+        switch type {
+        case .began:
+            let reason = (info?[AVAudioSessionInterruptionReasonKey] as? UInt).flatMap(AVAudioSession.InterruptionReason.init(rawValue:))
+            let name: String
+            switch reason {
+            case .appWasSuspended?: name = "app was suspended"
+            case .builtInMicMuted?: name = "built-in mic muted"
+            case .routeDisconnected?: name = "route disconnected"
+            case .default?: name = "another app or a call took the audio"
+            default: name = "unknown reason"
+            }
+            return "audio interruption began: \(name)"
+        case .ended:
+            let options = (info?[AVAudioSessionInterruptionOptionKey] as? UInt).map(AVAudioSession.InterruptionOptions.init) ?? []
+            return "audio interruption ended, \(options.contains(.shouldResume) ? "system says resume" : "system says don't resume")"
+        @unknown default:
+            return "audio interruption (type \(raw))"
+        }
+    }
+
+    /// The outputs of a route by port type ("BluetoothA2DPOutput"), never by device name.
+    nonisolated static func describe(outputs: [AVAudioSessionPortDescription]) -> String {
+        guard !outputs.isEmpty else { return "no output" }
+        return outputs.map { port in
+            port.isSpatialAudioEnabled ? "\(port.portType.rawValue) (spatial)" : port.portType.rawValue
+        }.joined(separator: "+")
+    }
+
+    nonisolated static func name(of reason: AVAudioSession.RouteChangeReason?) -> String {
+        switch reason {
+        case .newDeviceAvailable?: return "new device"
+        case .oldDeviceUnavailable?: return "device gone"
+        case .categoryChange?: return "category change"
+        case .override?: return "override"
+        case .wakeFromSleep?: return "wake from sleep"
+        case .noSuitableRouteForCategory?: return "no suitable route"
+        case .routeConfigurationChange?: return "configuration change"
+        case .unknown?: return "unknown"
+        default: return "reason \(reason.map { String($0.rawValue) } ?? "?")"
+        }
     }
 
     nonisolated static func interruptionEvent(_ info: [AnyHashable: Any]?) -> AudioSessionEvent? {

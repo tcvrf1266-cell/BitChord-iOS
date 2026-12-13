@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 LINE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) ([DIWE]) (\S+) \[([^\]]*)\] ?(.*)$")
+MARK_CONTEXT_CATEGORIES = ("Glitch", "Playback", "Automix", "Activation", "Health", "Network", "Player")
 SEARCH_CREDIT = 0.25  # Muzo Data: each search costs a quarter credit; streams are free.
 
 
@@ -79,6 +80,28 @@ def find(pattern: str, entries: list[Entry], category: str | None = None) -> lis
     return out
 
 
+def hiccup_cause(hiccup: Entry, entries: list[Entry], window: float = 3.0) -> str:
+    """What happened in the few seconds before a hiccup: a crossfade handoff, a seek, a new track."""
+    before = [e for e in entries if 0 <= (hiccup.at - e.at).total_seconds() <= window and e is not hiccup]
+    if any(e.category == "Playback" and e.text.startswith("handoff at") for e in before):
+        return "crossfade handoff"
+    if any(e.category == "Playback" and "at a seek to" in e.text for e in before):
+        return "seek"
+    if any(e.category == "Playback" and e.text.startswith("clock started") for e in before):
+        return "track start"
+    return "nothing logged"
+
+
+def latest_build(entries: list[Entry]) -> list[Entry]:
+    """The entries from the first launch of the build the log ends with (header text after 'log started:')."""
+    starts = [e for e in entries if e.category == "App" and e.text.startswith("log started:")]
+    if not starts:
+        return entries
+    build = starts[-1].text.split(" · ")[0]
+    first = next(e for e in starts if e.text.split(" · ")[0] == build)
+    return [e for e in entries if e.at >= first.at]
+
+
 def section(title: str, lines: list[str]) -> str:
     return f"\n## {title}\n\n" + ("\n".join(lines) if lines else "_nothing_") + "\n"
 
@@ -91,10 +114,24 @@ def report(entries: list[Entry], context: int) -> str:
     out.append("# BitChord log report\n")
     out.append(f"- From {entries[0].at:%Y-%m-%d %H:%M} to {entries[-1].at:%Y-%m-%d %H:%M}, {len(entries)} entries, "
                f"{len(starts)} app launch(es) with the log on")
-    for start in starts[-3:]:
-        out.append(f"- {start.at:%Y-%m-%d %H:%M}: {start.text[len('log started: '):]}")
     levels = Counter(e.level for e in entries)
     out.append(f"- Levels: E {levels['E']}, W {levels['W']}, I {levels['I']}, D {levels['D']}")
+
+    # Launches, how the previous run ended, and the audio session
+    lines = []
+    launches = [e for e in entries if e.category == "App"
+                and (e.text.startswith("log started:") or e.text.startswith("previous run's last line"))]
+    if len(launches) > 12:
+        lines.append(f"- {len(launches) - 12} earlier launch lines left out")
+    for entry in launches[-12:]:
+        lines.append(f"- {entry.at:%m-%d} {entry.short(260)}")
+    session = [e for e in entries if e.category == "Playback" and re.search(
+        r"^(audio interruption|audio route changed|media services were)", e.text)]
+    for entry in session[:40]:
+        lines.append(f"- {entry.at:%m-%d} {entry.short(200)}")
+    if len(session) > 40:
+        lines.append(f"- … and {len(session) - 40} more audio-session lines")
+    out.append(section("Launches and audio-session events", lines))
 
     # Problems the listener marked
     marks = [e for e in entries if e.category == "Mark"]
@@ -102,8 +139,8 @@ def report(entries: list[Entry], context: int) -> str:
     for mark in marks:
         lines.append(f"### {mark.at:%Y-%m-%d %H:%M:%S} — {mark.text}\n")
         window = [e for e in entries if e is not mark and abs((e.at - mark.at).total_seconds()) <= context
-                  and (e.level in "WE" or e.category in ("Glitch", "Playback", "Health", "Network"))]
-        lines.append(f"Lines within {context} s (warnings, errors, playback, health):\n")
+                  and (e.level in "WE" or e.category in MARK_CONTEXT_CATEGORIES)]
+        lines.append(f"Lines within {context} s (warnings, errors, playback, automix, health):\n")
         lines.append("```")
         lines.extend(e.short() for e in window[-40:]) if window else lines.append("(none)")
         lines.append("```\n")
@@ -123,6 +160,17 @@ def report(entries: list[Entry], context: int) -> str:
         lines.append("- _This log predates stall/hiccup lines (added in builds after 2026-12-13): only holds are counted._")
     for entry, _ in (stalls + hiccups)[:15]:
         lines.append(f"  - {entry.short(180)}")
+    if hiccups:
+        causes = Counter(hiccup_cause(entry, entries) for entry, _ in hiccups)
+        lines.append("- What came just before each hiccup (3 s): "
+                     + ", ".join(f"{cause} {count}" for cause, count in causes.most_common()))
+    quiets = find(r"^quiet: ", entries, "Glitch")
+    lines.append(f"- Quiet stretches (deck turned down with no fade running): **{len(quiets)}**")
+    for entry, _ in quiets[:5]:
+        lines.append(f"  - {entry.short(180)}")
+    traces = find(r"^handoff trace", entries, "Playback")
+    for entry, _ in traces[:3]:
+        lines.append(f"  - trace: {entry.short(400)}")
     fades = find(r"fade done: ([\d.]+) s \(([^)]*)\), longest step (\d+) ms, start latency (\d+) ms", entries)
     if fades:
         steps = [float(m.group(3)) for _, m in fades]
@@ -237,8 +285,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("logs", nargs="+", help="diagnostic log files (bitchord.log, bitchord.1.log, shared copies)")
     parser.add_argument("--context", type=int, default=20, help="seconds of log shown around each marked problem")
+    parser.add_argument("--all", action="store_true",
+                        help="report every build in the files (default: only the build the log ends with)")
     args = parser.parse_args()
-    sys.stdout.write(report(parse(args.logs), args.context))
+    entries = parse(args.logs)
+    sys.stdout.write(report(entries if args.all else latest_build(entries), args.context))
     return 0
 
 
