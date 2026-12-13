@@ -93,9 +93,16 @@ public final class SourceRegistry {
             .compactMap { current.instances[$0.element.id] }
     }
 
-    /// The common eligibility gate for playback and download walks.
+    /// The common eligibility gate for playback and download walks. An addon listed twice at the
+    /// same address (the same server, path and key) is asked once: two copies of one addon made
+    /// every lookup twice, which spends its daily quota twice for the same answer.
     public nonisolated static func enabledConfigs(_ configs: [SourceConfig]) -> [SourceConfig] {
-        configs.filter { $0.enabled && $0.isComplete }
+        var seen = Set<String>()
+        return configs.filter { config in
+            guard config.enabled && config.isComplete else { return false }
+            guard config.kind == .addon else { return true }
+            return seen.insert(canonicalUrl(AddonClient.normalizeBase(config.baseUrl))).inserted
+        }
     }
 
     /// ``active()``, minus the kinds the connection's ceiling doesn't pay for (the request's

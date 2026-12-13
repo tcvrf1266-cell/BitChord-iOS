@@ -88,6 +88,10 @@ public final class AudioPlayerEngine {
     public internal(set) var duration: TimeInterval = 0
     public internal(set) var lastError: PlaybackError?
     public internal(set) var stats: PlaybackStats?
+    /// Whether the five-second stats sample also reads the item's access log (bitrate as
+    /// transferred, bytes, stalls): a synchronous call that can hold the main thread while the
+    /// media server is busy, so it is made only while something shows those figures.
+    @ObservationIgnored public var samplesTransferFigures = false
     /// How ``currentItem``'s audio reaches the output: through the DSP tap, bit-transparent
     /// (lossless with nothing to process), or passed through for spatial rendering (Atmos). Nil
     /// until the item has opened. What the audio pipeline dialog reports.
@@ -660,7 +664,9 @@ public final class AudioPlayerEngine {
             let sampled = await PlaybackStatsSampler.sample(
                 itemID: entry.item.id,
                 playerItem: entry.playerItem,
-                declared: entry.declaredFormat
+                declared: entry.declaredFormat,
+                previous: self?.stats,
+                transfer: self?.samplesTransferFigures ?? false
             )
             guard !Task.isCancelled, let self, self.active.current === entry else { return }
             self.stats = sampled
