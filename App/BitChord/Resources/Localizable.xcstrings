@@ -155945,6 +155945,57 @@
           }
         }
       }
+    },
+    "mark_problem" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark a problem here"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segnala un problema qui"
+          }
+        }
+      }
+    },
+    "mark_problem_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writes a marker into the diagnostic log at this moment, with the track and position playing, so the problem can be found in the log."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrive un segno nel log diagnostico in questo momento, con il brano e il punto in riproduzione, così il problema si ritrova nel log."
+          }
+        }
+      }
+    },
+    "problem_marked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marked in the log · #%1$lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segnato nel log · n. %1$lld"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

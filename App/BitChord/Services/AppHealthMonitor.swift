@@ -2,6 +2,7 @@ import BitChordCore
 import Foundation
 import MetricKit
 import os
+import Sources
 import UIKit
 
 /// Puts what the system knows about the app's health into the diagnostic log, so a log taken after
@@ -80,6 +81,14 @@ final class AppHealthMonitor {
         let playing = AppModel.current?.player.isPlaying ?? false
         guard onScreen || playing else { return }
         TrackLog.d(Self.category, Self.snapshot(), about: nil)
+        TrackLog.i(Self.category, Self.tallies(network: AppModel.current?.network.status), about: nil)
+    }
+
+    /// What has been counted so far: audio stalls and hiccups this session, requests each addon
+    /// was sent today, and the connection. One line, so a log answers "how often" at a glance.
+    nonisolated static func tallies(network: NetworkStatus?) -> String {
+        "tallies: session \(DiagnosticCounters.shared.summary()) · addon requests today (UTC) "
+            + "\(AddonUsageLedger.shared.summary()) · network \(network?.logDescription ?? "unknown")"
     }
 
     private func thermalChanged() {
