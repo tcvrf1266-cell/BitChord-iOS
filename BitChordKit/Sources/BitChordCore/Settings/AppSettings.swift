@@ -234,7 +234,8 @@ public final class AppSettings {
 
     /// Play from the lock screen, headphones or the car with nothing queued shuffles the
     /// downloads, else Liked Music, instead of doing nothing (Mornye's `shuffleLibraryWhenEmpty`).
-    public var shuffleLibraryWhenEmpty: Bool = true {
+    /// Off by default: a car that sends Play as it connects must not start music on its own.
+    public var shuffleLibraryWhenEmpty: Bool = false {
         didSet { write(.shuffleLibraryWhenEmpty, shuffleLibraryWhenEmpty) }
     }
 
@@ -1089,7 +1090,7 @@ public final class AppSettings {
         swipeToPlayNext = readBool(.swipeToPlayNext, default: false)
         dontRepeatSuggestions = readBool(.dontRepeatSuggestions, default: false)
         queueNoDuplicates = readBool(.queueNoDuplicates, default: false)
-        shuffleLibraryWhenEmpty = readBool(.shuffleLibraryWhenEmpty, default: true)
+        shuffleLibraryWhenEmpty = readBool(.shuffleLibraryWhenEmpty, default: false)
         preferMusicOnly = readBool(.preferMusicOnly, default: false)
         smartVersionAlignment = readBool(.smartVersionAlignment, default: true)
         adaptiveQuality = readBool(.adaptiveQuality, default: true)
