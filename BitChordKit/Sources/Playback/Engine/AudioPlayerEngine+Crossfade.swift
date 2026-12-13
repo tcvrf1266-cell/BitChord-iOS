@@ -84,9 +84,33 @@ extension AudioPlayerEngine: CrossfadeHost {
         deck.retire(rate: rate)
     }
 
+    /// Undoing a beatmatch stretch at once is a tempo jump the ear catches (Automix plays an
+    /// incoming song up to several percent off its own tempo through the blend). A change over
+    /// ``rateRampThreshold`` on the playing deck eases back over ``rateRampLength`` instead, the
+    /// way a DJ lets the pitch fader return; anything else is set at once.
     func setRate(_ rate: Float, on deck: TransitionDeck) {
-        (deck as? PlaybackDeck)?.rate = rate
+        guard let deck = deck as? PlaybackDeck else { return }
+        rateRampTask?.cancel()
+        rateRampTask = nil
+        let from = deck.rate
+        guard deck === active, abs(from - rate) > Self.rateRampThreshold else {
+            deck.rate = rate
+            return
+        }
+        let steps = Self.rateRampSteps
+        let pause = Self.rateRampLength / Double(steps)
+        rateRampTask = Task { @MainActor [weak self, weak deck] in
+            for step in 1...steps {
+                guard (try? await Task.sleep(for: .seconds(pause))) != nil else { return }
+                guard let self, let deck, deck === self.active, !self.crossfade.isTransitioning else { return }
+                deck.rate = from + (rate - from) * Float(step) / Float(steps)
+            }
+        }
     }
+
+    static let rateRampThreshold: Float = 0.004
+    static let rateRampLength: TimeInterval = 4
+    static let rateRampSteps = 16
 
     func finishSleepFade(on deck: TransitionDeck) {
         deck.playWhenReady = false

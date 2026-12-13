@@ -200,6 +200,17 @@ struct AIPlaylistBuilder: Sendable {
                         try await Task.sleep(for: Self.busyPause)
                         continue
                     }
+                    // A per-minute limit (Groq's tokens per minute) says how long to wait: a few
+                    // seconds, after which the same model answers again. Waiting keeps the playlist
+                    // from the AI the listener chose rather than handing its last rounds to another.
+                    if case .rateLimited(let detail) = failure, retries < Self.limitRetries,
+                       let wait = Self.waitHint(detail), wait <= Self.longestLimitWait {
+                        retries += 1
+                        TrackLog.w("AIPlaylist", "round \(round + 1) hit \(asker.label)'s per-minute limit; "
+                                   + "asking it again in \(Int(wait.components.seconds) + 1) s", about: nil)
+                        try await Task.sleep(for: wait + .seconds(1))
+                        continue
+                    }
                     retries = 0
                     askers.removeFirst()
                     TrackLog.w("AIPlaylist", "round \(round + 1) failed (\(failure.localizedDescription)); keeping \(before) songs, "
@@ -239,6 +250,23 @@ struct AIPlaylistBuilder: Sendable {
     static let maxRounds = 10
     /// How often a busy model is asked again in one round, and the pause before each.
     static let busyRetries = 1
+    /// Per-minute limit waits in a row for one model before the next one in the plan is asked.
+    static let limitRetries = 3
+    static let longestLimitWait: Duration = .seconds(30)
+
+    /// The wait a rate-limit message names: "Please try again in 7.48s", "retry in 1m2.5s",
+    /// "Please retry in 30s". Nil when it names none.
+    static func waitHint(_ message: String) -> Duration? {
+        let pattern = #"(?:try again|retry) in (?:(\d+)m)?(\d+(?:\.\d+)?)s"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+              let hit = regex.firstMatch(in: message, range: NSRange(message.startIndex..., in: message)) else { return nil }
+        func group(_ index: Int) -> Double? {
+            guard let range = Range(hit.range(at: index), in: message) else { return nil }
+            return Double(message[range])
+        }
+        let seconds = (group(1) ?? 0) * 60 + (group(2) ?? 0)
+        return seconds > 0 ? .milliseconds(Int((seconds * 1_000).rounded(.up))) : nil
+    }
     static let busyPause: Duration = .seconds(4)
 
     private func settle(_ queue: AIMatchQueue) async throws {

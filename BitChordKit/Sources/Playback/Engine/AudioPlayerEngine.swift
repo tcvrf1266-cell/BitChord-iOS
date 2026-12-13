@@ -243,6 +243,8 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var preloadGeneration = 0
     @ObservationIgnored var armTask: Task<Void, Never>?
     @ObservationIgnored var statsTask: Task<Void, Never>?
+    /// Eases the incoming song back to its own tempo after an Automix blend stretched it.
+    @ObservationIgnored var rateRampTask: Task<Void, Never>?
     @ObservationIgnored var sleepTask: Task<Void, Never>?
     @ObservationIgnored var tickerTask: Task<Void, Never>?
     @ObservationIgnored var samplerTask: Task<Void, Never>?
@@ -298,7 +300,7 @@ public final class AudioPlayerEngine {
         checkpoint()
         cancelSwap()
         crossfade.release()
-        [loadTask, preloadTask, armTask, statsTask, sleepTask, tickerTask, samplerTask].forEach { $0?.cancel() }
+        [loadTask, preloadTask, armTask, statsTask, sleepTask, tickerTask, samplerTask, rateRampTask].forEach { $0?.cancel() }
         silenceScans.values.forEach { $0.cancel() }
         silenceScans.removeAll()
         deckA.invalidate()
@@ -593,6 +595,8 @@ public final class AudioPlayerEngine {
     func applyRate(_ value: Float) {
         let clamped = min(max(value, Self.speedRange.lowerBound), Self.speedRange.upperBound)
         endLiveSkip()
+        rateRampTask?.cancel()
+        rateRampTask = nil
         storedRate = clamped
         if !crossfade.isTransitioning {
             active.rate = clamped
