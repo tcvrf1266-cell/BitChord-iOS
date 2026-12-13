@@ -53754,6 +53754,40 @@
         }
       }
     },
+    "karaoke_off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karaoke off: voice back"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karaoke spento: voce ripristinata"
+          }
+        }
+      }
+    },
+    "karaoke_on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karaoke: voice turned down"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karaoke: voce abbassata"
+          }
+        }
+      }
+    },
     "keep_diagnostic_log" : {
       "extractionState" : "manual",
       "localizations" : {
