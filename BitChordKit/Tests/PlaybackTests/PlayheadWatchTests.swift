@@ -69,6 +69,59 @@ final class PlayheadWatchTests: XCTestCase {
         XCTAssertEqual(feed(slow, rate: 0.9785, watch: &watch), [], "an Automix tempo match is not lost time")
     }
 
+    /// On the phone (1.11.82, Bluetooth) the losses came as a pair half a second apart: one
+    /// stutter, reported once.
+    func testLossesCloseTogetherAreOneHiccup() {
+        var watch = PlayheadWatch()
+        var ticks: [(TimeInterval, TimeInterval)] = even(from: 100, media: 10, count: 4) // last: 100.75 → 10.75
+        ticks.append((101.0, 10.75))                                                       // 0.25 s lost
+        ticks.append((101.25, 11.0))                                                       // keeps time
+        ticks.append((101.5, 11.05))                                                       // 0.2 s lost
+        ticks.append((101.75, 11.10))                                                      // 0.2 s lost
+        ticks += even(from: 102.0, media: 11.35, count: 5)
+        let hiccups: [PlayheadWatch.Hiccup] = feed(ticks, watch: &watch)
+        XCTAssertEqual(hiccups.count, 1)
+        XCTAssertEqual(hiccups.first?.lost ?? 0, 0.65, accuracy: 0.001)
+        XCTAssertEqual(hiccups.first?.at ?? 0, 10.75, accuracy: 0.001)
+        XCTAssertEqual(hiccups.first?.span ?? 0, 1.0, accuracy: 0.001, "from 100.75 to the last tick that lost time")
+    }
+
+    /// An Automix tempo ramp moves the rate a little every tick: still compared, at the mean rate.
+    func testATempoRampIsComparedAtTheMeanRate() {
+        var watch = PlayheadWatch()
+        var wall: TimeInterval = 100
+        var media: TimeInterval = 10
+        var rate: Float = 1.02
+        var hiccups: [PlayheadWatch.Hiccup] = []
+        for _ in 0..<20 {
+            if let hiccup = watch.feed(.init(wall: wall, media: media, rate: rate, steady: true, item: item)) {
+                hiccups.append(hiccup)
+            }
+            let next: Float = max(rate - 0.004, 1)
+            media += 0.25 * Double(rate + next) / 2
+            wall += 0.25
+            rate = next
+        }
+        XCTAssertEqual(hiccups, [], "a ramp that keeps time is quiet")
+
+        // The same ramp with the playhead standing still for half a second is caught.
+        var stuck = PlayheadWatch()
+        wall = 200
+        media = 10
+        rate = 1.02
+        for step in 0..<20 {
+            if let hiccup = stuck.feed(.init(wall: wall, media: media, rate: rate, steady: true, item: item)) {
+                hiccups.append(hiccup)
+            }
+            let next: Float = max(rate - 0.004, 1)
+            if step != 6, step != 7 { media += 0.25 * Double(rate + next) / 2 }
+            wall += 0.25
+            rate = next
+        }
+        XCTAssertEqual(hiccups.count, 1)
+        XCTAssertEqual(hiccups.first?.lost ?? 0, 0.5, accuracy: 0.02)
+    }
+
     func testASeekOrAPauseStartsTheComparisonOver() {
         var watch = PlayheadWatch()
         _ = feed(even(from: 100, media: 10, count: 4), watch: &watch)

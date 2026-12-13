@@ -409,6 +409,9 @@ final class AddonClient: @unchecked Sendable {
         return min(max(stated ?? doubling, cooldownBase), cooldownCap)
     }
 
+    /// In a cooldown after a rate limit (or a run of server errors): calls fail at once until it ends.
+    var isResting: Bool { quietLock.withLock { cooldownUntil > Date() } }
+
     // MARK: Lifecycle
 
     /// Everything held about this addon, dropped: reached when the source is edited or removed.

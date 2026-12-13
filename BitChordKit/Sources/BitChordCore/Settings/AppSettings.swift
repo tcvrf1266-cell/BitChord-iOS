@@ -192,6 +192,10 @@ public final class AppSettings {
         didSet { write(.spatialAudio, spatialAudio) }
     }
 
+    /// Karaoke (the lyrics' microphone disc): the lead voice turned down. Not stored: every launch
+    /// starts with the song as recorded, so nobody is left wondering where the singer went.
+    public var karaoke: Bool = false
+
     /// Playback rate, clamped to ``playbackSpeedRange``.
     public var playbackSpeed: Float = 1.0 {
         didSet {

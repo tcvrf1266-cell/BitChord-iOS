@@ -26,6 +26,12 @@ APP="$DERIVED/Build/Products/Release-iphoneos/BitChord.app"
 [ -d "$APP" ] || { echo "no app at $APP" >&2; exit 1; }
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Info.plist")
 BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Info.plist")
+# Which CI run made this IPA, for the diagnostic log's first line (TrackLog.buildDescription).
+# After the build, so the compiled products and their cache are untouched; before signing.
+if [ -n "${BITCHORD_BUILD_STAMP:-}" ]; then
+  /usr/libexec/PlistBuddy -c "Delete :BitChordBuildStamp" "$APP/Info.plist" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :BitChordBuildStamp string $BITCHORD_BUILD_STAMP" "$APP/Info.plist"
+fi
 
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT

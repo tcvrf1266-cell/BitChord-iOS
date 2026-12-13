@@ -136,19 +136,27 @@ struct TabStack: View {
     /// end just above the mini player instead of guessing its height.
     @State private var windowBottom: CGFloat?
     @State private var accessoryTop: CGFloat?
+    /// How tall the mini player stands above the tab bar (0 with nothing loaded).
+    @State private var accessoryHeight: CGFloat = 0
 
     var body: some View {
         NavigationStack(path: pathBinding) {
             root
                 .appTopBar(TopBarPlacement(tab: tab, route: nil, path: router.path(for: tab)))
+                .clearsBottomAccessory(accessoryHeight)
                 .navigationDestination(for: AppRoute.self) { route in
                     RouteDestination(route: route)
                         .appTopBar(TopBarPlacement(tab: tab, route: route, path: router.path(for: tab)))
+                        .clearsBottomAccessory(accessoryHeight)
                 }
         }
         .environment(\.bottomAccessoryClearance, clearance)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            BottomAccessory(tab: tab, top: $accessoryTop)
+        // Laid over the stack, with each page making room for it itself (clearsBottomAccessory): a
+        // safe-area inset hung outside the NavigationStack reached SwiftUI's idea of a page's safe
+        // area but not the scroll view UIKit draws inside each pushed page, so a list's last rows
+        // ended behind the mini player (screenshots 2026-12-13).
+        .overlay(alignment: .bottom) {
+            BottomAccessory(tab: tab, top: $accessoryTop, height: $accessoryHeight)
         }
         .background {
             Color.clear
@@ -183,6 +191,8 @@ private struct BottomAccessory: View {
     let tab: AppTab
     /// The mini player's top edge, or the accessory's foot when nothing is loaded (global).
     @Binding var top: CGFloat?
+    /// From the mini player's top edge to the accessory's foot: the room a page leaves for it.
+    @Binding var height: CGFloat
     @Environment(PlayerController.self) private var player
     @State private var miniTop: CGFloat?
     @State private var base: CGFloat?
@@ -218,6 +228,12 @@ private struct BottomAccessory: View {
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { base = $0 }
         .onChange(of: reportedTop, initial: true) { _, value in
             if top != value { top = value }
+            let room = max(0, ((base ?? 0) - (value ?? base ?? 0)).rounded())
+            if height != room { height = room }
+        }
+        .onChange(of: base) { _, base in
+            let room = max(0, ((base ?? 0) - (reportedTop ?? base ?? 0)).rounded())
+            if height != room { height = room }
         }
         .animation(.spring(duration: 0.3), value: player.notice?.id)
         .animation(.spring(duration: 0.3), value: player.currentSong == nil)
@@ -310,6 +326,18 @@ struct SheetDestination: View {
             ListeningQuiz()
         case .partyInvite:
             NavigationStack { ListenTogetherScreen() }
+        }
+    }
+}
+
+extension View {
+    /// Room at the foot of a tab's page for the mini player laid over it, as part of the page's own
+    /// safe area: its lists and scroll views end above the mini player, and still scroll under it.
+    func clearsBottomAccessory(_ height: CGFloat) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear
+                .frame(height: height)
+                .allowsHitTesting(false)
         }
     }
 }

@@ -3,7 +3,10 @@ import os
 
 /// BitChord's audio processors in their canonical order, run in place on Float32 PCM:
 ///
-///     spatial widening → equaliser → transition filter → [silence detection] → loudness normalization
+///     voice reduction → spatial widening → equaliser → transition filter → [silence detection] → loudness normalization
+///
+/// Voice reduction (karaoke) goes first, on the stereo image as the track has it: widening first
+/// would move the centred voice it looks for.
 ///
 /// Transition filtering comes last of the three filters: widening is a property
 /// of the track, and a bass swap that ran before it would have its own low end
@@ -30,6 +33,7 @@ import os
 /// `makeAudioProcessingTap()` do that wiring. Settings (`apply`, and each
 /// stage's own setters) are safe from any thread at any time.
 public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
+    public let vocals: VocalReducer
     public let spatial: SpatialAudioProcessor
     public let equalizer: EqualizerProcessor
     public let transition: TransitionFilterProcessor
@@ -56,11 +60,13 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
 
     private static let log = Logger(subsystem: "com.music.bitchord", category: "AudioDSP")
 
-    public init(spatial: SpatialAudioProcessor = SpatialAudioProcessor(),
+    public init(vocals: VocalReducer = VocalReducer(),
+                spatial: SpatialAudioProcessor = SpatialAudioProcessor(),
                 equalizer: EqualizerProcessor = EqualizerProcessor(),
                 transition: TransitionFilterProcessor = TransitionFilterProcessor(),
                 silenceDetector: SilenceDetector = SilenceDetector(),
                 loudness: LoudnessNormalizer = LoudnessNormalizer()) {
+        self.vocals = vocals
         self.spatial = spatial
         self.equalizer = equalizer
         self.transition = transition
@@ -80,6 +86,7 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
     public func apply(_ settings: AudioDSPSettings) {
         equalizer.apply(settings.equalizer)
         spatial.isEnabled = settings.spatialAudio
+        vocals.isEnabled = settings.karaoke
         loudness.setEnabled(settings.loudnessNormalization)
         silenceDetector.isEnabled = settings.skipSilence
     }
@@ -104,6 +111,7 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
     public func configure(sampleRate: Double, channelCount: Int) {
         format.pointee = Format(sampleRate: sampleRate, channelCount: channelCount, nextSourceFrame: -1)
         formatWord.store(FloatPair.pack(Float(sampleRate), Float(max(channelCount, 0))))
+        vocals.configure(sampleRate: sampleRate, channelCount: channelCount)
         spatial.configure(sampleRate: sampleRate, channelCount: channelCount)
         equalizer.configure(sampleRate: sampleRate, channelCount: channelCount)
         transition.configure(sampleRate: sampleRate, channelCount: channelCount)
@@ -134,6 +142,7 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
         let expected = format.pointee.nextSourceFrame
         if let position = sourceFramePosition {
             if expected >= 0 && abs(position - expected) > Self.continuityToleranceFrames {
+                vocals.flush()
                 spatial.flush()
                 equalizer.flush()
                 transition.flush()
@@ -142,6 +151,7 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
         } else if expected >= 0 {
             format.pointee.nextSourceFrame = expected + Int64(channels.frameCount)
         }
+        vocals.process(channels)
         spatial.process(channels)
         equalizer.process(channels)
         transition.process(channels)
@@ -176,6 +186,7 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
     }
 
     public func flush() {
+        vocals.flush()
         spatial.flush()
         equalizer.flush()
         transition.flush()
@@ -186,6 +197,7 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
     public func reset() {
         format.pointee = Format()
         formatWord.store(0)
+        vocals.reset()
         spatial.reset()
         equalizer.reset()
         transition.reset()
@@ -209,14 +221,20 @@ public struct AudioDSPSettings: Equatable, Sendable {
 
     public var skipSilence: Bool
 
+    /// Karaoke: the centred voice turned down (``VocalReducer``). Off by default, and not kept
+    /// between launches.
+    public var karaoke: Bool
+
     public init(equalizer: EqualizerSettings = EqualizerSettings(),
                 spatialAudio: Bool = false,
                 loudnessNormalization: Bool = true,
-                skipSilence: Bool = false) {
+                skipSilence: Bool = false,
+                karaoke: Bool = false) {
         self.equalizer = equalizer
         self.spatialAudio = spatialAudio
         self.loudnessNormalization = loudnessNormalization
         self.skipSilence = skipSilence
+        self.karaoke = karaoke
     }
 }
 

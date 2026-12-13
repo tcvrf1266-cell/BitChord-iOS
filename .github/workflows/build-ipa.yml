@@ -98,8 +98,13 @@ jobs:
           # No Last.fm key is baked in: the IPAs are published at a public address (below), and the
           # app asks for a key at Last.fm sign-in. Scrobbling goes to ListenBrainz, which is free.
           MODE: ${{ inputs.mode }}
+          # Written into the IPA's Info.plist (not the build), so the diagnostic log names the exact
+          # build: "BitChord 1.11 (11, release, run 83, <branch> @ <sha>)".
+          BITCHORD_BUILD_STAMP: run ${{ github.run_number }}, ${{ github.ref_name }} @ ${{ github.sha }}
         run: |
           set -o pipefail
+          BITCHORD_BUILD_STAMP="${BITCHORD_BUILD_STAMP% @ *} @ ${GITHUB_SHA:0:7}"
+          export BITCHORD_BUILD_STAMP
           EXTRA="-clonedSourcePackagesDirPath .spm"
           if [ -n "$LASTFM_API_KEY" ] && [ -n "$LASTFM_API_SECRET" ]; then
             EXTRA="$EXTRA LASTFM_API_KEY=$LASTFM_API_KEY LASTFM_API_SECRET=$LASTFM_API_SECRET"

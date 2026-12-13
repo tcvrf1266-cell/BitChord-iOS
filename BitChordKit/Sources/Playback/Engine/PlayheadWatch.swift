@@ -7,11 +7,11 @@ import Foundation
 /// rides out on its own (the output starved for a moment, a deck starting late in a fade) leaves
 /// no trace: the listener hears a stutter and the log says everything went fine. Each position
 /// tick (a quarter second) compares how far the item moved with how far it should have moved at
-/// its rate; time missing beyond a small tolerance, over one tick or several in a row, is one
-/// hiccup, reported once the playhead runs normally again.
+/// its rate; time missing beyond a small tolerance, over one tick or several close together, is
+/// one hiccup, reported once the playhead has run normally for ``quietTicksToEnd`` ticks.
 ///
 /// Pure bookkeeping on the main thread, fed the readings the deck already has. A tick that is not
-/// steady (paused, waiting, seeking, a different item, a rate change) starts the comparison over,
+/// steady (paused, waiting, seeking, a different item, a jump in rate) starts the comparison over,
 /// so only time lost while nothing explained it counts. Nothing is compared until the playhead has
 /// been seen moving: a started player's clock begins some 250–400 ms after it says it is playing
 /// (the "clock started … after the player said it was playing" lines), which is not a hiccup.
@@ -49,22 +49,33 @@ struct PlayheadWatch {
     /// the deck did not see coming, not audio.
     static let jumpAhead: TimeInterval = 0.75
 
+    /// Ticks that keep time before a hiccup counts as over: losses closer together than this are
+    /// one stutter (on the phone they came in pairs, 190 ms then 350 ms, half a second apart).
+    static let quietTicksToEnd = 3
+    /// A rate change between two ticks larger than this starts the comparison over; a smaller one
+    /// (an Automix tempo ramp moves in steps of a few thousandths) is compared at the mean rate.
+    static let rateStep: Float = 0.05
+
     private var last: Reading?
     /// The playhead has moved since the comparison last started over.
     private var moving = false
     private var pendingLost: TimeInterval = 0
     private var pendingAt: TimeInterval = 0
     private var pendingSince: TimeInterval = 0
+    /// Where the last tick that lost time ended, in wall seconds.
+    private var pendingUntil: TimeInterval = 0
+    private var quietTicks = 0
 
     /// Feeds one tick; returns a hiccup that has just ended.
     mutating func feed(_ reading: Reading) -> Hiccup? {
-        guard reading.steady, reading.rate > 0, let previous = last, previous.steady,
-              previous.item == reading.item, previous.rate == reading.rate else {
+        guard reading.steady, reading.rate > 0, let previous = last, previous.steady, previous.rate > 0,
+              previous.item == reading.item, abs(previous.rate - reading.rate) <= Self.rateStep else {
             return restart(reading)
         }
+        let rate = Double(previous.rate + reading.rate) / 2
         let wall = reading.wall - previous.wall
         let moved = reading.media - previous.media
-        guard wall > 0, wall <= Self.maxGap, moved >= -0.05, moved <= wall * Double(reading.rate) + Self.jumpAhead else {
+        guard wall > 0, wall <= Self.maxGap, moved >= -0.05, moved <= wall * rate + Self.jumpAhead else {
             return restart(reading)
         }
         last = reading
@@ -72,31 +83,37 @@ struct PlayheadWatch {
             moving = moved > 0.01
             return nil
         }
-        let lost = wall * Double(reading.rate) - moved
+        let lost = wall * rate - moved
         if lost > Self.tickTolerance {
             if pendingLost == 0 {
                 pendingAt = previous.media
                 pendingSince = previous.wall
             }
             pendingLost += lost
+            pendingUntil = reading.wall
+            quietTicks = 0
             return nil
         }
-        return flush(until: previous.wall)
+        guard pendingLost > 0 else { return nil }
+        quietTicks += 1
+        return quietTicks >= Self.quietTicksToEnd ? flush() : nil
     }
 
     /// The hiccup in progress, if it is long enough to report; forgotten either way.
-    private mutating func flush(until end: TimeInterval) -> Hiccup? {
-        defer { pendingLost = 0 }
+    private mutating func flush() -> Hiccup? {
+        defer {
+            pendingLost = 0
+            quietTicks = 0
+        }
         guard pendingLost >= Self.reportOver else { return nil }
-        return Hiccup(lost: pendingLost, at: pendingAt, span: end - pendingSince)
+        return Hiccup(lost: pendingLost, at: pendingAt, span: pendingUntil - pendingSince)
     }
 
     /// Starts the comparison over from `reading`. Time already lost while the player was steady
     /// was lost all the same (a stutter just before a pause or a seek), so it is still reported.
     private mutating func restart(_ reading: Reading) -> Hiccup? {
-        let end = last?.wall ?? reading.wall
         last = reading
         moving = false
-        return flush(until: end)
+        return flush()
     }
 }

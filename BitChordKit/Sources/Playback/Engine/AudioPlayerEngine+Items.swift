@@ -477,6 +477,7 @@ extension AudioPlayerEngine {
         }
         updatePlayingState()
         if skipSilence { enforceSkipSilence(on: deck, entry: entry) }
+        watchQuiet(on: deck, entry: entry)
     }
 }
 

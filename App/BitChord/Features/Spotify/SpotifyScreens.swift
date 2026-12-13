@@ -410,6 +410,8 @@ struct SpotifyPlaylistScreen: View {
             }
             show(matched)
         }
+        // Kept for the menu: acting on this playlist's card later needs no second matching.
+        if !Task.isCancelled { SpotifyPlaylistSongs.remember(rows.filter(Self.playable), for: id) }
     }
 
     /// Puts matched songs into their rows with one update.
