@@ -53131,6 +53131,23 @@
         }
       }
     },
+    "info_our_advice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Our advice"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il nostro consiglio"
+          }
+        }
+      }
+    },
     "install_now" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113507,6 +113524,23 @@
         }
       }
     },
+    "settings_info_accent_palette_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste: it changes only colours."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti: cambia solo i colori."
+          }
+        }
+      }
+    },
     "settings_info_account" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113537,6 +113571,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Accedendo con l'account Google che usi per YouTube Music ritrovi nell'app la tua libreria, i brani che ti piacciono, le playlist, gli iscritti e i consigli. Le integrazioni sono extra facoltativi: Last.fm e ListenBrainz registrano sui loro siti cosa ascolti (scrobbling), Discord può mostrare cosa stai ascoltando e le playlist AI usano la tua chiave. Non viene condiviso nulla finché non lo attivi tu."
+          }
+        }
+      }
+    },
+    "settings_info_account_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in with the account you use for YouTube Music: library, likes and recommendations come with it. Connect the extra services only if you use them."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accedi con l'account che usi per YouTube Music: arrivano libreria, Mi piace e consigli. Collega i servizi extra solo se li usi."
           }
         }
       }
@@ -113575,6 +113626,23 @@
         }
       }
     },
+    "settings_info_adaptive_quality_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On. Turn it off only on a fast, steady Wi-Fi if you want your chosen quality every second, accepting a pause if the connection drops."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo. Spegnilo solo su un Wi-Fi veloce e stabile se vuoi sempre la qualità scelta, accettando una pausa se la rete cala."
+          }
+        }
+      }
+    },
     "settings_info_animated_cover_art" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113605,6 +113673,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alcune uscite hanno una copertina animata: pochi secondi di video in loop. Quando un brano ce l'ha, viene riprodotta nel player. Consuma un po' di dati e batteria; l'opzione sotto decide se riprodurla anche con la rete dati."
+          }
+        }
+      }
+    },
+    "settings_info_animated_cover_art_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you like it. Off saves some data and battery."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se ti piace. Spento risparmi un po' di dati e batteria."
           }
         }
       }
@@ -113643,6 +113728,23 @@
         }
       }
     },
+    "settings_info_animated_cover_cellular_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off, unless your plan has unlimited data."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spento, a meno che tu abbia dati illimitati."
+          }
+        }
+      }
+    },
     "settings_info_app_icon" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113673,6 +113775,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scegli un'icona alternativa. iOS mostra un breve messaggio per confermare il cambio."
+          }
+        }
+      }
+    },
+    "settings_info_app_icon_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -113711,6 +113830,23 @@
         }
       }
     },
+    "settings_info_app_language_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow the system, unless you want the app in a different language from the iPhone."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segui il sistema, a meno che tu voglia l'app in una lingua diversa dall'iPhone."
+          }
+        }
+      }
+    },
     "settings_info_artwork_glow" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113741,6 +113877,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Disattivato di default. Il bagliore prende il colore più acceso di ogni copertina, sfuma da un brano al successivo e si apre e chiude insieme al player. Viene disegnato come la normale ombra, solo più ampio, quindi costa più o meno uguale; se su un iPhone più vecchio l'apertura del player dovesse scattare, spegnilo."
+          }
+        }
+      }
+    },
+    "settings_info_artwork_glow_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste. Leave it off on older iPhones if opening the player stutters."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti. Lascialo spento sugli iPhone più vecchi se l'apertura del player scatta."
           }
         }
       }
@@ -113796,6 +113949,23 @@
         }
       }
     },
+    "settings_info_automix_lyric_safe_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On for songs with singing (pop, rap, rock): two voices never overlap. Off for mostly instrumental or electronic music, where the blends are longer and stay on the beat."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo per i brani cantati (pop, rap, rock): due voci non si sovrappongono mai. Spento per musica soprattutto strumentale o elettronica, dove i mix sono più lunghi e restano a tempo."
+          }
+        }
+      }
+    },
     "settings_info_automix_more" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113809,6 +113979,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L'Automix analizza ogni brano (tempo, battute, dove sono l'intro e il finale) e costruisce una transizione su misura: sceglie quando far partire il brano successivo, allinea la velocità e li unisce a tempo. L'analisi avviene sul telefono e usa un po' di batteria; sui telefoni meno recenti disattivalo se il telefono si scalda o la riproduzione scatta. È in beta."
+          }
+        }
+      }
+    },
+    "settings_info_automix_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On for playlists and long listening sessions. Off for albums where the songs flow into each other on purpose (live, classical, concept albums)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo per playlist e ascolti lunghi. Spento per gli album in cui i brani sono pensati per scorrere uno nell'altro (live, classica, concept album)."
           }
         }
       }
@@ -113847,6 +114034,23 @@
         }
       }
     },
+    "settings_info_automix_performance_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic. Choose Efficient only if the phone warms up during long sessions."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatico. Scegli Efficiente solo se il telefono si scalda nelle sessioni lunghe."
+          }
+        }
+      }
+    },
     "settings_info_clear_image_cache" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113877,6 +114081,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le copertine vengono salvate per caricarsi prima e consumare meno dati. Cancellarle è sicuro: vengono riscaricate quando servono."
+          }
+        }
+      }
+    },
+    "settings_info_clear_image_cache_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only when you need space: covers download again by themselves."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo se ti serve spazio: le copertine si riscaricano da sole."
           }
         }
       }
@@ -113915,6 +114136,23 @@
         }
       }
     },
+    "settings_info_clear_song_cache_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only to free space, or when a song keeps playing wrong (silent, cut short): it then downloads fresh."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo per liberare spazio, o quando un brano suona male (muto, tagliato): poi si riscarica pulito."
+          }
+        }
+      }
+    },
     "settings_info_crossfade" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113945,6 +114183,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invece di una pausa tra un brano e l'altro, uno sfuma in uscita mentre il successivo sfuma in entrata. Disattivato li riproduce uno dopo l'altro; da 3 a 6 secondi è una sfumatura delicata. È nascosto mentre l'Automix è attivo, perché la sfumatura la sceglie l'Automix."
+          }
+        }
+      }
+    },
+    "settings_info_crossfade_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 to 6 seconds for playlists if Automix is off; off for albums."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Da 3 a 6 secondi per le playlist se Automix è spento; spento per gli album."
           }
         }
       }
@@ -113983,6 +114238,23 @@
         }
       }
     },
+    "settings_info_direct_source_stream_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queue only, if you have a lossless add-on: the songs coming up start in top quality with no wait. Choose Off if songs take too long to start."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo coda, se hai un add-on lossless: i brani in arrivo partono già alla qualità massima senza attesa. Scegli Spento se i brani ci mettono troppo a partire."
+          }
+        }
+      }
+    },
     "settings_info_disable_spotify_canvas" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114013,6 +114285,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Attivala se preferisci non usare Spotify per niente. Le copertine animate continuano a funzionare dalle altre fonti quando ne hanno una."
+          }
+        }
+      }
+    },
+    "settings_info_disable_spotify_canvas_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off, unless you would rather not use Spotify at all."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spento, a meno che tu preferisca non usare Spotify per niente."
           }
         }
       }
@@ -114051,6 +114340,23 @@
         }
       }
     },
+    "settings_info_dolby_atmos_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On with AirPods or Beats and iOS Spatial Audio. Off with ordinary speakers or headphones, or to save data."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo con AirPods o Beats e l'Audio spaziale di iOS. Spento con altoparlanti o cuffie normali, o per risparmiare dati."
+          }
+        }
+      }
+    },
     "settings_info_dont_repeat_songs" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114081,6 +114387,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quando la coda finisce BitChord continua con brani simili (riproduzione automatica, come una radio). Con questa opzione i brani già ascoltati o proposti da quando hai aperto l'app non tornano."
+          }
+        }
+      }
+    },
+    "settings_info_dont_repeat_songs_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On: AutoPlay keeps finding new songs."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo: la riproduzione automatica continua a trovare brani nuovi."
           }
         }
       }
@@ -114119,6 +114442,23 @@
         }
       }
     },
+    "settings_info_download_liked_songs_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you have space and want your favourites without signal."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se hai spazio e vuoi i tuoi preferiti anche senza campo."
+          }
+        }
+      }
+    },
     "settings_info_download_quality" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114149,6 +114489,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "I download vengono salvati sul telefono, quindi una qualità più alta occupa più spazio (è indicata la dimensione per brano). Standard risparmia spazio, Alta è un buon compromesso, Lossless è la migliore e la più pesante. I brani scaricati suonano senza internet e senza consumare dati."
+          }
+        }
+      }
+    },
+    "settings_info_download_quality_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossless if you have space, High otherwise."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossless se hai spazio, Alta altrimenti."
           }
         }
       }
@@ -114187,6 +114544,23 @@
         }
       }
     },
+    "settings_info_download_wifi_only_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On, unless your plan has unlimited data."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo, a meno che tu abbia dati illimitati."
+          }
+        }
+      }
+    },
     "settings_info_equalizer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114217,6 +114591,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L'equalizzatore alza o abbassa fasce di suono: bassi (gravi, a sinistra), medi (le voci) e alti (acuti, a destra). Scegli un preset come Bassi potenziati o Voce, oppure muovi tu le sette bande, più tono e bilanciamento sinistra/destra. Se il suono distorce, abbassa le bande che hai alzato."
+          }
+        }
+      }
+    },
+    "settings_info_equalizer_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flat (no preset) for the most faithful sound. Adjust it only to correct headphones that sound too dull or too sharp."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piatto (nessun preset) per il suono più fedele. Regolalo solo per correggere cuffie che suonano troppo cupe o troppo squillanti."
           }
         }
       }
@@ -114255,6 +114646,23 @@
         }
       }
     },
+    "settings_info_export_data_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export now and then as a backup, and always before reinstalling the app."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esporta ogni tanto come backup, e sempre prima di reinstallare l'app."
+          }
+        }
+      }
+    },
     "settings_info_full_screen_cover_art" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114285,6 +114693,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Una scelta solo estetica: la copertina arriva fino ai bordi dello schermo dietro i controlli, per un effetto più immersivo."
+          }
+        }
+      }
+    },
+    "settings_info_full_screen_cover_art_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -114323,6 +114748,23 @@
         }
       }
     },
+    "settings_info_hidden_songs_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to set: open it only to bring back a song you hid."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niente da impostare: aprila solo per ripristinare un brano che hai nascosto."
+          }
+        }
+      }
+    },
     "settings_info_hide_home_moods" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114353,6 +114795,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nasconde dalla Home i pulsanti di mood e generi (Relax, Allenamento, Concentrazione e così via). Restano disponibili in Esplora."
+          }
+        }
+      }
+    },
+    "settings_info_hide_home_moods_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -114391,6 +114850,23 @@
         }
       }
     },
+    "settings_info_hide_home_videos_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you want only songs on Home."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se vuoi solo brani nella Home."
+          }
+        }
+      }
+    },
     "settings_info_hide_lyrics_preview" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114421,6 +114897,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il player principale mostra un'anteprima della riga che si sta cantando. Attiva questa opzione per un player più pulito; il testo completo resta a un tocco di distanza."
+          }
+        }
+      }
+    },
+    "settings_info_hide_lyrics_preview_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -114459,6 +114952,23 @@
         }
       }
     },
+    "settings_info_hide_recents_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
+          }
+        }
+      }
+    },
     "settings_info_hide_song_status" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114489,6 +114999,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il player indica da dove arriva il brano (una playlist, un album, un amico in Ascoltare insieme). Nascondila per un player più pulito."
+          }
+        }
+      }
+    },
+    "settings_info_hide_song_status_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -114527,6 +115054,23 @@
         }
       }
     },
+    "settings_info_hide_top_picks_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
+          }
+        }
+      }
+    },
     "settings_info_hide_volume_bar" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114557,6 +115101,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il volume funziona comunque con i tasti dell'iPhone e dal Centro di Controllo. Nascondilo per un player più pulito."
+          }
+        }
+      }
+    },
+    "settings_info_hide_volume_bar_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -114595,6 +115156,23 @@
         }
       }
     },
+    "settings_info_import_data_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only to restore a backup: it replaces what is on this phone."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo per ripristinare un backup: sostituisce quello che c'è su questo telefono."
+          }
+        }
+      }
+    },
     "settings_info_keep_diagnostic_log" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114625,6 +115203,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quando qualcosa non va, il log aiuta a capire il perché. Resta sul telefono ed esce solo se lo condividi tu. Spegnerlo cancella il file. Lascialo spento se non ti serve."
+          }
+        }
+      }
+    },
+    "settings_info_keep_diagnostic_log_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On while you are testing BitChord or reporting a problem; off the rest of the time."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo mentre provi BitChord o segnali un problema; spento il resto del tempo."
           }
         }
       }
@@ -114663,6 +115258,23 @@
         }
       }
     },
+    "settings_info_keep_lyrics_controls_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
+          }
+        }
+      }
+    },
     "settings_info_listen_together" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114693,6 +115305,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Una persona crea una festa e condivide il codice; chi entra con quel codice sente gli stessi brani nello stesso momento, sincronizzati via internet. Funziona a qualsiasi distanza e consuma dati come il normale streaming."
+          }
+        }
+      }
+    },
+    "settings_info_listen_together_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only when you want to listen with friends."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo quando vuoi ascoltare insieme agli amici."
           }
         }
       }
@@ -114731,6 +115360,23 @@
         }
       }
     },
+    "settings_info_listening_quiz_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take it once at the start, and again after changing headphones or phone."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fallo una volta all'inizio, e di nuovo quando cambi cuffie o telefono."
+          }
+        }
+      }
+    },
     "settings_info_loudness_normalization" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114761,6 +115407,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "I brani sono masterizzati a volumi molto diversi, quindi senza questa opzione dovresti toccare il volume ogni pochi brani. La normalizzazione abbassa i brani forti (e alza quelli bassi, entro certi limiti) perché suonino tutti allo stesso volume, senza toccare la qualità. Conviene lasciarla attiva."
+          }
+        }
+      }
+    },
+    "settings_info_loudness_normalization_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On. Off only for whole albums whose loud and quiet tracks are meant to stay that way (classical, live)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo. Spento solo per album interi in cui i brani forti e quelli piano devono restare così (classica, live)."
           }
         }
       }
@@ -114799,6 +115462,23 @@
         }
       }
     },
+    "settings_info_lyrics_blur_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste. Off can make scrolling smoother on older phones."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti. Spento lo scorrimento può essere più fluido sui telefoni più vecchi."
+          }
+        }
+      }
+    },
     "settings_info_lyrics_sources" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114829,6 +115509,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "BitChord chiede i testi a questi servizi uno dopo l'altro: più fonti significa più brani con il testo. Vengono inviati solo titolo e artista del brano. Con tutte le fonti spente, i testi non vengono cercati."
+          }
+        }
+      }
+    },
+    "settings_info_lyrics_sources_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep them all on: more songs get lyrics. Turn off only a source that gives wrong lyrics."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tienile tutte attive: più brani hanno il testo. Spegni solo una fonte che dà testi sbagliati."
           }
         }
       }
@@ -114867,6 +115564,23 @@
         }
       }
     },
+    "settings_info_music_video_quality_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto. Off if you only want the music: it saves a lot of data."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatica. Spento se vuoi solo la musica: risparmia molti dati."
+          }
+        }
+      }
+    },
     "settings_info_on_mobile_data" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114897,6 +115611,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le offerte dati spesso hanno un limite e ogni livello in più consuma più dati all'ora (la lista mostra una stima per ognuno). Media o Alta fanno risparmiare; scegli Lossless solo con traffico illimitato. Con Adatta alla connessione attivo, BitChord abbassa anche da solo la qualità quando il segnale è debole."
+          }
+        }
+      }
+    },
+    "settings_info_on_mobile_data_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High with a limited plan; Lossless only with unlimited data."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alta con un piano limitato; Lossless solo con dati illimitati."
           }
         }
       }
@@ -114935,6 +115666,23 @@
         }
       }
     },
+    "settings_info_on_wifi_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossless."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossless."
+          }
+        }
+      }
+    },
     "settings_info_play_next_on_swipe" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114965,6 +115713,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nelle liste puoi scorrere su un brano per metterlo in coda. Se è attivo va subito dopo il brano in riproduzione; se è spento va in fondo alla coda."
+          }
+        }
+      }
+    },
+    "settings_info_play_next_on_swipe_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -115003,6 +115768,23 @@
         }
       }
     },
+    "settings_info_player_theme_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste. Simple is the lightest on the battery."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti. Semplice è il più leggero per la batteria."
+          }
+        }
+      }
+    },
     "settings_info_prefer_music_only" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115033,6 +115815,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Molti brani su YouTube sono video musicali, il cui audio può avere introduzioni parlate, scenette o una qualità più bassa. Con questa opzione BitChord cerca la versione audio ufficiale e riproduce quella: di solito suono più pulito e niente parlato. Disattivala per sentire esattamente l'audio del video."
+          }
+        }
+      }
+    },
+    "settings_info_prefer_music_only_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On. You hear the difference only when a music video plays (from search, Home or a video card): songs from albums and playlists are album audio already, so with them nothing changes."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo. La differenza si sente solo quando parte un video musicale (dalla ricerca, dalla Home o da una scheda video): i brani di album e playlist sono già l'audio dell'album, quindi con loro non cambia nulla."
           }
         }
       }
@@ -115071,6 +115870,23 @@
         }
       }
     },
+    "settings_info_reduce_animation_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off, unless motion bothers you or you want to save a little battery."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spento, a meno che il movimento ti dia fastidio o tu voglia risparmiare un po' di batteria."
+          }
+        }
+      }
+    },
     "settings_info_reduce_dynamic_blur" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115101,6 +115917,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La sfocatura dietro barre e menu viene ridisegnata di continuo dal chip grafico. I colori pieni sono più semplici ma pesano meno sui telefoni meno recenti e sulla batteria, e possono essere più leggibili."
+          }
+        }
+      }
+    },
+    "settings_info_reduce_dynamic_blur_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off on recent iPhones; on for older ones or if menus are hard to read."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spento sugli iPhone recenti; attivo su quelli più vecchi o se i menu si leggono male."
           }
         }
       }
@@ -115139,6 +115972,23 @@
         }
       }
     },
+    "settings_info_replay_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to set: it is there to look at."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niente da impostare: è da guardare."
+          }
+        }
+      }
+    },
     "settings_info_settings_sync" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115169,6 +116019,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "BitChord tiene una copia compressa delle impostazioni in una playlist privata del tuo account YouTube Music («BitChord · settings sync», nascosta nell'app) e la rilegge quando apri l'app su un altro dispositivo; vince la copia più recente. Password, chiavi e token non vengono mai inclusi, né la dimensione della cache e le condivisioni di rete. La cronologia d'ascolto non richiede altro: ogni ascolto viene già aggiunto alla cronologia YouTube Music dell'account, che ogni dispositivo mostra. Eliminare la playlist interrompe solo la sincronizzazione."
+          }
+        }
+      }
+    },
+    "settings_info_settings_sync_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you use BitChord on more than one device; otherwise it makes no difference."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se usi BitChord su più dispositivi; altrimenti non fa differenza."
           }
         }
       }
@@ -115207,6 +116074,23 @@
         }
       }
     },
+    "settings_info_share_diagnostic_log_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use it to send the log when you report a problem."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usalo per inviare il log quando segnali un problema."
+          }
+        }
+      }
+    },
     "settings_info_show_best_part" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115237,6 +116121,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "YouTube sa quale parte di un brano viene riascoltata di più, spesso il ritornello. Il pulsante Parte migliore tra i controlli del player ti porta subito lì, quando per quel brano l'informazione esiste."
+          }
+        }
+      }
+    },
+    "settings_info_show_best_part_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -115275,6 +116176,23 @@
         }
       }
     },
+    "settings_info_show_nerd_stats_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off, and on only to check the quality you are getting: while it is on the app also reads the transfer figures, a little extra work."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spento, e attivo solo per controllare la qualità che ricevi: mentre è attivo l'app legge anche i dati di trasferimento, un piccolo lavoro in più."
+          }
+        }
+      }
+    },
     "settings_info_show_queue_history" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115305,6 +116223,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comodo per tornare a un brano appena ascoltato: apri la coda e scorri verso l'alto."
+          }
+        }
+      }
+    },
+    "settings_info_show_queue_history_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -115343,6 +116278,23 @@
         }
       }
     },
+    "settings_info_show_total_duration_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
+          }
+        }
+      }
+    },
     "settings_info_skip_silence" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115373,6 +116325,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alcuni brani contengono lunghi silenzi, alla fine o prima di una traccia nascosta. Con questa opzione BitChord li salta così la musica scorre; le normali pause della musica non vengono toccate. Disattivala per gli album in cui il silenzio fa parte della musica (classica, registrazioni dal vivo)."
+          }
+        }
+      }
+    },
+    "settings_info_skip_silence_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off if you listen to whole albums (classical, live, hidden tracks); on for playlists if silent gaps bother you."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spento se ascolti album interi (classica, live, tracce nascoste); attivo per le playlist se le pause mute ti danno fastidio."
           }
         }
       }
@@ -115411,6 +116380,23 @@
         }
       }
     },
+    "settings_info_sleep_timer_fade_out_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo."
+          }
+        }
+      }
+    },
     "settings_info_smart_version_alignment" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115441,6 +116427,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le versioni di un brano (per esempio il video e l'audio dell'album) possono avere intro o scenette diverse, quindi lo stesso secondo non è lo stesso momento. BitChord confronta le due forme d'onda per trovare il punto corrispondente e continua senza stacchi, per esempio quando la qualità sale a metà brano. Usa un po' di potenza di calcolo."
+          }
+        }
+      }
+    },
+    "settings_info_smart_version_alignment_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On. You notice it only when the song switches to another copy mid-play (for example from YouTube to FLAC): with it the music carries on from the same point, without it it can jump a few seconds back or ahead."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo. Te ne accorgi solo quando il brano passa a un'altra copia mentre suona (per esempio da YouTube a FLAC): con questa opzione la musica riprende dallo stesso punto, senza può saltare indietro o avanti di qualche secondo."
           }
         }
       }
@@ -115479,6 +116482,23 @@
         }
       }
     },
+    "settings_info_song_cache_limit_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As large as your storage allows (2 to 4 GB is plenty): songs you replay cost no data and no add-on requests."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il più grande che lo spazio permette (da 2 a 4 GB bastano): i brani che riascolti non consumano dati né richieste all'add-on."
+          }
+        }
+      }
+    },
     "settings_info_source" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115509,6 +116529,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Di base i brani arrivano da YouTube Music. Gli add-on sono fonti aggiuntive che possono offrire un suono migliore, per esempio lossless (qualità CD) o Dolby Atmos. BitChord prova le fonti partendo dalla prima della lista e passa alla successiva se un brano non c'è, così la musica non si ferma mai. Se non sei sicuro, lascia tutto com'è."
+          }
+        }
+      }
+    },
+    "settings_info_source_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your lossless add-on at the top and YouTube Music last as the fallback. Add each add-on once: listed twice, it would be asked twice."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo add-on lossless in cima e YouTube Music per ultimo come riserva. Aggiungi ogni add-on una volta sola: se compare due volte viene interrogato due volte."
           }
         }
       }
@@ -115547,6 +116584,23 @@
         }
       }
     },
+    "settings_info_spatial_audio_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off with AirPods or Beats when iOS Spatial Audio is on. On only with ordinary headphones, if you like a wider sound."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spento con AirPods o Beats quando l'Audio spaziale di iOS è attivo. Attivo solo con cuffie normali, se ti piace un suono più ampio."
+          }
+        }
+      }
+    },
     "settings_info_spotify_canvas" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115577,6 +116631,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "I Canvas sono i brevi video in loop che gli artisti aggiungono ai loro brani su Spotify. La pagina di configurazione ti guida passo passo. È facoltativo e riguarda solo le copertine."
+          }
+        }
+      }
+    },
+    "settings_info_spotify_canvas_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optional: connect it only if you want more animated covers."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Facoltativo: collegalo solo se vuoi più copertine animate."
           }
         }
       }
@@ -115615,6 +116686,23 @@
         }
       }
     },
+    "settings_info_sync_downloaded_playlists_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo."
+          }
+        }
+      }
+    },
     "settings_info_synced_lyrics" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115645,6 +116733,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quando un brano ha il testo sincronizzato, il player lo mostra seguendo la musica come al karaoke, e toccando una riga salti in quel punto. I testi arrivano da servizi pubblici (vedi Sorgenti testi). Spento nasconde del tutto i testi."
+          }
+        }
+      }
+    },
+    "settings_info_synced_lyrics_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On: Automix's lyric-safe mixing needs it too."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo: serve anche ad Automix per rispettare i testi."
           }
         }
       }
@@ -115683,6 +116788,23 @@
         }
       }
     },
+    "settings_info_tab_layout_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
+          }
+        }
+      }
+    },
     "settings_info_theme" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115713,6 +116835,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sistema passa da chiaro a scuro insieme a iOS (per esempio scuro di sera). Chiaro e Scuro mantengono sempre lo stesso aspetto. Lo scuro fa risparmiare un po' di batteria sugli iPhone con schermo OLED."
+          }
+        }
+      }
+    },
+    "settings_info_theme_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sistema."
           }
         }
       }
@@ -115751,6 +116890,23 @@
         }
       }
     },
+    "settings_info_tinted_mini_player_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
+          }
+        }
+      }
+    },
     "settings_info_translation_language" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115785,6 +116941,23 @@
         }
       }
     },
+    "settings_info_translation_language_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app's language, unless you want translations in another one."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La lingua dell'app, a meno che tu voglia le traduzioni in un'altra."
+          }
+        }
+      }
+    },
     "settings_info_work_out_genres" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115815,6 +116988,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Per conoscere i generi BitChord chiede a MusicBrainz (gratuito, senza account) e, se hai aggiunto una chiave, a Last.fm. Viene inviato solo il nome dell'artista, niente su di te. Se è spento, la classifica dei generi non c'è."
+          }
+        }
+      }
+    },
+    "settings_info_work_out_genres_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On: it is free and sends only artist names."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo: è gratuito e invia solo i nomi degli artisti."
           }
         }
       }
@@ -155942,6 +157132,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le copertine animate (canvas) e il video musicale restano in streaming per tutto il brano e tolgono banda all'audio. Con questa opzione l'app controlla la connessione: quando è troppo lenta per la qualità audio scelta più questi extra, o è attiva la modalità Dati ridotti, li mette in pausa per primi, prima che Adatta alla connessione debba abbassare l'audio. Quando la connessione torna buona riappaiono da soli. Le tue impostazioni di canvas e video non vengono cambiate."
+          }
+        }
+      }
+    },
+    "settings_info_audio_first_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On, above all if you listen on mobile data. It does nothing while the connection is good: it steps in only when the music would otherwise have to drop quality."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo, soprattutto se ascolti con i dati mobili. Con una buona connessione non fa nulla: interviene solo quando altrimenti la musica dovrebbe scendere di qualità."
           }
         }
       }

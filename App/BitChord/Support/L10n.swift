@@ -3445,6 +3445,7 @@ enum L10n {
     static func infoAbout(_ a1: String) -> String { String(format: tr("info_about"), locale: LanguageBundle.locale, a1) }
     /// In detail
     static var infoInDetail: String { tr("info_in_detail") }
+    static var infoOurAdvice: String { tr("info_our_advice") }
     /// Tried:
     /// %1$@
     static func aiTriesFailed(_ a1: String) -> String { String(format: tr("ai_tries_failed"), locale: LanguageBundle.locale, a1) }

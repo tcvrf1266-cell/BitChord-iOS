@@ -57,6 +57,8 @@ struct SettingsBadge: View {
 struct SettingsInfo: Equatable, Sendable {
     let summary: String
     var details: String?
+    /// When to keep it on or off: the app's recommendation, shown last and set apart.
+    var tip: String?
 }
 
 private struct SettingsInfoKey: EnvironmentKey {
@@ -79,7 +81,7 @@ struct SettingsInfoAccessory: View {
 
     var body: some View {
         if let info {
-            InfoButton(title: title, summary: info.summary, details: info.details, brief: brief)
+            InfoButton(title: title, summary: info.summary, details: info.details, brief: brief, tip: info.tip)
                 .font(.subheadline)
         }
     }

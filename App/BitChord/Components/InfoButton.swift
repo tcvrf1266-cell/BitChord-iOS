@@ -9,6 +9,8 @@ struct InfoText: Equatable, Sendable {
     /// The one-line description a Settings row used to show under its title, shown first here
     /// now that the row leaves it out (the listener asked for the rows to carry titles only).
     var brief: String? = nil
+    /// The app's advice on when to keep it on or off (Settings rows only).
+    var tip: String? = nil
 }
 
 /// A small ⓘ beside a setting or a step. A tap opens its explanation in a sheet: the short one
@@ -21,8 +23,8 @@ struct InfoButton: View {
         self.info = info
     }
 
-    init(title: String, summary: String, details: String? = nil, brief: String? = nil) {
-        info = InfoText(title: title, summary: summary, details: details, brief: brief)
+    init(title: String, summary: String, details: String? = nil, brief: String? = nil, tip: String? = nil) {
+        info = InfoText(title: title, summary: summary, details: details, brief: brief, tip: tip)
     }
 
     var body: some View {
@@ -72,6 +74,19 @@ struct InfoSheet: View {
                         .padding(16)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    if let tip = info.tip, !tip.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label(L10n.infoOurAdvice, systemImage: "lightbulb")
+                                .font(.headline)
+                                .foregroundStyle(.tint)
+                            Text(tip)
+                                .font(.callout)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
                 }
                 .padding(20)
