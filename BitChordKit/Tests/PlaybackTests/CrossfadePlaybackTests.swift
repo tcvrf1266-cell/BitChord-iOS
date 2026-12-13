@@ -107,28 +107,21 @@ final class CrossfadePlaybackTests: EngineTestCase {
         XCTAssertEqual(glitches, [], "a crossfade between two local files plays without a stall or a hiccup")
     }
 
-    /// Taking the queued item off a player this near its item's end cuts the outgoing track's sound
-    /// just as the incoming one starts. It stays on the player, unused, until the deck retires.
-    func testTheHandoffLeavesTheOutgoingPlayersQueueInPlace() async throws {
+    /// With a crossfade on, the next track comes in on the other deck: nothing is queued on the
+    /// playing deck's player, whose preparing a gapless copy stalled the outgoing track at the handoff.
+    func testWithACrossfadeOnNothingIsQueuedBehindThePlayingTrack() async throws {
         let first = try tone(4, name: "xfade-queue-1")
         let second = try tone(4, frequency: 550, name: "xfade-queue-2")
         let h = harness(queue: [first, second])
         h.engine.crossfadeDuration = 1
         h.engine.load(first, playWhenReady: true)
         let deck = h.engine.deck(h.engine.activeDeckID)
-        await waitUntil("preloaded") { deck.queued?.item.id == second.id }
-        let queuedItem = try XCTUnwrap(deck.queued).playerItem
+        await pause(for: 1.5)
+        XCTAssertNil(deck.queued, "no gapless copy on the playing deck")
+        XCTAssertEqual(deck.player.items().count, 1)
 
         await waitUntil("handoff", timeout: 8) { h.engine.currentItem?.id == second.id }
-
-        XCTAssertTrue(deck.player.items().contains(queuedItem), "still on the player while the outgoing track is heard")
-        XCTAssertNil(deck.queued)
-        // Turning the advance off under a playing queue player cut the outgoing track's sound just
-        // like taking the item off did: the player is left as it was.
-        XCTAssertEqual(deck.player.actionAtItemEnd, .advance, "the player itself is left alone")
-
-        await waitUntil("the fade over", timeout: 8) { !h.engine.isTransitioning }
-        XCTAssertTrue(deck.player.items().isEmpty, "gone with the deck")
+        XCTAssertEqual(deck.player.items().count, 1, "the outgoing player plays out its own track only")
     }
 
     func testTheFadeStartsWhereTheOutgoingTrackHasOverlapLeft() async throws {

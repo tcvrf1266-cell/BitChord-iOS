@@ -11,6 +11,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Run only these tests (space-separated, e.g. PlaybackTests/CrossfadePlaybackTests BitChordTests/LyricsPanelShiftTests); empty runs them all"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -100,10 +105,15 @@ jobs:
 
       # Each test may take 60 s (180 s at most); a failed test is retried once.
       - name: Test
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
           set -o pipefail
           XCTESTRUN=$(find .derived-ci/Build/Products -maxdepth 1 -name 'BitChord_BitChord_*.xctestrun' | head -1)
-          xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
+          FILTER=()
+          for test in $ONLY; do FILTER+=("-only-testing:$test"); done
+          # shellcheck disable=SC2068 # an empty filter must expand to nothing
+          xcodebuild test-without-building -xctestrun "$XCTESTRUN" ${FILTER[@]} \
             -destination "id=$SIM_UDID" \
             -resultBundlePath "$RUNNER_TEMP/BitChord.xcresult" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \

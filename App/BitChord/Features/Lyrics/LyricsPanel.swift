@@ -1069,7 +1069,7 @@ private struct LyricsTranslationDiscs: View {
     let hasLyrics: Bool
     let shown: Bool
     @Environment(AppSettings.self) private var settings
-    @Environment(PlayerController.self) private var player
+    @Environment(PlayerController.self) private var player: PlayerController?
 
     var body: some View {
         HStack {
@@ -1083,7 +1083,7 @@ private struct LyricsTranslationDiscs: View {
             KaraokeDisc(on: settings.karaoke, enabled: shown) {
                 settings.karaoke.toggle()
                 Haptics.shared.play(settings.karaoke ? .toggleOn : .tap)
-                player.notice = QueueNotice(message: settings.karaoke ? L10n.karaokeOn : L10n.karaokeOff, symbol: "music.mic")
+                player?.notice = QueueNotice(message: settings.karaoke ? L10n.karaokeOn : L10n.karaokeOff, symbol: "music.mic")
             }
             Spacer()
             LyricsTranslationDisc(

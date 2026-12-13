@@ -178,9 +178,6 @@ final class PlaybackDeck: TransitionDeck {
         }
     }
     private(set) var queued: DeckEntry?
-    /// The queued item a crossfade's handoff stopped this deck going on to, still on the player
-    /// (see ``stopAdvancingToQueued()``).
-    private var detachedItem: AVPlayerItem?
     private(set) var hasEnded = false
     private(set) var failure: Error?
     /// The listener's intent on this deck, which is what the play/pause glyph shows. AVPlayer's own
@@ -409,20 +406,15 @@ final class PlaybackDeck: TransitionDeck {
         updateActionAtItemEnd()
     }
 
-    /// Stops this deck going on to its queued entry, leaving the item on the player and the player
-    /// as it is. Within seconds of its current item's end the queue player has started on the next,
-    /// and taking it off then cuts the sound for 100 to 200 ms (measured on macOS, on FLAC and AAC).
-    /// Turning its advance off (`actionAtItemEnd = .pause`) cut it the same way: a 190 ms hiccup on
-    /// the outgoing track half a second after every crossfade handoff, in CI and in the iPhone log of
-    /// 2026-12-13, heard as the song going quiet for a moment. So nothing on the player changes here:
-    /// if the outgoing track does reach its end, the deck reports the end as a stopped deck would and
-    /// silences the item it was carried onto (``currentItemChanged()``). The item goes when the deck
-    /// retires.
+    /// Stops this deck going on to its queued entry, leaving the item on the player. Within seconds of
+    /// its current item's end the queue player has started on the next, and taking it off then cuts
+    /// the sound for 100 to 200 ms (measured on macOS, on FLAC and AAC). A crossfade's handoff comes
+    /// just there, with the outgoing track still at full volume. The item goes when the deck retires.
     func stopAdvancingToQueued() {
         guard let queued else { return }
         self.queued = nil
         unwatch(queued)
-        detachedItem = queued.playerItem
+        updateActionAtItemEnd()
     }
 
     /// Moves onto the queued entry now (a skip to the preloaded next track, or the sleep timer's
@@ -501,9 +493,6 @@ final class PlaybackDeck: TransitionDeck {
         if let queued { unwatch(queued) }
         queued = nil
         player.removeAllItems()
-        // Nothing left on the player for the detached item's sake: the action follows the queue again.
-        detachedItem = nil
-        updateActionAtItemEnd()
     }
 
     /// Puts the deck back in the drawer: emptied, at full volume, on the listener's rate, filter
@@ -751,11 +740,7 @@ final class PlaybackDeck: TransitionDeck {
     var transitionFilter: TransitionFilterCutoffs { filter }
 
     private func updateActionAtItemEnd() {
-        // A detached item is left exactly as it was (see stopAdvancingToQueued): flipping the
-        // action under it is what cut the sound.
-        guard detachedItem == nil else { return }
-        let wanted: AVPlayer.ActionAtItemEnd = advancesAutomatically && queued != nil ? .advance : .pause
-        if player.actionAtItemEnd != wanted { player.actionAtItemEnd = wanted }
+        player.actionAtItemEnd = advancesAutomatically && queued != nil ? .advance : .pause
     }
 
     // MARK: - Observation
@@ -763,15 +748,6 @@ final class PlaybackDeck: TransitionDeck {
     private func currentItemChanged() {
         let now = player.currentItem
         guard now !== current?.playerItem else { return }
-        if let detached = detachedItem, now === detached {
-            // The outgoing track of a crossfade ran to its end and the queue player went on to the
-            // copy of the track the other deck is already playing: stop it where it starts. The end
-            // itself was reported by playedToEnd.
-            player.volume = 0
-            player.pause()
-            detachedItem = nil
-            return
-        }
         if let queued, now === queued.playerItem, let previous = current {
             // The queue player advanced by itself.
             current = queued
@@ -865,8 +841,6 @@ final class PlaybackDeck: TransitionDeck {
 
     private func playedToEnd(_ entry: DeckEntry) {
         guard entry === current else { return }
-        // Carried on to a detached item: silent from here, before any of it is heard.
-        if detachedItem != nil { player.volume = 0 }
         // With a queued entry and automatic advance on, the queue player is already moving on and
         // `currentItemChanged` reports it; otherwise the deck has stopped at the end.
         if queued != nil, advancesAutomatically { return }
