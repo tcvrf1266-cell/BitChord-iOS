@@ -123,7 +123,9 @@ final class CrossfadePlaybackTests: EngineTestCase {
 
         XCTAssertTrue(deck.player.items().contains(queuedItem), "still on the player while the outgoing track is heard")
         XCTAssertNil(deck.queued)
-        XCTAssertEqual(deck.player.actionAtItemEnd, .pause, "and it never goes on to it")
+        // Turning the advance off under a playing queue player cut the outgoing track's sound just
+        // like taking the item off did: the player is left as it was.
+        XCTAssertEqual(deck.player.actionAtItemEnd, .advance, "the player itself is left alone")
 
         await waitUntil("the fade over", timeout: 8) { !h.engine.isTransitioning }
         XCTAssertTrue(deck.player.items().isEmpty, "gone with the deck")

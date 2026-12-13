@@ -104,7 +104,8 @@ extension AudioDSPSettings {
             ),
             spatialAudio: settings.spatialAudio,
             loudnessNormalization: settings.loudnessNormalization,
-            skipSilence: false
+            skipSilence: false,
+            karaoke: settings.karaoke
         )
     }
 }
@@ -182,7 +183,7 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     }
 
     static func alters(settings: AudioDSPSettings, automix: Bool, loudnessDb: Double?) -> Bool {
-        if settings.equalizer.isEnabled || settings.spatialAudio || automix { return true }
+        if settings.equalizer.isEnabled || settings.spatialAudio || settings.karaoke || automix { return true }
         let readout = LoudnessNormalizer.readout(enabled: settings.loudnessNormalization, loudnessDb: loudnessDb)
         if let gain = readout.gainDb, gain != 0 { return true }
         return false

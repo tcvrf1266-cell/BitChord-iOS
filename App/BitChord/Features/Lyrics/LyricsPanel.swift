@@ -1061,13 +1061,15 @@ private struct LyricsSkeleton: View {
 
 // MARK: - Translate and romanize
 
-/// The romanize disc at the foot's leading corner and the translate disc at its trailing one,
-/// floated over the lyrics rather than laid out under them so they cost the page no line. They
-/// ride on the player's controls: away when the controls are.
+/// The romanize disc at the foot's leading corner, the karaoke disc in the middle and the
+/// translate disc at the trailing corner, floated over the lyrics rather than laid out under them
+/// so they cost the page no line. They ride on the player's controls: away when the controls are.
 private struct LyricsTranslationDiscs: View {
     let translation: LyricsTranslationController
     let hasLyrics: Bool
     let shown: Bool
+    @Environment(AppSettings.self) private var settings
+    @Environment(PlayerController.self) private var player
 
     var body: some View {
         HStack {
@@ -1077,6 +1079,12 @@ private struct LyricsTranslationDiscs: View {
                 showing: translation.showingRomanization,
                 enabled: shown && hasLyrics
             ) { toggle(translation.romanizationState) { translation.toggleRomanization() } }
+            Spacer()
+            KaraokeDisc(on: settings.karaoke, enabled: shown) {
+                settings.karaoke.toggle()
+                Haptics.shared.play(settings.karaoke ? .toggleOn : .tap)
+                player.notice = QueueNotice(message: settings.karaoke ? L10n.karaokeOn : L10n.karaokeOff, symbol: "music.mic")
+            }
             Spacer()
             LyricsTranslationDisc(
                 kind: .translate,
@@ -1104,6 +1112,34 @@ private struct LyricsTranslationDiscs: View {
     private func toggle(_ state: LyricsTranslationController.State, _ action: () -> Void) {
         if case .ready = state { Haptics.shared.play(.select) } else if state != .loading { Haptics.shared.play(.tap) }
         action()
+    }
+}
+
+/// Karaoke: turns the lead voice down so the words can be sung over the song (``VocalReducer``).
+/// Lit while on; lit or not, it is the same size and glass as the discs beside it.
+private struct KaraokeDisc: View {
+    let on: Bool
+    let enabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle().fill(.white.opacity(on ? 0.34 : 0.18))
+                Image(systemName: "music.mic")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white.opacity(enabled ? (on ? 1 : 0.78) : 0.42))
+            }
+            .frame(width: 34, height: 34)
+            .animation(.easeOut(duration: 0.2), value: on)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(on ? L10n.karaokeOff : L10n.karaokeOn)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("lyrics.karaoke")
     }
 }
 

@@ -132038,6 +132038,23 @@
         }
       }
     },
+    "source_spare_account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Second account of %1$@: used when it hits its limit"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secondo account di %1$@: entra in gioco quando quello arriva al limite"
+          }
+        }
+      }
+    },
     "source_unreachable" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -135957,6 +135974,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Brani che ti piacciono"
+          }
+        }
+      }
+    },
+    "spotify_menu_read_only_note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This playlist lives on Spotify, which BitChord only reads: it can't be renamed, reordered or deleted here. Save as playlist makes your own copy, which can."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa playlist è su Spotify, che BitChord può solo leggere: qui non si può rinominare, riordinare o eliminare. \"Salva come playlist\" crea una tua copia, che invece si può modificare."
+          }
+        }
+      }
+    },
+    "spotify_preparing_songs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getting the songs from Spotify…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recupero i brani da Spotify…"
+          }
+        }
+      }
+    },
+    "spotify_save_as_playlist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save as playlist"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salva come playlist"
+          }
+        }
+      }
+    },
+    "spotify_save_as_playlist_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save the playlist"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile salvare la playlist"
+          }
+        }
+      }
+    },
+    "spotify_saved_as_playlist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved as “%1$@” in your playlists"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvata come “%1$@” nelle tue playlist"
           }
         }
       }

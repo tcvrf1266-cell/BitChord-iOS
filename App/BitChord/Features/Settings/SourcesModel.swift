@@ -63,7 +63,19 @@ final class SourcesModel {
         if Self.skippedByQuality(config, ceiling: ceiling) {
             return L10n.sourceSkippedByQuality(metered ? L10n.mobileData : L10n.wifi, ceiling.settingsLabel)
         }
-        return Self.statusLine(config, health: health[config.id])
+        let status = Self.statusLine(config, health: health[config.id])
+        if let first = Self.accountAhead(of: config, in: addons) {
+            return L10n.sourceSpareAccount(first.displayName) + " · " + status
+        }
+        return status
+    }
+
+    /// The account on the same addon server that takes its turn before `config` (see
+    /// ``SourceRegistry/accountGroup(_:)``), or nil when `config` is the first or stands alone.
+    static func accountAhead(of config: SourceConfig, in addons: [SourceConfig]) -> SourceConfig? {
+        guard config.kind == .addon, config.enabled, let group = SourceRegistry.accountGroup(config.baseUrl) else { return nil }
+        let first = addons.first { $0.kind == .addon && $0.enabled && $0.isComplete && SourceRegistry.accountGroup($0.baseUrl) == group }
+        return first.flatMap { $0.id == config.id ? nil : $0 }
     }
 
     static func statusLine(_ config: SourceConfig, health: SourceHealth?) -> String {

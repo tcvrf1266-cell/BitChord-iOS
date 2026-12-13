@@ -417,6 +417,8 @@ final class CollectionsStore {
         )
         // The owner by construction, so its card is editable the moment it appears.
         setPlaylistOwned(created.browseId, true, askedBy: listener)
+        // YouTube lists a new playlist's songs a few seconds after it says the playlist exists.
+        if !songs.isEmpty { justCreated[created.browseId] = Date() }
         libraryStale = true
         playlists = [created] + playlists.filter { $0.playlistId != created.playlistId }
         editPlaylistShelf { items in
@@ -588,6 +590,28 @@ final class CollectionsStore {
     /// The album, artist and playlist pages that are open, by browse id.
     private(set) var pages: [String: DetailPage] = [:]
     @ObservationIgnored private var pageGeneration: [String: Int] = [:]
+    /// Playlists this app has just created with songs in them, and when: YouTube answers an empty
+    /// page for a few seconds after creating one, so that answer is asked again rather than shown.
+    @ObservationIgnored private var justCreated: [String: Date] = [:]
+    /// How long after creating a playlist an empty page is taken for YouTube still catching up.
+    static let justCreatedWindow: TimeInterval = 60
+    /// The waits between asking again for a just-created playlist's songs.
+    static let justCreatedRetries: [Duration] = [.seconds(1.5), .seconds(2), .seconds(3), .seconds(4), .seconds(5)]
+
+    /// Asks for a page's songs, and asks again a few times while a playlist this app has just
+    /// created still comes back empty.
+    private func browseSongsWaitingForNew(_ browseId: String) async throws -> YTMusicRepository.SongPage {
+        var first = try await service.browseSongs(browseId)
+        guard first.songs.isEmpty, let created = justCreated[browseId],
+              Date().timeIntervalSince(created) < Self.justCreatedWindow else { return first }
+        for wait in Self.justCreatedRetries {
+            try await Task.sleep(for: wait)
+            first = try await service.browseSongs(browseId)
+            if !first.songs.isEmpty { break }
+        }
+        if !first.songs.isEmpty { justCreated[browseId] = nil }
+        return first
+    }
     private(set) var loadingPages: Set<String> = []
 
     func isPageLoading(_ browseId: String) -> Bool { loadingPages.contains(browseId) }
@@ -640,7 +664,7 @@ final class CollectionsStore {
         } else {
             do {
                 let listener = service.listenerKey
-                let first = try await service.browseSongs(browseId)
+                let first = try await browseSongsWaitingForNew(browseId)
                 if let owned = first.owned { setPlaylistOwned(browseId, owned, askedBy: listener) }
                 if let header = first.header {
                     if title.isEmpty { loaded.title = header.title }

@@ -1715,6 +1715,7 @@ enum L10n {
     /// Not used on %1$s · quality is set to %2$s
     static func sourceSkippedByQuality(_ a1: String, _ a2: String) -> String { String(format: tr("source_skipped_by_quality"), locale: LanguageBundle.locale, a1, a2) }
     /// Can’t reach it right now · %1$s
+    static func sourceSpareAccount(_ a1: String) -> String { String(format: tr("source_spare_account"), locale: LanguageBundle.locale, a1) }
     static func sourceUnreachable(_ a1: String) -> String { String(format: tr("source_unreachable"), locale: LanguageBundle.locale, a1) }
     /// BitChord could not tell what that link is
     static var sourceUnrecognised: String { tr("source_unrecognised") }
@@ -2743,6 +2744,11 @@ enum L10n {
     static var spotifyEmptyPlaylists: String { tr("spotify_empty_playlists") }
     /// This playlist has no tracks
     static var spotifyEmptyTracks: String { tr("spotify_empty_tracks") }
+    static var spotifyMenuReadOnlyNote: String { tr("spotify_menu_read_only_note") }
+    static var spotifySaveAsPlaylist: String { tr("spotify_save_as_playlist") }
+    static var spotifySaveAsPlaylistFailed: String { tr("spotify_save_as_playlist_failed") }
+    static func spotifySavedAsPlaylist(_ a1: String) -> String { String(format: tr("spotify_saved_as_playlist"), locale: LanguageBundle.locale, a1) }
+    static var spotifyPreparingSongs: String { tr("spotify_preparing_songs") }
     /// Import
     static var spotifyImportButton: String { tr("spotify_import_button") }
     /// Paste a public playlist link. Songs are matched on YouTube Music.

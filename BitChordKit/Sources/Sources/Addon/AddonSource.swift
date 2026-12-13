@@ -36,6 +36,10 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         })
     }
 
+    /// Left alone after a rate limit for now: another account on the same server takes its turn
+    /// (``SourceRegistry/accountTurns(_:)``).
+    public var isResting: Bool { client.isResting }
+
     // MARK: Health
 
     /// Whether this addon is there and usable. The manifest answers reachable, well formed and

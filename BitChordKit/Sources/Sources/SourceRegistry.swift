@@ -87,10 +87,44 @@ public final class SourceRegistry {
     /// standing choice and nothing else: both playback and downloads start here.
     public nonisolated func active() -> [MusicSource] {
         let current = snapshot.value
-        return Self.enabledConfigs(current.configs)
+        let ranked = Self.enabledConfigs(current.configs)
             .enumerated()
             .sorted { $0.element.kind.rank != $1.element.kind.rank ? $0.element.kind.rank < $1.element.kind.rank : $0.offset < $1.offset }
             .compactMap { current.instances[$0.element.id] }
+        let turns = Self.accountTurns(ranked.map { source in
+            let addon = source as? AddonSource
+            return AddonAccountSlot(configId: source.configId,
+                               group: addon.flatMap { _ in source.config.flatMap { Self.accountGroup($0.baseUrl) } },
+                               resting: addon?.isResting ?? false)
+        })
+        return ranked.filter { turns.contains($0.configId) }
+    }
+
+    /// The server an addon URL is an account on: its host and how deep its path goes, so
+    /// `addon.example/key1` and `addon.example/key2` are two accounts on one server (the key is
+    /// the path), while an addon at another host or path shape stands alone. Nil without a host.
+    public nonisolated static func accountGroup(_ baseUrl: String) -> String? {
+        let base = AddonClient.normalizeBase(baseUrl)
+        guard let url = URL(string: base), let host = url.host?.lowercased(), !host.isEmpty else { return nil }
+        let depth = url.path.split(separator: "/").count
+        return "\(host)#\(depth)"
+    }
+
+    /// Accounts on the same addon server take turns rather than all being asked: the first one in
+    /// the listener's order that isn't resting after a rate limit answers, the rest stand by, and
+    /// when every one is resting the first is kept (its call fails at once and YouTube plays).
+    /// Asking all of them spent every account's daily quota on the same lookup; taking turns makes
+    /// a second account an extension of the first (log 2026-12-13: two Muzo accounts, 100 a day each).
+    /// Returns the ids to keep.
+    nonisolated static func accountTurns(_ slots: [AddonAccountSlot]) -> Set<String> {
+        var chosen: [String: String] = [:]
+        for slot in slots where !slot.resting {
+            if let group = slot.group, chosen[group] == nil { chosen[group] = slot.configId }
+        }
+        for slot in slots {
+            if let group = slot.group, chosen[group] == nil { chosen[group] = slot.configId }
+        }
+        return Set(slots.filter { slot in slot.group.map { chosen[$0] == slot.configId } ?? true }.map(\.configId))
     }
 
     /// The common eligibility gate for playback and download walks. An addon listed twice at the
@@ -432,4 +466,12 @@ public struct SourceConfigStore: Sendable {
             SourcesLog.e("could not save sources", error: error)
         }
     }
+}
+
+/// One source in ``SourceRegistry/accountTurns(_:)``: its id, the addon server it is an account on
+/// (nil for anything that isn't an addon), and whether that account is resting after a rate limit.
+struct AddonAccountSlot: Equatable, Sendable {
+    var configId: String
+    var group: String?
+    var resting: Bool
 }
