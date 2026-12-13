@@ -507,6 +507,18 @@ final class AppModel {
         trackers.append(ChangeTracker.track({ [settings] in settings.keepDiagnosticLog }, initial: false) { on in
             DiagnosticLog.shared.setEnabled(on, header: DiagnosticLog.launchHeader())
         })
+        // Every change of connection, so a stall or a slow source can be read against the network
+        // it happened on.
+        let network = self.network
+        Task.detached(priority: .utility) {
+            var last: String?
+            for await status in network.statusUpdates() {
+                let described = status.logDescription
+                guard described != last else { continue }
+                TrackLog.i("Network", (last == nil ? "connection: " : "connection changed: ") + described, about: nil)
+                last = described
+            }
+        }
 
         // Automix measures nothing while it is off or a party is on (every device then moves
         // through the plain transition together), and at the CPU budget the listener chose.

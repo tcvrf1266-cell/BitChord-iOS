@@ -91,6 +91,22 @@ final class CrossfadePlaybackTests: EngineTestCase {
         XCTAssertFalse(h.engine.isSmartMixInProgress, "a plain crossfade is not advertised as a mix")
     }
 
+    /// Neither deck stalls or falls behind the wall clock through a crossfade: what the listener
+    /// would hear as a stutter in the transition (`PlayheadWatch`). Checked on the real players,
+    /// so a change that makes the incoming deck start late or starve shows here, not on the phone.
+    func testACrossfadePlaysThroughWithoutAStallOrAHiccup() async throws {
+        let first = try tone(5, frequency: 440, name: "xfade-glitch-1")
+        let second = try tone(5, frequency: 660, name: "xfade-glitch-2")
+        let h = harness(queue: [first, second])
+        h.engine.crossfadeDuration = 2
+        h.engine.load(first, playWhenReady: true)
+        await waitUntil("handoff", timeout: 10) { h.engine.currentItem?.id == second.id }
+        await waitUntil("the fade over", timeout: 8) { !h.engine.isTransitioning }
+        await pause(for: 1)
+        let glitches = h.engine.deck(.a).recentGlitches + h.engine.deck(.b).recentGlitches
+        XCTAssertEqual(glitches, [], "a crossfade between two local files plays without a stall or a hiccup")
+    }
+
     /// Taking the queued item off a player this near its item's end cuts the outgoing track's sound
     /// just as the incoming one starts. It stays on the player, unused, until the deck retires.
     func testTheHandoffLeavesTheOutgoingPlayersQueueInPlace() async throws {

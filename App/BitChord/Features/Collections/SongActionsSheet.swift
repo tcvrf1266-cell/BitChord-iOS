@@ -281,6 +281,12 @@ struct SongActionsSheet: View {
         }
         if fromPlayer {
             // Last, and only from the player: it is about the track playing now.
+            SheetActionRow(symbol: "exclamationmark.bubble", label: L10n.markProblem, accent: palette.accentColor,
+                           identifier: "songActions.markProblem") {
+                let number = ProblemMarker.mark(from: "song menu")
+                player.notice = QueueNotice(message: L10n.problemMarked(number), symbol: nil)
+                close()
+            }
             SheetActionRow(symbol: "ladybug", label: L10n.copyLog, accent: palette.accentColor, identifier: "songActions.copyLog") {
                 let text = TrackLog.shared.forTrack(song)
                 UIPasteboard.general.string = text

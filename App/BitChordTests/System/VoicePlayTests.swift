@@ -82,7 +82,7 @@ final class VoicePlayTests: XCTestCase {
         _ = try await PlayMusicIntent().perform()
         _ = try await PlayMusicIntent(query: "Daft Punk").perform()
         XCTAssertEqual(RecordingIntentHandler.requests, [nil, "Daft Punk"])
-        XCTAssertEqual(BitChordShortcuts.appShortcuts.count, 2)
+        XCTAssertEqual(BitChordShortcuts.appShortcuts.count, 3, "play, search, and mark a problem")
     }
 
     func testTheAppShortcutsFailWhenNothingPlays() async {
