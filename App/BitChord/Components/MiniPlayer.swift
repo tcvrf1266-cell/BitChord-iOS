@@ -36,6 +36,7 @@ struct MiniPlayer: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppRouter.self) private var router
     @Environment(AppSettings.self) private var settings
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var dragOffset: CGFloat = 0
     /// How far a pull has raised the bar (a rubber band on the finger's travel).
@@ -102,13 +103,18 @@ struct MiniPlayer: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background {
-            if settings.reduceDynamicBlur {
-                shape.fill(Color(.secondarySystemBackground))
+            if oledBlack {
+                // Nero OLED: no glass and no wash, only the hairline below marks the bar.
+                shape.fill(Color.black)
             } else {
-                shape.fill(.regularMaterial)
-            }
-            if settings.tintedMiniPlayer {
-                MiniPlayerWash(artwork: song.thumbnailUrl, shape: shape)
+                if settings.reduceDynamicBlur {
+                    shape.fill(Color(.secondarySystemBackground))
+                } else {
+                    shape.fill(.regularMaterial)
+                }
+                if settings.tintedMiniPlayer {
+                    MiniPlayerWash(artwork: song.thumbnailUrl, shape: shape)
+                }
             }
         }
         .overlay(alignment: .bottom) {
@@ -116,7 +122,7 @@ struct MiniPlayer: View {
                 .padding(.horizontal, 22)
                 .padding(.bottom, 1)
         }
-        .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+        .overlay(shape.strokeBorder(Color.primary.opacity(oledBlack ? 0.22 : 0.08), lineWidth: 0.5))
         .clipShape(shape)
         .contentShape(shape)
         .onTapGesture {
@@ -137,6 +143,9 @@ struct MiniPlayer: View {
     }
 
     @ViewBuilder
+    /// Nero OLED on a dark screen.
+    private var oledBlack: Bool { settings.oledBlack(in: colorScheme) }
+
     private var playPauseButton: some View {
         if player.isBuffering && player.playWhenReady {
             ProgressView()

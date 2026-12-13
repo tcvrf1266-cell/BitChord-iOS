@@ -121,16 +121,18 @@ struct SettingsScreen: View {
             }
         }
         .sheet(isPresented: $pickingDirectSourceStream) { directSourceStreamSheet }
-        .sheet(isPresented: $showingHiddenSongs) { HiddenSongsSheet() }
-        .sheet(isPresented: $editingLayout) { TabLayoutEditor() }
+        .sheet(isPresented: $showingHiddenSongs) { HiddenSongsSheet().oledSheetBackground() }
+        .sheet(isPresented: $editingLayout) { TabLayoutEditor().oledSheetBackground() }
         .sheet(isPresented: $pickingPalette) {
             AccentPaletteSheet()
                 .presentationDetents([.medium, .large])
+                .oledSheetBackground()
         }
         .sheet(isPresented: $pickingLanguage) {
             AppLanguagePicker(selected: AppLanguage.current()) { language in
                 app.setLanguage(language.code)
             }
+            .oledSheetBackground()
         }
         // Asked before the picker opens rather than after a file is chosen: what is being
         // confirmed is that this device's own history is about to be replaced, whichever file.
@@ -165,7 +167,8 @@ struct SettingsScreen: View {
                            animatedCanvas: settings.animatedCanvas,
                            syncedLyrics: settings.syncedLyrics,
                            alternateIcons: UIApplication.shared.supportsAlternateIcons,
-                           diagnosticLog: settings.keepDiagnosticLog)
+                           diagnosticLog: settings.keepDiagnosticLog,
+                           pureBlack: settings.pureBlack)
     }
 
     private var backup: SettingsBackup {
@@ -336,6 +339,12 @@ struct SettingsScreen: View {
                 .sensoryFeedback(.selection, trigger: settings.themeMode)
             }
             .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 14, trailing: 16))
+        case .pureBlack:
+            SettingsToggleRow(symbol: "moon.fill", title: L10n.pureBlack,
+                              subtitle: L10n.pureBlackSubtitle, isOn: $settings.pureBlack)
+        case .pureBlackPlayer:
+            SettingsToggleRow(symbol: "play.rectangle.fill", title: L10n.pureBlackPlayer,
+                              subtitle: L10n.pureBlackPlayerSubtitle, isOn: $settings.pureBlackPlayer)
         case .reduceAnimation:
             SettingsToggleRow(symbol: "circle.dashed", title: L10n.reduceAnimation,
                               subtitle: L10n.reduceAnimationSubtitle, isOn: $settings.reduceAnimation)
@@ -470,6 +479,12 @@ struct SettingsScreen: View {
         case .dontRepeatSongs:
             SettingsToggleRow(symbol: "clock.arrow.circlepath", title: L10n.dontRepeatSongs,
                               subtitle: L10n.dontRepeatSongsSubtitle, isOn: $settings.dontRepeatSuggestions)
+        case .queueNoDuplicates:
+            SettingsToggleRow(symbol: "square.stack.3d.up.slash", title: L10n.queueNoDuplicates,
+                              subtitle: L10n.queueNoDuplicatesSubtitle, isOn: $settings.queueNoDuplicates)
+        case .shuffleLibraryWhenEmpty:
+            SettingsToggleRow(symbol: "shuffle", title: L10n.shuffleLibraryWhenEmpty,
+                              subtitle: L10n.shuffleLibraryWhenEmptySubtitle, isOn: $settings.shuffleLibraryWhenEmpty)
         case .hideVolumeBar:
             SettingsToggleRow(symbol: "speaker.slash", title: L10n.hideVolumeBar,
                               subtitle: L10n.hideVolumeBarSubtitle, isOn: $settings.hideVolumeBar)

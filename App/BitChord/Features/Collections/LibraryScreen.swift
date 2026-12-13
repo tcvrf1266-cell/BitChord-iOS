@@ -132,8 +132,8 @@ struct LibraryScreen: View {
                 importingSpotify = true
             }
         }, onShowAll: { showAll(shelf) })
-        .sheet(isPresented: $importingSpotify) { SpotifyImportSheet() }
-        .sheet(isPresented: $creatingWithAI) { AIPlaylistSheet() }
+        .sheet(isPresented: $importingSpotify) { SpotifyImportSheet().oledSheetBackground() }
+        .sheet(isPresented: $creatingWithAI) { AIPlaylistSheet().oledSheetBackground() }
     }
 
     private func open(_ item: ShelfItem) {

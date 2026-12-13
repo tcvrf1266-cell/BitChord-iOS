@@ -1317,6 +1317,22 @@ enum L10n {
     static var reduceDynamicBlur: String { tr("reduce_dynamic_blur") }
     /// Swaps frosted glass for solid fills across the app
     static var reduceDynamicBlurSubtitle: String { tr("reduce_dynamic_blur_subtitle") }
+    /// Pure black (OLED)
+    static var pureBlack: String { tr("pure_black") }
+    /// Black instead of dark grey in the dark theme. Saves battery on OLED screens
+    static var pureBlackSubtitle: String { tr("pure_black_subtitle") }
+    /// Black player background
+    static var pureBlackPlayer: String { tr("pure_black_player") }
+    /// Replaces the cover's colours behind the player, lyrics and queue. Saves the most battery
+    static var pureBlackPlayerSubtitle: String { tr("pure_black_player_subtitle") }
+    /// No duplicates in the queue
+    static var queueNoDuplicates: String { tr("queue_no_duplicates") }
+    /// A song already coming up moves to where you add it instead of playing twice
+    static var queueNoDuplicatesSubtitle: String { tr("queue_no_duplicates_subtitle") }
+    /// Play with an empty queue shuffles
+    static var shuffleLibraryWhenEmpty: String { tr("shuffle_library_when_empty") }
+    /// Play from the car, headphones or lock screen with nothing queued shuffles your downloads, or else Liked Music
+    static var shuffleLibraryWhenEmptySubtitle: String { tr("shuffle_library_when_empty_subtitle") }
     /// Refresh rate
     static var refreshRate: String { tr("refresh_rate") }
     /// Remind Me Later

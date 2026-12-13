@@ -7,6 +7,20 @@ import XCTest
 /// PORTING §2.11 "Theme": what the settings do to the screens, read off what is drawn.
 @MainActor
 final class ThemeWiringTests: XCTestCase {
+    /// Nero OLED only blacks out a dark screen, and the player only with its own switch on too.
+    func testPureBlackAppliesOnlyToDarkScreens() {
+        let settings = makeTestSettings()
+        XCTAssertFalse(settings.oledBlack(in: .dark), "off by default")
+        settings.pureBlack = true
+        XCTAssertTrue(settings.oledBlack(in: .dark))
+        XCTAssertFalse(settings.oledBlack(in: .light), "System on a light device")
+        settings.themeMode = .light
+        XCTAssertFalse(settings.oledBlack(in: .dark), "a forced Light theme")
+        XCTAssertTrue(settings.oledPlayer, "the player is black by default once Nero OLED is on")
+        settings.pureBlackPlayer = false
+        XCTAssertFalse(settings.oledPlayer)
+    }
+
     /// Light and Dark are forced on the whole app, whatever the device uses (Theme.kt): the
     /// shell's own chrome and the screens inside it all take the chosen style.
     func testLightAndDarkAreForcedOnEveryScreenWhateverTheDeviceUses() async throws {

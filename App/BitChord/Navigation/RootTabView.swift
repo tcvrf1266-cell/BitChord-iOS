@@ -89,6 +89,9 @@ struct RootTabView: View {
             // Light and Dark force the theme on presented screens too (Theme.kt).
             .preferredColorScheme(themed ? settings.themeMode.colorScheme : nil)
             .modifier(AccentPaletteTint(settings: settings))
+            // Nero OLED: a themed sheet on black (an elevated sheet is otherwise dark grey). Not
+            // the player, which keeps its clear cover so the tabs show as it is pulled down.
+            .modifier(OLEDSheetBackground(enabled: themed))
     }
 
     #if DEBUG

@@ -87,8 +87,8 @@ struct EqualizerScreen: View {
         .settingsGroupList()
         .navigationTitle(L10n.equalizer)
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $pickingPreset) { presetSheet }
-        .sheet(isPresented: $pickingHeadphones) { AutoEqSheet() }
+        .sheet(isPresented: $pickingPreset) { presetSheet.oledSheetBackground() }
+        .sheet(isPresented: $pickingHeadphones) { AutoEqSheet().oledSheetBackground() }
     }
 
     // MARK: Dynamic

@@ -33,8 +33,15 @@ struct LandscapePlayer: View {
         let compact = size.height < NowPlayingLayout.landscapeCompactHeight
         let gutter: CGFloat = compact ? 20 : NowPlayingLayout.gutter
         ZStack(alignment: .top) {
-            PlayerArtworkBlurBackdrop(url: PlayerArtworkLoader.url(for: song), palettes: app.palettes)
-                .dockFade()
+            Group {
+                if settings.oledPlayer {
+                    // Nero OLED with its player switch: black, no blurred cover.
+                    Color.black
+                } else {
+                    PlayerArtworkBlurBackdrop(url: PlayerArtworkLoader.url(for: song), palettes: app.palettes)
+                }
+            }
+            .dockFade()
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     GeometryReader { geo in
