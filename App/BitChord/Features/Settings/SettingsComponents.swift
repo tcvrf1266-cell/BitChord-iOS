@@ -123,14 +123,30 @@ struct SettingsRowText: View {
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let badge { SettingsBadge(text: badge) }
-                } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(title)
-                            .font(.body)
-                            .foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let badge { SettingsBadge(text: badge) }
+                } else if let badge {
+                    // Beside the title when both fit on one line; under it otherwise. Squeezed into
+                    // the same line, a long badge broke the title mid-word ("Spa-tial audio").
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(title)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                                .fixedSize()
+                            SettingsBadge(text: badge)
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(title)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            SettingsBadge(text: badge)
+                        }
                     }
+                } else {
+                    Text(title)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let subtitle {
                     Text(subtitle)
