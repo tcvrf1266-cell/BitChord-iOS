@@ -446,6 +446,7 @@ struct SettingsChoiceSheet<Value: Hashable>: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .oledSheetBackground()
     }
 }
 
@@ -474,6 +475,8 @@ struct SettingsGroup<Content: View>: View {
             // Android's row padding: 16 either side, 12 above and below a 28 pt line (52 pt rows).
             content()
                 .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+                // Nero OLED: black rows instead of the grouped list's dark grey cards.
+                .oledRowBackground()
         } header: {
             Group {
                 if let header {
@@ -510,6 +513,7 @@ extension View {
             // The last rows scroll clear of the mini player and the tab bar, as every list page's
             // do (K007-K/BitChord 727c5a4): the inset the tab stack hangs below never reached here.
             .collectionsListBottomInset()
+            .oledPageBackground()
     }
 }
 

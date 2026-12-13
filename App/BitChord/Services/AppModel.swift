@@ -428,6 +428,7 @@ final class AppModel {
             try await self.repository.rate(videoId: videoId, status: status)
         }
         player.versionFinder = { [weak self] song in await self?.otherVersion(of: song) }
+        player.libraryForEmptyQueue = { [weak self] in await self?.libraryForEmptyQueue() }
         engine.transitionPlanner = automix
         automix.loopMixLyrics = { [weak self] song, seconds in await self?.loopMixLyrics(for: song, seconds: seconds) }
         player.automix = automix
@@ -437,6 +438,21 @@ final class AppModel {
         let alignment = versionAlignment
         player.versionAligner = { source, target in await alignment.offset(from: source, to: target) }
         alignment.publishStatus(to: player)
+    }
+
+    /// What Play with nothing queued shuffles: the songs on this device (downloads and Files
+    /// imports), which play offline, else Liked Music when signed in. Nil when there is neither.
+    func libraryForEmptyQueue() async -> (songs: [Song], source: QueueSource)? {
+        let saved = downloadLibrary.songs(includeImported: true)
+        if !saved.isEmpty {
+            return (saved, QueueSource(title: L10n.downloads, type: .browse, id: "downloads"))
+        }
+        guard await innerTube.isSignedIn else { return nil }
+        let repository = repository
+        let liked = await withDeadline(.seconds(6)) {
+            try? await repository.browseSongs(browseId: YTMusicRepository.likedMusicBrowseId).songs
+        } ?? []
+        return liked.isEmpty ? nil : (liked, QueueSource(title: L10n.autoLiked, type: .browse, id: YTMusicRepository.likedMusicBrowseId))
     }
 
     /// The live app: shared settings, the Keychain, the shared InnerTube client, the disk cache.

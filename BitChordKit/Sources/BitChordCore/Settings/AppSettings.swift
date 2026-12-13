@@ -229,6 +229,20 @@ public final class AppSettings {
         didSet { write(.dontRepeatSuggestions, dontRepeatSuggestions) }
     }
 
+    /// Adding a song that is already coming up moves it to the new spot instead of queueing it a
+    /// second time, and the playing song is never queued again behind itself (Mornye's
+    /// `queueNoDuplicates`).
+    public var queueNoDuplicates: Bool = false {
+        didSet { write(.queueNoDuplicates, queueNoDuplicates) }
+    }
+
+    /// Play from the lock screen, headphones or the car with nothing queued shuffles the
+    /// downloads, else Liked Music, instead of doing nothing (Mornye's `shuffleLibraryWhenEmpty`).
+    /// Off by default: a car that sends Play as it connects must not start music on its own.
+    public var shuffleLibraryWhenEmpty: Bool = false {
+        didSet { write(.shuffleLibraryWhenEmpty, shuffleLibraryWhenEmpty) }
+    }
+
     /// Prefer the catalogue audio release when the selected result is a music video. The video is
     /// still handed to the player first so its metadata shows while the match resolves.
     public var preferMusicOnly: Bool = false {
@@ -334,6 +348,17 @@ public final class AppSettings {
     /// The custom palette's colour, "#RRGGBB".
     public var customAccentHex: String = "#FA2D48" {
         didSet { write(.customAccentHex, customAccentHex) }
+    }
+
+    /// Nero OLED: in the dark theme, lists, Settings, sheets and the mini player stand on pure
+    /// black instead of dark grey, so an OLED screen leaves those pixels off.
+    public var pureBlack: Bool = false {
+        didSet { write(.pureBlack, pureBlack) }
+    }
+
+    /// With ``pureBlack`` on, the player stands on black too instead of the cover's colours.
+    public var pureBlackPlayer: Bool = true {
+        didSet { write(.pureBlackPlayer, pureBlackPlayer) }
     }
 
     /// Put the playing track's codec, bitrate and sample rate on the player.
@@ -1068,6 +1093,8 @@ public final class AppSettings {
         repeatMode = RepeatMode(rawValue: readInt(.repeatMode, default: RepeatMode.off.rawValue)) ?? .off
         swipeToPlayNext = readBool(.swipeToPlayNext, default: false)
         dontRepeatSuggestions = readBool(.dontRepeatSuggestions, default: false)
+        queueNoDuplicates = readBool(.queueNoDuplicates, default: false)
+        shuffleLibraryWhenEmpty = readBool(.shuffleLibraryWhenEmpty, default: false)
         preferMusicOnly = readBool(.preferMusicOnly, default: false)
         smartVersionAlignment = readBool(.smartVersionAlignment, default: true)
         adaptiveQuality = readBool(.adaptiveQuality, default: true)
@@ -1090,6 +1117,8 @@ public final class AppSettings {
         themeMode = readEnum(.themeMode, default: .dark)
         accentPalette = readString(.accentPalette) ?? "apple_music"
         customAccentHex = readString(.customAccentHex) ?? "#FA2D48"
+        pureBlack = readBool(.pureBlack, default: false)
+        pureBlackPlayer = readBool(.pureBlackPlayer, default: true)
         showNerdStats = readBool(.showNerdStats, default: false)
         keepDiagnosticLog = readBool(.keepDiagnosticLog, default: true)
         reduceAnimation = readBool(.reduceAnimation, default: false)

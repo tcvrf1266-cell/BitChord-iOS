@@ -29633,6 +29633,410 @@
         }
       }
     },
+    "queue_no_duplicates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Duplikate in der Warteschlange"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No duplicates in the queue"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin duplicados en la cola"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas de doublons dans la file"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בלי כפילויות בתור"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कतार में कोई दोहराव नहीं"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tanpa duplikat di antrean"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coda senza doppioni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューに重複を入れない"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bez duplikatów w kolejce"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem duplicados na fila"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без повторов в очереди"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ไม่มีเพลงซ้ำในคิว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sırada kopya yok"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không trùng lặp trong hàng đợi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "队列中不重复"
+          }
+        }
+      }
+    },
+    "queue_no_duplicates_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Song, der schon ansteht, wandert an die neue Stelle, statt zweimal zu laufen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A song already coming up moves to where you add it instead of playing twice"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una canción que ya está en cola se mueve a donde la añades en lugar de sonar dos veces"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un titre déjà dans la file se déplace là où vous l’ajoutez au lieu de passer deux fois"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שיר שכבר בתור עובר למקום שבו הוספת אותו במקום להתנגן פעמיים"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कतार में पहले से मौजूद गाना दो बार बजने के बजाय नई जगह पर चला जाता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagu yang sudah ada di antrean pindah ke tempat kamu menambahkannya, tidak diputar dua kali"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un brano già in coda si sposta dove lo aggiungi invece di suonare due volte"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すでにキューにある曲は、二度再生せずに追加した位置へ移動します"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utwór, który już czeka w kolejce, przenosi się w nowe miejsce zamiast grać dwa razy"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma música que já está na fila vai para onde você a adiciona em vez de tocar duas vezes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Песня, которая уже в очереди, переносится на новое место, а не играет дважды"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เพลงที่อยู่ในคิวแล้วจะย้ายไปยังตำแหน่งที่คุณเพิ่ม แทนที่จะเล่นซ้ำสองครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sırada zaten olan bir şarkı iki kez çalmak yerine eklediğin yere taşınır"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bài đã có trong hàng đợi sẽ chuyển đến chỗ bạn thêm thay vì phát hai lần"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在队列中的歌曲会移到你添加的位置，而不会播放两次"
+          }
+        }
+      }
+    },
+    "shuffle_library_when_empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play bei leerer Warteschlange mischt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play with an empty queue shuffles"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play con la cola vacía mezcla"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture avec une file vide : aléatoire"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הפעלה עם תור ריק מערבבת"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "खाली कतार पर Play शफ़ल करता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Putar saat antrean kosong mengacak"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play con la coda vuota mescola"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューが空のときの再生でシャッフル"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odtwarzanie przy pustej kolejce losuje"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play com a fila vazia embaralha"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play при пустой очереди перемешивает"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "กดเล่นตอนคิวว่างจะสุ่มเพลง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sıra boşken Oynat karıştırır"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phát khi hàng đợi trống sẽ trộn bài"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "队列为空时播放会随机播放"
+          }
+        }
+      }
+    },
+    "shuffle_library_when_empty_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play im Auto, an den Kopfhörern oder auf dem Sperrbildschirm ohne Warteschlange mischt deine Downloads, sonst deine Lieblingssongs"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play from the car, headphones or lock screen with nothing queued shuffles your downloads, or else Liked Music"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play desde el coche, los auriculares o la pantalla de bloqueo sin nada en cola mezcla tus descargas o, si no hay, Me gusta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture depuis la voiture, le casque ou l’écran verrouillé sans file mélange vos téléchargements, sinon les titres aimés"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הפעלה מהרכב, מהאוזניות או ממסך הנעילה בלי תור מערבבת את ההורדות שלך, ואם אין, את השירים שאהבת"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कतार खाली होने पर कार, हेडफ़ोन या लॉक स्क्रीन से Play आपके डाउनलोड, वरना पसंद किए गए गाने शफ़ल करता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Putar dari mobil, headphone, atau layar kunci tanpa antrean akan mengacak unduhanmu, atau Lagu yang Disukai"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se premi Play in auto, dalle cuffie o dalla schermata di blocco senza niente in coda, mescola i tuoi download o, se non ne hai, i Brani che ti piacciono"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューが空のときに車、ヘッドフォン、ロック画面から再生すると、ダウンロード（なければ高く評価した曲）をシャッフル再生します"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odtwarzanie z auta, słuchawek lub ekranu blokady przy pustej kolejce losuje pobrane utwory, a jeśli ich brak, polubione"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play no carro, nos fones ou na tela de bloqueio sem nada na fila embaralha seus downloads ou, se não houver, as Curtidas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play из машины, с наушников или экрана блокировки при пустой очереди перемешивает загрузки, а если их нет, понравившиеся"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "กดเล่นจากรถ หูฟัง หรือหน้าจอล็อกตอนคิวว่างจะสุ่มเพลงที่ดาวน์โหลดไว้ หรือเพลงที่ชอบ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sıra boşken arabadan, kulaklıktan veya kilit ekranından Oynat, indirmelerini, yoksa Beğenilenleri karıştırır"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phát từ ô tô, tai nghe hoặc màn hình khóa khi hàng đợi trống sẽ trộn bài đã tải xuống, nếu không có thì bài đã thích"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "队列为空时从车载、耳机或锁屏播放，会随机播放你的下载，没有下载则播放喜欢的歌曲"
+          }
+        }
+      }
+    },
     "downgraded_from" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -96268,6 +96672,612 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在整个应用中用纯色填充替代磨砂玻璃效果"
+          }
+        }
+      }
+    },
+    "pure_black" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reines Schwarz (OLED)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pure black (OLED)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negro puro (OLED)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noir pur (OLED)"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שחור מלא (OLED)"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "शुद्ध काला (OLED)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hitam pekat (OLED)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nero OLED"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "真っ黒 (OLED)"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Czysta czerń (OLED)"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preto puro (OLED)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чисто чёрный (OLED)"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ดำสนิท (OLED)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saf siyah (OLED)"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đen tuyền (OLED)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "纯黑 (OLED)"
+          }
+        }
+      }
+    },
+    "pure_black_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schwarz statt Dunkelgrau im dunklen Design. Spart Akku bei OLED-Displays"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Black instead of dark grey in the dark theme. Saves battery on OLED screens"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negro en lugar de gris oscuro en el tema oscuro. Ahorra batería en pantallas OLED"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noir au lieu de gris foncé en thème sombre. Économise la batterie sur les écrans OLED"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שחור במקום אפור כהה בערכת הנושא הכהה. חוסך סוללה במסכי OLED"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "डार्क थीम में गहरे स्लेटी की जगह काला। OLED स्क्रीन पर बैटरी बचाता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hitam, bukan abu-abu gelap, di tema gelap. Menghemat baterai di layar OLED"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nero al posto del grigio scuro nel tema scuro. Fa risparmiare batteria sugli schermi OLED"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダークテーマでダークグレーの代わりに黒を使います。OLED画面ではバッテリーを節約します"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Czerń zamiast ciemnej szarości w ciemnym motywie. Oszczędza baterię na ekranach OLED"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preto em vez de cinza-escuro no tema escuro. Economiza bateria em telas OLED"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чёрный вместо тёмно-серого в тёмной теме. Экономит заряд на OLED-экранах"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ใช้สีดำแทนสีเทาเข้มในธีมมืด ช่วยประหยัดแบตเตอรี่บนจอ OLED"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koyu temada koyu gri yerine siyah. OLED ekranlarda pil tasarrufu sağlar"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Màu đen thay cho xám đậm ở giao diện tối. Tiết kiệm pin trên màn hình OLED"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色主题中用纯黑代替深灰。在 OLED 屏幕上更省电"
+          }
+        }
+      }
+    },
+    "pure_black_player" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schwarzer Player-Hintergrund"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Black player background"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fondo negro en el reproductor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fond noir dans le lecteur"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רקע שחור בנגן"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "प्लेयर में काली पृष्ठभूमि"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Latar hitam di pemutar"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sfondo nero nel player"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレーヤーの背景を黒に"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Czarne tło odtwarzacza"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fundo preto no player"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чёрный фон плеера"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "พื้นหลังสีดำในเครื่องเล่น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oynatıcıda siyah arka plan"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nền đen trong trình phát"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放器使用黑色背景"
+          }
+        }
+      }
+    },
+    "pure_black_player_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ersetzt die Farben des Covers hinter Player, Songtext und Warteschlange. Spart am meisten Akku"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replaces the cover’s colours behind the player, lyrics and queue. Saves the most battery"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sustituye los colores de la portada tras el reproductor, la letra y la cola. Es lo que más batería ahorra"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplace les couleurs de la pochette derrière le lecteur, les paroles et la file. C’est ce qui économise le plus"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מחליף את צבעי העטיפה מאחורי הנגן, המילים והתור. חוסך הכי הרבה סוללה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "प्लेयर, बोल और कतार के पीछे कवर के रंगों की जगह काला। सबसे ज़्यादा बैटरी बचाता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mengganti warna sampul di balik pemutar, lirik, dan antrean. Paling hemat baterai"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sostituisce i colori della copertina dietro player, testi e coda. È dove si risparmia più batteria"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレーヤー、歌詞、キューの背景のジャケット色を黒にします。最もバッテリーを節約できます"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zastępuje kolory okładki za odtwarzaczem, tekstem i kolejką. Najbardziej oszczędza baterię"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Substitui as cores da capa atrás do player, da letra e da fila. É o que mais economiza bateria"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заменяет цвета обложки за плеером, текстом и очередью. Экономит больше всего заряда"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "แทนสีจากปกเพลงด้านหลังเครื่องเล่น เนื้อเพลง และคิว ประหยัดแบตเตอรี่ได้มากที่สุด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oynatıcı, şarkı sözleri ve sıranın arkasındaki kapak renklerini siyahla değiştirir. En çok pil tasarrufu buradadır"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thay màu ảnh bìa phía sau trình phát, lời bài hát và hàng đợi. Tiết kiệm pin nhiều nhất"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将播放器、歌词和队列背后的封面颜色换成黑色。最省电"
+          }
+        }
+      }
+    },
+    "settings_info_pure_black" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macht das Dunkelgrau von Listen, Einstellungen, Blättern und Mini-Player zu reinem Schwarz."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turns the dark greys of lists, Settings, sheets and the mini player into pure black."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convierte en negro puro los grises oscuros de listas, Ajustes, hojas y el minirreproductor."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplace par du noir pur les gris foncés des listes, des Réglages, des feuilles et du mini-lecteur."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הופך את האפורים הכהים ברשימות, בהגדרות, בחלוניות ובנגן המוקטן לשחור מלא."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सूचियों, सेटिंग्स, शीट और मिनी प्लेयर के गहरे स्लेटी रंग को शुद्ध काले में बदलता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mengubah abu-abu gelap di daftar, Pengaturan, panel, dan pemutar mini menjadi hitam pekat."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trasforma in nero puro i grigi scuri di liste, Impostazioni, pannelli e mini player."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リスト、設定、シート、ミニプレーヤーのダークグレーを真っ黒にします。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zamienia ciemne szarości list, Ustawień, arkuszy i miniodtwarzacza na czystą czerń."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transforma em preto puro os cinzas-escuros das listas, Ajustes, painéis e do miniplayer."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Делает чисто чёрными тёмно-серые списки, настройки, панели и мини-плеер."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เปลี่ยนสีเทาเข้มของรายการ การตั้งค่า แผง และมินิเพลเยอร์ให้เป็นสีดำสนิท"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listelerin, Ayarlar’ın, panellerin ve mini oynatıcının koyu grilerini saf siyaha çevirir."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đổi màu xám đậm của danh sách, Cài đặt, bảng và trình phát mini thành đen tuyền."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把列表、设置、面板和迷你播放器的深灰色换成纯黑。"
+          }
+        }
+      }
+    },
+    "settings_info_pure_black_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf einem OLED-Display ist ein schwarzes Pixel aus, schwarze Flächen verbrauchen also keinen Strom. Gilt nur, wenn die App dunkel ist. Auch der Player wird schwarz, außer du schaltest seinen Schalter aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On an OLED screen a black pixel is switched off, so black areas use no power. Only applies while the app is dark: with the Light theme, or System on a light iPhone, nothing changes. The player stays black too unless you turn off its switch."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En una pantalla OLED un píxel negro está apagado, así que las zonas negras no consumen. Solo se aplica con la app en oscuro. El reproductor también queda negro salvo que apagues su interruptor."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur un écran OLED, un pixel noir est éteint : les zones noires ne consomment rien. Ne s’applique que si l’app est sombre. Le lecteur devient noir aussi, sauf si vous coupez son interrupteur."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "במסך OLED פיקסל שחור כבוי, כך שאזורים שחורים לא צורכים חשמל. חל רק כשהאפליקציה כהה. גם הנגן נעשה שחור, אלא אם תכבה את המתג שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OLED स्क्रीन पर काला पिक्सेल बंद रहता है, इसलिए काले हिस्से बिजली नहीं लेते। यह केवल तब लागू होता है जब ऐप डार्क हो। प्लेयर भी काला रहता है, जब तक आप उसका स्विच बंद न करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Di layar OLED, piksel hitam mati, jadi area hitam tidak memakai daya. Hanya berlaku saat aplikasi gelap. Pemutar juga ikut hitam kecuali sakelarnya kamu matikan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su uno schermo OLED un pixel nero è spento, quindi le zone nere non consumano. Vale solo quando l’app è scura: con il tema Chiaro, o con Sistema su un iPhone in modalità chiara, non cambia nulla. Anche il player diventa nero, a meno che tu non spenga il suo interruttore."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OLED画面では黒いピクセルは消灯しているため、黒い部分は電力を使いません。アプリがダーク表示のときだけ適用されます。スイッチをオフにしない限り、プレーヤーも黒になります。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na ekranie OLED czarny piksel jest wyłączony, więc czarne obszary nie zużywają energii. Działa tylko, gdy aplikacja jest ciemna. Odtwarzacz też jest czarny, chyba że wyłączysz jego przełącznik."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Numa tela OLED, um pixel preto fica apagado, então as áreas pretas não gastam energia. Só vale com o app no escuro. O player também fica preto, a menos que você desligue a chave dele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На OLED-экране чёрный пиксель выключен, поэтому чёрные области не тратят энергию. Работает только в тёмном оформлении. Плеер тоже становится чёрным, если не выключить его переключатель."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "บนจอ OLED พิกเซลสีดำจะดับ พื้นที่สีดำจึงไม่กินไฟ ใช้ได้เฉพาะตอนที่แอปเป็นธีมมืด เครื่องเล่นจะเป็นสีดำด้วย เว้นแต่คุณปิดสวิตช์ของมัน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OLED ekranda siyah piksel kapalıdır, bu yüzden siyah alanlar enerji harcamaz. Yalnızca uygulama koyuyken geçerlidir. Anahtarını kapatmadıkça oynatıcı da siyah olur."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trên màn hình OLED, điểm ảnh đen được tắt nên vùng đen không tốn điện. Chỉ áp dụng khi ứng dụng ở chế độ tối. Trình phát cũng đen, trừ khi bạn tắt công tắc của nó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 OLED 屏幕上，黑色像素是熄灭的，所以黑色区域不耗电。仅在应用为深色时生效。除非关闭其开关，播放器也会变黑。"
           }
         }
       }

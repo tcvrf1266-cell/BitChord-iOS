@@ -101,6 +101,11 @@ final class PlayerController {
     /// Listen Together's say over play and pause (``ListenTogetherSession``): true means the party
     /// handled the press (a locked listener's own pause, or a play held for the party's start).
     @ObservationIgnored var partyTransport: (@MainActor (_ playing: Bool) async -> Bool)?
+    /// Where Play from the lock screen, headphones or the car finds songs when nothing is queued
+    /// (Settings → Play with an empty queue shuffles). Set by AppModel: the downloads, else Liked
+    /// Music. Nil leaves Play with an empty queue doing nothing, as before.
+    @ObservationIgnored var libraryForEmptyQueue: (@MainActor () async -> (songs: [Song], source: QueueSource)?)?
+    @ObservationIgnored private var fillingEmptyQueue = false
     /// Tells Listen Together the listener moved the playhead, so the party follows.
     @ObservationIgnored var partySeekIntent: (@MainActor () -> Void)?
     @ObservationIgnored private var observers: [ObjectIdentifier: PlaybackEventObserver] = [:]
@@ -1315,7 +1320,7 @@ extension PlayerController: AudioPlayerEngineDelegate {
     /// Lock screen, Control Center, AirPods, CarPlay. Next/previous go through the queue; the heart
     /// rates the track; transport is held while a Listen Together host has control.
     func handleRemoteCommand(_ command: RemoteCommand) -> RemoteCommandResult {
-        guard currentSong != nil else { return .noActionableNowPlayingItem }
+        guard currentSong != nil else { return playLibraryForEmptyQueue(command) }
         switch command {
         case .nextTrack:
             return next() ? .success : (controlsLocked ? .commandFailed : .noSuchContent)
@@ -1355,5 +1360,27 @@ extension PlayerController: AudioPlayerEngineDelegate {
             pause()
             return .success
         }
+    }
+
+    /// Play (or play/pause) with nothing queued: shuffles the library ``libraryForEmptyQueue``
+    /// hands over, rather than ignoring a car that asks to play as it connects (Mornye's
+    /// `shuffleLibraryWhenEmpty`). Every other command still has nothing to act on.
+    private func playLibraryForEmptyQueue(_ command: RemoteCommand) -> RemoteCommandResult {
+        switch command {
+        case .play, .togglePlayPause: break
+        default: return .noActionableNowPlayingItem
+        }
+        guard settings.shuffleLibraryWhenEmpty, !isInParty, !fillingEmptyQueue,
+              let library = libraryForEmptyQueue else { return .noActionableNowPlayingItem }
+        fillingEmptyQueue = true
+        Task { @MainActor [weak self] in
+            let picked = await library()
+            guard let self else { return }
+            self.fillingEmptyQueue = false
+            // Something may have started meanwhile (the listener tapped a song): that wins.
+            guard self.currentSong == nil, let picked, !picked.songs.isEmpty else { return }
+            self.shufflePlay(picked.songs, source: picked.source)
+        }
+        return .success
     }
 }

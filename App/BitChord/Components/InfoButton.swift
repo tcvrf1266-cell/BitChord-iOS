@@ -41,6 +41,7 @@ struct InfoButton: View {
         .accessibilityLabel(L10n.infoAbout(info.title))
         .sheet(isPresented: $showing) {
             InfoSheet(info: info)
+                .oledSheetBackground()
         }
     }
 }

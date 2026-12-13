@@ -207,12 +207,12 @@ struct NowPlayingScreen: View {
                 isPlaying: player.isPlaying
             )
             .presentationDetents([.medium, .large])
-            .presentationBackground(.ultraThinMaterial)
+            .presentationBackground(settings.playerSheetBackground)
             .preferredColorScheme(.dark)
         case .pipeline:
             AudioPipelineSheet(pipeline: AudioPipelineSheet.build(player: player, settings: settings), isPlaying: player.isPlaying)
                 .presentationDetents([.large])
-                .presentationBackground(.ultraThinMaterial)
+                .presentationBackground(settings.playerSheetBackground)
                 .preferredColorScheme(.dark)
         case .songActions:
             if let song = player.currentSong {
@@ -236,7 +236,7 @@ struct NowPlayingScreen: View {
         case .quality:
             AudioQualitySheet { model.sheet = .pipeline }
                 .presentationDetents([.medium, .large])
-                .presentationBackground(.ultraThinMaterial)
+                .presentationBackground(settings.playerSheetBackground)
                 .preferredColorScheme(.dark)
         case .app(let sheet):
             SheetDestination(sheet: sheet)
@@ -460,6 +460,17 @@ private struct PortraitPlayer: View {
 
     @ViewBuilder
     private func backdrop(main: Bool, seam: CGFloat) -> some View {
+        if settings.oledPlayer {
+            // Nero OLED with its player switch: black behind the cover, the lyrics and the queue,
+            // and no mesh or blurred cover to compute or light up.
+            Color.black
+        } else {
+            colourBackdrop(main: main, seam: seam)
+        }
+    }
+
+    @ViewBuilder
+    private func colourBackdrop(main: Bool, seam: CGFloat) -> some View {
         let url = PlayerArtworkLoader.url(for: song)
         ZStack {
             ArtworkMeshBackdropStyle.fallback.color

@@ -36,6 +36,7 @@ struct SourcesScreen: View {
                 AddonEditorSheet(model: AddonEditorModel(registry: app.sourceRegistry, config: config)) {
                     Task { await model.refreshHealth() }
                 }
+                .oledSheetBackground()
             }
             .sheet(item: $editingLibrary) { kind in
                 ServerEditorSheet(kind: kind, fields: kind.fields(settings)) { values in
@@ -43,6 +44,7 @@ struct SourcesScreen: View {
                 } onSave: { values in
                     kind.save(values, to: settings)
                 }
+                .oledSheetBackground()
             }
             .alert(L10n.enableJiosaavn, isPresented: $confirmJioSaavn) {
                 Button(L10n.enableAnyway) { model.confirmJioSaavn() }

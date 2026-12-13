@@ -385,7 +385,16 @@ public final class PlaybackQueueController {
             toAdd = Array(songs.prefix(slots))
         }
         let current = state.currentSong
-        let at = QueueCoordinator.findUserQueueInsertionIndex(timeline: state.songs, currentIndex: state.currentIndex, isNext: next)
+        // "No duplicates in the queue": later copies of what is being added leave their old spot,
+        // so the song moves rather than plays twice, and the playing song is not queued again.
+        var timeline = state.songs
+        if settings.queueNoDuplicates {
+            let deduped = Self.withoutDuplicates(toAdd, timeline: timeline, currentIndex: state.currentIndex)
+            toAdd = deduped.adding
+            timeline = deduped.timeline
+            guard !toAdd.isEmpty else { return .ignored }
+        }
+        let at = QueueCoordinator.findUserQueueInsertionIndex(timeline: timeline, currentIndex: state.currentIndex, isNext: next)
         let entries = toAdd.map { song -> Song in
             // Queued under the playing entry's station and source, so "Playing from" keeps naming
             // what the listener is in the middle of.
@@ -397,8 +406,34 @@ public final class PlaybackQueueController {
             return queued.asQueueEntry(.userQueue)
         }
         onLocalIntent?()
-        insertItems(entries, at: at)
+        if timeline.count != state.songs.count {
+            // Copies came out ahead of the insertion: one commit for both, so the queue never
+            // shows the song missing from both places. Only upcoming rows were removed, so the
+            // playing entry's index stands.
+            timeline.insert(contentsOf: entries.map(\.withEntryId), at: min(max(at, 0), timeline.count))
+            commit(timeline, currentIndex: state.currentIndex)
+            resumeIfEnded()
+        } else {
+            insertItems(entries, at: at)
+        }
         return .added(count: entries.count)
+    }
+
+    /// What "no duplicates" leaves of an add: `songs` without the playing recording or a repeat of
+    /// one already in the list, and `timeline` without the upcoming rows of the recordings being
+    /// added (rows before the playing one are history and stay).
+    static func withoutDuplicates(_ songs: [Song], timeline: [Song], currentIndex: Int) -> (adding: [Song], timeline: [Song]) {
+        let playing = timeline.indices.contains(currentIndex) ? timeline[currentIndex].videoId : nil
+        var seen = Set<String>()
+        let adding = songs.filter { song in
+            guard song.videoId != playing else { return false }
+            return seen.insert(song.videoId).inserted
+        }
+        let moving = Set(adding.map(\.videoId))
+        let kept = timeline.enumerated().filter { index, song in
+            index <= currentIndex || !moving.contains(song.videoId)
+        }.map(\.element)
+        return (adding, kept)
     }
 
     // MARK: - Editing (user intents)
