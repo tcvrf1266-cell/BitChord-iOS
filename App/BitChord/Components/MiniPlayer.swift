@@ -142,10 +142,10 @@ struct MiniPlayer: View {
         .accessibilityAction(named: Text(L10n.nowPlaying)) { router.nowPlaying.open() }
     }
 
-    @ViewBuilder
     /// Nero OLED on a dark screen.
     private var oledBlack: Bool { settings.oledBlack(in: colorScheme) }
 
+    @ViewBuilder
     private var playPauseButton: some View {
         if player.isBuffering && player.playWhenReady {
             ProgressView()
