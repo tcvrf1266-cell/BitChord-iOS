@@ -289,4 +289,14 @@ final class SourceRegistryTests: XCTestCase {
         XCTAssertEqual(SourceConfig(kind: .addon, baseUrl: "https://u.example/tok").displayName, "u.example")
         XCTAssertEqual(SourceConfig(kind: .jioSaavn).displayName, "JioSaavn")
     }
+
+    /// The same addon listed twice was asked twice for every song, spending its quota twice.
+    func testAnAddonListedTwiceAtOneAddressIsAskedOnce() {
+        let first = SourceConfig(id: "a", kind: .addon, baseUrl: "https://addon.example/key1/manifest.json")
+        let copy = SourceConfig(id: "b", kind: .addon, baseUrl: "https://Addon.example/key1/")
+        let otherKey = SourceConfig(id: "c", kind: .addon, baseUrl: "https://addon.example/key2")
+        let youtube = SourceConfig(id: "yt", kind: .youtube)
+        let ids = SourceRegistry.enabledConfigs([first, copy, otherKey, youtube]).map(\.id)
+        XCTAssertEqual(ids, ["a", "c", "yt"])
+    }
 }

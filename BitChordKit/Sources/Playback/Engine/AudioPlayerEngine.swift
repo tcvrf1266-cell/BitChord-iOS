@@ -88,6 +88,10 @@ public final class AudioPlayerEngine {
     public internal(set) var duration: TimeInterval = 0
     public internal(set) var lastError: PlaybackError?
     public internal(set) var stats: PlaybackStats?
+    /// Whether the five-second stats sample also reads the item's access log (bitrate as
+    /// transferred, bytes, stalls): a synchronous call that can hold the main thread while the
+    /// media server is busy, so it is made only while something shows those figures.
+    @ObservationIgnored public var samplesTransferFigures = false
     /// How ``currentItem``'s audio reaches the output: through the DSP tap, bit-transparent
     /// (lossless with nothing to process), or passed through for spatial rendering (Atmos). Nil
     /// until the item has opened. What the audio pipeline dialog reports.
@@ -239,6 +243,8 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var preloadGeneration = 0
     @ObservationIgnored var armTask: Task<Void, Never>?
     @ObservationIgnored var statsTask: Task<Void, Never>?
+    /// Eases the incoming song back to its own tempo after an Automix blend stretched it.
+    @ObservationIgnored var rateRampTask: Task<Void, Never>?
     @ObservationIgnored var sleepTask: Task<Void, Never>?
     @ObservationIgnored var tickerTask: Task<Void, Never>?
     @ObservationIgnored var samplerTask: Task<Void, Never>?
@@ -294,7 +300,7 @@ public final class AudioPlayerEngine {
         checkpoint()
         cancelSwap()
         crossfade.release()
-        [loadTask, preloadTask, armTask, statsTask, sleepTask, tickerTask, samplerTask].forEach { $0?.cancel() }
+        [loadTask, preloadTask, armTask, statsTask, sleepTask, tickerTask, samplerTask, rateRampTask].forEach { $0?.cancel() }
         silenceScans.values.forEach { $0.cancel() }
         silenceScans.removeAll()
         deckA.invalidate()
@@ -589,6 +595,8 @@ public final class AudioPlayerEngine {
     func applyRate(_ value: Float) {
         let clamped = min(max(value, Self.speedRange.lowerBound), Self.speedRange.upperBound)
         endLiveSkip()
+        rateRampTask?.cancel()
+        rateRampTask = nil
         storedRate = clamped
         if !crossfade.isTransitioning {
             active.rate = clamped
@@ -660,7 +668,9 @@ public final class AudioPlayerEngine {
             let sampled = await PlaybackStatsSampler.sample(
                 itemID: entry.item.id,
                 playerItem: entry.playerItem,
-                declared: entry.declaredFormat
+                declared: entry.declaredFormat,
+                previous: self?.stats,
+                transfer: self?.samplesTransferFigures ?? false
             )
             guard !Task.isCancelled, let self, self.active.current === entry else { return }
             self.stats = sampled

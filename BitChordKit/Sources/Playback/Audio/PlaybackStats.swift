@@ -69,17 +69,52 @@ public struct PlaybackStats: Hashable, Sendable {
 
 enum PlaybackStatsSampler {
     /// Reads the format off the item's audio track and the transfer figures off its access log.
+    ///
+    /// `tracks` and `accessLog()` are synchronous calls into the media server, made on the main
+    /// thread. While the server is busy (an item opening, a crossfade, a route or spatial-audio
+    /// change) they wait on it: 5.6 s and 25 s of frozen main thread were logged inside them, the
+    /// second ending in the system killing the app. So the format is read once per item (`previous`
+    /// carries it over to the five-second samples), and the access log only when `transfer` asks
+    /// for it, which is while Stats for nerds is on: nothing else shows its figures.
     @MainActor
-    static func sample(itemID: String, playerItem: AVPlayerItem, declared: StreamFormat?) async -> PlaybackStats {
+    static func sample(itemID: String, playerItem: AVPlayerItem, declared: StreamFormat?,
+                       previous: PlaybackStats? = nil, transfer: Bool = true) async -> PlaybackStats {
         var stats = PlaybackStats(itemID: itemID, declared: declared)
+        let ready = playerItem.status == .readyToPlay
+        if let previous, previous.itemID == itemID, previous.codec != nil {
+            stats.codec = previous.codec
+            stats.sampleRateHz = previous.sampleRateHz
+            stats.channels = previous.channels
+            stats.bitDepth = previous.bitDepth
+            stats.estimatedBitrateKbps = previous.estimatedBitrateKbps
+        } else {
+            await readFormat(into: &stats, playerItem: playerItem, ready: ready)
+        }
+        guard transfer else {
+            if let previous, previous.itemID == itemID {
+                stats.indicatedBitrateKbps = previous.indicatedBitrateKbps
+                stats.observedBitrateKbps = previous.observedBitrateKbps
+                stats.bytesTransferred = previous.bytesTransferred
+                stats.stallCount = previous.stallCount
+            }
+            return stats
+        }
+        if ready, playerItem.status == .readyToPlay, let event = playerItem.accessLog()?.events.last {
+            if event.indicatedBitrate > 0 { stats.indicatedBitrateKbps = Int((event.indicatedBitrate / 1_000).rounded()) }
+            if event.observedBitrate > 0 { stats.observedBitrateKbps = Int((event.observedBitrate / 1_000).rounded()) }
+            if event.numberOfBytesTransferred > 0 { stats.bytesTransferred = event.numberOfBytesTransferred }
+            stats.stallCount = max(event.numberOfStalls, 0)
+        }
+        return stats
+    }
+
+    @MainActor
+    private static func readFormat(into stats: inout PlaybackStats, playerItem: AVPlayerItem, ready: Bool) async {
         // An HLS asset has no asset-level tracks; its variant's track shows up on the player item.
         let assetTrack = try? await playerItem.asset.loadTracks(withMediaType: .audio).first
-        // `tracks` and `accessLog()` are synchronous, and while the item is still opening (its
-        // start, a precisely timed reopen for a seek) they wait on the media server: 1.7 and 2.3 s
-        // of frozen main thread were logged inside them. Read only once the item is ready (the
-        // `.itemReady` sample comes then), and `tracks` only when the asset had no track to give.
-        let ready = playerItem.status == .readyToPlay
-        let itemTrack = assetTrack == nil && ready
+        // Read `tracks` only once the item is ready (the `.itemReady` sample comes then), and only
+        // when the asset had no track to give.
+        let itemTrack = assetTrack == nil && ready && playerItem.status == .readyToPlay
             ? playerItem.tracks.lazy.compactMap(\.assetTrack).first(where: { $0.mediaType == .audio })
             : nil
         if let track = assetTrack ?? itemTrack {
@@ -95,13 +130,6 @@ enum PlaybackStatsSampler {
                 stats.estimatedBitrateKbps = Int((Double(rate) / 1_000).rounded())
             }
         }
-        if ready, playerItem.status == .readyToPlay, let event = playerItem.accessLog()?.events.last {
-            if event.indicatedBitrate > 0 { stats.indicatedBitrateKbps = Int((event.indicatedBitrate / 1_000).rounded()) }
-            if event.observedBitrate > 0 { stats.observedBitrateKbps = Int((event.observedBitrate / 1_000).rounded()) }
-            if event.numberOfBytesTransferred > 0 { stats.bytesTransferred = event.numberOfBytesTransferred }
-            stats.stallCount = max(event.numberOfStalls, 0)
-        }
-        return stats
     }
 
     static func codecName(_ formatID: AudioFormatID) -> String {

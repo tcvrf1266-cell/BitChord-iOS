@@ -1096,6 +1096,9 @@ final class PlayerController {
         trackers.append(ChangeTracker.track({ settings.skipSilence }) { [weak self] on in
             self?.engine.skipSilence = on
         })
+        trackers.append(ChangeTracker.track({ settings.showNerdStats }) { [weak self] on in
+            self?.engine.samplesTransferFigures = on
+        })
         trackers.append(ChangeTracker.track({ settings.sleepTimerFadeOut }) { [weak self] on in
             self?.engine.sleepTimerFadeOut = on
         })

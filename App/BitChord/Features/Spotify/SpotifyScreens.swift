@@ -285,11 +285,9 @@ struct SpotifyPlaylistScreen: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
-        .confirmationDialog(route.name, isPresented: $showingMenu, titleVisibility: .visible) {
-            let onHome = HomePins.shared.contains(SpotifyPlaylistsFeed.browsePrefix + route.id)
-            Button(onHome ? L10n.unpinFromHome : L10n.pinToHome) { togglePin() }
-            Button(L10n.shuffle) { play(from: 0, shuffled: true) }
-            Button(L10n.cancel, role: .cancel) {}
+        .sheet(isPresented: $showingMenu) {
+            SpotifyActionsSheet(route: route, songs: rows.filter(Self.playable))
+                .presentationDetents([.medium, .large])
         }
     }
 
@@ -338,20 +336,6 @@ struct SpotifyPlaylistScreen: View {
             }
             .padding(.horizontal, CollectionsMetrics.headerGutter)
             .padding(.bottom, 14)
-        }
-    }
-
-    /// Pins the playlist to Home or takes it off: the "…" button's menu, and the same as holding
-    /// its card in the Library.
-    private func togglePin() {
-        let browseId = SpotifyPlaylistsFeed.browsePrefix + route.id
-        let onHome = HomePins.shared.contains(browseId)
-        let item = BrowseItem(browseId: browseId, title: route.name, subtitle: "Spotify",
-                              thumbnailUrl: route.imageUrl, type: .playlist)
-        if HomePins.shared.toggle(item) {
-            app.player.notice = QueueNotice(message: onHome ? L10n.removedFromHome : L10n.pinnedToHome, symbol: "house")
-        } else {
-            app.player.notice = QueueNotice(message: L10n.homePinLimit(HomePins.limit), symbol: "house")
         }
     }
 

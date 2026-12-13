@@ -198,4 +198,12 @@ final class AIPlaylistTests: XCTestCase {
         XCTAssertEqual(profile.topGenres, ["Jazz"])
         XCTAssertEqual(profile.likedSongs, ["Song l — Artist"])
     }
+
+    /// Groq's per-minute limit names its wait; the builder waits it out on the same model.
+    func testARateLimitMessageGivesTheWaitItNames() {
+        XCTAssertEqual(AIPlaylistBuilder.waitHint("Limit 8000, Used 4849, Requested 3610. Please try again in 3.457s. Need more tokens?"),
+                       .milliseconds(3_457))
+        XCTAssertEqual(AIPlaylistBuilder.waitHint("Please retry in 1m2.5s"), .milliseconds(62_500))
+        XCTAssertNil(AIPlaylistBuilder.waitHint("The service is busy. Try again in a moment."))
+    }
 }
