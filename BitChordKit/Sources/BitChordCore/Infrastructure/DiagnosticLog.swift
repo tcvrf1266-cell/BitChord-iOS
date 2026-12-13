@@ -84,8 +84,28 @@ public final class DiagnosticLog: @unchecked Sendable {
                 for url in [fileURL, rotatedFileURL] { try? FileManager.default.removeItem(at: url) }
             }
         } else if let header {
+            // Where the previous run stopped writing: a crash, a kill by the system or a normal
+            // exit all leave the log mid-sentence, and the last line says what was going on.
+            let previous = queue.sync { lastEntryOnDisk() }
             record(.info, category: "App", track: nil, message: header)
+            if let previous {
+                record(.info, category: "App", track: nil, message: "previous run's last line: \(previous)")
+            }
         }
+    }
+
+    /// The last entry's first line in the current file, cut to 300 characters; nil for no file.
+    /// Reads at most the last 16 KB. On `queue`.
+    private func lastEntryOnDisk() -> String? {
+        guard let reading = try? FileHandle(forReadingFrom: fileURL) else { return nil }
+        defer { try? reading.close() }
+        guard let end = try? reading.seekToEnd(), end > 0 else { return nil }
+        try? reading.seek(toOffset: end > 16_384 ? end - 16_384 : 0)
+        guard let data = try? reading.readToEnd() else { return nil }
+        let text = String(decoding: data, as: UTF8.self)
+        // Entries start with a date; continuation lines are indented.
+        guard let line = text.split(separator: "\n").last(where: { $0.first?.isNumber == true }) else { return nil }
+        return Self.cap(String(line), to: 300)
     }
 
     /// Queues one line. Does nothing, and costs a lock, while the log is off.
