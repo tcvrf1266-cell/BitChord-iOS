@@ -1,4 +1,5 @@
 import AVFoundation
+import BitChordCore
 import XCTest
 @testable import Playback
 
@@ -104,7 +105,10 @@ final class CrossfadePlaybackTests: EngineTestCase {
         await waitUntil("the fade over", timeout: 8) { !h.engine.isTransitioning }
         await pause(for: 1)
         let glitches = h.engine.deck(.a).recentGlitches + h.engine.deck(.b).recentGlitches
-        XCTAssertEqual(glitches, [], "a crossfade between two local files plays without a stall or a hiccup")
+        // On a failure, what both decks did after the handoff (HandoffTrace) says which one stopped.
+        let trace: [String] = TrackLog.shared.heldLines.map(\.text).filter { $0.contains("handoff trace") }
+        XCTAssertEqual(glitches, [], "a crossfade between two local files plays without a stall or a hiccup; "
+            + (trace.isEmpty ? "no handoff trace held" : trace.joined(separator: " // ")))
     }
 
     /// With a crossfade on, the next track comes in on the other deck: nothing is queued on the
