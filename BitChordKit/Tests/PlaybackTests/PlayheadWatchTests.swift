@@ -62,7 +62,10 @@ final class PlayheadWatchTests: XCTestCase {
 
     func testTheRateIsWhatTheWallClockIsComparedAt() {
         var watch = PlayheadWatch()
-        let slow = (0..<20).map { (100 + Double($0) * 0.25, 10 + Double($0) * 0.25 * 0.9785) }
+        let slow: [(TimeInterval, TimeInterval)] = (0..<20).map { (step: Int) -> (TimeInterval, TimeInterval) in
+            let wall: TimeInterval = Double(step) * 0.25
+            return (100 + wall, 10 + wall * 0.9785)
+        }
         XCTAssertEqual(feed(slow, rate: 0.9785, watch: &watch), [], "an Automix tempo match is not lost time")
     }
 
