@@ -597,7 +597,15 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         var askedDirectly = false
         if let youTubeId = target.youTubeId, source.kind == .addon, directLookups.asksDirectly(source.configId) {
             askedDirectly = true
-            if let stream = try await directStream(source, youTubeId, target, tier) { return stream }
+            switch try await directStream(source, youTubeId, target, tier) {
+            case .found(let stream): return stream
+            case .notHeld: break
+            case .unreachable:
+                // A search goes to the same server: offline that is one more failure per query, and
+                // a timeout is twenty seconds more per query (60 s for one track, log 2026-12-14).
+                SourcesLog.d("\(source.displayName) couldn't be reached for '\(target.title)'; not searching it either")
+                return nil
+            }
         }
         for query in TrackMatcher.queries(target) {
             guard let candidates = try await attempt(source, {
@@ -631,8 +639,8 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         return nil
     }
 
-    /// `source`'s copy of the YouTube video `youTubeId`, asked for by that id with no search, or nil
-    /// to fall back to searching.
+    /// `source`'s copy of the YouTube video `youTubeId`, asked for by that id with no search;
+    /// ``DirectAnswer/notHeld`` to fall back to searching.
     ///
     /// The id is the identity check: it names the very recording playing, so the matcher's title,
     /// artist and length tests have nothing to add, and the row's length is the YouTube row's. A
@@ -644,10 +652,13 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         _ youTubeId: String,
         _ target: TrackMatcher.Target,
         _ tier: StreamRequest.Tier
-    ) async throws -> ResolvedStream? {
-        guard var stream = try await attempt(source, { try await source.stream(trackId: youTubeId, tier: tier) }) else {
-            SourcesLog.d("\(source.displayName) has nothing under \(youTubeId) asked directly; searching for '\(target.title)'")
-            return nil
+    ) async throws -> DirectAnswer {
+        let answer = try await attempt(source, { try await source.streamDirectly(trackId: youTubeId, tier: tier) }) ?? .unreachable
+        guard case .found(var stream) = answer else {
+            if case .notHeld = answer {
+                SourcesLog.d("\(source.displayName) has nothing under \(youTubeId) asked directly; searching for '\(target.title)'")
+            }
+            return answer
         }
         stream.durationSeconds = stream.durationSeconds ?? target.durationSec
         stream.sourceConfigId = source.configId

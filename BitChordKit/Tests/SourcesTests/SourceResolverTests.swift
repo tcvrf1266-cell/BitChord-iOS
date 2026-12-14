@@ -802,6 +802,25 @@ final class SourceResolverTests: XCTestCase {
         XCTAssertEqual(addon.streamedIds.count, 4, "one wasted direct ask, once")
     }
 
+    /// An addon that couldn't be reached by id isn't searched for the same track: the search goes to
+    /// the same server and fails the same way, one more timeout per query (log 2026-12-14: 60 s on
+    /// one track, and hundreds of failed searches offline).
+    @MainActor
+    func testAnAddonThatCantBeReachedByIdIsNotSearchedEither() async throws {
+        let row = Song(videoId: youTubeId, title: raceTitle, artist: raceArtist, durationText: "2:00")
+        let addon = FakeSource("Muzo Data", after: 0, format: StreamFormat(codec: "flac"), kind: .addon, candidates: [row])
+        addon.unreachable = true
+        let directLookups = DirectLookups(defaults: nil)
+        directLookups.noteKeyed("Muzo Data")
+        let (_, registry) = resolver()
+        let resolver = SourceResolver(registry: registry, directLookups: directLookups)
+        let found = try await resolver.matchAndStream(addon, directTarget(), .lossless)
+        XCTAssertNil(found)
+        XCTAssertEqual(addon.searchCount, 0, "no search behind a direct ask that never reached the addon")
+        XCTAssertEqual(addon.streamedIds, [youTubeId])
+        XCTAssertTrue(directLookups.asksDirectly("Muzo Data"), "a server that was down hasn't refused the id")
+    }
+
     func testOnlyAnElevenCharacterYouTubeIdCountsAsOne() {
         XCTAssertEqual(TrackMatcher.youTubeId(of: "1IQtaIM3EwU"), "1IQtaIM3EwU")
         XCTAssertEqual(TrackMatcher.youTubeId(of: "-_aZ09-_aZ0"), "-_aZ09-_aZ0")
@@ -873,6 +892,8 @@ final class FakeSource: MusicSource, @unchecked Sendable {
     /// Like an addon whose `/stream` only knows what its last search returned.
     private let servesOnlySearched: Bool
     private var _searchedSinceStream = false
+    /// Like an addon that can't be reached (offline, timing out, rate limiting).
+    var unreachable = false
 
     init(_ name: String, after milliseconds: UInt64, format: StreamFormat?, kind: SourceKind = .jioSaavn,
          candidates: [Song]? = nil, formats: [String: StreamFormat] = [:], config: SourceConfig? = nil,
@@ -919,9 +940,16 @@ final class FakeSource: MusicSource, @unchecked Sendable {
             return _searchedSinceStream
         }
         if servesOnlySearched, !searched { return nil }
+        if unreachable { return nil }
         guard let chosen = formats[trackId] ?? format else { return nil }
         return ResolvedStream(url: URL(string: "https://\(configId.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "'", with: ""))/\(trackId)")!,
                               origin: kind == .addon ? .addon : .jioSaavn, format: chosen)
+    }
+
+    func streamDirectly(trackId: String, tier: StreamRequest.Tier) async throws -> DirectAnswer {
+        let stream = try await stream(trackId: trackId, tier: tier)
+        if unreachable { return .unreachable }
+        return stream.map(DirectAnswer.found) ?? .notHeld
     }
 }
 
