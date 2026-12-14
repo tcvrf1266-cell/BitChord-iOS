@@ -91,13 +91,44 @@ public final class SourceRegistry {
             .enumerated()
             .sorted { $0.element.kind.rank != $1.element.kind.rank ? $0.element.kind.rank < $1.element.kind.rank : $0.offset < $1.offset }
             .compactMap { current.instances[$0.element.id] }
-        let turns = Self.accountTurns(ranked.map { source in
+        let slots = ranked.map { source in
             let addon = source as? AddonSource
             return AddonAccountSlot(configId: source.configId,
                                group: addon.flatMap { _ in source.config.flatMap { Self.accountGroup($0.baseUrl) } },
                                resting: addon?.isResting ?? false)
-        })
+        }
+        let turns = Self.accountTurns(slots)
+        noteAccountTurns(slots, turns, ranked)
         return ranked.filter { turns.contains($0.configId) }
+    }
+
+    /// Which account answers on each server with more than one, as last logged.
+    @ObservationIgnored nonisolated private let loggedTurns = LockedBox([String: String]())
+
+    /// Logs a change of the account answering on a shared addon server, so a log shows which of two
+    /// accounts was spending its quota (it didn't, 2026-12-13).
+    private nonisolated func noteAccountTurns(_ slots: [AddonAccountSlot], _ turns: Set<String>, _ sources: [MusicSource]) {
+        var now: [String: String] = [:]
+        var names: [String: String] = [:]
+        var resting: [String: Int] = [:]
+        var members: [String: [String]] = [:]
+        for slot in slots {
+            guard let group = slot.group else { continue }
+            members[group, default: []].append(slot.configId)
+            if slot.resting { resting[group, default: 0] += 1 }
+        }
+        for (group, ids) in members where ids.count > 1 {
+            guard let index = ids.firstIndex(where: { turns.contains($0) }) else { continue }
+            now[group] = "account \(index + 1) of \(ids.count)"
+            names[group] = sources.first { $0.configId == ids[index] }?.displayName
+        }
+        let before = loggedTurns.value
+        guard now != before else { return }
+        loggedTurns.value = now
+        for (group, which) in now where before[group] != which {
+            let host = group.split(separator: "#").first.map(String.init) ?? group
+            SourcesLog.d("\(names[group] ?? host) on \(host): \(which) answers, \(resting[group] ?? 0) resting after a rate limit")
+        }
     }
 
     /// The server an addon URL is an account on: its host and how deep its path goes, so
