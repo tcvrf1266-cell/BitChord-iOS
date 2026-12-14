@@ -397,6 +397,7 @@ final class AppModel {
         }
 
         automixPlanner.lyricSafe = { [settings] in settings.automixLyricSafe }
+        automixPlanner.lyricsOffsetMs = { [settings] in settings.lyricsOffsetMs }
         automix = automixPlanner
 
         versionAlignment = VersionAlignmentService(
