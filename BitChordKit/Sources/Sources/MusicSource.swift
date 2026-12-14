@@ -128,6 +128,10 @@ public protocol MusicSource: AnyObject, Sendable {
     /// out not to have it after all — a miss, not an error.
     func stream(trackId: String, tier: StreamRequest.Tier) async throws -> ResolvedStream?
 
+    /// ``stream(trackId:tier:)`` for an id this source was never handed by its own search (a
+    /// YouTube id, see ``DirectLookups``), telling a miss from a server that couldn't be reached.
+    func streamDirectly(trackId: String, tier: StreamRequest.Tier) async throws -> DirectAnswer
+
     /// Drops everything cached about the server this used to point at (edited or removed).
     func release()
 
@@ -135,9 +139,23 @@ public protocol MusicSource: AnyObject, Sendable {
     func clearCompletedTrackCalls() async
 }
 
+/// What a direct ask (``MusicSource/streamDirectly(trackId:tier:)``) came back with.
+public enum DirectAnswer: Sendable {
+    case found(ResolvedStream)
+    /// The source answered and has nothing under that id: searching may still find it.
+    case notHeld
+    /// The source couldn't be reached (offline, timed out, rate limiting): a search goes to the
+    /// same server and would fail the same way, slowly.
+    case unreachable
+}
+
 extension MusicSource {
     public var config: SourceConfig? { nil }
     public func release() {}
+
+    public func streamDirectly(trackId: String, tier: StreamRequest.Tier) async throws -> DirectAnswer {
+        try await stream(trackId: trackId, tier: tier).map(DirectAnswer.found) ?? .notHeld
+    }
     public func clearCompletedTrackCalls() async {}
 
     public func search(_ query: String, limit: Int = 25) async throws -> [Song] {
