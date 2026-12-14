@@ -668,7 +668,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         }
         SourcesLog.d("\(source.displayName) asked directly for '\(target.title)' (\(youTubeId)), no search → \(served.summary)"
             + (stream.belowRequest ? " (below request)" : ""))
-        return stream
+        return .found(stream)
     }
 
     /// Whether `match` is near enough to a song row's length to start it (``startDriftSec``). The
