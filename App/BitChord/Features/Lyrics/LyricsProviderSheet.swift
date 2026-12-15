@@ -15,9 +15,9 @@ struct LyricsProviderRowState: Equatable {
     let state: LyricsProviderState
     let current: Bool
 
-    /// A running automatic request can still be picked — it's applied when that call completes —
-    /// but the current provider and a known miss can't.
-    var enabled: Bool { !current && state != .notFound }
+    /// Every non-active row can be picked: hits switch immediately, active lookups apply on
+    /// completion, and misses trigger a fresh live check.
+    var enabled: Bool { !current }
 
     var status: String {
         if current { return L10n.lyricsProviderCurrent }
@@ -152,6 +152,12 @@ private struct LyricsProviderRow: View {
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if row.state == .notFound {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
