@@ -7,6 +7,17 @@ import XCTest
 /// PORTING §2.11 "Backup and restore": settings and listening stats as JSON, credentials left out.
 @MainActor
 final class SettingsBackupTests: XCTestCase {
+    /// The foot of Settings names the exact build, the way Feather lists it.
+    func testTheExactVersionNamesTheRunAndCommitOfACIBuild() {
+        XCTAssertEqual(SettingsBackup.exactVersion(version: "1.11", build: "11", stamp: "run 86, claude/project-thread-xrcdkg @ 2aefa09"),
+                       "1.11.86 · 2aefa09")
+        XCTAssertEqual(SettingsBackup.exactVersion(version: "1.11", build: "11", stamp: "run 90, main @ 2aefa09adc774a85"),
+                       "1.11.90 · 2aefa09")
+        XCTAssertEqual(SettingsBackup.exactVersion(version: "1.11", build: "11", stamp: nil), "1.11 (11)", "a build from Xcode has no stamp")
+        XCTAssertEqual(SettingsBackup.exactVersion(version: "1.11", build: "11", stamp: "garbage"), "1.11 (11)")
+        XCTAssertEqual(SettingsBackup.exactVersion(version: "1.11", build: nil, stamp: nil), "1.11")
+    }
+
     private func makeStats() -> ReplayListeningStats {
         let directory = FileManager.default.temporaryDirectory.appending(path: "settings-replay-\(UUID().uuidString)", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

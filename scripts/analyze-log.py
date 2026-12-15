@@ -102,6 +102,56 @@ def latest_build(entries: list[Entry]) -> list[Entry]:
     return [e for e in entries if e.at >= first.at]
 
 
+AUDIT = re.compile(
+    r"^audit (\S+)->(\S+): (plain|lyric-safe \w+) · lost (\d+) ms \(out (\d+), dropped (\d+) · in (\d+), skipped (\d+)\)"
+    r" · overlap (\d+) ms · evidence (\S+)/(\S+)(.*)$"
+)
+
+
+def automix_audit(entries: list[Entry]) -> list[str]:
+    """Scorecard of Automix transitions: lost sung milliseconds and overlapping voices, per transition.
+
+    Pass (lyric-safe promise): 0 ms lost and 0 ms of two voices at once. Plain Automix makes no such
+    promise; its lines are the baseline to compare lyric-safe against.
+    """
+    played: list[tuple[Entry, re.Match]] = []
+    for entry, match in find(AUDIT.pattern, entries, "Automix"):
+        pair = (match.group(1), match.group(2))
+        if played and (played[-1][1].group(1), played[-1][1].group(2)) == pair:
+            played[-1] = (entry, match)
+        else:
+            played.append((entry, match))
+    if not played:
+        return []
+    lines: list[str] = []
+    for mode in sorted({m.group(3).split(" ")[0] for _, m in played}):
+        rows = [(e, m) for e, m in played if m.group(3).startswith(mode)]
+        known = [(e, m) for e, m in rows if (m.group(10), m.group(11)) != ("none", "none")]
+        passed = [r for r in known if int(r[1].group(4)) == 0 and int(r[1].group(9)) == 0]
+        lost = [int(m.group(4)) for _, m in known]
+        overlap = [int(m.group(9)) for _, m in known]
+        verdict = ""
+        if mode == "lyric-safe":
+            verdict = " — **PASS**" if len(passed) == len(known) else " — **FAIL**"
+        lines.append(f"- **{mode}**: {len(rows)} transitions, {len(known)} with lyrics or vocal-model evidence; "
+                     f"keeping every word and no two voices at once: {len(passed)}/{len(known)}{verdict}")
+        if known:
+            lines.append(f"  - words lost per transition: {ms(lost)}; total {sum(lost)} ms")
+            lines.append(f"  - voices overlapping per transition: {ms(overlap)}")
+        if mode == "lyric-safe":
+            choices = Counter(m.group(3).split(" ", 1)[1] for _, m in rows)
+            lines.append("  - plans used: " + ", ".join(f"{k} {v}" for k, v in choices.most_common()))
+        for entry, match in [r for r in known if r not in passed][:10]:
+            lines.append(f"  - {entry.at:%H:%M:%S} {match.group(1)}→{match.group(2)}: lost {match.group(4)} ms "
+                         f"(out {match.group(5)}, after the fade {match.group(6)}; in {match.group(7)}, skipped by the cue "
+                         f"{match.group(8)}), overlap {match.group(9)} ms, evidence {match.group(10)}/{match.group(11)}")
+    shifts = find(r"^lyrics timing (\S+): voice heard ([+-]\d+\.\d+) s", entries, "Automix")
+    if shifts:
+        lines.append(f"- Lyrics found off the voice and widened: {len(shifts)} "
+                     f"(shifts: {', '.join(m.group(2) + ' s' for _, m in shifts[:10])})")
+    return lines
+
+
 def section(title: str, lines: list[str]) -> str:
     return f"\n## {title}\n\n" + ("\n".join(lines) if lines else "_nothing_") + "\n"
 
@@ -211,6 +261,10 @@ def report(entries: list[Entry], context: int) -> str:
     if routes:
         lines.append("- Outputs: " + ", ".join(f"{k} {v}" for k, v in routes.most_common()))
     out.append(section("Playback starts", lines))
+
+    # Automix: what each transition did to the words (the audit line, one per measured plan; the
+    # last one for a pair before the next pair starts is the plan that played)
+    out.append(section("Automix: words kept or lost", automix_audit(entries)))
 
     # Sources and quality
     lines = []
