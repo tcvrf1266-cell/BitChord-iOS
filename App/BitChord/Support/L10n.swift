@@ -2718,6 +2718,8 @@ enum L10n {
     static var playbackSpeed: String { tr("playback_speed") }
     /// Reset
     static var reset: String { tr("reset") }
+    /// Export to Files
+    static var exportToFiles: String { tr("export_to_files") }
     /// Gradually lowers volume over the last 30 seconds
     static var sleepTimerFadeOutSubtitle: String { tr("sleep_timer_fade_out_subtitle") }
     /// Unlimited
