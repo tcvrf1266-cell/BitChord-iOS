@@ -50,7 +50,11 @@ actor AudioCacheStore {
     /// How long touched-span timestamps wait before being written back.
     static let flushDelay: Duration = .seconds(2)
     private static let maxOpenFiles = 24
-    private static let recordVersion = 1
+    /// Stamped on every entry's record; an entry written under another version is dropped when the
+    /// store loads. The audio cache now survives app updates (VersionUpdateWipe no longer clears
+    /// it), so bump this for any incompatible change to cache keys, the audio layout or the records.
+    /// 2: the first build that keeps the cache, so nothing an older build wrote is trusted.
+    private static let recordVersion = 2
 
     struct Configuration: Sendable {
         var directory: URL
