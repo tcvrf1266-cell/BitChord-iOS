@@ -26,6 +26,7 @@ struct SongActionsSheet: View {
     @Environment(PlayerController.self) private var player
     @Environment(\.dismiss) private var dismiss
     @State private var pickingSleepTimer = false
+    @State private var pickingSpeed = false
     @State private var showingSongInfo = false
     @State private var viewingAudioQuality = false
     @State private var audioSpecs: DownloadedAudioSpecs?
@@ -100,6 +101,8 @@ struct SongActionsSheet: View {
                 VStack(spacing: 0) {
                     if pickingSleepTimer {
                         SleepTimerPicker(accent: palette.accentColor, divider: palette.dividerColor) { pickingSleepTimer = false }
+                    } else if pickingSpeed {
+                        PlaybackSpeedPicker(accent: palette.accentColor, divider: palette.dividerColor) { pickingSpeed = false }
                     } else if showingSongInfo {
                         SongInfoPanel(song: song, palette: palette) { showingSongInfo = false }
                     } else if viewingAudioQuality, let specs = resolvedAudioSpecs {
@@ -265,6 +268,11 @@ struct SongActionsSheet: View {
             SheetActionRow(symbol: AppSymbol.sleepTimer, label: L10n.sleepTimer, value: sleepTimerStatus,
                            accent: palette.accentColor, identifier: "songActions.sleepTimer") {
                 pickingSleepTimer = true
+            }
+            SheetActionRow(symbol: "gauge.with.dots.needle.50percent", label: L10n.playbackSpeed,
+                           value: PlaybackSpeedPicker.label(for: player.settings.playbackSpeed),
+                           accent: palette.accentColor, identifier: "songActions.playbackSpeed") {
+                pickingSpeed = true
             }
             // Local files use the same lyric clock, so this sits outside the online-only rows.
             SheetActionRow(symbol: "slider.horizontal.3", label: L10n.lyricsOffset, accent: palette.accentColor,
