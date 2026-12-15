@@ -3311,6 +3311,38 @@ enum L10n {
     static var qualityAllowedNow: String { tr("quality_allowed_now") }
     /// This song
     static var qualityThisSong: String { tr("quality_this_song") }
+    /// Hi-Res check
+    static var hiresCheck: String { tr("hires_check") }
+    /// Check this song
+    static var hiresCheckRun: String { tr("hires_check_run") }
+    /// Reading the spectrum…
+    static var hiresCheckRunning: String { tr("hires_check_running") }
+    /// Only for lossless songs (FLAC, ALAC)
+    static var hiresCheckLosslessOnly: String { tr("hires_check_lossless_only") }
+    /// Genuine lossless
+    static var hiresCheckFullBand: String { tr("hires_check_full_band") }
+    /// Sound reaches %@
+    static func hiresCheckFullBandDetail(_ a1: String) -> String { String(format: tr("hires_check_full_band_detail"), locale: LanguageBundle.locale, a1) }
+    /// Probably made from an MP3 or AAC
+    static var hiresCheckLossy: String { tr("hires_check_lossy") }
+    /// The spectrum stops dead at %@
+    static func hiresCheckLossyDetail(_ a1: String) -> String { String(format: tr("hires_check_lossy_detail"), locale: LanguageBundle.locale, a1) }
+    /// Probably CD quality made bigger
+    static var hiresCheckUpsampled: String { tr("hires_check_upsampled") }
+    /// Nothing above %@: the extra resolution is empty
+    static func hiresCheckUpsampledDetail(_ a1: String) -> String { String(format: tr("hires_check_upsampled_detail"), locale: LanguageBundle.locale, a1) }
+    /// Can't tell for this song
+    static var hiresCheckInconclusive: String { tr("hires_check_inconclusive") }
+    /// Too quiet or too short to read
+    static var hiresCheckInconclusiveDetail: String { tr("hires_check_inconclusive_detail") }
+    /// Couldn't read this song
+    static var hiresCheckFailed: String { tr("hires_check_failed") }
+    /// Checks whether a lossless song is really lossless, or was made from a compressed copy.
+    static var hiresCheckInfo: String { tr("hires_check_info") }
+    /// A FLAC made from an MP3 or AAC has the same format…
+    static var hiresCheckInfoMore: String { tr("hires_check_info_more") }
+    /// Use it when a source's FLAC sounds no better than YouTube…
+    static var hiresCheckInfoTip: String { tr("hires_check_info_tip") }
     /// Keep controls with lyrics
     static var keepLyricsControls: String { tr("keep_lyrics_controls") }
     /// Play, pause and the progress bar stay on screen when the lyrics fill it

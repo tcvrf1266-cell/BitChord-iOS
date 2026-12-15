@@ -29633,6 +29633,278 @@
         }
       }
     },
+    "hires_check" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hi-Res check"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifica Hi-Res"
+          }
+        }
+      }
+    },
+    "hires_check_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't read this song"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non sono riuscito a leggere il brano"
+          }
+        }
+      }
+    },
+    "hires_check_full_band" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genuine lossless"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossless autentico"
+          }
+        }
+      }
+    },
+    "hires_check_full_band_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sound reaches %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il suono arriva fino a %@"
+          }
+        }
+      }
+    },
+    "hires_check_inconclusive" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't tell for this song"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile dirlo per questo brano"
+          }
+        }
+      }
+    },
+    "hires_check_inconclusive_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too quiet or too short to read"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Troppo silenzioso o troppo breve per capirlo"
+          }
+        }
+      }
+    },
+    "hires_check_info" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checks whether a lossless song is really lossless, or was made from a compressed copy."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controlla se un brano lossless è davvero lossless o è stato ricavato da una copia compressa."
+          }
+        }
+      }
+    },
+    "hires_check_info_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A FLAC made from an MP3 or AAC has the same format, bit depth and bitrate as a real one, so the quality line can't tell them apart. What gives it away is the spectrum: the encoder throws away everything above 16–20 kHz, and that cut stays there. In the same way, a 96 kHz file made from a CD has nothing above 22 kHz. BitChord decodes three short excerpts of the playing song (at a fifth, half and four fifths of the way in) and looks for that cut. It takes a second or two and only runs when you tap it. For a song that isn't in the cache yet it downloads those few seconds. It is an estimate: a master filtered on purpose can look like a lossy one."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un FLAC ricavato da un MP3 o AAC ha lo stesso formato, gli stessi bit e lo stesso bitrate di uno vero, quindi la riga della qualità non può distinguerli. Lo tradisce lo spettro: l'encoder butta via tutto sopra i 16-20 kHz e quel taglio resta. Allo stesso modo, un file a 96 kHz ricavato da un CD non ha niente sopra i 22 kHz. BitChord decodifica tre brevi pezzi del brano in riproduzione (a un quinto, a metà e a quattro quinti) e cerca quel taglio. Ci mette un secondo o due e parte solo quando lo tocchi. Se il brano non è ancora in cache, scarica quei pochi secondi. È una stima: un master filtrato apposta può sembrare compresso."
+          }
+        }
+      }
+    },
+    "hires_check_info_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use it when a source's FLAC sounds no better than YouTube: if it comes out as made from an MP3, that copy isn't worth the quota."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usala quando il FLAC di una fonte non suona meglio di YouTube: se risulta ricavato da un MP3, quella copia non vale la quota."
+          }
+        }
+      }
+    },
+    "hires_check_lossless_only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only for lossless songs (FLAC, ALAC)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo per i brani lossless (FLAC, ALAC)"
+          }
+        }
+      }
+    },
+    "hires_check_lossy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probably made from an MP3 or AAC"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probabilmente ricavato da un MP3 o AAC"
+          }
+        }
+      }
+    },
+    "hires_check_lossy_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The spectrum stops dead at %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo spettro si interrompe di colpo a %@"
+          }
+        }
+      }
+    },
+    "hires_check_run" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check this song"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifica questo brano"
+          }
+        }
+      }
+    },
+    "hires_check_running" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading the spectrum…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leggo lo spettro…"
+          }
+        }
+      }
+    },
+    "hires_check_upsampled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probably CD quality made bigger"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probabilmente qualità CD ingrandita"
+          }
+        }
+      }
+    },
+    "hires_check_upsampled_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing above %@: the extra resolution is empty"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niente sopra %@: la risoluzione in più è vuota"
+          }
+        }
+      }
+    },
     "queue_no_duplicates" : {
       "extractionState" : "manual",
       "localizations" : {
