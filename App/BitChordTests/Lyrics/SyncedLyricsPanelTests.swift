@@ -640,6 +640,9 @@ final class SyncedLyricsPanelTests: XCTestCase {
         XCTAssertEqual(LyricMotion.catchUpMs(lineStartMs: 15_000, positionMs: 14_600, runUpMs: 500), 400)
         XCTAssertEqual(LyricMotion.catchUpMs(lineStartMs: 15_000, positionMs: 14_950, runUpMs: 500), 200, "never a snap")
         XCTAssertEqual(LyricMotion.catchUpMs(lineStartMs: 15_000, positionMs: 15_300, runUpMs: 500), 200, "already sung: the short ease")
+        XCTAssertEqual(LyricMotion.catchUpMs(lineStartMs: 15_000, positionMs: 14_400, runUpMs: 500, rate: 2), 300,
+                       "at double speed the 600 ms of song left pass in 300 ms")
+        XCTAssertEqual(LyricMotion.durationMs(songMs: 900, rate: 1.5), 600)
         XCTAssertEqual(LyricMotion.catchUpMs(lineStartMs: 15_000, positionMs: 14_000, runUpMs: 450), 450, "never longer than the run-up")
     }
 
