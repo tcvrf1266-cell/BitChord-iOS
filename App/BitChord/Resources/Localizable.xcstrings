@@ -97282,6 +97282,74 @@
         }
       }
     },
+    "settings_info_pure_black_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if your iPhone has an OLED screen (every model from iPhone 12 on, plus X, XS and 11 Pro; not XR, 11 or SE) and you use the dark theme. On other screens it saves nothing: a matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se il tuo iPhone ha uno schermo OLED (tutti dall'iPhone 12 in poi, più X, XS e 11 Pro; non XR, 11 e SE) e usi il tema scuro. Sugli altri schermi non fa risparmiare: questione di gusti."
+          }
+        }
+      }
+    },
+    "settings_info_pure_black_player" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turns the player, lyrics and queue background black instead of the cover's colours."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rende nero lo sfondo di player, testi e coda al posto dei colori della copertina."
+          }
+        }
+      }
+    },
+    "settings_info_pure_black_player_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It only appears while Pure black (OLED) is on. The player is the screen that stays open longest, often with lyrics scrolling, so it is where black saves the most. The cover itself keeps its colours; only what sits behind it turns black."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare solo quando Nero OLED è attivo. Il player è la schermata che resta aperta più a lungo, spesso con i testi che scorrono, quindi è dove il nero fa risparmiare di più. La copertina resta a colori: diventa nero solo quello che c'è dietro."
+          }
+        }
+      }
+    },
+    "settings_info_pure_black_player_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On for the most battery saving. Off if you prefer the cover's colours in the player: the rest of the app stays black."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo per risparmiare il massimo. Spento se preferisci i colori della copertina nel player: il resto dell'app resta nero."
+          }
+        }
+      }
+    },
     "refresh_rate" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115448,6 +115516,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Attivo: la riproduzione automatica continua a trovare brani nuovi."
+          }
+        }
+      }
+    },
+    "settings_info_queue_no_duplicates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A song added to the queue never plays twice: if it is already coming up, it moves to where you add it."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un brano aggiunto alla coda non suona mai due volte: se c'è già tra i prossimi, si sposta dove lo aggiungi."
+          }
+        }
+      }
+    },
+    "settings_info_queue_no_duplicates_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applies to Play next and Add to queue. The song playing now is never added again, and adding an album or playlist skips the songs it repeats. Songs you have already heard stay in the history as they are. Starting a new album or playlist replaces the queue as always."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vale per Riproduci dopo e Aggiungi alla coda. Il brano che sta suonando non viene mai aggiunto di nuovo, e aggiungendo un album o una playlist i brani ripetuti vengono saltati. I brani già ascoltati restano nella cronologia come sono. Far partire un album o una playlist sostituisce la coda come sempre."
+          }
+        }
+      }
+    },
+    "settings_info_queue_no_duplicates_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you often use Play next or Add to queue. Off if you want to queue the same song more than once."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se usi spesso Riproduci dopo o Aggiungi alla coda. Spento se vuoi mettere in coda lo stesso brano più volte."
+          }
+        }
+      }
+    },
+    "settings_info_shuffle_library_when_empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pressing Play in the car, on headphones or on the lock screen with nothing queued starts your music on shuffle."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se premi Play in auto, dalle cuffie o dalla schermata di blocco senza niente in coda, la musica parte in ordine casuale."
+          }
+        }
+      }
+    },
+    "settings_info_shuffle_library_when_empty_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord shuffles your downloads, which play even without signal. If you have none, it shuffles your liked songs from YouTube Music (you need to be signed in). It only reacts to Play from outside the app, never inside it, and does nothing while you are listening together."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord mescola i tuoi download, che suonano anche senza campo. Se non ne hai, mescola i brani che ti piacciono su YouTube Music (serve aver fatto l'accesso). Reagisce solo al Play che arriva da fuori dall'app, mai a quello dentro l'app, e non fa nulla mentre ascolti insieme ad altri."
+          }
+        }
+      }
+    },
+    "settings_info_shuffle_library_when_empty_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you want to start music from the steering wheel or headphones without touching the phone. Off if your car presses Play on its own when it connects."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se vuoi far partire la musica dal volante o dalle cuffie senza toccare il telefono. Spento se la tua auto preme Play da sola quando si collega."
           }
         }
       }
