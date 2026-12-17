@@ -57,6 +57,8 @@ final class AudioSessionController {
     private var observers: [NSObjectProtocol] = []
     private let onEvent: @MainActor (AudioSessionEvent) -> Void
     private var isActive = false
+    /// When the last interruption began, for the line that says how long it lasted.
+    private var interruptionBeganAt: ContinuousClock.Instant?
     /// What the session's preferred rate was before the engine asked for a track's rate, restored
     /// when the route stops being USB.
     private var originalPreferredSampleRate: Double?
@@ -154,9 +156,11 @@ final class AudioSessionController {
     private func observe() {
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] note in
-            PlaybackLog.info(Self.describeInterruption(note.userInfo))
-            guard let event = Self.interruptionEvent(note.userInfo) else { return }
+            let line = Self.describeInterruption(note.userInfo)
+            let event = Self.interruptionEvent(note.userInfo)
             MainActor.assumeIsolated {
+                PlaybackLog.info(line + (self?.interruptionContext(event) ?? ""))
+                guard let event else { return }
                 if case .interruptionBegan = event { self?.isActive = false }
                 self?.onEvent(event)
             }
@@ -171,7 +175,7 @@ final class AudioSessionController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let outputs = self.session.currentRoute.outputs
-                PlaybackLog.info("audio route changed (\(Self.name(of: reason))): \(previous) → \(Self.describe(outputs: outputs))")
+                PlaybackLog.info("audio route changed (\(Self.name(of: reason))): \(previous) → \(Self.describe(outputs: outputs))\(self.carRouteDetail(outputs))")
                 // A DAC plugged in or out: follow it with the preferred rate. Not for the change our
                 // own rate request causes, which would only ask again for the same thing.
                 if reason != .categoryChange, reason != .routeConfigurationChange { self.applyPreferredSampleRate() }
@@ -219,6 +223,32 @@ final class AudioSessionController {
         @unknown default:
             return "audio interruption (type \(raw))"
         }
+    }
+
+    /// What tells a car's own source taking the audio from a prompt or Siri: whether other audio
+    /// plays and whether the system asks secondary audio to hush, when it began; how long it lasted
+    /// when it ended.
+    private func interruptionContext(_ event: AudioSessionEvent?) -> String {
+        switch event {
+        case .interruptionBegan?:
+            interruptionBeganAt = ContinuousClock.now
+            return " · other audio playing: \(session.isOtherAudioPlaying ? "yes" : "no"), secondary audio hushed: \(session.secondaryAudioShouldBeSilencedHint ? "yes" : "no")"
+        case .interruptionEnded?:
+            guard let began = interruptionBeganAt else { return "" }
+            interruptionBeganAt = nil
+            let lasted = ContinuousClock.now - began
+            return " · lasted \(lasted.components.seconds) s"
+        default:
+            return ""
+        }
+    }
+
+    /// On a car route, which head unit (its own name, e.g. a wireless adapter's) and how the
+    /// session runs there: the figures behind a car's delay and gaps. Other routes keep to port types.
+    private func carRouteDetail(_ outputs: [AVAudioSessionPortDescription]) -> String {
+        guard let car = outputs.first(where: { $0.portType == .carAudio }) else { return "" }
+        let ms = { (seconds: TimeInterval) in Int((seconds * 1_000).rounded()) }
+        return " · car '\(car.portName)', \(Int(session.sampleRate)) Hz, io buffer \(ms(session.ioBufferDuration)) ms, output latency \(ms(session.outputLatency)) ms"
     }
 
     /// Whether a route plays through a car (CarPlay, wired or wireless).

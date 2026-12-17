@@ -42,6 +42,9 @@ extension AudioPlayerEngine {
 
     /// Routes a remote command to the delegate, or performs the default when there is none.
     func dispatchRemoteCommand(_ command: RemoteCommand) -> RemoteCommandResult {
+        // Lock screen, headphones, steering wheel, CarPlay: in a log, a resume or a pause that
+        // came from outside the app would otherwise look like the app's own doing.
+        PlaybackLog.debug("remote command: \(command)", about: currentItem?.trackID)
         if let delegate { return delegate.audioPlayerEngine(self, handle: command) }
         return performDefault(command)
     }
