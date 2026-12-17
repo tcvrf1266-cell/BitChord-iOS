@@ -36,6 +36,7 @@ public struct LrcLibProvider: LyricsProvider {
             }
             if let wordUpgrade = await bestSearchHit(cleanTitle, cleanArtist, seconds, maxWordUpgradeDistance: Self.wordUpgradeToleranceSec),
                wordUpgrade.contains(where: \.isWordSynced) {
+                DebugLog.d("Lyrics", "LRCLIB: exact record has lines only; using a search hit's word timings")
                 return wordUpgrade
             }
             return exact

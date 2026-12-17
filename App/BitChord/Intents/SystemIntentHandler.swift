@@ -10,6 +10,7 @@ final class SystemIntentHandler: NSObject, SystemIntentHandling, SystemControlHa
     @MainActor
     static func openSearch() throws {
         guard let model = SystemAppAccess.model() else { throw CocoaError(.featureUnsupported) }
+        DebugLog.i("Controls", "Control Center: open Search")
         model.router.nowPlaying.close()
         model.router.sheet = nil
         model.router.select(.search)
@@ -18,6 +19,7 @@ final class SystemIntentHandler: NSObject, SystemIntentHandling, SystemControlHa
     @MainActor
     static func setSleepTimer(enabled: Bool) throws {
         guard let player = SystemAppAccess.model()?.player else { throw CocoaError(.featureUnsupported) }
+        DebugLog.i("Controls", "Control Center: sleep timer \(enabled ? "on" : "off")" + (enabled && player.sleepTimer != nil ? " (already running, kept)" : ""))
         if enabled {
             // A late request must not reset a timer already chosen in the player.
             if player.sleepTimer == nil { player.startSleepTimer(minutes: 30) }
