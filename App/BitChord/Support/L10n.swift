@@ -2716,6 +2716,10 @@ enum L10n {
     static var sleepTimerFadeOut: String { tr("sleep_timer_fade_out") }
     /// Gradually lowers volume over the last 30 seconds
     static var sleepTimerFadeOutSubtitle: String { tr("sleep_timer_fade_out_subtitle") }
+    /// Resume when the car reconnects
+    static var resumeInCar: String { tr("resume_in_car") }
+    /// If CarPlay drops mid-song, the music starts again when it's back
+    static var resumeInCarSubtitle: String { tr("resume_in_car_subtitle") }
     /// Unlimited
     static var songCacheUnlimited: String { tr("song_cache_unlimited") }
     /// No limit. Cached audio can keep growing until your storage is full.

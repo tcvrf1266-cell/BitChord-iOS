@@ -14,6 +14,11 @@ public enum AudioSessionEvent: Hashable, Sendable {
     case outputDeviceUnavailable
     /// The media server restarted; every player object is invalid and must be rebuilt.
     case mediaServicesReset
+    /// The car's output (CarPlay) went away. Sent just before ``outputDeviceUnavailable``, which
+    /// still pauses: this only lets the engine remember that it was the car.
+    case carAudioLost
+    /// The route leads to a car (CarPlay) again, having not before.
+    case carAudioReturned
 }
 
 /// The hardware sample rate to ask the audio session for.
@@ -159,17 +164,23 @@ final class AudioSessionController {
         observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: .main) { [weak self] note in
             let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
             let reason = raw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
-            let previous = (note.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription)
-                .map { Self.describe(outputs: $0.outputs) } ?? "?"
+            let previousRoute = note.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
+            let previous = previousRoute.map { Self.describe(outputs: $0.outputs) } ?? "?"
+            let wasCar = previousRoute.map { Self.leadsToCar($0.outputs) } ?? false
+            let knowsPrevious = previousRoute != nil
             MainActor.assumeIsolated {
-                if let self {
-                    let now = Self.describe(outputs: self.session.currentRoute.outputs)
-                    PlaybackLog.info("audio route changed (\(Self.name(of: reason))): \(previous) → \(now)")
-                }
+                guard let self else { return }
+                let outputs = self.session.currentRoute.outputs
+                PlaybackLog.info("audio route changed (\(Self.name(of: reason))): \(previous) → \(Self.describe(outputs: outputs))")
                 // A DAC plugged in or out: follow it with the preferred rate. Not for the change our
                 // own rate request causes, which would only ask again for the same thing.
-                if reason != .categoryChange, reason != .routeConfigurationChange { self?.applyPreferredSampleRate() }
-                if reason == .oldDeviceUnavailable { self?.onEvent(.outputDeviceUnavailable) }
+                if reason != .categoryChange, reason != .routeConfigurationChange { self.applyPreferredSampleRate() }
+                if reason == .oldDeviceUnavailable {
+                    if wasCar { self.onEvent(.carAudioLost) }
+                    self.onEvent(.outputDeviceUnavailable)
+                }
+                // Only a previous route that is known and wasn't the car: an unknown one says nothing.
+                if knowsPrevious, !wasCar, Self.leadsToCar(outputs) { self.onEvent(.carAudioReturned) }
             }
         })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereLostNotification, object: session, queue: .main) { _ in
@@ -208,6 +219,11 @@ final class AudioSessionController {
         @unknown default:
             return "audio interruption (type \(raw))"
         }
+    }
+
+    /// Whether a route plays through a car (CarPlay, wired or wireless).
+    nonisolated static func leadsToCar(_ outputs: [AVAudioSessionPortDescription]) -> Bool {
+        outputs.contains { $0.portType == .carAudio }
     }
 
     /// The outputs of a route by port type ("BluetoothA2DPOutput"), never by device name.

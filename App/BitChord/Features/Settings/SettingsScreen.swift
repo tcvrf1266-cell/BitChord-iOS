@@ -297,6 +297,9 @@ struct SettingsScreen: View {
         case .sleepTimerFadeOut:
             SettingsToggleRow(symbol: "moon.zzz.fill", title: L10n.sleepTimerFadeOut,
                               subtitle: L10n.sleepTimerFadeOutSubtitle, isOn: $settings.sleepTimerFadeOut)
+        case .resumeInCar:
+            SettingsToggleRow(symbol: "car.fill", title: L10n.resumeInCar,
+                              subtitle: L10n.resumeInCarSubtitle, isOn: $settings.resumeInCar)
         case .spatialAudio:
             // Held off for the length of an Atmos track (the object mix is spatialized already);
             // said on the row because the switch stays where the listener left it.

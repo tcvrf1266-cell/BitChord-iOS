@@ -101,7 +101,28 @@ extension AudioPlayerEngine {
             PlaybackLog.warning("media services were reset; rebuilding the players", about: currentItem?.trackID)
             recovery.mediaServicesCameBack()
             rebuildAfterMediaServicesReset()
+        case .carAudioLost:
+            // Remembered before ``outputDeviceUnavailable`` pauses, so it is still playing here.
+            carLostWhilePlaying = playWhenReady ? ContinuousClock.now : nil
+        case .carAudioReturned:
+            resumeIfTheCarCameBack()
         }
+    }
+
+    /// The car is back after its output went away mid-song: start again if the listener asked for
+    /// that, hasn't pressed play or pause since, and it came back soon enough.
+    private func resumeIfTheCarCameBack() {
+        guard let since = carLostWhilePlaying else { return }
+        carLostWhilePlaying = nil
+        let away = ContinuousClock.now - since
+        let seconds = Int(away.components.seconds)
+        guard resumeWhenCarReconnects else {
+            PlaybackLog.debug("the car's audio came back after \(seconds) s; staying paused (resume in the car is off)", about: currentItem?.trackID)
+            return
+        }
+        guard away <= carReconnectWindow, !playWhenReady, currentItem != nil else { return }
+        PlaybackLog.info("the car's audio came back after \(seconds) s; resuming", about: currentItem?.trackID)
+        play()
     }
 
     /// Every AVFoundation object is dead after a media-services reset, whichever way the engine

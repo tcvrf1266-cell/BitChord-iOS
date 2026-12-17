@@ -158,6 +158,13 @@ public final class AppSettings {
         didSet { write(.sleepTimerFadeOut, sleepTimerFadeOut) }
     }
 
+    /// Start again by itself when CarPlay comes back within three minutes of dropping mid-song
+    /// (a wireless link or an adapter that disconnects). Off: the output going away pauses for
+    /// good, as with headphones. iOS only.
+    public var resumeInCar: Bool = false {
+        didSet { write(.resumeInCar, resumeInCar) }
+    }
+
     /// Show the track's total length at the end of the player's scrubber instead of the time left.
     public var showTotalDuration: Bool = false {
         didSet { write(.showTotalDuration, showTotalDuration) }
@@ -1081,6 +1088,7 @@ public final class AppSettings {
         onboardingDone = readBool(.onboardingDone, default: false)
         skipSilence = readBool(.skipSilence, default: false)
         sleepTimerFadeOut = readBool(.sleepTimerFadeOut, default: true)
+        resumeInCar = readBool(.resumeInCar, default: false)
         showTotalDuration = readBool(.showTotalDuration, default: false)
         loudnessNormalization = readBool(.loudnessNormalization, default: true)
         dolbyAtmos = readBool(.dolbyAtmos, default: true)

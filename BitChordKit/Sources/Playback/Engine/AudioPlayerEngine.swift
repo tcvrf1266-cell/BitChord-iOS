@@ -212,6 +212,17 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var audioSession: AudioSessionControlling?
     #endif
     @ObservationIgnored var resumeAfterInterruption = false
+    /// When the car's output went away while music played, until the listener presses play or
+    /// pause, the car comes back, or ``carReconnectWindow`` passes.
+    @ObservationIgnored var carLostWhilePlaying: ContinuousClock.Instant?
+    /// Start again by itself when the car (CarPlay) comes back after its output went away mid-song
+    /// ("Riprendi quando l'auto si ricollega"). Off by default: pausing for good when an output
+    /// goes away is the safe rule everywhere else.
+    @ObservationIgnored public var resumeWhenCarReconnects = false
+    /// How long after the car's output went away its return still resumes. A wireless CarPlay
+    /// link that drops comes back in a minute or two (80 s in the 16 Dec log); after longer the
+    /// listener has likely left the car.
+    @ObservationIgnored public var carReconnectWindow: Duration = .seconds(180)
 
     @ObservationIgnored var isLoadingItem = false
     /// The item opened last and when it was asked for, until its first audio is logged: the one
@@ -387,6 +398,7 @@ public final class AudioPlayerEngine {
 
     public func play() {
         guard let item = currentItem else { return }
+        carLostWhilePlaying = nil
         setPlayWhenReady(true)
         hasEnded = false
         // Parked after its retries ran out (offline, say): the last attempt emptied the deck, so
@@ -404,6 +416,7 @@ public final class AudioPlayerEngine {
 
     public func pause() {
         resumeAfterInterruption = false
+        carLostWhilePlaying = nil
         pausePlayback()
     }
 

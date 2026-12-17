@@ -28,6 +28,8 @@ extension AppSettings {
         case onboardingDone = "onboarding_done"
         case skipSilence = "skip_silence"
         case sleepTimerFadeOut = "sleep_timer_fade_out"
+        /// iOS only: start again when CarPlay comes back after dropping mid-song.
+        case resumeInCar = "resume_in_car"
         case showTotalDuration = "show_total_duration"
         case loudnessNormalization = "loudness_normalization"
         case dolbyAtmos = "dolby_atmos"

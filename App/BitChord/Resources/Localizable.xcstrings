@@ -30107,6 +30107,91 @@
         }
       }
     },
+    "resume_in_car" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume when the car reconnects"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riprendi quando l'auto si ricollega"
+          }
+        }
+      }
+    },
+    "resume_in_car_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If CarPlay drops mid-song, the music starts again when it's back"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se CarPlay si scollega durante un brano, la musica riparte quando torna"
+          }
+        }
+      }
+    },
+    "settings_info_resume_in_car" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If CarPlay disconnects while a song is playing, the music starts again by itself when the car is back."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se CarPlay si scollega mentre un brano suona, la musica riparte da sola quando l'auto si ricollega."
+          }
+        }
+      }
+    },
+    "settings_info_resume_in_car_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wireless CarPlay and adapters sometimes drop for a minute or two. iOS then pauses the music, as it does when you unplug headphones, and normally it stays paused. With this on, BitChord starts again where it stopped, but only if the car comes back within 3 minutes, the music was playing when it dropped, and you haven't pressed play or pause in the meantime. Getting into the car with the music paused never starts it. Calls and Siri are not affected: they follow the system's own rules."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CarPlay senza fili e gli adattatori a volte si scollegano per un minuto o due. iOS allora mette in pausa la musica, come quando stacchi le cuffie, e di solito resta in pausa. Con questa opzione BitChord riparte da dove si era fermato, ma solo se l'auto si ricollega entro 3 minuti, la musica stava suonando quando si è scollegata e nel frattempo non hai premuto play o pausa. Salire in auto con la musica in pausa non la fa mai partire. Chiamate e Siri non cambiano: seguono le regole del sistema."
+          }
+        }
+      }
+    },
+    "settings_info_resume_in_car_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if your car's CarPlay drops now and then (wireless adapters, ZLink). Off otherwise."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se il CarPlay della tua auto ogni tanto si scollega (adattatori wireless, ZLink). Altrimenti spento."
+          }
+        }
+      }
+    },
     "shuffle_library_when_empty" : {
       "extractionState" : "manual",
       "localizations" : {
