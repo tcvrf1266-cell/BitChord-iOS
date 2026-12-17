@@ -1,6 +1,7 @@
 import Foundation
 
-/// Karaoke: turns the lead voice down so the listener can sing over the song.
+/// Karaoke: turns the lead voice down so the listener can sing over the song, or, with the
+/// ``balance`` slider, moves anywhere between the voice alone and the song without it.
 ///
 /// A lead vocal is almost always mixed in the centre, the same in both channels, while most of the
 /// band is spread across the stereo image. So the centre (mid) signal is split off, and only its
@@ -60,17 +61,35 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         }
     }
 
+    /// How far the voice band and the rest of the song can each be turned down by the balance.
+    /// Without a separation model the centred voice band is only an estimate of the voice, so the
+    /// two ends are as clean as mid/side allows, not studio stems.
+    public static let balanceRange: ClosedRange<Float> = -1...1
+
+    /// The gains for a balance position: the estimated voice (`voice`) and everything else (`band`).
+    ///
+    /// 0 is the song as it is. Upward (toward +1) the rest of the song goes down to nothing and the
+    /// voice stays; downward (toward −1) the voice goes down to nothing and the rest stays. Linear
+    /// in between, so half way is half level.
+    public static func gains(balance: Float) -> (voice: Float, band: Float) {
+        let b = min(max(balance.isFinite ? balance : 0, balanceRange.lowerBound), balanceRange.upperBound)
+        return b >= 0 ? (1, 1 - b) : (1 + b, 1)
+    }
+
     private struct RenderState {
         var sampleRate: Double = 0
         var channelCount = 0
         var highPass = Biquad()
         var lowPass = Biquad()
-        /// The reduction actually applied, moving toward the target a sample at a time.
-        var current: Float = 0
+        /// The gains actually applied, each moving toward its target a sample at a time.
+        var voice: Float = 1
+        var band: Float = 1
         var step: Float = 0
     }
 
     private let enabledFlag = AtomicWord(0)
+    /// The balance as a `Float`'s bit pattern.
+    private let balanceWord = AtomicWord(Int64(Float(0).bitPattern))
     private let render: UnsafeMutablePointer<RenderState>
 
     public init() {
@@ -82,14 +101,35 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         render.deallocate()
     }
 
-    /// The listener's switch. Takes effect at the next block, ramped; safe from any thread.
+    /// The listener's on/off switch: the centred voice turned down by ``reduction``. Takes effect at
+    /// the next block, ramped; safe from any thread. A ``balance`` off centre takes precedence.
     public var isEnabled: Bool {
         get { enabledFlag.load() != 0 }
         set { enabledFlag.store(newValue ? 1 : 0) }
     }
 
-    /// Whether samples are being changed: on, or still ramping back after being switched off.
-    public var isActive: Bool { isEnabled || render.pointee.current > 0 }
+    /// The karaoke slider, −1 (only the rest of the song) … 0 (the song as it is) … +1 (only the
+    /// voice); see ``gains(balance:)``. Ramped like the switch; safe from any thread.
+    public var balance: Float {
+        get { Float(bitPattern: UInt32(truncatingIfNeeded: balanceWord.load())) }
+        set {
+            let clamped = newValue.isFinite ? min(max(newValue, Self.balanceRange.lowerBound), Self.balanceRange.upperBound) : 0
+            balanceWord.store(Int64(clamped.bitPattern))
+        }
+    }
+
+    /// The gains the switch and the slider ask for right now.
+    private func targets() -> (voice: Float, band: Float) {
+        let b = balance
+        if b != 0 { return Self.gains(balance: b) }
+        return enabledFlag.load() != 0 ? (1 - Self.reduction, 1) : (1, 1)
+    }
+
+    /// Whether samples are being changed: on, off centre, or still ramping back.
+    public var isActive: Bool {
+        let target = targets()
+        return target.voice != 1 || target.band != 1 || render.pointee.voice != 1 || render.pointee.band != 1
+    }
 
     public func configure(sampleRate: Double, channelCount: Int) {
         let rs = render
@@ -98,20 +138,28 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         guard sampleRate > 0 else { return }
         rs.pointee.highPass = .highPass(Self.lowCutHz, sampleRate: sampleRate)
         rs.pointee.lowPass = .lowPass(Self.highCutHz, sampleRate: sampleRate)
-        rs.pointee.step = Self.reduction / Float(max(Self.rampSeconds * sampleRate, 1))
-        // A new item starts where the switch is, without a ramp.
-        rs.pointee.current = isEnabled ? Self.reduction : 0
+        rs.pointee.step = 1 / Float(max(Self.rampSeconds * sampleRate, 1))
+        // A new item starts where the switch and the slider are, without a ramp.
+        let target = targets()
+        rs.pointee.voice = target.voice
+        rs.pointee.band = target.band
+    }
+
+    @inline(__always)
+    private static func approach(_ value: Float, _ target: Float, _ step: Float) -> Float {
+        value < target ? min(value + step, target) : max(value - step, target)
     }
 
     public func process(_ channels: DSPChannels) {
         let frameCount = channels.frameCount
         guard frameCount > 0, channels.channelCount == 2 else { return }
         let rs = render
-        let target: Float = enabledFlag.load() != 0 ? Self.reduction : 0
-        var current = rs.pointee.current
-        // Off and fully ramped down: the audio passes untouched, and the filters stay cleared so
-        // switching on later doesn't replay stale state.
-        guard target > 0 || current > 0 else { return }
+        let target = targets()
+        var voiceGain = rs.pointee.voice
+        var bandGain = rs.pointee.band
+        // Centred and fully ramped back: the audio passes untouched, and the filters stay cleared
+        // so moving off centre later doesn't replay stale state.
+        guard target.voice != 1 || target.band != 1 || voiceGain != 1 || bandGain != 1 else { return }
         let step = rs.pointee.step
         var highPass = rs.pointee.highPass
         var lowPass = rs.pointee.lowPass
@@ -121,27 +169,25 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         let stride = channels.stride
         var frame = 0
         while frame < frameCount {
-            if current < target {
-                current = min(current + step, target)
-            } else if current > target {
-                current = max(current - step, target)
-            }
+            voiceGain = Self.approach(voiceGain, target.voice, step)
+            bandGain = Self.approach(bandGain, target.band, step)
             let index = frame * stride
             let inLeft = left[index]
             let inRight = right[index]
             let mid = (inLeft + inRight) * 0.5
-            let side = (inLeft - inRight) * 0.5
             let voice = lowPass.run(highPass.run(mid))
-            let keptMid = mid - voice * current
-            left[index] = keptMid + side
-            right[index] = keptMid - side
+            // band·(x − voice) + voice·voice-gain, per channel: the voice estimate is centred.
+            let lift = (voiceGain - bandGain) * voice
+            left[index] = bandGain * inLeft + lift
+            right[index] = bandGain * inRight + lift
             frame += 1
         }
-        if current == 0 {
+        if voiceGain == 1 && bandGain == 1 {
             highPass.clear()
             lowPass.clear()
         }
-        rs.pointee.current = current
+        rs.pointee.voice = voiceGain
+        rs.pointee.band = bandGain
         rs.pointee.highPass = highPass
         rs.pointee.lowPass = lowPass
     }

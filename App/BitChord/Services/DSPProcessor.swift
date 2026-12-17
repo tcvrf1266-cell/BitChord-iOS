@@ -179,7 +179,26 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     /// this is false plays with no tap, so the pipeline dialog can honestly say "unaltered".
     func altersSignal(for item: PlayableItem, loudnessDb: Double?) -> Bool {
         let (settings, automix) = state.withLock { $0 }
+        if karaokeEngaged.withLock({ $0 }) { return true }
         return Self.alters(settings: settings, automix: automix, loudnessDb: loudnessDb ?? facts.loudness(for: item))
+    }
+
+    /// Set once the karaoke slider leaves the centre, cleared when the next song starts it back
+    /// there: items opened in between keep their tap, so dragging the slider through the centre
+    /// never swaps a playing item's audio path.
+    private let karaokeEngaged = OSAllocatedUnfairLock(initialState: false)
+
+    /// Main actor. The karaoke slider (``VocalReducer/balance``), ramped on the audio thread.
+    func setKaraokeBalance(_ balance: Float) {
+        chain.vocals.balance = balance
+        if balance != 0 { karaokeEngaged.withLock { $0 = true } }
+    }
+
+    /// Main actor. A new song: the slider back at the centre, and items opened from now on play
+    /// as the other settings say (lossless with no tap again).
+    func releaseKaraoke() {
+        chain.vocals.balance = 0
+        karaokeEngaged.withLock { $0 = false }
     }
 
     static func alters(settings: AudioDSPSettings, automix: Bool, loudnessDb: Double?) -> Bool {
