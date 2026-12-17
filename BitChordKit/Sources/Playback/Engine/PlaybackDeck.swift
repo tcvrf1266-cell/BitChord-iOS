@@ -187,6 +187,9 @@ final class PlaybackDeck: TransitionDeck {
     /// track" is armed, so the next track is never heard.
     var advancesAutomatically = true { didSet { updateActionAtItemEnd() } }
     private var pendingSeek: TimeInterval?
+    /// When ``seek(to:completion:)`` was last asked, in uptime seconds: a step back soon after is
+    /// that seek landing, not audio heard twice.
+    private var lastSeekAskedAt: TimeInterval?
     /// Preroll state for a deck armed to start a crossfade: requested, running, done.
     private var wantsPreroll = false
     private var prerolling = false
@@ -598,6 +601,7 @@ final class PlaybackDeck: TransitionDeck {
         guard let entry = current else { return }
         hasEnded = false
         pendingSeek = time
+        lastSeekAskedAt = ProcessInfo.processInfo.systemUptime
         forgetBuffering()
         if isHeldForBytes {
             stopHolding()
@@ -880,6 +884,8 @@ extension PlaybackDeck {
     static let maxRecentGlitches = 32
     /// How close to an item's end the playhead is no longer compared with the wall clock.
     static let endMargin: TimeInterval = 0.6
+    /// How long after a seek is asked a step back is still that seek landing.
+    static let seekSettleTime: TimeInterval = 2
 
     /// AVPlayer ran out of audio while playing `entry`.
     func stallBegan(_ entry: DeckEntry) {
@@ -918,7 +924,18 @@ extension PlaybackDeck {
                 && player.timeControlStatus == .playing,
             item: entry.map { ObjectIdentifier($0.playerItem) }
         )
-        guard let hiccup = playheadWatch.feed(reading), let entry else { return }
+        let hiccup = playheadWatch.feed(reading)
+        if let jump = playheadWatch.takeBackJump(), let entry,
+           lastSeekAskedAt.map({ reading.wall - $0 > Self.seekSettleTime }) ?? true {
+            DiagnosticCounters.shared.bump(DiagnosticCounter.backJump)
+            if countGlitchLine() {
+                TrackLog.w(Self.glitchCategory, "playhead went back \(String(format: "%.1f", jump.from - jump.to)) s "
+                    + "(\(String(format: "%.1f", jump.from))s → \(String(format: "%.1f", jump.to))s) while playing, no seek asked; "
+                    + "deck \(id.rawValue), rate \(player.rate), \(String(format: "%.1f", loadedAhead(of: entry)))s buffered ahead, "
+                    + "\(entry.item.id)", about: entry.item.trackID)
+            }
+        }
+        guard let hiccup, let entry else { return }
         // A stall is about to be (or was just) reported for the same moment: one line is enough.
         if isWaiting || stallStarted != nil { return }
         DiagnosticCounters.shared.bump(DiagnosticCounter.hiccup)

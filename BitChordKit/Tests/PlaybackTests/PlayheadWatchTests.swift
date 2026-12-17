@@ -132,6 +132,34 @@ final class PlayheadWatchTests: XCTestCase {
         XCTAssertEqual(feed([(103.25, 50), (103.5, 50.25), (103.75, 50.5)], watch: &watch), [])
     }
 
+    /// The playhead stepping back while steady is seconds heard twice: kept once for the deck to
+    /// log, and not read as audio lost.
+    func testAStepBackWhilePlayingIsABackJump() {
+        var watch = PlayheadWatch()
+        XCTAssertEqual(feed(even(from: 100, media: 50, count: 8), watch: &watch), [])
+        XCTAssertNil(watch.takeBackJump())
+        XCTAssertEqual(feed([(102.0, 47.0), (102.25, 47.25), (102.5, 47.5)], watch: &watch), [])
+        let jump = watch.takeBackJump()
+        XCTAssertEqual(jump?.from ?? 0, 51.75, accuracy: 0.001)
+        XCTAssertEqual(jump?.to ?? 0, 47.0, accuracy: 0.001)
+        XCTAssertNil(watch.takeBackJump(), "taken twice")
+    }
+
+    /// Jitter, a flagged seek and a new item are not back jumps.
+    func testOnlyAnUnflaggedStepBackOnTheSameItemIsABackJump() {
+        var watch = PlayheadWatch()
+        _ = feed(even(from: 100, media: 50, count: 4), watch: &watch)
+        _ = feed([(101.0, 50.72)], watch: &watch)
+        XCTAssertNil(watch.takeBackJump(), "a 0.03 s wobble")
+        XCTAssertNil(watch.feed(.init(wall: 101.25, media: 51.0, rate: 1, steady: false, item: item)))
+        _ = feed([(101.5, 20.0)], watch: &watch)
+        XCTAssertNil(watch.takeBackJump(), "the tick after a flagged seek")
+        _ = feed(even(from: 101.75, media: 20.25, count: 4), watch: &watch)
+        let other = ObjectIdentifier(NSObject())
+        XCTAssertNil(watch.feed(.init(wall: 102.75, media: 0, rate: 1, steady: true, item: other)))
+        XCTAssertNil(watch.takeBackJump(), "a new item")
+    }
+
     func testANewItemStartsTheComparisonOver() {
         var watch = PlayheadWatch()
         _ = feed(even(from: 100, media: 100, count: 4), watch: &watch)

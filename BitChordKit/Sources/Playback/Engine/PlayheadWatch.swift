@@ -29,6 +29,13 @@ struct PlayheadWatch {
         var item: ObjectIdentifier?
     }
 
+    /// The playhead going back while the player said it was playing, with nothing the deck knew of
+    /// to explain it: heard as seconds played twice.
+    struct BackJump: Equatable {
+        var from: TimeInterval
+        var to: TimeInterval
+    }
+
     struct Hiccup: Equatable {
         /// Seconds of audio the playhead fell behind by.
         var lost: TimeInterval
@@ -49,6 +56,9 @@ struct PlayheadWatch {
     /// the deck did not see coming, not audio.
     static let jumpAhead: TimeInterval = 0.75
 
+    /// A step back smaller than this is jitter in the readings, not audio heard twice.
+    static let backJumpOver: TimeInterval = 0.5
+
     /// Ticks that keep time before a hiccup counts as over: losses closer together than this are
     /// one stutter (on the phone they came in pairs, 190 ms then 350 ms, half a second apart).
     static let quietTicksToEnd = 3
@@ -65,6 +75,13 @@ struct PlayheadWatch {
     /// Where the last tick that lost time ended, in wall seconds.
     private var pendingUntil: TimeInterval = 0
     private var quietTicks = 0
+    private var backJump: BackJump?
+
+    /// The last unexplained step back, once: see ``BackJump``.
+    mutating func takeBackJump() -> BackJump? {
+        defer { backJump = nil }
+        return backJump
+    }
 
     /// Feeds one tick; returns a hiccup that has just ended.
     mutating func feed(_ reading: Reading) -> Hiccup? {
@@ -76,6 +93,9 @@ struct PlayheadWatch {
         let wall = reading.wall - previous.wall
         let moved = reading.media - previous.media
         guard wall > 0, wall <= Self.maxGap, moved >= -0.05, moved <= wall * rate + Self.jumpAhead else {
+            if wall > 0, wall <= Self.maxGap, moved < -Self.backJumpOver {
+                backJump = BackJump(from: previous.media, to: reading.media)
+            }
             return restart(reading)
         }
         last = reading
