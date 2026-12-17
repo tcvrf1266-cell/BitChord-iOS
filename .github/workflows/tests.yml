@@ -16,6 +16,10 @@ on:
         description: "Run only these tests (space-separated, e.g. PlaybackTests/CrossfadePlaybackTests BitChordTests/LyricsPanelShiftTests); empty runs them all"
         required: false
         default: ""
+      runner:
+        description: "Runner label. xcode-27 (default) uses Xcode 27.0, as pull requests do; any other label (macos-26, macos-15-intel) takes the newest released Xcode on its image, for when xcode-27 gets no runner"
+        required: false
+        default: xcode-27
 
 permissions:
   contents: read
@@ -25,8 +29,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The Xcode the tests are known to pass with. The xcode-27 image also has 27.1 and 27.2.
-  DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+  # The Xcode the tests are known to pass with on xcode-27 (that image also has 27.1 and 27.2);
+  # "Pick Xcode" below sets DEVELOPER_DIR, another label taking its newest released Xcode.
+  KNOWN_XCODE: /Applications/Xcode_27.0.app
   SIM_NAME: iPhone 16
   XCB_FLAGS: >-
     -workspace BitChord.xcworkspace -scheme BitChord
@@ -36,10 +41,24 @@ env:
 jobs:
   test:
     name: Build and test
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Pick Xcode
+        env:
+          RUNNER_LABEL: ${{ inputs.runner || 'xcode-27' }}
+        run: |
+          if [ "$RUNNER_LABEL" = "xcode-27" ] && [ -d "$KNOWN_XCODE" ]; then
+            APP="$KNOWN_XCODE"
+          else
+            # The newest released Xcode; a beta or release candidate only when nothing else is there.
+            XCODE=$(ls -d /Applications/Xcode_*.app | sed -nE 's#.*/Xcode_([0-9.]+)\.app$#\1#p' | sort -V | tail -1)
+            if [ -n "$XCODE" ]; then APP="/Applications/Xcode_${XCODE}.app"; else APP=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1); fi
+          fi
+          echo "DEVELOPER_DIR=$APP/Contents/Developer" >> "$GITHUB_ENV"
+          echo "using $APP on $RUNNER_LABEL"
 
       - name: Show tools
         run: |

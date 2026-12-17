@@ -144,6 +144,11 @@ final class PlayerController {
         startKaraokeSeparationIfWanted()
     }
 
+    /// Where the karaoke separation reads a streamed song: the audio cache's copy (set by the app).
+    func setKaraokeSource(_ cachedCopy: @escaping @Sendable (String) async -> KaraokeSource?) {
+        karaokeStems.cachedCopy = cachedCopy
+    }
+
     /// Off centre with "Separate the voice for karaoke" on: separate the playing song (once).
     private func startKaraokeSeparationIfWanted() {
         guard karaokeBalance != 0, settings.karaokeSeparation, let item = engine.currentItem else { return }

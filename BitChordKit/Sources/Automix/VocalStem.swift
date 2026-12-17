@@ -89,8 +89,11 @@ public enum VocalStem {
 
 extension VocalTracker {
     /// The voice of one window (at most ~22 s, the model's fixed width) at `sampleRate`, the same
-    /// length as the input; nil without the model or when the window is too long.
-    func stem(left: [Float], right: [Float], sampleRate: Double) -> (left: [Float], right: [Float])? {
+    /// length as the input (at `outputRate` when given: the same span, resampled); nil without the
+    /// model or when the window is too long.
+    func stem(left: [Float], right: [Float], sampleRate: Double,
+              outputRate: Double? = nil) -> (left: [Float], right: [Float])? {
+        let outputRate = outputRate ?? sampleRate
         guard isConfigured, !left.isEmpty, left.count == right.count else { return nil }
         let modelRate = VocalSpectrogram.sampleRate
         guard let inLeft = AutomixResampler.resample(left, from: sampleRate, to: modelRate),
@@ -108,10 +111,11 @@ extension VocalTracker {
             }
         )
         guard let mask, let voice = VocalStem.apply(left: inLeft, right: inRight, mask: mask, stride: Self.fixedFrames),
-              let outLeft = AutomixResampler.resample(voice.left, from: modelRate, to: sampleRate),
-              let outRight = AutomixResampler.resample(voice.right, from: modelRate, to: sampleRate)
+              let outLeft = AutomixResampler.resample(voice.left, from: modelRate, to: outputRate),
+              let outRight = AutomixResampler.resample(voice.right, from: modelRate, to: outputRate)
         else { return nil }
-        return (Self.fitted(outLeft, to: left.count), Self.fitted(outRight, to: left.count))
+        let count = Int((Double(left.count) * outputRate / sampleRate).rounded())
+        return (Self.fitted(outLeft, to: count), Self.fitted(outRight, to: count))
     }
 
     /// `samples` cut or zero-padded to `count` (resampling there and back can be a sample off).
@@ -141,11 +145,13 @@ public final class KaraokeSeparator: @unchecked Sendable {
     /// Whether this build ships the model and its runtime.
     public var isConfigured: Bool { tracker.isConfigured }
 
-    /// The voice of `left`/`right` at `sampleRate` (at most ``maximumSeconds``), the same length;
-    /// nil when the model can't run or the stretch is too long.
-    public func voice(left: [Float], right: [Float], sampleRate: Double) -> (left: [Float], right: [Float])? {
+    /// The voice of `left`/`right` at `sampleRate` (at most ``maximumSeconds``), the same span at
+    /// `outputRate` (default: `sampleRate`, the same length); nil when the model can't run or the
+    /// stretch is too long.
+    public func voice(left: [Float], right: [Float], sampleRate: Double,
+                      outputRate: Double? = nil) -> (left: [Float], right: [Float])? {
         guard sampleRate > 0, Double(left.count) / sampleRate <= Self.maximumSeconds else { return nil }
-        return tracker.stem(left: left, right: right, sampleRate: sampleRate)
+        return tracker.stem(left: left, right: right, sampleRate: sampleRate, outputRate: outputRate)
     }
 
     /// Frees the model's session (it loads again on the next call).

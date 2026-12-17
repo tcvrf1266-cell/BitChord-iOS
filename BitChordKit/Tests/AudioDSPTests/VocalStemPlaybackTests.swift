@@ -33,6 +33,7 @@ final class VocalStemPlaybackTests: XCTestCase {
         let buffer = VocalStemBuffer(sampleRate: sampleRate ?? self.sampleRate, frameCount: frames)
         let count = end ?? frames
         buffer.store(from: 0, left: (0..<count).map(voice), right: [Float](repeating: 0, count: count))
+        buffer.isAligned = true
         return buffer
     }
 
@@ -208,5 +209,101 @@ final class VocalStemPlaybackTests: XCTestCase {
         XCTAssertNil(first, "freed here, on the caller's thread")
         reducer.setStem(nil)
         XCTAssertNil(reducer.stem)
+    }
+
+    // MARK: In step with the player
+
+    func testAVoiceNotYetCheckedAgainstThePlayerIsNotPlayed() {
+        let unchecked = stem()
+        unchecked.isAligned = false
+        let reducer = makeReducer(balance: -1, stem: unchecked)
+        XCTAssertEqual(play(reducer), play(makeReducer(balance: -1, stem: nil)), "the instant engine plays, sample for sample")
+        XCTAssertEqual(reducer.stemFallback, .aligning)
+    }
+
+    func testTheOffsetLinesTheVoiceUpWithWhatThePlayerPlays() {
+        // The separation's timeline runs 300 frames (6.8 ms) after the player's.
+        let lag = 300
+        func lagged(offset: Int) -> VocalStemBuffer {
+            let buffer = VocalStemBuffer(sampleRate: sampleRate, frameCount: frames + lag)
+            let count = frames + lag
+            buffer.store(from: 0, left: (0..<count).map { $0 >= lag ? voice($0 - lag) : 0 }, right: [Float](repeating: 0, count: count))
+            buffer.offsetFrames = offset
+            buffer.isAligned = true
+            return buffer
+        }
+        let before = amplitude(song(), channel: 0, hz: 1_000)
+        let inStep = amplitude(play(makeReducer(balance: -1, stem: lagged(offset: lag))), channel: 0, hz: 1_000)
+        let outOfStep = amplitude(play(makeReducer(balance: -1, stem: lagged(offset: 0))), channel: 0, hz: 1_000)
+        XCTAssertLessThan(inStep, before * 0.001, "in step, the voice is taken out")
+        XCTAssertGreaterThan(outOfStep, before * 0.5, "out of step, it is heard twice: why the voice waits for the check")
+    }
+
+    func testTheVocalsStageRecordsWhatThePlayerPlayedForTheCheck() {
+        let made = stem()
+        XCTAssertNil(made.readProbe(), "nothing played yet")
+        _ = play(makeReducer(balance: -1, stem: made))
+        guard let probe = made.readProbe() else { return XCTFail("no probe") }
+        XCTAssertEqual(probe.samples.count, made.probeLength)
+        XCTAssertEqual(probe.start, frames - made.probeLength)
+        let input = song()
+        for index in Swift.stride(from: 0, to: probe.samples.count, by: 997) {
+            let frame = probe.start + index
+            XCTAssertEqual(probe.samples[index], (input[frame * 2] + input[frame * 2 + 1]) * 0.5, accuracy: 1e-6)
+        }
+    }
+
+    func testTheProbeKeepsOnlyTheRunSinceTheLastJump() {
+        let buffer = VocalStemBuffer(sampleRate: sampleRate, frameCount: frames)
+        func record(from start: Int, count: Int) {
+            var at = start
+            while at < start + count {
+                let length = min(block, start + count - at)
+                for frame in at..<(at + length) { buffer.recordProbe(Float(frame), at: frame) }
+                buffer.finishProbe(from: at, to: at + length)
+                at += length
+            }
+        }
+        record(from: 0, count: buffer.probeLength + 1_000)
+        XCTAssertEqual(buffer.readProbe()?.start, 1_000)
+        // A seek: until a whole probe's length has played from there, the old frames are no use.
+        record(from: 40_000, count: 5_000)
+        XCTAssertNil(buffer.readProbe())
+        record(from: 45_000, count: buffer.probeLength)
+        let probe = buffer.readProbe()
+        XCTAssertEqual(probe?.start, 45_000)
+        XCTAssertEqual(probe?.samples.first, Float(probe?.start ?? -1))
+        XCTAssertEqual(probe?.samples.last, Float((probe?.start ?? 0) + buffer.probeLength - 1))
+    }
+
+    // MARK: Hi-res
+
+    func testHiResVoicesAreStoredAtUpTo48kHz() {
+        XCTAssertEqual(VocalStemBuffer.factor(for: 44_100), 1)
+        XCTAssertEqual(VocalStemBuffer.factor(for: 48_000), 1)
+        XCTAssertEqual(VocalStemBuffer.factor(for: 88_200), 2)
+        XCTAssertEqual(VocalStemBuffer.factor(for: 96_000), 2)
+        XCTAssertEqual(VocalStemBuffer.factor(for: 176_400), 4)
+        XCTAssertEqual(VocalStemBuffer.factor(for: 192_000), 4)
+        let hiRes = VocalStemBuffer(sampleRate: 192_000, frameCount: 192_000 * 240)
+        XCTAssertEqual(hiRes.storageRate, 48_000)
+        XCTAssertLessThan(Double(hiRes.byteSize) / 1_000_000, 50, "a 4-minute 192 kHz song: under 50 MB")
+    }
+
+    func testAHiResVoiceReadsBackSmoothlyEvenAcrossAChunkEdge() {
+        let rate = 192_000.0
+        let buffer = VocalStemBuffer(sampleRate: rate, frameCount: Int(rate) * 2)
+        XCTAssertEqual(buffer.factor, 4)
+        func tone(_ frame: Double) -> Float { Float(0.5 * sin(2 * .pi * 1_000 * frame / rate)) }
+        let count = Int(buffer.storageRate) * 2
+        let left = (0..<count).map { tone(Double($0 * 4)) }
+        XCTAssertEqual(buffer.store(from: 0, left: left, right: left.map { -$0 }), 2)
+        var worst: Float = 0
+        // (The song's very last stored sample has nothing after it to lean towards: not checked.)
+        for frame in Array(Swift.stride(from: 0, to: Int(rate) * 2 - 8, by: 7)) + Array((Int(rate) - 8)...(Int(rate) + 8)) {
+            let sample = buffer.sample(at: frame)
+            worst = max(worst, abs(sample.left - tone(Double(frame))), abs(sample.right + tone(Double(frame))))
+        }
+        XCTAssertLessThan(worst, 0.005)
     }
 }
