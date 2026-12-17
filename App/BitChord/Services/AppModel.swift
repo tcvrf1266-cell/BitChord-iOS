@@ -374,6 +374,18 @@ final class AppModel {
             AudioCacheRenditions(cache: cache, headSource: headSource, playingKey: { playingKeys.key(for: $0) })
         }
         automixRenditions = renditions
+        // Karaoke separation decodes its own copy of the song from the cache, never the player's.
+        if let renditions {
+            player.setKaraokeSource { trackID in
+                guard let uri = URL(string: "bitchord://watch?v=\(trackID)") else { return nil }
+                let all = await renditions.refresh(trackID: trackID)
+                let playing = renditions.cacheKey(of: uri)
+                guard let rendition = all.first(where: { $0.key == playing }), rendition.cachedPrefix > 0 else { return nil }
+                let fraction = rendition.isComplete ? 1
+                    : (rendition.contentLength > 0 ? Double(rendition.cachedPrefix) / Double(rendition.contentLength) : 0)
+                return KaraokeSource(url: rendition.fileURL, readyFraction: fraction, label: rendition.key)
+            }
+        }
         let stopped = AtomicFlag(false)
         let budget = LockedValue(AutomixBudgetSetting.automatic)
         automixStopped = stopped

@@ -102,4 +102,26 @@ final class VocalReducerTests: XCTestCase {
         XCTAssertLessThan(both.side, before.side * 0.001)
         XCTAssertEqual(both.voice, before.voice, accuracy: before.voice * 0.05)
     }
+
+    /// The voice band is taken out of the centre by subtraction, not passed through a band-pass:
+    /// a band-pass shifts the voice's phase, and subtracting a shifted copy leaves much of the voice
+    /// behind (at 3 kHz over half of it), heard as the voice twice.
+    func testACentredVoiceAcrossTheBandIsTakenOutAtTheBottom() {
+        for hz in [500.0, 1_000, 2_000, 3_000] {
+            var input = [Float](repeating: 0, count: frames * 2)
+            for frame in 0..<frames {
+                let value = Float(0.4 * sin(2 * .pi * hz * Double(frame) / sampleRate))
+                input[frame * 2] = value
+                input[frame * 2 + 1] = value
+            }
+            let reducer = VocalReducer()
+            reducer.configure(sampleRate: sampleRate, channelCount: 2)
+            reducer.balance = -1
+            let output = DSPTestSignals.run(reducer, input, sampleRate: sampleRate, configure: false)
+            let settle = Int(sampleRate * 0.4)
+            let before = DSPTestSignals.amplitude(of: input, channel: 0, channelCount: 2, hz: hz, sampleRate: sampleRate, settleFrames: settle)
+            let after = DSPTestSignals.amplitude(of: output, channel: 0, channelCount: 2, hz: hz, sampleRate: sampleRate, settleFrames: settle)
+            XCTAssertLessThan(after, before * 0.25, "a centred voice at \(Int(hz)) Hz is taken out")
+        }
+    }
 }
