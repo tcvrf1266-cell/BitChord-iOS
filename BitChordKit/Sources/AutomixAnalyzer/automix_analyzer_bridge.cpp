@@ -44,6 +44,7 @@
 #include "analyzer/mel_spectrogram.h"
 #include "analyzer/resampler.h"
 #include "analyzer/vocal_spectrogram.h"
+#include "analyzer/vocal_stem.h"
 
 namespace {
 
@@ -276,6 +277,31 @@ float* bc_automix_vocal_spectrogram(const float* left,
     float* buffer = CopyOut(spectrogram.values, &produced);
     if (buffer != nullptr && out_frames != nullptr) *out_frames = spectrogram.frames;
     return buffer;
+  } catch (...) {
+    return nullptr;
+  }
+}
+
+float* bc_automix_vocal_stem(const float* left,
+                             const float* right,
+                             size_t count,
+                             double sample_rate,
+                             const float* mask,
+                             size_t mask_count,
+                             size_t mask_stride) {
+  // Planar in, one buffer out: left then right, `count` samples each.
+  try {
+    std::vector<std::vector<float>> channels(2);
+    channels[0] = CopyIn(left, count);
+    channels[1] = CopyIn(right, count);
+    const auto stem = bitchord::smart::ApplyVocalMask(channels, sample_rate, mask, mask_count, mask_stride);
+    if (stem.size() != 2 || stem[0].size() != count) return nullptr;
+    std::vector<float> joined;
+    joined.reserve(2 * count);
+    joined.insert(joined.end(), stem[0].begin(), stem[0].end());
+    joined.insert(joined.end(), stem[1].begin(), stem[1].end());
+    size_t produced = 0;
+    return CopyOut(joined, &produced);
   } catch (...) {
     return nullptr;
   }

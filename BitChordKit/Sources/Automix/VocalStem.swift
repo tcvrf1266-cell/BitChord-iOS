@@ -1,0 +1,123 @@
+import AutomixAnalyzer
+import Foundation
+
+/// The karaoke slider's "Rapido" engine: the song's voice as audio, from open-unmix's vocals target
+/// (MIT weights, already bundled for Automix: ``VocalTracker``).
+///
+/// The model estimates the voice's magnitude over ~22 s at a time. Its ratio to the mixture's own
+/// magnitude is a soft mask in 0…1; the mixture's complex STFT scaled by it and resynthesised is
+/// the voice (`analyzer/vocal_stem.cpp`). The playback side then moves anywhere between voice and
+/// music as `band·song + (voice − band)·stem`, so only this one stem is ever stored.
+public enum VocalStem {
+
+    /// Planar stereo at ``VocalSpectrogram/sampleRate`` scaled by `mask` (`[channel][bin][frame]`,
+    /// `stride` frames per row): nil when the input is too short, the rate is wrong or the mask
+    /// too small.
+    static func apply(left: [Float], right: [Float], mask: [Float], stride: Int) -> (left: [Float], right: [Float])? {
+        guard !left.isEmpty, left.count == right.count, stride > 0 else { return nil }
+        let count = left.count
+        let pointer = left.withUnsafeBufferPointer { leftBuffer in
+            right.withUnsafeBufferPointer { rightBuffer in
+                mask.withUnsafeBufferPointer { maskBuffer in
+                    bc_automix_vocal_stem(leftBuffer.baseAddress, rightBuffer.baseAddress, count,
+                                          VocalSpectrogram.sampleRate, maskBuffer.baseAddress, maskBuffer.count, stride)
+                }
+            }
+        }
+        guard let pointer else { return nil }
+        defer { bc_automix_free(pointer) }
+        let joined = UnsafeBufferPointer(start: pointer, count: 2 * count)
+        return (Array(joined[0..<count]), Array(joined[count..<(2 * count)]))
+    }
+
+    /// `mask = clamp(target / mix, 0, 1)` over the model's whole `[1, 2, bins, fixedFrames]` output.
+    static func mask(mix: UnsafeBufferPointer<Float>, target: UnsafeBufferPointer<Float>) -> [Float] {
+        var mask = [Float](repeating: 0, count: mix.count)
+        for index in 0..<min(mix.count, target.count) {
+            let total = mix[index]
+            mask[index] = total > 1e-6 ? min(max(target[index] / total, 0), 1) : 0
+        }
+        return mask
+    }
+
+    /// The voice of a whole stretch of song, separated window by window and stitched back.
+    ///
+    /// Windows of `window` seconds overlap by `overlap` seconds and are joined with a linear
+    /// crossfade there, so a boundary never clicks; each is passed to `separateWindow` at
+    /// `sampleRate` and must come back the same length (nil gives up on the whole stretch).
+    static func separate(
+        left: [Float],
+        right: [Float],
+        sampleRate: Double,
+        window: Double = 20,
+        overlap: Double = 1,
+        separateWindow: (_ left: [Float], _ right: [Float]) -> (left: [Float], right: [Float])?
+    ) -> (left: [Float], right: [Float])? {
+        let count = left.count
+        guard count > 0, right.count == count, sampleRate > 0, window > overlap, overlap >= 0 else { return nil }
+        let windowFrames = max(1, Int(window * sampleRate))
+        let overlapFrames = Int(overlap * sampleRate)
+        let stepFrames = windowFrames - overlapFrames
+        var outLeft = [Float](repeating: 0, count: count)
+        var outRight = [Float](repeating: 0, count: count)
+        var start = 0
+        var previousEnd = 0
+        while start < count {
+            let end = min(start + windowFrames, count)
+            guard let part = separateWindow(Array(left[start..<end]), Array(right[start..<end])),
+                  part.left.count == end - start, part.right.count == end - start else { return nil }
+            for offset in 0..<(end - start) {
+                let frame = start + offset
+                // Inside the overlap with the previous window, fade from it into this one.
+                let shared = previousEnd - frame
+                if shared > 0, overlapFrames > 0 {
+                    let weight = Float(offset + 1) / Float(previousEnd - start + 1)
+                    outLeft[frame] = outLeft[frame] * (1 - weight) + part.left[offset] * weight
+                    outRight[frame] = outRight[frame] * (1 - weight) + part.right[offset] * weight
+                } else {
+                    outLeft[frame] = part.left[offset]
+                    outRight[frame] = part.right[offset]
+                }
+            }
+            if end == count { break }
+            previousEnd = end
+            start += stepFrames
+        }
+        return (outLeft, outRight)
+    }
+}
+
+extension VocalTracker {
+    /// The voice of one window (at most ~22 s, the model's fixed width) at `sampleRate`, the same
+    /// length as the input; nil without the model or when the window is too long.
+    func stem(left: [Float], right: [Float], sampleRate: Double) -> (left: [Float], right: [Float])? {
+        guard isConfigured, !left.isEmpty, left.count == right.count else { return nil }
+        let modelRate = VocalSpectrogram.sampleRate
+        guard let inLeft = AutomixResampler.resample(left, from: sampleRate, to: modelRate),
+              let inRight = AutomixResampler.resample(right, from: sampleRate, to: modelRate),
+              let spectrogram = VocalSpectrogram.compute(left: inLeft, right: inRight),
+              spectrogram.frames <= Self.fixedFrames
+        else { return nil }
+        let bins = spectrogram.bins
+        let mask: [Float]? = runModel(
+            shape: [1, VocalSpectrogram.channels, bins, Self.fixedFrames],
+            fill: { input in Self.fillFixedFrames(input, values: spectrogram.values, bins: bins, frames: spectrogram.frames) },
+            read: { outputs, mix in
+                guard let target = outputs.first, target.count == mix.count else { return nil }
+                return VocalStem.mask(mix: mix, target: target)
+            }
+        )
+        guard let mask, let voice = VocalStem.apply(left: inLeft, right: inRight, mask: mask, stride: Self.fixedFrames),
+              let outLeft = AutomixResampler.resample(voice.left, from: modelRate, to: sampleRate),
+              let outRight = AutomixResampler.resample(voice.right, from: modelRate, to: sampleRate)
+        else { return nil }
+        return (Self.fitted(outLeft, to: left.count), Self.fitted(outRight, to: left.count))
+    }
+
+    /// `samples` cut or zero-padded to `count` (resampling there and back can be a sample off).
+    static func fitted(_ samples: [Float], to count: Int) -> [Float] {
+        if samples.count == count { return samples }
+        if samples.count > count { return Array(samples[0..<count]) }
+        return samples + [Float](repeating: 0, count: count - samples.count)
+    }
+}

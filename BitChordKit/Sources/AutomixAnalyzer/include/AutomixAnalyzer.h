@@ -93,6 +93,19 @@ float *bc_automix_vocal_spectrogram(const float *left,
                                     double sample_rate,
                                     size_t *out_frames);
 
+/// The vocal stem: the mixture's STFT (the framing above) scaled by a soft
+/// mask in 0...1 laid out [channel][bin][frame] with `mask_stride` frames per
+/// row, resynthesised by overlap-add. Returns 2 * `count` floats (left, then
+/// right), or NULL when the rate is wrong, the input is shorter than one
+/// padded frame or the mask is too small. Free with bc_automix_free.
+float *bc_automix_vocal_stem(const float *left,
+                             const float *right,
+                             size_t count,
+                             double sample_rate,
+                             const float *mask,
+                             size_t mask_count,
+                             size_t mask_stride);
+
 size_t bc_automix_vocal_spectrogram_bins(void);
 double bc_automix_vocal_spectrogram_sample_rate(void);
 size_t bc_automix_vocal_spectrogram_hop(void);
