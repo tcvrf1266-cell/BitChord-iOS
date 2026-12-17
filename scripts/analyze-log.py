@@ -166,6 +166,51 @@ def automix_audit(entries: list[Entry]) -> list[str]:
     return lines
 
 
+def karaoke_report(entries: list[Entry]) -> list[str]:
+    """The karaoke slider: which engine played the voice, how fast the separation ran, and whether
+    it was busy when a glitch happened (its windows beside the Glitch lines)."""
+    lines: list[str] = []
+    settled = find(r"^karaoke slider at ([+-]\d+\.\d+) \((.+)\)$", entries, "Player")
+    windows = find(r"^karaoke: voice ready (\d+)–(\d+) s \(window (\d+) in ([\d.]+) s, app CPU ([\d.]+) s", entries, "Karaoke")
+    used = find(r"^karaoke engines this song: separated voice ([\d.]+) s, instant ([\d.]+) s", entries, "Player")
+    trouble = [e for e in entries if e.category == "Karaoke" and e.level in ("W", "E", "WARN", "ERROR", "warning", "error")]
+    paused = find(r"^karaoke: separation (paused \(.+\)|resumed|stopped \(.+\))", entries, "Karaoke")
+    if not (settled or windows or used or trouble):
+        return lines
+    rapido = sum(1 for _, m in settled if m.group(2).startswith("Rapido"))
+    lines.append(f"- Slider let go {len(settled)} times: Rapido engine {rapido}, instant engine {len(settled) - rapido}")
+    for entry, match in settled[:12]:
+        lines.append(f"  - {entry.at:%H:%M:%S} {match.group(1)}: {match.group(2)}")
+    if windows:
+        walls = [float(m.group(4)) for _, m in windows]
+        cpus = [float(m.group(5)) for _, m in windows]
+        lines.append(f"- {len(windows)} windows of 20 s separated: {ms([w * 1000 for w in walls])} each "
+                     f"(realtime x{20 / (sum(walls) / len(walls)):.1f}), app CPU {sum(cpus) / len(cpus):.1f} s per window")
+    if used:
+        stem = sum(float(m.group(1)) for _, m in used)
+        instant = sum(float(m.group(2)) for _, m in used)
+        share = 100 * stem / (stem + instant) if stem + instant > 0 else 0
+        lines.append(f"- Off centre: separated voice {stem:.0f} s, instant {instant:.0f} s ({share:.0f}% on the separated voice)")
+    for entry, _ in paused[:10]:
+        lines.append(f"  - {entry.short(160)}")
+    for entry in trouble[:10]:
+        lines.append(f"- ⚠️ {entry.short(200)}")
+    # A glitch while a window was being separated: the window ends at its log line and began
+    # its wall time earlier.
+    glitches = [e for e in entries if e.category == "Glitch"]
+    busy = []
+    for glitch in glitches:
+        for entry, match in windows:
+            began = entry.at.timestamp() - float(match.group(4))
+            if began <= glitch.at.timestamp() <= entry.at.timestamp():
+                busy.append(glitch)
+                break
+    lines.append(f"- Glitch lines while a window was being separated: {len(busy)} of {len(glitches)}")
+    for entry in busy[:5]:
+        lines.append(f"  - {entry.short(160)}")
+    return lines
+
+
 def section(title: str, lines: list[str]) -> str:
     return f"\n## {title}\n\n" + ("\n".join(lines) if lines else "_nothing_") + "\n"
 
@@ -310,6 +355,9 @@ def report(entries: list[Entry], context: int) -> str:
     # Automix: what each transition did to the words (the audit line, one per measured plan; the
     # last one for a pair before the next pair starts is the plan that played)
     out.append(section("Automix: words kept or lost", automix_audit(entries)))
+
+    # Karaoke slider: engine in use, separation speed and its CPU next to glitches
+    out.append(section("Karaoke", karaoke_report(entries)))
 
     # Sources and quality
     lines = []

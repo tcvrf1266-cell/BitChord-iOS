@@ -49,7 +49,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     case downloadQuality, downloadWifiOnly, downloadLikedSongs, syncDownloadedPlaylists
     // Playback
     case preferMusicOnly, loudnessNormalization, crossfade, automix, automixLyricSafe, automixPerformance, skipSilence,
-         sleepTimerFadeOut, resumeInCar, carLiveActivity, spatialAudio, equalizer
+         sleepTimerFadeOut, resumeInCar, carLiveActivity, spatialAudio, karaokeSeparation, equalizer
     // Appearance
     case theme, pureBlack, pureBlackPlayer, accentPalette, tabLayout, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, showTotalDuration, playerTheme,
          artworkGlow, tintedMiniPlayer,
@@ -140,6 +140,8 @@ enum SettingsCatalog {
             row(.carLiveActivity, L10n.carLiveActivity, "car", "carplay", "live activity", "dashboard", "lock screen",
                 "dynamic island", "auto", "macchina", "schermata di blocco"),
             row(.spatialAudio, L10n.spatialAudio, "surround", "3d"),
+            row(.karaokeSeparation, L10n.karaokeSeparation, "karaoke", "vocals", "voice", "instrumental", "stems",
+                "voce", "voci", "base", "strumentale", "cantare"),
             row(.equalizer, L10n.equalizer, "eq", "bass", "treble"),
         ]
 

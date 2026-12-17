@@ -159787,6 +159787,91 @@
           }
         }
       }
+    },
+    "karaoke_separation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separate the voice for karaoke"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separa la voce per il karaoke"
+          }
+        }
+      }
+    },
+    "karaoke_separation_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The karaoke slider uses an on-device model for a cleaner voice and backing track; uses more battery while the slider is off centre"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo slider del karaoke usa un modello sul telefono per una voce e una base più pulite; consuma più batteria mentre lo slider è fuori dal centro"
+          }
+        }
+      }
+    },
+    "settings_info_karaoke_separation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Makes the karaoke slider in the lyrics much cleaner by separating the voice from the music with a model that runs on the iPhone."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rende molto più pulito lo slider del karaoke nei testi, separando la voce dalla musica con un modello che gira sull'iPhone."
+          }
+        }
+      }
+    },
+    "settings_info_karaoke_separation_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without this, the slider uses an instant trick: it turns down what is in the centre of the stereo image, where the lead voice usually sits. It costs nothing but leaves backing vocals and reverb, and can take bass and drums with it. With this on, once you move the slider off the centre the app separates the voice of the song playing, a few seconds ahead of what you hear, and the slider then moves between the real voice and the real backing track. Until the separation catches up (the first seconds, or right after a jump in the song) the instant trick fills in, with a smooth switch. It runs only while the app is open and the slider is off the centre, stops at the next song, and uses nothing online. Off by default."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senza questa opzione lo slider usa un trucco istantaneo: abbassa ciò che sta al centro dell'immagine stereo, dove di solito c'è la voce principale. Non costa nulla, ma lascia i cori e il riverbero e può portarsi via un po' di basso e batteria. Con questa opzione attiva, appena sposti lo slider fuori dal centro l'app separa la voce del brano in riproduzione, qualche secondo prima di quello che ascolti, e lo slider passa così tra la voce vera e la base vera. Finché la separazione non è pronta (i primi secondi, o subito dopo un salto nel brano) lavora il trucco istantaneo, con un passaggio senza scatti. Funziona solo con l'app aperta e lo slider fuori dal centro, si ferma al brano successivo e non usa nulla online. Disattivata di default."
+          }
+        }
+      }
+    },
+    "settings_info_karaoke_separation_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you use the karaoke slider to sing along or to listen to the voice alone: the difference is clear. Off if you never touch the slider, or when the battery is low."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivala se usi lo slider del karaoke per cantare sulla base o per ascoltare solo la voce: la differenza si sente. Lasciala spenta se lo slider non lo usi mai, o quando la batteria è scarica."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
