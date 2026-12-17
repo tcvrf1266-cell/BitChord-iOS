@@ -134,8 +134,8 @@ final class VocalStemPlaybackTests: XCTestCase {
         // From 1.1 s (the crossing ends before 1 s) both engines are the estimate, sample for sample.
         let tail = Int(sampleRate * 1.1) * 2
         XCTAssertEqual(Array(output[tail...]), Array(instant[tail...]))
-        // Before it, the stem did its job.
-        XCTAssertLessThan(DSPTestSignals.amplitude(of: Array(output[..<(frames / 2 * 2)]), channel: 0, channelCount: 2, hz: 1_000,
+        // Before it (and before the crossing back, which starts ~50 ms ahead of 1 s), the stem did its job.
+        XCTAssertLessThan(DSPTestSignals.amplitude(of: Array(output[..<(Int(sampleRate * 0.9) * 2)]), channel: 0, channelCount: 2, hz: 1_000,
                                                    sampleRate: sampleRate, settleFrames: Int(sampleRate * 0.4)),
                           0.001)
         let counts = partial.takeEngineFrames()
