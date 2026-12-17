@@ -17,6 +17,8 @@ struct BitChordWidgetBundle: WidgetBundle {
             NextTrackControl()
             QuickSearchControl()
             SleepTimerControl()
+            // "Now playing" Live Activity, also on the CarPlay Dashboard (iOS 26+).
+            NowPlayingLiveActivity()
         }
     }
 }
