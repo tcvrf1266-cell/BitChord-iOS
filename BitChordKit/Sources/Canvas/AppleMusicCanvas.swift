@@ -19,6 +19,7 @@ import Foundation
 public struct AppleMusicCanvas: Sendable {
     static let catalog = "https://amp-api.music.apple.com/v1/catalog"
     static let webPlayer = URL(string: "https://music.apple.com/us/browse")!
+    private static let defaultStorefront = "us"
 
     private let http: CanvasHTTP
     private let tokens: CanvasAppleTokenStore
@@ -35,10 +36,10 @@ public struct AppleMusicCanvas: Sendable {
         self.storefront = storefront ?? Self.deviceStorefront
     }
 
-    /// Motion artwork is per storefront; uses the device's region when it looks sane.
+    /// Start with the device's region when it supplies a two-letter country code.
     public static var deviceStorefront: String {
         let region = Locale.current.region?.identifier.lowercased() ?? ""
-        return region.count == 2 ? region : "us"
+        return region.count == 2 ? region : defaultStorefront
     }
 
     public func search(title: String, artist: String, album: String?) async -> CanvasArtwork? {
@@ -54,12 +55,11 @@ public struct AppleMusicCanvas: Sendable {
             term += " " + album
         }
 
-        guard let url = CanvasURL.make(Self.catalog + "/\(storefront)/search", [
+        guard let (body, searchStorefront) = await catalogSearch([
             ("term", term), ("types", "songs"), ("limit", "10"),
             ("extend", "editorialVideo"), ("include", "albums"),
-        ]) else { return nil }
+        ], bearer: bearer) else { return nil }
 
-        guard let body = await authorizedGet(url, bearer: bearer) else { return nil }
         guard let hits = Self.jsonObject(body)?["results"]?.object?["songs"]?.object?["data"]?.array
         else { return nil }
 
@@ -94,7 +94,9 @@ public struct AppleMusicCanvas: Sendable {
             }
 
             guard let albumId = Self.albumID(song) else { continue }
-            if let found = await fetchAlbum(albumId, bearer: bearer, songTitle: songName, songArtist: songArtist) {
+            if let found = await fetchAlbum(
+                albumId, storefront: searchStorefront, bearer: bearer, songTitle: songName, songArtist: songArtist
+            ) {
                 return found
             }
         }
@@ -109,11 +111,10 @@ public struct AppleMusicCanvas: Sendable {
         guard let bearer = await tokens.token() else { return nil }
         let term = album.localizedCaseInsensitiveContains(artist) ? album : "\(artist) \(album)"
 
-        guard let url = CanvasURL.make(Self.catalog + "/\(storefront)/search", [
+        guard let (body, _) = await catalogSearch([
             ("term", term), ("types", "albums"), ("limit", "10"), ("extend", "editorialVideo"),
-        ]) else { return nil }
+        ], bearer: bearer) else { return nil }
 
-        guard let body = await authorizedGet(url, bearer: bearer) else { return nil }
         guard let hits = Self.jsonObject(body)?["results"]?.object?["albums"]?.object?["data"]?.array
         else { return nil }
 
@@ -245,12 +246,13 @@ public struct AppleMusicCanvas: Sendable {
     }
 
     private func fetchAlbum(
-        _ albumId: String, bearer: String, songTitle: String?, songArtist: String?
+        _ albumId: String, storefront: String, bearer: String, songTitle: String?, songArtist: String?
     ) async -> CanvasArtwork? {
         guard let url = CanvasURL.make(Self.catalog + "/\(storefront)/albums/\(albumId)", [
             ("extend", "editorialVideo"),
         ]) else { return nil }
-        guard let body = await authorizedGet(url, bearer: bearer) else { return nil }
+        let (status, response) = await authorizedGet(url, bearer: bearer)
+        guard status == 200, let body = response else { return nil }
         guard let album = Self.jsonObject(body)?["data"]?.array?.first?.object else { return nil }
 
         let attributes = album["attributes"]?.object ?? [:]
@@ -289,17 +291,44 @@ public struct AppleMusicCanvas: Sendable {
 
     // MARK: - Authenticated reads
 
+    private func catalogSearch(
+        _ query: [(String, String)], bearer: String
+    ) async -> (body: String, storefront: String)? {
+        let url = CanvasURL.make(Self.catalog + "/\(storefront)/search", query)
+        let (status, body) = await authorizedGet(url, bearer: bearer, includeErrorBody: true)
+        guard let body else { return nil }
+        if status == 200 { return (body, storefront) }
+
+        // A device region can have no Apple Music catalog. Keep a valid regional catalog's
+        // results, including misses, and retry only when Apple rejects the storefront itself.
+        guard status == 400, storefront != Self.defaultStorefront,
+              let errors = Self.jsonObject(body)?["errors"]?.array,
+              errors.contains(where: {
+                  $0.object?["code"]?.string == "40008"
+                      && $0.object?["detail"]?.string == "Storefront '\(storefront)' is not allowed"
+              }) else { return nil }
+
+        let fallback = Self.defaultStorefront
+        let retryURL = CanvasURL.make(Self.catalog + "/\(fallback)/search", query)
+        let (retryStatus, retryBody) = await authorizedGet(retryURL, bearer: bearer)
+        guard retryStatus == 200, let retryBody else { return nil }
+        return (retryBody, fallback)
+    }
+
     /// An authenticated catalog read. A 401 means the token picked out of the bundle isn't the
     /// one this endpoint honours, so it is struck off and the next lookup re-scrapes and picks
     /// a different one — the alternative is being locked out until the app restarts.
-    private func authorizedGet(_ url: URL, bearer: String) async -> String? {
-        let (status, body) = await http.getWithStatus(url, headers: Self.authHeaders(bearer: bearer))
-        if status == 200 { return body }
+    private func authorizedGet(
+        _ url: URL?, bearer: String, includeErrorBody: Bool = false
+    ) async -> (Int, String?) {
+        let (status, body) = await http.getWithStatus(
+            url, headers: Self.authHeaders(bearer: bearer), includeErrorBody: includeErrorBody
+        )
         if status == 401 {
             canvasLogWarning("AppleMusicCanvas: token rejected by the catalog API; will re-scrape")
             await tokens.noteRejection(bearer)
         }
-        return nil
+        return (status, body)
     }
 
     static func authHeaders(bearer: String) -> [String: String] {

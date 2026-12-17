@@ -29,18 +29,21 @@ enum AppBuild {
 }
 
 enum VersionUpdateWipe {
-    /// Every cache a format or key change between builds could invalidate. Android clears its audio
-    /// cache and Coil's memory and disk caches. Here that's the audio cache (in Application Support,
-    /// out of iOS's reach, as Android's is in `noBackupFilesDir`) with Automix's links into it, and
-    /// the artwork cache, whose memory half is still empty this early. The Canvas clips and the
-    /// remote covers go too. All but the audio cache are under `Library/Caches`.
+    /// The caches a new build drops on its first launch: Automix's links into the audio cache, the
+    /// artwork cache (whose memory half is still empty this early), the Canvas clips and the remote
+    /// covers, all under `Library/Caches`, plus an old audio cache a failed move left there.
+    ///
+    /// The audio cache itself is kept (ported from K007-K/BitChord 754ac1f): every entry records
+    /// `AudioCacheStore.recordVersion`, and the store drops entries written under another one when
+    /// it loads. So a song already whole on disk survives an update and isn't fetched again (or
+    /// paid for again on a metered add-on). A build that changes cache keys, the audio layout or
+    /// the index records must bump that version instead of relying on this wipe.
     ///
     /// Never listed: Downloads and the Automix analysis store (Application Support too: the
     /// listener's files, and a store that versions its own schema), the lyrics translation cache (it
     /// versions itself too), and settings.
     static var cacheDirectories: [URL] {
         [
-            AudioStreamCache.Configuration.standard().directory,
             // Still there only when launch couldn't move it: cleared here, so a later launch's move
             // can't fold the old build's entries into the new cache.
             AudioStreamCache.legacyDirectory,

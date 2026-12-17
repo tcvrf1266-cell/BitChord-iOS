@@ -2714,6 +2714,12 @@ enum L10n {
     static var sleepTimerStart: String { tr("sleep_timer_start") }
     /// Fade out before pausing
     static var sleepTimerFadeOut: String { tr("sleep_timer_fade_out") }
+    /// Playback speed
+    static var playbackSpeed: String { tr("playback_speed") }
+    /// Reset
+    static var reset: String { tr("reset") }
+    /// Export to Files
+    static var exportToFiles: String { tr("export_to_files") }
     /// Gradually lowers volume over the last 30 seconds
     static var sleepTimerFadeOutSubtitle: String { tr("sleep_timer_fade_out_subtitle") }
     /// Resume when the car reconnects

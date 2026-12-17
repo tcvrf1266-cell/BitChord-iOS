@@ -6,6 +6,7 @@ import Playback
 import PlaybackPolicy
 import SwiftUI
 import Theming
+import UniformTypeIdentifiers
 
 private let songMenuQualityLog = Logger(subsystem: "com.music.bitchord", category: "DownloadQuality")
 
@@ -26,6 +27,7 @@ struct SongActionsSheet: View {
     @Environment(PlayerController.self) private var player
     @Environment(\.dismiss) private var dismiss
     @State private var pickingSleepTimer = false
+    @State private var pickingSpeed = false
     @State private var showingSongInfo = false
     @State private var viewingAudioQuality = false
     @State private var audioSpecs: DownloadedAudioSpecs?
@@ -100,6 +102,8 @@ struct SongActionsSheet: View {
                 VStack(spacing: 0) {
                     if pickingSleepTimer {
                         SleepTimerPicker(accent: palette.accentColor, divider: palette.dividerColor) { pickingSleepTimer = false }
+                    } else if pickingSpeed {
+                        PlaybackSpeedPicker(accent: palette.accentColor, divider: palette.dividerColor) { pickingSpeed = false }
                     } else if showingSongInfo {
                         SongInfoPanel(song: song, palette: palette) { showingSongInfo = false }
                     } else if viewingAudioQuality, let specs = resolvedAudioSpecs {
@@ -266,6 +270,11 @@ struct SongActionsSheet: View {
                            accent: palette.accentColor, identifier: "songActions.sleepTimer") {
                 pickingSleepTimer = true
             }
+            SheetActionRow(symbol: "gauge.with.dots.needle.50percent", label: L10n.playbackSpeed,
+                           value: PlaybackSpeedPicker.label(for: player.settings.playbackSpeed),
+                           accent: palette.accentColor, identifier: "songActions.playbackSpeed") {
+                pickingSpeed = true
+            }
             // Local files use the same lyric clock, so this sits outside the online-only rows.
             SheetActionRow(symbol: "slider.horizontal.3", label: L10n.lyricsOffset, accent: palette.accentColor,
                            identifier: "songActions.lyricsOffset") {
@@ -391,8 +400,31 @@ struct SongDownloadRow: View {
     let accent: Color
 
     @Environment(AppModel.self) private var model
+    @State private var document: DownloadedAudioDocument?
+    @State private var exporting = false
+    @State private var exportError: String?
 
     var body: some View {
+        VStack(spacing: 0) { rows }
+            .fileExporter(isPresented: $exporting, document: document,
+                          contentTypes: document.map { [$0.type] } ?? [],
+                          defaultFilename: document?.filename) { result in
+                document = nil
+                if case .failure(let error) = result { report(error) }
+            } onCancellation: {
+                document = nil
+            }
+            .alert(L10n.exportToFiles, isPresented: Binding(
+                get: { exportError != nil },
+                set: { if !$0 { exportError = nil } }
+            )) {
+                Button(L10n.done, role: .cancel) {}
+            } message: {
+                Text(exportError ?? "")
+            }
+    }
+
+    @ViewBuilder private var rows: some View {
         let store = CollectionsStore.shared(for: model)
         let service = store.service
         switch service.downloadState(song.videoId) {
@@ -423,6 +455,11 @@ struct SongDownloadRow: View {
                                identifier: "songActions.download") {
                     service.deleteDownload(song.videoId)
                 }
+                // Only what the app downloaded: an imported file is already in Files.
+                if model.downloadLibrary.records[song.videoId]?.origin == .download {
+                    SheetActionRow(symbol: "square.and.arrow.up", label: L10n.exportToFiles, accent: accent,
+                                   identifier: "songActions.exportToFiles", action: exportSong)
+                }
             } else if !isOffline {
                 SheetActionRow(symbol: AppSymbol.download, label: L10n.download, accent: accent, identifier: "songActions.download") {
                     // Stays open: the row it turns into is the progress.
@@ -430,6 +467,60 @@ struct SongDownloadRow: View {
                 }
             }
         }
+    }
+
+    /// Hands Files the saved file as it is (tags and artwork included), from the download folder
+    /// only (from K007-K/BitChord 64de506).
+    private func exportSong() {
+        let library = model.downloadLibrary
+        do {
+            guard library.records[song.videoId]?.origin == .download,
+                  let url = library.savedFileURL(for: song.videoId),
+                  url.resolvingSymlinksInPath().deletingLastPathComponent().standardizedFileURL
+                    == library.store.tracksDirectory.resolvingSymlinksInPath().standardizedFileURL else {
+                throw CocoaError(.fileReadNoSuchFile)
+            }
+            document = try DownloadedAudioDocument(song: song, url: url)
+            exporting = true
+        } catch {
+            report(error)
+        }
+    }
+
+    private func report(_ error: Error) {
+        guard !(error is CancellationError), (error as? CocoaError)?.code != .userCancelled else { return }
+        songMenuQualityLog.warning("Audio export failed (\((error as NSError).code, privacy: .public))")
+        exportError = L10n.exportFailed(error.localizedDescription)
+    }
+}
+
+/// A saved download as Files sees it: the bytes on disk, never decoded or read into memory here.
+/// A format iOS has no audio type for (FLAC on some systems, DSD) still exports, as plain data
+/// under its own name.
+private struct DownloadedAudioDocument: FileDocument {
+    static let readableContentTypes: [UTType] = []
+    static let writableContentTypes: [UTType] = [.audio, .data]
+
+    let url: URL
+    let type: UTType
+    let filename: String
+
+    init(song: Song, url: URL) throws {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true, (values.fileSize ?? 0) > 0 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        self.url = url
+        type = UTType(filenameExtension: url.pathExtension) ?? .data
+        filename = DownloadStore.fileName(for: song, extension: url.pathExtension)
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        throw CocoaError(.featureUnsupported)
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        try FileWrapper(url: url, options: [])
     }
 }
 
