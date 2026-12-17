@@ -2777,6 +2777,13 @@ enum L10n {
     static var spotifyMenuReadOnlyNote: String { tr("spotify_menu_read_only_note") }
     static var karaokeOn: String { tr("karaoke_on") }
     static var karaokeOff: String { tr("karaoke_off") }
+    static var karaokeSlider: String { tr("karaoke_slider") }
+    static var karaokeSliderHint: String { tr("karaoke_slider_hint") }
+    static var karaokeSliderCentre: String { tr("karaoke_slider_centre") }
+    static func karaokeSliderLessMusic(_ percent: Int) -> String { String(format: tr("karaoke_slider_less_music"), locale: LanguageBundle.locale, percent) }
+    static func karaokeSliderLessVoice(_ percent: Int) -> String { String(format: tr("karaoke_slider_less_voice"), locale: LanguageBundle.locale, percent) }
+    static var karaokeSliderShow: String { tr("karaoke_slider_show") }
+    static var karaokeSliderHide: String { tr("karaoke_slider_hide") }
     static var spotifySaveAsPlaylist: String { tr("spotify_save_as_playlist") }
     static var spotifySaveAsPlaylistFailed: String { tr("spotify_save_as_playlist_failed") }
     static func spotifySavedAsPlaylist(_ a1: String) -> String { String(format: tr("spotify_saved_as_playlist"), locale: LanguageBundle.locale, a1) }

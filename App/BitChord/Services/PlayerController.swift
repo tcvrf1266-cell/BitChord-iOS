@@ -118,6 +118,23 @@ final class PlayerController {
     private(set) var currentStream: ResolvedStream?
     /// The latest queue action's notice, for the toast above the mini player.
     var notice: QueueNotice?
+
+    /// The karaoke slider for the song playing: −1 only the music, 0 the song as it is, +1 only
+    /// the voice (``VocalReducer/balance``). Not a setting: every song starts at the centre.
+    var karaokeBalance: Float = 0 {
+        didSet {
+            guard karaokeBalance != oldValue else { return }
+            for processor in processors { processor.setKaraokeBalance(karaokeBalance) }
+            // Off centre needs the processing tap; a lossless item playing without one gets it now.
+            // Back at the centre the tap stays (see AudioDSPProcessor.releaseKaraoke).
+            if oldValue == 0 { engine.audioProcessingDidChange() }
+        }
+    }
+
+    /// The slider was let go: one log line per gesture, not one per drag step.
+    func karaokeSliderSettled() {
+        DebugLog.i("Player", "karaoke slider at \(String(format: "%+.2f", karaokeBalance)) (instant engine)")
+    }
     /// What the queue screen's Undo would put back.
     private(set) var queueUndo: QueueUndo?
     /// A version swap (song ↔ video, revert, upgrade) is under way.
@@ -1117,6 +1134,13 @@ final class PlayerController {
         })
         trackers.append(ChangeTracker.track({ settings.smartFadeEnabled }) { [weak self] on in
             self?.engine.automixEnabled = on
+        })
+        trackers.append(ChangeTracker.track({ [weak self] in self?.queue.currentSong?.videoId }, initial: false) { [weak self] _ in
+            // Every song starts with the karaoke slider at the centre.
+            guard let self else { return }
+            if self.karaokeBalance != 0 { DebugLog.i("Player", "karaoke slider back to the centre for the next song") }
+            self.karaokeBalance = 0
+            for processor in self.processors { processor.releaseKaraoke() }
         })
         trackers.append(ChangeTracker.track({ AudioDSPSettings.from(settings) }) { [weak self] dsp in
             guard let self else { return }

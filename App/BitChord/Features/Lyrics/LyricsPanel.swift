@@ -1079,6 +1079,8 @@ private struct LyricsTranslationDiscs: View {
     let shown: Bool
     @Environment(AppSettings.self) private var settings
     @Environment(PlayerController.self) private var player: PlayerController?
+    /// The karaoke slider is open above the karaoke disc.
+    @State private var showingSlider = false
 
     var body: some View {
         HStack {
@@ -1089,11 +1091,28 @@ private struct LyricsTranslationDiscs: View {
                 enabled: shown && hasLyrics
             ) { toggle(translation.romanizationState) { translation.toggleRomanization() } }
             Spacer()
-            KaraokeDisc(on: settings.karaoke, enabled: shown) {
-                settings.karaoke.toggle()
-                Haptics.shared.play(settings.karaoke ? .toggleOn : .tap)
-                player?.notice = QueueNotice(message: settings.karaoke ? L10n.karaokeOn : L10n.karaokeOff, symbol: "music.mic")
+            KaraokeDisc(on: settings.karaoke || (player?.karaokeBalance ?? 0) != 0 || showingSlider,
+                        sliderShown: showingSlider, enabled: shown) {
+                if settings.karaoke {
+                    // The old on/off switch becomes the same position on the slider (voice down
+                    // to 15%, VocalReducer.reduction), so opening the slider changes nothing heard.
+                    settings.karaoke = false
+                    player?.karaokeBalance = -0.85
+                }
+                showingSlider.toggle()
+                Haptics.shared.play(showingSlider ? .expand : .tap)
+                if showingSlider { player?.notice = QueueNotice(message: L10n.karaokeSliderHint, symbol: "music.mic") }
             }
+            .overlay(alignment: .bottom) {
+                if showingSlider && shown {
+                    KaraokeSlider(balance: Binding(get: { player?.karaokeBalance ?? 0 },
+                                                   set: { player?.karaokeBalance = $0 }),
+                                  onSettled: { player?.karaokeSliderSettled() })
+                        .offset(y: -52)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottom)))
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: showingSlider)
             Spacer()
             LyricsTranslationDisc(
                 kind: .translate,
@@ -1124,10 +1143,12 @@ private struct LyricsTranslationDiscs: View {
     }
 }
 
-/// Karaoke: turns the lead voice down so the words can be sung over the song (``VocalReducer``).
-/// Lit while on; lit or not, it is the same size and glass as the discs beside it.
+/// Karaoke: opens the slider that moves the song between the voice alone and the music alone
+/// (``KaraokeSlider``). Lit while the slider is open or off centre (or the old switch is on); lit
+/// or not, it is the same size and glass as the discs beside it.
 private struct KaraokeDisc: View {
     let on: Bool
+    let sliderShown: Bool
     let enabled: Bool
     let action: () -> Void
 
@@ -1146,9 +1167,85 @@ private struct KaraokeDisc: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .accessibilityLabel(on ? L10n.karaokeOff : L10n.karaokeOn)
+        .accessibilityLabel(sliderShown ? L10n.karaokeSliderHide : L10n.karaokeSliderShow)
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("lyrics.karaoke")
+    }
+}
+
+/// The karaoke slider, vertical like Apple Music's: the centre is the song as it is; up, the music
+/// goes down until only the voice is left; down, the voice goes until only the music is left
+/// (``PlayerController/karaokeBalance``). It clicks into the centre, and a double tap puts it back
+/// there. Same glass as the discs.
+private struct KaraokeSlider: View {
+    @Binding var balance: Float
+    let onSettled: () -> Void
+
+    private let width: CGFloat = 44
+    private let height: CGFloat = 176
+    private let thumb: CGFloat = 30
+    /// Within this of the centre the slider snaps to it, so the original mix is easy to find.
+    private let detent: Float = 0.06
+
+    /// How far the thumb's centre travels each way from the middle.
+    private var travel: CGFloat { (height - width) / 2 }
+
+    var body: some View {
+        ZStack {
+            Capsule().fill(.white.opacity(0.18))
+            Capsule().fill(.white.opacity(0.14)).frame(width: 4, height: travel * 2)
+            Capsule().fill(.white.opacity(0.5)).frame(width: 14, height: 2)
+            VStack {
+                Image(systemName: "music.mic")
+                Spacer()
+                Image(systemName: "guitars")
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.6))
+            .padding(.vertical, 8)
+            Circle()
+                .fill(.white.opacity(balance == 0 ? 0.78 : 1))
+                .frame(width: thumb, height: thumb)
+                .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                .offset(y: -CGFloat(balance) * travel)
+        }
+        .frame(width: width, height: height)
+        .contentShape(Capsule())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                var position = Float(-(value.location.y - height / 2) / travel)
+                position = min(max(position, -1), 1)
+                if abs(position) < detent { position = 0 }
+                if (position == 0) != (balance == 0) || (abs(position) == 1) != (abs(balance) == 1) {
+                    Haptics.shared.play(.tick)
+                }
+                balance = position
+            }
+            .onEnded { _ in onSettled() })
+        .simultaneousGesture(TapGesture(count: 2).onEnded {
+            balance = 0
+            Haptics.shared.play(.select)
+            onSettled()
+        })
+        .accessibilityElement()
+        .accessibilityLabel(L10n.karaokeSlider)
+        .accessibilityValue(valueText)
+        .accessibilityHint(L10n.karaokeSliderHint)
+        .accessibilityAdjustableAction { direction in
+            let step: Float = direction == .increment ? 0.1 : (direction == .decrement ? -0.1 : 0)
+            var position = ((balance + step) * 10).rounded() / 10
+            position = min(max(position, -1), 1)
+            balance = abs(position) < detent ? 0 : position
+            onSettled()
+        }
+        .accessibilityIdentifier("lyrics.karaokeSlider")
+    }
+
+    private var valueText: String {
+        let percent = Int((abs(balance) * 100).rounded())
+        if balance > 0 { return L10n.karaokeSliderLessMusic(percent) }
+        if balance < 0 { return L10n.karaokeSliderLessVoice(percent) }
+        return L10n.karaokeSliderCentre
     }
 }
 
