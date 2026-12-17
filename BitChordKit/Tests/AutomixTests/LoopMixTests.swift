@@ -122,7 +122,9 @@ final class LoopMixTests: XCTestCase {
     func testNeverCutsOnADownbeatTheModelPutOnTheWrongBeat() throws {
         let beat = 0.5
         // every bar line at 140 + 2k s, except the one at 190 s, which the model put two beats late
-        let downbeats = (0..<30).map { 140 + Double($0) * 4 * beat }.map { abs($0 - 190) < 0.01 ? 191.0 : $0 }
+        // Typed step by step: Xcode 26.3 gives up type-checking the one-liner.
+        let evenDownbeats: [Double] = (0..<30).map { (index: Int) -> Double in 140 + Double(index) * 4 * beat }
+        let downbeats: [Double] = evenDownbeats.map { (time: Double) -> Double in abs(time - 190) < 0.01 ? 191.0 : time }
         var out = analysis(bpm: 120, duration: 200)
         out.tailBeats = BeatSide(beats: downbeats, downbeats: downbeats, bpm: 120, confidence: 0.9)
         let plan = try XCTUnwrap(plan(out, analysis(bpm: 120, duration: 180)))
