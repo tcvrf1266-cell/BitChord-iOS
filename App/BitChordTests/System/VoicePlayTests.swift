@@ -59,6 +59,11 @@ final class VoicePlayTests: XCTestCase {
         let artistOnly = INPlayMediaIntent(mediaSearch: INMediaSearch(mediaType: .artist, artistName: "Daft Punk"))
         XCTAssertEqual(PlayMediaIntentHandler.query(of: artistOnly), "Daft Punk")
         XCTAssertNil(PlayMediaIntentHandler.query(of: INPlayMediaIntent()), "\"play music\" names nothing")
+        let albumAndArtist = INPlayMediaIntent(mediaSearch: INMediaSearch(mediaType: .album, artistName: "Michael Jackson", albumName: "Thriller"))
+        XCTAssertEqual(PlayMediaIntentHandler.query(of: albumAndArtist), "Thriller Michael Jackson",
+                       "a title Siri files under the album still leads the search, not the artist's top song")
+        let albumOnly = INPlayMediaIntent(mediaSearch: INMediaSearch(mediaType: .album, albumName: "Thriller"))
+        XCTAssertEqual(PlayMediaIntentHandler.query(of: albumOnly), "Thriller")
 
         XCTAssertEqual(PlayMediaIntentHandler.code(for: .playing), .success)
         XCTAssertEqual(PlayMediaIntentHandler.code(for: .resumed), .success)
