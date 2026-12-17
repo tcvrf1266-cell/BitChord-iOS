@@ -44,6 +44,8 @@ enum SharedStrings {
     }
 
     static var widgetNothingPlayed: String { tr("widget_nothing_played", "Nothing played yet") }
+    /// The app's name, a brand: never translated.
+    static var appName: String { "BitChord" }
     static var widgetPlay: String { tr("widget_play", "Play") }
     static var widgetPause: String { tr("widget_pause", "Pause") }
     static var widgetNext: String { tr("widget_next", "Next") }

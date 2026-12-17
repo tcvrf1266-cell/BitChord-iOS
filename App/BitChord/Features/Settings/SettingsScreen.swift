@@ -300,6 +300,9 @@ struct SettingsScreen: View {
         case .resumeInCar:
             SettingsToggleRow(symbol: "car.fill", title: L10n.resumeInCar,
                               subtitle: L10n.resumeInCarSubtitle, isOn: $settings.resumeInCar)
+        case .carLiveActivity:
+            SettingsToggleRow(symbol: "car.side.fill", title: L10n.carLiveActivity,
+                              subtitle: L10n.carLiveActivitySubtitle, isOn: $settings.carLiveActivity)
         case .spatialAudio:
             // Held off for the length of an Atmos track (the object mix is spatialized already);
             // said on the row because the switch stays where the listener left it.

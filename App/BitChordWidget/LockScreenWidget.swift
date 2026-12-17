@@ -79,7 +79,7 @@ struct LockScreenWidgetView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        let face = WidgetFace(snapshot)
+        let face = WidgetFace(snapshot, sharedGroupMissing: SharedAppGroup.containerMissing)
         switch family {
         case .accessoryCircular:
             circular(face)
