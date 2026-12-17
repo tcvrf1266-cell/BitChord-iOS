@@ -530,11 +530,21 @@ final class PlaybackDeck: TransitionDeck {
         didSet { player.volume = storedVolume * sleepGain }
     }
 
+    /// A change on a deck that is sounding goes through `playImmediately(atRate:)`, not `rate =`.
+    /// With waiting to minimise stalls on (``startPlayer()``), setting `rate` makes AVPlayer judge the
+    /// buffer again, and a stream it calls not "likely to keep up" stops until ``startIfBuffered()``
+    /// starts it: the timebase read 0 at rate 0.99 right after a blend, and Automix's sixteen-step
+    /// ease back to the song's own tempo lost 3 to 4 s of audio in stutters (log 2026-12-15).
     var rate: Float {
         get { player.defaultRate }
         set {
             player.defaultRate = newValue
-            if player.rate != 0 { player.rate = newValue }
+            guard player.rate != 0 else { return }
+            if player.timeControlStatus == .playing {
+                player.playImmediately(atRate: newValue)
+            } else {
+                player.rate = newValue
+            }
         }
     }
 
