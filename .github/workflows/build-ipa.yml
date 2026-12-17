@@ -53,8 +53,16 @@ jobs:
       - name: Pick the newest Xcode
         id: xcode
         run: |
-          XCODE=$(ls -d /Applications/Xcode_*.app | sed -E 's#.*/Xcode_([0-9.]+)\.app#\1#' | sort -V | tail -1)
-          DEV="/Applications/Xcode_${XCODE}.app/Contents/Developer"
+          # The newest released Xcode (Xcode_27.2.app). A runner image can also carry betas and
+          # release candidates (Xcode_27.3_Release_Candidate.app): only when nothing else is there.
+          XCODE=$(ls -d /Applications/Xcode_*.app | sed -nE 's#.*/Xcode_([0-9.]+)\.app$#\1#p' | sort -V | tail -1)
+          if [ -n "$XCODE" ]; then
+            APP="/Applications/Xcode_${XCODE}.app"
+          else
+            APP=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+            XCODE=$(basename "$APP" .app | sed 's/^Xcode_//')
+          fi
+          DEV="$APP/Contents/Developer"
           echo "DEVELOPER_DIR=$DEV" >> "$GITHUB_ENV"
           BUILD=$(DEVELOPER_DIR="$DEV" xcodebuild -version | awk '/Build version/ {print $3}')
           echo "key=$XCODE-$BUILD" >> "$GITHUB_OUTPUT"
