@@ -1376,12 +1376,21 @@ extension PlayerController: AudioPlayerEngineDelegate {
         guard settings.shuffleLibraryWhenEmpty, !isInParty, !fillingEmptyQueue,
               let library = libraryForEmptyQueue else { return .noActionableNowPlayingItem }
         fillingEmptyQueue = true
+        DebugLog.i("Player", "Play with an empty queue (\(command)): shuffling the library")
         Task { @MainActor [weak self] in
             let picked = await library()
             guard let self else { return }
             self.fillingEmptyQueue = false
             // Something may have started meanwhile (the listener tapped a song): that wins.
-            guard self.currentSong == nil, let picked, !picked.songs.isEmpty else { return }
+            guard self.currentSong == nil else {
+                DebugLog.i("Player", "empty-queue shuffle dropped: something started meanwhile")
+                return
+            }
+            guard let picked, !picked.songs.isEmpty else {
+                DebugLog.i("Player", "empty-queue shuffle found nothing: no downloads, and Liked Music empty or unreachable")
+                return
+            }
+            DebugLog.i("Player", "empty-queue shuffle: \(picked.songs.count) songs from \(picked.source.title)")
             self.shufflePlay(picked.songs, source: picked.source)
         }
         return .success

@@ -324,6 +324,7 @@ final class CrossfadeController {
     func onArmFailed(itemID: String) {
         guard armedItemID == itemID else { return }
         failedArm = (host.transitionCurrentItem?.id, itemID, host.now + Self.armRetryDelay)
+        PlaybackLog.debug("arm failed; this pair is armed again in \(Int(Self.armRetryDelay))s at the earliest")
         if phase == .loopArming || (phase == .looping && !handedOff) {
             loopFallBack("the incoming track failed")
         } else if phase == .arming {

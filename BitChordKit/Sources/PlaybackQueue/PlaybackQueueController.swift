@@ -390,6 +390,11 @@ public final class PlaybackQueueController {
         var timeline = state.songs
         if settings.queueNoDuplicates {
             let deduped = Self.withoutDuplicates(toAdd, timeline: timeline, currentIndex: state.currentIndex)
+            let dropped = toAdd.count - deduped.adding.count
+            let moved = timeline.count - deduped.timeline.count
+            if dropped > 0 || moved > 0 {
+                TrackLog.i("PlaybackQueue", "no duplicates: adding \(deduped.adding.count) of \(toAdd.count) (\(dropped) already playing or repeated), \(moved) moved from later in the queue", about: current?.videoId)
+            }
             toAdd = deduped.adding
             timeline = deduped.timeline
             guard !toAdd.isEmpty else { return .ignored }

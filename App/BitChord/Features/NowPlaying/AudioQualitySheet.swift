@@ -187,11 +187,19 @@ struct AudioQualitySheet: View {
         guard let target = player.engine.currentAssetForAnalysis() else { return }
         let itemID = target.itemID
         let asset = target.asset
+        let track = player.engine.currentItem?.trackID
         hiRes = .running(itemID: itemID)
         Task {
+            let started = ContinuousClock.now
             let result = await Task.detached(priority: .userInitiated) {
                 try? await SpectralCheck.run(asset: asset)
             }.value
+            // In the log, so a verdict the listener doubts can be read with the song's source.
+            if let verdict = result {
+                TrackLog.i("SpectralCheck", "Hi-Res check: \(verdict.kind) ceiling=\(Int(verdict.ceilingHz)) Hz rate=\(Int(verdict.sampleRate)) Hz in \(TrackLog.ms(since: started))ms", about: track)
+            } else {
+                TrackLog.w("SpectralCheck", "Hi-Res check could not read the song after \(TrackLog.ms(since: started))ms", about: track)
+            }
             guard hiRes.itemID == itemID else { return }
             hiRes = result.map { .done(itemID: itemID, verdict: $0) } ?? .failed(itemID: itemID)
         }

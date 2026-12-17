@@ -1,3 +1,4 @@
+import BitChordCore
 import AVFoundation
 import Foundation
 
@@ -49,7 +50,16 @@ public enum ReplayGain {
                   let value = try? await item.load(.stringValue) else { continue }
             tags[name] = value
         }
-        return loudnessDb(fromTags: tags)
+        let loudness = loudnessDb(fromTags: tags)
+        // Filed under the track being opened (the task-local), so a paste shows whether a file's
+        // level came from its own tags or fell back to YouTube's figure.
+        if let loudness {
+            let used = ["replaygain_track_gain", "r128_track_gain", "replaygain_album_gain"].first { tags[$0] != nil } ?? "?"
+            TrackLog.d("Playback", "ReplayGain: \(used)=\(tags[used] ?? "?") → loudness \(String(format: "%.1f", loudness)) dB")
+        } else {
+            TrackLog.d("Playback", "ReplayGain: no tags in \(url.lastPathComponent)")
+        }
+        return loudness
     }
 
     /// The figure from tag values keyed by lowercased field name, track before album.
