@@ -24,9 +24,11 @@ enum VoicePlayback {
             return .resumed
         }
         if let top = await search(query).first {
+            TrackLog.d("Voice", "request '\(query)': playing '\(top.title)' by \(top.artist)", about: top.videoId)
             player.playSong(top, source: QueueSource(title: L10n.search, type: .search))
             return .playing
         }
+        TrackLog.d("Voice", "request '\(query)': no song matched; showing the search", about: nil)
         router.handle(.search(query: query, play: false), player: player) { _ in nil }
         return .showedSearch
     }

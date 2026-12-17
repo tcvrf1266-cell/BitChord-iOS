@@ -1,3 +1,4 @@
+import BitChordCore
 import Intents
 import UIKit
 
@@ -9,6 +10,9 @@ import UIKit
 final class PlayMediaIntentHandler: NSObject, INPlayMediaIntentHandling {
     func handle(intent: INPlayMediaIntent) async -> INPlayMediaIntentResponse {
         let query = Self.query(of: intent)
+        // What Siri understood, field by field: a wrong song is then either Siri's reading or the search.
+        let search = intent.mediaSearch
+        TrackLog.d("Voice", "Siri asked: type \(search?.mediaType.rawValue ?? 0), name '\(search?.mediaName ?? "")', artist '\(search?.artistName ?? "")', album '\(search?.albumName ?? "")' → query '\(query ?? "")'", about: nil)
         let outcome = await Self.play(query)
         return INPlayMediaIntentResponse(code: Self.code(for: outcome), userActivity: nil)
     }
