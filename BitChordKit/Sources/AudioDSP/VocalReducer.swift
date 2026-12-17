@@ -85,12 +85,52 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         var voice: Float = 1
         var band: Float = 1
         var step: Float = 0
+        /// How much of the voice comes from the separated stem rather than the estimate, 0…1,
+        /// moving a sample at a time (``stemStep``) so a stem arriving or running out never clicks.
+        var stemWeight: Float = 0
+        var stemStep: Float = 0
+        /// Frames the crossing takes: the stem must reach this far past a block to stay on it.
+        var stemCrossFrames = 0
+        /// The previous block's source position and length, to tell playback at another speed.
+        var lastPosition: Int64 = -1
+        var lastFrames = 0
     }
+
+    /// Why a block played on the estimate instead of the separated stem (``stemFallback``).
+    public enum StemFallback: Int64, Sendable {
+        case none = 0
+        /// No stem was handed over for this song.
+        case noStem = 1
+        /// The stem doesn't reach this part of the song yet.
+        case notReady = 2
+        /// Playing at another speed (or the tap didn't say where it is): the stem would drift.
+        case timing = 3
+        /// The stem was made at another sample rate than the item plays at.
+        case sampleRate = 4
+    }
+
+    /// How long the voice takes to cross between the estimate and the stem.
+    public static let stemCrossSeconds: Double = 0.05
 
     private let enabledFlag = AtomicWord(0)
     /// The balance as a `Float`'s bit pattern.
     private let balanceWord = AtomicWord(Int64(Float(0).bitPattern))
     private let render: UnsafeMutablePointer<RenderState>
+
+    // The separated voice (the "Rapido" engine). The main actor owns every stem it hands over and
+    // publishes an unretained pointer plus a generation; the audio thread reads the generation,
+    // then the pointer, and acknowledges that generation once its block is done. A stem replaced
+    // on the main actor is kept (``retiredStems``) until the audio thread has acknowledged the
+    // generation after it, so a stem is never freed on the audio thread or while it reads it.
+    private let stemBits = AtomicWord(0)
+    private let stemGeneration = AtomicWord(0)
+    private let stemAcknowledged = AtomicWord(0)
+    private let fallbackWord = AtomicWord(StemFallback.noStem.rawValue)
+    private let stemFramesWord = AtomicWord(0)
+    private let estimateFramesWord = AtomicWord(0)
+    private let ownerLock = NSLock()
+    private var ownedStem: VocalStemBuffer?
+    private var retiredStems: [VocalStemBuffer] = []
 
     public init() {
         render = .allocate(capacity: 1)
@@ -139,6 +179,11 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         rs.pointee.highPass = .highPass(Self.lowCutHz, sampleRate: sampleRate)
         rs.pointee.lowPass = .lowPass(Self.highCutHz, sampleRate: sampleRate)
         rs.pointee.step = 1 / Float(max(Self.rampSeconds * sampleRate, 1))
+        rs.pointee.stemStep = 1 / Float(max(Self.stemCrossSeconds * sampleRate, 1))
+        rs.pointee.stemCrossFrames = Int((Self.stemCrossSeconds * sampleRate).rounded(.up)) + 1
+        rs.pointee.stemWeight = 0
+        rs.pointee.lastPosition = -1
+        rs.pointee.lastFrames = 0
         // A new item starts where the switch and the slider are, without a ramp.
         let target = targets()
         rs.pointee.voice = target.voice
@@ -151,15 +196,85 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
     }
 
     public func process(_ channels: DSPChannels) {
+        process(channels, sourceFramePosition: nil)
+    }
+
+    /// Runs over one block. [sourceFramePosition] is the block's first frame on the item's own
+    /// timeline: with it, and a stem from ``setStem(_:)`` that covers the block at the item's
+    /// sample rate, the voice is the separated stem; otherwise the centred-band estimate.
+    public func process(_ channels: DSPChannels, sourceFramePosition: Int64?) {
         let frameCount = channels.frameCount
         guard frameCount > 0, channels.channelCount == 2 else { return }
         let rs = render
+        // Read in this order (see ``setStem(_:)``): the generation, then the stem it covers.
+        let generation = stemGeneration.load()
+        let stem = Self.stem(fromBits: stemBits.load())
+        defer { stemAcknowledged.store(generation) }
+
+        // Speed check against the previous block, before the centre shortcut so it stays current.
+        var timingHolds = false
+        if let position = sourceFramePosition {
+            let last = rs.pointee.lastPosition
+            if last >= 0 {
+                let moved = position - last
+                let expected = Int64(rs.pointee.lastFrames)
+                // A seek is a jump (the stem is exact from there); a different speed moves by
+                // frames × rate on every block.
+                let jumped = abs(moved - expected) > Int64(Self.seekFrames)
+                timingHolds = jumped || abs(moved - expected) <= Int64(Self.timingToleranceFrames)
+            }
+            // The first block can't be checked yet: it stays on the estimate.
+            rs.pointee.lastPosition = position
+            rs.pointee.lastFrames = frameCount
+        } else {
+            rs.pointee.lastPosition = -1
+        }
+
         let target = targets()
         var voiceGain = rs.pointee.voice
         var bandGain = rs.pointee.band
         // Centred and fully ramped back: the audio passes untouched, and the filters stay cleared
         // so moving off centre later doesn't replay stale state.
-        guard target.voice != 1 || target.band != 1 || voiceGain != 1 || bandGain != 1 else { return }
+        guard target.voice != 1 || target.band != 1 || voiceGain != 1 || bandGain != 1 else {
+            rs.pointee.stemWeight = 0
+            return
+        }
+
+        let fallback: StemFallback
+        var stemStart = 0
+        if stem == nil {
+            fallback = .noStem
+        } else if let stem, abs(stem.sampleRate - rs.pointee.sampleRate) > 0.5 {
+            fallback = .sampleRate
+        } else if sourceFramePosition == nil || !timingHolds {
+            fallback = .timing
+        } else if let stem, let position = sourceFramePosition,
+                  stem.covers(Int(position), count: min(frameCount + rs.pointee.stemCrossFrames, stem.frameCount - Int(position))),
+                  stem.covers(Int(position), count: frameCount) {
+            // It reaches a crossing's length past this block too (or to the song's end), so where
+            // it stops the voice is already back on the estimate.
+            fallback = .none
+            stemStart = Int(position)
+        } else {
+            fallback = .notReady
+        }
+        fallbackWord.store(fallback.rawValue)
+        let useStem = fallback == .none
+        let stemTarget: Float = useStem ? 1 : 0
+        var stemWeight = rs.pointee.stemWeight
+        // Fading out of the stem needs the stem's samples too; without them (a seek past what is
+        // ready, the stem taken away) it is dropped at once: the seek's flush hides that.
+        if !useStem && stemWeight > 0 {
+            if let stem, let position = sourceFramePosition, fallback != .sampleRate,
+               stem.covers(Int(position), count: frameCount) {
+                stemStart = Int(position)
+            } else {
+                stemWeight = 0
+            }
+        }
+        let stemStep = rs.pointee.stemStep
+        (useStem ? stemFramesWord : estimateFramesWord).add(Int64(frameCount))
+
         let step = rs.pointee.step
         var highPass = rs.pointee.highPass
         var lowPass = rs.pointee.lowPass
@@ -175,21 +290,99 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
             let inLeft = left[index]
             let inRight = right[index]
             let mid = (inLeft + inRight) * 0.5
-            let voice = lowPass.run(highPass.run(mid))
-            // band·(x − voice) + voice·voice-gain, per channel: the voice estimate is centred.
-            let lift = (voiceGain - bandGain) * voice
-            left[index] = bandGain * inLeft + lift
-            right[index] = bandGain * inRight + lift
+            let estimate = lowPass.run(highPass.run(mid))
+            var voiceLeft = estimate
+            var voiceRight = estimate
+            if stemWeight > 0 || useStem {
+                stemWeight = Self.approach(stemWeight, stemTarget, stemStep)
+                if stemWeight > 0, let stem {
+                    let separated = stem.sample(at: stemStart + frame)
+                    voiceLeft = estimate + stemWeight * (separated.left - estimate)
+                    voiceRight = estimate + stemWeight * (separated.right - estimate)
+                }
+            }
+            // band·(x − voice) + voice·voice-gain, per channel.
+            let lift = voiceGain - bandGain
+            left[index] = bandGain * inLeft + lift * voiceLeft
+            right[index] = bandGain * inRight + lift * voiceRight
             frame += 1
         }
         if voiceGain == 1 && bandGain == 1 {
             highPass.clear()
             lowPass.clear()
+            stemWeight = 0
         }
         rs.pointee.voice = voiceGain
         rs.pointee.band = bandGain
+        rs.pointee.stemWeight = stemWeight
         rs.pointee.highPass = highPass
         rs.pointee.lowPass = lowPass
+    }
+
+    /// Frames of drift between blocks still counted as normal speed (rounding of the tap's times).
+    static let timingToleranceFrames = 4
+    /// A move this far from where the previous block ended is a seek, not another speed.
+    static let seekFrames = 4_096
+
+    @inline(__always)
+    private static func stem(fromBits bits: Int64) -> VocalStemBuffer? {
+        guard bits != 0, let raw = UnsafeRawPointer(bitPattern: Int(bits)) else { return nil }
+        return Unmanaged<VocalStemBuffer>.fromOpaque(raw).takeUnretainedValue()
+    }
+
+    // MARK: The separated voice ("Rapido" engine), main actor side
+
+    /// Hands over the separated voice for the song this reducer plays (nil: back to the estimate).
+    /// The reducer keeps it alive; a replaced stem is let go here, on the caller's thread, once the
+    /// audio thread has moved past it. Any thread but the audio thread.
+    public func setStem(_ stem: VocalStemBuffer?) {
+        ownerLock.lock()
+        defer { ownerLock.unlock() }
+        if let old = ownedStem, old !== stem { retiredStems.append(old) }
+        ownedStem = stem
+        let bits: Int64 = stem.map { Int64(Int(bitPattern: Unmanaged.passUnretained($0).toOpaque())) } ?? 0
+        // Pointer first, then the generation: a reader that sees the new generation sees this stem.
+        stemBits.store(bits)
+        stemGeneration.store(stemGeneration.load() + 1)
+        pruneRetiredStemsLocked()
+    }
+
+    /// The stem handed over last, if any.
+    public var stem: VocalStemBuffer? {
+        ownerLock.lock()
+        defer { ownerLock.unlock() }
+        return ownedStem
+    }
+
+    /// Lets go of replaced stems the audio thread no longer reads. Called by ``setStem(_:)``; call
+    /// it too from time to time while the slider is in use (a stem is many megabytes).
+    public func releaseRetiredStems() {
+        ownerLock.lock()
+        pruneRetiredStemsLocked()
+        ownerLock.unlock()
+    }
+
+    /// How many replaced stems are still held (tests).
+    var retiredStemCount: Int {
+        ownerLock.lock()
+        defer { ownerLock.unlock() }
+        return retiredStems.count
+    }
+
+    private func pruneRetiredStemsLocked() {
+        // Nothing reads the stem when no block runs (paused, the deck idle), so an acknowledgement
+        // may never come; the retired stems then wait for the next call.
+        if stemAcknowledged.load() == stemGeneration.load() { retiredStems.removeAll() }
+    }
+
+    /// Why the last block off centre played on the estimate (``StemFallback/none``: on the stem).
+    public var stemFallback: StemFallback {
+        StemFallback(rawValue: fallbackWord.load()) ?? .noStem
+    }
+
+    /// Frames played off centre on the stem and on the estimate since the last call; resets both.
+    public func takeEngineFrames() -> (stem: Int64, estimate: Int64) {
+        (stemFramesWord.exchange(0), estimateFramesWord.exchange(0))
     }
 
     public func flush() {
@@ -200,5 +393,11 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
     public func reset() {
         let rs = render
         rs.pointee = RenderState()
+    }
+
+    /// Acknowledges the current stem generation without a block (tests, and a deck that stopped:
+    /// no block is running, so nothing reads the stem).
+    func acknowledgeStemForTesting() {
+        stemAcknowledged.store(stemGeneration.load())
     }
 }

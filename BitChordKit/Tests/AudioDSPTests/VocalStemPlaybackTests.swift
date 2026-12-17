@@ -1,0 +1,193 @@
+import XCTest
+@testable import AudioDSP
+
+/// The karaoke slider's "Rapido" engine on the audio thread: the separated voice (``VocalStemBuffer``)
+/// read by source frame inside ``VocalReducer``, with the instant estimate as the fallback.
+final class VocalStemPlaybackTests: XCTestCase {
+
+    private let sampleRate = 44_100.0
+    private let frames = 88_200
+    private let block = 512
+
+    /// A voice that is NOT centred (1 kHz, left only: the instant estimate can't take it out
+    /// cleanly) plus an anti-phase 3 kHz band.
+    private func voice(_ frame: Int) -> Float {
+        Float(0.4 * sin(2 * .pi * 1_000 * Double(frame) / sampleRate))
+    }
+
+    private func band(_ frame: Int) -> Float {
+        Float(0.3 * sin(2 * .pi * 3_000 * Double(frame) / sampleRate))
+    }
+
+    private func song() -> [Float] {
+        var samples = [Float](repeating: 0, count: frames * 2)
+        for frame in 0..<frames {
+            samples[frame * 2] = voice(frame) + band(frame)
+            samples[frame * 2 + 1] = -band(frame)
+        }
+        return samples
+    }
+
+    /// The separated voice, exactly: left = the voice, right = nothing.
+    private func stem(upTo end: Int? = nil, sampleRate: Double? = nil) -> VocalStemBuffer {
+        let buffer = VocalStemBuffer(sampleRate: sampleRate ?? self.sampleRate, frameCount: frames)
+        let count = end ?? frames
+        buffer.store(from: 0, left: (0..<count).map(voice), right: [Float](repeating: 0, count: count))
+        return buffer
+    }
+
+    /// Runs `reducer` over the song in blocks, each tagged with a source position `step` × its
+    /// index apart (`step` = `block` is normal speed).
+    private func play(_ reducer: VocalReducer, step: Int? = nil, positioned: Bool = true) -> [Float] {
+        var output = song()
+        output.withUnsafeMutableBufferPointer { buffer in
+            var frame = 0
+            var index = 0
+            while frame < frames {
+                let count = min(block, frames - frame)
+                let position = Int64(index * (step ?? block))
+                reducer.process(DSPChannels(interleaved: buffer.baseAddress! + frame * 2, channelCount: 2, frameCount: count),
+                                sourceFramePosition: positioned ? position : nil)
+                frame += count
+                index += 1
+            }
+        }
+        return output
+    }
+
+    private func makeReducer(balance: Float, stem: VocalStemBuffer?) -> VocalReducer {
+        let reducer = VocalReducer()
+        reducer.configure(sampleRate: sampleRate, channelCount: 2)
+        reducer.balance = balance
+        reducer.setStem(stem)
+        return reducer
+    }
+
+    private func amplitude(_ samples: [Float], channel: Int, hz: Double, from settle: Double = 0.4) -> Double {
+        DSPTestSignals.amplitude(of: samples, channel: channel, channelCount: 2, hz: hz,
+                                 sampleRate: sampleRate, settleFrames: Int(sampleRate * settle))
+    }
+
+    // MARK: The buffer
+
+    func testTheBufferPublishesWholeChunksOnly() {
+        let buffer = VocalStemBuffer(sampleRate: 1_000, frameCount: 2_500)
+        XCTAssertEqual(buffer.chunkCount, 3)
+        XCTAssertFalse(buffer.covers(0, count: 1))
+        // 1.5 s from 0: the first chunk only; the half chunk waits for the rest.
+        XCTAssertEqual(buffer.store(from: 0, left: [Float](repeating: 0.5, count: 1_500), right: [Float](repeating: -0.25, count: 1_500)), 1)
+        XCTAssertTrue(buffer.covers(0, count: 1_000))
+        XCTAssertFalse(buffer.covers(500, count: 600))
+        // The last chunk is short (the song's end) and is published whole once reached.
+        XCTAssertEqual(buffer.store(from: 1_000, left: [Float](repeating: 0.1, count: 1_500), right: [Float](repeating: 0.1, count: 1_500)), 2)
+        XCTAssertTrue(buffer.covers(0, count: 2_500))
+        XCTAssertFalse(buffer.covers(2_000, count: 501), "past the song's end")
+        XCTAssertEqual(buffer.secondsReady, 2.5, accuracy: 1e-9)
+        let sample = buffer.sample(at: 10)
+        XCTAssertEqual(sample.left, 0.5, accuracy: 1e-4)
+        XCTAssertEqual(sample.right, -0.25, accuracy: 1e-4)
+        // Published chunks are not written again.
+        XCTAssertEqual(buffer.store(from: 0, left: [Float](repeating: 0.9, count: 1_000), right: [Float](repeating: 0.9, count: 1_000)), 0)
+        XCTAssertEqual(buffer.sample(at: 10).left, 0.5, accuracy: 1e-4)
+    }
+
+    func testQuantizingClampsAndRefusesNonFiniteValues() {
+        XCTAssertEqual(VocalStemBuffer.quantize(2), 32_767)
+        XCTAssertEqual(VocalStemBuffer.quantize(-2), -32_767)
+        XCTAssertEqual(VocalStemBuffer.quantize(.nan), 0)
+        XCTAssertEqual(VocalStemBuffer.quantize(.infinity), 0)
+    }
+
+    // MARK: Playback
+
+    func testWithAStemTheBottomTakesOutEvenAVoiceThatIsNotCentred() {
+        let before = amplitude(song(), channel: 0, hz: 1_000)
+        let instant = amplitude(play(makeReducer(balance: -1, stem: nil)), channel: 0, hz: 1_000)
+        let rapido = makeReducer(balance: -1, stem: stem())
+        let output = play(rapido)
+        let after = amplitude(output, channel: 0, hz: 1_000)
+        XCTAssertEqual(rapido.stemFallback, .none)
+        XCTAssertGreaterThan(instant, before * 0.3, "the mid/side estimate can't find a voice panned left")
+        XCTAssertLessThan(after, before * 0.001, "the separated voice is taken out to nothing")
+        XCTAssertEqual(amplitude(output, channel: 1, hz: 3_000), 0.3, accuracy: 0.003, "the band stays as it was")
+    }
+
+    func testWithAStemTheTopLeavesOnlyTheVoice() {
+        let output = play(makeReducer(balance: 1, stem: stem()))
+        XCTAssertEqual(amplitude(output, channel: 0, hz: 1_000), 0.4, accuracy: 0.004)
+        XCTAssertLessThan(amplitude(output, channel: 0, hz: 3_000), 0.001)
+        XCTAssertLessThan(amplitude(output, channel: 1, hz: 3_000), 0.001)
+    }
+
+    func testWhereTheStemIsNotReadyTheInstantEngineCarriesOn() {
+        // Ready for the first second only.
+        let partial = makeReducer(balance: -1, stem: stem(upTo: frames / 2))
+        let output = play(partial)
+        let instant = play(makeReducer(balance: -1, stem: nil))
+        XCTAssertEqual(partial.stemFallback, .notReady)
+        // From 1.1 s (the crossing ends before 1 s) both engines are the estimate, sample for sample.
+        let tail = Int(sampleRate * 1.1) * 2
+        XCTAssertEqual(Array(output[tail...]), Array(instant[tail...]))
+        // Before it, the stem did its job.
+        XCTAssertLessThan(DSPTestSignals.amplitude(of: Array(output[..<(frames / 2 * 2)]), channel: 0, channelCount: 2, hz: 1_000,
+                                                   sampleRate: sampleRate, settleFrames: Int(sampleRate * 0.4)),
+                          0.001)
+        let counts = partial.takeEngineFrames()
+        XCTAssertGreaterThan(counts.stem, 0)
+        XCTAssertGreaterThan(counts.estimate, 0)
+        XCTAssertEqual(partial.takeEngineFrames().stem, 0, "taking the counts resets them")
+    }
+
+    func testTheCrossingBetweenEnginesHasNoJump() {
+        let output = play(makeReducer(balance: -1, stem: stem(upTo: frames / 2)))
+        // Biggest sample-to-sample step on the left: a hard switch would jump by the voice's level.
+        var largest: Float = 0
+        for frame in 1..<frames {
+            largest = max(largest, abs(output[frame * 2] - output[(frame - 1) * 2]))
+        }
+        // The band alone moves by at most 2π·3000/44100·0.3 ≈ 0.13 a sample, the voice by 0.057.
+        XCTAssertLessThan(largest, 0.2)
+    }
+
+    func testAnotherSpeedFallsBackRatherThanDrift() {
+        let fast = makeReducer(balance: -1, stem: stem())
+        let output = play(fast, step: block * 5 / 4)
+        XCTAssertEqual(fast.stemFallback, .timing)
+        XCTAssertEqual(output, play(makeReducer(balance: -1, stem: nil)))
+        let unknown = makeReducer(balance: -1, stem: stem())
+        _ = play(unknown, positioned: false)
+        XCTAssertEqual(unknown.stemFallback, .timing)
+    }
+
+    func testAStemAtAnotherSampleRateIsNotUsed() {
+        let other = makeReducer(balance: -1, stem: stem(sampleRate: 48_000))
+        XCTAssertEqual(play(other), play(makeReducer(balance: -1, stem: nil)))
+        XCTAssertEqual(other.stemFallback, .sampleRate)
+    }
+
+    func testAtTheCentreTheSongPassesUntouchedEvenWithAStem() {
+        let reducer = makeReducer(balance: 0, stem: stem())
+        XCTAssertEqual(play(reducer), song())
+        XCTAssertFalse(reducer.isActive)
+    }
+
+    func testAReplacedStemIsLetGoOnlyOnceTheAudioThreadMovedPastIt() {
+        let reducer = makeReducer(balance: -1, stem: nil)
+        weak var first: VocalStemBuffer?
+        do {
+            let made = stem()
+            first = made
+            reducer.setStem(made)
+        }
+        reducer.acknowledgeStemForTesting()
+        reducer.setStem(stem())
+        XCTAssertNotNil(first, "still held: no block has run since it was replaced")
+        XCTAssertEqual(reducer.retiredStemCount, 1)
+        _ = play(reducer)
+        reducer.releaseRetiredStems()
+        XCTAssertEqual(reducer.retiredStemCount, 0)
+        XCTAssertNil(first, "freed here, on the caller's thread")
+        reducer.setStem(nil)
+        XCTAssertNil(reducer.stem)
+    }
+}

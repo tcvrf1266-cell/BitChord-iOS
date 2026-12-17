@@ -151,7 +151,7 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
         } else if expected >= 0 {
             format.pointee.nextSourceFrame = expected + Int64(channels.frameCount)
         }
-        vocals.process(channels)
+        vocals.process(channels, sourceFramePosition: sourceFramePosition)
         spatial.process(channels)
         equalizer.process(channels)
         transition.process(channels)

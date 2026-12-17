@@ -38,6 +38,13 @@ final class AtomicWord: @unchecked Sendable {
         exchange(value)
     }
 
+    /// Adds [delta] and returns the new value.
+    @inline(__always)
+    @discardableResult
+    func add(_ delta: Int64) -> Int64 {
+        OSAtomicAdd64Barrier(delta, cell)
+    }
+
     /// Stores [value] and returns what it replaced.
     @inline(__always)
     @discardableResult
