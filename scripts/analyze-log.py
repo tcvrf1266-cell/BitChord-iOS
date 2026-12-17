@@ -276,6 +276,37 @@ def report(entries: list[Entry], context: int) -> str:
         lines.append("- Outputs: " + ", ".join(f"{k} {v}" for k, v in routes.most_common()))
     out.append(section("Playback starts", lines))
 
+    # Voice, remote controls and Control Center: what the listener asked from outside the app
+    lines = []
+    voice = [e for e in entries if e.category == "Voice"]
+    lines.append(f"- Siri and voice requests: {sum(1 for e in voice if e.text.startswith('Siri asked'))}")
+    for entry in voice[:20]:
+        lines.append(f"  - {entry.at:%m-%d} {entry.short(220)}")
+    remote = find(r"^remote command: (\w+)", entries, "Playback")
+    if remote:
+        lines.append("- Remote commands (lock screen, headphones, steering wheel, CarPlay): "
+                     + ", ".join(f"{k} {v}" for k, v in Counter(m.group(1) for _, m in remote).most_common()))
+    controls = [e for e in entries if e.category == "Controls"]
+    if controls:
+        lines.append(f"- Control Center actions: {len(controls)}")
+    car = find(r"car '([^']*)', (\d+) Hz, io buffer (\d+) ms, output latency (\d+) ms", entries, "Playback")
+    if car:
+        units = Counter(m.group(1) for _, m in car)
+        lines.append("- Car head units: " + ", ".join(f"'{k}' {v}×" for k, v in units.most_common())
+                     + f"; output latency {ms([float(m.group(4)) for _, m in car])}")
+    lasted = [float(m.group(1)) for _, m in find(r"^audio interruption ended.* lasted (\d+) s", entries, "Playback")]
+    if lasted:
+        lines.append(f"- Interruptions that ended: {len(lasted)}; how long they lasted: {ms([x * 1000 for x in lasted])}")
+    resumed = find(r"^the car's audio came back after (\d+) s; (resuming|staying paused)", entries, "Playback")
+    for entry, _ in resumed[:10]:
+        lines.append(f"  - {entry.short(160)}")
+    out.append(section("Voice, remote controls and the car", lines))
+
+    # Hi-Res check verdicts
+    spectral = [e for e in entries if e.category == "SpectralCheck"]
+    if spectral:
+        out.append(section("Hi-Res check", [f"- {len(spectral)} verdicts"] + [f"  - {e.short(200)}" for e in spectral[:10]]))
+
     # Automix: what each transition did to the words (the audit line, one per measured plan; the
     # last one for a pair before the next pair starts is the plan that played)
     out.append(section("Automix: words kept or lost", automix_audit(entries)))
