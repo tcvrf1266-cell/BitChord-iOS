@@ -87,7 +87,7 @@ final class RangeServer: @unchecked Sendable {
     }
 
     private func respond(to request: URLRequest) throws -> URLProtocolStub.Response {
-        let state = lock.withLock { (_offline, refused, hosted, _maxBytesPerResponse, _emptyBodies, _ignoreRanges) }
+        let state = lock.withLock { (_offline, self.refused, self.hosted, _maxBytesPerResponse, _emptyBodies, _ignoreRanges) }
         let (offline, refused, hosted, maxBytes, empty, ignoreRanges) = state
         if offline { throw URLError(.notConnectedToInternet) }
         guard let url = request.url else { throw URLError(.badURL) }
