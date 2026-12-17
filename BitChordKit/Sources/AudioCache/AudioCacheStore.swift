@@ -966,6 +966,7 @@ actor AudioCacheStore {
         let names = (try? manager.contentsOfDirectory(atPath: directory.path(percentEncoded: false))) ?? []
         var loaded: [LoadedEntry] = []
         var described: Set<String> = []
+        var outdated = 0
         for name in names where name.hasSuffix(".json") {
             let base = String(name.dropLast(5))
             let recordURL = directory.appending(path: name)
@@ -974,6 +975,7 @@ actor AudioCacheStore {
                   let record = try? JSONDecoder().decode(EntryRecord.self, from: data),
                   record.version == recordVersion else {
                 try? manager.removeItem(at: recordURL)
+                outdated += 1
                 continue
             }
             let size = (try? manager.attributesOfItem(atPath: dataURL.path(percentEncoded: false))[.size] as? NSNumber)?.int64Value
@@ -1003,6 +1005,9 @@ actor AudioCacheStore {
         for name in names where name.hasSuffix(".audio") && !described.contains(String(name.dropLast(6))) {
             try? manager.removeItem(at: directory.appending(path: name))
         }
+        // The cache now survives app updates, so a log that starts with cold songs after an update
+        // should say whether a record-format change (recordVersion) is why.
+        DebugLog.i(category, "opened with \(loaded.count) cached songs" + (outdated > 0 ? "; dropped \(outdated) unreadable or older-format records" : ""))
         return loaded
     }
 

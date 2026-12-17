@@ -1111,6 +1111,8 @@ final class PlayerController {
             self?.engine.resumeWhenCarReconnects = on
         })
         trackers.append(ChangeTracker.track({ settings.playbackSpeed }) { [weak self] speed in
+            // Speed changes crossfade and lyric timing; a glitch report needs to know it.
+            DebugLog.i("Player", "playback speed \(speed)x")
             self?.engine.rate = speed
         })
         trackers.append(ChangeTracker.track({ settings.smartFadeEnabled }) { [weak self] on in

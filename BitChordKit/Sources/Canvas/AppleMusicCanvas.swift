@@ -309,6 +309,7 @@ public struct AppleMusicCanvas: Sendable {
               }) else { return nil }
 
         let fallback = Self.defaultStorefront
+        DebugLog.d("Canvas", "storefront \(storefront) has no Apple Music catalog (40008); searching \(fallback)")
         let retryURL = CanvasURL.make(Self.catalog + "/\(fallback)/search", query)
         let (retryStatus, retryBody) = await authorizedGet(retryURL, bearer: bearer)
         guard retryStatus == 200, let retryBody else { return nil }

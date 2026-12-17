@@ -92,7 +92,7 @@ enum VersionUpdateWipe {
         // Recorded last, and only when every directory went: a launch killed mid-wipe, or a
         // directory that wouldn't clear, leaves the old build on record so the next launch retries.
         if failed == 0 { settings.recordVersionCode(versionCode) }
-        DebugLog.i("App", "a build other than the one on record: cleared \(cleared) of \(directories.count) cache directories")
+        DebugLog.i("App", "a build other than the one on record: cleared \(cleared) of \(directories.count) cache directories (the song cache is kept)")
         return true
     }
 }
