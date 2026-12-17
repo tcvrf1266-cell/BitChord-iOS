@@ -59,6 +59,33 @@ final class TransitionAuditTests: XCTestCase {
         XCTAssertEqual(plain.lostOutgoingMs, 0)
     }
 
+    func testAStretchTheLyricsAndTheModelBothListIsCountedOnce() {
+        // The 1.11.100 log counted such stretches twice: 320 ms "lost" under a 0.25 s fade.
+        let once = TransitionAudit.measure(
+            plan(start: 100, fade: 0.25), outgoingSung: [], incomingSung: [0...5],
+            outgoingEvidence: "none", incomingEvidence: "lyrics", outgoingLength: 200
+        )
+        let twice = TransitionAudit.measure(
+            plan(start: 100, fade: 0.25), outgoingSung: [], incomingSung: [0...5, 0...4.5, 0.1...6],
+            outgoingEvidence: "none", incomingEvidence: "lyrics+model", outgoingLength: 200
+        )
+        XCTAssertEqual(once.lostIncomingMs, twice.lostIncomingMs)
+        XCTAssertLessThanOrEqual(twice.lostIncomingMs, 250)
+        XCTAssertEqual(VocalGuard.merged([3...4, 0...1, 0.5...2, 2...2.5]), [0...2.5, 3...4])
+    }
+
+    func testAnIncomingSongAtFullLevelLosesNoWordToTheFade() {
+        var join = plan(start: 100, fade: 1)
+        join.incomingAtFullLevel = true
+        let audit = TransitionAudit.measure(
+            join, outgoingSung: [90...100], incomingSung: [0...5],
+            outgoingEvidence: "lyrics", incomingEvidence: "lyrics", outgoingLength: 200
+        )
+        XCTAssertTrue(audit.keepsTheWords, audit.summary)
+        XCTAssertEqual(join.automation.frame(at: 0).incomingGain, 1)
+        XCTAssertEqual(join.automation.frame(at: 0.5).outgoingGain, cos(0.25 * .pi), accuracy: 1e-9)
+    }
+
     func testNothingKnownLosesNothing() {
         let audit = TransitionAudit.measure(
             plan(start: 100, fade: 10, cue: 40),
@@ -139,6 +166,55 @@ final class VocalGuardTests: XCTestCase {
         )
         XCTAssertEqual(checked.audit.lostMs, 0, checked.audit.summary)
         XCTAssertEqual(checked.audit.overlapMs, 0, checked.audit.summary)
+    }
+
+    func testASongThatSingsFromItsFirstInstantComesInAtFullLevel() {
+        // 1.11.100, 'bad guy' into 'Bohemian Rhapsody': every fade-in, however short, lost the
+        // first words. The join brings the song in at full level once 'bad guy' has sung its last.
+        let checked = VocalGuard.keepingTheWords(
+            plan(start: 183.9, fade: 7.1, cue: 6.9, style: .djFilter, filterSweep: 1), outgoing: song, incoming: song,
+            outgoingSung: [LoopMix.Span(start: 170, end: 190.8)], incomingSung: [LoopMix.Span(start: 0, end: 20)],
+            outgoingLength: 195, playbackTime: 100
+        )
+        XCTAssertEqual(checked.choice, "joined")
+        XCTAssertTrue(checked.audit.keepsTheWords, checked.audit.summary)
+        XCTAssertTrue(checked.plan.incomingAtFullLevel)
+        XCTAssertEqual(checked.plan.incomingCueTime, 0)
+        XCTAssertEqual(checked.plan.transitionStart, 190.8, accuracy: 0.01)
+        XCTAssertEqual(checked.plan.fadeSeconds, VocalGuard.sequentialFade, accuracy: 0.01)
+        XCTAssertEqual(checked.plan.incomingPlaybackRate, 1)
+        XCTAssertEqual(checked.plan.transitionStyle, .equalPower)
+    }
+
+    func testTwoSongsSingingIntoEachOtherJoinAtTheLastWord() {
+        // 1.11.100: one sang until 205.9 s of 206.4, the next from 0.0 s; the old plans lost 510 ms.
+        let checked = VocalGuard.keepingTheWords(
+            plan(start: 188.8, fade: 8.8, cue: 13.4), outgoing: song, incoming: song,
+            outgoingSung: [LoopMix.Span(start: 150, end: 205.9)], incomingSung: [LoopMix.Span(start: 0, end: 30)],
+            outgoingLength: 206.4, playbackTime: 100
+        )
+        XCTAssertEqual(checked.choice, "joined")
+        XCTAssertTrue(checked.audit.keepsTheWords, checked.audit.summary)
+        XCTAssertEqual(checked.plan.transitionStart, 205.9, accuracy: 0.01)
+        XCTAssertEqual(checked.plan.fadeSeconds, 0.5, accuracy: 0.01)
+    }
+
+    func testAJoinStillCuesPastASilentIntro() {
+        // Full level from the cue, so a cue up to the first word keeps it: the planned cue stays
+        // when the song is silent until then.
+        let join = VocalGuard.joined(
+            plan(start: 150, fade: 6, cue: 4), outgoing: song, incoming: song,
+            outgoingSung: [LoopMix.Span(start: 120, end: 160)], incomingSung: [LoopMix.Span(start: 8, end: 30)],
+            outgoingLength: 200, playbackTime: 100
+        )
+        XCTAssertEqual(join.plan.incomingCueTime, 4)
+        let late = VocalGuard.joined(
+            plan(start: 150, fade: 6, cue: 12), outgoing: song, incoming: song,
+            outgoingSung: [LoopMix.Span(start: 120, end: 160)], incomingSung: [LoopMix.Span(start: 8, end: 30)],
+            outgoingLength: 200, playbackTime: 100
+        )
+        XCTAssertEqual(late.plan.incomingCueTime, 8)
+        XCTAssertEqual(late.plan.transitionStart, 160, accuracy: 0.01)
     }
 
     func testTheModelAndTheLyricsAreReadTogether() {

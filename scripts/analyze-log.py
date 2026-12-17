@@ -114,16 +114,30 @@ def automix_audit(entries: list[Entry]) -> list[str]:
     Pass (lyric-safe promise): 0 ms lost and 0 ms of two voices at once. Plain Automix makes no such
     promise; its lines are the baseline to compare lyric-safe against.
     """
-    played: list[tuple[Entry, re.Match]] = []
+    planned: list[tuple[Entry, re.Match]] = []
     for entry, match in find(AUDIT.pattern, entries, "Automix"):
         pair = (match.group(1), match.group(2))
-        if played and (played[-1][1].group(1), played[-1][1].group(2)) == pair:
-            played[-1] = (entry, match)
+        if planned and (planned[-1][1].group(1), planned[-1][1].group(2)) == pair:
+            planned[-1] = (entry, match)
         else:
-            played.append((entry, match))
-    if not played:
+            planned.append((entry, match))
+    if not planned:
         return []
-    lines: list[str] = []
+    # Plans are logged every time they change (and for songs that were skipped before their
+    # transition came); a transition that played has a "handoff at" line for the incoming song.
+    # Score the last plan logged before each handoff, within the arm lead plus a margin.
+    audits = [(e, m) for e, m in find(AUDIT.pattern, entries, "Automix")]
+    played: list[tuple[Entry, re.Match]] = []
+    for handoff in (e for e in entries if e.category == "Playback" and e.text.startswith("handoff at")):
+        before = [(e, m) for e, m in audits if m.group(2) == handoff.track
+                  and 0 <= (handoff.at - e.at).total_seconds() <= 900]
+        if before and (not played or played[-1][0] is not before[-1][0]):
+            played.append(before[-1])
+    lines: list[str] = [f"- Plans logged: {len(planned)}; transitions that played (matched to a handoff): {len(played)}. "
+                        "Scored below: the ones that played."]
+    if not played:
+        lines.append("- No handoff matched an audit line: scoring every plan instead.")
+        played = planned
     for mode in sorted({m.group(3).split(" ")[0] for _, m in played}):
         rows = [(e, m) for e, m in played if m.group(3).startswith(mode)]
         known = [(e, m) for e, m in rows if (m.group(10), m.group(11)) != ("none", "none")]
