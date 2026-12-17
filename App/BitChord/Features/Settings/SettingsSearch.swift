@@ -49,11 +49,11 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     case downloadQuality, downloadWifiOnly, downloadLikedSongs, syncDownloadedPlaylists
     // Playback
     case preferMusicOnly, loudnessNormalization, crossfade, automix, automixLyricSafe, automixPerformance, skipSilence,
-         sleepTimerFadeOut, spatialAudio, equalizer
+         sleepTimerFadeOut, resumeInCar, carLiveActivity, spatialAudio, karaokeSeparation, equalizer
     // Appearance
-    case theme, accentPalette, tabLayout, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, showTotalDuration, playerTheme,
+    case theme, pureBlack, pureBlackPlayer, accentPalette, tabLayout, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, showTotalDuration, playerTheme,
          artworkGlow, tintedMiniPlayer,
-         animatedCoverArt, animatedCoverCellular, spotifyCanvas, disableSpotifyCanvas, syncedLyrics, lyricsBlur,
+         audioFirst, animatedCoverArt, animatedCoverCellular, spotifyCanvas, disableSpotifyCanvas, syncedLyrics, lyricsBlur,
          lyricsSources, translationLanguage, hideLyricsPreview, keepLyricsControls
     // Content preferences
     case hideRecents, hideTopPicks, hideHomeMoods, hideHomeVideos, musicVideoQuality, hiddenSongs
@@ -62,7 +62,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // Your data
     case settingsSync, replay, workOutGenres, exportData, importData
     // Miscellaneous
-    case playNextOnSwipe, dontRepeatSongs, hideVolumeBar, showQueueHistory, hideSongStatus
+    case playNextOnSwipe, dontRepeatSongs, queueNoDuplicates, shuffleLibraryWhenEmpty, hideVolumeBar, showQueueHistory, hideSongStatus
     // Language
     case appLanguage
     // Advanced
@@ -99,6 +99,8 @@ struct SettingsVisibility: Hashable {
     var alternateIcons = true
     /// Sharing the log file only means something while it is being kept.
     var diagnosticLog = true
+    /// The black player switch only means something while Nero OLED is on.
+    var pureBlack = false
 }
 
 /// The Settings screen's rows, grouped and filtered.
@@ -134,12 +136,24 @@ enum SettingsCatalog {
             row(.automixPerformance, L10n.automixPerformance, "cpu", "battery"),
             row(.skipSilence, L10n.skipSilence, "silence"),
             row(.sleepTimerFadeOut, L10n.sleepTimerFadeOut, "sleep", "timer", "fade"),
+            row(.resumeInCar, L10n.resumeInCar, "car", "carplay", "resume", "reconnect", "auto", "riprendi", "macchina"),
+            row(.carLiveActivity, L10n.carLiveActivity, "car", "carplay", "live activity", "dashboard", "lock screen",
+                "dynamic island", "auto", "macchina", "schermata di blocco"),
             row(.spatialAudio, L10n.spatialAudio, "surround", "3d"),
+            row(.karaokeSeparation, L10n.karaokeSeparation, "karaoke", "vocals", "voice", "instrumental", "stems",
+                "voce", "voci", "base", "strumentale", "cantare"),
             row(.equalizer, L10n.equalizer, "eq", "bass", "treble"),
         ]
 
         var appearance = [
             row(.theme, L10n.theme, "dark mode", "light mode"),
+            row(.pureBlack, L10n.pureBlack, "oled", "amoled", "black", "battery", "dark mode", "nero", "batteria", "scuro"),
+        ]
+        if v.pureBlack {
+            appearance.append(row(.pureBlackPlayer, L10n.pureBlackPlayer, "oled", "black", "player", "background",
+                                  "nero", "sfondo", sub: true))
+        }
+        appearance += [
             row(.tabLayout, L10n.layoutTitle, "tabs", "tab bar", "sections", "order", "reorder", "schede", "sezioni", "ordine", "home", "library"),
             row(.accentPalette, L10n.colorPalette, "colour", "color", "palette", "accent", "apple music", "spotify", "tidal", "claude", "colore", "tema"),
             row(.reduceAnimation, L10n.reduceAnimation, "motion"),
@@ -153,6 +167,7 @@ enum SettingsCatalog {
                 "colore", "colorato", "effetti"),
             // Carries the keywords of the rows that only appear once it is on, so searching
             // "spotify" with animated covers off turns up the switch that brings that row back.
+            row(.audioFirst, L10n.audioFirst, "audio", "data", "canvas", "video", "connection", "priorità", "connessione", "dati"),
             row(.animatedCoverArt, L10n.animatedCoverArt, "canvas", "video", "spotify"),
         ]
         if v.animatedCanvas {
@@ -222,6 +237,9 @@ enum SettingsCatalog {
             SettingsGroupSpec(id: "miscellaneous", header: L10n.miscellaneous, rows: [
                 row(.playNextOnSwipe, L10n.playNextOnSwipe, "swipe", "queue"),
                 row(.dontRepeatSongs, L10n.dontRepeatSongs, "radio", "suggestions"),
+                row(.queueNoDuplicates, L10n.queueNoDuplicates, "queue", "duplicate", "twice", "coda", "doppioni"),
+                row(.shuffleLibraryWhenEmpty, L10n.shuffleLibraryWhenEmpty, "queue", "empty", "shuffle", "car", "carplay",
+                    "headphones", "coda", "vuota", "casuale", "auto", "cuffie"),
                 row(.hideVolumeBar, L10n.hideVolumeBar, "volume", "player"),
                 row(.showQueueHistory, L10n.showQueueHistory, "player", "queue", "history", "previously played"),
                 row(.hideSongStatus, L10n.hideSongStatus, "player", "playing from", "played by"),

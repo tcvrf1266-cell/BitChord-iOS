@@ -289,4 +289,38 @@ final class SourceRegistryTests: XCTestCase {
         XCTAssertEqual(SourceConfig(kind: .addon, baseUrl: "https://u.example/tok").displayName, "u.example")
         XCTAssertEqual(SourceConfig(kind: .jioSaavn).displayName, "JioSaavn")
     }
+
+    /// The same addon listed twice was asked twice for every song, spending its quota twice.
+    func testAnAddonListedTwiceAtOneAddressIsAskedOnce() {
+        let first = SourceConfig(id: "a", kind: .addon, baseUrl: "https://addon.example/key1/manifest.json")
+        let copy = SourceConfig(id: "b", kind: .addon, baseUrl: "https://Addon.example/key1/")
+        let otherKey = SourceConfig(id: "c", kind: .addon, baseUrl: "https://addon.example/key2")
+        let youtube = SourceConfig(id: "yt", kind: .youtube)
+        let ids = SourceRegistry.enabledConfigs([first, copy, otherKey, youtube]).map(\.id)
+        XCTAssertEqual(ids, ["a", "c", "yt"])
+    }
+
+    func testAccountsOnOneAddonServerTakeTurns() {
+        XCTAssertEqual(SourceRegistry.accountGroup("https://addon.example/key1/manifest.json"),
+                       SourceRegistry.accountGroup("https://Addon.example/key2"))
+        XCTAssertNotEqual(SourceRegistry.accountGroup("https://addon.example/key1"),
+                          SourceRegistry.accountGroup("https://other.example/key1"))
+        XCTAssertNotEqual(SourceRegistry.accountGroup("https://addon.example/a/key1"),
+                          SourceRegistry.accountGroup("https://addon.example/key1"))
+
+        typealias Slot = AddonAccountSlot
+        let group = "addon.example#1"
+        let fresh = [Slot(configId: "one", group: group, resting: false),
+                     Slot(configId: "two", group: group, resting: false),
+                     Slot(configId: "yt", group: nil, resting: false)]
+        XCTAssertEqual(SourceRegistry.accountTurns(fresh), ["one", "yt"], "the second account stands by")
+
+        var firstResting = fresh
+        firstResting[0].resting = true
+        XCTAssertEqual(SourceRegistry.accountTurns(firstResting), ["two", "yt"], "the second account takes over")
+
+        var bothResting = firstResting
+        bothResting[1].resting = true
+        XCTAssertEqual(SourceRegistry.accountTurns(bothResting), ["one", "yt"], "with every account resting the first is kept")
+    }
 }

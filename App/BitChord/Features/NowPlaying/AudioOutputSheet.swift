@@ -1,4 +1,5 @@
 import AVKit
+import BitChordCore
 import PlaybackPolicy
 import SwiftUI
 
@@ -16,6 +17,8 @@ struct AudioOutputSheet: View {
     var isPlaying = false
 
     @State private var pipeline: PlayerPipelineSnapshot?
+    /// Optional: the sheet is also hosted on its own (tests, previews).
+    @Environment(AppSettings.self) private var settings: AppSettings?
 
     var body: some View {
         // Android's PlayerDrawer: a grab handle, a bold title, the rows; dragged down to put away.
@@ -47,7 +50,7 @@ struct AudioOutputSheet: View {
         .sheet(item: $pipeline) { snapshot in
             AudioPipelineSheet(pipeline: snapshot.pipeline, isPlaying: isPlaying)
                 .presentationDetents([.large])
-                .presentationBackground(.ultraThinMaterial)
+                .presentationBackground(settings?.playerSheetBackground ?? AnyShapeStyle(.ultraThinMaterial))
                 // White-on-material like the sheet it opens from, whatever the system appearance.
                 .preferredColorScheme(.dark)
         }

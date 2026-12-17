@@ -152,6 +152,9 @@ final class CrossfadeController {
     /// Longest a transition waits on an incoming track that won't become ready; past this the queue
     /// moves on plainly — a missed crossfade rather than a broken one.
     static let armTimeout: TimeInterval = 12
+    /// How long a pair whose incoming track failed to load waits before it is armed again. Long
+    /// enough not to hammer the resolver, short enough to still mix if the network comes back.
+    static let armRetryDelay: TimeInterval = 5
     /// Automix's overlap before analysis lands, when the listener has no crossfade length set.
     static let defaultSmartFallback: TimeInterval = 6
     /// Where ``startLatency`` starts before anything has been measured: what an `AVPlayer` with a
@@ -206,6 +209,10 @@ final class CrossfadeController {
     private var smart = false
     private var armedItemID: String?
     private var armDeadline: TimeInterval = 0
+    /// The pair whose incoming track just failed to load, and until when it isn't armed again.
+    /// Without it a failure (offline, every source refusing) was re-armed on the very next tick:
+    /// a log of 2026-12-14 shows 214 arms in 9 seconds, each one a full resolve with addon calls.
+    private var failedArm: (current: String?, incoming: String, until: TimeInterval)?
     private var bailStartedAt: TimeInterval = 0
     private var bailFromGain: Float = 0
     private var sleepFadeLength: TimeInterval = 0
@@ -215,6 +222,13 @@ final class CrossfadeController {
     /// When the incoming deck was told to play, and whether its start latency has been measured yet
     /// for this transition.
     private var fadeStartedAt: TimeInterval = 0
+    /// When the fade was last driven, and the longest wait between two drives this fade: the
+    /// gains step only when it is driven, so a main thread held up mid-fade is heard as a jolt.
+    private var lastFadeDrive: TimeInterval = 0
+    private var longestFadeGap: TimeInterval = 0
+    /// The outgoing track ran out before the fade was through: the incoming one is still faded up
+    /// the rest of the way rather than jumped to full volume.
+    private var outgoingEndedAt: Double?
     private var latencyMeasured = true
     /// Where the incoming deck stood when it was told to play: the spec's cue, or past it when the
     /// engine opened the track past a silent intro.
@@ -309,6 +323,8 @@ final class CrossfadeController {
     /// Loading the incoming track failed; there is nothing to fade up.
     func onArmFailed(itemID: String) {
         guard armedItemID == itemID else { return }
+        failedArm = (host.transitionCurrentItem?.id, itemID, host.now + Self.armRetryDelay)
+        PlaybackLog.debug("arm failed; this pair is armed again in \(Int(Self.armRetryDelay))s at the earliest")
         if phase == .loopArming || (phase == .looping && !handedOff) {
             loopFallBack("the incoming track failed")
         } else if phase == .arming {
@@ -481,7 +497,7 @@ final class CrossfadeController {
     private func begin(_ spec: TransitionSpec, smart: Bool, incoming item: PlayableItem) {
         let out = host.activeTransitionDeck
         let into = host.standbyTransitionDeck
-        guard out !== into else { return }
+        guard out !== into, !armRecentlyFailed(for: item) else { return }
         self.spec = spec
         self.smart = smart
         armedItemID = item.id
@@ -497,6 +513,18 @@ final class CrossfadeController {
         host.transitionStateChanged(isTransitioning: true)
         // Stacks the beatmatch stretch on the listener's speed rather than replacing it.
         host.armIncoming(item, cue: spec.incomingCueTime, rate: host.playbackSpeed * Float(spec.incomingRate))
+    }
+
+    /// Whether `item` failed to load as the incoming track of this same pair less than
+    /// ``armRetryDelay`` ago. A different pair (a skip, a queue edit) is armed at once as before.
+    private func armRecentlyFailed(for item: PlayableItem) -> Bool {
+        guard let failed = failedArm else { return false }
+        guard failed.incoming == item.id, failed.current == host.transitionCurrentItem?.id,
+              host.now < failed.until else {
+            failedArm = nil
+            return false
+        }
+        return true
     }
 
     /// Waits for the standby to be ready at its cue and for the outgoing track to reach the fade.
@@ -522,6 +550,9 @@ final class CrossfadeController {
         fadeCue = into.position
         into.playWhenReady = true
         fadeStartedAt = host.now
+        lastFadeDrive = host.now
+        longestFadeGap = 0
+        outgoingEndedAt = nil
         latencyMeasured = false
         handedOff = true
         // Fading before the host hears of it: the handoff asks the queue what follows the incoming
@@ -545,14 +576,36 @@ final class CrossfadeController {
         let progress = min(max(elapsed / span, 0), 1)
         if !latencyMeasured, elapsed > 0 { measureStartLatency(contentElapsed: elapsed) }
 
+        let gap = host.now - lastFadeDrive
+        lastFadeDrive = host.now
+        if gap > longestFadeGap { longestFadeGap = gap }
+
         into.volume = spec.incomingGain.gain(at: progress)
         out.volume = spec.outgoingGain.gain(at: progress)
         rideFilters(progress)
 
         let switchedOff = smart ? !host.automixActive : host.crossfadeSeconds <= 0
-        if progress >= 1 || out.hasEnded || out.isIdle || switchedOff {
+        let outgoingDone = out.hasEnded || out.isIdle
+        if outgoingDone, outgoingEndedAt == nil, progress < 1 { outgoingEndedAt = progress }
+        // An outgoing track that ends before the fade is through used to end the fade there,
+        // jumping the incoming one from part volume to full: heard as a jolt at the handover.
+        // The incoming one now rises the rest of the way, at most a second more.
+        let overdue = outgoingDone && elapsed > span * (outgoingEndedAt ?? 1) + 1
+        if progress >= 1 || overdue || switchedOff {
+            logFade(span: span, progress: progress)
             finish()
         }
+    }
+
+    /// One line per finished fade: how long it was, whether the outgoing track ran out first, and
+    /// the longest the gains went unchanged (over 0.1 s is a step that can be heard).
+    private func logFade(span: TimeInterval, progress: Double) {
+        let gapMs = Int((longestFadeGap * 1_000).rounded())
+        PlaybackLog.debug("fade done: \(String(format: "%.1f", span)) s" + (smart ? " (Automix)" : " (crossfade)")
+            + (outgoingEndedAt.map { ", the outgoing track ran out at \(Int(($0 * 100).rounded()))% of it" } ?? "")
+            + (progress < 1 ? ", cut at \(Int((progress * 100).rounded()))%" : "")
+            + ", longest step \(gapMs) ms" + (gapMs > 100 ? " (the main thread was held up: heard as a jolt)" : "")
+            + ", start latency \(Int((startLatency * 1_000).rounded())) ms")
     }
 
     /// The first tick the incoming track is heard: how much of the wall time since `play()` its
@@ -687,7 +740,7 @@ final class CrossfadeController {
     private func beginLoop(_ proposal: LoopMixProposal, incoming item: PlayableItem) {
         let out = host.activeTransitionDeck
         let into = host.standbyTransitionDeck
-        guard out !== into else { return }
+        guard out !== into, !armRecentlyFailed(for: item) else { return }
         let cue = proposal.cue
         loopGeneration += 1
         let inSplice = LoopMixSplice(role: .incoming, origin: cue.inOrigin, element: cue.elementAt, handover: cue.handover)

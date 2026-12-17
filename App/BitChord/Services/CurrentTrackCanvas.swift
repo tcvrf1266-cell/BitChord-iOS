@@ -273,7 +273,7 @@ final class CurrentTrackCanvas {
     private static func allowed(for app: AppModel?) -> Bool {
         guard let app else { return false }
         return CanvasPolicy.isAllowed(
-            animatedCanvas: app.settings.animatedCanvas,
+            animatedCanvas: app.settings.animatedCanvas && !app.extrasHeldForAudio,
             canvasOverCellular: app.settings.canvasOverCellular,
             network: app.network.status)
     }

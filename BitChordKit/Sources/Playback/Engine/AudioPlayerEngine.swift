@@ -88,6 +88,10 @@ public final class AudioPlayerEngine {
     public internal(set) var duration: TimeInterval = 0
     public internal(set) var lastError: PlaybackError?
     public internal(set) var stats: PlaybackStats?
+    /// Whether the five-second stats sample also reads the item's access log (bitrate as
+    /// transferred, bytes, stalls): a synchronous call that can hold the main thread while the
+    /// media server is busy, so it is made only while something shows those figures.
+    @ObservationIgnored public var samplesTransferFigures = false
     /// How ``currentItem``'s audio reaches the output: through the DSP tap, bit-transparent
     /// (lossless with nothing to process), or passed through for spatial rendering (Atmos). Nil
     /// until the item has opened. What the audio pipeline dialog reports.
@@ -208,6 +212,17 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var audioSession: AudioSessionControlling?
     #endif
     @ObservationIgnored var resumeAfterInterruption = false
+    /// When the car's output went away while music played, until the listener presses play or
+    /// pause, the car comes back, or ``carReconnectWindow`` passes.
+    @ObservationIgnored var carLostWhilePlaying: ContinuousClock.Instant?
+    /// Start again by itself when the car (CarPlay) comes back after its output went away mid-song
+    /// ("Riprendi quando l'auto si ricollega"). Off by default: pausing for good when an output
+    /// goes away is the safe rule everywhere else.
+    @ObservationIgnored public var resumeWhenCarReconnects = false
+    /// How long after the car's output went away its return still resumes. A wireless CarPlay
+    /// link that drops comes back in a minute or two (80 s in the 16 Dec log); after longer the
+    /// listener has likely left the car.
+    @ObservationIgnored public var carReconnectWindow: Duration = .seconds(180)
 
     @ObservationIgnored var isLoadingItem = false
     /// The item opened last and when it was asked for, until its first audio is logged: the one
@@ -239,6 +254,8 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var preloadGeneration = 0
     @ObservationIgnored var armTask: Task<Void, Never>?
     @ObservationIgnored var statsTask: Task<Void, Never>?
+    /// Eases the incoming song back to its own tempo after an Automix blend stretched it.
+    @ObservationIgnored var rateRampTask: Task<Void, Never>?
     @ObservationIgnored var sleepTask: Task<Void, Never>?
     @ObservationIgnored var tickerTask: Task<Void, Never>?
     @ObservationIgnored var samplerTask: Task<Void, Never>?
@@ -254,6 +271,8 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var silenceScanFailures: Set<String> = []
     /// The deck and entry the live skip-silence fallback is fast-forwarding, if it is.
     @ObservationIgnored var liveSkip: (deck: PlaybackDeck, entry: DeckEntry)?
+    /// Notices the playing deck left turned down with no transition running (diagnostics only).
+    @ObservationIgnored var quietWatch = QuietWatch()
 
     public init(configuration: Configuration = Configuration()) {
         self.configuration = configuration
@@ -294,7 +313,7 @@ public final class AudioPlayerEngine {
         checkpoint()
         cancelSwap()
         crossfade.release()
-        [loadTask, preloadTask, armTask, statsTask, sleepTask, tickerTask, samplerTask].forEach { $0?.cancel() }
+        [loadTask, preloadTask, armTask, statsTask, sleepTask, tickerTask, samplerTask, rateRampTask].forEach { $0?.cancel() }
         silenceScans.values.forEach { $0.cancel() }
         silenceScans.removeAll()
         deckA.invalidate()
@@ -379,6 +398,7 @@ public final class AudioPlayerEngine {
 
     public func play() {
         guard let item = currentItem else { return }
+        carLostWhilePlaying = nil
         setPlayWhenReady(true)
         hasEnded = false
         // Parked after its retries ran out (offline, say): the last attempt emptied the deck, so
@@ -396,6 +416,7 @@ public final class AudioPlayerEngine {
 
     public func pause() {
         resumeAfterInterruption = false
+        carLostWhilePlaying = nil
         pausePlayback()
     }
 
@@ -589,6 +610,8 @@ public final class AudioPlayerEngine {
     func applyRate(_ value: Float) {
         let clamped = min(max(value, Self.speedRange.lowerBound), Self.speedRange.upperBound)
         endLiveSkip()
+        rateRampTask?.cancel()
+        rateRampTask = nil
         storedRate = clamped
         if !crossfade.isTransitioning {
             active.rate = clamped
@@ -660,7 +683,9 @@ public final class AudioPlayerEngine {
             let sampled = await PlaybackStatsSampler.sample(
                 itemID: entry.item.id,
                 playerItem: entry.playerItem,
-                declared: entry.declaredFormat
+                declared: entry.declaredFormat,
+                previous: self?.stats,
+                transfer: self?.samplesTransferFigures ?? false
             )
             guard !Task.isCancelled, let self, self.active.current === entry else { return }
             self.stats = sampled

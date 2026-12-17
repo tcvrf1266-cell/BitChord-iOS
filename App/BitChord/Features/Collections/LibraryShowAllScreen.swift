@@ -20,6 +20,7 @@ struct LibraryShowAllScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
     @State private var remote: LoadState<[ShelfItem]> = .loading
+    @State private var heldSpotify: ShelfItem?
 
     private var store: CollectionsStore { CollectionsStore.shared(for: model) }
 
@@ -81,6 +82,7 @@ struct LibraryShowAllScreen: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task { if !isLibraryShelf, remote.isLoading { await reload() } }
+        .spotifyPinDialog(held: $heldSpotify)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.libraryShowAll")
     }
@@ -116,7 +118,11 @@ struct LibraryShowAllScreen: View {
     }
 
     private func longPress(_ item: ShelfItem) {
-        guard !SpotifyPlaylistsFeed.isSpotify(item.browseId) else { return }
+        if SpotifyPlaylistsFeed.isSpotify(item.browseId) {
+            Haptics.shared.play(.tap)
+            heldSpotify = item
+            return
+        }
         if let videoId = item.videoId, !videoId.isEmpty {
             model.router.present(.songActions(Song(videoId: videoId, title: item.title,
                                                    artist: InnerTubeParser.artistFromSubtitle(item.subtitle), thumbnailUrl: item.thumbnailUrl)))

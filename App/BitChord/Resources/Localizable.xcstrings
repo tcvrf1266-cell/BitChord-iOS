@@ -3459,13 +3459,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connect Gemini, ChatGPT or Claude with your own API key to create playlists from a description."
+            "value" : "Connect Gemini, Groq or OpenRouter with your own free API key to create playlists from a description."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Collega Gemini, ChatGPT o Claude con una tua chiave API per creare playlist da una descrizione."
+            "value" : "Collega Gemini, Groq o OpenRouter con una tua chiave API gratuita per creare playlist da una descrizione."
           }
         }
       }
@@ -3476,13 +3476,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BitChord uses your own API key. Requests go straight from this iPhone to the provider and are billed to your account there; the key stays in this iPhone's Keychain. ChatGPT Plus, Claude Pro and Gemini subscriptions can't be used by other apps. Gemini's API has a free tier: create a key in Google AI Studio."
+            "value" : "BitChord uses your own API key, from a service with a free tier: Google AI Studio (Gemini), GroqCloud or OpenRouter. Requests go straight from this device to the service; the key stays in this device's Keychain. No card is needed."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BitChord usa una tua chiave API. Le richieste vanno direttamente da questo iPhone al servizio e sono addebitate al tuo account; la chiave resta nel Portachiavi di questo iPhone. Gli abbonamenti ChatGPT Plus, Claude Pro e Gemini non si possono usare in altre app. L'API di Gemini ha un piano gratuito: crea una chiave in Google AI Studio."
+            "value" : "BitChord usa una tua chiave API di un servizio con piano gratuito: Google AI Studio (Gemini), GroqCloud oppure OpenRouter. Le richieste vanno direttamente da questo dispositivo al servizio; la chiave resta nel Portachiavi del dispositivo. Non serve una carta."
           }
         }
       }
@@ -3884,13 +3884,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recent models think before they answer, and that thinking is most of the wait: one model was seen thinking for 28 seconds before naming a single song. With Fast answers on, Gemini, ChatGPT and Claude are asked for their lowest thinking level.\n\nTurn it off if you want the AI to weigh a very specific request more carefully, and expect longer waits. A model that doesn't support the setting is simply asked again without it."
+            "value" : "Recent models think before they answer, and that thinking is most of the wait: one model was seen thinking for 28 seconds before naming a single song. With Fast answers on, the AI is asked for their lowest thinking level.\n\nTurn it off if you want the AI to weigh a very specific request more carefully, and expect longer waits. A model that doesn't support the setting is simply asked again without it."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I modelli recenti ragionano prima di rispondere, e quel ragionamento è quasi tutta l'attesa: un modello è stato visto ragionare 28 secondi prima di nominare un solo brano. Con Risposte veloci attivo, a Gemini, ChatGPT e Claude viene chiesto il livello di ragionamento più basso.\n\nDisattivalo se vuoi che l'AI valuti con più cura una richiesta molto specifica, mettendo in conto attese più lunghe. Un modello che non supporta l'impostazione viene semplicemente interpellato di nuovo senza."
+            "value" : "I modelli recenti ragionano prima di rispondere, e quel ragionamento è quasi tutta l'attesa: un modello è stato visto ragionare 28 secondi prima di nominare un solo brano. Con Risposte veloci attivo, all'AI viene chiesto il livello di ragionamento più basso.\n\nDisattivalo se vuoi che l'AI valuti con più cura una richiesta molto specifica, mettendo in conto attese più lunghe. Un modello che non supporta l'impostazione viene semplicemente interpellato di nuovo senza."
           }
         }
       }
@@ -4360,13 +4360,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gemini, ChatGPT or Claude"
+            "value" : "Gemini, Groq or OpenRouter"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gemini, ChatGPT o Claude"
+            "value" : "Gemini, Groq o OpenRouter"
           }
         }
       }
@@ -14489,6 +14489,12 @@
             "state" : "translated",
             "value" : "No Automix transition coming up"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna transizione Automix in arrivo"
+          }
         }
       }
     },
@@ -15611,6 +15617,12 @@
             "state" : "translated",
             "value" : "Best Part"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parte migliore"
+          }
         }
       }
     },
@@ -15621,6 +15633,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skip to the best part"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salta alla parte migliore"
           }
         }
       }
@@ -29611,6 +29629,852 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自动播放不会在本次会话中重复推荐已播放或已推荐过的歌曲"
+          }
+        }
+      }
+    },
+    "hires_check" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hi-Res check"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifica Hi-Res"
+          }
+        }
+      }
+    },
+    "hires_check_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't read this song"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non sono riuscito a leggere il brano"
+          }
+        }
+      }
+    },
+    "hires_check_full_band" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genuine lossless"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossless autentico"
+          }
+        }
+      }
+    },
+    "hires_check_full_band_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sound reaches %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il suono arriva fino a %@"
+          }
+        }
+      }
+    },
+    "hires_check_inconclusive" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't tell for this song"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile dirlo per questo brano"
+          }
+        }
+      }
+    },
+    "hires_check_inconclusive_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too quiet or too short to read"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Troppo silenzioso o troppo breve per capirlo"
+          }
+        }
+      }
+    },
+    "hires_check_info" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checks whether a lossless song is really lossless, or was made from a compressed copy."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controlla se un brano lossless è davvero lossless o è stato ricavato da una copia compressa."
+          }
+        }
+      }
+    },
+    "hires_check_info_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A FLAC made from an MP3 or AAC has the same format, bit depth and bitrate as a real one, so the quality line can't tell them apart. What gives it away is the spectrum: the encoder throws away everything above 16–20 kHz, and that cut stays there. In the same way, a 96 kHz file made from a CD has nothing above 22 kHz. BitChord decodes three short excerpts of the playing song (at a fifth, half and four fifths of the way in) and looks for that cut. It takes a second or two and only runs when you tap it. For a song that isn't in the cache yet it downloads those few seconds. It is an estimate: a master filtered on purpose can look like a lossy one."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un FLAC ricavato da un MP3 o AAC ha lo stesso formato, gli stessi bit e lo stesso bitrate di uno vero, quindi la riga della qualità non può distinguerli. Lo tradisce lo spettro: l'encoder butta via tutto sopra i 16-20 kHz e quel taglio resta. Allo stesso modo, un file a 96 kHz ricavato da un CD non ha niente sopra i 22 kHz. BitChord decodifica tre brevi pezzi del brano in riproduzione (a un quinto, a metà e a quattro quinti) e cerca quel taglio. Ci mette un secondo o due e parte solo quando lo tocchi. Se il brano non è ancora in cache, scarica quei pochi secondi. È una stima: un master filtrato apposta può sembrare compresso."
+          }
+        }
+      }
+    },
+    "hires_check_info_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use it when a source's FLAC sounds no better than YouTube: if it comes out as made from an MP3, that copy isn't worth the quota."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usala quando il FLAC di una fonte non suona meglio di YouTube: se risulta ricavato da un MP3, quella copia non vale la quota."
+          }
+        }
+      }
+    },
+    "hires_check_lossless_only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only for lossless songs (FLAC, ALAC)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo per i brani lossless (FLAC, ALAC)"
+          }
+        }
+      }
+    },
+    "hires_check_lossy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probably made from an MP3 or AAC"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probabilmente ricavato da un MP3 o AAC"
+          }
+        }
+      }
+    },
+    "hires_check_lossy_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The spectrum stops dead at %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo spettro si interrompe di colpo a %@"
+          }
+        }
+      }
+    },
+    "hires_check_run" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check this song"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifica questo brano"
+          }
+        }
+      }
+    },
+    "hires_check_running" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading the spectrum…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leggo lo spettro…"
+          }
+        }
+      }
+    },
+    "hires_check_upsampled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probably CD quality made bigger"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probabilmente qualità CD ingrandita"
+          }
+        }
+      }
+    },
+    "hires_check_upsampled_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing above %@: the extra resolution is empty"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niente sopra %@: la risoluzione in più è vuota"
+          }
+        }
+      }
+    },
+    "queue_no_duplicates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Duplikate in der Warteschlange"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No duplicates in the queue"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin duplicados en la cola"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas de doublons dans la file"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "בלי כפילויות בתור"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कतार में कोई दोहराव नहीं"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tanpa duplikat di antrean"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coda senza doppioni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューに重複を入れない"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bez duplikatów w kolejce"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem duplicados na fila"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без повторов в очереди"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ไม่มีเพลงซ้ำในคิว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sırada kopya yok"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không trùng lặp trong hàng đợi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "队列中不重复"
+          }
+        }
+      }
+    },
+    "queue_no_duplicates_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Song, der schon ansteht, wandert an die neue Stelle, statt zweimal zu laufen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A song already coming up moves to where you add it instead of playing twice"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una canción que ya está en cola se mueve a donde la añades en lugar de sonar dos veces"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un titre déjà dans la file se déplace là où vous l’ajoutez au lieu de passer deux fois"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שיר שכבר בתור עובר למקום שבו הוספת אותו במקום להתנגן פעמיים"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कतार में पहले से मौजूद गाना दो बार बजने के बजाय नई जगह पर चला जाता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagu yang sudah ada di antrean pindah ke tempat kamu menambahkannya, tidak diputar dua kali"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un brano già in coda si sposta dove lo aggiungi invece di suonare due volte"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すでにキューにある曲は、二度再生せずに追加した位置へ移動します"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utwór, który już czeka w kolejce, przenosi się w nowe miejsce zamiast grać dwa razy"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma música que já está na fila vai para onde você a adiciona em vez de tocar duas vezes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Песня, которая уже в очереди, переносится на новое место, а не играет дважды"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เพลงที่อยู่ในคิวแล้วจะย้ายไปยังตำแหน่งที่คุณเพิ่ม แทนที่จะเล่นซ้ำสองครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sırada zaten olan bir şarkı iki kez çalmak yerine eklediğin yere taşınır"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bài đã có trong hàng đợi sẽ chuyển đến chỗ bạn thêm thay vì phát hai lần"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在队列中的歌曲会移到你添加的位置，而不会播放两次"
+          }
+        }
+      }
+    },
+    "resume_in_car" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume when the car reconnects"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riprendi quando l'auto si ricollega"
+          }
+        }
+      }
+    },
+    "resume_in_car_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If CarPlay drops mid-song, the music starts again when it's back"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se CarPlay si scollega durante un brano, la musica riparte quando torna"
+          }
+        }
+      }
+    },
+    "settings_info_resume_in_car" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If CarPlay disconnects while a song is playing, the music starts again by itself when the car is back."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se CarPlay si scollega mentre un brano suona, la musica riparte da sola quando l'auto si ricollega."
+          }
+        }
+      }
+    },
+    "settings_info_resume_in_car_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wireless CarPlay and adapters sometimes drop for a minute or two. iOS then pauses the music, as it does when you unplug headphones, and normally it stays paused. With this on, BitChord starts again where it stopped, but only if the car comes back within 3 minutes, the music was playing when it dropped, and you haven't pressed play or pause in the meantime. Getting into the car with the music paused never starts it. Calls and Siri are not affected: they follow the system's own rules."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CarPlay senza fili e gli adattatori a volte si scollegano per un minuto o due. iOS allora mette in pausa la musica, come quando stacchi le cuffie, e di solito resta in pausa. Con questa opzione BitChord riparte da dove si era fermato, ma solo se l'auto si ricollega entro 3 minuti, la musica stava suonando quando si è scollegata e nel frattempo non hai premuto play o pausa. Salire in auto con la musica in pausa non la fa mai partire. Chiamate e Siri non cambiano: seguono le regole del sistema."
+          }
+        }
+      }
+    },
+    "settings_info_resume_in_car_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if your car's CarPlay drops now and then (wireless adapters, ZLink). Off otherwise."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se il CarPlay della tua auto ogni tanto si scollega (adattatori wireless, ZLink). Altrimenti spento."
+          }
+        }
+      }
+    },
+    "car_live_activity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now playing in the car"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In riproduzione in auto"
+          }
+        }
+      }
+    },
+    "car_live_activity_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only with CarPlay connected: title and artist on the car's Dashboard"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo con il CarPlay collegato: titolo e artista sulla Dashboard dell'auto"
+          }
+        }
+      }
+    },
+    "settings_info_car_live_activity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While the iPhone is connected to CarPlay, shows what's playing as a Live Activity on the car's Dashboard."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mentre l'iPhone è collegato al CarPlay, mostra cosa stai ascoltando come Live Activity sulla Dashboard dell'auto."
+          }
+        }
+      }
+    },
+    "settings_info_car_live_activity_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord can't have its own icon in CarPlay: Apple gives that permission only to App Store apps. From iOS 26, though, CarPlay shows any app's Live Activities on its Dashboard, and this one shows the song, the artist and a progress bar. It appears only while the audio goes to CarPlay, so on the phone alone nothing is repeated; it goes away 5 minutes after the car disconnects, so a wireless link that drops for a moment doesn't lose it. While it's on, iOS also shows it on the Lock Screen. It can't be tapped in the car: use the steering-wheel buttons, Siri or the BitChord widget. iOS only lets an app start a Live Activity while the app is open, so once the car is connected, open BitChord with the music playing; after that it follows every song."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord non può avere una sua icona nel CarPlay: Apple dà quel permesso solo alle app dell'App Store. Da iOS 26 però il CarPlay mostra sulla Dashboard le Live Activity di qualsiasi app, e questa mostra brano, artista e barra di avanzamento. Compare solo mentre l'audio va al CarPlay, quindi col solo telefono non ripete nulla; sparisce 5 minuti dopo che l'auto si scollega, così un collegamento senza fili che cade per un attimo non la perde. Mentre è attiva, iOS la mostra anche nella schermata di blocco. In auto non si può toccare: usa i tasti al volante, Siri o il widget di BitChord. iOS permette di avviare una Live Activity solo con l'app aperta, quindi quando l'auto è collegata apri BitChord con la musica in riproduzione: da lì segue ogni brano."
+          }
+        }
+      }
+    },
+    "settings_info_car_live_activity_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you listen in a car with CarPlay on iOS 26 or later. Off otherwise."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attiva se ascolti in un'auto con CarPlay e iOS 26 o successivo. Altrimenti spenta."
+          }
+        }
+      }
+    },
+    "shuffle_library_when_empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play bei leerer Warteschlange mischt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play with an empty queue shuffles"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play con la cola vacía mezcla"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture avec une file vide : aléatoire"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הפעלה עם תור ריק מערבבת"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "खाली कतार पर Play शफ़ल करता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Putar saat antrean kosong mengacak"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play con la coda vuota mescola"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューが空のときの再生でシャッフル"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odtwarzanie przy pustej kolejce losuje"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play com a fila vazia embaralha"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play при пустой очереди перемешивает"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "กดเล่นตอนคิวว่างจะสุ่มเพลง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sıra boşken Oynat karıştırır"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phát khi hàng đợi trống sẽ trộn bài"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "队列为空时播放会随机播放"
+          }
+        }
+      }
+    },
+    "shuffle_library_when_empty_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play im Auto, an den Kopfhörern oder auf dem Sperrbildschirm ohne Warteschlange mischt deine Downloads, sonst deine Lieblingssongs"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play from the car, headphones or lock screen with nothing queued shuffles your downloads, or else Liked Music"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play desde el coche, los auriculares o la pantalla de bloqueo sin nada en cola mezcla tus descargas o, si no hay, Me gusta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture depuis la voiture, le casque ou l’écran verrouillé sans file mélange vos téléchargements, sinon les titres aimés"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הפעלה מהרכב, מהאוזניות או ממסך הנעילה בלי תור מערבבת את ההורדות שלך, ואם אין, את השירים שאהבת"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कतार खाली होने पर कार, हेडफ़ोन या लॉक स्क्रीन से Play आपके डाउनलोड, वरना पसंद किए गए गाने शफ़ल करता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Putar dari mobil, headphone, atau layar kunci tanpa antrean akan mengacak unduhanmu, atau Lagu yang Disukai"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se premi Play in auto, dalle cuffie o dalla schermata di blocco senza niente in coda, mescola i tuoi download o, se non ne hai, i Brani che ti piacciono"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キューが空のときに車、ヘッドフォン、ロック画面から再生すると、ダウンロード（なければ高く評価した曲）をシャッフル再生します"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odtwarzanie z auta, słuchawek lub ekranu blokady przy pustej kolejce losuje pobrane utwory, a jeśli ich brak, polubione"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play no carro, nos fones ou na tela de bloqueio sem nada na fila embaralha seus downloads ou, se não houver, as Curtidas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play из машины, с наушников или экрана блокировки при пустой очереди перемешивает загрузки, а если их нет, понравившиеся"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "กดเล่นจากรถ หูฟัง หรือหน้าจอล็อกตอนคิวว่างจะสุ่มเพลงที่ดาวน์โหลดไว้ หรือเพลงที่ชอบ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sıra boşken arabadan, kulaklıktan veya kilit ekranından Oynat, indirmelerini, yoksa Beğenilenleri karıştırır"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phát từ ô tô, tai nghe hoặc màn hình khóa khi hàng đợi trống sẽ trộn bài đã tải xuống, nếu không có thì bài đã thích"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "队列为空时从车载、耳机或锁屏播放，会随机播放你的下载，没有下载则播放喜欢的歌曲"
           }
         }
       }
@@ -53113,6 +53977,23 @@
         }
       }
     },
+    "info_our_advice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Our advice"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il nostro consiglio"
+          }
+        }
+      }
+    },
     "install_now" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -53719,6 +54600,159 @@
         }
       }
     },
+    "karaoke_off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karaoke off: voice back"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karaoke spento: voce ripristinata"
+          }
+        }
+      }
+    },
+    "karaoke_slider" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karaoke"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karaoke"
+          }
+        }
+      }
+    },
+    "karaoke_slider_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up: only the voice · Down: only the music · Double tap: original"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su: solo la voce · Giù: solo la musica · Doppio tocco: originale"
+          }
+        }
+      }
+    },
+    "karaoke_slider_centre" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original mix"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mix originale"
+          }
+        }
+      }
+    },
+    "karaoke_slider_less_music" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%% less music"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%% di musica in meno"
+          }
+        }
+      }
+    },
+    "karaoke_slider_less_voice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%% less voice"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%% di voce in meno"
+          }
+        }
+      }
+    },
+    "karaoke_slider_show" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the karaoke slider"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra il cursore karaoke"
+          }
+        }
+      }
+    },
+    "karaoke_slider_hide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide the karaoke slider"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nascondi il cursore karaoke"
+          }
+        }
+      }
+    },
+    "karaoke_on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karaoke: voice turned down"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karaoke: voce abbassata"
+          }
+        }
+      }
+    },
     "keep_diagnostic_log" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -53726,6 +54760,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep a diagnostic log"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registro diagnostico"
           }
         }
       }
@@ -53737,6 +54777,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Writes what BitChord does to a file on this device, to help find bugs. Turning it off deletes the file."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrive su questo dispositivo cosa fa BitChord, per aiutare a trovare i bug. Disattivandolo il file viene eliminato."
           }
         }
       }
@@ -72583,6 +73629,12 @@
             "state" : "translated",
             "value" : "Make it a story"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trasformala in una storia"
+          }
         }
       }
     },
@@ -72593,6 +73645,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Back to the card"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Torna alla scheda"
           }
         }
       }
@@ -75209,6 +76267,12 @@
             "state" : "translated",
             "value" : "%1$lld Bars"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld battute"
+          }
         }
       }
     },
@@ -75231,6 +76295,12 @@
             "state" : "translated",
             "value" : "1 Bar"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 battuta"
+          }
         }
       }
     },
@@ -75241,6 +76311,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld sec"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld s"
           }
         }
       }
@@ -75859,6 +76935,12 @@
             "state" : "translated",
             "value" : "After Hours"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notte fonda"
+          }
         }
       }
     },
@@ -75869,6 +76951,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Late-night grooves for when the city goes quiet."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Groove notturni per quando la città si fa silenziosa."
           }
         }
       }
@@ -75881,6 +76969,12 @@
             "state" : "translated",
             "value" : "Alone Time"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tempo per te"
+          }
         }
       }
     },
@@ -75891,6 +76985,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mellow songs for time to yourself."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canzoni tranquille per stare un po' con te stesso."
           }
         }
       }
@@ -75903,6 +77003,12 @@
             "state" : "translated",
             "value" : "Chill"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relax e chill"
+          }
         }
       }
     },
@@ -75913,6 +77019,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Laid-back sounds to take it easy."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suoni rilassati per prendersela comoda."
           }
         }
       }
@@ -75925,6 +77037,12 @@
             "state" : "translated",
             "value" : "Commuting"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In viaggio"
+          }
         }
       }
     },
@@ -75935,6 +77053,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The right soundtrack for the road."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La colonna sonora giusta per la strada."
           }
         }
       }
@@ -75947,6 +77071,12 @@
             "state" : "translated",
             "value" : "Eating & Cooking"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cucina e tavola"
+          }
         }
       }
     },
@@ -75957,6 +77087,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Warm, easy music for the kitchen and the table."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musica calda e leggera per la cucina e la tavola."
           }
         }
       }
@@ -75969,6 +77105,12 @@
             "state" : "translated",
             "value" : "Energy"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energia"
+          }
         }
       }
     },
@@ -75979,6 +77121,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "High-voltage tracks to keep you moving."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brani ad alta tensione per non fermarti."
           }
         }
       }
@@ -75991,6 +77139,12 @@
             "state" : "translated",
             "value" : "Evening"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sera"
+          }
         }
       }
     },
@@ -76001,6 +77155,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gentle songs to wind the day down."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canzoni morbide per chiudere la giornata."
           }
         }
       }
@@ -76013,6 +77173,12 @@
             "state" : "translated",
             "value" : "Feel Good"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buonumore"
+          }
         }
       }
     },
@@ -76023,6 +77189,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bright, upbeat songs to lift the day."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canzoni allegre e luminose per tirarti su."
           }
         }
       }
@@ -76035,6 +77207,12 @@
             "state" : "translated",
             "value" : "Feeling Blue"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Malinconia"
+          }
         }
       }
     },
@@ -76045,6 +77223,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sad songs for when you need them."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canzoni tristi per quando servono."
           }
         }
       }
@@ -76057,6 +77241,12 @@
             "state" : "translated",
             "value" : "Fitness"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allenamento"
+          }
         }
       }
     },
@@ -76067,6 +77257,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hard-hitting tracks to push you further."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brani potenti per spingerti oltre."
           }
         }
       }
@@ -76079,6 +77275,12 @@
             "state" : "translated",
             "value" : "Focus"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Concentrazione"
+          }
         }
       }
     },
@@ -76090,6 +77292,12 @@
             "state" : "translated",
             "value" : "Steady music to keep you in the zone."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musica costante per restare concentrato."
+          }
         }
       }
     },
@@ -76097,6 +77305,12 @@
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gaming"
+          }
+        },
+        "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gaming"
@@ -76112,6 +77326,12 @@
             "state" : "translated",
             "value" : "Soundtracks to level up to."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colonne sonore per salire di livello."
+          }
         }
       }
     },
@@ -76122,6 +77342,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Heartbreak"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuore spezzato"
           }
         }
       }
@@ -76134,6 +77360,12 @@
             "state" : "translated",
             "value" : "Breakup anthems, one tear at a time."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inni da rottura, una lacrima alla volta."
+          }
         }
       }
     },
@@ -76144,6 +77376,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Holiday"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feste"
           }
         }
       }
@@ -76156,6 +77394,12 @@
             "state" : "translated",
             "value" : "Festive favourites for the season."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I classici delle feste."
+          }
         }
       }
     },
@@ -76166,6 +77410,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Home"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Casa"
           }
         }
       }
@@ -76178,6 +77428,12 @@
             "state" : "translated",
             "value" : "Easy listening for a slow day in."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ascolto leggero per una giornata tranquilla in casa."
+          }
         }
       }
     },
@@ -76188,6 +77444,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Love"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amore"
           }
         }
       }
@@ -76200,6 +77462,12 @@
             "state" : "translated",
             "value" : "Romantic songs for the moment."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canzoni romantiche per il momento giusto."
+          }
         }
       }
     },
@@ -76210,6 +77478,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Morning"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mattina"
           }
         }
       }
@@ -76222,6 +77496,12 @@
             "state" : "translated",
             "value" : "Bright songs to start the day right."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canzoni luminose per iniziare bene la giornata."
+          }
         }
       }
     },
@@ -76232,6 +77512,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Motivation"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Motivazione"
           }
         }
       }
@@ -76244,6 +77530,12 @@
             "state" : "translated",
             "value" : "Anthems to get you up and going."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inni per alzarti e partire."
+          }
         }
       }
     },
@@ -76254,6 +77546,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Outdoors"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All'aperto"
           }
         }
       }
@@ -76266,6 +77564,12 @@
             "state" : "translated",
             "value" : "Music for fresh air and open roads."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musica per l'aria aperta e le strade libere."
+          }
         }
       }
     },
@@ -76276,6 +77580,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Party"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Festa"
           }
         }
       }
@@ -76288,6 +77598,12 @@
             "state" : "translated",
             "value" : "Crowd-pleasers to keep the night going."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Successi per far durare la serata."
+          }
         }
       }
     },
@@ -76295,6 +77611,12 @@
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relax"
+          }
+        },
+        "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Relax"
@@ -76310,6 +77632,12 @@
             "state" : "translated",
             "value" : "Easy, soothing sounds to slow things down."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suoni rilassanti per rallentare."
+          }
         }
       }
     },
@@ -76320,6 +77648,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sleep"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dormire"
           }
         }
       }
@@ -76332,6 +77666,12 @@
             "state" : "translated",
             "value" : "Soft, calming sounds to drift off to."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suoni morbidi e calmi per addormentarsi."
+          }
         }
       }
     },
@@ -76342,6 +77682,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Social"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In compagnia"
           }
         }
       }
@@ -76354,6 +77700,12 @@
             "state" : "translated",
             "value" : "Songs everyone in the room will know."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canzoni che tutti conoscono."
+          }
         }
       }
     },
@@ -76364,6 +77716,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sports"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sport"
           }
         }
       }
@@ -76376,6 +77734,12 @@
             "state" : "translated",
             "value" : "Game-day energy, start to finish."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energia da partita, dall'inizio alla fine."
+          }
         }
       }
     },
@@ -76386,6 +77750,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Summertime Sounds"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suoni d'estate"
           }
         }
       }
@@ -76398,6 +77768,12 @@
             "state" : "translated",
             "value" : "Sunny songs for long, warm days."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canzoni solari per lunghe giornate calde."
+          }
         }
       }
     },
@@ -76405,6 +77781,12 @@
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weekend"
+          }
+        },
+        "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Weekend"
@@ -76420,6 +77802,12 @@
             "state" : "translated",
             "value" : "Feel-good music for your days off."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musica di buonumore per i giorni liberi."
+          }
         }
       }
     },
@@ -76430,6 +77818,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wellbeing"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benessere"
           }
         }
       }
@@ -76442,6 +77836,12 @@
             "state" : "translated",
             "value" : "Calm music for mindfulness and yoga."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musica calma per mindfulness e yoga."
+          }
         }
       }
     },
@@ -76453,6 +77853,12 @@
             "state" : "translated",
             "value" : "Work"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lavoro"
+          }
         }
       }
     },
@@ -76463,6 +77869,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Steady instrumentals to get things done."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strumentali costanti per portare a termine le cose."
           }
         }
       }
@@ -86342,6 +87754,12 @@
             "state" : "translated",
             "value" : "PCM Data Rate"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flusso dati PCM"
+          }
         }
       }
     },
@@ -90594,6 +92012,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Previously played"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ascoltati di recente"
           }
         }
       }
@@ -95809,6 +97233,680 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在整个应用中用纯色填充替代磨砂玻璃效果"
+          }
+        }
+      }
+    },
+    "pure_black" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reines Schwarz (OLED)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pure black (OLED)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negro puro (OLED)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noir pur (OLED)"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שחור מלא (OLED)"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "शुद्ध काला (OLED)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hitam pekat (OLED)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nero OLED"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "真っ黒 (OLED)"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Czysta czerń (OLED)"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preto puro (OLED)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чисто чёрный (OLED)"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ดำสนิท (OLED)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saf siyah (OLED)"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đen tuyền (OLED)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "纯黑 (OLED)"
+          }
+        }
+      }
+    },
+    "pure_black_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schwarz statt Dunkelgrau im dunklen Design. Spart Akku bei OLED-Displays"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Black instead of dark grey in the dark theme. Saves battery on OLED screens"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negro en lugar de gris oscuro en el tema oscuro. Ahorra batería en pantallas OLED"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noir au lieu de gris foncé en thème sombre. Économise la batterie sur les écrans OLED"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שחור במקום אפור כהה בערכת הנושא הכהה. חוסך סוללה במסכי OLED"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "डार्क थीम में गहरे स्लेटी की जगह काला। OLED स्क्रीन पर बैटरी बचाता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hitam, bukan abu-abu gelap, di tema gelap. Menghemat baterai di layar OLED"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nero al posto del grigio scuro nel tema scuro. Fa risparmiare batteria sugli schermi OLED"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダークテーマでダークグレーの代わりに黒を使います。OLED画面ではバッテリーを節約します"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Czerń zamiast ciemnej szarości w ciemnym motywie. Oszczędza baterię na ekranach OLED"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preto em vez de cinza-escuro no tema escuro. Economiza bateria em telas OLED"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чёрный вместо тёмно-серого в тёмной теме. Экономит заряд на OLED-экранах"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ใช้สีดำแทนสีเทาเข้มในธีมมืด ช่วยประหยัดแบตเตอรี่บนจอ OLED"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koyu temada koyu gri yerine siyah. OLED ekranlarda pil tasarrufu sağlar"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Màu đen thay cho xám đậm ở giao diện tối. Tiết kiệm pin trên màn hình OLED"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色主题中用纯黑代替深灰。在 OLED 屏幕上更省电"
+          }
+        }
+      }
+    },
+    "pure_black_player" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schwarzer Player-Hintergrund"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Black player background"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fondo negro en el reproductor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fond noir dans le lecteur"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "רקע שחור בנגן"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "प्लेयर में काली पृष्ठभूमि"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Latar hitam di pemutar"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sfondo nero nel player"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレーヤーの背景を黒に"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Czarne tło odtwarzacza"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fundo preto no player"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чёрный фон плеера"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "พื้นหลังสีดำในเครื่องเล่น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oynatıcıda siyah arka plan"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nền đen trong trình phát"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放器使用黑色背景"
+          }
+        }
+      }
+    },
+    "pure_black_player_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ersetzt die Farben des Covers hinter Player, Songtext und Warteschlange. Spart am meisten Akku"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replaces the cover’s colours behind the player, lyrics and queue. Saves the most battery"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sustituye los colores de la portada tras el reproductor, la letra y la cola. Es lo que más batería ahorra"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplace les couleurs de la pochette derrière le lecteur, les paroles et la file. C’est ce qui économise le plus"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מחליף את צבעי העטיפה מאחורי הנגן, המילים והתור. חוסך הכי הרבה סוללה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "प्लेयर, बोल और कतार के पीछे कवर के रंगों की जगह काला। सबसे ज़्यादा बैटरी बचाता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mengganti warna sampul di balik pemutar, lirik, dan antrean. Paling hemat baterai"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sostituisce i colori della copertina dietro player, testi e coda. È dove si risparmia più batteria"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレーヤー、歌詞、キューの背景のジャケット色を黒にします。最もバッテリーを節約できます"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zastępuje kolory okładki za odtwarzaczem, tekstem i kolejką. Najbardziej oszczędza baterię"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Substitui as cores da capa atrás do player, da letra e da fila. É o que mais economiza bateria"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заменяет цвета обложки за плеером, текстом и очередью. Экономит больше всего заряда"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "แทนสีจากปกเพลงด้านหลังเครื่องเล่น เนื้อเพลง และคิว ประหยัดแบตเตอรี่ได้มากที่สุด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oynatıcı, şarkı sözleri ve sıranın arkasındaki kapak renklerini siyahla değiştirir. En çok pil tasarrufu buradadır"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thay màu ảnh bìa phía sau trình phát, lời bài hát và hàng đợi. Tiết kiệm pin nhiều nhất"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将播放器、歌词和队列背后的封面颜色换成黑色。最省电"
+          }
+        }
+      }
+    },
+    "settings_info_pure_black" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macht das Dunkelgrau von Listen, Einstellungen, Blättern und Mini-Player zu reinem Schwarz."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turns the dark greys of lists, Settings, sheets and the mini player into pure black."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convierte en negro puro los grises oscuros de listas, Ajustes, hojas y el minirreproductor."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplace par du noir pur les gris foncés des listes, des Réglages, des feuilles et du mini-lecteur."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הופך את האפורים הכהים ברשימות, בהגדרות, בחלוניות ובנגן המוקטן לשחור מלא."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सूचियों, सेटिंग्स, शीट और मिनी प्लेयर के गहरे स्लेटी रंग को शुद्ध काले में बदलता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mengubah abu-abu gelap di daftar, Pengaturan, panel, dan pemutar mini menjadi hitam pekat."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trasforma in nero puro i grigi scuri di liste, Impostazioni, pannelli e mini player."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リスト、設定、シート、ミニプレーヤーのダークグレーを真っ黒にします。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zamienia ciemne szarości list, Ustawień, arkuszy i miniodtwarzacza na czystą czerń."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transforma em preto puro os cinzas-escuros das listas, Ajustes, painéis e do miniplayer."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Делает чисто чёрными тёмно-серые списки, настройки, панели и мини-плеер."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เปลี่ยนสีเทาเข้มของรายการ การตั้งค่า แผง และมินิเพลเยอร์ให้เป็นสีดำสนิท"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listelerin, Ayarlar’ın, panellerin ve mini oynatıcının koyu grilerini saf siyaha çevirir."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đổi màu xám đậm của danh sách, Cài đặt, bảng và trình phát mini thành đen tuyền."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "把列表、设置、面板和迷你播放器的深灰色换成纯黑。"
+          }
+        }
+      }
+    },
+    "settings_info_pure_black_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf einem OLED-Display ist ein schwarzes Pixel aus, schwarze Flächen verbrauchen also keinen Strom. Gilt nur, wenn die App dunkel ist. Auch der Player wird schwarz, außer du schaltest seinen Schalter aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On an OLED screen a black pixel is switched off, so black areas use no power. Only applies while the app is dark: with the Light theme, or System on a light iPhone, nothing changes. The player stays black too unless you turn off its switch."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En una pantalla OLED un píxel negro está apagado, así que las zonas negras no consumen. Solo se aplica con la app en oscuro. El reproductor también queda negro salvo que apagues su interruptor."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur un écran OLED, un pixel noir est éteint : les zones noires ne consomment rien. Ne s’applique que si l’app est sombre. Le lecteur devient noir aussi, sauf si vous coupez son interrupteur."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "במסך OLED פיקסל שחור כבוי, כך שאזורים שחורים לא צורכים חשמל. חל רק כשהאפליקציה כהה. גם הנגן נעשה שחור, אלא אם תכבה את המתג שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OLED स्क्रीन पर काला पिक्सेल बंद रहता है, इसलिए काले हिस्से बिजली नहीं लेते। यह केवल तब लागू होता है जब ऐप डार्क हो। प्लेयर भी काला रहता है, जब तक आप उसका स्विच बंद न करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Di layar OLED, piksel hitam mati, jadi area hitam tidak memakai daya. Hanya berlaku saat aplikasi gelap. Pemutar juga ikut hitam kecuali sakelarnya kamu matikan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su uno schermo OLED un pixel nero è spento, quindi le zone nere non consumano. Vale solo quando l’app è scura: con il tema Chiaro, o con Sistema su un iPhone in modalità chiara, non cambia nulla. Anche il player diventa nero, a meno che tu non spenga il suo interruttore."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OLED画面では黒いピクセルは消灯しているため、黒い部分は電力を使いません。アプリがダーク表示のときだけ適用されます。スイッチをオフにしない限り、プレーヤーも黒になります。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na ekranie OLED czarny piksel jest wyłączony, więc czarne obszary nie zużywają energii. Działa tylko, gdy aplikacja jest ciemna. Odtwarzacz też jest czarny, chyba że wyłączysz jego przełącznik."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Numa tela OLED, um pixel preto fica apagado, então as áreas pretas não gastam energia. Só vale com o app no escuro. O player também fica preto, a menos que você desligue a chave dele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На OLED-экране чёрный пиксель выключен, поэтому чёрные области не тратят энергию. Работает только в тёмном оформлении. Плеер тоже становится чёрным, если не выключить его переключатель."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "บนจอ OLED พิกเซลสีดำจะดับ พื้นที่สีดำจึงไม่กินไฟ ใช้ได้เฉพาะตอนที่แอปเป็นธีมมืด เครื่องเล่นจะเป็นสีดำด้วย เว้นแต่คุณปิดสวิตช์ของมัน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OLED ekranda siyah piksel kapalıdır, bu yüzden siyah alanlar enerji harcamaz. Yalnızca uygulama koyuyken geçerlidir. Anahtarını kapatmadıkça oynatıcı da siyah olur."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trên màn hình OLED, điểm ảnh đen được tắt nên vùng đen không tốn điện. Chỉ áp dụng khi ứng dụng ở chế độ tối. Trình phát cũng đen, trừ khi bạn tắt công tắc của nó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 OLED 屏幕上，黑色像素是熄灭的，所以黑色区域不耗电。仅在应用为深色时生效。除非关闭其开关，播放器也会变黑。"
+          }
+        }
+      }
+    },
+    "settings_info_pure_black_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if your iPhone has an OLED screen (every model from iPhone 12 on, plus X, XS and 11 Pro; not XR, 11 or SE) and you use the dark theme. On other screens it saves nothing: a matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se il tuo iPhone ha uno schermo OLED (tutti dall'iPhone 12 in poi, più X, XS e 11 Pro; non XR, 11 e SE) e usi il tema scuro. Sugli altri schermi non fa risparmiare: questione di gusti."
+          }
+        }
+      }
+    },
+    "settings_info_pure_black_player" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turns the player, lyrics and queue background black instead of the cover's colours."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rende nero lo sfondo di player, testi e coda al posto dei colori della copertina."
+          }
+        }
+      }
+    },
+    "settings_info_pure_black_player_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It only appears while Pure black (OLED) is on. The player is the screen that stays open longest, often with lyrics scrolling, so it is where black saves the most. The cover itself keeps its colours; only what sits behind it turns black."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare solo quando Nero OLED è attivo. Il player è la schermata che resta aperta più a lungo, spesso con i testi che scorrono, quindi è dove il nero fa risparmiare di più. La copertina resta a colori: diventa nero solo quello che c'è dietro."
+          }
+        }
+      }
+    },
+    "settings_info_pure_black_player_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On for the most battery saving. Off if you prefer the cover's colours in the player: the rest of the app stays black."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo per risparmiare il massimo. Spento se preferisci i colori della copertina nel player: il resto dell'app resta nero."
           }
         }
       }
@@ -111378,6 +113476,12 @@
             "state" : "translated",
             "value" : "Search every enabled addon at once. Tracks play straight from the addon."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerca in tutti gli addon attivi insieme. I brani vengono riprodotti direttamente dall'addon."
+          }
         }
       }
     },
@@ -111389,6 +113493,12 @@
             "state" : "translated",
             "value" : "Search your addons"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerca nei tuoi addon"
+          }
         }
       }
     },
@@ -111399,6 +113509,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No addon has “%1$@”."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun addon ha “%1$@”."
           }
         }
       }
@@ -113081,6 +115197,23 @@
         }
       }
     },
+    "settings_info_accent_palette_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste: it changes only colours."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti: cambia solo i colori."
+          }
+        }
+      }
+    },
     "settings_info_account" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113111,6 +115244,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Accedendo con l'account Google che usi per YouTube Music ritrovi nell'app la tua libreria, i brani che ti piacciono, le playlist, gli iscritti e i consigli. Le integrazioni sono extra facoltativi: Last.fm e ListenBrainz registrano sui loro siti cosa ascolti (scrobbling), Discord può mostrare cosa stai ascoltando e le playlist AI usano la tua chiave. Non viene condiviso nulla finché non lo attivi tu."
+          }
+        }
+      }
+    },
+    "settings_info_account_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in with the account you use for YouTube Music: library, likes and recommendations come with it. Connect the extra services only if you use them."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accedi con l'account che usi per YouTube Music: arrivano libreria, Mi piace e consigli. Collega i servizi extra solo se li usi."
           }
         }
       }
@@ -113149,6 +115299,23 @@
         }
       }
     },
+    "settings_info_adaptive_quality_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On. Turn it off only on a fast, steady Wi-Fi if you want your chosen quality every second, accepting a pause if the connection drops."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo. Spegnilo solo su un Wi-Fi veloce e stabile se vuoi sempre la qualità scelta, accettando una pausa se la rete cala."
+          }
+        }
+      }
+    },
     "settings_info_animated_cover_art" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113179,6 +115346,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alcune uscite hanno una copertina animata: pochi secondi di video in loop. Quando un brano ce l'ha, viene riprodotta nel player. Consuma un po' di dati e batteria; l'opzione sotto decide se riprodurla anche con la rete dati."
+          }
+        }
+      }
+    },
+    "settings_info_animated_cover_art_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you like it. Off saves some data and battery."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se ti piace. Spento risparmi un po' di dati e batteria."
           }
         }
       }
@@ -113217,6 +115401,23 @@
         }
       }
     },
+    "settings_info_animated_cover_cellular_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off, unless your plan has unlimited data."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spento, a meno che tu abbia dati illimitati."
+          }
+        }
+      }
+    },
     "settings_info_app_icon" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113247,6 +115448,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scegli un'icona alternativa. iOS mostra un breve messaggio per confermare il cambio."
+          }
+        }
+      }
+    },
+    "settings_info_app_icon_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -113285,6 +115503,23 @@
         }
       }
     },
+    "settings_info_app_language_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follow the system, unless you want the app in a different language from the iPhone."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segui il sistema, a meno che tu voglia l'app in una lingua diversa dall'iPhone."
+          }
+        }
+      }
+    },
     "settings_info_artwork_glow" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113315,6 +115550,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Disattivato di default. Il bagliore prende il colore più acceso di ogni copertina, sfuma da un brano al successivo e si apre e chiude insieme al player. Viene disegnato come la normale ombra, solo più ampio, quindi costa più o meno uguale; se su un iPhone più vecchio l'apertura del player dovesse scattare, spegnilo."
+          }
+        }
+      }
+    },
+    "settings_info_artwork_glow_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste. Leave it off on older iPhones if opening the player stutters."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti. Lascialo spento sugli iPhone più vecchi se l'apertura del player scatta."
           }
         }
       }
@@ -113370,6 +115622,23 @@
         }
       }
     },
+    "settings_info_automix_lyric_safe_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On for songs with singing (pop, rap, rock): two voices never overlap. Off for mostly instrumental or electronic music, where the blends are longer and stay on the beat."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo per i brani cantati (pop, rap, rock): due voci non si sovrappongono mai. Spento per musica soprattutto strumentale o elettronica, dove i mix sono più lunghi e restano a tempo."
+          }
+        }
+      }
+    },
     "settings_info_automix_more" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113383,6 +115652,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L'Automix analizza ogni brano (tempo, battute, dove sono l'intro e il finale) e costruisce una transizione su misura: sceglie quando far partire il brano successivo, allinea la velocità e li unisce a tempo. L'analisi avviene sul telefono e usa un po' di batteria; sui telefoni meno recenti disattivalo se il telefono si scalda o la riproduzione scatta. È in beta."
+          }
+        }
+      }
+    },
+    "settings_info_automix_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On for playlists and long listening sessions. Off for albums where the songs flow into each other on purpose (live, classical, concept albums)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo per playlist e ascolti lunghi. Spento per gli album in cui i brani sono pensati per scorrere uno nell'altro (live, classica, concept album)."
           }
         }
       }
@@ -113421,6 +115707,23 @@
         }
       }
     },
+    "settings_info_automix_performance_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic. Choose Efficient only if the phone warms up during long sessions."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatico. Scegli Efficiente solo se il telefono si scalda nelle sessioni lunghe."
+          }
+        }
+      }
+    },
     "settings_info_clear_image_cache" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113451,6 +115754,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le copertine vengono salvate per caricarsi prima e consumare meno dati. Cancellarle è sicuro: vengono riscaricate quando servono."
+          }
+        }
+      }
+    },
+    "settings_info_clear_image_cache_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only when you need space: covers download again by themselves."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo se ti serve spazio: le copertine si riscaricano da sole."
           }
         }
       }
@@ -113489,6 +115809,23 @@
         }
       }
     },
+    "settings_info_clear_song_cache_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only to free space, or when a song keeps playing wrong (silent, cut short): it then downloads fresh."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo per liberare spazio, o quando un brano suona male (muto, tagliato): poi si riscarica pulito."
+          }
+        }
+      }
+    },
     "settings_info_crossfade" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113519,6 +115856,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invece di una pausa tra un brano e l'altro, uno sfuma in uscita mentre il successivo sfuma in entrata. Disattivato li riproduce uno dopo l'altro; da 3 a 6 secondi è una sfumatura delicata. È nascosto mentre l'Automix è attivo, perché la sfumatura la sceglie l'Automix."
+          }
+        }
+      }
+    },
+    "settings_info_crossfade_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3 to 6 seconds for playlists if Automix is off; off for albums."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Da 3 a 6 secondi per le playlist se Automix è spento; spento per gli album."
           }
         }
       }
@@ -113557,6 +115911,23 @@
         }
       }
     },
+    "settings_info_direct_source_stream_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queue only, if you have a lossless add-on: the songs coming up start in top quality with no wait. Choose Off if songs take too long to start."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo coda, se hai un add-on lossless: i brani in arrivo partono già alla qualità massima senza attesa. Scegli Spento se i brani ci mettono troppo a partire."
+          }
+        }
+      }
+    },
     "settings_info_disable_spotify_canvas" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113587,6 +115958,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Attivala se preferisci non usare Spotify per niente. Le copertine animate continuano a funzionare dalle altre fonti quando ne hanno una."
+          }
+        }
+      }
+    },
+    "settings_info_disable_spotify_canvas_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off, unless you would rather not use Spotify at all."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spento, a meno che tu preferisca non usare Spotify per niente."
           }
         }
       }
@@ -113625,6 +116013,23 @@
         }
       }
     },
+    "settings_info_dolby_atmos_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On with AirPods or Beats and iOS Spatial Audio. Off with ordinary speakers or headphones, or to save data."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo con AirPods o Beats e l'Audio spaziale di iOS. Spento con altoparlanti o cuffie normali, o per risparmiare dati."
+          }
+        }
+      }
+    },
     "settings_info_dont_repeat_songs" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113655,6 +116060,125 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quando la coda finisce BitChord continua con brani simili (riproduzione automatica, come una radio). Con questa opzione i brani già ascoltati o proposti da quando hai aperto l'app non tornano."
+          }
+        }
+      }
+    },
+    "settings_info_dont_repeat_songs_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On: AutoPlay keeps finding new songs."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo: la riproduzione automatica continua a trovare brani nuovi."
+          }
+        }
+      }
+    },
+    "settings_info_queue_no_duplicates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A song added to the queue never plays twice: if it is already coming up, it moves to where you add it."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un brano aggiunto alla coda non suona mai due volte: se c'è già tra i prossimi, si sposta dove lo aggiungi."
+          }
+        }
+      }
+    },
+    "settings_info_queue_no_duplicates_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applies to Play next and Add to queue. The song playing now is never added again, and adding an album or playlist skips the songs it repeats. Songs you have already heard stay in the history as they are. Starting a new album or playlist replaces the queue as always."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vale per Riproduci dopo e Aggiungi alla coda. Il brano che sta suonando non viene mai aggiunto di nuovo, e aggiungendo un album o una playlist i brani ripetuti vengono saltati. I brani già ascoltati restano nella cronologia come sono. Far partire un album o una playlist sostituisce la coda come sempre."
+          }
+        }
+      }
+    },
+    "settings_info_queue_no_duplicates_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you often use Play next or Add to queue. Off if you want to queue the same song more than once."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se usi spesso Riproduci dopo o Aggiungi alla coda. Spento se vuoi mettere in coda lo stesso brano più volte."
+          }
+        }
+      }
+    },
+    "settings_info_shuffle_library_when_empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pressing Play in the car, on headphones or on the lock screen with nothing queued starts your music on shuffle."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se premi Play in auto, dalle cuffie o dalla schermata di blocco senza niente in coda, la musica parte in ordine casuale."
+          }
+        }
+      }
+    },
+    "settings_info_shuffle_library_when_empty_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord shuffles your downloads, which play even without signal. If you have none, it shuffles your liked songs from YouTube Music (you need to be signed in). It only reacts to Play from outside the app, never inside it, and does nothing while you are listening together."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord mescola i tuoi download, che suonano anche senza campo. Se non ne hai, mescola i brani che ti piacciono su YouTube Music (serve aver fatto l'accesso). Reagisce solo al Play che arriva da fuori dall'app, mai a quello dentro l'app, e non fa nulla mentre ascolti insieme ad altri."
+          }
+        }
+      }
+    },
+    "settings_info_shuffle_library_when_empty_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you want to start music from the steering wheel or headphones without touching the phone. Off if your car presses Play on its own when it connects."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se vuoi far partire la musica dal volante o dalle cuffie senza toccare il telefono. Spento se la tua auto preme Play da sola quando si collega."
           }
         }
       }
@@ -113693,6 +116217,23 @@
         }
       }
     },
+    "settings_info_download_liked_songs_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you have space and want your favourites without signal."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se hai spazio e vuoi i tuoi preferiti anche senza campo."
+          }
+        }
+      }
+    },
     "settings_info_download_quality" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113723,6 +116264,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "I download vengono salvati sul telefono, quindi una qualità più alta occupa più spazio (è indicata la dimensione per brano). Standard risparmia spazio, Alta è un buon compromesso, Lossless è la migliore e la più pesante. I brani scaricati suonano senza internet e senza consumare dati."
+          }
+        }
+      }
+    },
+    "settings_info_download_quality_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossless if you have space, High otherwise."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossless se hai spazio, Alta altrimenti."
           }
         }
       }
@@ -113761,6 +116319,23 @@
         }
       }
     },
+    "settings_info_download_wifi_only_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On, unless your plan has unlimited data."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo, a meno che tu abbia dati illimitati."
+          }
+        }
+      }
+    },
     "settings_info_equalizer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113791,6 +116366,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L'equalizzatore alza o abbassa fasce di suono: bassi (gravi, a sinistra), medi (le voci) e alti (acuti, a destra). Scegli un preset come Bassi potenziati o Voce, oppure muovi tu le sette bande, più tono e bilanciamento sinistra/destra. Se il suono distorce, abbassa le bande che hai alzato."
+          }
+        }
+      }
+    },
+    "settings_info_equalizer_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flat (no preset) for the most faithful sound. Adjust it only to correct headphones that sound too dull or too sharp."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piatto (nessun preset) per il suono più fedele. Regolalo solo per correggere cuffie che suonano troppo cupe o troppo squillanti."
           }
         }
       }
@@ -113829,6 +116421,23 @@
         }
       }
     },
+    "settings_info_export_data_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export now and then as a backup, and always before reinstalling the app."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esporta ogni tanto come backup, e sempre prima di reinstallare l'app."
+          }
+        }
+      }
+    },
     "settings_info_full_screen_cover_art" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113859,6 +116468,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Una scelta solo estetica: la copertina arriva fino ai bordi dello schermo dietro i controlli, per un effetto più immersivo."
+          }
+        }
+      }
+    },
+    "settings_info_full_screen_cover_art_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -113897,6 +116523,23 @@
         }
       }
     },
+    "settings_info_hidden_songs_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to set: open it only to bring back a song you hid."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niente da impostare: aprila solo per ripristinare un brano che hai nascosto."
+          }
+        }
+      }
+    },
     "settings_info_hide_home_moods" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113927,6 +116570,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nasconde dalla Home i pulsanti di mood e generi (Relax, Allenamento, Concentrazione e così via). Restano disponibili in Esplora."
+          }
+        }
+      }
+    },
+    "settings_info_hide_home_moods_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -113965,6 +116625,23 @@
         }
       }
     },
+    "settings_info_hide_home_videos_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you want only songs on Home."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se vuoi solo brani nella Home."
+          }
+        }
+      }
+    },
     "settings_info_hide_lyrics_preview" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -113995,6 +116672,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il player principale mostra un'anteprima della riga che si sta cantando. Attiva questa opzione per un player più pulito; il testo completo resta a un tocco di distanza."
+          }
+        }
+      }
+    },
+    "settings_info_hide_lyrics_preview_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -114033,6 +116727,23 @@
         }
       }
     },
+    "settings_info_hide_recents_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
+          }
+        }
+      }
+    },
     "settings_info_hide_song_status" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114063,6 +116774,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il player indica da dove arriva il brano (una playlist, un album, un amico in Ascoltare insieme). Nascondila per un player più pulito."
+          }
+        }
+      }
+    },
+    "settings_info_hide_song_status_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -114101,6 +116829,23 @@
         }
       }
     },
+    "settings_info_hide_top_picks_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
+          }
+        }
+      }
+    },
     "settings_info_hide_volume_bar" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114131,6 +116876,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il volume funziona comunque con i tasti dell'iPhone e dal Centro di Controllo. Nascondilo per un player più pulito."
+          }
+        }
+      }
+    },
+    "settings_info_hide_volume_bar_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -114169,6 +116931,23 @@
         }
       }
     },
+    "settings_info_import_data_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only to restore a backup: it replaces what is on this phone."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo per ripristinare un backup: sostituisce quello che c'è su questo telefono."
+          }
+        }
+      }
+    },
     "settings_info_keep_diagnostic_log" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114199,6 +116978,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quando qualcosa non va, il log aiuta a capire il perché. Resta sul telefono ed esce solo se lo condividi tu. Spegnerlo cancella il file. Lascialo spento se non ti serve."
+          }
+        }
+      }
+    },
+    "settings_info_keep_diagnostic_log_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On while you are testing BitChord or reporting a problem; off the rest of the time."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo mentre provi BitChord o segnali un problema; spento il resto del tempo."
           }
         }
       }
@@ -114237,6 +117033,23 @@
         }
       }
     },
+    "settings_info_keep_lyrics_controls_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
+          }
+        }
+      }
+    },
     "settings_info_listen_together" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114267,6 +117080,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Una persona crea una festa e condivide il codice; chi entra con quel codice sente gli stessi brani nello stesso momento, sincronizzati via internet. Funziona a qualsiasi distanza e consuma dati come il normale streaming."
+          }
+        }
+      }
+    },
+    "settings_info_listen_together_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only when you want to listen with friends."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo quando vuoi ascoltare insieme agli amici."
           }
         }
       }
@@ -114305,6 +117135,23 @@
         }
       }
     },
+    "settings_info_listening_quiz_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take it once at the start, and again after changing headphones or phone."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fallo una volta all'inizio, e di nuovo quando cambi cuffie o telefono."
+          }
+        }
+      }
+    },
     "settings_info_loudness_normalization" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114335,6 +117182,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "I brani sono masterizzati a volumi molto diversi, quindi senza questa opzione dovresti toccare il volume ogni pochi brani. La normalizzazione abbassa i brani forti (e alza quelli bassi, entro certi limiti) perché suonino tutti allo stesso volume, senza toccare la qualità. Conviene lasciarla attiva."
+          }
+        }
+      }
+    },
+    "settings_info_loudness_normalization_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On. Off only for whole albums whose loud and quiet tracks are meant to stay that way (classical, live)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo. Spento solo per album interi in cui i brani forti e quelli piano devono restare così (classica, live)."
           }
         }
       }
@@ -114373,6 +117237,23 @@
         }
       }
     },
+    "settings_info_lyrics_blur_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste. Off can make scrolling smoother on older phones."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti. Spento lo scorrimento può essere più fluido sui telefoni più vecchi."
+          }
+        }
+      }
+    },
     "settings_info_lyrics_sources" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114403,6 +117284,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "BitChord chiede i testi a questi servizi uno dopo l'altro: più fonti significa più brani con il testo. Vengono inviati solo titolo e artista del brano. Con tutte le fonti spente, i testi non vengono cercati."
+          }
+        }
+      }
+    },
+    "settings_info_lyrics_sources_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep them all on: more songs get lyrics. Turn off only a source that gives wrong lyrics."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tienile tutte attive: più brani hanno il testo. Spegni solo una fonte che dà testi sbagliati."
           }
         }
       }
@@ -114441,6 +117339,23 @@
         }
       }
     },
+    "settings_info_music_video_quality_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto. Off if you only want the music: it saves a lot of data."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatica. Spento se vuoi solo la musica: risparmia molti dati."
+          }
+        }
+      }
+    },
     "settings_info_on_mobile_data" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114471,6 +117386,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le offerte dati spesso hanno un limite e ogni livello in più consuma più dati all'ora (la lista mostra una stima per ognuno). Media o Alta fanno risparmiare; scegli Lossless solo con traffico illimitato. Con Adatta alla connessione attivo, BitChord abbassa anche da solo la qualità quando il segnale è debole."
+          }
+        }
+      }
+    },
+    "settings_info_on_mobile_data_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High with a limited plan; Lossless only with unlimited data."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alta con un piano limitato; Lossless solo con dati illimitati."
           }
         }
       }
@@ -114509,6 +117441,23 @@
         }
       }
     },
+    "settings_info_on_wifi_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossless."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossless."
+          }
+        }
+      }
+    },
     "settings_info_play_next_on_swipe" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114539,6 +117488,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nelle liste puoi scorrere su un brano per metterlo in coda. Se è attivo va subito dopo il brano in riproduzione; se è spento va in fondo alla coda."
+          }
+        }
+      }
+    },
+    "settings_info_play_next_on_swipe_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -114577,6 +117543,23 @@
         }
       }
     },
+    "settings_info_player_theme_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste. Simple is the lightest on the battery."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti. Semplice è il più leggero per la batteria."
+          }
+        }
+      }
+    },
     "settings_info_prefer_music_only" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114607,6 +117590,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Molti brani su YouTube sono video musicali, il cui audio può avere introduzioni parlate, scenette o una qualità più bassa. Con questa opzione BitChord cerca la versione audio ufficiale e riproduce quella: di solito suono più pulito e niente parlato. Disattivala per sentire esattamente l'audio del video."
+          }
+        }
+      }
+    },
+    "settings_info_prefer_music_only_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On. You hear the difference only when a music video plays (from search, Home or a video card): songs from albums and playlists are album audio already, so with them nothing changes."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo. La differenza si sente solo quando parte un video musicale (dalla ricerca, dalla Home o da una scheda video): i brani di album e playlist sono già l'audio dell'album, quindi con loro non cambia nulla."
           }
         }
       }
@@ -114645,6 +117645,23 @@
         }
       }
     },
+    "settings_info_reduce_animation_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off, unless motion bothers you or you want to save a little battery."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spento, a meno che il movimento ti dia fastidio o tu voglia risparmiare un po' di batteria."
+          }
+        }
+      }
+    },
     "settings_info_reduce_dynamic_blur" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114675,6 +117692,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La sfocatura dietro barre e menu viene ridisegnata di continuo dal chip grafico. I colori pieni sono più semplici ma pesano meno sui telefoni meno recenti e sulla batteria, e possono essere più leggibili."
+          }
+        }
+      }
+    },
+    "settings_info_reduce_dynamic_blur_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off on recent iPhones; on for older ones or if menus are hard to read."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spento sugli iPhone recenti; attivo su quelli più vecchi o se i menu si leggono male."
           }
         }
       }
@@ -114713,6 +117747,23 @@
         }
       }
     },
+    "settings_info_replay_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to set: it is there to look at."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niente da impostare: è da guardare."
+          }
+        }
+      }
+    },
     "settings_info_settings_sync" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114743,6 +117794,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "BitChord tiene una copia compressa delle impostazioni in una playlist privata del tuo account YouTube Music («BitChord · settings sync», nascosta nell'app) e la rilegge quando apri l'app su un altro dispositivo; vince la copia più recente. Password, chiavi e token non vengono mai inclusi, né la dimensione della cache e le condivisioni di rete. La cronologia d'ascolto non richiede altro: ogni ascolto viene già aggiunto alla cronologia YouTube Music dell'account, che ogni dispositivo mostra. Eliminare la playlist interrompe solo la sincronizzazione."
+          }
+        }
+      }
+    },
+    "settings_info_settings_sync_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you use BitChord on more than one device; otherwise it makes no difference."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se usi BitChord su più dispositivi; altrimenti non fa differenza."
           }
         }
       }
@@ -114781,6 +117849,23 @@
         }
       }
     },
+    "settings_info_share_diagnostic_log_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use it to send the log when you report a problem."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usalo per inviare il log quando segnali un problema."
+          }
+        }
+      }
+    },
     "settings_info_show_best_part" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114811,6 +117896,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "YouTube sa quale parte di un brano viene riascoltata di più, spesso il ritornello. Il pulsante Parte migliore tra i controlli del player ti porta subito lì, quando per quel brano l'informazione esiste."
+          }
+        }
+      }
+    },
+    "settings_info_show_best_part_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -114849,6 +117951,23 @@
         }
       }
     },
+    "settings_info_show_nerd_stats_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off, and on only to check the quality you are getting: while it is on the app also reads the transfer figures, a little extra work."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spento, e attivo solo per controllare la qualità che ricevi: mentre è attivo l'app legge anche i dati di trasferimento, un piccolo lavoro in più."
+          }
+        }
+      }
+    },
     "settings_info_show_queue_history" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114879,6 +117998,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comodo per tornare a un brano appena ascoltato: apri la coda e scorri verso l'alto."
+          }
+        }
+      }
+    },
+    "settings_info_show_queue_history_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
           }
         }
       }
@@ -114917,6 +118053,23 @@
         }
       }
     },
+    "settings_info_show_total_duration_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
+          }
+        }
+      }
+    },
     "settings_info_skip_silence" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -114947,6 +118100,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alcuni brani contengono lunghi silenzi, alla fine o prima di una traccia nascosta. Con questa opzione BitChord li salta così la musica scorre; le normali pause della musica non vengono toccate. Disattivala per gli album in cui il silenzio fa parte della musica (classica, registrazioni dal vivo)."
+          }
+        }
+      }
+    },
+    "settings_info_skip_silence_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off if you listen to whole albums (classical, live, hidden tracks); on for playlists if silent gaps bother you."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spento se ascolti album interi (classica, live, tracce nascoste); attivo per le playlist se le pause mute ti danno fastidio."
           }
         }
       }
@@ -114985,6 +118155,23 @@
         }
       }
     },
+    "settings_info_sleep_timer_fade_out_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo."
+          }
+        }
+      }
+    },
     "settings_info_smart_version_alignment" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115015,6 +118202,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le versioni di un brano (per esempio il video e l'audio dell'album) possono avere intro o scenette diverse, quindi lo stesso secondo non è lo stesso momento. BitChord confronta le due forme d'onda per trovare il punto corrispondente e continua senza stacchi, per esempio quando la qualità sale a metà brano. Usa un po' di potenza di calcolo."
+          }
+        }
+      }
+    },
+    "settings_info_smart_version_alignment_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On. You notice it only when the song switches to another copy mid-play (for example from YouTube to FLAC): with it the music carries on from the same point, without it it can jump a few seconds back or ahead."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo. Te ne accorgi solo quando il brano passa a un'altra copia mentre suona (per esempio da YouTube a FLAC): con questa opzione la musica riprende dallo stesso punto, senza può saltare indietro o avanti di qualche secondo."
           }
         }
       }
@@ -115053,6 +118257,23 @@
         }
       }
     },
+    "settings_info_song_cache_limit_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As large as your storage allows (2 to 4 GB is plenty): songs you replay cost no data and no add-on requests."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il più grande che lo spazio permette (da 2 a 4 GB bastano): i brani che riascolti non consumano dati né richieste all'add-on."
+          }
+        }
+      }
+    },
     "settings_info_source" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115083,6 +118304,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Di base i brani arrivano da YouTube Music. Gli add-on sono fonti aggiuntive che possono offrire un suono migliore, per esempio lossless (qualità CD) o Dolby Atmos. BitChord prova le fonti partendo dalla prima della lista e passa alla successiva se un brano non c'è, così la musica non si ferma mai. Se non sei sicuro, lascia tutto com'è."
+          }
+        }
+      }
+    },
+    "settings_info_source_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your lossless add-on at the top and YouTube Music last as the fallback. Add each add-on once: listed twice, it would be asked twice."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo add-on lossless in cima e YouTube Music per ultimo come riserva. Aggiungi ogni add-on una volta sola: se compare due volte viene interrogato due volte."
           }
         }
       }
@@ -115121,6 +118359,23 @@
         }
       }
     },
+    "settings_info_spatial_audio_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off with AirPods or Beats when iOS Spatial Audio is on. On only with ordinary headphones, if you like a wider sound."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spento con AirPods o Beats quando l'Audio spaziale di iOS è attivo. Attivo solo con cuffie normali, se ti piace un suono più ampio."
+          }
+        }
+      }
+    },
     "settings_info_spotify_canvas" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115151,6 +118406,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "I Canvas sono i brevi video in loop che gli artisti aggiungono ai loro brani su Spotify. La pagina di configurazione ti guida passo passo. È facoltativo e riguarda solo le copertine."
+          }
+        }
+      }
+    },
+    "settings_info_spotify_canvas_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optional: connect it only if you want more animated covers."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Facoltativo: collegalo solo se vuoi più copertine animate."
           }
         }
       }
@@ -115189,6 +118461,23 @@
         }
       }
     },
+    "settings_info_sync_downloaded_playlists_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo."
+          }
+        }
+      }
+    },
     "settings_info_synced_lyrics" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115219,6 +118508,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quando un brano ha il testo sincronizzato, il player lo mostra seguendo la musica come al karaoke, e toccando una riga salti in quel punto. I testi arrivano da servizi pubblici (vedi Sorgenti testi). Spento nasconde del tutto i testi."
+          }
+        }
+      }
+    },
+    "settings_info_synced_lyrics_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On: Automix's lyric-safe mixing needs it too."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo: serve anche ad Automix per rispettare i testi."
           }
         }
       }
@@ -115257,6 +118563,23 @@
         }
       }
     },
+    "settings_info_tab_layout_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
+          }
+        }
+      }
+    },
     "settings_info_theme" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115287,6 +118610,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sistema passa da chiaro a scuro insieme a iOS (per esempio scuro di sera). Chiaro e Scuro mantengono sempre lo stesso aspetto. Lo scuro fa risparmiare un po' di batteria sugli iPhone con schermo OLED."
+          }
+        }
+      }
+    },
+    "settings_info_theme_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sistema."
           }
         }
       }
@@ -115325,6 +118665,23 @@
         }
       }
     },
+    "settings_info_tinted_mini_player_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A matter of taste."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questione di gusti."
+          }
+        }
+      }
+    },
     "settings_info_translation_language" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115359,6 +118716,23 @@
         }
       }
     },
+    "settings_info_translation_language_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app's language, unless you want translations in another one."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La lingua dell'app, a meno che tu voglia le traduzioni in un'altra."
+          }
+        }
+      }
+    },
     "settings_info_work_out_genres" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -115389,6 +118763,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Per conoscere i generi BitChord chiede a MusicBrainz (gratuito, senza account) e, se hai aggiunto una chiave, a Last.fm. Viene inviato solo il nome dell'artista, niente su di te. Se è spento, la classifica dei generi non c'è."
+          }
+        }
+      }
+    },
+    "settings_info_work_out_genres_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On: it is free and sends only artist names."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo: è gratuito e invia solo i nomi degli artisti."
           }
         }
       }
@@ -115738,6 +119129,12 @@
             "state" : "translated",
             "value" : "Share diagnostic log"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condividi registro diagnostico"
+          }
         }
       }
     },
@@ -115748,6 +119145,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send the log file when no Mac is around"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invia il file di log, ad esempio su Telegram"
           }
         }
       }
@@ -122223,6 +125626,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sign in with Google"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accedi con Google"
           }
         }
       }
@@ -130404,6 +133813,23 @@
         }
       }
     },
+    "source_spare_account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Second account of %1$@: used when it hits its limit"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secondo account di %1$@: entra in gioco quando quello arriva al limite"
+          }
+        }
+      }
+    },
     "source_unreachable" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -133678,6 +137104,12 @@
             "state" : "translated",
             "value" : "e.g. Punjabi, Marathi, Korean…"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "es. italiano, spagnolo, coreano…"
+          }
         }
       }
     },
@@ -133688,6 +137120,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Language preference"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lingua preferita"
           }
         }
       }
@@ -134311,6 +137749,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Brani che ti piacciono"
+          }
+        }
+      }
+    },
+    "spotify_menu_read_only_note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This playlist lives on Spotify, which BitChord only reads: it can't be renamed, reordered or deleted here. Save as playlist makes your own copy, which can."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa playlist è su Spotify, che BitChord può solo leggere: qui non si può rinominare, riordinare o eliminare. \"Salva come playlist\" crea una tua copia, che invece si può modificare."
+          }
+        }
+      }
+    },
+    "spotify_preparing_songs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getting the songs from Spotify…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recupero i brani da Spotify…"
+          }
+        }
+      }
+    },
+    "spotify_save_as_playlist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save as playlist"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salva come playlist"
+          }
+        }
+      }
+    },
+    "spotify_save_as_playlist_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save the playlist"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile salvare la playlist"
+          }
+        }
+      }
+    },
+    "spotify_saved_as_playlist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved as “%1$@” in your playlists"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvata come “%1$@” nelle tue playlist"
           }
         }
       }
@@ -139070,6 +142593,12 @@
             "state" : "translated",
             "value" : "For BitChord testers. Lets addon verification work on this phone with an unlocked bootloader."
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per i tester di BitChord. Permette la verifica degli addon su questo telefono con il bootloader sbloccato."
+          }
         }
       }
     },
@@ -139080,6 +142609,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A tester code is saved on this phone. Enter a new one to replace it, or remove it."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su questo telefono è salvato un codice tester. Inseriscine uno nuovo per sostituirlo, oppure rimuovilo."
           }
         }
       }
@@ -139103,6 +142638,12 @@
             "state" : "translated",
             "value" : "Tester code removed"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codice tester rimosso"
+          }
         }
       }
     },
@@ -139114,6 +142655,12 @@
             "state" : "translated",
             "value" : "Tester code saved"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codice tester salvato"
+          }
         }
       }
     },
@@ -139124,6 +142671,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tester code"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codice tester"
           }
         }
       }
@@ -140483,6 +144036,12 @@
             "state" : "translated",
             "value" : "%1$@ & Similar Artists"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ e artisti simili"
+          }
         }
       }
     },
@@ -140493,6 +144052,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Discovery Station"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stazione scoperta"
           }
         }
       }
@@ -140505,6 +144070,12 @@
             "state" : "translated",
             "value" : "Featuring %1$@"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con %1$@"
+          }
         }
       }
     },
@@ -140515,6 +144086,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Made for You"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creato per te"
           }
         }
       }
@@ -140527,6 +144104,12 @@
             "state" : "translated",
             "value" : "Mood for You"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo mood"
+          }
         }
       }
     },
@@ -140537,6 +144120,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@’s Station"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stazione di %1$@"
           }
         }
       }
@@ -140549,6 +144138,12 @@
             "state" : "translated",
             "value" : "New from %1$@"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Novità da %1$@"
+          }
         }
       }
     },
@@ -140560,6 +144155,12 @@
             "state" : "translated",
             "value" : "Your Station"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tua stazione"
+          }
         }
       }
     },
@@ -140570,6 +144171,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Top Picks for You"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scelti per te"
           }
         }
       }
@@ -146861,6 +150468,12 @@
             "state" : "translated",
             "value" : "Watch"
           }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orologio"
+          }
         }
       }
     },
@@ -146871,6 +150484,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Play on your watch’s speaker or headphones"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riproduci dall'altoparlante o dalle cuffie dell'orologio"
           }
         }
       }
@@ -155288,6 +158907,968 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "YouTube Music 拒绝了此请求，请尝试重新登录。"
+          }
+        }
+      }
+    },
+    "ai_pricing_groq" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free tier: a GroqCloud key works without a card, within daily limits for each model (about a thousand requests a day on the larger models)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piano gratuito: una chiave GroqCloud funziona senza carta, entro limiti giornalieri per ogni modello (circa mille richieste al giorno sui modelli più grandi)."
+          }
+        }
+      }
+    },
+    "ai_pricing_openrouter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free models only: BitChord uses just OpenRouter's models marked free, which need no credit (about 50 requests a day without a top-up)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo modelli gratuiti: BitChord usa soltanto i modelli di OpenRouter segnati come gratuiti, che non richiedono credito (circa 50 richieste al giorno senza ricarica)."
+          }
+        }
+      }
+    },
+    "audio_first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio first"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Priorità all'audio"
+          }
+        }
+      }
+    },
+    "audio_first_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When the connection is weak, animated covers and music videos pause first so the music keeps its quality."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con una connessione debole mette in pausa prima copertine animate e video, così la musica mantiene la qualità."
+          }
+        }
+      }
+    },
+    "settings_info_audio_first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps the connection for the music when it gets weak."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiene la connessione per la musica quando diventa debole."
+          }
+        }
+      }
+    },
+    "settings_info_audio_first_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animated covers (canvas) and the music-video picture stream for the whole song and compete with the audio. With this on, the app watches the connection: when it measures too slow for your audio quality and those extras together, or Low Data Mode is on, it pauses them first, before Adapt to the connection has to lower the audio. When the connection recovers they come back on their own. Your canvas and video settings are not changed."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le copertine animate (canvas) e il video musicale restano in streaming per tutto il brano e tolgono banda all'audio. Con questa opzione l'app controlla la connessione: quando è troppo lenta per la qualità audio scelta più questi extra, o è attiva la modalità Dati ridotti, li mette in pausa per primi, prima che Adatta alla connessione debba abbassare l'audio. Quando la connessione torna buona riappaiono da soli. Le tue impostazioni di canvas e video non vengono cambiate."
+          }
+        }
+      }
+    },
+    "settings_info_audio_first_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On, above all if you listen on mobile data. It does nothing while the connection is good: it steps in only when the music would otherwise have to drop quality."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo, soprattutto se ascolti con i dati mobili. Con una buona connessione non fa nulla: interviene solo quando altrimenti la musica dovrebbe scendere di qualità."
+          }
+        }
+      }
+    },
+    "mark_problem" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark a problem here"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segnala un problema qui"
+          }
+        }
+      }
+    },
+    "mark_problem_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writes a marker into the diagnostic log at this moment, with the track and position playing, so the problem can be found in the log."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scrive un segno nel log diagnostico in questo momento, con il brano e il punto in riproduzione, così il problema si ritrova nel log."
+          }
+        }
+      }
+    },
+    "problem_marked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marked in the log · #%1$lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segnato nel log · n. %1$lld"
+          }
+        }
+      }
+    },
+    "playback_speed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiedergabegeschwindigkeit"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playback speed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velocidad de reproducción"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vitesse de lecture"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "מהירות הפעלה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "प्लेबैक की गति"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kecepatan pemutaran"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velocità di riproduzione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生速度"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prędkość odtwarzania"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velocidade de reprodução"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скорость воспроизведения"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ความเร็วในการเล่น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oynatma hızı"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tốc độ phát"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放速度"
+          }
+        }
+      }
+    },
+    "reset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurücksetzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réinitialiser"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "איפוס"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "रीसेट करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atur ulang"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ripristina"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リセット"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resetuj"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redefinir"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "รีเซ็ต"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sıfırla"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đặt lại"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重置"
+          }
+        }
+      }
+    },
+    "export_to_files" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In „Dateien“ exportieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export to Files"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar a Archivos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter vers Fichiers"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ייצוא לקבצים"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ाइल्स में एक्सपोर्ट करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ekspor ke File"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esporta in File"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“ファイル”に書き出す"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eksportuj do Plików"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar para Arquivos"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспортировать в «Файлы»"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ส่งออกไปยังไฟล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dosyalar’a aktar"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xuất sang Tệp"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出到“文件”"
+          }
+        }
+      }
+    },
+    "control_next_track" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nächster Titel"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Track"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siguiente canción"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titre suivant"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "השיר הבא"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अगला गाना"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagu berikutnya"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brano successivo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次の曲"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Następny utwór"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Próxima faixa"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Следующий трек"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เพลงถัดไป"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sonraki parça"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bài tiếp theo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一首"
+          }
+        }
+      }
+    },
+    "control_play_pause" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiedergabe/Pause"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play/Pause"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reproducir/Pausar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture/Pause"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הפעלה/השהיה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "चलाएँ/रोकें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Putar/Jeda"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riproduci/Pausa"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再生／一時停止"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odtwórz/Wstrzymaj"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reproduzir/Pausar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Воспроизведение/Пауза"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เล่น/หยุดชั่วคราว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oynat/Duraklat"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phát/Tạm dừng"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放/暂停"
+          }
+        }
+      }
+    },
+    "control_quick_search" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schnellsuche"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick Search"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Búsqueda rápida"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche rapide"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "חיפוש מהיר"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "त्वरित खोज"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pencarian cepat"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ricerca rapida"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クイック検索"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szybkie wyszukiwanie"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pesquisa rápida"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Быстрый поиск"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ค้นหาด่วน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hızlı arama"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tìm kiếm nhanh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "快速搜索"
+          }
+        }
+      }
+    },
+    "control_sleep_timer_description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einen 30-Minuten-Timer starten oder den laufenden Timer abbrechen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start a 30-minute sleep timer or cancel the current timer."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicia un temporizador de 30 minutos o cancela el actual."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lancez un minuteur de 30 minutes ou annulez le minuteur en cours."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הפעלת טיימר שינה ל-30 דקות או ביטול הטיימר הפעיל."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 मिनट का स्लीप टाइमर शुरू करें या मौजूदा टाइमर रद्द करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mulai pengatur waktu tidur 30 menit atau batalkan pengatur waktu yang aktif."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avvia un timer di spegnimento di 30 minuti o annulla quello attivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30分のスリープタイマーを開始するか、現在のタイマーを解除します。"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ustaw wyłącznik czasowy na 30 minut lub anuluj bieżący timer."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicie um temporizador de 30 minutos ou cancele o temporizador atual."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запустите таймер сна на 30 минут или отмените текущий таймер."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ตั้งเวลาปิดเพลงใน 30 นาทีหรือยกเลิกตัวจับเวลาปัจจุบัน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 dakikalık bir uyku zamanlayıcısı başlatın veya mevcut zamanlayıcıyı iptal edin."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hẹn giờ tắt nhạc sau 30 phút hoặc hủy hẹn giờ hiện tại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "启动 30 分钟睡眠定时器或取消当前定时器。"
+          }
+        }
+      }
+    },
+    "karaoke_separation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separate the voice for karaoke"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separa la voce per il karaoke"
+          }
+        }
+      }
+    },
+    "karaoke_separation_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The karaoke slider uses an on-device model for a cleaner voice and backing track; uses more battery while the slider is off centre"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo slider del karaoke usa un modello sul telefono per una voce e una base più pulite; consuma più batteria mentre lo slider è fuori dal centro"
+          }
+        }
+      }
+    },
+    "settings_info_karaoke_separation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Makes the karaoke slider in the lyrics much cleaner by separating the voice from the music with a model that runs on the iPhone."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rende molto più pulito lo slider del karaoke nei testi, separando la voce dalla musica con un modello che gira sull'iPhone."
+          }
+        }
+      }
+    },
+    "settings_info_karaoke_separation_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without this, the slider uses an instant trick: it turns down what is in the centre of the stereo image, where the lead voice usually sits. It costs nothing but leaves backing vocals and reverb, and can take bass and drums with it. With this on, once you move the slider off the centre the app separates the voice of the song playing, a few seconds ahead of what you hear, and the slider then moves between the real voice and the real backing track. Until the separation catches up (the first seconds, or right after a jump in the song) the instant trick fills in, with a smooth switch. It runs only while the app is open and the slider is off the centre, stops at the next song, and uses nothing online. Off by default."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Senza questa opzione lo slider usa un trucco istantaneo: abbassa ciò che sta al centro dell'immagine stereo, dove di solito c'è la voce principale. Non costa nulla, ma lascia i cori e il riverbero e può portarsi via un po' di basso e batteria. Con questa opzione attiva, appena sposti lo slider fuori dal centro l'app separa la voce del brano in riproduzione, qualche secondo prima di quello che ascolti, e lo slider passa così tra la voce vera e la base vera. Finché la separazione non è pronta (i primi secondi, o subito dopo un salto nel brano) lavora il trucco istantaneo, con un passaggio senza scatti. Funziona solo con l'app aperta e lo slider fuori dal centro, si ferma al brano successivo e non usa nulla online. Disattivata di default."
+          }
+        }
+      }
+    },
+    "settings_info_karaoke_separation_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you use the karaoke slider to sing along or to listen to the voice alone: the difference is clear. Off if you never touch the slider, or when the battery is low."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivala se usi lo slider del karaoke per cantare sulla base o per ascoltare solo la voce: la differenza si sente. Lasciala spenta se lo slider non lo usi mai, o quando la batteria è scarica."
           }
         }
       }

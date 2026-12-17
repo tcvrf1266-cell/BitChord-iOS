@@ -109,6 +109,7 @@ final class HomePins {
 /// given its own menu (Unpin among it) with a hold.
 struct HomePinnedShelf: View {
     @Environment(AppModel.self) private var model
+    @State private var heldSpotify: ShelfItem?
     private var pins: HomePins { .shared }
 
     var body: some View {
@@ -118,6 +119,7 @@ struct HomePinnedShelf: View {
                 onOpen: { open($0) },
                 onMenu: { menu($0) }
             )
+            .spotifyPinDialog(held: $heldSpotify)
         }
     }
 
@@ -132,6 +134,15 @@ struct HomePinnedShelf: View {
     }
 
     private func open(_ card: ShelfItem) {
+        // A Spotify playlist opens its own page, from what was pinned if the Spotify library
+        // hasn't been read yet this launch.
+        if let browseId = card.browseId, SpotifyPlaylistsFeed.isSpotify(browseId) {
+            let route = SpotifyPlaylistsFeed.shared.route(for: browseId)
+                ?? SpotifyPlaylistRoute(id: String(browseId.dropFirst(SpotifyPlaylistsFeed.browsePrefix.count)),
+                                        name: card.title, owner: nil, imageUrl: card.thumbnailUrl)
+            model.router.open(.spotifyPlaylist(route))
+            return
+        }
         if let item = page(for: card) {
             model.router.open(AppRoute.item(item))
         } else {
@@ -140,11 +151,40 @@ struct HomePinnedShelf: View {
     }
 
     private func menu(_ card: ShelfItem) {
+        // A Spotify playlist gets its own menu, the same sheet with the rows that can act on it.
+        if let item = page(for: card), SpotifyPlaylistsFeed.isSpotify(item.browseId) {
+            Haptics.shared.play(.tap)
+            heldSpotify = card
+            return
+        }
         if let item = page(for: card) {
             Haptics.shared.play(.tap)
             model.router.present(.browseActions(item))
         } else {
             BrowseNavigator(app: model).openCardMenu(card)
         }
+    }
+}
+
+
+/// The menu a held Spotify playlist card opens (Library, its Show all, Home's pins): the same
+/// sheet as every other playlist's, with the rows that can act on a Spotify playlist.
+struct SpotifyPinDialog: ViewModifier {
+    @Binding var held: ShelfItem?
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: Binding(get: { held.flatMap(SpotifyActionsSheet.route(for:)) != nil },
+                                           set: { if !$0 { held = nil } })) {
+            if let card = held, let route = SpotifyActionsSheet.route(for: card) {
+                SpotifyActionsSheet(route: route)
+                    .presentationDetents([.medium, .large])
+            }
+        }
+    }
+}
+
+extension View {
+    func spotifyPinDialog(held: Binding<ShelfItem?>) -> some View {
+        modifier(SpotifyPinDialog(held: held))
     }
 }

@@ -170,7 +170,12 @@ final class PlaybackDeck: TransitionDeck {
     var onEvent: ((PlaybackDeck, DeckEvent) -> Void)?
 
     private(set) var current: DeckEntry? {
-        didSet { if current !== oldValue { stopHolding() } }
+        didSet {
+            if current !== oldValue {
+                stopHolding()
+                glitchLines = 0
+            }
+        }
     }
     private(set) var queued: DeckEntry?
     private(set) var hasEnded = false
@@ -182,6 +187,9 @@ final class PlaybackDeck: TransitionDeck {
     /// track" is armed, so the next track is never heard.
     var advancesAutomatically = true { didSet { updateActionAtItemEnd() } }
     private var pendingSeek: TimeInterval?
+    /// When ``seek(to:completion:)`` was last asked, in uptime seconds: a step back soon after is
+    /// that seek landing, not audio heard twice.
+    private var lastSeekAskedAt: TimeInterval?
     /// Preroll state for a deck armed to start a crossfade: requested, running, done.
     private var wantsPreroll = false
     private var prerolling = false
@@ -199,6 +207,16 @@ final class PlaybackDeck: TransitionDeck {
     /// (see ``holdForBytes()``). The listener still wants it playing, so it shows as buffering.
     private(set) var isHeldForBytes = false
     private var holdTask: Task<Void, Never>?
+    /// Audio not heard while the player said it was playing (see ``PlayheadWatch``).
+    private var playheadWatch = PlayheadWatch()
+    /// When AVPlayer reported the current entry stalled, and where: the stall is logged again
+    /// with its length when the player plays on.
+    private var stallStarted: (uptime: TimeInterval, at: TimeInterval, track: String)?
+    /// Glitch lines logged for the current entry; past ``maxGlitchLines`` they are only counted.
+    private var glitchLines = 0
+    static let maxGlitchLines = 12
+    /// The latest glitches on this deck, newest last, for tests and the engine's diagnostics.
+    private(set) var recentGlitches: [DeckGlitch] = []
     private var playerObservations: [NSKeyValueObservation] = []
     private var itemObservations: [ObjectIdentifier: [NSKeyValueObservation]] = [:]
     private var itemNotifications: [ObjectIdentifier: [NSObjectProtocol]] = [:]
@@ -217,6 +235,7 @@ final class PlaybackDeck: TransitionDeck {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.startIfBuffered()
+                    self.stallEndedIfPlaying()
                     self.onEvent?(self, .timeControlChanged)
                 }
             }
@@ -245,6 +264,7 @@ final class PlaybackDeck: TransitionDeck {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.holdIfRunningOut()
+                self.watchPlayhead()
                 handler(self)
             }
         }
@@ -327,6 +347,12 @@ final class PlaybackDeck: TransitionDeck {
         rebuffering = false
         startedOnBufferEnd = nil
         reportedNothingBuffered = false
+        if let stall = stallStarted {
+            let ms = Int(((ProcessInfo.processInfo.systemUptime - stall.uptime) * 1_000).rounded())
+            TrackLog.i(Self.glitchCategory, "stall at \(String(format: "%.1f", stall.at))s ended by a seek or a new item after \(ms) ms "
+                + "(deck \(id.rawValue))", about: stall.track)
+        }
+        stallStarted = nil
     }
 
     /// What the player makes of `entry`'s buffer, as one log line: what tells a start that waited
@@ -424,6 +450,7 @@ final class PlaybackDeck: TransitionDeck {
         hasEnded = false
         failure = nil
         pendingSeek = nil
+        stallStarted = nil
         resetPreroll()
     }
 
@@ -506,11 +533,21 @@ final class PlaybackDeck: TransitionDeck {
         didSet { player.volume = storedVolume * sleepGain }
     }
 
+    /// A change on a deck that is sounding goes through `playImmediately(atRate:)`, not `rate =`.
+    /// With waiting to minimise stalls on (``startPlayer()``), setting `rate` makes AVPlayer judge the
+    /// buffer again, and a stream it calls not "likely to keep up" stops until ``startIfBuffered()``
+    /// starts it: the timebase read 0 at rate 0.99 right after a blend, and Automix's sixteen-step
+    /// ease back to the song's own tempo lost 3 to 4 s of audio in stutters (log 2026-12-15).
     var rate: Float {
         get { player.defaultRate }
         set {
             player.defaultRate = newValue
-            if player.rate != 0 { player.rate = newValue }
+            guard player.rate != 0 else { return }
+            if player.timeControlStatus == .playing {
+                player.playImmediately(atRate: newValue)
+            } else {
+                player.rate = newValue
+            }
         }
     }
 
@@ -564,6 +601,7 @@ final class PlaybackDeck: TransitionDeck {
         guard let entry = current else { return }
         hasEnded = false
         pendingSeek = time
+        lastSeekAskedAt = ProcessInfo.processInfo.systemUptime
         forgetBuffering()
         if isHeldForBytes {
             stopHolding()
@@ -621,6 +659,7 @@ final class PlaybackDeck: TransitionDeck {
         let at = position
         let length = entry.duration ?? 0
         isHeldForBytes = true
+        DiagnosticCounters.shared.bump(DiagnosticCounter.holdForBytes)
         player.pause()
         PlaybackLog.info("\(entry.item.id): stopped at \(String(format: "%.1f", at))s of \(String(format: "%.1f", length))s, "
             + "the end of what has arrived [\(entry.loadedDescription)]; fetching more", about: entry.item.trackID)
@@ -774,7 +813,10 @@ final class PlaybackDeck: TransitionDeck {
             center.addObserver(forName: AVPlayerItem.playbackStalledNotification, object: entry.playerItem, queue: .main) { [weak self, weak entry] _ in
                 MainActor.assumeIsolated {
                     guard let self, let entry else { return }
-                    if entry === self.current { self.rebuffering = true }
+                    if entry === self.current {
+                        self.rebuffering = true
+                        self.stallBegan(entry)
+                    }
                     self.onEvent?(self, .stalled(entry))
                 }
             },
@@ -818,5 +860,104 @@ final class PlaybackDeck: TransitionDeck {
         if queued != nil, advancesAutomatically { return }
         hasEnded = true
         onEvent?(self, .endedWithoutAdvancing(entry))
+    }
+}
+
+// MARK: - Glitches
+
+/// One stall or hiccup a deck noticed.
+struct DeckGlitch: Equatable {
+    enum Kind: Equatable {
+        case stall
+        case hiccup(lost: TimeInterval)
+    }
+
+    var kind: Kind
+    var itemID: String
+    /// Where in the item, in seconds.
+    var at: TimeInterval
+}
+
+extension PlaybackDeck {
+    /// The log category of every stall and hiccup line, so they can be found in one search.
+    static let glitchCategory = "Glitch"
+    static let maxRecentGlitches = 32
+    /// How close to an item's end the playhead is no longer compared with the wall clock.
+    static let endMargin: TimeInterval = 0.6
+    /// How long after a seek is asked a step back is still that seek landing.
+    static let seekSettleTime: TimeInterval = 2
+
+    /// AVPlayer ran out of audio while playing `entry`.
+    func stallBegan(_ entry: DeckEntry) {
+        let at = position
+        DiagnosticCounters.shared.bump(DiagnosticCounter.stall)
+        record(DeckGlitch(kind: .stall, itemID: entry.item.id, at: at))
+        if stallStarted == nil { stallStarted = (ProcessInfo.processInfo.systemUptime, at, entry.item.trackID) }
+        guard countGlitchLine() else { return }
+        TrackLog.w(Self.glitchCategory, "stall at \(String(format: "%.1f", at))s on deck \(id.rawValue) at gain "
+            + "\(String(format: "%.2f", volume)): \(bufferReport(entry))", about: entry.item.trackID)
+    }
+
+    /// The player plays again after a stall: how long the listener waited.
+    func stallEndedIfPlaying() {
+        guard let stall = stallStarted, player.timeControlStatus == .playing else { return }
+        stallStarted = nil
+        let ms = Int(((ProcessInfo.processInfo.systemUptime - stall.uptime) * 1_000).rounded())
+        TrackLog.i(Self.glitchCategory, "stall at \(String(format: "%.1f", stall.at))s over after \(ms) ms (deck \(id.rawValue))",
+                   about: stall.track)
+    }
+
+    /// One position tick for ``PlayheadWatch``. Reads only what the tick reads anyway.
+    func watchPlayhead() {
+        let entry = current
+        let onPlayer = entry.map { player.currentItem === $0.playerItem } ?? false
+        let time = player.currentTime()
+        let media = time.isNumeric && time.seconds.isFinite ? time.seconds : 0
+        // The last moments of an item: its clock stops at the end before the player says it has
+        // stopped, which is not audio missing.
+        let nearEnd = entry?.duration.map { media > $0 - Self.endMargin } ?? false
+        let reading = PlayheadWatch.Reading(
+            wall: ProcessInfo.processInfo.systemUptime,
+            media: media,
+            rate: player.rate,
+            steady: wantsToPlay && onPlayer && !isHeldForBytes && pendingSeek == nil && !hasEnded && !nearEnd
+                && player.timeControlStatus == .playing,
+            item: entry.map { ObjectIdentifier($0.playerItem) }
+        )
+        let hiccup = playheadWatch.feed(reading)
+        if let jump = playheadWatch.takeBackJump(), let entry,
+           lastSeekAskedAt.map({ reading.wall - $0 > Self.seekSettleTime }) ?? true {
+            DiagnosticCounters.shared.bump(DiagnosticCounter.backJump)
+            if countGlitchLine() {
+                TrackLog.w(Self.glitchCategory, "playhead went back \(String(format: "%.1f", jump.from - jump.to)) s "
+                    + "(\(String(format: "%.1f", jump.from))s → \(String(format: "%.1f", jump.to))s) while playing, no seek asked; "
+                    + "deck \(id.rawValue), rate \(player.rate), \(String(format: "%.1f", loadedAhead(of: entry)))s buffered ahead, "
+                    + "\(entry.item.id)", about: entry.item.trackID)
+            }
+        }
+        guard let hiccup, let entry else { return }
+        // A stall is about to be (or was just) reported for the same moment: one line is enough.
+        if isWaiting || stallStarted != nil { return }
+        DiagnosticCounters.shared.bump(DiagnosticCounter.hiccup)
+        record(DeckGlitch(kind: .hiccup(lost: hiccup.lost), itemID: entry.item.id, at: hiccup.at))
+        guard countGlitchLine() else { return }
+        TrackLog.w(Self.glitchCategory, "hiccup: \(Int((hiccup.lost * 1_000).rounded())) ms of audio not heard at "
+            + "\(String(format: "%.1f", hiccup.at))s over \(String(format: "%.2f", hiccup.span))s while playing, no stall reported; "
+            + "deck \(id.rawValue) at gain \(String(format: "%.2f", volume)), rate \(player.rate), "
+            + "\(String(format: "%.1f", loadedAhead(of: entry)))s buffered ahead, \(entry.item.id)", about: entry.item.trackID)
+    }
+
+    private func record(_ glitch: DeckGlitch) {
+        recentGlitches.append(glitch)
+        if recentGlitches.count > Self.maxRecentGlitches { recentGlitches.removeFirst() }
+    }
+
+    /// Whether another line may be logged for the current entry.
+    private func countGlitchLine() -> Bool {
+        glitchLines += 1
+        if glitchLines == Self.maxGlitchLines + 1, let entry = current {
+            TrackLog.w(Self.glitchCategory, "more glitches on \(entry.item.id) are only counted from here", about: entry.item.trackID)
+        }
+        return glitchLines <= Self.maxGlitchLines
     }
 }

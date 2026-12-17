@@ -66,6 +66,7 @@ extension AudioPlayerEngine: CrossfadeHost {
         let incoming = standby
         active = incoming
         standby = outgoing
+        let before = HandoffTrace.Before(hadQueued: outgoing.queued != nil, action: outgoing.player.actionAtItemEnd)
         // The outgoing deck runs up to its track's natural end, where the queue player would advance
         // into the next track — the one now playing on the other deck — a second time, on top of
         // itself. With nothing queued it stops there instead, which the controller reads as the tail
@@ -74,6 +75,7 @@ extension AudioPlayerEngine: CrossfadeHost {
         updateAdvancePolicy()
         guard let entry = incoming.current else { return }
         PlaybackLog.debug("handoff at cue=\(incoming.position)s out=\(outgoing.position)s", about: entry.item.trackID)
+        HandoffTrace.start(outgoing: outgoing, incoming: incoming, before: before, about: entry.item.trackID)
         itemBecameCurrent(entry.item, reason: .crossfade)
         entryBecameCurrent(entry)
     }
@@ -84,9 +86,33 @@ extension AudioPlayerEngine: CrossfadeHost {
         deck.retire(rate: rate)
     }
 
+    /// Undoing a beatmatch stretch at once is a tempo jump the ear catches (Automix plays an
+    /// incoming song up to several percent off its own tempo through the blend). A change over
+    /// ``rateRampThreshold`` on the playing deck eases back over ``rateRampLength`` instead, the
+    /// way a DJ lets the pitch fader return; anything else is set at once.
     func setRate(_ rate: Float, on deck: TransitionDeck) {
-        (deck as? PlaybackDeck)?.rate = rate
+        guard let deck = deck as? PlaybackDeck else { return }
+        rateRampTask?.cancel()
+        rateRampTask = nil
+        let from = deck.rate
+        guard deck === active, abs(from - rate) > Self.rateRampThreshold else {
+            deck.rate = rate
+            return
+        }
+        let steps = Self.rateRampSteps
+        let pause = Self.rateRampLength / Double(steps)
+        rateRampTask = Task { @MainActor [weak self, weak deck] in
+            for step in 1...steps {
+                guard (try? await Task.sleep(for: .seconds(pause))) != nil else { return }
+                guard let self, let deck, deck === self.active, !self.crossfade.isTransitioning else { return }
+                deck.rate = from + (rate - from) * Float(step) / Float(steps)
+            }
+        }
     }
+
+    static let rateRampThreshold: Float = 0.004
+    static let rateRampLength: TimeInterval = 4
+    static let rateRampSteps = 16
 
     func finishSleepFade(on deck: TransitionDeck) {
         deck.playWhenReady = false
@@ -142,5 +168,63 @@ extension AudioPlayerEngine: CrossfadeHost {
 
     func settleSession(at position: TimeInterval) {
         seek(to: position)
+    }
+}
+
+/// Both decks in the second and a half after a crossfade's handoff, as one log line.
+///
+/// The 1.11.82 log showed the outgoing track losing about half a second of audio just after most
+/// handoffs (`Glitch` hiccups on the outgoing deck, Bluetooth). Which player stopped, for how long,
+/// and whether the handoff had just changed the outgoing player's queue is what tells the causes
+/// apart; this reads it off the players at fixed moments. Main thread only, a handful of property
+/// reads per moment, nothing on the audio thread.
+@MainActor
+enum HandoffTrace {
+    struct Before {
+        /// The outgoing deck still held the next track queued (the handoff then stops it advancing).
+        var hadQueued: Bool
+        var action: AVPlayer.ActionAtItemEnd
+    }
+
+    /// Milliseconds after the handoff at which both decks are read.
+    static let moments: [Int] = [0, 250, 500, 750, 1_000, 1_500]
+
+    static func start(outgoing: PlaybackDeck, incoming: PlaybackDeck, before: Before, about track: String) {
+        let after = outgoing.player.actionAtItemEnd
+        Task { @MainActor [weak outgoing, weak incoming] in
+            let start = ContinuousClock.now
+            var readings: [String] = []
+            for moment in moments {
+                try? await Task.sleep(until: start + .milliseconds(moment), clock: .continuous)
+                guard let outgoing, let incoming else { return }
+                readings.append("+\(moment) out \(describe(outgoing)) in \(describe(incoming))")
+            }
+            guard let outgoing else { return }
+            PlaybackLog.debug("handoff trace, outgoing deck \(outgoing.id.rawValue) "
+                + "(queued item: \(before.hadQueued ? "yes" : "no"), at item end: \(name(before.action)) → \(name(after))): "
+                + readings.joined(separator: " | "), about: track)
+        }
+    }
+
+    /// `244.180s r1.00 tb1.00 playing`: position, player rate, the item's timebase rate, status.
+    static func describe(_ deck: PlaybackDeck) -> String {
+        let time = deck.player.currentTime()
+        let position = time.isNumeric && time.seconds.isFinite ? String(format: "%.3f", time.seconds) : "-"
+        let timebase = deck.player.currentItem?.timebase.map { String(format: "%.2f", CMTimebaseGetRate($0)) } ?? "-"
+        let status = switch deck.player.timeControlStatus {
+        case .playing: "playing"
+        case .paused: "paused"
+        default: "waiting"
+        }
+        return "\(position)s r\(String(format: "%.2f", deck.player.rate)) tb\(timebase) \(status) g\(String(format: "%.2f", deck.volume))"
+    }
+
+    static func name(_ action: AVPlayer.ActionAtItemEnd) -> String {
+        switch action {
+        case .advance: "advance"
+        case .pause: "pause"
+        case .none: "none"
+        @unknown default: "other"
+        }
     }
 }

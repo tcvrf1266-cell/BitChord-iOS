@@ -36,6 +36,10 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         })
     }
 
+    /// Left alone after a rate limit for now: another account on the same server takes its turn
+    /// (``SourceRegistry/accountTurns(_:)``).
+    public var isResting: Bool { client.isResting }
+
     // MARK: Health
 
     /// Whether this addon is there and usable. The manifest answers reachable, well formed and
@@ -103,6 +107,17 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     // MARK: Stream
 
     public func stream(trackId: String, tier: StreamRequest.Tier) async throws -> ResolvedStream? {
+        switch try await lookUp(trackId, tier) {
+        case .found(let stream): return stream
+        case .notHeld, .unreachable: return nil
+        }
+    }
+
+    public func streamDirectly(trackId: String, tier: StreamRequest.Tier) async throws -> DirectAnswer {
+        try await lookUp(trackId, tier)
+    }
+
+    private func lookUp(_ trackId: String, _ tier: StreamRequest.Tier) async throws -> DirectAnswer {
         let tierName = ModuleSource.tierName(tier)
         let answer: AddonStream
         switch await client.stream(trackId, tier: tierName) {
@@ -111,19 +126,21 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         case .failure(let failure):
             if failure is CancellationError { throw failure }
             // A 404 is the addon saying it does not hold this recording: a miss, no log line.
-            if (failure as? AddonError) != .notFound {
+            let missed = (failure as? AddonError) == .notFound
+            if !missed {
                 SourcesLog.w("\(displayName): stream failed for \(trackId) — \(failure.localizedDescription)")
             }
-            return try await fromRow(trackId, tierName)
+            if let row = try await fromRow(trackId, tierName) { return .found(row) }
+            return missed ? .notHeld : .unreachable
         }
         guard let url = answer.url.nonBlank else {
             // It answered, and has nothing for this one. Its own words when it gave any: some are a
             // backend that came up empty, others a credential to set on the addon's setup page.
             let why = answer.error?.nonBlank.map { " — \($0)" } ?? ""
             SourcesLog.w("\(displayName): no stream for \(trackId)\(why)")
-            return try await fromRow(trackId, tierName)
+            return try await fromRow(trackId, tierName).map(DirectAnswer.found) ?? .notHeld
         }
-        return try await openable(url, answer, trackId: trackId, tierName: tierName)
+        return try await openable(url, answer, trackId: trackId, tierName: tierName).map(DirectAnswer.found) ?? .notHeld
     }
 
     /// The stream the search row carried, when `/stream` had nothing. Not used in place of the call

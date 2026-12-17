@@ -1,4 +1,5 @@
 import AVFoundation
+import BitChordCore
 import XCTest
 @testable import Playback
 
@@ -91,26 +92,40 @@ final class CrossfadePlaybackTests: EngineTestCase {
         XCTAssertFalse(h.engine.isSmartMixInProgress, "a plain crossfade is not advertised as a mix")
     }
 
-    /// Taking the queued item off a player this near its item's end cuts the outgoing track's sound
-    /// just as the incoming one starts. It stays on the player, unused, until the deck retires.
-    func testTheHandoffLeavesTheOutgoingPlayersQueueInPlace() async throws {
+    /// Neither deck stalls or falls behind the wall clock through a crossfade: what the listener
+    /// would hear as a stutter in the transition (`PlayheadWatch`). Checked on the real players,
+    /// so a change that makes the incoming deck start late or starve shows here, not on the phone.
+    func testACrossfadePlaysThroughWithoutAStallOrAHiccup() async throws {
+        let first = try tone(5, frequency: 440, name: "xfade-glitch-1")
+        let second = try tone(5, frequency: 660, name: "xfade-glitch-2")
+        let h = harness(queue: [first, second])
+        h.engine.crossfadeDuration = 2
+        h.engine.load(first, playWhenReady: true)
+        await waitUntil("handoff", timeout: 10) { h.engine.currentItem?.id == second.id }
+        await waitUntil("the fade over", timeout: 8) { !h.engine.isTransitioning }
+        await pause(for: 1)
+        let glitches = h.engine.deck(.a).recentGlitches + h.engine.deck(.b).recentGlitches
+        // On a failure, what both decks did after the handoff (HandoffTrace) says which one stopped.
+        let trace: [String] = TrackLog.shared.heldLines.map(\.text).filter { $0.contains("handoff trace") }
+        XCTAssertEqual(glitches, [], "a crossfade between two local files plays without a stall or a hiccup; "
+            + (trace.isEmpty ? "no handoff trace held" : trace.joined(separator: " // ")))
+    }
+
+    /// With a crossfade on, the next track comes in on the other deck: nothing is queued on the
+    /// playing deck's player, whose preparing a gapless copy stalled the outgoing track at the handoff.
+    func testWithACrossfadeOnNothingIsQueuedBehindThePlayingTrack() async throws {
         let first = try tone(4, name: "xfade-queue-1")
         let second = try tone(4, frequency: 550, name: "xfade-queue-2")
         let h = harness(queue: [first, second])
         h.engine.crossfadeDuration = 1
         h.engine.load(first, playWhenReady: true)
         let deck = h.engine.deck(h.engine.activeDeckID)
-        await waitUntil("preloaded") { deck.queued?.item.id == second.id }
-        let queuedItem = try XCTUnwrap(deck.queued).playerItem
+        await pause(for: 1.5)
+        XCTAssertNil(deck.queued, "no gapless copy on the playing deck")
+        XCTAssertEqual(deck.player.items().count, 1)
 
         await waitUntil("handoff", timeout: 8) { h.engine.currentItem?.id == second.id }
-
-        XCTAssertTrue(deck.player.items().contains(queuedItem), "still on the player while the outgoing track is heard")
-        XCTAssertNil(deck.queued)
-        XCTAssertEqual(deck.player.actionAtItemEnd, .pause, "and it never goes on to it")
-
-        await waitUntil("the fade over", timeout: 8) { !h.engine.isTransitioning }
-        XCTAssertTrue(deck.player.items().isEmpty, "gone with the deck")
+        XCTAssertEqual(deck.player.items().count, 1, "the outgoing player plays out its own track only")
     }
 
     func testTheFadeStartsWhereTheOutgoingTrackHasOverlapLeft() async throws {

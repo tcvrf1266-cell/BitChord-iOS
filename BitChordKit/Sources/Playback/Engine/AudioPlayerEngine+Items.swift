@@ -353,6 +353,17 @@ extension AudioPlayerEngine {
         preloadUpcoming()
     }
 
+    /// Whether `next` will come in on the standby deck (a crossfade or Automix), so the playing deck
+    /// needs no gapless copy of it. Not for a plain crossfade's repeat-one (it loops gaplessly), a
+    /// sleep timer stopping after this track, transitions held off, or Automix alone between video rows.
+    func nextComesInOnTheOtherDeck(_ next: PlayableItem) -> Bool {
+        guard crossfadeDuration > 0 || automixEnabled, let current = currentItem else { return false }
+        if next.id == current.id, !automixEnabled { return false }
+        if sleepsAfterCurrentTrack || transitionsSuspended { return false }
+        if automixEnabled, crossfadeDuration == 0, current.isVideoOrigin || next.isVideoOrigin { return false }
+        return true
+    }
+
     /// Queues the upcoming item on the session deck. Deferred until the current item's entry is on
     /// the deck; called again from there.
     func preloadUpcoming() {
@@ -384,6 +395,12 @@ extension AudioPlayerEngine {
                     await entry.playerItem.seek(to: CMTime(seconds: target, preferredTimescale: 1_000), toleranceBefore: .zero, toleranceAfter: .zero)
                     guard self.upcomingItem?.id == next.id, deck === self.active, deck.current === currentEntry else { return }
                 }
+                // With a crossfade or Automix to come, the next track starts on the other deck and
+                // this copy is only opened (resolved and warmed for that deck). Queued on the playing
+                // deck, its player prepared it for a gapless advance right as the incoming track
+                // started, and the outgoing track stood still for 0.2 to 0.9 s (CI and the iPhone log,
+                // 2026-12-13): heard as the song dropping out at every transition.
+                guard !self.nextComesInOnTheOtherDeck(next) else { return }
                 deck.enqueue(entry)
             } catch is CancellationError {
                 return
@@ -477,6 +494,7 @@ extension AudioPlayerEngine {
         }
         updatePlayingState()
         if skipSilence { enforceSkipSilence(on: deck, entry: entry) }
+        watchQuiet(on: deck, entry: entry)
     }
 }
 

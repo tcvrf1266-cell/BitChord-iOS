@@ -460,11 +460,13 @@ final class SleepTimerTests: XCTestCase {
         let fromList = await songMenuLabels(song, app: app, harness: harness)
         XCTAssertTrue(fromList.contains(L10n.playNext), "the menu drew its rows: \(fromList)")
         XCTAssertFalse(fromList.contains { $0.hasPrefix(L10n.sleepTimer) })
+        XCTAssertFalse(fromList.contains { $0.hasPrefix(L10n.playbackSpeed) })
 
         // From the player: the sleep timer, and once armed, what's armed.
         app.router.nowPlaying.open()
         let fromPlayer = await songMenuLabels(song, app: app, harness: harness)
         XCTAssertTrue(fromPlayer.contains { $0.hasPrefix(L10n.sleepTimer) }, "\(fromPlayer)")
+        XCTAssertTrue(fromPlayer.contains { $0.hasPrefix(L10n.playbackSpeed) }, "the speed row sits with it: \(fromPlayer)")
         harness.player.startSleepTimerAfterTrack()
         let armed = await songMenuLabels(song, app: app, harness: harness)
         XCTAssertTrue(armed.contains { $0.contains(L10n.afterThisSong) }, "the row says what is armed: \(armed)")

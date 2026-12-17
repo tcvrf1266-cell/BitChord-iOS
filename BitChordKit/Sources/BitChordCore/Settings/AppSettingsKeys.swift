@@ -24,10 +24,16 @@ extension AppSettings {
         case automixPerformanceMode = "automix_performance_mode"
         /// iOS only: Automix that keeps its transitions off the singing.
         case automixLyricSafe = "automix_lyric_safe"
+        /// iOS only: the karaoke slider separates the voice with the on-device model.
+        case karaokeSeparation = "karaoke_separation"
         case settingsSync = "settings_sync"
         case onboardingDone = "onboarding_done"
         case skipSilence = "skip_silence"
         case sleepTimerFadeOut = "sleep_timer_fade_out"
+        /// iOS only: start again when CarPlay comes back after dropping mid-song.
+        case resumeInCar = "resume_in_car"
+        /// iOS only: the "now playing" Live Activity, shown on the CarPlay Dashboard too.
+        case carLiveActivity = "car_live_activity"
         case showTotalDuration = "show_total_duration"
         case loudnessNormalization = "loudness_normalization"
         case dolbyAtmos = "dolby_atmos"
@@ -43,6 +49,8 @@ extension AppSettings {
         case repeatMode = "repeat_mode"
         case swipeToPlayNext = "swipe_to_play_next"
         case dontRepeatSuggestions = "dont_repeat_suggestions"
+        case queueNoDuplicates = "queue_no_duplicates"
+        case shuffleLibraryWhenEmpty = "shuffle_library_when_empty"
         case preferMusicOnly = "prefer_music_only"
         case smartVersionAlignment = "smart_version_alignment"
         case showBestPart = "show_best_part"
@@ -66,6 +74,8 @@ extension AppSettings {
         case reduceDynamicBlur = "reduce_dynamic_blur"
         case artworkGlow = "artwork_glow"
         case tintedMiniPlayer = "tinted_mini_player"
+        case pureBlack = "pure_black"
+        case pureBlackPlayer = "pure_black_player"
         case hideVolumeBar = "hide_volume_bar"
         case showQueueHistory = "show_queue_history"
         case hideSongStatus = "hide_song_status"
@@ -76,6 +86,9 @@ extension AppSettings {
 
         // Canvas
         case animatedCanvas = "animated_canvas"
+        case audioFirst = "audio_first"
+        case audioFirstSavedCanvas = "audio_first_saved_canvas"
+        case audioFirstSavedVideo = "audio_first_saved_video"
         case canvasOverCellular = "canvas_over_cellular"
         case spotifyCanvasAutoHide = "spotify_canvas_auto_hide"
         case prioritizeSpotifyCanvas = "prioritize_spotify_canvas"

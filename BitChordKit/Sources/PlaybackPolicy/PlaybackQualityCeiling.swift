@@ -93,6 +93,20 @@ public final class PlaybackQualityCeiling: Observable, @unchecked Sendable {
         return currentQuality()
     }
 
+    /// The quality chosen for the connection in hand, before any adaptive limit.
+    public var chosenQuality: AudioQuality {
+        Self.quality(on: network.status, wifi: lock.withLock { wifi }, cellular: lock.withLock { cellular })
+    }
+
+    /// The speed measured lately on the kind of connection in hand, whatever the adaptive setting.
+    public var measuredKbps: Double? {
+        guard let interface = network.status.interface else { return nil }
+        return speed.estimateKbps(cellular: interface == .cellular)
+    }
+
+    /// Calls `onSample` (on any thread) whenever a new speed sample is taken.
+    public func observeSpeed(_ onSample: @escaping @Sendable () -> Void) -> UUID { speed.observe(onSample) }
+
     /// What the adaptive limit stands on right now (nil speed and cap with the setting off).
     public var adaptiveReading: AdaptiveQualityReading {
         let status = network.status

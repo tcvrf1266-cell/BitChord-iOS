@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 /// Reads from a URL before trusting it. Port of `StreamResolver.probe`.
@@ -76,12 +77,24 @@ struct StreamURLProbe: Sendable {
             let (bytes, response) = try await session.bytes(for: request)
             guard let http = response as? HTTPURLResponse else { return .unreachable }
             let code = http.statusCode
-            if refusalCodes.contains(code) { return .refused }
-            if !(200...299).contains(code) && code != 416 { return .unreachable }
+            // Which client and what the CDN said: "refused" alone couldn't tell a missing PO token
+            // (403 past the first megabyte) from a dead URL (404/410) in the logs of 2026-12-11.
+            let client = request.url?.streamQueryValue("c") ?? "?"
+            if refusalCodes.contains(code) {
+                TrackLog.d("StreamResolution", "probe: \(client) URL answered HTTP \(code) for \(request.value(forHTTPHeaderField: "Range") ?? "")", about: nil)
+                return .refused
+            }
+            if !(200...299).contains(code) && code != 416 {
+                TrackLog.d("StreamResolution", "probe: \(client) URL answered HTTP \(code)", about: nil)
+                return .unreachable
+            }
             // A refusal dressed as a success: an error page, or the consent/captcha
             // interstitial, rather than audio.
             let type = http.value(forHTTPHeaderField: "Content-Type") ?? ""
-            if !type.hasPrefix("audio/") { return .refused }
+            if !type.hasPrefix("audio/") {
+                TrackLog.d("StreamResolution", "probe: \(client) URL answered \(code) with \(type.isEmpty ? "no type" : type), not audio", about: nil)
+                return .refused
+            }
             // Headers can arrive long before a body that never does. Insisting on the bytes is
             // the point: a trickle that yields its first byte and stalls is a failure too.
             var received: Int64 = 0

@@ -83,6 +83,8 @@ final class PlayerController {
     @ObservationIgnored let sources: PlaybackSourceFactory
     @ObservationIgnored let likeState: LikeState
     @ObservationIgnored let processors: [AudioDSPProcessor]
+    /// The karaoke slider's "Rapido" engine: the voice separated in the background.
+    @ObservationIgnored private let karaokeStems: KaraokeStemJob
     /// Sends a rating to YouTube Music; nil keeps likes on the device (signed out, tests).
     @ObservationIgnored var rate: (@Sendable (String, LikeStatus) async throws -> Void)?
     /// Finds the song ↔ music video counterpart of a track (InnerTube's resolveAudio/resolveVideo).
@@ -101,6 +103,11 @@ final class PlayerController {
     /// Listen Together's say over play and pause (``ListenTogetherSession``): true means the party
     /// handled the press (a locked listener's own pause, or a play held for the party's start).
     @ObservationIgnored var partyTransport: (@MainActor (_ playing: Bool) async -> Bool)?
+    /// Where Play from the lock screen, headphones or the car finds songs when nothing is queued
+    /// (Settings → Play with an empty queue shuffles). Set by AppModel: the downloads, else Liked
+    /// Music. Nil leaves Play with an empty queue doing nothing, as before.
+    @ObservationIgnored var libraryForEmptyQueue: (@MainActor () async -> (songs: [Song], source: QueueSource)?)?
+    @ObservationIgnored private var fillingEmptyQueue = false
     /// Tells Listen Together the listener moved the playhead, so the party follows.
     @ObservationIgnored var partySeekIntent: (@MainActor () -> Void)?
     @ObservationIgnored private var observers: [ObjectIdentifier: PlaybackEventObserver] = [:]
@@ -113,6 +120,50 @@ final class PlayerController {
     private(set) var currentStream: ResolvedStream?
     /// The latest queue action's notice, for the toast above the mini player.
     var notice: QueueNotice?
+
+    /// The karaoke slider for the song playing: −1 only the music, 0 the song as it is, +1 only
+    /// the voice (``VocalReducer/balance``). Not a setting: every song starts at the centre.
+    var karaokeBalance: Float = 0 {
+        didSet {
+            guard karaokeBalance != oldValue else { return }
+            for processor in processors { processor.setKaraokeBalance(karaokeBalance) }
+            // Off centre needs the processing tap; a lossless item playing without one gets it now.
+            // Back at the centre the tap stays (see AudioDSPProcessor.releaseKaraoke).
+            if oldValue == 0 {
+                engine.audioProcessingDidChange()
+                startKaraokeSeparationIfWanted()
+            }
+        }
+    }
+
+    /// The slider was let go: one log line per gesture, not one per drag step, with the engine
+    /// playing the voice right now.
+    func karaokeSliderSettled() {
+        let engineInUse = engine.currentItem.map { karaokeStems.engineDescription(forTrack: $0.trackID) } ?? "instant engine"
+        DebugLog.i("Player", "karaoke slider at \(String(format: "%+.2f", karaokeBalance)) (\(engineInUse))")
+        startKaraokeSeparationIfWanted()
+    }
+
+    /// Off centre with "Separate the voice for karaoke" on: separate the playing song (once).
+    private func startKaraokeSeparationIfWanted() {
+        guard karaokeBalance != 0, settings.karaokeSeparation, let item = engine.currentItem else { return }
+        karaokeStems.start(trackID: item.trackID)
+    }
+
+    /// How the song's karaoke went, for the log, before the next one starts.
+    private func logKaraokeEnginesUsed() {
+        var stemFrames: Int64 = 0
+        var estimateFrames: Int64 = 0
+        for processor in processors {
+            let frames = processor.takeKaraokeEngineFrames()
+            stemFrames += frames.stem
+            estimateFrames += frames.estimate
+        }
+        guard stemFrames + estimateFrames > 0 else { return }
+        let rate = karaokeStems.stem?.sampleRate ?? 44_100
+        DebugLog.i("Player", String(format: "karaoke engines this song: separated voice %.1f s, instant %.1f s",
+                                    Double(stemFrames) / rate, Double(estimateFrames) / rate))
+    }
     /// What the queue screen's Undo would put back.
     private(set) var queueUndo: QueueUndo?
     /// A version swap (song ↔ video, revert, upgrade) is under way.
@@ -182,6 +233,7 @@ final class PlayerController {
         self.sources = sources
         self.likeState = likeState
         self.processors = processors
+        karaokeStems = KaraokeStemJob(engine: engine, processors: processors)
         queue.queueLabel = L10n.queue
         queue.onCurrentItemChange = { [weak self] change in self?.queueDidChangeItem(change) }
         engine.delegate = self
@@ -1096,14 +1148,36 @@ final class PlayerController {
         trackers.append(ChangeTracker.track({ settings.skipSilence }) { [weak self] on in
             self?.engine.skipSilence = on
         })
+        trackers.append(ChangeTracker.track({ settings.showNerdStats }) { [weak self] on in
+            self?.engine.samplesTransferFigures = on
+        })
         trackers.append(ChangeTracker.track({ settings.sleepTimerFadeOut }) { [weak self] on in
             self?.engine.sleepTimerFadeOut = on
         })
+        trackers.append(ChangeTracker.track({ settings.resumeInCar }) { [weak self] on in
+            self?.engine.resumeWhenCarReconnects = on
+        })
         trackers.append(ChangeTracker.track({ settings.playbackSpeed }) { [weak self] speed in
+            // Speed changes crossfade and lyric timing; a glitch report needs to know it.
+            DebugLog.i("Player", "playback speed \(speed)x")
             self?.engine.rate = speed
+        })
+        trackers.append(ChangeTracker.track({ settings.karaokeSeparation }, initial: false) { [weak self] on in
+            guard let self else { return }
+            DebugLog.i("Player", "karaoke voice separation \(on ? "on" : "off")")
+            if on { self.startKaraokeSeparationIfWanted() } else { self.karaokeStems.stop(reason: "setting off") }
         })
         trackers.append(ChangeTracker.track({ settings.smartFadeEnabled }) { [weak self] on in
             self?.engine.automixEnabled = on
+        })
+        trackers.append(ChangeTracker.track({ [weak self] in self?.queue.currentSong?.videoId }, initial: false) { [weak self] _ in
+            // Every song starts with the karaoke slider at the centre.
+            guard let self else { return }
+            if self.karaokeBalance != 0 { DebugLog.i("Player", "karaoke slider back to the centre for the next song") }
+            self.logKaraokeEnginesUsed()
+            self.karaokeStems.stop(reason: "next song")
+            self.karaokeBalance = 0
+            for processor in self.processors { processor.releaseKaraoke() }
         })
         trackers.append(ChangeTracker.track({ AudioDSPSettings.from(settings) }) { [weak self] dsp in
             guard let self else { return }
@@ -1312,7 +1386,7 @@ extension PlayerController: AudioPlayerEngineDelegate {
     /// Lock screen, Control Center, AirPods, CarPlay. Next/previous go through the queue; the heart
     /// rates the track; transport is held while a Listen Together host has control.
     func handleRemoteCommand(_ command: RemoteCommand) -> RemoteCommandResult {
-        guard currentSong != nil else { return .noActionableNowPlayingItem }
+        guard currentSong != nil else { return playLibraryForEmptyQueue(command) }
         switch command {
         case .nextTrack:
             return next() ? .success : (controlsLocked ? .commandFailed : .noSuchContent)
@@ -1352,5 +1426,36 @@ extension PlayerController: AudioPlayerEngineDelegate {
             pause()
             return .success
         }
+    }
+
+    /// Play (or play/pause) with nothing queued: shuffles the library ``libraryForEmptyQueue``
+    /// hands over, rather than ignoring a car that asks to play as it connects (Mornye's
+    /// `shuffleLibraryWhenEmpty`). Every other command still has nothing to act on.
+    private func playLibraryForEmptyQueue(_ command: RemoteCommand) -> RemoteCommandResult {
+        switch command {
+        case .play, .togglePlayPause: break
+        default: return .noActionableNowPlayingItem
+        }
+        guard settings.shuffleLibraryWhenEmpty, !isInParty, !fillingEmptyQueue,
+              let library = libraryForEmptyQueue else { return .noActionableNowPlayingItem }
+        fillingEmptyQueue = true
+        DebugLog.i("Player", "Play with an empty queue (\(command)): shuffling the library")
+        Task { @MainActor [weak self] in
+            let picked = await library()
+            guard let self else { return }
+            self.fillingEmptyQueue = false
+            // Something may have started meanwhile (the listener tapped a song): that wins.
+            guard self.currentSong == nil else {
+                DebugLog.i("Player", "empty-queue shuffle dropped: something started meanwhile")
+                return
+            }
+            guard let picked, !picked.songs.isEmpty else {
+                DebugLog.i("Player", "empty-queue shuffle found nothing: no downloads, and Liked Music empty or unreachable")
+                return
+            }
+            DebugLog.i("Player", "empty-queue shuffle: \(picked.songs.count) songs from \(picked.source.title)")
+            self.shufflePlay(picked.songs, source: picked.source)
+        }
+        return .success
     }
 }

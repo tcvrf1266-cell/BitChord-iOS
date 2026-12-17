@@ -59,4 +59,20 @@ final class AdaptiveQualityTests: XCTestCase {
         for _ in 0..<2 { speed.record(bytes: 2_000_000, seconds: 0.5, cellular: true) } // 32 Mbit/s
         XCTAssertEqual(ceiling.effectiveQuality, .lossless, "measured, the radio doesn't matter")
     }
+
+    /// "Audio first": the extras pause on a connection too slow for the audio and them together,
+    /// and come back only well past the line.
+    func testAudioFirstPausesTheExtrasBeforeTheAudioHasToDrop() {
+        let wifi = NetworkStatus.wifi
+        XCTAssertFalse(AudioFirstPolicy.pausesExtras(status: wifi, kbps: 40_000, wanted: .lossless, pausedNow: false))
+        XCTAssertTrue(AudioFirstPolicy.pausesExtras(status: wifi, kbps: 4_000, wanted: .lossless, pausedNow: false),
+                      "enough for FLAC alone, not for FLAC and a canvas")
+        XCTAssertTrue(AudioFirstPolicy.pausesExtras(status: wifi, kbps: 6_000, wanted: .lossless, pausedNow: true),
+                      "back only well past the line")
+        XCTAssertFalse(AudioFirstPolicy.pausesExtras(status: wifi, kbps: nil, wanted: .lossless, pausedNow: false),
+                       "nothing measured changes nothing")
+        XCTAssertTrue(AudioFirstPolicy.pausesExtras(status: NetworkStatus(interface: .wifi, isConstrained: true), kbps: nil,
+                                                    wanted: .lossless, pausedNow: false), "Low Data Mode")
+        XCTAssertFalse(AudioFirstPolicy.pausesExtras(status: .offline, kbps: 100, wanted: .lossless, pausedNow: true))
+    }
 }

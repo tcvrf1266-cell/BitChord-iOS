@@ -121,16 +121,18 @@ struct SettingsScreen: View {
             }
         }
         .sheet(isPresented: $pickingDirectSourceStream) { directSourceStreamSheet }
-        .sheet(isPresented: $showingHiddenSongs) { HiddenSongsSheet() }
-        .sheet(isPresented: $editingLayout) { TabLayoutEditor() }
+        .sheet(isPresented: $showingHiddenSongs) { HiddenSongsSheet().oledSheetBackground() }
+        .sheet(isPresented: $editingLayout) { TabLayoutEditor().oledSheetBackground() }
         .sheet(isPresented: $pickingPalette) {
             AccentPaletteSheet()
                 .presentationDetents([.medium, .large])
+                .oledSheetBackground()
         }
         .sheet(isPresented: $pickingLanguage) {
             AppLanguagePicker(selected: AppLanguage.current()) { language in
                 app.setLanguage(language.code)
             }
+            .oledSheetBackground()
         }
         // Asked before the picker opens rather than after a file is chosen: what is being
         // confirmed is that this device's own history is about to be replaced, whichever file.
@@ -165,7 +167,8 @@ struct SettingsScreen: View {
                            animatedCanvas: settings.animatedCanvas,
                            syncedLyrics: settings.syncedLyrics,
                            alternateIcons: UIApplication.shared.supportsAlternateIcons,
-                           diagnosticLog: settings.keepDiagnosticLog)
+                           diagnosticLog: settings.keepDiagnosticLog,
+                           pureBlack: settings.pureBlack)
     }
 
     private var backup: SettingsBackup {
@@ -294,6 +297,12 @@ struct SettingsScreen: View {
         case .sleepTimerFadeOut:
             SettingsToggleRow(symbol: "moon.zzz.fill", title: L10n.sleepTimerFadeOut,
                               subtitle: L10n.sleepTimerFadeOutSubtitle, isOn: $settings.sleepTimerFadeOut)
+        case .resumeInCar:
+            SettingsToggleRow(symbol: "car.fill", title: L10n.resumeInCar,
+                              subtitle: L10n.resumeInCarSubtitle, isOn: $settings.resumeInCar)
+        case .carLiveActivity:
+            SettingsToggleRow(symbol: "car.side.fill", title: L10n.carLiveActivity,
+                              subtitle: L10n.carLiveActivitySubtitle, isOn: $settings.carLiveActivity)
         case .spatialAudio:
             // Held off for the length of an Atmos track (the object mix is spatialized already);
             // said on the row because the switch stays where the listener left it.
@@ -308,6 +317,11 @@ struct SettingsScreen: View {
             SettingsRow(symbol: "slider.vertical.3", title: L10n.equalizer, subtitle: L10n.equalizerSubtitle) {
                 router.open(.equalizer)
             }
+        case .karaokeSeparation:
+            // Off by default: the slider works without it (the instant estimate), and the model
+            // costs CPU while the slider is off centre.
+            SettingsToggleRow(symbol: "music.mic", title: L10n.karaokeSeparation,
+                              subtitle: L10n.karaokeSeparationSubtitle, isOn: $settings.karaokeSeparation)
 
         case .tabLayout:
             SettingsRow(symbol: "square.grid.3x1.below.line.grid.1x2", title: L10n.layoutTitle, subtitle: L10n.layoutSubtitle) {
@@ -336,6 +350,12 @@ struct SettingsScreen: View {
                 .sensoryFeedback(.selection, trigger: settings.themeMode)
             }
             .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 14, trailing: 16))
+        case .pureBlack:
+            SettingsToggleRow(symbol: "moon.fill", title: L10n.pureBlack,
+                              subtitle: L10n.pureBlackSubtitle, isOn: $settings.pureBlack)
+        case .pureBlackPlayer:
+            SettingsToggleRow(symbol: "play.rectangle.fill", title: L10n.pureBlackPlayer,
+                              subtitle: L10n.pureBlackPlayerSubtitle, isOn: $settings.pureBlackPlayer)
         case .reduceAnimation:
             SettingsToggleRow(symbol: "circle.dashed", title: L10n.reduceAnimation,
                               subtitle: L10n.reduceAnimationSubtitle, isOn: $settings.reduceAnimation)
@@ -360,6 +380,9 @@ struct SettingsScreen: View {
             SettingsRow(symbol: "circle.hexagongrid.fill", title: L10n.playerTheme,
                         subtitle: settings.playerTheme.settingsDetail,
                         value: settings.playerTheme.settingsLabel) { pickingPlayerTheme = true }
+        case .audioFirst:
+            SettingsToggleRow(symbol: "waveform.badge.exclamationmark", title: L10n.audioFirst,
+                              subtitle: L10n.audioFirstSubtitle, isOn: $settings.audioFirst)
         case .animatedCoverArt:
             SettingsToggleRow(symbol: "play.square.stack", title: L10n.animatedCoverArt,
                               subtitle: L10n.animatedCoverArtSubtitle, isOn: $settings.animatedCanvas)
@@ -467,6 +490,12 @@ struct SettingsScreen: View {
         case .dontRepeatSongs:
             SettingsToggleRow(symbol: "clock.arrow.circlepath", title: L10n.dontRepeatSongs,
                               subtitle: L10n.dontRepeatSongsSubtitle, isOn: $settings.dontRepeatSuggestions)
+        case .queueNoDuplicates:
+            SettingsToggleRow(symbol: "square.stack.3d.up.slash", title: L10n.queueNoDuplicates,
+                              subtitle: L10n.queueNoDuplicatesSubtitle, isOn: $settings.queueNoDuplicates)
+        case .shuffleLibraryWhenEmpty:
+            SettingsToggleRow(symbol: "shuffle", title: L10n.shuffleLibraryWhenEmpty,
+                              subtitle: L10n.shuffleLibraryWhenEmptySubtitle, isOn: $settings.shuffleLibraryWhenEmpty)
         case .hideVolumeBar:
             SettingsToggleRow(symbol: "speaker.slash", title: L10n.hideVolumeBar,
                               subtitle: L10n.hideVolumeBarSubtitle, isOn: $settings.hideVolumeBar)
@@ -497,8 +526,10 @@ struct SettingsScreen: View {
         case .shareDiagnosticLog:
             // Both files once the log has rotated. Turning the log on writes its first line at
             // once, so the current file is there to share even when this row was drawn before it.
-            let files = DiagnosticLog.shared.existingFileURLs
-            ShareLink(items: files.isEmpty ? [DiagnosticLog.shared.fileURL] : files) {
+            // Each part is copied under a name saying which IPA, which signature and when
+            // (bitchord_full_Enterprise_2026-12-12_16-43.log) only once the share is picked.
+            let parts = (0..<max(DiagnosticLog.shared.existingFileURLs.count, 1)).map(SharedDiagnosticLog.init)
+            ShareLink(items: parts, preview: { part in SharePreview(part.previewName) }) {
                 SettingsRow(symbol: "square.and.arrow.up", title: L10n.shareDiagnosticLog,
                             subtitle: L10n.shareDiagnosticLogSubtitle)
             }
@@ -750,7 +781,7 @@ private struct SettingsColophon: View {
             ("Discord", "https://discord.gg/pDdKfrdHY6"),
             ("Website", "https://bitchord.kushagrasingh.in/"),
         ]
-        var result = AttributedString("bitchord \(SettingsBackup.appVersion)")
+        var result = AttributedString("bitchord \(SettingsBackup.exactVersion)")
         for (label, url) in links {
             result += AttributedString("  ")
             var link = AttributedString(label)
@@ -770,6 +801,20 @@ extension MusicVideoQuality {
         case .off: return L10n.off
         case .auto: return L10n.videoQualityAuto
         default: return "\(rawValue)p"
+        }
+    }
+}
+
+/// One part of the diagnostic log as the share sheet hands it over: copied under its descriptive
+/// name (``DiagnosticLog/shareableCopy(of:profile:at:)``) when the receiving app asks for it.
+struct SharedDiagnosticLog: Transferable {
+    let index: Int
+
+    var previewName: String { InstallProfile.current.logFileName(at: Date(), index: index) }
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .plainText) { part in
+            SentTransferredFile(DiagnosticLog.shared.shareableCopy(of: part.index) ?? DiagnosticLog.shared.fileURL)
         }
     }
 }

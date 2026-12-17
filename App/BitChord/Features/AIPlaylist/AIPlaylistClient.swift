@@ -14,7 +14,12 @@ struct AIPlaylistClient: Sendable {
     /// The same with quick thinking asked for, when something has gone wrong well before this.
     static let fastStallTimeout: TimeInterval = 60
     /// The whole answer's ceiling, however steadily it trickles.
-    static let answerTimeout: Duration = .seconds(600)
+    static let answerTimeout: Duration = .seconds(300)
+    /// The longest an answer that has started may go without naming another song. OpenRouter keeps
+    /// a slow free model's connection alive with comments, so no idle timeout ever fired: one
+    /// request sat 350 s with nothing named until the listener gave up (2026-12-12). A model
+    /// that is really writing names a song every second or two.
+    static let songlessTimeout: Duration = .seconds(75)
 
     /// The AI's playlist for `user`, already read and cleaned.
     ///
@@ -67,10 +72,12 @@ struct AIPlaylistClient: Sendable {
         var reader = AIStreamReader(provider: provider)
         do {
             var reported = 0
+            var lastSong = ContinuousClock.now
             for try await line in bytes.lines {
                 try reader.consume(line)
                 if reader.songsNamed != reported {
                     reported = reader.songsNamed
+                    lastSong = .now
                     await onProgress(reported)
                     // Read once per song named: by then the song before it is written whole.
                     for track in reader.takeNewTracks() { await onTrack(track) }
@@ -83,6 +90,7 @@ struct AIPlaylistClient: Sendable {
                 }
                 if reader.isDone { break }
                 if started.duration(to: .now) > Self.answerTimeout { throw URLError(.timedOut) }
+                if lastSong.duration(to: .now) > Self.songlessTimeout { throw URLError(.timedOut) }
             }
             let text = try reader.answer()
             for track in reader.takeNewTracks() { await onTrack(track) }
@@ -164,21 +172,7 @@ struct AIStreamReader {
             }
         }
         switch provider {
-        case .claude:
-            switch root["type"] as? String {
-            case "content_block_delta":
-                if let delta = root["delta"] as? [String: Any], (delta["type"] as? String) == "text_delta",
-                   let piece = delta["text"] as? String {
-                    append(piece)
-                }
-            case "message_delta":
-                if let reason = (root["delta"] as? [String: Any])?["stop_reason"] as? String { stopReason = reason }
-            case "message_stop":
-                isDone = true
-            default:
-                break
-            }
-        case .openAI:
+        case .groq, .openRouter:
             guard let choice = (root["choices"] as? [[String: Any]])?.first else { return }
             if let delta = choice["delta"] as? [String: Any] {
                 if let piece = delta["content"] as? String { append(piece) }
@@ -200,10 +194,10 @@ struct AIStreamReader {
     func answer() throws -> String {
         if refused { throw AIPlaylistError.refused }
         switch (provider, stopReason) {
-        case (.claude, "refusal"?), (.openAI, "content_filter"?),
+        case (.groq, "content_filter"?), (.openRouter, "content_filter"?),
              (.gemini, "SAFETY"?), (.gemini, "PROHIBITED_CONTENT"?), (.gemini, "BLOCKLIST"?), (.gemini, "SPII"?):
             throw AIPlaylistError.refused
-        case (.claude, "max_tokens"?), (.openAI, "length"?), (.gemini, "MAX_TOKENS"?):
+        case (.groq, "length"?), (.openRouter, "length"?), (.gemini, "MAX_TOKENS"?):
             throw AIPlaylistError.truncated
         default:
             break
@@ -233,11 +227,6 @@ struct AIStreamReader {
 
 /// Each provider's request and answer, kept apart from the network so they can be tested.
 enum AIProviderAPI {
-    /// The Claude API version this request shape is written for.
-    static let anthropicVersion = "2026-10-21"
-    /// Lets a request a Claude model declines be answered by Anthropic's chosen fallback model
-    /// instead of failing.
-    static let anthropicFallbackBeta = "server-side-fallback-2026-07-01"
     static let timeout: TimeInterval = 180
 
     // MARK: Asking for a playlist
@@ -251,42 +240,28 @@ enum AIProviderAPI {
         let model = model.trimmingCharacters(in: .whitespacesAndNewlines)
         let chosen = model.isEmpty ? provider.defaultModel : model
         switch provider {
-        case .claude:
-            var body: [String: Any] = [
-                "model": chosen,
-                // Room for the thinking a long list takes as well as the list itself; streamed,
-                // so a long answer is no request timeout.
-                "max_tokens": stream ? 32_000 : 16_000,
-                "system": system,
-                "messages": [["role": "user", "content": user]],
-            ]
-            if stream { body["stream"] = true }
-            var output: [String: Any] = ["format": ["type": "json_schema", "schema": AIPlaylistPrompt.jsonSchema] as [String: Any]]
-            if claudeTakesEffort(chosen) { output["effort"] = fast ? "low" : "medium" }
-            body["output_config"] = output
-            let fallback = claudeHasFallback(chosen)
-            if fallback { body["fallbacks"] = "default" }
-            var request = post("https://api.anthropic.com/v1/messages", body: body)
-            request.setValue(key, forHTTPHeaderField: "x-api-key")
-            request.setValue(anthropicVersion, forHTTPHeaderField: "anthropic-version")
-            if fallback { request.setValue(anthropicFallbackBeta, forHTTPHeaderField: "anthropic-beta") }
-            return request
-        case .openAI:
+        case .groq, .openRouter:
+            // JSON mode rather than a strict schema: not every free model takes a schema, and the
+            // system prompt spells the shape out. The answer is read leniently either way.
             var body: [String: Any] = [
                 "model": chosen,
                 "messages": [
                     ["role": "system", "content": system],
                     ["role": "user", "content": user],
                 ],
-                "response_format": [
-                    "type": "json_schema",
-                    "json_schema": ["name": "playlist", "strict": true, "schema": AIPlaylistPrompt.jsonSchema] as [String: Any],
-                ] as [String: Any],
+                "response_format": ["type": "json_object"],
+                // Small Groq models cap the answer at 4,096 tokens and refuse a request that asks
+                // for more (HTTP 400, 2026-12-12). A round names at most 60 songs (about 2,000
+                // tokens), so 4,096 is enough everywhere; a reasoning model's thinking is kept
+                // short by `reasoning_effort` and doesn't count against it on Groq.
+                "max_tokens": openAICompatibleReasons(chosen) ? 16_000 : 4_096,
             ]
             if stream { body["stream"] = true }
-            if fast, openAIReasons(chosen) { body["reasoning_effort"] = "low" }
-            var request = post("https://api.openai.com/v1/chat/completions", body: body)
+            if fast, openAICompatibleReasons(chosen) { body["reasoning_effort"] = "low" }
+            var request = post(provider == .groq ? "https://api.groq.com/openai/v1/chat/completions"
+                                                 : "https://openrouter.ai/api/v1/chat/completions", body: body)
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+            if provider == .openRouter { request.setValue("BitChord", forHTTPHeaderField: "X-Title") }
             return request
         case .gemini:
             var generation: [String: Any] = [
@@ -308,17 +283,11 @@ enum AIProviderAPI {
         }
     }
 
-    /// Effort is how hard a Claude model thinks; the Claude 3 and Haiku 4 models don't take it.
-    static func claudeTakesEffort(_ model: String) -> Bool {
-        !(model.hasPrefix("claude-3") || model.hasPrefix("claude-haiku-4"))
-    }
-
-    /// Whether an OpenAI model reasons before answering and so takes `reasoning_effort`: the
-    /// GPT-5 family and later, and the o-series.
-    static func openAIReasons(_ model: String) -> Bool {
+    /// Whether a model behind an OpenAI-style API reasons before answering and takes
+    /// `reasoning_effort`: gpt-oss and Qwen 3 do; Llama doesn't, and rejects the field.
+    static func openAICompatibleReasons(_ model: String) -> Bool {
         let lower = model.lowercased()
-        if lower.hasPrefix("o1") || lower.hasPrefix("o3") || lower.hasPrefix("o4") { return true }
-        return lower.hasPrefix("gpt-") && AIModelLadder.version(lower, after: "gpt-") >= 5 && !lower.contains("chat")
+        return lower.contains("gpt-oss") || lower.contains("qwen3")
     }
 
     /// The thinking setting that keeps a Gemini model's thinking short: a level from Gemini 3 on
@@ -331,11 +300,6 @@ enum AIProviderAPI {
         if version >= 3 { return ["thinkingLevel": "low"] }
         if version >= 2.5 { return ["thinkingBudget": 512] }
         return nil
-    }
-
-    /// The models whose declined requests Anthropic can hand to a fallback model.
-    static func claudeHasFallback(_ model: String) -> Bool {
-        model.hasPrefix("claude-opus-5") || model.hasPrefix("claude-sonnet-5-5") || model.hasPrefix("claude-fable-5")
     }
 
     /// A Gemini model as its path wants it: `models/` is added by the URL, so a pasted
@@ -362,16 +326,7 @@ enum AIProviderAPI {
             throw AIPlaylistError.badAnswer
         }
         switch provider {
-        case .claude:
-            let stop = root["stop_reason"] as? String
-            if stop == "refusal" { throw AIPlaylistError.refused }
-            if stop == "max_tokens" { throw AIPlaylistError.truncated }
-            // Thinking and fallback blocks come alongside; only the text blocks are the answer.
-            let blocks = root["content"] as? [[String: Any]] ?? []
-            let text = blocks.filter { ($0["type"] as? String) == "text" }.compactMap { $0["text"] as? String }.joined()
-            guard !text.isEmpty else { throw AIPlaylistError.badAnswer }
-            return text
-        case .openAI:
+        case .groq, .openRouter:
             guard let choice = (root["choices"] as? [[String: Any]])?.first,
                   let message = choice["message"] as? [String: Any] else { throw AIPlaylistError.badAnswer }
             if let refusal = message["refusal"] as? String, !refusal.isEmpty { throw AIPlaylistError.refused }
@@ -427,12 +382,11 @@ enum AIProviderAPI {
     static func modelsRequest(_ provider: AIProvider, key: String) -> URLRequest {
         var request: URLRequest
         switch provider {
-        case .claude:
-            request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/models?limit=100")!)
-            request.setValue(key, forHTTPHeaderField: "x-api-key")
-            request.setValue(anthropicVersion, forHTTPHeaderField: "anthropic-version")
-        case .openAI:
-            request = URLRequest(url: URL(string: "https://api.openai.com/v1/models")!)
+        case .groq:
+            request = URLRequest(url: URL(string: "https://api.groq.com/openai/v1/models")!)
+            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        case .openRouter:
+            request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/models")!)
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         case .gemini:
             request = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200")!)
@@ -447,13 +401,12 @@ enum AIProviderAPI {
     static func modelIds(_ provider: AIProvider, _ data: Data) -> [String] {
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return [] }
         switch provider {
-        case .claude:
+        case .groq:
             return (root["data"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
-        case .openAI:
-            let skipped = ["audio", "realtime", "tts", "transcribe", "image", "embedding", "search", "moderation", "instruct"]
-            let ids = (root["data"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
-                .filter { id in id.hasPrefix("gpt-") && !skipped.contains { id.contains($0) } }
-            return ids.sorted { $0.localizedStandardCompare($1) == .orderedDescending }
+        case .openRouter:
+            // Only the free ones are any use without credit.
+            return (root["data"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
+                .filter { $0.hasSuffix(":free") || $0 == "openrouter/free" }
         case .gemini:
             return (root["models"] as? [[String: Any]] ?? []).compactMap { model -> String? in
                 guard let name = model["name"] as? String, name.contains("gemini"),

@@ -92,6 +92,8 @@ final class AppModel {
     @ObservationIgnored let audioCache: AudioStreamCache?
     @ObservationIgnored let offlineBackup: OfflineBackup
     @ObservationIgnored let qualityCeiling: PlaybackQualityCeiling
+    /// Whether the connection is too weak for the audio and the canvas or video together.
+    @ObservationIgnored let audioFirstGate: AudioFirstGate
     @ObservationIgnored let engine: AudioPlayerEngine
     @ObservationIgnored let queue: PlaybackQueueController
     @ObservationIgnored let streamFacts: StreamFactsBook
@@ -303,6 +305,7 @@ final class AppModel {
         let radio = CellularRadio()
         let ceiling = PlaybackQualityCeiling(settings: settings, network: network, radioTechnology: { radio.dataTechnology })
         qualityCeiling = ceiling
+        audioFirstGate = AudioFirstGate(ceiling: ceiling)
         streamResolver = StreamResolver.standard(
             session: BitChordHTTP.session,
             configuration: Self.streamConfiguration(ceiling: ceiling),
@@ -315,7 +318,7 @@ final class AppModel {
             youTubeSearch: InnerTubeSongSearch(repository: repository),
             youTubeStreams: youTubeStreams
         ))
-        sourceResolver = SourceResolver(registry: sourceRegistry)
+        sourceResolver = SourceResolver(registry: sourceRegistry, directLookups: .shared)
 
         // Tests share no figures through the real defaults.
         let facts = StreamFactsBook(defaults: launch.integratesWithSystem ? .standard : nil)
@@ -394,6 +397,7 @@ final class AppModel {
         }
 
         automixPlanner.lyricSafe = { [settings] in settings.automixLyricSafe }
+        automixPlanner.lyricsOffsetMs = { [settings] in settings.lyricsOffsetMs }
         automix = automixPlanner
 
         versionAlignment = VersionAlignmentService(
@@ -425,6 +429,7 @@ final class AppModel {
             try await self.repository.rate(videoId: videoId, status: status)
         }
         player.versionFinder = { [weak self] song in await self?.otherVersion(of: song) }
+        player.libraryForEmptyQueue = { [weak self] in await self?.libraryForEmptyQueue() }
         engine.transitionPlanner = automix
         automix.loopMixLyrics = { [weak self] song, seconds in await self?.loopMixLyrics(for: song, seconds: seconds) }
         player.automix = automix
@@ -436,10 +441,31 @@ final class AppModel {
         alignment.publishStatus(to: player)
     }
 
+    /// What Play with nothing queued shuffles: the songs on this device (downloads and Files
+    /// imports), which play offline, else Liked Music when signed in. Nil when there is neither.
+    func libraryForEmptyQueue() async -> (songs: [Song], source: QueueSource)? {
+        let saved = downloadLibrary.songs(includeImported: true)
+        if !saved.isEmpty {
+            return (saved, QueueSource(title: L10n.downloads, type: .browse, id: "downloads"))
+        }
+        guard await innerTube.isSignedIn else { return nil }
+        let repository = repository
+        let liked = await withDeadline(.seconds(6)) {
+            try? await repository.browseSongs(browseId: YTMusicRepository.likedMusicBrowseId).songs
+        } ?? []
+        return liked.isEmpty ? nil : (liked, QueueSource(title: L10n.autoLiked, type: .browse, id: YTMusicRepository.likedMusicBrowseId))
+    }
+
     /// The live app: shared settings, the Keychain, the shared InnerTube client, the disk cache.
     static func live(launch: AppLaunchOptions = .current) -> AppModel {
         // Before anything that logs: the file opens with the build and the device, or stays off.
         DiagnosticLog.shared.setEnabled(AppSettings.shared.keepDiagnosticLog, header: DiagnosticLog.launchHeader())
+        // The widget reads what plays from the app group. A re-signing tool whose certificate has
+        // no app groups drops it, and the widget then says "Nothing played yet" forever.
+        let sharedContainer = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: SharedConstants.appGroup) != nil
+        TrackLog.i("App", "app group \(SharedConstants.appGroup): "
+                   + (sharedContainer ? "available, the widget can follow playback" : "missing, so the widget can't see what plays (the signature has no app groups)"),
+                   about: nil)
         // First, before any cache opens: the first launch of a new build drops what the old one
         // wrote, the audio cache an earlier build left in Caches included.
         VersionUpdateWipe.run(settings: .shared)
@@ -498,6 +524,18 @@ final class AppModel {
         trackers.append(ChangeTracker.track({ [settings] in settings.keepDiagnosticLog }, initial: false) { on in
             DiagnosticLog.shared.setEnabled(on, header: DiagnosticLog.launchHeader())
         })
+        // Every change of connection, so a stall or a slow source can be read against the network
+        // it happened on.
+        let network = self.network
+        Task.detached(priority: .utility) {
+            var last: String?
+            for await status in network.statusUpdates() {
+                let described = status.logDescription
+                guard described != last else { continue }
+                TrackLog.i("Network", (last == nil ? "connection: " : "connection changed: ") + described, about: nil)
+                last = described
+            }
+        }
 
         // Automix measures nothing while it is off or a party is on (every device then moves
         // through the plain transition together), and at the CPU budget the listener chose.
@@ -530,6 +568,15 @@ final class AppModel {
         // And the lock screen's animated cover is resolved on the same trigger, for the
         // `MPMediaItemAnimatedArtwork` the engine publishes.
         currentCanvas.follow(app: self)
+        // What the iOS 18 Control Center controls show: play/pause and whether a timer runs.
+        if #available(iOS 18.0, *) {
+            trackers.append(ChangeTracker.track({ [player] in player.playWhenReady }) { playing in
+                PlayerControlState.publishPlayback(playing)
+            })
+            trackers.append(ChangeTracker.track({ [player] in player.sleepTimer }) { [player] _ in
+                PlayerControlState.publishTimer(of: player)
+            })
+        }
         // The covers a skip lands on are warmed while this track plays.
         trackers.append(ChangeTracker.track({ [player] in
             PlayerArtworkWarmer.neighbours(in: player.queueState).map(\.videoId)
@@ -537,7 +584,7 @@ final class AppModel {
             artworkWarmer.schedule(PlayerArtworkWarmer.neighbours(in: player.queueState))
         })
 
-        let observers: [PlaybackEventObserver] = [
+        var observers: [PlaybackEventObserver] = [
             ScrobblingObserver(settings: settings),
             DiscordPresenceObserver(
                 settings: settings,
@@ -557,6 +604,10 @@ final class AppModel {
                 Array((self?.player.queue.state.upcoming ?? []).prefix(AudioStreamCache.queueDepth))
             }),
         ]
+        // The "now playing" Live Activity (also on the CarPlay Dashboard), while its setting is on.
+        if #available(iOS 18.0, *) {
+            observers.append(NowPlayingActivityObserver(player: player, settings: settings))
+        }
         observers.forEach(player.addObserver)
         self.observers = observers
 

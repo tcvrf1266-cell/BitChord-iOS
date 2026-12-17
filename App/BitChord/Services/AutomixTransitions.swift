@@ -63,10 +63,17 @@ final class AutomixTransitionPlanner: TransitionPlanning {
     private(set) var pairStatus: AutomixPairStatus?
     @ObservationIgnored private var lastVerdict = ""
     @ObservationIgnored private var lastGuardNote = ""
+    @ObservationIgnored private var lastAuditLine = ""
 
     /// Whether the listener asked for lyric-safe Automix (``VocalGuard/lyricSafe(_:outgoing:incoming:outgoingSung:incomingSung:outgoingLength:playbackTime:)``).
     /// Off, the planner's mix plays as planned: on the music alone, as Automix always mixed.
     @ObservationIgnored var lyricSafe: @MainActor () -> Bool = { false }
+    /// The listener's lyrics offset (Settings ▸ lyrics timing), so the words are placed where the
+    /// listener hears them. Set by the app model.
+    @ObservationIgnored var lyricsOffsetMs: @MainActor () -> Int = { 0 }
+    /// Each track's lyric shift against its vocal model (``LyricTiming``), with what it was worked
+    /// out from, so it is estimated once rather than every tick.
+    @ObservationIgnored private var lyricShifts: [String: (key: String, shift: LyricTiming.Shift?)] = [:]
     /// A track's synced lyric lines, for the loop mix (nil: none). Set by the app model.
     @ObservationIgnored var loopMixLyrics: (@MainActor (Song, Double) async -> [LyricLine]?)?
     /// Each track's sung stretches once its lyrics have been asked for: `.some(nil)` when it has
@@ -124,27 +131,45 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             mode: .smart
         )
         var plan = planned
+        // Both modes ask for the lyrics: lyric-safe mixes around them, and plain Automix is
+        // measured against them (the audit line), so the two can be compared on the same songs.
+        askLyrics(outgoing, seconds: context.duration)
+        askLyrics(incoming, seconds: incomingDuration ?? next.duration)
+        let outgoingSung = sungSpans(for: outgoing.videoId, analysis: current)
+        let incomingSung = sungSpans(for: incoming.videoId, analysis: next)
+        let audit: TransitionAudit
+        let mode: String
         if lyricSafe() {
-            // No words lost to the mix: the incoming song isn't cued past its first sung line, nor
-            // the outgoing one faded out while it still sings (synced lyrics first, the vocal model
-            // else), and a mix the guard had to move is rebuilt to fit where it now lands.
-            askLyrics(outgoing, seconds: context.duration)
-            askLyrics(incoming, seconds: incomingDuration ?? next.duration)
-            let guarded = VocalGuard.lyricSafe(
+            // No words lost to the mix: the incoming song isn't cued past its first sung line nor
+            // brought in under it, the outgoing one isn't faded out while it still sings (synced
+            // lyrics and the vocal model together), and the result is measured: a mix that still
+            // loses a word gives way to the same mix unfiltered, then to a back-to-back join.
+            let checked = VocalGuard.keepingTheWords(
                 planned,
                 outgoing: current,
                 incoming: next,
-                outgoingSung: lyricSpans[outgoing.videoId] ?? nil,
-                incomingSung: lyricSpans[incoming.videoId] ?? nil,
+                outgoingSung: outgoingSung,
+                incomingSung: incomingSung,
                 outgoingLength: context.duration,
+                incomingLength: incomingDuration,
                 playbackTime: context.position
             )
-            plan = guarded.plan
-            if let note = guarded.note, note != lastGuardNote {
+            plan = checked.plan
+            audit = checked.audit
+            mode = "lyric-safe \(checked.choice)"
+            let note = "\(checked.choice)" + (checked.note.map { ": \($0)" } ?? "")
+            if checked.note != nil || checked.choice != "guarded", note != lastGuardNote {
                 lastGuardNote = note
                 DebugLog.d("Automix", "vocal guard \(outgoing.videoId)->\(incoming.videoId): \(note)")
             }
+        } else {
+            audit = VocalGuard.audit(
+                planned, outgoing: current, incoming: next, outgoingSung: outgoingSung, incomingSung: incomingSung,
+                outgoingLength: context.duration, incomingLength: incomingDuration
+            )
+            mode = "plain"
         }
+        logAudit(audit, plan: plan, mode: mode, from: outgoing.videoId, to: incoming.videoId)
         let currentState = analyzer.state(of: outgoing.videoId)
         let nextState = analyzer.state(of: incoming.videoId)
         publish(AutomixPairStatus(
@@ -170,7 +195,9 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             incomingCueTime: plan.incomingCueTime,
             incomingRate: plan.incomingPlaybackRate,
             outgoingGain: .equalPowerFall,
-            incomingGain: .equalPowerRise,
+            // Lyric-safe's last-resort join: the next song sings from its first instant, so it
+            // starts at full level and only the outgoing one fades (VocalGuard.joined).
+            incomingGain: plan.incomingAtFullLevel ? .keyframes([TransitionGainKeyframe(progress: 0, gain: 1)]) : .equalPowerRise,
             filters: .ride(TransitionFilterRide(
                 style: rideStyle(plan.transitionStyle),
                 bassSwap: plan.bassSwap,
@@ -351,6 +378,37 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             let lines = await lookup(song, seconds)
             self?.lyricSpans[id] = .some(Self.spans(lines))
         }
+    }
+
+    /// A track's sung stretches for lyric-safe mixing and the audit: its synced lines placed by the
+    /// listener's lyrics offset and, when the vocal model clearly hears them elsewhere, added again
+    /// at that shift too (``LyricTiming``). Nil while the lyrics are unknown or there are none.
+    func sungSpans(for trackId: String, analysis: TrackAnalysis) -> [LoopMix.Span]? {
+        guard let raw = lyricSpans[trackId] ?? nil else { return nil }
+        let placed = LyricTiming.shifted(raw, by: Double(lyricsOffsetMs()) / 1000)
+        let key = "\(Self.fingerprint(analysis))|\(raw.count)|\(lyricsOffsetMs())"
+        let shift: LyricTiming.Shift?
+        if let cached = lyricShifts[trackId], cached.key == key {
+            shift = cached.shift
+        } else {
+            shift = analysis.vocalWindows.isEmpty ? nil : LyricTiming.estimateShift(placed, windows: analysis.vocalWindows)
+            if lyricShifts.count > 64 { lyricShifts.removeAll() }
+            lyricShifts[trackId] = (key, shift)
+            if let shift { DebugLog.i("Automix", "lyrics timing \(trackId): voice heard \(shift.summary)") }
+        }
+        return shift.map { LyricTiming.widened(placed, by: $0.seconds) } ?? placed
+    }
+
+    /// One line per distinct measurement of the pair's plan; the last one before the transition
+    /// arms is the one that plays (`scripts/analyze-log.py` reads it so).
+    private func logAudit(_ audit: TransitionAudit, plan: TransitionPlan, mode: String, from: String, to: String) {
+        guard !plan.blocked, plan.fadeSeconds > 0 else { return }
+        let line = "audit \(from)->\(to): \(mode) · \(audit.summary) · start \(String(format: "%.1f", plan.transitionStart)) s"
+            + " fade \(String(format: "%.1f", plan.fadeSeconds)) s cue \(String(format: "%.1f", plan.incomingCueTime)) s"
+            + " rate \(String(format: "%.3f", plan.incomingPlaybackRate)) \(plan.transitionStyle.rawValue)"
+        guard line != lastAuditLine else { return }
+        lastAuditLine = line
+        DebugLog.i("Automix", line)
     }
 
     /// Only line-synced lyrics say where a voice is: plain text says nothing about time.

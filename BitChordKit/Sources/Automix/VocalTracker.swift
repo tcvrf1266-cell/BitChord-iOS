@@ -82,6 +82,15 @@ final class VocalTracker: @unchecked Sendable {
 
     func release() { model.release() }
 
+    /// The model run directly, for ``stem(left:right:sampleRate:)``'s full per-bin mask.
+    func runModel<T>(
+        shape: [Int],
+        fill: (UnsafeMutableBufferPointer<Float>) -> Void,
+        read: (_ outputs: [UnsafeBufferPointer<Float>], _ input: UnsafeBufferPointer<Float>) -> T?
+    ) -> T? {
+        model.run(shape: shape, fill: fill, read: read)
+    }
+
     /// Whether the model can run in this build and on this device.
     var isAvailable: Bool { model.isAvailable }
 

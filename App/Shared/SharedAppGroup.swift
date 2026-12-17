@@ -16,6 +16,11 @@ enum SharedAppGroup {
     /// else the one named after the app's bundle id, one that names BitChord, or the only one.
     static let identifier: String = resolve(granted: signedGroups(), hostBundleId: hostBundle.bundleIdentifier)
 
+    /// No shared container at all: the signature carries no App Group (a Feather install with a
+    /// certificate whose profile has none). The widget then can't see what plays.
+    static let containerMissing: Bool =
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier) == nil
+
     static func resolve(granted: [String]?, hostBundleId: String?) -> String {
         guard let granted, !granted.isEmpty, !granted.contains(declaredIdentifier) else { return declaredIdentifier }
         if let hostBundleId, granted.contains("group." + hostBundleId) { return "group." + hostBundleId }

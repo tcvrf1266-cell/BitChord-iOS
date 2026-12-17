@@ -221,6 +221,10 @@ public final class TrackLog: @unchecked Sendable {
         #else
         let type = "release"
         #endif
+        // Stamped into the IPA by scripts/make-ipa.sh on CI: which run and commit made it.
+        if let stamp = info["BitChordBuildStamp"] as? String, !stamp.isEmpty {
+            return "\(version) (\(build), \(type), \(stamp))"
+        }
         return "\(version) (\(build), \(type))"
     }
 

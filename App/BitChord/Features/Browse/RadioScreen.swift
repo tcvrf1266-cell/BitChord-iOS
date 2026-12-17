@@ -42,6 +42,8 @@ struct RadioScreen: View {
                 await radio.load(model.repository, listener: model.accounts.listenerKey)
             }
         }
+        // The last row scrolls clear of the mini player and the tab bar (on iPad too).
+        .collectionsListBottomInset()
         .navigationTitle(L10n.radio)
         .navigationBarTitleDisplayMode(.large)
         .task(id: model.accounts.listenerKey) {

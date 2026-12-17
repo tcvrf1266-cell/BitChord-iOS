@@ -1317,6 +1317,22 @@ enum L10n {
     static var reduceDynamicBlur: String { tr("reduce_dynamic_blur") }
     /// Swaps frosted glass for solid fills across the app
     static var reduceDynamicBlurSubtitle: String { tr("reduce_dynamic_blur_subtitle") }
+    /// Pure black (OLED)
+    static var pureBlack: String { tr("pure_black") }
+    /// Black instead of dark grey in the dark theme. Saves battery on OLED screens
+    static var pureBlackSubtitle: String { tr("pure_black_subtitle") }
+    /// Black player background
+    static var pureBlackPlayer: String { tr("pure_black_player") }
+    /// Replaces the cover's colours behind the player, lyrics and queue. Saves the most battery
+    static var pureBlackPlayerSubtitle: String { tr("pure_black_player_subtitle") }
+    /// No duplicates in the queue
+    static var queueNoDuplicates: String { tr("queue_no_duplicates") }
+    /// A song already coming up moves to where you add it instead of playing twice
+    static var queueNoDuplicatesSubtitle: String { tr("queue_no_duplicates_subtitle") }
+    /// Play with an empty queue shuffles
+    static var shuffleLibraryWhenEmpty: String { tr("shuffle_library_when_empty") }
+    /// Play from the car, headphones or lock screen with nothing queued shuffles your downloads, or else Liked Music
+    static var shuffleLibraryWhenEmptySubtitle: String { tr("shuffle_library_when_empty_subtitle") }
     /// Refresh rate
     static var refreshRate: String { tr("refresh_rate") }
     /// Remind Me Later
@@ -1715,6 +1731,7 @@ enum L10n {
     /// Not used on %1$s · quality is set to %2$s
     static func sourceSkippedByQuality(_ a1: String, _ a2: String) -> String { String(format: tr("source_skipped_by_quality"), locale: LanguageBundle.locale, a1, a2) }
     /// Can’t reach it right now · %1$s
+    static func sourceSpareAccount(_ a1: String) -> String { String(format: tr("source_spare_account"), locale: LanguageBundle.locale, a1) }
     static func sourceUnreachable(_ a1: String) -> String { String(format: tr("source_unreachable"), locale: LanguageBundle.locale, a1) }
     /// BitChord could not tell what that link is
     static var sourceUnrecognised: String { tr("source_unrecognised") }
@@ -2697,8 +2714,22 @@ enum L10n {
     static var sleepTimerStart: String { tr("sleep_timer_start") }
     /// Fade out before pausing
     static var sleepTimerFadeOut: String { tr("sleep_timer_fade_out") }
+    /// Playback speed
+    static var playbackSpeed: String { tr("playback_speed") }
+    /// Reset
+    static var reset: String { tr("reset") }
+    /// Export to Files
+    static var exportToFiles: String { tr("export_to_files") }
     /// Gradually lowers volume over the last 30 seconds
     static var sleepTimerFadeOutSubtitle: String { tr("sleep_timer_fade_out_subtitle") }
+    /// Resume when the car reconnects
+    static var resumeInCar: String { tr("resume_in_car") }
+    /// If CarPlay drops mid-song, the music starts again when it's back
+    static var resumeInCarSubtitle: String { tr("resume_in_car_subtitle") }
+    /// Now playing in the car
+    static var carLiveActivity: String { tr("car_live_activity") }
+    /// Only with CarPlay connected: title and artist on the car's Dashboard
+    static var carLiveActivitySubtitle: String { tr("car_live_activity_subtitle") }
     /// Unlimited
     static var songCacheUnlimited: String { tr("song_cache_unlimited") }
     /// No limit. Cached audio can keep growing until your storage is full.
@@ -2743,6 +2774,22 @@ enum L10n {
     static var spotifyEmptyPlaylists: String { tr("spotify_empty_playlists") }
     /// This playlist has no tracks
     static var spotifyEmptyTracks: String { tr("spotify_empty_tracks") }
+    static var spotifyMenuReadOnlyNote: String { tr("spotify_menu_read_only_note") }
+    static var karaokeOn: String { tr("karaoke_on") }
+    static var karaokeOff: String { tr("karaoke_off") }
+    static var karaokeSlider: String { tr("karaoke_slider") }
+    static var karaokeSliderHint: String { tr("karaoke_slider_hint") }
+    static var karaokeSliderCentre: String { tr("karaoke_slider_centre") }
+    static func karaokeSliderLessMusic(_ percent: Int) -> String { String(format: tr("karaoke_slider_less_music"), locale: LanguageBundle.locale, percent) }
+    static func karaokeSliderLessVoice(_ percent: Int) -> String { String(format: tr("karaoke_slider_less_voice"), locale: LanguageBundle.locale, percent) }
+    static var karaokeSliderShow: String { tr("karaoke_slider_show") }
+    static var karaokeSliderHide: String { tr("karaoke_slider_hide") }
+    static var karaokeSeparation: String { tr("karaoke_separation") }
+    static var karaokeSeparationSubtitle: String { tr("karaoke_separation_subtitle") }
+    static var spotifySaveAsPlaylist: String { tr("spotify_save_as_playlist") }
+    static var spotifySaveAsPlaylistFailed: String { tr("spotify_save_as_playlist_failed") }
+    static func spotifySavedAsPlaylist(_ a1: String) -> String { String(format: tr("spotify_saved_as_playlist"), locale: LanguageBundle.locale, a1) }
+    static var spotifyPreparingSongs: String { tr("spotify_preparing_songs") }
     /// Import
     static var spotifyImportButton: String { tr("spotify_import_button") }
     /// Paste a public playlist link. Songs are matched on YouTube Music.
@@ -3287,6 +3334,38 @@ enum L10n {
     static var qualityAllowedNow: String { tr("quality_allowed_now") }
     /// This song
     static var qualityThisSong: String { tr("quality_this_song") }
+    /// Hi-Res check
+    static var hiresCheck: String { tr("hires_check") }
+    /// Check this song
+    static var hiresCheckRun: String { tr("hires_check_run") }
+    /// Reading the spectrum…
+    static var hiresCheckRunning: String { tr("hires_check_running") }
+    /// Only for lossless songs (FLAC, ALAC)
+    static var hiresCheckLosslessOnly: String { tr("hires_check_lossless_only") }
+    /// Genuine lossless
+    static var hiresCheckFullBand: String { tr("hires_check_full_band") }
+    /// Sound reaches %@
+    static func hiresCheckFullBandDetail(_ a1: String) -> String { String(format: tr("hires_check_full_band_detail"), locale: LanguageBundle.locale, a1) }
+    /// Probably made from an MP3 or AAC
+    static var hiresCheckLossy: String { tr("hires_check_lossy") }
+    /// The spectrum stops dead at %@
+    static func hiresCheckLossyDetail(_ a1: String) -> String { String(format: tr("hires_check_lossy_detail"), locale: LanguageBundle.locale, a1) }
+    /// Probably CD quality made bigger
+    static var hiresCheckUpsampled: String { tr("hires_check_upsampled") }
+    /// Nothing above %@: the extra resolution is empty
+    static func hiresCheckUpsampledDetail(_ a1: String) -> String { String(format: tr("hires_check_upsampled_detail"), locale: LanguageBundle.locale, a1) }
+    /// Can't tell for this song
+    static var hiresCheckInconclusive: String { tr("hires_check_inconclusive") }
+    /// Too quiet or too short to read
+    static var hiresCheckInconclusiveDetail: String { tr("hires_check_inconclusive_detail") }
+    /// Couldn't read this song
+    static var hiresCheckFailed: String { tr("hires_check_failed") }
+    /// Checks whether a lossless song is really lossless, or was made from a compressed copy.
+    static var hiresCheckInfo: String { tr("hires_check_info") }
+    /// A FLAC made from an MP3 or AAC has the same format…
+    static var hiresCheckInfoMore: String { tr("hires_check_info_more") }
+    /// Use it when a source's FLAC sounds no better than YouTube…
+    static var hiresCheckInfoTip: String { tr("hires_check_info_tip") }
     /// Keep controls with lyrics
     static var keepLyricsControls: String { tr("keep_lyrics_controls") }
     /// Play, pause and the progress bar stay on screen when the lyrics fill it
@@ -3411,6 +3490,10 @@ enum L10n {
     static var aiPricingOpenai: String { tr("ai_pricing_openai") }
     /// Paid per use: prepaid API credit in the Claude Console (a playlist usually costs under a cent with Haiku, a few cents with Opus). A Claude Pro or Max subscription doesn't include the API.
     static var aiPricingClaude: String { tr("ai_pricing_claude") }
+    /// Free tier: a GroqCloud key works without a card, within daily limits for each model.
+    static var aiPricingGroq: String { tr("ai_pricing_groq") }
+    /// Free models only: BitChord uses just OpenRouter's models marked free, which need no credit.
+    static var aiPricingOpenRouter: String { tr("ai_pricing_openrouter") }
     /// No answer for %1$lld seconds: the model is overloaded or thinking for too long.
     static func aiErrorTooSlow(_ a1: Int) -> String { String(format: tr("ai_error_too_slow"), locale: LanguageBundle.locale, a1) }
     /// No internet connection.
@@ -3441,6 +3524,7 @@ enum L10n {
     static func infoAbout(_ a1: String) -> String { String(format: tr("info_about"), locale: LanguageBundle.locale, a1) }
     /// In detail
     static var infoInDetail: String { tr("info_in_detail") }
+    static var infoOurAdvice: String { tr("info_our_advice") }
     /// Tried:
     /// %1$@
     static func aiTriesFailed(_ a1: String) -> String { String(format: tr("ai_tries_failed"), locale: LanguageBundle.locale, a1) }
@@ -3628,6 +3712,10 @@ enum L10n {
     static var artworkGlowSubtitle: String { tr("artwork_glow_subtitle") }
     /// Coloured mini player
     static var tintedMiniPlayer: String { tr("tinted_mini_player") }
+    /// Audio first
+    static var audioFirst: String { tr("audio_first") }
+    /// No animated covers or music-video picture: all the connection goes to the music.
+    static var audioFirstSubtitle: String { tr("audio_first_subtitle") }
     /// The mini player takes on the colour of the cover
     static var tintedMiniPlayerSubtitle: String { tr("tinted_mini_player_subtitle") }
 }

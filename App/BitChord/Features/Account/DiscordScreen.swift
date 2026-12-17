@@ -108,7 +108,6 @@ struct DiscordScreen: View {
             }
         }
         .settingsGroupList()
-        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle(L10n.discord)
         .navigationBarTitleDisplayMode(.inline)
         // Refreshes the cached profile whenever the connected account changes. A failure leaves
