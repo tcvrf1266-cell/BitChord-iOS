@@ -282,6 +282,10 @@ def report(entries: list[Entry], context: int) -> str:
     lines.append(f"- Hiccups (audio not heard, no stall reported): **{len(hiccups)}**; "
                  f"audio lost: {ms([float(m.group(1)) for _, m in hiccups])}")
     lines.append(f"- Holds waiting for bytes of a copy still downloading: **{len(holds)}**")
+    back = find(r"^playhead went back ([\d.]+) s", entries, "Glitch")
+    lines.append(f"- Playhead went back while playing, no seek asked (seconds heard twice): **{len(back)}**")
+    for entry, _ in back[:10]:
+        lines.append(f"  - {entry.short(180)}")
     if not any(e.category == "Glitch" for e in entries):
         lines.append("- _This log predates stall/hiccup lines (added in builds after 2026-12-13): only holds are counted._")
     for entry, _ in (stalls + hiccups)[:15]:

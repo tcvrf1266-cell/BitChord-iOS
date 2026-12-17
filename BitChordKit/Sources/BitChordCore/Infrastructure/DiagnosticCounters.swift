@@ -49,6 +49,8 @@ public enum DiagnosticCounter {
     /// The playhead fell behind the wall clock while the player said it was playing, with no
     /// stall reported: audio the listener did not hear.
     public static let hiccup = "audio.hiccup"
+    /// The playhead went back while playing, with no seek asked: seconds heard twice.
+    public static let backJump = "audio.backJump"
     /// A copy still arriving was stopped at the end of what had arrived.
     public static let holdForBytes = "audio.holdForBytes"
     /// The listener marked a problem.
