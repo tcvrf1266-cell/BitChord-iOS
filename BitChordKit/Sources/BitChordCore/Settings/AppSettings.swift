@@ -165,8 +165,8 @@ public final class AppSettings {
         didSet { write(.resumeInCar, resumeInCar) }
     }
 
-    /// Show what plays as a Live Activity: Lock Screen, Dynamic Island and, from iOS 26, the CarPlay
-    /// Dashboard (where a Feather-signed widget can't show the title). Off by default. iOS only.
+    /// While the audio goes to CarPlay, show what plays as a Live Activity on the car's Dashboard
+    /// (iOS 26+; a Feather-signed widget can't show the title). Off by default. iOS only.
     public var carLiveActivity: Bool = false {
         didSet { write(.carLiveActivity, carLiveActivity) }
     }

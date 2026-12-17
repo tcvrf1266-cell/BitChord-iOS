@@ -30215,13 +30215,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Title and artist on the CarPlay Dashboard and the Lock Screen"
+            "value" : "Only with CarPlay connected: title and artist on the car's Dashboard"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Titolo e artista sulla Dashboard del CarPlay e nella schermata di blocco"
+            "value" : "Solo con il CarPlay collegato: titolo e artista sulla Dashboard dell'auto"
           }
         }
       }
@@ -30232,13 +30232,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shows what's playing as a Live Activity: on the Lock Screen, in the Dynamic Island and on the CarPlay Dashboard."
+            "value" : "While the iPhone is connected to CarPlay, shows what's playing as a Live Activity on the car's Dashboard."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostra cosa stai ascoltando come Live Activity: nella schermata di blocco, nella Dynamic Island e sulla Dashboard del CarPlay."
+            "value" : "Mentre l'iPhone è collegato al CarPlay, mostra cosa stai ascoltando come Live Activity sulla Dashboard dell'auto."
           }
         }
       }
@@ -30249,13 +30249,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BitChord can't have its own icon in CarPlay: Apple gives that permission only to App Store apps. From iOS 26, though, CarPlay shows any app's Live Activities on its Dashboard, and this one shows the song, the artist and a progress bar. It can't be tapped in the car: use the steering-wheel buttons, Siri or the BitChord widget. iOS only lets the app start it while BitChord is open, so open BitChord once with the music playing before you set off; after that it follows every song until the music stops. It's also useful when the BitChord widget stays grey: on installs signed without an app group the widget can't see what plays, while the Live Activity can. Next to it, iOS may still show its own Now Playing in the Dynamic Island."
+            "value" : "BitChord can't have its own icon in CarPlay: Apple gives that permission only to App Store apps. From iOS 26, though, CarPlay shows any app's Live Activities on its Dashboard, and this one shows the song, the artist and a progress bar. It appears only while the audio goes to CarPlay, so on the phone alone nothing is repeated; it goes away 5 minutes after the car disconnects, so a wireless link that drops for a moment doesn't lose it. While it's on, iOS also shows it on the Lock Screen. It can't be tapped in the car: use the steering-wheel buttons, Siri or the BitChord widget. iOS only lets an app start a Live Activity while the app is open, so once the car is connected, open BitChord with the music playing; after that it follows every song."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BitChord non può avere una sua icona nel CarPlay: Apple dà quel permesso solo alle app dell'App Store. Da iOS 26 però il CarPlay mostra sulla Dashboard le Live Activity di qualsiasi app, e questa mostra brano, artista e barra di avanzamento. In auto non si può toccare: usa i tasti al volante, Siri o il widget di BitChord. iOS permette di avviarla solo con BitChord aperta, quindi apri BitChord una volta con la musica in riproduzione prima di partire: poi segue ogni brano finché la musica non si ferma. Serve anche quando il widget di BitChord resta grigio: nelle installazioni firmate senza gruppo condiviso il widget non vede cosa suona, la Live Activity sì. Accanto, iOS può continuare a mostrare il suo \"In riproduzione\" nella Dynamic Island."
+            "value" : "BitChord non può avere una sua icona nel CarPlay: Apple dà quel permesso solo alle app dell'App Store. Da iOS 26 però il CarPlay mostra sulla Dashboard le Live Activity di qualsiasi app, e questa mostra brano, artista e barra di avanzamento. Compare solo mentre l'audio va al CarPlay, quindi col solo telefono non ripete nulla; sparisce 5 minuti dopo che l'auto si scollega, così un collegamento senza fili che cade per un attimo non la perde. Mentre è attiva, iOS la mostra anche nella schermata di blocco. In auto non si può toccare: usa i tasti al volante, Siri o il widget di BitChord. iOS permette di avviare una Live Activity solo con l'app aperta, quindi quando l'auto è collegata apri BitChord con la musica in riproduzione: da lì segue ogni brano."
           }
         }
       }
@@ -30266,13 +30266,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On if you listen in a car with CarPlay on iOS 26 or later. Off otherwise: the Lock Screen already shows what's playing."
+            "value" : "On if you listen in a car with CarPlay on iOS 26 or later. Off otherwise."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Attiva se ascolti in un'auto con CarPlay e iOS 26 o successivo. Altrimenti spenta: la schermata di blocco mostra già cosa suona."
+            "value" : "Attiva se ascolti in un'auto con CarPlay e iOS 26 o successivo. Altrimenti spenta."
           }
         }
       }
