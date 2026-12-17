@@ -195,7 +195,9 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             incomingCueTime: plan.incomingCueTime,
             incomingRate: plan.incomingPlaybackRate,
             outgoingGain: .equalPowerFall,
-            incomingGain: .equalPowerRise,
+            // Lyric-safe's last-resort join: the next song sings from its first instant, so it
+            // starts at full level and only the outgoing one fades (VocalGuard.joined).
+            incomingGain: plan.incomingAtFullLevel ? .keyframes([TransitionGainKeyframe(progress: 0, gain: 1)]) : .equalPowerRise,
             filters: .ride(TransitionFilterRide(
                 style: rideStyle(plan.transitionStyle),
                 bassSwap: plan.bassSwap,

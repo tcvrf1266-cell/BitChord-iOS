@@ -39,6 +39,9 @@ public enum VocalGuard {
     public static let sequentialFade = 1.0
     /// A synced line with no stated end is taken to be sung this long past its surely-sung opening.
     public static let openLineGuess = 3.0
+    /// The least of the outgoing song a join (``joined(_:outgoing:incoming:outgoingSung:incomingSung:outgoingLength:playbackTime:)``)
+    /// opens before: the outgoing deck must still be playing when the fade starts.
+    public static let joinTail = 0.05
 
     public struct Outcome: Sendable {
         public var plan: TransitionPlan
@@ -50,7 +53,7 @@ public enum VocalGuard {
 
     /// Every stretch the song is known to sing, in its own timeline, sorted: the synced lyric lines
     /// (a line with no stated end counted ``openLineGuess`` past its surely-sung part) together
-    /// with the vocal model's runs. Empty when neither says anything.
+    /// with the vocal model's runs, overlaps merged. Empty when neither says anything.
     public static func sungRanges(lyrics: [LoopMix.Span]?, windows: [CurveWindow]) -> [ClosedRange<Double>] {
         var ranges: [ClosedRange<Double>] = []
         for span in lyrics ?? [] where span.start.isFinite && span.end.isFinite {
@@ -58,7 +61,21 @@ public enum VocalGuard {
             if end > span.start { ranges.append(span.start...end) }
         }
         ranges += maskRuns(windows)
-        return ranges.sorted { $0.lowerBound < $1.lowerBound }
+        return merged(ranges)
+    }
+
+    /// `ranges` sorted with every overlapping or touching pair joined into one, so a stretch that
+    /// both the lyrics and the model call sung is counted once.
+    static func merged(_ ranges: [ClosedRange<Double>]) -> [ClosedRange<Double>] {
+        var result: [ClosedRange<Double>] = []
+        for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            if let last = result.last, range.lowerBound <= last.upperBound {
+                result[result.count - 1] = last.lowerBound...max(last.upperBound, range.upperBound)
+            } else {
+                result.append(range)
+            }
+        }
+        return result
     }
 
     /// What ``sungRanges(lyrics:windows:)`` rests on, for the log.
@@ -235,6 +252,62 @@ public enum VocalGuard {
         result.shouldStart = playbackTime >= start
         result.reason += "+sequential"
         let note = "back to back: out from \(format(start)) s over \(format(fade)) s, in cued at \(format(cue)) s"
+        return Outcome(plan: result, note: note)
+    }
+
+    /// The join of last resort, for a song that sings from its first instant (or into one that
+    /// sings to its last): any fade-in would lose its first words, so the incoming song starts at
+    /// full level, cued before its first word, the moment the outgoing one has sung its last word,
+    /// and only the outgoing song fades, over what is left of its sound (at most
+    /// ``sequentialFade``). No tempo stretch, no filters. The two voices never meet unless the
+    /// outgoing song sings into its final ``joinTail``.
+    public static func joined(
+        _ plan: TransitionPlan,
+        outgoing: TrackAnalysis,
+        incoming: TrackAnalysis,
+        outgoingSung: [LoopMix.Span]?,
+        incomingSung: [LoopMix.Span]?,
+        outgoingLength: Double,
+        playbackTime: Double
+    ) -> Outcome {
+        guard !plan.blocked, plan.fadeSeconds > 0, outgoingLength > joinTail else { return Outcome(plan: plan, note: nil) }
+        let outRanges = sungRanges(lyrics: outgoingSung, windows: outgoing.vocalWindows)
+        let inRanges = sungRanges(lyrics: incomingSung, windows: incoming.vocalWindows)
+        let soundEnd = soundEnd(outgoing, length: outgoingLength)
+        var result = plan
+
+        let last = lastSung(outRanges, after: min(plan.transitionStart, soundEnd - sequentialFade), length: outgoingLength)
+        let start = min(last ?? max(soundEnd - sequentialFade, 0), outgoingLength - joinTail)
+        let fade = max(joinTail, min(sequentialFade, soundEnd - start))
+
+        // At full level from the cue, so a cue anywhere up to the first word keeps it whole: the
+        // planned cue when that is early enough, else the last downbeat before the first word.
+        var cue = max(0, plan.incomingCueTime)
+        if let first = firstSung(inRanges, before: cue + 0.001) {
+            cue = incoming.downbeats.filter { $0.isFinite && $0 >= 0 && $0 <= first }.max() ?? first
+        }
+
+        result.transitionStart = start
+        result.fadeSeconds = fade
+        result.transitionEnd = start + fade
+        result.handoffStartSeconds = 0
+        result.handoffDuration = fade
+        result.incomingCueTime = cue
+        result.incomingPlaybackRate = 1
+        result.incomingHandoffTime = cue + fade
+        result.transitionStyle = .equalPower
+        result.transitionBeats = 0
+        result.bassSwap = false
+        result.filterSweep = 0
+        result.vocalOverlap = 0
+        result.outgoingBPM = 0
+        result.incomingBPM = 0
+        result.handoffFraction = TransitionPlan.defaultHandoffFraction
+        result.bedPosition = TransitionPlan.defaultBedPosition
+        result.incomingAtFullLevel = true
+        result.shouldStart = playbackTime >= start
+        result.reason += "+joined"
+        let note = "joined: out from \(format(start)) s fading over \(format(fade)) s, in at full level from \(format(cue)) s"
         return Outcome(plan: result, note: note)
     }
 
@@ -430,7 +503,7 @@ extension VocalGuard {
     public struct Checked: Sendable {
         public var plan: TransitionPlan
         public var audit: TransitionAudit
-        /// Which candidate won: "guarded", "unfiltered" or "sequential".
+        /// Which candidate won: "guarded", "unfiltered", "sequential" or "joined".
         public var choice: String
         /// What the guard moved, for the log; nil when it moved nothing.
         public var note: String?
@@ -460,9 +533,11 @@ extension VocalGuard {
     /// Lyric-safe Automix with its promise checked: the ``lyricSafe(_:outgoing:incoming:outgoingSung:incomingSung:outgoingLength:playbackTime:)``
     /// mix when ``TransitionAudit`` finds it keeps every word and keeps the two voices apart; else
     /// the same mix with its filter ride taken off; else the back-to-back join
-    /// (``sequential(_:outgoing:incoming:outgoingSung:incomingSung:outgoingLength:playbackTime:)``).
-    /// When none of them manages it (a song that sings from its first instant into one that sings
-    /// to its last), the one that loses least.
+    /// (``sequential(_:outgoing:incoming:outgoingSung:incomingSung:outgoingLength:playbackTime:)``);
+    /// else, for a song that sings from its first instant, the join that brings it in at full level
+    /// (``joined(_:outgoing:incoming:outgoingSung:incomingSung:outgoingLength:playbackTime:)``).
+    /// When none of them manages it (a song that sings into its final moment), the one that loses
+    /// least.
     public static func keepingTheWords(
         _ plan: TransitionPlan,
         outgoing: TrackAnalysis,
@@ -477,10 +552,13 @@ extension VocalGuard {
                              incomingSung: incomingSung, outgoingLength: outgoingLength, playbackTime: playbackTime)
         let back = sequential(plan, outgoing: outgoing, incoming: incoming, outgoingSung: outgoingSung,
                               incomingSung: incomingSung, outgoingLength: outgoingLength, playbackTime: playbackTime)
+        let join = joined(plan, outgoing: outgoing, incoming: incoming, outgoingSung: outgoingSung,
+                          incomingSung: incomingSung, outgoingLength: outgoingLength, playbackTime: playbackTime)
         let candidates: [(String, TransitionPlan, String?)] = [
             ("guarded", safe.plan, safe.note),
             ("unfiltered", unfiltered(safe.plan), safe.note),
             ("sequential", back.plan, back.note),
+            ("joined", join.plan, join.note),
         ]
         var best: Checked?
         for (choice, candidate, note) in candidates {

@@ -122,6 +122,10 @@ public struct TransitionPlan: Sendable, Equatable {
     public var incomingBPM: Double
     /// Why the policy landed where it did, when it declined to be more ambitious.
     public var policyReasons: [String]
+    /// The incoming track plays at full level from its first instant instead of rising with the
+    /// fade; only the outgoing one fades. Lyric-safe Automix's last resort for a song that sings
+    /// from its very start (``VocalGuard/joined(_:outgoing:incoming:outgoingSung:incomingSung:outgoingLength:playbackTime:)``).
+    public var incomingAtFullLevel: Bool
 
     public init(
         shouldStart: Bool = false,
@@ -147,7 +151,8 @@ public struct TransitionPlan: Sendable, Equatable {
         vocalOverlap: Double = 0,
         outgoingBPM: Double = 0,
         incomingBPM: Double = 0,
-        policyReasons: [String] = []
+        policyReasons: [String] = [],
+        incomingAtFullLevel: Bool = false
     ) {
         self.shouldStart = shouldStart
         self.markerVisible = markerVisible
@@ -173,6 +178,7 @@ public struct TransitionPlan: Sendable, Equatable {
         self.outgoingBPM = outgoingBPM
         self.incomingBPM = incomingBPM
         self.policyReasons = policyReasons
+        self.incomingAtFullLevel = incomingAtFullLevel
     }
 
     /// Convenience for an engine that schedules in milliseconds.

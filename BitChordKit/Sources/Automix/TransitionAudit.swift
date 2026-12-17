@@ -57,8 +57,9 @@ public struct TransitionAudit: Sendable, Equatable {
     /// stretch slower, fades out over `start...start + fade / rate` of its own.
     ///
     /// - Parameters:
-    ///   - outgoingSung, incomingSung: where each song sings; empty means nothing is known, which
-    ///     can lose nothing (the evidence field says "none" so the log tells it from a clean pass).
+    ///   - outgoingSung, incomingSung: where each song sings (overlapping stretches are merged);
+    ///     empty means nothing is known, which can lose nothing (the evidence field says "none"
+    ///     so the log tells it from a clean pass).
     ///   - outgoingLength: the outgoing song's length, past which nothing plays anyway.
     ///   - incomingLength: the incoming song's length when known; the engine caps the fade at a
     ///     third of what is left of it after the cue.
@@ -76,6 +77,9 @@ public struct TransitionAudit: Sendable, Equatable {
             outgoingEvidence: outgoingEvidence, incomingEvidence: incomingEvidence
         )
         guard !plan.blocked, plan.fadeSeconds > 0, plan.transitionStart.isFinite, plan.incomingCueTime.isFinite else { return audit }
+        // A stretch both the lyrics and the model call sung is one stretch, not two.
+        let outSung = VocalGuard.merged(outgoingSung)
+        let inSung = VocalGuard.merged(incomingSung)
         let automation = plan.automation
         let rate = plan.incomingPlaybackRate.isFinite && plan.incomingPlaybackRate > 0 ? plan.incomingPlaybackRate : 1
         let cue = max(0, plan.incomingCueTime)
@@ -87,7 +91,7 @@ public struct TransitionAudit: Sendable, Equatable {
         let length = outgoingLength > 0 ? outgoingLength : .infinity
 
         var lostOut = 0.0, droppedOut = 0.0, lostIn = 0.0, skippedIn = 0.0
-        for range in outgoingSung {
+        for range in outSung {
             // After the fade the outgoing deck is gone: whatever it still had to sing is lost.
             let from = max(range.lowerBound, end), to = min(range.upperBound, length)
             if to > from { droppedOut += to - from }
@@ -97,7 +101,7 @@ public struct TransitionAudit: Sendable, Equatable {
                 return !Self.intelligible(gain: frame.outgoingGain, filter: frame.outgoingFilter)
             }
         }
-        for range in incomingSung {
+        for range in inSung {
             let from = max(range.lowerBound, 0), to = min(range.upperBound, cue)
             if to > from { skippedIn += to - from }
             lostIn += sampled(max(range.lowerBound, cue), min(range.upperBound, cue + fade)) { time in
@@ -109,7 +113,7 @@ public struct TransitionAudit: Sendable, Equatable {
         let overlap = sampled(0, fade / rate) { elapsed in
             let frame = automation.frame(at: elapsed * rate / fade)
             return frame.outgoingGain >= overlapGain && frame.incomingGain >= overlapGain
-                && contains(outgoingSung, start + elapsed) && contains(incomingSung, cue + elapsed * rate)
+                && contains(outSung, start + elapsed) && contains(inSung, cue + elapsed * rate)
         }
 
         audit.droppedOutgoingMs = milliseconds(droppedOut)
