@@ -209,6 +209,13 @@ public final class AppSettings {
     /// starts with the song as recorded, so nobody is left wondering where the singer went.
     public var karaoke: Bool = false
 
+    /// The karaoke slider separates the voice with the on-device model ("Rapido") while it is off
+    /// centre, instead of only the instant mid/side estimate. Off by default: it costs CPU while
+    /// the slider is in use. iOS only.
+    public var karaokeSeparation: Bool = false {
+        didSet { write(.karaokeSeparation, karaokeSeparation) }
+    }
+
     /// Playback rate, clamped to ``playbackSpeedRange``.
     public var playbackSpeed: Float = 1.0 {
         didSet {
@@ -1090,6 +1097,7 @@ public final class AppSettings {
         smartFadeEnabled = readBool(.smartFadeEnabled, default: false)
         automixPerformanceMode = readEnum(.automixPerformanceMode, default: .automatic)
         automixLyricSafe = readBool(.automixLyricSafe, default: false)
+        karaokeSeparation = readBool(.karaokeSeparation, default: false)
         settingsSync = readBool(.settingsSync, default: true)
         onboardingDone = readBool(.onboardingDone, default: false)
         skipSilence = readBool(.skipSilence, default: false)

@@ -317,6 +317,11 @@ struct SettingsScreen: View {
             SettingsRow(symbol: "slider.vertical.3", title: L10n.equalizer, subtitle: L10n.equalizerSubtitle) {
                 router.open(.equalizer)
             }
+        case .karaokeSeparation:
+            // Off by default: the slider works without it (the instant estimate), and the model
+            // costs CPU while the slider is off centre.
+            SettingsToggleRow(symbol: "music.mic", title: L10n.karaokeSeparation,
+                              subtitle: L10n.karaokeSeparationSubtitle, isOn: $settings.karaokeSeparation)
 
         case .tabLayout:
             SettingsRow(symbol: "square.grid.3x1.below.line.grid.1x2", title: L10n.layoutTitle, subtitle: L10n.layoutSubtitle) {

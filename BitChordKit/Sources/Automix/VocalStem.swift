@@ -121,3 +121,33 @@ extension VocalTracker {
         return samples + [Float](repeating: 0, count: count - samples.count)
     }
 }
+
+/// The karaoke slider's "Rapido" engine: the voice of a stretch of song from the bundled
+/// open-unmix model, for the app's background job. A session of its own (not Automix's), loaded on
+/// the first window and let go with ``release()``, so a listener who never moves the slider never
+/// pays for it. CPU only; call from a background thread.
+public final class KaraokeSeparator: @unchecked Sendable {
+    /// The longest stretch one call takes, seconds: the model's fixed width (~22.3 s at 44.1 kHz),
+    /// less a margin for resampling.
+    public static let maximumSeconds = 22.0
+
+    private let tracker: VocalTracker
+
+    public init(threads: Int = 2) {
+        let count = max(1, threads)
+        tracker = VocalTracker(threads: { count })
+    }
+
+    /// Whether this build ships the model and its runtime.
+    public var isConfigured: Bool { tracker.isConfigured }
+
+    /// The voice of `left`/`right` at `sampleRate` (at most ``maximumSeconds``), the same length;
+    /// nil when the model can't run or the stretch is too long.
+    public func voice(left: [Float], right: [Float], sampleRate: Double) -> (left: [Float], right: [Float])? {
+        guard sampleRate > 0, Double(left.count) / sampleRate <= Self.maximumSeconds else { return nil }
+        return tracker.stem(left: left, right: right, sampleRate: sampleRate)
+    }
+
+    /// Frees the model's session (it loads again on the next call).
+    public func release() { tracker.release() }
+}

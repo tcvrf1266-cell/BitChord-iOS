@@ -83,6 +83,8 @@ final class PlayerController {
     @ObservationIgnored let sources: PlaybackSourceFactory
     @ObservationIgnored let likeState: LikeState
     @ObservationIgnored let processors: [AudioDSPProcessor]
+    /// The karaoke slider's "Rapido" engine: the voice separated in the background.
+    @ObservationIgnored private let karaokeStems: KaraokeStemJob
     /// Sends a rating to YouTube Music; nil keeps likes on the device (signed out, tests).
     @ObservationIgnored var rate: (@Sendable (String, LikeStatus) async throws -> Void)?
     /// Finds the song ↔ music video counterpart of a track (InnerTube's resolveAudio/resolveVideo).
@@ -127,13 +129,40 @@ final class PlayerController {
             for processor in processors { processor.setKaraokeBalance(karaokeBalance) }
             // Off centre needs the processing tap; a lossless item playing without one gets it now.
             // Back at the centre the tap stays (see AudioDSPProcessor.releaseKaraoke).
-            if oldValue == 0 { engine.audioProcessingDidChange() }
+            if oldValue == 0 {
+                engine.audioProcessingDidChange()
+                startKaraokeSeparationIfWanted()
+            }
         }
     }
 
-    /// The slider was let go: one log line per gesture, not one per drag step.
+    /// The slider was let go: one log line per gesture, not one per drag step, with the engine
+    /// playing the voice right now.
     func karaokeSliderSettled() {
-        DebugLog.i("Player", "karaoke slider at \(String(format: "%+.2f", karaokeBalance)) (instant engine)")
+        let engineInUse = engine.currentItem.map { karaokeStems.engineDescription(forTrack: $0.trackID) } ?? "instant engine"
+        DebugLog.i("Player", "karaoke slider at \(String(format: "%+.2f", karaokeBalance)) (\(engineInUse))")
+        startKaraokeSeparationIfWanted()
+    }
+
+    /// Off centre with "Separate the voice for karaoke" on: separate the playing song (once).
+    private func startKaraokeSeparationIfWanted() {
+        guard karaokeBalance != 0, settings.karaokeSeparation, let item = engine.currentItem else { return }
+        karaokeStems.start(trackID: item.trackID)
+    }
+
+    /// How the song's karaoke went, for the log, before the next one starts.
+    private func logKaraokeEnginesUsed() {
+        var stemFrames: Int64 = 0
+        var estimateFrames: Int64 = 0
+        for processor in processors {
+            let frames = processor.takeKaraokeEngineFrames()
+            stemFrames += frames.stem
+            estimateFrames += frames.estimate
+        }
+        guard stemFrames + estimateFrames > 0 else { return }
+        let rate = karaokeStems.stem?.sampleRate ?? 44_100
+        DebugLog.i("Player", String(format: "karaoke engines this song: separated voice %.1f s, instant %.1f s",
+                                    Double(stemFrames) / rate, Double(estimateFrames) / rate))
     }
     /// What the queue screen's Undo would put back.
     private(set) var queueUndo: QueueUndo?
@@ -204,6 +233,7 @@ final class PlayerController {
         self.sources = sources
         self.likeState = likeState
         self.processors = processors
+        karaokeStems = KaraokeStemJob(engine: engine, processors: processors)
         queue.queueLabel = L10n.queue
         queue.onCurrentItemChange = { [weak self] change in self?.queueDidChangeItem(change) }
         engine.delegate = self
@@ -1132,6 +1162,11 @@ final class PlayerController {
             DebugLog.i("Player", "playback speed \(speed)x")
             self?.engine.rate = speed
         })
+        trackers.append(ChangeTracker.track({ settings.karaokeSeparation }, initial: false) { [weak self] on in
+            guard let self else { return }
+            DebugLog.i("Player", "karaoke voice separation \(on ? "on" : "off")")
+            if on { self.startKaraokeSeparationIfWanted() } else { self.karaokeStems.stop(reason: "setting off") }
+        })
         trackers.append(ChangeTracker.track({ settings.smartFadeEnabled }) { [weak self] on in
             self?.engine.automixEnabled = on
         })
@@ -1139,6 +1174,8 @@ final class PlayerController {
             // Every song starts with the karaoke slider at the centre.
             guard let self else { return }
             if self.karaokeBalance != 0 { DebugLog.i("Player", "karaoke slider back to the centre for the next song") }
+            self.logKaraokeEnginesUsed()
+            self.karaokeStems.stop(reason: "next song")
             self.karaokeBalance = 0
             for processor in self.processors { processor.releaseKaraoke() }
         })

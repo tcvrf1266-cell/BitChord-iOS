@@ -75,6 +75,24 @@ public final class VocalStemBuffer: @unchecked Sendable {
         return true
     }
 
+    /// The first frame of the first chunk not yet published at or after the chunk holding `frame`,
+    /// or nil when everything from there to the song's end is in.
+    public func firstGap(from frame: Int) -> Int? {
+        var chunk = max(frame, 0) / chunkFrames
+        while chunk < slots.count {
+            if slots[chunk].load() == 0 { return chunk * chunkFrames }
+            chunk += 1
+        }
+        return nil
+    }
+
+    /// The frame where the published stretch holding `frame` ends (`frame` itself when that
+    /// chunk is not in yet).
+    public func readyEnd(from frame: Int) -> Int {
+        guard frame >= 0 else { return frame }
+        return max(min(firstGap(from: frame) ?? frameCount, frameCount), frame)
+    }
+
     /// Seconds of the song published so far.
     public var secondsReady: Double {
         var frames = 0

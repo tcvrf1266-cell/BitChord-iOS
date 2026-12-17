@@ -78,11 +78,17 @@ final class VocalStemPlaybackTests: XCTestCase {
         XCTAssertEqual(buffer.store(from: 0, left: [Float](repeating: 0.5, count: 1_500), right: [Float](repeating: -0.25, count: 1_500)), 1)
         XCTAssertTrue(buffer.covers(0, count: 1_000))
         XCTAssertFalse(buffer.covers(500, count: 600))
+        XCTAssertEqual(buffer.firstGap(from: 0), 1_000)
+        XCTAssertEqual(buffer.firstGap(from: 1_700), 1_000)
+        XCTAssertEqual(buffer.readyEnd(from: 300), 1_000)
+        XCTAssertEqual(buffer.readyEnd(from: 1_300), 1_300, "not in yet")
         // The last chunk is short (the song's end) and is published whole once reached.
         XCTAssertEqual(buffer.store(from: 1_000, left: [Float](repeating: 0.1, count: 1_500), right: [Float](repeating: 0.1, count: 1_500)), 2)
         XCTAssertTrue(buffer.covers(0, count: 2_500))
         XCTAssertFalse(buffer.covers(2_000, count: 501), "past the song's end")
         XCTAssertEqual(buffer.secondsReady, 2.5, accuracy: 1e-9)
+        XCTAssertNil(buffer.firstGap(from: 0))
+        XCTAssertEqual(buffer.readyEnd(from: 1_200), 2_500)
         let sample = buffer.sample(at: 10)
         XCTAssertEqual(sample.left, 0.5, accuracy: 1e-4)
         XCTAssertEqual(sample.right, -0.25, accuracy: 1e-4)
@@ -169,6 +175,19 @@ final class VocalStemPlaybackTests: XCTestCase {
         let reducer = makeReducer(balance: 0, stem: stem())
         XCTAssertEqual(play(reducer), song())
         XCTAssertFalse(reducer.isActive)
+    }
+
+    func testANewItemDetachesTheStemUntilTheNextHandOver() {
+        let made = stem()
+        let reducer = makeReducer(balance: -1, stem: made)
+        reducer.detachStem()
+        XCTAssertTrue(reducer.isStemDetached)
+        XCTAssertEqual(play(reducer), play(makeReducer(balance: -1, stem: nil)))
+        XCTAssertEqual(reducer.stemFallback, .noStem)
+        reducer.setStem(made)
+        XCTAssertFalse(reducer.isStemDetached)
+        _ = play(reducer)
+        XCTAssertEqual(reducer.stemFallback, .none)
     }
 
     func testAReplacedStemIsLetGoOnlyOnceTheAudioThreadMovedPastIt() {

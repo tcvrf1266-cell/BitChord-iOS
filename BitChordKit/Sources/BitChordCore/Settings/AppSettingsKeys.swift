@@ -24,6 +24,8 @@ extension AppSettings {
         case automixPerformanceMode = "automix_performance_mode"
         /// iOS only: Automix that keeps its transitions off the singing.
         case automixLyricSafe = "automix_lyric_safe"
+        /// iOS only: the karaoke slider separates the voice with the on-device model.
+        case karaokeSeparation = "karaoke_separation"
         case settingsSync = "settings_sync"
         case onboardingDone = "onboarding_done"
         case skipSilence = "skip_silence"

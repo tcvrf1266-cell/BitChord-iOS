@@ -138,6 +138,8 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
         let figure = loudnessDb ?? facts.loudness(for: item)
         _ = began.withLockIfAvailable { $0 = (item.trackID, figure != nil) }
         chain.loudness.setTrackLoudness(figure)
+        // A karaoke stem was made for one item's audio; this one waits for its own.
+        chain.vocals.detachStem()
     }
 
     /// The track this chain last began, and whether it had a figure then.
@@ -199,6 +201,35 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     func releaseKaraoke() {
         chain.vocals.balance = 0
         karaokeEngaged.withLock { $0 = false }
+    }
+
+    /// Main actor. The separated voice of `trackID` for the karaoke slider's "Rapido" engine; only
+    /// the chain playing that track takes it, the other lets go of any it had. Nil lets go.
+    func setKaraokeStem(_ stem: VocalStemBuffer?, forTrack trackID: String?) {
+        let playing = began.withLock { $0?.trackID }
+        let mine = stem != nil && trackID != nil && playing == trackID
+        let current = chain.vocals.stem
+        if mine {
+            // Handed over again only when it changed or a new item detached it.
+            if current !== stem || chain.vocals.isStemDetached { chain.vocals.setStem(stem) }
+        } else if current != nil {
+            chain.vocals.setStem(nil)
+        } else {
+            chain.vocals.releaseRetiredStems()
+        }
+    }
+
+    /// Main actor. Whether this chain is playing `trackID` with its stem attached and reading it.
+    func karaokeStemState(forTrack trackID: String) -> (attached: Bool, fallback: VocalReducer.StemFallback)? {
+        guard began.withLock({ $0?.trackID }) == trackID else { return nil }
+        let attached = chain.vocals.stem != nil && !chain.vocals.isStemDetached
+        return (attached, chain.vocals.stemFallback)
+    }
+
+    /// Main actor. Frames played off centre on the separated voice and on the instant estimate
+    /// since the last call.
+    func takeKaraokeEngineFrames() -> (stem: Int64, estimate: Int64) {
+        chain.vocals.takeEngineFrames()
     }
 
     static func alters(settings: AudioDSPSettings, automix: Bool, loudnessDb: Double?) -> Bool {

@@ -125,6 +125,8 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
     private let stemBits = AtomicWord(0)
     private let stemGeneration = AtomicWord(0)
     private let stemAcknowledged = AtomicWord(0)
+    /// The generation a new item began at (``detachStem()``): stems up to it belong to the item before.
+    private let stemDetachedAt = AtomicWord(-1)
     private let fallbackWord = AtomicWord(StemFallback.noStem.rawValue)
     private let stemFramesWord = AtomicWord(0)
     private let estimateFramesWord = AtomicWord(0)
@@ -208,7 +210,7 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         let rs = render
         // Read in this order (see ``setStem(_:)``): the generation, then the stem it covers.
         let generation = stemGeneration.load()
-        let stem = Self.stem(fromBits: stemBits.load())
+        let stem = generation > stemDetachedAt.load() ? Self.stem(fromBits: stemBits.load()) : nil
         defer { stemAcknowledged.store(generation) }
 
         // Speed check against the previous block, before the centre shortcut so it stays current.
@@ -345,6 +347,18 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         stemBits.store(bits)
         stemGeneration.store(stemGeneration.load() + 1)
         pruneRetiredStemsLocked()
+    }
+
+    /// A new item began on this chain: the stem handed over so far was made for the one before,
+    /// so it is not read again until the next ``setStem(_:)``. Safe on the audio thread (one atomic
+    /// store); the stem itself stays alive until then.
+    public func detachStem() {
+        stemDetachedAt.store(stemGeneration.load())
+    }
+
+    /// Whether the stem handed over last was detached by a new item since.
+    public var isStemDetached: Bool {
+        stemDetachedAt.load() >= stemGeneration.load()
     }
 
     /// The stem handed over last, if any.

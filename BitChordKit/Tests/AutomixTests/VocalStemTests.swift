@@ -116,4 +116,18 @@ final class VocalStemTests: XCTestCase {
         let mask = mix.withUnsafeBufferPointer { m in target.withUnsafeBufferPointer { VocalStem.mask(mix: m, target: $0) } }
         XCTAssertEqual(mask, [0.5, 1, 0, 0.25])
     }
+
+    func testTheKaraokeSeparatorTakesOneModelWidthAtATime() throws {
+        let separator = KaraokeSeparator(threads: 2)
+        defer { separator.release() }
+        try XCTSkipUnless(separator.isConfigured, "no model runtime in this build")
+        let rate = 48_000.0
+        let long = [Float](repeating: 0, count: Int(rate * 23))
+        XCTAssertNil(separator.voice(left: long, right: long, sampleRate: rate), "longer than the model's input")
+        let tone = (0..<Int(rate * 3)).map { Float(0.2 * sin(2 * Double.pi * 440 * Double($0) / rate)) }
+        let voice = try XCTUnwrap(separator.voice(left: tone, right: tone, sampleRate: rate))
+        XCTAssertEqual(voice.left.count, tone.count)
+        XCTAssertEqual(voice.right.count, tone.count)
+        XCTAssertTrue(voice.left.allSatisfy { $0.isFinite })
+    }
 }
