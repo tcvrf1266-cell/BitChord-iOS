@@ -568,6 +568,15 @@ final class AppModel {
         // And the lock screen's animated cover is resolved on the same trigger, for the
         // `MPMediaItemAnimatedArtwork` the engine publishes.
         currentCanvas.follow(app: self)
+        // What the iOS 18 Control Center controls show: play/pause and whether a timer runs.
+        if #available(iOS 18.0, *) {
+            trackers.append(ChangeTracker.track({ [player] in player.playWhenReady }) { playing in
+                PlayerControlState.publishPlayback(playing)
+            })
+            trackers.append(ChangeTracker.track({ [player] in player.sleepTimer }) { [player] _ in
+                PlayerControlState.publishTimer(of: player)
+            })
+        }
         // The covers a skip lands on are warmed while this track plays.
         trackers.append(ChangeTracker.track({ [player] in
             PlayerArtworkWarmer.neighbours(in: player.queueState).map(\.videoId)

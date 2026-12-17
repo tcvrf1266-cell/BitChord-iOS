@@ -463,13 +463,17 @@ private struct LyricsList: View {
         }
         // Moving now: a wait still under way is for a line this move already covers.
         if catchUpAt != nil { catchUpAt = nil }
-        let runUp = LyricFocus.scrollLeadMs(model.lines, positionMs: clock.positionMs)
+        // The lead is in song time, the animation in real time: at 1.5x a run-up lasts two thirds
+        // as long (from K007-K/BitChord 6c041a4).
+        let runUp = LyricMotion.durationMs(songMs: LyricFocus.scrollLeadMs(model.lines, positionMs: clock.positionMs),
+                                           rate: clock.playbackRate)
         let motion = LyricMotion.follow(
             placed: placedTrack == trackKey,
             systemReduceMotion: systemReduceMotion,
             rowOnScreen: visibleRows.contains(focus),
             leadMs: catchingUp
-                ? LyricMotion.catchUpMs(lineStartMs: model.lines[focus].timeMs, positionMs: clock.positionMs, runUpMs: runUp)
+                ? LyricMotion.catchUpMs(lineStartMs: model.lines[focus].timeMs, positionMs: clock.positionMs,
+                                        runUpMs: runUp, rate: clock.playbackRate)
                 : runUp
         )
         placedTrack = trackKey
@@ -512,7 +516,12 @@ private struct LyricsList: View {
         }
         let run = fan.run + 1
         let span = LyricHandover.spanMs(durationMs: durationMs)
-        fan = LyricFan(run: run, delta: top - LyricsPanelMetrics.followTop, durationMs: durationMs, elapsedMs: 0)
+        // A row the lazy stack has only just built starts at its final place. Keep the stagger
+        // inside the glow padding so the row before it can't slide into its text (from
+        // K007-K/BitChord 6c041a4: rows overlapped on long jumps in fullscreen).
+        let limit = LyricsPanelMetrics.glowRoom * 2
+        let travel = min(max(top - LyricsPanelMetrics.followTop, -limit), limit)
+        fan = LyricFan(run: run, delta: travel, durationMs: durationMs, elapsedMs: 0)
         withAnimation(.linear(duration: span / 1_000), completionCriteria: .logicallyComplete) {
             fan.elapsedMs = span
         } completion: {

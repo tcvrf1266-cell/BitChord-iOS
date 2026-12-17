@@ -62,13 +62,18 @@ final class LyricsProviderPickerTests: XCTestCase {
         XCTAssertEqual(genius.calls, 1)
     }
 
-    func testChoosingAProviderThatMissedDoesNothing() async {
-        let session = session([.lrcLib: FakeLyricsProvider(lines: nil), .kuGou: FakeLyricsProvider(lines: lineSynced("kugou"))])
+    func testChoosingAProviderThatMissedAsksItAgain() async {
+        let lrcLib = FakeLyricsProvider(lines: nil)
+        let session = session([.lrcLib: lrcLib, .kuGou: FakeLyricsProvider(lines: lineSynced("kugou"))])
         session.load(track, preferences: preferences)
         await settle(session) { session.isChecked && session.providerStates[.lrcLib] == .notFound }
+        let before = lrcLib.calls
         session.selectProvider(.lrcLib)
-        XCTAssertNil(session.selectedSource)
-        XCTAssertEqual(session.source, .kuGou)
+        XCTAssertEqual(session.selectedSource, .lrcLib, "a miss can be retried from the sheet")
+        await settle(session) { lrcLib.calls > before && session.providerStates[.lrcLib] != .fetching }
+        XCTAssertEqual(session.providerStates[.lrcLib], .notFound)
+        XCTAssertNil(session.selectedSource, "a second miss hands the choice back to the automatic order")
+        XCTAssertEqual(session.source, .kuGou, "and leaves the lyrics on screen as they were")
     }
 
     func testChoosingAProviderStillFetchingAppliesItWhenItLands() async {

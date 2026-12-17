@@ -183,7 +183,7 @@ public final class AudioStreamCache: Sendable {
         self.readAhead = AudioCacheReadAhead(store: store, configuration: configuration)
         self.heads = AudioCacheAnalysisHeads(store: store)
         // Fetched again on demand, so never worth a slot in the listener's iCloud backup. Set on
-        // every open: the version-update wipe makes the directory afresh, without it.
+        // every open: a directory moved in from Caches, or made afresh, comes without it.
         var directory = configuration.directory
         var values = URLResourceValues()
         values.isExcludedFromBackup = true

@@ -50,7 +50,11 @@ actor AudioCacheStore {
     /// How long touched-span timestamps wait before being written back.
     static let flushDelay: Duration = .seconds(2)
     private static let maxOpenFiles = 24
-    private static let recordVersion = 1
+    /// Stamped on every entry's record; an entry written under another version is dropped when the
+    /// store loads. The audio cache now survives app updates (VersionUpdateWipe no longer clears
+    /// it), so bump this for any incompatible change to cache keys, the audio layout or the records.
+    /// 2: the first build that keeps the cache, so nothing an older build wrote is trusted.
+    private static let recordVersion = 2
 
     struct Configuration: Sendable {
         var directory: URL
@@ -962,6 +966,7 @@ actor AudioCacheStore {
         let names = (try? manager.contentsOfDirectory(atPath: directory.path(percentEncoded: false))) ?? []
         var loaded: [LoadedEntry] = []
         var described: Set<String> = []
+        var outdated = 0
         for name in names where name.hasSuffix(".json") {
             let base = String(name.dropLast(5))
             let recordURL = directory.appending(path: name)
@@ -970,6 +975,7 @@ actor AudioCacheStore {
                   let record = try? JSONDecoder().decode(EntryRecord.self, from: data),
                   record.version == recordVersion else {
                 try? manager.removeItem(at: recordURL)
+                outdated += 1
                 continue
             }
             let size = (try? manager.attributesOfItem(atPath: dataURL.path(percentEncoded: false))[.size] as? NSNumber)?.int64Value
@@ -999,6 +1005,9 @@ actor AudioCacheStore {
         for name in names where name.hasSuffix(".audio") && !described.contains(String(name.dropLast(6))) {
             try? manager.removeItem(at: directory.appending(path: name))
         }
+        // The cache now survives app updates, so a log that starts with cold songs after an update
+        // should say whether a record-format change (recordVersion) is why.
+        DebugLog.i(category, "opened with \(loaded.count) cached songs" + (outdated > 0 ? "; dropped \(outdated) unreadable or older-format records" : ""))
         return loaded
     }
 
