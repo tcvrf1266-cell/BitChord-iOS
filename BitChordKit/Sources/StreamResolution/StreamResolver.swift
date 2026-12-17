@@ -319,7 +319,10 @@ public actor StreamResolver {
         // The embedded player's URL, refused at first: waited out only if no other client can play
         // the track (see `waitOut`).
         var warmingUp: ExtractedStream?
-        for _ in 0..<max(1, configuration.catalog.count) {
+        // The client whose refused URL was asked for again with a fresh visitor id, once a walk.
+        var askedAgainWithNewIdentity: String?
+        // One more turn than there are clients: the ask after a fresh visitor id.
+        for _ in 0..<(max(1, configuration.catalog.count) + 1) {
             switch await extractor.extract(videoId: videoId, selection: selection, skip: skip) {
             case .found(let found):
                 sawStream = true
@@ -340,6 +343,11 @@ public actor StreamResolver {
                     continue
                 }
                 let ms = Int(now().timeIntervalSince(started) * 1000)
+                if let asked = askedAgainWithNewIdentity, asked == found.profileId {
+                    TrackLog.w(Self.logCategory, "YouTube: with a fresh visitor id \(found.profileId)'s URL "
+                        + (verdict == .ok ? "plays: the old id was the problem" : "failed again (\(verdict)): not the visitor id"),
+                        about: videoId)
+                }
                 if verdict == .ok {
                     await extractor.noteProbe(profileId: found.profileId, ok: true)
                     streamLog.debug("resolved \(videoId, privacy: .public) via \(found.profileId, privacy: .public) itag \(found.itag) @ \(found.kbps)kbps in \(ms)ms")
@@ -347,6 +355,14 @@ public actor StreamResolver {
                     return found.resolved
                 }
                 streamLog.warning("\(found.profileId, privacy: .public) minted an unusable URL for \(videoId, privacy: .public): \(String(describing: verdict), privacy: .public)")
+                if verdict == .refused, askedAgainWithNewIdentity == nil,
+                   await extractor.refreshIdentityAfterRefusal(videoId: videoId) {
+                    // Same client again, uncounted: its refusal may have been the old id's.
+                    askedAgainWithNewIdentity = found.profileId
+                    TrackLog.w(Self.logCategory, "YouTube: \(found.profileId)'s URL failed its probe (refused) at \(ms)ms; "
+                        + "asking it again with a fresh visitor id", about: videoId)
+                    continue
+                }
                 TrackLog.w(Self.logCategory, "YouTube: \(found.profileId)'s URL failed its probe (\(verdict)) at \(ms)ms; next client", about: videoId)
                 // An unreachable probe (timeout, dropped connection) says nothing about the client.
                 if verdict == .refused { await extractor.noteProbe(profileId: found.profileId, ok: false) }

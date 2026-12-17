@@ -59,7 +59,13 @@ actor InnerTubeStreamExtractor {
     private var benchedUntil: [String: Date] = [:]
     private var consecutiveProbeFailures: [String: Int] = [:]
 
+    /// When a refused URL last cost the visitor id its place; see `refreshIdentityAfterRefusal`.
+    private var lastIdentityRefresh: Date?
+
     static let excludeDuration: TimeInterval = 10 * 60
+    /// How seldom a refused URL may replace the visitor id: a network googlevideo refuses whatever
+    /// the id costs one fresh id per this long, not one per track.
+    static let identityRefreshInterval: TimeInterval = 10 * 60
     static let benchDuration: TimeInterval = 10 * 60
     /// Refusals in a row, across different tracks, before a client sits the walk out.
     static let benchAfterFailures = 3
@@ -191,6 +197,11 @@ actor InnerTubeStreamExtractor {
     func onRefused(_ url: URL) async -> String? {
         guard let refused = minted.removeValue(forKey: url) else { return nil }
         exclude(videoId: refused.videoId, profileId: refused.profileId)
+        // The refusal may be the visitor id's (seen 2026-12-17: a fresh id served 3 MB into a
+        // track, a used one stopped there). With a new id the client gets this track back.
+        if await refreshIdentityAfterRefusal(videoId: refused.videoId) {
+            excluded[refused.videoId]?[refused.profileId] = nil
+        }
         // A refused deciphered URL is the signal the cipher config may be stale; it has its own cooldown.
         if let profile = catalog.first(where: { $0.id == refused.profileId }), profile.usesPlayerScript {
             await cipher?.refreshAfterStreamRejection()
@@ -210,6 +221,32 @@ actor InnerTubeStreamExtractor {
             }
         }
         excluded[videoId, default: [:]][profileId] = now().addingTimeInterval(Self.excludeDuration)
+    }
+
+    /// googlevideo refused a URL this extractor had just minted. Since 2026-12-16 a refusal of
+    /// every client at once has been seen on the phone while the same requests from the same
+    /// home connection, with no saved visitor id, were served in full: the id the URLs were minted
+    /// for is the one thing the phone kept. So the first refusal takes a fresh visitor id, at most
+    /// once per ``identityRefreshInterval``, and clears the benches, which judged the old id.
+    /// - Returns: whether a different id is now in hand, so the caller can ask the same client
+    ///   once more.
+    func refreshIdentityAfterRefusal(videoId: String) async -> Bool {
+        let current = now()
+        if let last = lastIdentityRefresh, current.timeIntervalSince(last) < Self.identityRefreshInterval { return false }
+        lastIdentityRefresh = current
+        let before = await visitorData.current
+        let described = await visitorData.summary
+        let after = await visitorData.visitorData(refresh: true)
+        guard let after, after != before else {
+            TrackLog.w(StreamResolver.logCategory, "YouTube: URL refused; no fresh visitor id to be had (kept: \(described))",
+                       about: videoId)
+            return false
+        }
+        benchedUntil.removeAll()
+        consecutiveProbeFailures.removeAll()
+        TrackLog.w(StreamResolver.logCategory, "YouTube: URL refused; visitor id replaced (old one: \(described)), "
+            + "benches cleared", about: videoId)
+        return true
     }
 
     /// A new cookie or visitor means a new hearing for every client.
