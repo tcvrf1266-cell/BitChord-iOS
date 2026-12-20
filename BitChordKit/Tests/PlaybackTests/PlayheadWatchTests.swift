@@ -3,7 +3,10 @@ import XCTest
 
 /// Audio not heard while the player says it plays: the playhead falling behind the wall clock.
 final class PlayheadWatchTests: XCTestCase {
-    private let item = ObjectIdentifier(NSObject())
+    // Kept alive: the identifier of a freed object can be handed to the next one, and two items
+    // would then look like the same one.
+    private let itemObject = NSObject()
+    private lazy var item = ObjectIdentifier(itemObject)
 
     /// Feeds ticks `(wall, media)` with the same item, rate and steadiness; returns the hiccups.
     private func feed(_ ticks: [(TimeInterval, TimeInterval)], rate: Float = 1, watch: inout PlayheadWatch) -> [PlayheadWatch.Hiccup] {
@@ -149,23 +152,27 @@ final class PlayheadWatchTests: XCTestCase {
     func testOnlyAnUnflaggedStepBackOnTheSameItemIsABackJump() {
         var watch = PlayheadWatch()
         _ = feed(even(from: 100, media: 50, count: 4), watch: &watch)
-        _ = feed([(101.0, 50.72)], watch: &watch)
-        XCTAssertNil(watch.takeBackJump(), "a 0.03 s wobble")
+        _ = feed([(101.0, 50.45)], watch: &watch)
+        XCTAssertNil(watch.takeBackJump(), "a 0.3 s step, under the threshold")
         XCTAssertNil(watch.feed(.init(wall: 101.25, media: 51.0, rate: 1, steady: false, item: item)))
         _ = feed([(101.5, 20.0)], watch: &watch)
         XCTAssertNil(watch.takeBackJump(), "the tick after a flagged seek")
         _ = feed(even(from: 101.75, media: 20.25, count: 4), watch: &watch)
-        let other = ObjectIdentifier(NSObject())
+        let otherObject = NSObject()
+        let other = ObjectIdentifier(otherObject)
         XCTAssertNil(watch.feed(.init(wall: 102.75, media: 0, rate: 1, steady: true, item: other)))
         XCTAssertNil(watch.takeBackJump(), "a new item")
+        withExtendedLifetime(otherObject) {}
     }
 
     func testANewItemStartsTheComparisonOver() {
         var watch = PlayheadWatch()
         _ = feed(even(from: 100, media: 100, count: 4), watch: &watch)
-        let other = ObjectIdentifier(NSObject())
+        let otherObject = NSObject()
+        let other = ObjectIdentifier(otherObject)
         XCTAssertNil(watch.feed(.init(wall: 101.0, media: 0, rate: 1, steady: true, item: other)))
         XCTAssertNil(watch.feed(.init(wall: 101.25, media: 0.25, rate: 1, steady: true, item: other)))
+        withExtendedLifetime(otherObject) {}
     }
 
     func testTimeLostJustBeforeAPauseIsStillReported() {
