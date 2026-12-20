@@ -1,4 +1,5 @@
 import ActivityKit
+import AVFoundation
 import BitChordCore
 import Foundation
 import UIKit
@@ -10,10 +11,16 @@ import UIKit
 /// CarPlay Dashboard shows any app's Live Activities from iOS 26, so this is how the title reaches
 /// the car's screen without a CarPlay entitlement.
 ///
+/// Only in the car: it exists while the audio goes to CarPlay, so on the phone alone it doesn't
+/// repeat what the Lock Screen's own player already shows (Edoardo, 17 Dec). When the car goes
+/// away it ends after ``carGoneGrace``, long enough for a wireless link (ZLink) that drops and
+/// comes back.
+///
 /// iOS lets an app start a Live Activity only while it is on screen. So one is started when the
-/// app is open and music plays, then kept (updated, never ended on a pause) until playback stops,
-/// the setting is turned off, or iOS ends it after its eight hours. Updates go out only when what
-/// it draws changes (song, play/pause, a seek): the bar runs by itself.
+/// app is open, the car is connected and music plays, then kept (updated, never ended on a pause)
+/// until the car goes away, playback stops, the setting is turned off, or iOS ends it after its
+/// eight hours. Updates go out only when what it draws changes (song, play/pause, a seek): the
+/// bar runs by itself.
 @available(iOS 18.0, *)
 @MainActor
 final class NowPlayingActivityObserver: PlaybackEventObserver {
@@ -28,6 +35,12 @@ final class NowPlayingActivityObserver: PlaybackEventObserver {
     private var waitingForForeground = false
     private var settingTracker: ChangeTracker?
     private var foregroundObserver: NSObjectProtocol?
+    private var routeObserver: NSObjectProtocol?
+    /// The audio goes to CarPlay now.
+    private var inCar = NowPlayingActivityObserver.outputIsCar()
+    /// Ends the activity once the car has been gone for ``carGoneGrace``.
+    private var carGoneTimer: Task<Void, Never>?
+    static let carGoneGrace: Duration = .seconds(300)
 
     init(player: PlayerController, settings: AppSettings) {
         self.player = player
@@ -41,6 +54,7 @@ final class NowPlayingActivityObserver: PlaybackEventObserver {
         TrackLog.i("CarDash", "live activities \(ActivityAuthorizationInfo().areActivitiesEnabled ? "allowed" : "turned off in iOS Settings")"
                    + ", setting \(settings.carLiveActivity ? "on" : "off")"
                    + ", widget app group \(SharedAppGroup.containerMissing ? "missing, so its buttons stay live without a title" : "available")"
+                   + ", output \(inCar ? "CarPlay" : "not CarPlay")"
                    + (activity == nil ? "" : ", adopting the one already shown"),
                    about: nil)
         settingTracker = ChangeTracker.track({ settings.carLiveActivity }, initial: false) { [weak self] on in
@@ -60,10 +74,47 @@ final class NowPlayingActivityObserver: PlaybackEventObserver {
                 self?.refresh()
             }
         }
+        routeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.routeChanged() }
+        }
+        // A left-over activity with no car around is the phone-only case it shouldn't cover.
+        if activity != nil, !inCar { scheduleCarGoneEnd() }
     }
 
     deinit {
         if let foregroundObserver { NotificationCenter.default.removeObserver(foregroundObserver) }
+        if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
+        carGoneTimer?.cancel()
+    }
+
+    // MARK: The car
+
+    nonisolated static func outputIsCar() -> Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
+    }
+
+    private func routeChanged() {
+        let car = Self.outputIsCar()
+        guard car != inCar else { return }
+        inCar = car
+        if car {
+            carGoneTimer?.cancel()
+            carGoneTimer = nil
+            refresh()
+        } else if activity != nil {
+            scheduleCarGoneEnd()
+        }
+    }
+
+    private func scheduleCarGoneEnd() {
+        carGoneTimer?.cancel()
+        carGoneTimer = Task { [weak self] in
+            try? await Task.sleep(for: Self.carGoneGrace)
+            guard !Task.isCancelled, let self, !self.inCar else { return }
+            self.end(because: "CarPlay has been gone for \(Int(Self.carGoneGrace.components.seconds / 60)) minutes")
+        }
     }
 
     // MARK: Playback events
@@ -100,6 +151,8 @@ final class NowPlayingActivityObserver: PlaybackEventObserver {
 
     private func refresh(playing: Bool? = nil) {
         guard settings.carLiveActivity else { return }
+        // Out of the car only a running one is kept up to date (it ends after the grace period).
+        guard inCar || activity != nil else { return }
         guard let state = currentState(playing: playing) else { return }
         if let activity, activity.activityState == .active || activity.activityState == .stale {
             guard state.differsVisibly(from: lastState) else { return }
@@ -114,8 +167,9 @@ final class NowPlayingActivityObserver: PlaybackEventObserver {
             lastState = nil
             waitingForForeground = true
         }
-        // Only a playing song starts one: a paused queue restored at launch shouldn't.
-        guard state.isPlaying, !waitingForForeground else { return }
+        // Only in the car, and only a playing song starts one: a paused queue restored at launch
+        // shouldn't.
+        guard inCar, state.isPlaying, !waitingForForeground else { return }
         start(state)
     }
 
@@ -141,6 +195,8 @@ final class NowPlayingActivityObserver: PlaybackEventObserver {
 
     private func end(because reason: String) {
         lastState = nil
+        carGoneTimer?.cancel()
+        carGoneTimer = nil
         guard let activity else { return }
         self.activity = nil
         TrackLog.i("CarDash", "live activity ended: \(reason)", about: nil)
