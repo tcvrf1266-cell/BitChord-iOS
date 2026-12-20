@@ -79,8 +79,11 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
     private struct RenderState {
         var sampleRate: Double = 0
         var channelCount = 0
-        var highPass = Biquad()
-        var lowPass = Biquad()
+        /// What lies below the voice band (low-pass at ``lowCutHz``) and above it (high-pass at
+        /// ``highCutHz``), taken *out of* the centre rather than the voice passed *through* a
+        /// band-pass: see ``process(_:sourceFramePosition:)``.
+        var below = Biquad()
+        var above = Biquad()
         /// The gains actually applied, each moving toward its target a sample at a time.
         var voice: Float = 1
         var band: Float = 1
@@ -107,6 +110,8 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         case timing = 3
         /// The stem was made at another sample rate than the item plays at.
         case sampleRate = 4
+        /// The stem's timing against what the player plays isn't confirmed yet.
+        case aligning = 5
     }
 
     /// How long the voice takes to cross between the estimate and the stem.
@@ -178,8 +183,8 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         rs.pointee.sampleRate = sampleRate
         rs.pointee.channelCount = channelCount
         guard sampleRate > 0 else { return }
-        rs.pointee.highPass = .highPass(Self.lowCutHz, sampleRate: sampleRate)
-        rs.pointee.lowPass = .lowPass(Self.highCutHz, sampleRate: sampleRate)
+        rs.pointee.below = .lowPass(Self.lowCutHz, sampleRate: sampleRate)
+        rs.pointee.above = .highPass(Self.highCutHz, sampleRate: sampleRate)
         rs.pointee.step = 1 / Float(max(Self.rampSeconds * sampleRate, 1))
         rs.pointee.stemStep = 1 / Float(max(Self.stemCrossSeconds * sampleRate, 1))
         rs.pointee.stemCrossFrames = Int((Self.stemCrossSeconds * sampleRate).rounded(.up)) + 1
@@ -250,13 +255,15 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
             fallback = .sampleRate
         } else if sourceFramePosition == nil || !timingHolds {
             fallback = .timing
-        } else if let stem, let position = sourceFramePosition,
-                  stem.covers(Int(position), count: min(frameCount + rs.pointee.stemCrossFrames, stem.frameCount - Int(position))),
-                  stem.covers(Int(position), count: frameCount) {
+        } else if let stem, !stem.isAligned {
+            fallback = .aligning
+        } else if let stem, let position = sourceFramePosition.map({ Int($0) + stem.offsetFrames }),
+                  stem.covers(position, count: min(frameCount + rs.pointee.stemCrossFrames, stem.frameCount - position)),
+                  stem.covers(position, count: frameCount) {
             // It reaches a crossing's length past this block too (or to the song's end), so where
             // it stops the voice is already back on the estimate.
             fallback = .none
-            stemStart = Int(position)
+            stemStart = position
         } else {
             fallback = .notReady
         }
@@ -267,9 +274,9 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         // Fading out of the stem needs the stem's samples too; without them (a seek past what is
         // ready, the stem taken away) it is dropped at once: the seek's flush hides that.
         if !useStem && stemWeight > 0 {
-            if let stem, let position = sourceFramePosition, fallback != .sampleRate,
-               stem.covers(Int(position), count: frameCount) {
-                stemStart = Int(position)
+            if let stem, let position = sourceFramePosition.map({ Int($0) + stem.offsetFrames }), fallback != .sampleRate,
+               stem.covers(position, count: frameCount) {
+                stemStart = position
             } else {
                 stemWeight = 0
             }
@@ -278,8 +285,11 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         (useStem ? stemFramesWord : estimateFramesWord).add(Int64(frameCount))
 
         let step = rs.pointee.step
-        var highPass = rs.pointee.highPass
-        var lowPass = rs.pointee.lowPass
+        var below = rs.pointee.below
+        var above = rs.pointee.above
+        // The player's own audio, by source frame, for the separation job's alignment check.
+        let probe: VocalStemBuffer? = sourceFramePosition != nil ? stem : nil
+        let probeStart = Int(sourceFramePosition ?? 0)
 
         let left = channels.base(of: 0)
         let right = channels.base(of: 1)
@@ -292,7 +302,13 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
             let inLeft = left[index]
             let inRight = right[index]
             let mid = (inLeft + inRight) * 0.5
-            let estimate = lowPass.run(highPass.run(mid))
+            probe?.recordProbe(mid, at: probeStart + frame)
+            // The voice band as the centre minus what lies below and above it. Subtracting the
+            // filtered parts (rather than passing the voice through a band-pass) leaves the voice
+            // itself untouched in phase, so taking it out of the song cancels it instead of
+            // leaving a phase-shifted copy that sounds like the voice twice.
+            let centre = mid - below.run(mid)
+            let estimate = centre - above.run(centre)
             var voiceLeft = estimate
             var voiceRight = estimate
             if stemWeight > 0 || useStem {
@@ -310,15 +326,16 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
             frame += 1
         }
         if voiceGain == 1 && bandGain == 1 {
-            highPass.clear()
-            lowPass.clear()
+            below.clear()
+            above.clear()
             stemWeight = 0
         }
         rs.pointee.voice = voiceGain
         rs.pointee.band = bandGain
         rs.pointee.stemWeight = stemWeight
-        rs.pointee.highPass = highPass
-        rs.pointee.lowPass = lowPass
+        rs.pointee.below = below
+        rs.pointee.above = above
+        probe?.finishProbe(from: probeStart, to: probeStart + frameCount)
     }
 
     /// Frames of drift between blocks still counted as normal speed (rounding of the tap's times).
@@ -400,8 +417,8 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
     }
 
     public func flush() {
-        render.pointee.highPass.clear()
-        render.pointee.lowPass.clear()
+        render.pointee.below.clear()
+        render.pointee.above.clear()
     }
 
     public func reset() {

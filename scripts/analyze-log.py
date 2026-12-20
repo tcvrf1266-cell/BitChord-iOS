@@ -175,6 +175,10 @@ def karaoke_report(entries: list[Entry]) -> list[str]:
     used = find(r"^karaoke engines this song: separated voice ([\d.]+) s, instant ([\d.]+) s", entries, "Player")
     trouble = [e for e in entries if e.category == "Karaoke" and e.level in ("W", "E", "WARN", "ERROR", "warning", "error")]
     paused = find(r"^karaoke: separation (paused \(.+\)|resumed|stopped \(.+\))", entries, "Karaoke")
+    aligned = find(r"^karaoke: alignment with the player ([+-]\d+) frames \(([+-]?[\d.]+) ms\), match ([\d.]+)", entries, "Karaoke")
+    unclear = find(r"^karaoke: alignment unclear \(best ([+-]\d+) frames, match ([-\d.]+)\)", entries, "Karaoke")
+    stored = find(r"stored at (\d+) Hz, (\d+) MB for the song", entries, "Karaoke")
+    sources = find(r"^karaoke: separating the voice from (\d+) s of (\S+)", entries, "Karaoke")
     if not (settled or windows or used or trouble):
         return lines
     rapido = sum(1 for _, m in settled if m.group(2).startswith("Rapido"))
@@ -191,6 +195,19 @@ def karaoke_report(entries: list[Entry]) -> list[str]:
         instant = sum(float(m.group(2)) for _, m in used)
         share = 100 * stem / (stem + instant) if stem + instant > 0 else 0
         lines.append(f"- Off centre: separated voice {stem:.0f} s, instant {instant:.0f} s ({share:.0f}% on the separated voice)")
+    if sources:
+        lines.append(f"- Separation read from: {', '.join(sorted({m.group(2) for _, m in sources}))}")
+    if stored:
+        lines.append("- Voice kept: " + ", ".join(f"{m.group(1)} Hz / {m.group(2)} MB" for _, m in stored[:8]))
+    # The voice plays only once it is confirmed in step with the player (else it is heard twice).
+    if aligned or unclear:
+        offsets = [float(m.group(2)) for _, m in aligned]
+        lines.append(f"- Alignment with the player: {len(aligned)} confirmed"
+                     + (f" (offsets {', '.join(f'{o:+.1f} ms' for o in offsets[:10])}; "
+                        f"lowest match {min(float(m.group(3)) for _, m in aligned):.3f})" if aligned else "")
+                     + f", {len(unclear)} unclear")
+        for entry, _ in unclear[:5]:
+            lines.append(f"  - ⚠️ {entry.short(160)}")
     for entry, _ in paused[:10]:
         lines.append(f"  - {entry.short(160)}")
     for entry in trouble[:10]:
