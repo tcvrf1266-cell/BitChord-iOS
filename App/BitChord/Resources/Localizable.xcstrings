@@ -159964,13 +159964,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The model included in the app is quick but leaves traces of the instruments in the voice, and of the voice in the backing track. This one leaves clearly fewer: on the 50 song excerpts we compared, the voice came out about 3.5 dB cleaner. It takes 27 MB on the iPhone, and it needs more processor, memory and battery while the slider is off the centre. If the iPhone is too hot, short of memory or can't keep up, the app goes back to the included model for that song by itself. Tap the row to download it, and tap it again to delete it and free the space. It is used only when \"Separate the voice for karaoke\" is on; nothing you play is sent online."
+            "value" : "The model included in the app is quick but leaves traces of the instruments in the voice, and of the voice in the backing track. This one leaves clearly fewer: on the 50 song excerpts we compared, the voice came out about 3.5 dB cleaner. It takes 27 MB on the iPhone, and it needs more processor, memory and battery while the slider is off the centre. If the iPhone is short of memory or can't keep up, the app uses the included model for that song by itself; if it gets too hot, the separation waits. Tap the row to download it, and tap it again to delete it and free the space. It is used only when \"Separate the voice for karaoke\" is on; nothing you play is sent online."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il modello incluso nell'app è veloce, ma lascia tracce degli strumenti nella voce e della voce nella base. Questo ne lascia molte meno: sui 50 estratti di canzoni che abbiamo confrontato, la voce è uscita più pulita di circa 3,5 dB. Occupa 27 MB sull'iPhone e, mentre lo slider è fuori dal centro, usa più processore, memoria e batteria. Se l'iPhone è troppo caldo, ha poca memoria o non sta al passo, l'app torna da sola al modello incluso per quel brano. Tocca la riga per scaricarlo e toccala di nuovo per eliminarlo e liberare lo spazio. Si usa solo quando \"Separa la voce per il karaoke\" è attiva; nulla di ciò che ascolti viene inviato online."
+            "value" : "Il modello incluso nell'app è veloce, ma lascia tracce degli strumenti nella voce e della voce nella base. Questo ne lascia molte meno: sui 50 estratti di canzoni che abbiamo confrontato, la voce è uscita più pulita di circa 3,5 dB. Occupa 27 MB sull'iPhone e, mentre lo slider è fuori dal centro, usa più processore, memoria e batteria. Se l'iPhone ha poca memoria o non sta al passo, l'app usa da sola il modello incluso per quel brano; se si scalda troppo, la separazione aspetta. Tocca la riga per scaricarlo e toccala di nuovo per eliminarlo e liberare lo spazio. Si usa solo quando \"Separa la voce per il karaoke\" è attiva; nulla di ciò che ascolti viene inviato online."
           }
         }
       }

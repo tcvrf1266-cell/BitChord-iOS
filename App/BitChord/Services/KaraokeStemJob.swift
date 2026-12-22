@@ -380,6 +380,8 @@ final class KaraokeStemJob {
             DebugLog.i("Karaoke", String(format: "karaoke: voice ready %.0f–%.0f s (window %d in %.2f s, app CPU %.2f s, %.0f Hz%@)",
                                          start, min(start + plan.window, duration), windows, wall, cpu, made.sampleRate, held))
             if separator.quality == .high {
+                // What the large model costs this iPhone, once it is loaded and working.
+                if windows <= 2 { DebugLog.i("Karaoke", "karaoke: with the high-quality model loaded: \(AppHealthMonitor.snapshot())") }
                 slowWindows = wall * highQualitySpeed > plan.window ? slowWindows + 1 : 0
                 if slowWindows == 2 {
                     DebugLog.i("Karaoke", "karaoke: the high-quality model can't keep up; the bundled one separates the rest of the song")
