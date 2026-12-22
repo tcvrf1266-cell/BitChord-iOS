@@ -48,8 +48,14 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
         var nextSourceFrame: Int64 = -1
     }
 
-    /// How far a block may start from where the last one ended and still count
-    /// as continuous: rounding a source time to a frame can land one off.
+    /// How far a block may start from where the last one ended, in seconds, and still count as
+    /// continuous. The times the player gives for a 96 kHz FLAC move by up to 60 ms against audio
+    /// that runs on without a break (see ``VocalReducer/SourceClock``); flushing the filters then
+    /// would tick with the equalizer or spatial audio on. After a seek shorter than this the
+    /// filters carry a few milliseconds of the old place, which nobody hears.
+    static let continuityToleranceSeconds = VocalReducer.seekSeconds
+    /// The same for the silence detector, which reports spans in item time and so starts again at
+    /// anything beyond the rounding of a time to a frame.
     static let continuityToleranceFrames: Int64 = 2
 
     /// Read by the tap's callbacks, which run on the audio side.
@@ -144,7 +150,7 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
         guard channels.frameCount > 0 else { return }
         let expected = format.pointee.nextSourceFrame
         if let position = sourceFramePosition {
-            if expected >= 0 && abs(position - expected) > Self.continuityToleranceFrames {
+            if expected >= 0 && Double(abs(position - expected)) > Self.continuityToleranceSeconds * format.pointee.sampleRate {
                 vocals.flush()
                 spatial.flush()
                 equalizer.flush()

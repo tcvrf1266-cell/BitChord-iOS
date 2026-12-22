@@ -17,11 +17,13 @@ import os
 /// buffer itself goes. 16 bits are plenty for an ingredient mixed back under the song: the
 /// rounding sits 96 dB down.
 ///
-/// The buffer also keeps a **probe**: the last ~0.5 s of what the player actually played (the
+/// The buffer also keeps a **probe**: the last ~0.35 s of what the player actually played (the
 /// centre of the stereo mix, by source frame), written by the vocals stage on the audio thread.
 /// The separation job compares it with its own decode of the same frames to measure how far the
 /// two timelines are apart and sets ``offsetFrames``: a voice played even a few milliseconds
-/// early or late is heard twice instead of taken out.
+/// early or late is heard twice instead of taken out. An offset holds for one unbroken **run** of
+/// playback only: after a seek or a new item the player's times are off by another amount, so the
+/// voice waits until the new run has been measured.
 public final class VocalStemBuffer: @unchecked Sendable {
     /// The item's rate; frames are counted at this rate.
     public let sampleRate: Double
@@ -34,7 +36,8 @@ public final class VocalStemBuffer: @unchecked Sendable {
     let samplesPerChunk: Int
     private let slots: [AtomicWord]
     private let offsetWord = AtomicWord(0)
-    private let alignedWord = AtomicWord(0)
+    /// The run ``offsetFrames`` was measured on, 0 for none.
+    private let alignedRun = AtomicWord(0)
 
     // The probe ring: `probeLength` (a power of two) mono samples, slot = frame & mask.
     public let probeLength: Int
@@ -43,7 +46,9 @@ public final class VocalStemBuffer: @unchecked Sendable {
     /// The source frame just past the newest probe sample, -1 before any.
     private let probeEnd = AtomicWord(-1)
     /// Where the player's current unbroken run began (a seek or a new item starts a new one).
-    private let probeRunStart = AtomicWord(-1)
+    private let probeRunStart = AtomicWord(0)
+    /// The current run's number, from 1; 0 before anything played.
+    private let probeRun = AtomicWord(0)
 
     /// The storage factor for an item at `sampleRate`: 1 up to 48 kHz, 2 up to 96 kHz, 4 above,
     /// and 1 whenever a second doesn't divide evenly.
@@ -63,7 +68,7 @@ public final class VocalStemBuffer: @unchecked Sendable {
         let chunks = (self.frameCount + chunkFrames - 1) / chunkFrames
         slots = (0..<chunks).map { _ in AtomicWord(0) }
         var length = 1
-        while length < chunkFrames / 2 { length <<= 1 }
+        while length < chunkFrames / 3 { length <<= 1 }
         probeLength = length
         probeMask = length - 1
         probe = .allocate(capacity: length)
@@ -94,12 +99,24 @@ public final class VocalStemBuffer: @unchecked Sendable {
         set { offsetWord.store(Int64(newValue)) }
     }
 
-    /// Whether the separation job has confirmed ``offsetFrames`` against what the player plays.
-    /// Until then the vocals stage doesn't play this voice (the instant estimate does): a voice
-    /// out of step with the song is heard twice instead of taken out.
+    /// Whether the separation job has confirmed ``offsetFrames`` against what the player plays in
+    /// the run it is in now. Until then the vocals stage doesn't play this voice (the instant
+    /// estimate does): a voice out of step with the song is heard twice instead of taken out.
     public var isAligned: Bool {
-        get { alignedWord.load() != 0 }
-        set { alignedWord.store(newValue ? 1 : 0) }
+        let run = probeRun.load()
+        return run > 0 && alignedRun.load() == run
+    }
+
+    /// The offset measured on `run` (from ``readProbe()``). It lets the voice play only while the
+    /// player is still in that run.
+    public func confirm(offset: Int, run: Int64) {
+        offsetWord.store(Int64(offset))
+        alignedRun.store(run)
+    }
+
+    /// Takes the confirmation back: the voice waits for the next ``confirm(offset:run:)``.
+    public func unalign() {
+        alignedRun.store(0)
     }
 
     /// Writer side (one writer at a time): stores the voice from item frame `start`, `left`/`right`
@@ -209,28 +226,41 @@ public final class VocalStemBuffer: @unchecked Sendable {
     /// carry on from the one before (a seek, a new item) starts a new run.
     @inline(__always)
     func finishProbe(from start: Int, to end: Int) {
-        if probeEnd.load() != Int64(start) { probeRunStart.store(Int64(start)) }
+        beginRunIfBroken(at: start)
         probeEnd.store(Int64(end))
     }
 
-    /// The last ``probeLength`` frames the player played and their first source frame, or nil when
-    /// nothing was recorded or the player moved on mid-copy. Any thread but the audio thread.
-    public func readProbe() -> (start: Int, samples: [Float])? {
-        // Read the run's start first: a jump after it shows as a changed start below.
-        let run = Int(probeRunStart.load())
+    /// Audio thread, before a block from `start` is played: a block that doesn't carry on from the
+    /// one before starts a new run, whose offset nobody has measured yet.
+    @inline(__always)
+    func beginRunIfBroken(at start: Int) {
+        guard probeRun.load() == 0 || probeEnd.load() != Int64(start) else { return }
+        // Frames before the song's beginning are not recorded.
+        probeRunStart.store(Int64(max(start, 0)))
+        probeEnd.store(Int64(start))
+        probeRun.store(probeRun.load() + 1)
+    }
+
+    /// The last ``probeLength`` frames the player played, their first source frame and the run
+    /// they belong to, or nil when too little was recorded or the player moved on mid-copy. Any
+    /// thread but the audio thread.
+    public func readProbe() -> (start: Int, samples: [Float], run: Int64)? {
+        // Read the run first: a jump after it shows as a changed run below.
+        let run = probeRun.load()
+        let runStart = Int(probeRunStart.load())
         let end = Int(probeEnd.load())
         // Only one unbroken run: older slots hold frames from before a seek.
-        guard run >= 0, end - run >= probeLength else { return nil }
+        guard run > 0, end - runStart >= probeLength else { return nil }
         let start = end - probeLength
         var samples = [Float](repeating: 0, count: probeLength)
         for index in 0..<probeLength { samples[index] = probe[(start + index) & probeMask] }
         // Overwritten while copying (the player ran on more than a quarter of the ring, or
         // jumped): no use.
         let after = Int(probeEnd.load())
-        guard Int(probeRunStart.load()) == run, after >= end, after - end < probeLength / 4 else { return nil }
+        guard probeRun.load() == run, after >= end, after - end < probeLength / 4 else { return nil }
         // The part written over during the copy is the oldest; drop it.
         let spoiled = after - end
-        return (start + spoiled, Array(samples[spoiled...]))
+        return (start + spoiled, Array(samples[spoiled...]), run)
     }
 
     @inline(__always)

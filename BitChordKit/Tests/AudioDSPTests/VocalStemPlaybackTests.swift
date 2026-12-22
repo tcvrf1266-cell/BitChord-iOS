@@ -33,20 +33,21 @@ final class VocalStemPlaybackTests: XCTestCase {
         let buffer = VocalStemBuffer(sampleRate: sampleRate ?? self.sampleRate, frameCount: frames)
         let count = end ?? frames
         buffer.store(from: 0, left: (0..<count).map(voice), right: [Float](repeating: 0, count: count))
-        buffer.isAligned = true
+        // In step with the first run of playback the buffer sees.
+        buffer.confirm(offset: 0, run: 1)
         return buffer
     }
 
     /// Runs `reducer` over the song in blocks, each tagged with a source position `step` × its
-    /// index apart (`step` = `block` is normal speed).
-    private func play(_ reducer: VocalReducer, step: Int? = nil, positioned: Bool = true) -> [Float] {
+    /// index apart (`step` = `block` is normal speed), plus what the player's times are off by.
+    private func play(_ reducer: VocalReducer, step: Int? = nil, positioned: Bool = true, off: (Int) -> Int = { _ in 0 }) -> [Float] {
         var output = song()
         output.withUnsafeMutableBufferPointer { buffer in
             var frame = 0
             var index = 0
             while frame < frames {
                 let count = min(block, frames - frame)
-                let position = Int64(index * (step ?? block))
+                let position = Int64(index * (step ?? block) + off(index))
                 reducer.process(DSPChannels(interleaved: buffer.baseAddress! + frame * 2, channelCount: 2, frameCount: count),
                                 sourceFramePosition: positioned ? position : nil)
                 frame += count
@@ -160,7 +161,9 @@ final class VocalStemPlaybackTests: XCTestCase {
         let fast = makeReducer(balance: -1, stem: stem())
         let output = play(fast, step: block * 5 / 4)
         XCTAssertEqual(fast.stemFallback, .timing)
-        XCTAssertEqual(output, play(makeReducer(balance: -1, stem: nil)))
+        // Two blocks tell another speed from a time that moved once; from then on it is the estimate.
+        let settled = Int(sampleRate * 0.1) * 2
+        XCTAssertEqual(Array(output[settled...]), Array(play(makeReducer(balance: -1, stem: nil))[settled...]))
         let unknown = makeReducer(balance: -1, stem: stem())
         _ = play(unknown, positioned: false)
         XCTAssertEqual(unknown.stemFallback, .timing)
@@ -215,7 +218,7 @@ final class VocalStemPlaybackTests: XCTestCase {
 
     func testAVoiceNotYetCheckedAgainstThePlayerIsNotPlayed() {
         let unchecked = stem()
-        unchecked.isAligned = false
+        unchecked.unalign()
         let reducer = makeReducer(balance: -1, stem: unchecked)
         XCTAssertEqual(play(reducer), play(makeReducer(balance: -1, stem: nil)), "the instant engine plays, sample for sample")
         XCTAssertEqual(reducer.stemFallback, .aligning)
@@ -228,8 +231,7 @@ final class VocalStemPlaybackTests: XCTestCase {
             let buffer = VocalStemBuffer(sampleRate: sampleRate, frameCount: frames + lag)
             let count = frames + lag
             buffer.store(from: 0, left: (0..<count).map { $0 >= lag ? voice($0 - lag) : 0 }, right: [Float](repeating: 0, count: count))
-            buffer.offsetFrames = offset
-            buffer.isAligned = true
+            buffer.confirm(offset: offset, run: 1)
             return buffer
         }
         let before = amplitude(song(), channel: 0, hz: 1_000)
@@ -274,6 +276,56 @@ final class VocalStemPlaybackTests: XCTestCase {
         XCTAssertEqual(probe?.start, 45_000)
         XCTAssertEqual(probe?.samples.first, Float(probe?.start ?? -1))
         XCTAssertEqual(probe?.samples.last, Float((probe?.start ?? 0) + buffer.probeLength - 1))
+    }
+
+    /// An iPhone's times for a 96 kHz FLAC wander by tens of milliseconds while the audio runs on
+    /// (log of 1.11.142). The voice has to stay under the audio, not under the times.
+    func testTimesThatWanderDoNotMoveTheVoice() {
+        // Up to ±60 ms, a step every few blocks, as a sawtooth.
+        let wander: (Int) -> Int = { index in index < 8 ? 0 : 2_600 - ((index / 6) * 397) % 5_200 }
+        let made = stem()
+        let reducer = makeReducer(balance: -1, stem: made)
+        let output = play(reducer, off: wander)
+        XCTAssertEqual(output, play(makeReducer(balance: -1, stem: stem())), "sample for sample as with steady times")
+        XCTAssertTrue(made.isAligned)
+        XCTAssertLessThan(amplitude(output, channel: 0, hz: 1_000), 0.001)
+        let wandered = reducer.takeTimeWander()
+        XCTAssertGreaterThan(wandered.steps, 10)
+        XCTAssertGreaterThan(wandered.frames, 2_000)
+        XCTAssertEqual(reducer.takeTimeWander().steps, 0)
+        // And what is measured is one unbroken run.
+        XCTAssertEqual(made.readProbe()?.run, 1)
+    }
+
+    /// After a seek the player's times are off by another amount: the voice waits to be measured
+    /// again, and then plays.
+    func testASeekAsksForANewCheck() {
+        let made = stem()
+        let reducer = makeReducer(balance: -1, stem: made)
+        let seek = (frames / block) / 2
+        _ = play(reducer, off: { $0 < seek ? 0 : -20_000 })
+        XCTAssertFalse(made.isAligned)
+        XCTAssertEqual(reducer.stemFallback, .aligning)
+        guard let probe = made.readProbe() else { return XCTFail("no probe") }
+        XCTAssertEqual(probe.run, 2)
+        made.confirm(offset: 0, run: 1)
+        XCTAssertFalse(made.isAligned, "a check of the stretch before the seek says nothing about this one")
+        made.confirm(offset: 0, run: probe.run)
+        XCTAssertTrue(made.isAligned)
+    }
+
+    /// The check goes on with the slider at the centre, so the voice is ready when it moves.
+    func testTheCheckNeedsNoSliderOffCentre() {
+        let made = stem()
+        XCTAssertEqual(play(makeReducer(balance: 0, stem: made)), song())
+        XCTAssertEqual(made.readProbe()?.samples.count, made.probeLength)
+    }
+
+    /// A song that starts a moment before its first frame is measured like any other.
+    func testARunFromBeforeTheSongsStartIsMeasured() {
+        let made = stem()
+        _ = play(makeReducer(balance: -1, stem: made), off: { _ in -1_000 })
+        XCTAssertNotNil(made.readProbe())
     }
 
     // MARK: Hi-res

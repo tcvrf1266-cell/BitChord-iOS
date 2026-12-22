@@ -2784,6 +2784,18 @@ enum L10n {
     static func karaokeSliderLessVoice(_ percent: Int) -> String { String(format: tr("karaoke_slider_less_voice"), locale: LanguageBundle.locale, percent) }
     static var karaokeSliderShow: String { tr("karaoke_slider_show") }
     static var karaokeSliderHide: String { tr("karaoke_slider_hide") }
+    static var karaokeVoicePreparingHigh: String { tr("karaoke_voice_preparing_high") }
+    static var karaokeVoicePreparing: String { tr("karaoke_voice_preparing") }
+    static var karaokeVoiceWaiting: String { tr("karaoke_voice_waiting") }
+    static var karaokeVoiceMeanwhile: String { tr("karaoke_voice_meanwhile") }
+    static var karaokeVoiceHigh: String { tr("karaoke_voice_high") }
+    static var karaokeVoiceFast: String { tr("karaoke_voice_fast") }
+    static var karaokeVoiceInstant: String { tr("karaoke_voice_instant") }
+    static var karaokeVoiceTurnOn: String { tr("karaoke_voice_turn_on") }
+    static var karaokeVoiceHeat: String { tr("karaoke_voice_heat") }
+    static var karaokeVoiceMemory: String { tr("karaoke_voice_memory") }
+    static var karaokeVoiceSpeed: String { tr("karaoke_voice_speed") }
+    static var karaokeVoiceFailed: String { tr("karaoke_voice_failed") }
     static var karaokeSeparation: String { tr("karaoke_separation") }
     static var karaokeSeparationSubtitle: String { tr("karaoke_separation_subtitle") }
     static var karaokeHighQuality: String { tr("karaoke_high_quality") }

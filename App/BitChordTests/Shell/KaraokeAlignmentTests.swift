@@ -117,7 +117,7 @@ final class KaraokeAlignmentTests: XCTestCase {
     private func check(_ what: String, _ stem: VocalStemBuffer, _ song: [Float], _ asset: AVAsset, _ track: AVAssetTrack) async throws {
         let started = Date()
         let check = await Task.detached { KaraokeStemJob.measureAlignment(buffer: stem, asset: asset, track: track) }.value
-        guard case .measured(let offset, let match) = check else { return XCTFail("\(what): nothing measured") }
+        guard case .measured(let offset, let match, _) = check else { return XCTFail("\(what): nothing measured") }
         print("ALIGNMENT \(what): \(offset) frames, match \(match), measured in \(Date().timeIntervalSince(started)) s")
         XCTAssertGreaterThan(match, 0.99, "\(what): offset \(offset)")
 
@@ -127,7 +127,7 @@ final class KaraokeAlignmentTests: XCTestCase {
 
         // In step: the quick look around the offset agrees.
         let again = await Task.detached { KaraokeStemJob.measureAlignment(buffer: stem, asset: asset, track: track, near: offset) }.value
-        guard case .measured(let near, let nearMatch) = again else { return XCTFail("\(what): nothing measured again") }
+        guard case .measured(let near, let nearMatch, _) = again else { return XCTFail("\(what): nothing measured again") }
         XCTAssertEqual(near, offset, what)
         XCTAssertGreaterThan(nearMatch, 0.99, what)
     }
