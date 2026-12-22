@@ -424,8 +424,7 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
     /// Frames of drift between blocks still counted as normal speed (rounding of the tap's times).
     static let timingToleranceFrames: Int64 = 4
     /// A time this far from where the audio should be is a seek. The player's times wander by less
-    /// (62 ms at most in the log of 1.11.142); a tap put in mid-song starts with a jump of 144 ms
-    /// in the audio itself (KaraokeAlignmentTests, on a simulator).
+    /// (62 ms at most in the log of 1.11.142).
     static let seekSeconds = 0.1
 
     @inline(__always)

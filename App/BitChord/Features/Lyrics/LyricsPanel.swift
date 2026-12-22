@@ -1207,8 +1207,7 @@ struct KaraokeSliderPanel: View {
 }
 
 /// Over the slider: the engine making the voice right now, or a spinner and what is on its way,
-/// with a second line when the instant engine stands in and there is a reason to give. Same glass
-/// as the discs.
+/// with a second line when the instant engine stands in and there is a reason to give.
 struct KaraokeVoiceLabel: View {
     let voice: KaraokeVoiceState
 
@@ -1236,7 +1235,10 @@ struct KaraokeVoiceLabel: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        // It stands over the words, which are white too: blurred and darkened, or neither is read.
+        .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .environment(\.colorScheme, .dark)
         .animation(.easeOut(duration: 0.2), value: voice)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([title, detail].compactMap { $0 }.joined(separator: ". "))
