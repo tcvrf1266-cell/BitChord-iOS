@@ -86,6 +86,7 @@ final class CollectionsDemoService: CollectionsService {
     func allSongs(_ browseId: String) async throws -> [Song] { try await live.allSongs(browseId) }
     func shelfItems(_ browseId: String) async throws -> [ShelfItem] { try await live.shelfItems(browseId) }
     func playlistOwned(_ browseId: String) async throws -> Bool? { owned.contains(browseId) }
+    func radio(_ videoId: String) async throws -> [Song] { [] }
     func setSaved(playlistId: String, saved: Bool) async throws {}
     func setSubscribed(channelId: String, subscribed: Bool) async throws {}
     func createPlaylist(title: String, privacy: PlaylistPrivacy, videoIds: [String]) async throws -> String { "PLdemo\(UUID().uuidString.prefix(6))" }

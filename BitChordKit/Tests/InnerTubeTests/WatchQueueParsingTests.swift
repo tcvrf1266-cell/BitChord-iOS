@@ -20,6 +20,19 @@ final class WatchQueueParsingTests: XCTestCase {
         XCTAssertEqual(Set(queue.map(\.videoId)).count, queue.count)
     }
 
+    func testEveryBilledArtistWithAPageIsListed() throws {
+        func run(_ text: String, _ id: String? = nil, _ type: String = "ARTIST") -> String {
+            guard let id else { return #"{"text":"\#(text)"}"# }
+            return #"{"text":"\#(text)","navigationEndpoint":{"browseEndpoint":{"browseId":"\#(id)","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_\#(type)"}}}}}"#
+        }
+        let runs = [run("Akon", "UC1"), run(", "), run("No Page"), run(" & "), run("Kardinal", "UC2"), run(" • "), run("Freedom", "MPREb_1", "ALBUM")]
+        let json = #"{"playlistPanelVideoRenderer":{"videoId":"abc","longBylineText":{"runs":[\#(runs.joined(separator: ","))]}}}"#
+        let root = try InnerTubeJSON.parse(Data(json.utf8))
+        XCTAssertEqual(InnerTubeParser.parseArtistLinks(root, videoId: "abc"),
+                       [ArtistLink(browseId: "UC1", name: "Akon"), ArtistLink(browseId: "UC2", name: "Kardinal")])
+        XCTAssertEqual(InnerTubeParser.parseArtistLinks(root, videoId: "other"), [])
+    }
+
     func testRecordedSignedOutQueueHasNoMenuState() throws {
         let menu = try XCTUnwrap(InnerTubeParser.parseSongMenu(try Fixtures.json("next.json"), videoId: "5NV6Rdv1a3I"))
         XCTAssertEqual(menu, SongMenu(likeStatus: nil, inLibrary: false, addToLibraryToken: nil, removeFromLibraryToken: nil))

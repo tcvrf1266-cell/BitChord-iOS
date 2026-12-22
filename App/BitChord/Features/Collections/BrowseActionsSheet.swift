@@ -228,10 +228,11 @@ struct BrowseActionsSheet: View {
 
     private func openPlaylistPicker() {
         let known = songs
+        let sort = settings.detailSongSort(for: item.browseId)
         playlistFetchTask?.cancel()
         resolvingPlaylists = true
         playlistFetchTask = Task {
-            let outcome = await store.songs(for: item, known: known)
+            let outcome = await store.songs(for: item, known: known, sort: sort)
             guard !Task.isCancelled else { return }
             resolvingPlaylists = false
             switch outcome {
@@ -269,9 +270,10 @@ struct BrowseActionsSheet: View {
     /// Closes the menu, then hands `action` the release's tracks (fetched first for a card).
     private func act(_ action: @escaping ([Song]) -> Void) {
         let known = songs
+        let sort = settings.detailSongSort(for: item.browseId)
         close()
         Task {
-            switch await store.songs(for: item, known: known) {
+            switch await store.songs(for: item, known: known, sort: sort) {
             case .success(let tracks): action(tracks)
             case .failure(let error): store.notify(error.text, AppSymbol.error)
             }
