@@ -1111,6 +1111,20 @@ public enum InnerTubeParser {
 
     // MARK: - Watch queue
 
+    /// The artists `videoId`'s own row bills, before the first bullet, that link to a page.
+    static func parseArtistLinks(_ root: InnerTubeJSON, videoId: String) -> [ArtistLink] {
+        guard let renderer = collectRenderers(root, "playlistPanelVideoRenderer").first(where: { $0.s("videoId") == videoId }) else { return [] }
+        return (renderer.o("longBylineText").a("runs") ?? [])
+            .prefix { !($0.s("text") ?? "").contains("•") }
+            .compactMap { run in
+                let browse = run.o("navigationEndpoint").o("browseEndpoint")
+                guard pageTypeOf(browse).contains("ARTIST"), let id = browse.s("browseId"),
+                      let name = run.s("text")?.trimmedText, !name.isEmpty else { return nil }
+                return ArtistLink(browseId: id, name: name)
+            }
+            .distinct(by: \.browseId)
+    }
+
     /// Tracks of a watch queue (`next` response) — the AutoPlay radio mix.
     static func parseWatchQueue(_ root: InnerTubeJSON) -> [Song] {
         var order: [String] = []

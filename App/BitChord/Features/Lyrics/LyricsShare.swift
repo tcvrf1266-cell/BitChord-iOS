@@ -92,6 +92,9 @@ final class LyricsShareController {
         picks.reduce(0) { total, index in total + (line(at: index)?.text.utf16.count ?? 0) }
     }
 
+    /// The line being sung now, as the panel on screen has it; nil for plain lyrics and between lines.
+    @ObservationIgnored var currentLine: () -> Int? = { nil }
+
     @ObservationIgnored private var song: Song?
     @ObservationIgnored private var trackKey = ""
     @ObservationIgnored private var lines: [LyricLine] = []
@@ -132,9 +135,9 @@ final class LyricsShareController {
         return toggle(index)
     }
 
-    /// Header share button: the same mode a long press opens, but with nothing preselected — the
-    /// header names no line, so there is nothing to fold in (Android's `beginPicking`, commit
-    /// 89912638).
+    /// Header share button: the same mode a long press opens, with the line being sung already
+    /// chosen when there is one with words in it that fits the card (Android 1.11), and nothing
+    /// otherwise.
     ///
     /// Kept apart from ``pick(_:)`` so a tap on it can never seek or toggle: it only ever turns the
     /// mode on, and it is a no-op once it already is, because the header is the way out then.
@@ -144,6 +147,10 @@ final class LyricsShareController {
         picking = true
         picks = []
         overBudget = false
+        if let current = currentLine(), let text = line(at: current)?.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           fitsOnCard(taken: 0, text: text) {
+            picks = [current]
+        }
     }
 
     /// Tap while picking: add or drop that line. Returns whether the line was refused.
