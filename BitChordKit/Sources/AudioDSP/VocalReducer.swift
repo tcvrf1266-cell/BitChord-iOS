@@ -423,9 +423,10 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
 
     /// Frames of drift between blocks still counted as normal speed (rounding of the tap's times).
     static let timingToleranceFrames: Int64 = 4
-    /// A time this far from where the audio should be is a seek. The player's times wander by less
-    /// (62 ms at most in the log of 1.11.142).
-    static let seekSeconds = 0.1
+    /// A time this far from where the audio should be is a seek. The player's times move by less
+    /// while the audio runs on: 62 ms at most in the log of 1.11.142, and 171 ms (16,384 frames at
+    /// 96 kHz) on the simulator when the tap is put in mid-song (`KaraokeAlignmentTests` prints it).
+    static let seekSeconds = 0.2
 
     @inline(__always)
     private static func stem(fromBits bits: Int64) -> VocalStemBuffer? {

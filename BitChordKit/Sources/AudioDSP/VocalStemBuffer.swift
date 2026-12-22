@@ -49,6 +49,8 @@ public final class VocalStemBuffer: @unchecked Sendable {
     private let probeRunStart = AtomicWord(0)
     /// The current run's number, from 1; 0 before anything played.
     private let probeRun = AtomicWord(0)
+    /// Whether the block being recorded holds any sound. Audio thread only.
+    private var blockHasSound = false
 
     private let timeStepWord = AtomicWord(0)
 
@@ -229,13 +231,23 @@ public final class VocalStemBuffer: @unchecked Sendable {
     func recordProbe(_ value: Float, at frame: Int) {
         guard frame >= 0 else { return }
         probe[frame & probeMask] = value
+        if value != 0 { blockHasSound = true }
     }
 
     /// Audio thread: the block just recorded ran from `start` to `end`. A block that doesn't
     /// carry on from the one before (a seek, a new item) starts a new run.
+    ///
+    /// The player opens a run with a block of plain silence that already carries a time (seen on
+    /// the simulator after every start and seek). There is nothing in it to compare, and it would
+    /// spoil the first measurement, so the probe begins after it.
     @inline(__always)
     func finishProbe(from start: Int, to end: Int) {
         beginRunIfBroken(at: start)
+        if !blockHasSound, probeRunStart.load() == Int64(max(start, 0)) {
+            // Before the new end, so a reader never sees a stretch with the silence in it.
+            probeRunStart.store(Int64(max(end, 0)))
+        }
+        blockHasSound = false
         probeEnd.store(Int64(end))
     }
 

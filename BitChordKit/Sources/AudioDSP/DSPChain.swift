@@ -49,8 +49,8 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
     }
 
     /// How far a block may start from where the last one ended, in seconds, and still count as
-    /// continuous. The times the player gives for a 96 kHz FLAC move by up to 60 ms against audio
-    /// that runs on without a break (see ``VocalReducer/SourceClock``); flushing the filters then
+    /// continuous. The times the player gives for a 96 kHz FLAC can move by over 100 ms against
+    /// audio that runs on without a break (see ``VocalReducer/SourceClock``); flushing the filters then
     /// would tick with the equalizer or spatial audio on. After a seek shorter than this the
     /// filters carry a few milliseconds of the old place, which nobody hears.
     static let continuityToleranceSeconds = VocalReducer.seekSeconds

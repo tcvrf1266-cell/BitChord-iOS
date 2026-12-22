@@ -297,6 +297,37 @@ final class VocalStemPlaybackTests: XCTestCase {
         XCTAssertEqual(made.readProbe()?.run, 1)
     }
 
+    /// With the tap put in mid-song the player's time moves once by 16,384 frames at 96 kHz
+    /// (171 ms) and the audio carries on: not a seek, so what was measured still holds.
+    func testATimeThatMovesOnceByATapsLengthIsNotASeek() {
+        let made = stem()
+        let reducer = makeReducer(balance: -1, stem: made)
+        let moved = Int(0.171 * sampleRate)
+        let output = play(reducer, off: { $0 < 5 ? 0 : moved })
+        XCTAssertEqual(output, play(makeReducer(balance: -1, stem: stem())))
+        XCTAssertTrue(made.isAligned)
+        XCTAssertEqual(made.readProbe()?.run, 1)
+        XCTAssertEqual(made.timeSteps, 1, "the job looks at the alignment again")
+    }
+
+    /// The player opens every start and seek with a silent block: the check begins after it.
+    func testTheSilenceARunOpensWithIsNotMeasured() {
+        let buffer = VocalStemBuffer(sampleRate: sampleRate, frameCount: frames)
+        func record(_ value: Float, from start: Int, count: Int) {
+            for frame in start..<(start + count) { buffer.recordProbe(value, at: frame) }
+            buffer.finishProbe(from: start, to: start + count)
+        }
+        record(0, from: 1_000, count: 2_000)
+        record(0.5, from: 3_000, count: buffer.probeLength - 1)
+        XCTAssertNil(buffer.readProbe(), "the silence doesn't count")
+        record(0, from: 3_000 + buffer.probeLength - 1, count: 1)
+        let probe = buffer.readProbe()
+        XCTAssertEqual(probe?.start, 3_000)
+        XCTAssertEqual(probe?.run, 1)
+        XCTAssertEqual(probe?.samples.first, 0.5)
+        XCTAssertEqual(probe?.samples.last, 0, "a pause within the music does")
+    }
+
     /// After a seek the player's times are off by another amount: the voice waits to be measured
     /// again, and then plays.
     func testASeekAsksForANewCheck() {
