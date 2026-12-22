@@ -39,7 +39,7 @@ final class YouTubeDurationFixTests: XCTestCase {
     func testTheRealIndexSaysWhereTheFragmentsStart() throws {
         let starts = FragmentedMP4Durations.fragmentStarts(in: try initSegment())
         XCTAssertEqual(starts.count, 22)
-        XCTAssertEqual(starts.prefix(3), [1_019, 1_019 + 162_083, 1_019 + 162_083 + 161_532])
+        XCTAssertEqual(Array(starts.prefix(3)), [1_019, 1_019 + 162_083, 1_019 + 162_083 + 161_532])
     }
 
     func testOrdinaryMP4IsLeftAlone() throws {
