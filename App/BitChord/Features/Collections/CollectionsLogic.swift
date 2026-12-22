@@ -142,16 +142,16 @@ enum PlaylistSuggestions {
     static let limit = 10
 
     /// The newest track, which says most about where the playlist is going, and two others at random.
-    /// Only tracks YouTube can start a station from: not a file on the device, not an episode.
+    /// Only tracks YouTube can start a station from, so not a file on the device.
     static func seeds(from songs: [Song]) -> [String] {
         var seen = Set<String>()
-        let ids = songs.filter { $0.localUri == nil && !$0.isPodcast && BestPart.isYouTubeId($0.videoId) }
+        let ids = songs.filter { $0.localUri == nil && BestPart.isYouTubeId($0.videoId) }
             .map(\.videoId).filter { seen.insert($0).inserted }
         guard let newest = ids.last else { return [] }
         return [newest] + ids.dropLast().shuffled().prefix(2)
     }
 
-    /// The stations taken in turn, leaving out videos, episodes and what the playlist already holds,
+    /// The stations taken in turn, leaving out videos and what the playlist already holds,
     /// by id and by title and artist: a recording is often filed under a second id.
     static func merge(_ stations: [[Song]], excluding songs: [Song]) -> [Song] {
         var ids = Set(songs.map(\.videoId))
@@ -160,7 +160,7 @@ enum PlaylistSuggestions {
         for index in 0..<(stations.map(\.count).max() ?? 0) {
             for station in stations where index < station.count {
                 let song = station[index]
-                guard !song.isVideo, !song.isPodcast, ids.insert(song.videoId).inserted,
+                guard !song.isVideo, ids.insert(song.videoId).inserted,
                       names.insert(recording(song)).inserted else { continue }
                 picks.append(song)
                 if picks.count == limit { return picks }
