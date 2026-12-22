@@ -1,21 +1,122 @@
 import Foundation
 import os
 
-/// One word of a line, with the stretch of the song it is sung over.
-///
-/// Apple's TTML splits long words into syllables; those are merged back into whole words
-/// on the way in, so `startMs` is the first syllable's start and `endMs` the last one's
-/// end. Whole words are what the sweep needs — a highlight that ran across "e" and "nough"
-/// separately reads as a stutter.
+/// Whole words drive lift and glow. The sweep can also follow timed parts within a word.
 public struct LyricWord: Hashable, Sendable, Codable {
     public var startMs: Int
     public var endMs: Int
     public var text: String
 
+    /// Each part extends to the next UTF-16 offset or the end of the word. Optional so
+    /// existing cached words decode unchanged and ordinary words take no extra disk space.
+    private struct Syllable: Hashable, Sendable, Codable {
+        var offset: Int
+        let startMs: Int
+        let endMs: Int
+    }
+    private var syllables: [Syllable]?
+
     public init(startMs: Int, endMs: Int, text: String) {
         self.startMs = startMs
         self.endMs = endMs
         self.text = text
+    }
+
+    /// Preserve the original spacing until boundaries are known. Some karaoke writers omit
+    /// all spaces, in which case each stamp still belongs to a separate word.
+    static func mergedRuns(_ runs: [LyricWord]) -> [LyricWord] {
+        let spaced = runs.contains { $0.text.unicodeScalars.contains(where: { $0.kIsWhitespace }) }
+        var builder = Builder()
+        for run in runs where !run.text.isEmpty {
+            builder.append(run.text, start: run.startMs, end: run.endMs)
+            if !spaced { builder.flush() }
+        }
+        builder.flush()
+        return builder.words
+    }
+
+    /// TTML and LyricsPlus explicitly mark word boundaries through spacing.
+    struct Builder {
+        private var parts: [Syllable] = []
+        private var text = ""
+        private(set) var words: [LyricWord] = []
+
+        // Han, kana and Thai runs can be separate words without a space.
+        private func unspaced(_ scalar: Unicode.Scalar?) -> Bool {
+            guard let scalar else { return false }
+            return switch scalar.value {
+            case 0x3000...0x30FF, 0x3400...0x9FFF, 0xFF00...0xFFEF, 0x0E00...0x0E7F: true
+            default: false
+            }
+        }
+
+        mutating func append(_ fragment: String, start: Int, end: Int, explicitSpacing: Bool = false) {
+            if fragment.unicodeScalars.first?.kIsWhitespace == true ||
+                (!explicitSpacing && (unspaced(text.unicodeScalars.last) || unspaced(fragment.unicodeScalars.first))) { flush() }
+            let value = fragment.kTrimmed
+            guard !value.isEmpty else { return }
+            parts.append(Syllable(offset: text.kLength, startMs: start, endMs: max(start, end)))
+            text += value
+            if fragment.unicodeScalars.last?.kIsWhitespace == true { flush() }
+        }
+
+        mutating func appendUntimed(_ fragment: String) {
+            if fragment.kIsBlank { flush() }
+            else if !parts.isEmpty { text += fragment }
+        }
+
+        mutating func flush() {
+            guard let first = parts.first, let last = parts.last else { return }
+            var word = LyricWord(startMs: first.startMs, endMs: max(first.startMs, last.endMs), text: text.kTrimmed)
+            // Ignore invalid splits. An overlap ends at the next onset so the sweep never reverses.
+            if parts.count > 1 && parts.allSatisfy({ $0.endMs > $0.startMs }) &&
+                zip(parts, parts.dropFirst()).allSatisfy({ $0.startMs < $1.startMs }) {
+                word.syllables = parts
+            }
+            words.append(word)
+            parts.removeAll(keepingCapacity: true)
+            text = ""
+        }
+    }
+
+    /// Removing the parentheses on backing vocals moves the offsets of the timed parts.
+    public func withoutBracketPunctuation() -> LyricWord? {
+        guard text.contains("(") || text.contains(")") else { return self }
+        func strip(_ value: String) -> String {
+            value.replacingOccurrences(of: "(", with: "").replacingOccurrences(of: ")", with: "")
+        }
+        let bare = strip(text)
+        let clean = bare.kTrimmed
+        guard !clean.isEmpty else { return nil }
+        var copy = LyricWord(startMs: startMs, endMs: endMs, text: clean)
+        guard let syllables else { return copy }
+        let leading = bare.kLength - bare.kTrimmedStart.kLength
+        var shifted: [Syllable] = []
+        for var part in syllables {
+            guard (0..<text.kLength).contains(part.offset) else { return copy }
+            part.offset = max(0, strip(text.kSubstring(0, part.offset)).kLength - leading)
+            guard part.offset < clean.kLength else { continue }
+            if shifted.last?.offset == part.offset { shifted.removeLast() }
+            shifted.append(part)
+        }
+        if shifted.count > 1 { copy.syllables = shifted }
+        return copy
+    }
+
+    fileprivate func revealed(_ position: Int, length: Int) -> Float {
+        guard let syllables else {
+            return Float(position - startMs) / Float(max(endMs - startMs, 1)) * Float(length)
+        }
+        for (index, part) in syllables.enumerated() {
+            if position < part.startMs { return Float(part.offset) }
+            let next = syllables.kGet(index + 1)
+            let end = min(part.endMs, next?.startMs ?? endMs)
+            if position < end {
+                let fraction = Float(position - part.startMs) / Float(end - part.startMs)
+                return Float(part.offset) + fraction * Float((next?.offset ?? length) - part.offset)
+            }
+        }
+        return Float(length)
     }
 }
 
@@ -105,9 +206,7 @@ public struct LyricLine: Sendable {
     /// Where each of `words` sits in `text`, as UTF-16 ranges.
     ///
     /// Walked from where the last one ended rather than searched from the start, so a word
-    /// repeated in the line lines up with its own occurrence — the same walk
-    /// `revealedChars` does, kept once because the rise reads it on every frame of the line
-    /// being sung rather than once as it passes.
+    /// repeated in the line lines up with its own occurrence. Shared by the sweep and lift.
     public var wordSpans: [Range<Int>] {
         cache.wordSpans { [text, words] in
             var offset = 0
@@ -168,8 +267,8 @@ public struct LyricLine: Sendable {
     /// How far through the line the singing has got, as a fractional UTF-16 index into
     /// `text`. The sweep reveals up to this character.
     ///
-    /// Within a word it interpolates across that word's own span, so a held note draws
-    /// slowly and a rattled-off one snaps. Whitespace between two words is credited to the
+    /// Follow individual syllables when available and hold at their boundaries during
+    /// pauses. Whitespace between two words is credited to the
     /// gap between them: it fills as the singer moves on rather than jumping ahead of the
     /// next word's first letter.
     public func revealedChars(_ positionMs: Int) -> Float {
@@ -178,27 +277,18 @@ public struct LyricLine: Sendable {
             return kClamp(source.revealedChars(positionMs) / Float(source.text.kLength), 0, 1) * Float(text.kLength)
         }
         if words.isEmpty { return positionMs >= timeMs ? Float(text.kLength) : 0 }
-        var offset = 0
+        let spans = wordSpans
         for (index, word) in words.enumerated() {
-            // Where this word sits in `text`. Built by walking rather than searching, so a
-            // word repeated in the line still lines up.
-            let start = text.kIndexOf(word.text, from: offset) ?? offset
-            let end = start + word.text.kLength
-            if positionMs < word.startMs { return Float(start) }
+            let span = spans[index]
+            if positionMs < word.startMs { return Float(span.lowerBound) }
             if positionMs < word.endMs {
-                let span = max(word.endMs - word.startMs, 1)
-                let through = Float(positionMs - word.startMs) / Float(span)
-                return Float(start) + through * Float(word.text.kLength)
+                return Float(span.lowerBound) + word.revealed(positionMs, length: span.count)
             }
-            // Past this word: the trailing space fills over the pause before the next one,
-            // so the highlight keeps creeping instead of resting on the word's last letter.
             if let next = words.kGet(index + 1), positionMs < next.startMs {
-                let gapStart = text.kIndexOf(next.text, from: end) ?? end
                 let pause = max(next.startMs - word.endMs, 1)
                 let through = Float(positionMs - word.endMs) / Float(pause)
-                return Float(end) + through * Float(gapStart - end)
+                return Float(span.upperBound) + through * Float(spans[index + 1].lowerBound - span.upperBound)
             }
-            offset = end
         }
         return Float(text.kLength)
     }
