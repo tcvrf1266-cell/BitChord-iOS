@@ -252,6 +252,7 @@ struct LyricsPanelContent: View {
         .onAppear {
             let panel = model
             clock.onTick = { [weak panel] position in panel?.update(positionMs: position) }
+            share?.currentLine = { [weak panel] in panel?.activeRows.first }
             model.update(positionMs: clock.positionMs)
         }
         // A container: without this the identifier lands on every child and hides theirs.

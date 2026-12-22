@@ -598,6 +598,55 @@ final class PlaylistManagementTests: XCTestCase {
         XCTAssertTrue(service.added.isEmpty)
     }
 
+    /// A playlist of the account's own that YouTube suggested nothing for gets picks from its tracks'
+    /// radio; opening it again asks nothing, and one it doesn't own gets none.
+    func testAnOwnPlaylistWithoutSuggestionsGetsThemFromItsTracksRadio() async throws {
+        let (store, service) = makeCollectionsStore()
+        func song(_ name: String, video: Bool = false) -> Song {
+            Song(videoId: name.padding(toLength: 11, withPad: "_", startingAt: 0), title: name, artist: "Artist \(name)", isVideo: video)
+        }
+        let a = song("a"), b = song("b"), x = song("x"), y = song("y")
+        service.songPages["VLPLown"] = .init(songs: [a, b], continuation: nil, owned: true)
+        service.stations = [a.videoId: [a, x, song("clip", video: true)], b.videoId: [b, y, x]]
+        await store.openPage("VLPLown", seed: nil, type: .playlist)
+        XCTAssertEqual(Set(store.page("VLPLown")?.suggestedSongs.map(\.videoId) ?? []), [x.videoId, y.videoId])
+        XCTAssertFalse(store.isPageLoading("VLPLown"))
+
+        await store.openPage("VLPLown", seed: nil, type: .playlist)
+        XCTAssertEqual(store.page("VLPLown")?.suggestedSongs.count, 2)
+        XCTAssertEqual(service.calls.filter { $0.hasPrefix("radio:") }.count, 2)
+
+        service.songPages["VLPLtheirs"] = .init(songs: [a, b], continuation: nil, owned: false)
+        await store.openPage("VLPLtheirs", seed: nil, type: .playlist)
+        XCTAssertEqual(store.page("VLPLtheirs")?.suggestedSongs, [])
+        XCTAssertEqual(service.calls.filter { $0.hasPrefix("radio:") }.count, 2)
+    }
+
+    /// The menu of a page that stopped short acts on the whole playlist, not the part on screen.
+    func testTheMenuOfAHalfReadPlaylistActsOnAllOfIt() async throws {
+        let (store, service) = makeCollectionsStore()
+        let first = CollectionsFixtures.song("a", "A"), later = CollectionsFixtures.song("z", "Z")
+        service.songPages["VLPLhalf"] = .init(songs: [first], continuation: "lost")
+        await store.openPage("VLPLhalf", seed: nil, type: .playlist)
+        let item = BrowseItem(browseId: "VLPLhalf", title: "Half", subtitle: "", thumbnailUrl: nil, type: .playlist)
+        let offline = try await store.songs(for: item, known: [first]).get()
+        XCTAssertEqual(offline.map(\.videoId), ["a"], "what is on screen stands in when the rest can't be had")
+        service.allSongsById["VLPLhalf"] = [first, later]
+        let songs = try await store.songs(for: item, known: [first]).get()
+        XCTAssertEqual(songs.map(\.videoId), ["a", "z"])
+    }
+
+    /// YouTube refuses a whole batch that names a song twice, so each goes once.
+    func testASongPickedTwiceIsSentOnce() async {
+        let (store, service) = makeCollectionsStore()
+        let song = CollectionsFixtures.song("x", "X")
+        let list = UserPlaylist(playlistId: "PLtwice", title: "Twice", subtitle: "", thumbnailUrl: nil)
+        await store.addToPlaylist(list, songs: [song, song])
+        XCTAssertEqual(service.added.last?.videoIds, ["x"])
+        await store.createPlaylist(title: "New", privacy: .private, songs: [song, song])
+        XCTAssertEqual(service.createdPlaylists.last?.videoIds, ["x"])
+    }
+
     /// Adding a suggestion moves it from Suggested into the track list.
     func testAddingASuggestedSongMovesItIntoThePlaylist() async {
         let (store, service) = makeCollectionsStore()

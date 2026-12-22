@@ -22,6 +22,12 @@ extension SongVersionMatching {
     public func bestOfficialAudio(forVideo song: Song, among candidates: [Song]) -> Song? { nil }
 }
 
+/// One artist a track credits, and the page of theirs it links to.
+public struct ArtistLink: Hashable, Sendable {
+    public var browseId: String
+    public var name: String
+}
+
 /// The YouTube Music API as the app uses it: feeds, search, pages, library and account writes.
 ///
 /// Android returned `Result<T>` from every call so the UI could show a real error; here calls are
@@ -829,6 +835,13 @@ public final class YTMusicRepository: Sendable {
     /// back first, so callers filter what they already have.
     public func radio(videoId: String) async throws -> [Song] {
         try await call("radio:\(videoId)") { InnerTubeParser.parseWatchQueue(try await self.client.next(videoId: videoId)) }
+    }
+
+    /// Every artist a track credits that has a page, in the order it is billed.
+    public func artistLinks(videoId: String) async throws -> [ArtistLink] {
+        try await call("artists:\(videoId)") {
+            InnerTubeParser.parseArtistLinks(try await self.client.next(videoId: videoId), videoId: videoId)
+        }
     }
 
     /// The artist and album pages a track links out to. Search rows carry them, but home cards and

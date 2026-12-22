@@ -34,6 +34,7 @@ final class FakeCollectionsService: CollectionsService {
     var artistPages: [String: ArtistPage] = [:]
     var allSongsById: [String: [Song]] = [:]
     var owned: [String: Bool] = [:]
+    var stations: [String: [Song]] = [:]
     var menus: [String: SongMenu] = [:]
     var localSongsById: [String: [Song]] = [:]
     var savedPlaylists: [SavedCollection] = []
@@ -130,6 +131,12 @@ final class FakeCollectionsService: CollectionsService {
 
     func shelfItems(_ browseId: String) async throws -> [ShelfItem] { [] }
     func playlistOwned(_ browseId: String) async throws -> Bool? { calls.append("owned:\(browseId)"); return owned[browseId] }
+
+    func radio(_ videoId: String) async throws -> [Song] {
+        calls.append("radio:\(videoId)")
+        guard let station = stations[videoId] else { throw Failure() }
+        return station
+    }
 
     func setSaved(playlistId: String, saved: Bool) async throws {
         try write("saved:\(playlistId):\(saved)")

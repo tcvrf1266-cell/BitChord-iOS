@@ -136,6 +136,47 @@ struct DetailTrackList {
     }
 }
 
+/// Songs to round out a playlist YouTube offered nothing for (Android 1.11's PlaylistSuggestions),
+/// from the radio of a few of its own tracks.
+enum PlaylistSuggestions {
+    static let limit = 10
+
+    /// The newest track, which says most about where the playlist is going, and two others at random.
+    /// Only tracks YouTube can start a station from: not a file on the device, not an episode.
+    static func seeds(from songs: [Song]) -> [String] {
+        var seen = Set<String>()
+        let ids = songs.filter { $0.localUri == nil && !$0.isPodcast && BestPart.isYouTubeId($0.videoId) }
+            .map(\.videoId).filter { seen.insert($0).inserted }
+        guard let newest = ids.last else { return [] }
+        return [newest] + ids.dropLast().shuffled().prefix(2)
+    }
+
+    /// The stations taken in turn, leaving out videos, episodes and what the playlist already holds,
+    /// by id and by title and artist: a recording is often filed under a second id.
+    static func merge(_ stations: [[Song]], excluding songs: [Song]) -> [Song] {
+        var ids = Set(songs.map(\.videoId))
+        var names = Set(songs.map(recording))
+        var picks: [Song] = []
+        for index in 0..<(stations.map(\.count).max() ?? 0) {
+            for station in stations where index < station.count {
+                let song = station[index]
+                guard !song.isVideo, !song.isPodcast, ids.insert(song.videoId).inserted,
+                      names.insert(recording(song)).inserted else { continue }
+                picks.append(song)
+                if picks.count == limit { return picks }
+            }
+        }
+        return picks
+    }
+
+    /// "Beautiful (feat. Colby O'Donis)" by "Akon, Kardinal" is "beautiful|akon".
+    private static func recording(_ song: Song) -> String {
+        let title = song.title.lowercased()
+        let end = [" (", " ["].compactMap { title.range(of: $0)?.lowerBound }.min() ?? title.endIndex
+        return title[..<end].trimmingCharacters(in: .whitespaces) + "|" + song.primaryArtist.lowercased()
+    }
+}
+
 /// The one notice a batch of adds leaves (MainActivity's `onAdd`): what went in, else that it was
 /// all there already, else that it didn't work.
 enum PlaylistBatchNotice {
