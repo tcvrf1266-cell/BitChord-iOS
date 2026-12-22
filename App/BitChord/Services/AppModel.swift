@@ -689,8 +689,12 @@ final class AppModel {
                 Mirror(reflecting: route).children.first?.label ?? String(describing: route)
             } ?? "root"
             let nowPlayingSet = MPNowPlayingInfoCenter.default().nowPlayingInfo != nil
-            let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.prefix(4).map(\.portType.rawValue)
-            TrackLog.i("Activation", "bundle=\(Bundle.main.bundleIdentifier ?? "?") top=\(top) np=\(nowPlayingSet) route=\(outputs)")
+            // The route is read off the main thread: it is a synchronous call to the audio server, up to
+            // 170 ms on Bluetooth, and this runs every time the app comes to the front.
+            Task.detached(priority: .utility) {
+                let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.prefix(4).map(\.portType.rawValue)
+                TrackLog.i("Activation", "bundle=\(Bundle.main.bundleIdentifier ?? "?") top=\(top) np=\(nowPlayingSet) route=\(outputs)")
+            }
             if started { syncAccount(force: false) }
         }
         if phase == .background {
