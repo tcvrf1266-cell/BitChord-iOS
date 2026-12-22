@@ -93,7 +93,7 @@ jobs:
           xcodebuild build-for-testing $XCB_FLAGS \
             -destination "generic/platform=iOS Simulator" \
             -derivedDataPath .derived-ci -clonedSourcePackagesDirPath .spm \
-            -jobs "$(sysctl -n hw.ncpu)" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            -jobs "$(sysctl -n hw.ncpu)" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO \
             | xcbeautify --quiet --is-ci
 
       # The image ships no iPhone 16, so create one on the runtime that matches the selected Xcode.
