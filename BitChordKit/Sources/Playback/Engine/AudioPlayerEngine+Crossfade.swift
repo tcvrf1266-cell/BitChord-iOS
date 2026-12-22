@@ -86,33 +86,33 @@ extension AudioPlayerEngine: CrossfadeHost {
         deck.retire(rate: rate)
     }
 
-    /// Undoing a beatmatch stretch at once is a tempo jump the ear catches (Automix plays an
-    /// incoming song up to several percent off its own tempo through the blend). A change over
-    /// ``rateRampThreshold`` on the playing deck eases back over ``rateRampLength`` instead, the
-    /// way a DJ lets the pitch fader return; anything else is set at once.
+    /// Undoes an Automix blend's tempo match in one change. It was eased back over four seconds in
+    /// sixteen steps, but every rate change on a playing deck stops the song for a moment (about
+    /// 50 ms on the phone, 1.11.137's log): the song stuttered, its seconds standing still, after
+    /// every blend played off tempo.
     func setRate(_ rate: Float, on deck: TransitionDeck) {
         guard let deck = deck as? PlaybackDeck else { return }
-        rateRampTask?.cancel()
-        rateRampTask = nil
         let from = deck.rate
-        guard deck === active, abs(from - rate) > Self.rateRampThreshold else {
-            deck.rate = rate
-            return
-        }
-        let steps = Self.rateRampSteps
-        let pause = Self.rateRampLength / Double(steps)
-        rateRampTask = Task { @MainActor [weak self, weak deck] in
-            for step in 1...steps {
-                guard (try? await Task.sleep(for: .seconds(pause))) != nil else { return }
-                guard let self, let deck, deck === self.active, !self.crossfade.isTransitioning else { return }
-                deck.rate = from + (rate - from) * Float(step) / Float(steps)
-            }
-        }
+        deck.rate = rate
+        if deck === active, from != rate { measureTempoReturn(on: deck, from: from, to: rate) }
     }
 
-    static let rateRampThreshold: Float = 0.004
-    static let rateRampLength: TimeInterval = 4
-    static let rateRampSteps = 16
+    /// One line a second after the tempo went back: how much of the song the change cost.
+    private func measureTempoReturn(on deck: PlaybackDeck, from: Float, to rate: Float) {
+        guard let entry = deck.current else { return }
+        let wall = ProcessInfo.processInfo.systemUptime
+        let media = deck.player.currentTime().seconds
+        Task { @MainActor [weak deck] in
+            try? await Task.sleep(for: .seconds(1))
+            // A pause, a seek, another song or another speed since: nothing to compare.
+            guard let deck, deck.current === entry, deck.isPlaying, deck.player.rate == rate else { return }
+            let moved = deck.player.currentTime().seconds - media
+            let lost = (ProcessInfo.processInfo.systemUptime - wall) * Double(rate) - moved
+            guard lost.isFinite, abs(lost) < 1 else { return }
+            PlaybackLog.debug("tempo back from \(String(format: "%.3f", from)) to \(String(format: "%.3f", rate)) in one change: "
+                + "\(Int((lost * 1_000).rounded())) ms of the song lost", about: entry.item.trackID)
+        }
+    }
 
     func finishSleepFade(on deck: TransitionDeck) {
         deck.playWhenReady = false
