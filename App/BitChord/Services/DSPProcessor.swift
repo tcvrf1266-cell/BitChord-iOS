@@ -160,7 +160,8 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     }
 
     func process(_ buffers: UnsafeMutableAudioBufferListPointer, frameCount: Int, format: AudioTapFormat, timing: AudioTapTiming) {
-        chain.process(bufferList: buffers.unsafeMutablePointer, frameCount: frameCount, sourceFramePosition: timing.sourceFramePosition)
+        chain.process(bufferList: buffers.unsafeMutablePointer, frameCount: frameCount,
+                      sourceFramePosition: timing.sourceFramePosition, sourceFrameCount: timing.sourceFrameCount)
         if timing.isEndOfStream { chain.finish() }
     }
 
