@@ -2786,6 +2786,15 @@ enum L10n {
     static var karaokeSliderHide: String { tr("karaoke_slider_hide") }
     static var karaokeSeparation: String { tr("karaoke_separation") }
     static var karaokeSeparationSubtitle: String { tr("karaoke_separation_subtitle") }
+    static var karaokeHighQuality: String { tr("karaoke_high_quality") }
+    static var karaokeHighQualitySubtitle: String { tr("karaoke_high_quality_subtitle") }
+    static var karaokeModelDownload: String { tr("karaoke_model_download") }
+    static var karaokeModelDownloadMessage: String { tr("karaoke_model_download_message") }
+    static var karaokeModelCancel: String { tr("karaoke_model_cancel") }
+    static var karaokeModelDelete: String { tr("karaoke_model_delete") }
+    static var karaokeModelDeleteMessage: String { tr("karaoke_model_delete_message") }
+    static var karaokeModelInstalled: String { tr("karaoke_model_installed") }
+    static var karaokeModelRetry: String { tr("karaoke_model_retry") }
     static var spotifySaveAsPlaylist: String { tr("spotify_save_as_playlist") }
     static var spotifySaveAsPlaylistFailed: String { tr("spotify_save_as_playlist_failed") }
     static func spotifySavedAsPlaylist(_ a1: String) -> String { String(format: tr("spotify_saved_as_playlist"), locale: LanguageBundle.locale, a1) }

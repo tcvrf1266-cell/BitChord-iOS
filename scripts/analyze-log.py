@@ -181,20 +181,27 @@ def karaoke_report(entries: list[Entry]) -> list[str]:
     sources = find(r"^karaoke: separating the voice from (\d+) s of (\S+)", entries, "Karaoke")
     if not (settled or windows or used or trouble):
         return lines
-    rapido = sum(1 for _, m in settled if m.group(2).startswith("Rapido"))
-    lines.append(f"- Slider let go {len(settled)} times: Rapido engine {rapido}, instant engine {len(settled) - rapido}")
+    # "Rapido engine" up to 1.11.137, "separated voice" since there are two models.
+    separated = sum(1 for _, m in settled if m.group(2).startswith(("Rapido", "separated voice")))
+    lines.append(f"- Slider let go {len(settled)} times: separated voice {separated}, instant engine {len(settled) - separated}")
     for entry, match in settled[:12]:
         lines.append(f"  - {entry.at:%H:%M:%S} {match.group(1)}: {match.group(2)}")
     if windows:
         walls = [float(m.group(4)) for _, m in windows]
+        music = sum(float(m.group(2)) - float(m.group(1)) for _, m in windows)
         cpus = [float(m.group(5)) for _, m in windows]
-        lines.append(f"- {len(windows)} windows of 20 s separated: {ms([w * 1000 for w in walls])} each "
-                     f"(realtime x{20 / (sum(walls) / len(walls)):.1f}), app CPU {sum(cpus) / len(cpus):.1f} s per window")
+        lines.append(f"- {len(windows)} windows separated, {music:.0f} s of music: {ms([w * 1000 for w in walls])} each "
+                     f"(realtime x{music / max(sum(walls), 0.01):.1f}), app CPU {sum(cpus) / len(cpus):.1f} s per window")
     if used:
         stem = sum(float(m.group(1)) for _, m in used)
         instant = sum(float(m.group(2)) for _, m in used)
         share = 100 * stem / (stem + instant) if stem + instant > 0 else 0
         lines.append(f"- Off centre: separated voice {stem:.0f} s, instant {instant:.0f} s ({share:.0f}% on the separated voice)")
+    models = Counter(m.group(1) for _, m in find(r"\((Rapido|Alta qualita) engine, model on CPU\)", entries, "Karaoke"))
+    if models:
+        lines.append("- Model: " + ", ".join(f"{name} {count}" for name, count in models.items()))
+    for entry, _ in find(r"high-quality model|^karaoke model:", entries, "Karaoke")[:8]:
+        lines.append(f"  - {entry.short(200)}")
     if sources:
         lines.append(f"- Separation read from: {', '.join(sorted({m.group(2) for _, m in sources}))}")
     if stored:

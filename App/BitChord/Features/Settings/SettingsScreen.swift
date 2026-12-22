@@ -1,3 +1,4 @@
+import Automix
 import BitChordCore
 import Lyrics
 import PlaybackPolicy
@@ -49,6 +50,7 @@ struct SettingsScreen: View {
     @State private var showingHiddenSongs = false
     @State private var pickingPalette = false
     @State private var editingLayout = false
+    @State private var askingAboutKaraokeModel = false
 
     var body: some View {
         let search = SettingsSearch(query)
@@ -120,6 +122,19 @@ struct SettingsScreen: View {
                 Button(quality.settingsLabel) { settings.musicVideoQuality = quality }
             }
         }
+        .confirmationDialog(L10n.karaokeHighQuality, isPresented: $askingAboutKaraokeModel, titleVisibility: .visible) {
+            switch app.karaokeModel.state {
+            case .notInstalled: Button(L10n.karaokeModelDownload) { app.karaokeModel.start() }
+            case .downloading: Button(L10n.karaokeModelCancel, role: .destructive) { app.karaokeModel.cancel() }
+            case .installed: Button(L10n.karaokeModelDelete, role: .destructive) { app.karaokeModel.delete() }
+            }
+        } message: {
+            switch app.karaokeModel.state {
+            case .notInstalled: Text(L10n.karaokeModelDownloadMessage)
+            case .downloading: EmptyView()
+            case .installed: Text(L10n.karaokeModelDeleteMessage)
+            }
+        }
         .sheet(isPresented: $pickingDirectSourceStream) { directSourceStreamSheet }
         .sheet(isPresented: $showingHiddenSongs) { HiddenSongsSheet().oledSheetBackground() }
         .sheet(isPresented: $editingLayout) { TabLayoutEditor().oledSheetBackground() }
@@ -162,13 +177,24 @@ struct SettingsScreen: View {
 
     // MARK: - State
 
+    /// Where the high-quality karaoke model stands: its size, how far the download is, installed.
+    private var karaokeModelValue: String {
+        switch app.karaokeModel.state {
+        case .notInstalled:
+            app.karaokeModel.failed ? L10n.karaokeModelRetry : Self.byteText(Int64(KaraokeVoiceModel.byteCount))
+        case .downloading(let fraction): fraction.formatted(.percent.precision(.fractionLength(0)))
+        case .installed: L10n.karaokeModelInstalled
+        }
+    }
+
     private var visibility: SettingsVisibility {
         SettingsVisibility(automix: settings.smartFadeEnabled,
                            animatedCanvas: settings.animatedCanvas,
                            syncedLyrics: settings.syncedLyrics,
                            alternateIcons: UIApplication.shared.supportsAlternateIcons,
                            diagnosticLog: settings.keepDiagnosticLog,
-                           pureBlack: settings.pureBlack)
+                           pureBlack: settings.pureBlack,
+                           karaokeModel: settings.karaokeSeparation || app.karaokeModel.state != .notInstalled)
     }
 
     private var backup: SettingsBackup {
@@ -322,6 +348,12 @@ struct SettingsScreen: View {
             // costs CPU while the slider is off centre.
             SettingsToggleRow(symbol: "music.mic", title: L10n.karaokeSeparation,
                               subtitle: L10n.karaokeSeparationSubtitle, isOn: $settings.karaokeSeparation)
+        case .karaokeHighQuality:
+            // Never fetched by itself: the row asks first, says how much, and deletes it again.
+            SettingsRow(title: L10n.karaokeHighQuality, subtitle: L10n.karaokeHighQualitySubtitle,
+                        value: karaokeModelValue) { askingAboutKaraokeModel = true }
+                .padding(.leading, SettingsMetrics.textInset)
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 10, trailing: 16))
 
         case .tabLayout:
             SettingsRow(symbol: "square.grid.3x1.below.line.grid.1x2", title: L10n.layoutTitle, subtitle: L10n.layoutSubtitle) {

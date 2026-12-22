@@ -159788,6 +159788,210 @@
         }
       }
     },
+    "karaoke_high_quality" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High-quality voice"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voce in alta qualità"
+          }
+        }
+      }
+    },
+    "karaoke_high_quality_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A larger model you download once and can delete at any time: a cleaner voice and backing track for the karaoke slider"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un modello più grande che scarichi una volta e puoi eliminare quando vuoi: voce e base più pulite per lo slider del karaoke"
+          }
+        }
+      }
+    },
+    "karaoke_model_download" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download (27 MB)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scarica (27 MB)"
+          }
+        }
+      }
+    },
+    "karaoke_model_download_message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads now, on cellular too. You can delete it here at any time."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si scarica subito, anche con i dati mobili. Puoi eliminarlo da qui quando vuoi."
+          }
+        }
+      }
+    },
+    "karaoke_model_cancel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop the download"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interrompi il download"
+          }
+        }
+      }
+    },
+    "karaoke_model_delete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the model"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimina il modello"
+          }
+        }
+      }
+    },
+    "karaoke_model_delete_message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frees 27 MB. The karaoke slider goes back to the built-in model."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Libera 27 MB. Lo slider del karaoke torna al modello già incluso nell'app."
+          }
+        }
+      }
+    },
+    "karaoke_model_installed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installato"
+          }
+        }
+      }
+    },
+    "karaoke_model_retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riprova"
+          }
+        }
+      }
+    },
+    "settings_info_karaoke_high_quality" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separates the voice for the karaoke slider with a larger model, which you download separately so the app stays light."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separa la voce per lo slider del karaoke con un modello più grande, che scarichi a parte così l'app resta leggera."
+          }
+        }
+      }
+    },
+    "settings_info_karaoke_high_quality_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model included in the app is quick but leaves traces of the instruments in the voice, and of the voice in the backing track. This one leaves clearly fewer: on the 50 song excerpts we compared, the voice came out about 3.5 dB cleaner. It takes 27 MB on the iPhone, and it needs more processor, memory and battery while the slider is off the centre. If the iPhone is too hot, short of memory or can't keep up, the app goes back to the included model for that song by itself. Tap the row to download it, and tap it again to delete it and free the space. It is used only when \"Separate the voice for karaoke\" is on; nothing you play is sent online."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il modello incluso nell'app è veloce, ma lascia tracce degli strumenti nella voce e della voce nella base. Questo ne lascia molte meno: sui 50 estratti di canzoni che abbiamo confrontato, la voce è uscita più pulita di circa 3,5 dB. Occupa 27 MB sull'iPhone e, mentre lo slider è fuori dal centro, usa più processore, memoria e batteria. Se l'iPhone è troppo caldo, ha poca memoria o non sta al passo, l'app torna da sola al modello incluso per quel brano. Tocca la riga per scaricarlo e toccala di nuovo per eliminarlo e liberare lo spazio. Si usa solo quando \"Separa la voce per il karaoke\" è attiva; nulla di ciò che ascolti viene inviato online."
+          }
+        }
+      }
+    },
+    "settings_info_karaoke_high_quality_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download it if you use the karaoke slider often. Skip it if you rarely use it, or if you want the longest battery life: the included model is enough."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scaricalo se usi spesso lo slider del karaoke. Lascialo stare se lo usi di rado o se vuoi la massima durata della batteria: il modello incluso basta."
+          }
+        }
+      }
+    },
     "karaoke_separation" : {
       "extractionState" : "manual",
       "localizations" : {
