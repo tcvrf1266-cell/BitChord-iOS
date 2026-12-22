@@ -1107,14 +1107,10 @@ private struct LyricsTranslationDiscs: View {
             }
             .overlay(alignment: .bottom) {
                 if showingSlider && shown {
-                    VStack(spacing: 8) {
-                        KaraokeVoiceLabel(voice: voice)
-                        KaraokeSlider(balance: Binding(get: { player?.karaokeBalance ?? 0 },
-                                                       set: { player?.karaokeBalance = $0 }),
-                                      onSettled: { player?.karaokeSliderSettled() })
-                    }
-                        // Wider than the disc it stands over; the label takes what it needs.
-                        .frame(width: 280)
+                    KaraokeSliderPanel(voice: voice,
+                                       balance: Binding(get: { player?.karaokeBalance ?? 0 },
+                                                        set: { player?.karaokeBalance = $0 }),
+                                       onSettled: { player?.karaokeSliderSettled() })
                         .offset(y: -52)
                         .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottom)))
                 }
@@ -1189,6 +1185,23 @@ private struct KaraokeDisc: View {
         .accessibilityLabel(sliderShown ? L10n.karaokeSliderHide : L10n.karaokeSliderShow)
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("lyrics.karaoke")
+    }
+}
+
+/// The karaoke slider with the label that says which voice it is working with.
+struct KaraokeSliderPanel: View {
+    let voice: KaraokeVoiceState
+    @Binding var balance: Float
+    let onSettled: () -> Void
+    /// Wider than the disc it stands over, so the label can say what it needs to.
+    static let width: CGFloat = 280
+
+    var body: some View {
+        VStack(spacing: 8) {
+            KaraokeVoiceLabel(voice: voice)
+            KaraokeSlider(balance: $balance, onSettled: onSettled)
+        }
+        .frame(width: Self.width)
     }
 }
 

@@ -1,4 +1,5 @@
 import AudioDSP
+import SwiftUI
 import XCTest
 @testable import BitChord
 
@@ -38,6 +39,43 @@ final class KaraokeVoiceStateTests: XCTestCase {
                 XCTAssertFalse(label.detail?.contains("karaoke_") ?? false, "\(language): \(label.detail ?? "")")
                 XCTAssertTrue(seen.insert(label.title + (label.detail ?? "")).inserted, "\(state) reads like another state")
             }
+        }
+    }
+
+    /// Every state fits above the slider in both languages; the pictures are kept with the results.
+    func testTheLabelFitsAboveTheSlider() throws {
+        let states: [KaraokeVoiceState] = [.instant, .preparing(highQuality: true), .waitingForSong, .separated(highQuality: true),
+                                           .separated(highQuality: false), .held(.heat), .held(.speed), .held(.failed)]
+        for language in ["en", "it"] {
+            LanguageBundle.override = language
+            defer { LanguageBundle.override = nil }
+            for state in states {
+                let size = UIHostingController(rootView: KaraokeVoiceLabel(voice: state))
+                    .sizeThatFits(in: CGSize(width: KaraokeSliderPanel.width, height: 500))
+                XCTAssertLessThanOrEqual(size.width, KaraokeSliderPanel.width, "\(language) \(state)")
+                XCTAssertLessThan(size.height, 80, "\(language) \(state)")
+            }
+            let sheet = LazyVGrid(columns: [GridItem(.fixed(300)), GridItem(.fixed(300))], spacing: 24) {
+                ForEach(states.indices, id: \.self) { index in
+                    KaraokeSliderPanel(voice: states[index], balance: .constant(index % 2 == 0 ? 0 : 0.6), onSettled: {})
+                }
+            }
+            .padding(24)
+            .background(Color(red: 0.24, green: 0.16, blue: 0.32))
+            .environment(\.colorScheme, .dark)
+            let host = UIHostingController(rootView: sheet)
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 660, height: 1_160))
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            host.view.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            let attachment = XCTAttachment(image: image)
+            attachment.name = "karaoke-label-\(language)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
         }
     }
 
