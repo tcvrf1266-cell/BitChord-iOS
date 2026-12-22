@@ -78,8 +78,9 @@ final class KaraokeAlignmentTests: XCTestCase {
         let track = try XCTUnwrap(loaded)
 
         let processors = [AudioDSPProcessor(facts: StreamFactsBook()), AudioDSPProcessor(facts: StreamFactsBook())]
+        let recorders = processors.map(TapRecorder.init)
         let engine = AudioPlayerEngine(configuration: AudioPlayerEngine.Configuration(
-            audioProcessorFactory: { deck in processors[deck == .a ? 0 : 1] },
+            audioProcessorFactory: { deck in recorders[deck == .a ? 0 : 1] },
             integratesWithSystem: false, scansAheadForSilence: false, positionUpdateInterval: 0.05, sampleInterval: 0.5
         ))
         defer { engine.shutdown() }
@@ -98,6 +99,7 @@ final class KaraokeAlignmentTests: XCTestCase {
         await wait("playing after the seek", engine) { engine.isPlaying && engine.position > 17.6 }
         let afterTheSeek = await playedInto(processors, "after a seek", engine)
         engine.pause()
+        for recorder in recorders { recorder.printTimeline(against: song, rate: Self.rate) }
         try await check("from the top", fromTheTop, song, asset, track)
         try await check("after a seek", afterTheSeek, song, asset, track)
     }
@@ -117,7 +119,7 @@ final class KaraokeAlignmentTests: XCTestCase {
     private func check(_ what: String, _ stem: VocalStemBuffer, _ song: [Float], _ asset: AVAsset, _ track: AVAssetTrack) async throws {
         let started = Date()
         let check = await Task.detached { KaraokeStemJob.measureAlignment(buffer: stem, asset: asset, track: track) }.value
-        guard case .measured(let offset, let match) = check else { return XCTFail("\(what): nothing measured") }
+        guard case .measured(let offset, let match, _) = check else { return XCTFail("\(what): nothing measured") }
         print("ALIGNMENT \(what): \(offset) frames, match \(match), measured in \(Date().timeIntervalSince(started)) s")
         XCTAssertGreaterThan(match, 0.99, "\(what): offset \(offset)")
 
@@ -127,7 +129,7 @@ final class KaraokeAlignmentTests: XCTestCase {
 
         // In step: the quick look around the offset agrees.
         let again = await Task.detached { KaraokeStemJob.measureAlignment(buffer: stem, asset: asset, track: track, near: offset) }.value
-        guard case .measured(let near, let nearMatch) = again else { return XCTFail("\(what): nothing measured again") }
+        guard case .measured(let near, let nearMatch, _) = again else { return XCTFail("\(what): nothing measured again") }
         XCTAssertEqual(near, offset, what)
         XCTAssertGreaterThan(nearMatch, 0.99, what)
     }
@@ -139,4 +141,52 @@ final class KaraokeAlignmentTests: XCTestCase {
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
     }
+}
+
+/// Passes a deck's audio on to its processor and keeps the start of every block with the time the
+/// player gave it, to see afterwards which part of the song each block really was.
+private final class TapRecorder: PlaybackAudioProcessor, @unchecked Sendable {
+    private let inner: AudioDSPProcessor
+    private let lock = NSLock()
+    private var blocks: [(position: Int64?, count: Int64?, frames: Int, head: [Float])] = []
+
+    init(_ inner: AudioDSPProcessor) { self.inner = inner }
+
+    func process(_ buffers: UnsafeMutableAudioBufferListPointer, frameCount: Int, format: AudioTapFormat, timing: AudioTapTiming) {
+        if let data = buffers.first?.mData?.assumingMemoryBound(to: Float.self) {
+            let head = Array(UnsafeBufferPointer(start: data, count: min(frameCount, 1_024)))
+            lock.withLock { blocks.append((timing.sourceFramePosition, timing.sourceFrameCount, frameCount, head)) }
+        }
+        inner.process(buffers, frameCount: frameCount, format: format, timing: timing)
+    }
+
+    /// One line for every block whose time or audio doesn't carry on from the block before.
+    func printTimeline(against song: [Float], rate: Double) {
+        let blocks = lock.withLock { self.blocks }
+        var last: (position: Int64, audio: Int?, frames: Int)?
+        for (index, block) in blocks.enumerated() {
+            guard let position = block.position else {
+                print("TAP \(index): no time, \(block.frames) frames")
+                continue
+            }
+            let reach = 30_000
+            let from = min(max(0, Int(position) - reach), song.count), to = max(from, min(song.count, Int(position) + block.head.count + reach))
+            let found = KaraokeStemJob.bestLag(player: block.head, playerStart: Int(position), mine: Array(song[from..<to]), mineStart: from, step: 2, search: reach)
+            let audio = found.flatMap { $0.match > 0.98 ? Int(position) + $0.offset : nil }
+            let timeStep = last.map { position - $0.position - Int64($0.frames) }
+            let audioStep = last.flatMap { last in last.audio.flatMap { before in audio.map { $0 - before - last.frames } } }
+            if timeStep != 0 || audioStep != 0 {
+                print("TAP \(index): time \(position) (step \(timeStep.map(String.init) ?? "-"), covers \(block.count ?? -1)), audio \(audio.map(String.init) ?? "?") "
+                      + "(step \(audioStep.map(String.init) ?? "-")), \(block.frames) frames, match \(found?.match ?? 0), peak \(block.head.map(abs).max() ?? 0)")
+            }
+            last = (position, audio, block.frames)
+        }
+        print("TAP \(blocks.count) blocks")
+    }
+
+    func prepare(format: AudioTapFormat, maximumFrames: Int) { inner.prepare(format: format, maximumFrames: maximumFrames) }
+    func beginItem(_ item: PlayableItem, loudnessDb: Double?) { inner.beginItem(item, loudnessDb: loudnessDb) }
+    func setTransitionFilter(_ cutoffs: TransitionFilterCutoffs) { inner.setTransitionFilter(cutoffs) }
+    func reset() { inner.reset() }
+    func altersSignal(for item: PlayableItem, loudnessDb: Double?) -> Bool { inner.altersSignal(for: item, loudnessDb: loudnessDb) }
 }

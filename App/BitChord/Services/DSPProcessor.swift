@@ -220,11 +220,12 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
         }
     }
 
-    /// Main actor. Whether this chain is playing `trackID` with its stem attached and reading it.
-    func karaokeStemState(forTrack trackID: String) -> (attached: Bool, fallback: VocalReducer.StemFallback)? {
+    /// Main actor. Whether this chain began `trackID` last with its stem attached and is reading it,
+    /// and when it last ran.
+    func karaokeStemState(forTrack trackID: String) -> (attached: Bool, fallback: VocalReducer.StemFallback, lastBlock: UInt64)? {
         guard began.withLock({ $0?.trackID }) == trackID else { return nil }
         let attached = chain.vocals.stem != nil && !chain.vocals.isStemDetached
-        return (attached, chain.vocals.stemFallback)
+        return (attached, chain.vocals.stemFallback, chain.vocals.lastBlockTime)
     }
 
     /// Main actor. Frames played off centre on the separated voice and on the instant estimate
