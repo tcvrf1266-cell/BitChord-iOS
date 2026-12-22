@@ -9,12 +9,12 @@ import Observation
 final class AIPlaylistAccounts {
     static let shared = AIPlaylistAccounts()
 
-    private static let providerKey = "ai_playlist_provider"
-    private static func modelKey(_ provider: AIProvider) -> String { "ai_playlist_model_\(provider.rawValue)" }
+    private nonisolated static let providerKey = "ai_playlist_provider"
+    private nonisolated static func modelKey(_ provider: AIProvider) -> String { "ai_playlist_model_\(provider.rawValue)" }
     private static func modelListKey(_ provider: AIProvider) -> String { "ai_playlist_models_\(provider.rawValue)" }
     private static func modelListDateKey(_ provider: AIProvider) -> String { "ai_playlist_models_at_\(provider.rawValue)" }
-    static let autoRetryKey = "ai_playlist_auto_retry"
-    static let fastAnswersKey = "ai_playlist_fast_answers"
+    nonisolated static let autoRetryKey = "ai_playlist_auto_retry"
+    nonisolated static let fastAnswersKey = "ai_playlist_fast_answers"
 
     /// The most tries one playlist gets, whatever is connected: each costs up to a minute when a
     /// model hangs, and past this the listener is better told.
@@ -65,7 +65,7 @@ final class AIPlaylistAccounts {
 
     /// The defaults that make up the listener's choices here, for the profile sync. The lists of
     /// models a key can use aren't among them: each device asks for its own.
-    static var syncedDefaults: [String] {
+    nonisolated static var syncedDefaults: [String] {
         [providerKey, autoRetryKey, fastAnswersKey] + AIProvider.allCases.map(modelKey)
     }
 

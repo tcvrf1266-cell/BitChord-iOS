@@ -73,8 +73,8 @@ final class ProfileSync {
     /// Not in device backups: a restored app starts as a new device and takes the shared copy,
     /// rather than reading what the backup lacks as removed.
     @ObservationIgnored private let stateStore: JSONFileStore
-    @ObservationIgnored private let account: () -> String?
-    @ObservationIgnored private let vendor: () -> String?
+    @ObservationIgnored private let account: @MainActor () -> String?
+    @ObservationIgnored private let vendor: @MainActor () -> String?
     @ObservationIgnored private let now: () -> Date
 
     @ObservationIgnored private var shadow: ProfileShadow?
@@ -107,8 +107,8 @@ final class ProfileSync {
         stats: ReplayListeningStats,
         identityStore: JSONFileStore = .applicationSupport("ProfileSync"),
         stateStore: JSONFileStore = .applicationSupport("ProfileSyncState", excludedFromBackup: true),
-        account: @escaping () -> String?,
-        vendor: @escaping () -> String? = { UIDevice.current.identifierForVendor?.uuidString },
+        account: @escaping @MainActor () -> String?,
+        vendor: @escaping @MainActor () -> String? = { UIDevice.current.identifierForVendor?.uuidString },
         now: @escaping () -> Date = { Date() }
     ) {
         available = !clientID.isEmpty
