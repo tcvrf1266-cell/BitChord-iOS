@@ -102,6 +102,11 @@ final class RecordingProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     /// What ``altersSignal(for:loudnessDb:)`` answers.
     var alters = true
     private(set) var resetCount = 0
+    /// Keeps the first channel of every buffer with the source frame it was said to start at.
+    var keepsAudio = false
+    private var _kept: [(frame: Int, samples: [Float])] = []
+    var kept: [(frame: Int, samples: [Float])] { lock.withLock { _kept } }
+    func dropKept() { lock.withLock { _kept.removeAll() } }
 
     init(deck: PlaybackDeckID) {
         self.deck = deck
@@ -126,6 +131,11 @@ final class RecordingProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     func process(_ buffers: UnsafeMutableAudioBufferListPointer, frameCount: Int, format: AudioTapFormat, timing: AudioTapTiming) {
         lock.withLock {
             if let position = timing.sourceFramePosition { _positions.append(position) }
+            if keepsAudio, let position = timing.sourceFramePosition,
+               let data = buffers.first?.mData?.assumingMemoryBound(to: Float.self) {
+                let stride = Int(buffers[0].mNumberChannels)
+                _kept.append((Int(position), (0..<frameCount).map { data[$0 * stride] }))
+            }
         }
         var peak: Float = 0
         for buffer in buffers {
