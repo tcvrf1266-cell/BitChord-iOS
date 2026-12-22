@@ -815,7 +815,7 @@ public enum TransitionPlanner {
     }
 
     /// How long a mix should run when the tracks are related but not phrase-switchable.
-    private static func adaptiveOverlap(_ analysis: TrackAnalysis, _ nextAnalysis: TrackAnalysis) -> Overlap {
+    private static func adaptiveOverlap(_ analysis: TrackAnalysis, _ nextAnalysis: TrackAnalysis, tier: TransitionTier) -> Overlap {
         let currentBPM = analysis.bpm.orZero
         let nextBPM = nextAnalysis.bpm.orZero
         if currentBPM <= 0 || nextBPM <= 0 {
@@ -832,7 +832,10 @@ public enum TransitionPlanner {
         return Overlap(
             overlap: automixClamp(Double(transitionBeats) * beatSeconds, minimumOverlap, autoTransitionMaxSeconds),
             transitionBeats: transitionBeats,
-            incomingPlaybackRate: (0.9...1.1).contains(ratio) ? roundedTo4(automixClamp(1 / ratio, 0.9, 1.1)) : 1
+            // Only a trusted pair of beat grids gains from matching the tempo. Anywhere else the
+            // stretch lines nothing up, bends the song audibly (up to 10%) and has to be eased
+            // back mid-song. (Adopted from K007-K's fork, ffc0d6e.)
+            incomingPlaybackRate: tier == .beatmatched ? roundedTo4(automixClamp(1 / ratio, 0.9, 1.1)) : 1
         )
     }
 
@@ -970,7 +973,7 @@ public enum TransitionPlanner {
             return plan
         }
 
-        let adaptive = adaptiveOverlap(analysis, nextAnalysis)
+        let adaptive = adaptiveOverlap(analysis, nextAnalysis, tier: policy.tier)
         let overlap = adaptive.overlap
         let transitionBeats = adaptive.transitionBeats
         let incomingPlaybackRate = adaptive.incomingPlaybackRate
