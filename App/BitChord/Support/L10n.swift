@@ -2726,10 +2726,6 @@ enum L10n {
     static var resumeInCar: String { tr("resume_in_car") }
     /// If CarPlay drops mid-song, the music starts again when it's back
     static var resumeInCarSubtitle: String { tr("resume_in_car_subtitle") }
-    /// Now playing in the car
-    static var carLiveActivity: String { tr("car_live_activity") }
-    /// Only with CarPlay connected: title and artist on the car's Dashboard
-    static var carLiveActivitySubtitle: String { tr("car_live_activity_subtitle") }
     /// Unlimited
     static var songCacheUnlimited: String { tr("song_cache_unlimited") }
     /// No limit. Cached audio can keep growing until your storage is full.

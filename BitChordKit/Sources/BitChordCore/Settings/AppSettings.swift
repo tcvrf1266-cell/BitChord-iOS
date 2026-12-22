@@ -165,12 +165,6 @@ public final class AppSettings {
         didSet { write(.resumeInCar, resumeInCar) }
     }
 
-    /// While the audio goes to CarPlay, show what plays as a Live Activity on the car's Dashboard
-    /// (iOS 26+; a Feather-signed widget can't show the title). Off by default. iOS only.
-    public var carLiveActivity: Bool = false {
-        didSet { write(.carLiveActivity, carLiveActivity) }
-    }
-
     /// Show the track's total length at the end of the player's scrubber instead of the time left.
     public var showTotalDuration: Bool = false {
         didSet { write(.showTotalDuration, showTotalDuration) }
@@ -1103,7 +1097,6 @@ public final class AppSettings {
         skipSilence = readBool(.skipSilence, default: false)
         sleepTimerFadeOut = readBool(.sleepTimerFadeOut, default: true)
         resumeInCar = readBool(.resumeInCar, default: false)
-        carLiveActivity = readBool(.carLiveActivity, default: false)
         showTotalDuration = readBool(.showTotalDuration, default: false)
         loudnessNormalization = readBool(.loudnessNormalization, default: true)
         dolbyAtmos = readBool(.dolbyAtmos, default: true)
