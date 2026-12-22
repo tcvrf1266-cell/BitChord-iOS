@@ -43,6 +43,8 @@ struct PlayheadWatch {
         var at: TimeInterval
         /// Wall seconds it lasted, from the first tick that lost time to the first that didn't.
         var span: TimeInterval
+        /// Lost a little at every tick, none of it enough on its own (see ``slowWindow``).
+        var inPieces = false
     }
 
     /// Lost per tick below this is jitter in the readings, not audio missing.
@@ -66,6 +68,13 @@ struct PlayheadWatch {
     /// (an Automix tempo ramp moves in steps of a few thousandths) is compared at the mean rate.
     static let rateStep: Float = 0.05
 
+    /// Losses under ``tickTolerance`` are added up over this long: jitter cancels out, a playhead
+    /// that keeps losing a little does not. An Automix tempo ease cost 50 ms at every step, heard as
+    /// a stutter for four seconds, and no tick of it was over the tolerance (log 2026-12-20).
+    static let slowWindow: TimeInterval = 4
+    /// Small losses adding up to less than this over ``slowWindow`` are not reported.
+    static let slowReportOver: TimeInterval = 0.25
+
     private var last: Reading?
     /// The playhead has moved since the comparison last started over.
     private var moving = false
@@ -75,6 +84,9 @@ struct PlayheadWatch {
     /// Where the last tick that lost time ended, in wall seconds.
     private var pendingUntil: TimeInterval = 0
     private var quietTicks = 0
+    private var slowLost: TimeInterval = 0
+    /// The reading the small losses are added up from.
+    private var slowSince: Reading?
     private var backJump: BackJump?
 
     /// The last unexplained step back, once: see ``BackJump``.
@@ -114,9 +126,14 @@ struct PlayheadWatch {
             quietTicks = 0
             return nil
         }
-        guard pendingLost > 0 else { return nil }
-        quietTicks += 1
-        return quietTicks >= Self.quietTicksToEnd ? flush() : nil
+        if slowSince == nil { slowSince = previous }
+        slowLost += lost
+        if pendingLost > 0 {
+            quietTicks += 1
+            if quietTicks >= Self.quietTicksToEnd, let hiccup = flush() { return hiccup }
+        }
+        guard let since = slowSince, reading.wall - since.wall >= Self.slowWindow else { return nil }
+        return flushSlow(at: reading.wall)
     }
 
     /// The hiccup in progress, if it is long enough to report; forgotten either way.
@@ -129,11 +146,24 @@ struct PlayheadWatch {
         return Hiccup(lost: pendingLost, at: pendingAt, span: pendingUntil - pendingSince)
     }
 
+    /// The small losses of the window that ends now, if they add up to something heard; forgotten
+    /// either way.
+    private mutating func flushSlow(at wall: TimeInterval) -> Hiccup? {
+        defer {
+            slowLost = 0
+            slowSince = nil
+        }
+        guard let since = slowSince, slowLost >= Self.slowReportOver else { return nil }
+        return Hiccup(lost: slowLost, at: since.media, span: wall - since.wall, inPieces: true)
+    }
+
     /// Starts the comparison over from `reading`. Time already lost while the player was steady
     /// was lost all the same (a stutter just before a pause or a seek), so it is still reported.
     private mutating func restart(_ reading: Reading) -> Hiccup? {
+        let until = last?.wall ?? reading.wall
         last = reading
         moving = false
-        return flush()
+        let slow = flushSlow(at: until)
+        return flush() ?? slow
     }
 }
