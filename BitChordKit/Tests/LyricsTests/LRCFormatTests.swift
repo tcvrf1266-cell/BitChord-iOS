@@ -203,4 +203,42 @@ final class LRCWriterTests: XCTestCase {
         XCTAssertEqual(lines.filter { !$0.text.isEmpty }.map(\.timeMs), [12_000, 20_000, 45_000])
         XCTAssertEqual(lines.filter { !$0.text.isEmpty }.map(\.text), ["Chorus", "Verse", "Chorus"])
     }
+
+    // MARK: Rows of the other iOS forks and Android 1.11.1
+
+    func testABackgroundRowJoinsTheLineAboveIt() {
+        let lines = LRCFormat.parse("[00:01.00]I will wait\n[bg:(wait for you)]\n[00:04.00]Next")
+        XCTAssertEqual(lines.map(\.text), ["I will wait", "Next"])
+        XCTAssertEqual(lines.first?.background?.text, "(wait for you)")
+        XCTAssertNil(lines.last?.background)
+    }
+
+    func testAWordTimedBackgroundRowKeepsItsTimesAndTheFilesOffset() {
+        let lrc = "[offset:+500]\n[00:01.00]<00:01.00>I <00:01.50>will\n[bg:<00:02.00>oh <00:02.50>yeah<00:03.00>]\n[00:04.00]<00:04.00>Next"
+        for lines in [LRCFormat.parse(lrc), EnhancedLRC.parse(lrc)] {
+            XCTAssertEqual(lines.first?.timeMs, 500)
+            XCTAssertEqual(lines.first?.words.map(\.startMs), [500, 1_000])
+            XCTAssertEqual(lines.first?.background?.words.map(\.startMs), [1_500, 2_000])
+        }
+    }
+
+    func testDuetVoicesTakeTheirSidesAndTheTagIsNotSung() {
+        let lines = LRCFormat.parse("[00:01.00]v1:Hello\n[00:03.00]v2:Hi there\n[00:05.00]v1:Again")
+        XCTAssertEqual(lines.map(\.text), ["Hello", "Hi there", "Again"])
+        XCTAssertEqual(lines.map(\.alignment), [.start, .end, .start])
+    }
+
+    func testEntitiesAreDecodedOnce() {
+        XCTAssertEqual(LRCFormat.parse("[00:01.00]Rock &#38;amp; roll, don&#x27;t stop").first?.text, "Rock &amp; roll, don't stop")
+    }
+
+    /// Two stamps inside one word are its syllables, not two words.
+    func testSyllablesOfOneWordStayOneWord() {
+        let line = EnhancedLRC.parse("[00:01.00]<00:01.00>ev<00:01.20>ery<00:01.60>thing <00:02.00>now<00:02.50>").first
+        XCTAssertEqual(line?.text, "everything now")
+        XCTAssertEqual(line?.words.map(\.text), ["everything", "now"])
+        XCTAssertEqual(line?.words.first?.endMs, 2_000)
+        // The sweep stops at a syllable's own letters: "ev" done, "ery" about to start.
+        XCTAssertEqual(line?.revealedChars(1_200) ?? 0, 2, accuracy: 0.01)
+    }
 }

@@ -145,6 +145,7 @@ final class TapContext: @unchecked Sendable {
             }
             let timing = AudioTapTiming(
                 sourceFramePosition: reported ? Int64((start * format.sampleRate).rounded()) : nil,
+                sourceFrameCount: reported ? Int64((span * format.sampleRate).rounded()) : nil,
                 isEndOfStream: endOfStream
             )
             processor.process(buffers, frameCount: frames, format: format, timing: timing)

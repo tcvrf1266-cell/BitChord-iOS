@@ -157,14 +157,14 @@ final class DSPChainBehaviourTests: XCTestCase {
     /// cross-feed must not carry audio from before the jump into the silence
     /// after it. A block that follows on does carry it — that is the cross-feed.
     func testASeekFlushesTheCrossFeedButContinuousAudioDoesNot() {
-        func rightChannelAfterLeftOnlyTone(nextPosition: Int64) -> Float {
+        func rightChannelAfterLeftOnlyTone(nextPosition: Int64, sourceFrames: Int64? = nil) -> Float {
             let chain = DSPChain()
             chain.apply(AudioDSPSettings(spatialAudio: true, loudnessNormalization: false))
             chain.configure(sampleRate: sampleRate, channelCount: 2)
             var tone = [Float](repeating: 0, count: 1_024 * 2)
             for frame in 0..<1_024 { tone[frame * 2] = 0.5 }
             tone.withUnsafeMutableBufferPointer {
-                chain.process(interleaved: $0.baseAddress!, frameCount: 1_024, channelCount: 2, sourceFramePosition: 0)
+                chain.process(interleaved: $0.baseAddress!, frameCount: 1_024, channelCount: 2, sourceFramePosition: 0, sourceFrameCount: sourceFrames)
             }
             var silence = [Float](repeating: 0, count: 512 * 2)
             silence.withUnsafeMutableBufferPointer {
@@ -177,6 +177,8 @@ final class DSPChainBehaviourTests: XCTestCase {
                              "continuous audio: the delayed left channel feeds into the right")
         XCTAssertGreaterThan(rightChannelAfterLeftOnlyTone(nextPosition: 1_025), 0.01,
                              "a frame of rounding is not a seek")
+        XCTAssertGreaterThan(rightChannelAfterLeftOnlyTone(nextPosition: 1_106, sourceFrames: 1_106), 0.01,
+                             "nor is a track stretched to 1.08x, which covers more of itself than it outputs")
         XCTAssertEqual(rightChannelAfterLeftOnlyTone(nextPosition: 500_000), 0,
                        "after a seek nothing from before the jump comes through")
     }

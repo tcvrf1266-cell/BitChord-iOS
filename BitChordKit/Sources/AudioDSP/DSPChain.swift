@@ -137,7 +137,10 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
     /// first milliseconds after it. The silence detector and loudness stage
     /// handle the jump themselves (Android's `LoudnessEnhancer` is a session
     /// effect and is never flushed).
-    public func process(_ channels: DSPChannels, sourceFramePosition: Int64?) {
+    ///
+    /// [sourceFrameCount] is how much of the item the block covers, when that isn't its own
+    /// length: at a speed other than 1x the block holds output frames.
+    public func process(_ channels: DSPChannels, sourceFramePosition: Int64?, sourceFrameCount: Int64? = nil) {
         guard channels.frameCount > 0 else { return }
         let expected = format.pointee.nextSourceFrame
         if let position = sourceFramePosition {
@@ -147,7 +150,7 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
                 equalizer.flush()
                 transition.flush()
             }
-            format.pointee.nextSourceFrame = position + Int64(channels.frameCount)
+            format.pointee.nextSourceFrame = position + (sourceFrameCount ?? Int64(channels.frameCount))
         } else if expected >= 0 {
             format.pointee.nextSourceFrame = expected + Int64(channels.frameCount)
         }
@@ -165,9 +168,10 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
     @discardableResult
     public func process(bufferList: UnsafeMutablePointer<AudioBufferList>,
                         frameCount: Int,
-                        sourceFramePosition: Int64? = nil) -> Bool {
+                        sourceFramePosition: Int64? = nil,
+                        sourceFrameCount: Int64? = nil) -> Bool {
         guard let channels = DSPChannels(bufferList: bufferList, frameCount: frameCount) else { return false }
-        process(channels, sourceFramePosition: sourceFramePosition)
+        process(channels, sourceFramePosition: sourceFramePosition, sourceFrameCount: sourceFrameCount)
         return true
     }
 
@@ -175,9 +179,10 @@ public final class DSPChain: FloatAudioProcessor, @unchecked Sendable {
     public func process(interleaved samples: UnsafeMutablePointer<Float>,
                         frameCount: Int,
                         channelCount: Int,
-                        sourceFramePosition: Int64? = nil) {
+                        sourceFramePosition: Int64? = nil,
+                        sourceFrameCount: Int64? = nil) {
         process(DSPChannels(interleaved: samples, channelCount: channelCount, frameCount: frameCount),
-                sourceFramePosition: sourceFramePosition)
+                sourceFramePosition: sourceFramePosition, sourceFrameCount: sourceFrameCount)
     }
 
     /// End of the item's audio: closes a run-out silence.

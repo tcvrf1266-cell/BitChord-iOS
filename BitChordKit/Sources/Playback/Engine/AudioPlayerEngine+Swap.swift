@@ -119,7 +119,12 @@ extension AudioPlayerEngine {
         deck.retire(rate: rate)
         deck.volume = 0
         // Precisely timed: the copy is cued mid-song, and the two have to meet on the same moment.
-        guard let entry = try? await makeEntry(for: item, on: deck, preciselyTimed: true) else { return false }
+        // The open counts against the deadline: a stalled source must not hold the standby deck, and
+        // every transition with it, for as long as its server takes to give up.
+        let opened = await openWithin(deadline) { [weak self] in
+            try await self?.makeEntry(for: item, on: deck, preciselyTimed: true)
+        }
+        guard let entry = opened else { return false }
         var lead = Self.swapLead
         var cue: TimeInterval?
         while ContinuousClock.now < deadline {
@@ -162,6 +167,25 @@ extension AudioPlayerEngine {
             guard (try? await Task.sleep(for: .milliseconds(10))) != nil else { return false }
         }
         return false
+    }
+
+    /// `open`'s entry; nil if it failed or hadn't finished by `deadline`. Returns at the deadline even
+    /// when the open ignores cancellation (an AVFoundation load can): the open is cancelled and
+    /// whatever it hands back later is dropped (maanya145/BitChord-iOS 1.3).
+    private func openWithin(_ deadline: ContinuousClock.Instant,
+                            _ open: @escaping @MainActor () async throws -> DeckEntry?) async -> DeckEntry? {
+        let result = SwapOpen()
+        let opening = Task { @MainActor in
+            result.entry = try? await open()
+            result.done = true
+        }
+        while !result.done {
+            guard ContinuousClock.now < deadline, (try? await Task.sleep(for: .milliseconds(10))) != nil else {
+                opening.cancel()
+                return nil
+            }
+        }
+        return result.entry
     }
 
     /// Starts `deck` (silent), waits for it to be heard at `cue`, crosses the two over and moves the
@@ -237,4 +261,11 @@ extension AudioPlayerEngine {
         entryBecameCurrent(entry)
         return true
     }
+}
+
+/// The open a swap is waiting on, filled in when it finishes.
+@MainActor
+private final class SwapOpen {
+    var entry: DeckEntry?
+    var done = false
 }
