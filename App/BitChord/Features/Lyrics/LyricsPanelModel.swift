@@ -239,10 +239,7 @@ extension LyricLine {
         }
         var copy = self
         copy.text = strip(text)
-        copy.words = words.compactMap { word in
-            let text = strip(word.text)
-            return text.isEmpty ? nil : LyricWord(startMs: word.startMs, endMs: word.endMs, text: text)
-        }
+        copy.words = words.compactMap { $0.withoutBracketPunctuation() }
         return copy
     }
 }

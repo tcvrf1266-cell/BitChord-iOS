@@ -32,6 +32,8 @@ final class CollectionsStore {
     @ObservationIgnored var enqueueDownloads: ([Song], DownloadTarget?) -> Void = { _, _ in }
     /// Takes a deleted playlist's page off every tab's stack.
     @ObservationIgnored var closePages: (String) -> Void = { _ in }
+    /// After a playlist is deleted on YouTube: its pin would otherwise go on holding one of the few places.
+    @ObservationIgnored var playlistDeleted: (String) -> Void = { _ in }
 
     init(service: CollectionsService, likeState: LikeState) {
         self.service = service
@@ -89,6 +91,10 @@ final class CollectionsStore {
                 let kept = path.filter { $0.browseId != browseId }
                 if kept.count != path.count { router.setPath(kept, for: tab) }
             }
+        }
+        store.playlistDeleted = { [weak model] browseId in
+            guard let settings = model?.settings, settings.pinnedPlaylists.contains(browseId) else { return }
+            settings.togglePinnedPlaylist(browseId)
         }
         stores[key] = Entry(model: model, store: store)
         return store
@@ -362,9 +368,13 @@ final class CollectionsStore {
     @discardableResult
     func addToPlaylist(_ playlist: UserPlaylist, songs: [Song]) async -> Bool? {
         guard service.isSignedIn, !songs.isEmpty else { return nil }
-        var known = pages[playlist.browseId]?.songs.value
-        if known == nil { known = try? await service.allSongs(playlist.browseId) }
-        let knownIds = Set((known ?? []).map(\.videoId))
+        let open = pages[playlist.browseId]?.songs.value
+        var knownIds = Set((open ?? []).map(\.videoId))
+        // A page still filling in, or cut short by a failed request, proves a song is there but
+        // never that it isn't: the rest of the playlist is read before anything is sent.
+        if open == nil || (incompletePages.contains(playlist.browseId) && !songs.allSatisfy { knownIds.contains($0.videoId) }) {
+            knownIds.formUnion(((try? await service.allSongs(playlist.browseId)) ?? []).map(\.videoId))
+        }
         let fresh = songs.filter { !knownIds.contains($0.videoId) }
         if fresh.isEmpty { return true }
         do {
@@ -515,7 +525,11 @@ final class CollectionsStore {
                 guard let songs = page.songs.value else { return }
                 page.songs = .success(songs.filter { $0.setVideoId != setVideoId })
             }
-        } catch {}
+        } catch is CancellationError {
+        } catch {
+            collectionsLog.error("Remove from playlist failed: \(error.localizedDescription, privacy: .public)")
+            notify(L10n.somethingWentWrong, AppSymbol.error)
+        }
     }
 
     /// Adds one of a playlist's suggestions to it: out of the Suggested section and into the
@@ -576,12 +590,25 @@ final class CollectionsStore {
 
     func deletePlaylist(_ playlist: UserPlaylist) async {
         guard service.isSignedIn else { return }
-        guard (try? await service.deletePlaylist(playlistId: playlist.playlistId)) != nil else { return }
+        do {
+            try await service.deletePlaylist(playlistId: playlist.playlistId)
+        } catch is CancellationError {
+            return
+        } catch {
+            collectionsLog.error("Delete playlist failed: \(error.localizedDescription, privacy: .public)")
+            notify(L10n.somethingWentWrong, AppSymbol.error)
+            return
+        }
         playlists.removeAll { $0.playlistId == playlist.playlistId }
         editPlaylistShelf { items in items.filter { $0.browseId != playlist.browseId } }
         // Its page may be the one open; a deleted playlist has nothing left to show.
+        // A response still on its way for it is no longer this page's.
+        pageGeneration[playlist.browseId, default: 0] += 1
+        loadingPages.remove(playlist.browseId)
+        incompletePages.remove(playlist.browseId)
         pages[playlist.browseId] = nil
         closePages(playlist.browseId)
+        playlistDeleted(playlist.browseId)
         libraryStale = true
     }
 
@@ -613,6 +640,8 @@ final class CollectionsStore {
         return first
     }
     private(set) var loadingPages: Set<String> = []
+    /// Pages whose later tracks haven't all arrived: still filling in, or left short by a failed request.
+    @ObservationIgnored private var incompletePages: Set<String> = []
 
     func isPageLoading(_ browseId: String) -> Bool { loadingPages.contains(browseId) }
 
@@ -693,29 +722,37 @@ final class CollectionsStore {
         }
         guard pageGeneration[browseId] == generation else { return }
         pages[browseId] = loaded
-        if let more { await fillIn(browseId, token: more, generation: generation) }
+        incompletePages.remove(browseId)
+        if let more {
+            incompletePages.insert(browseId)
+            if await fillIn(browseId, token: more, generation: generation), pageGeneration[browseId] == generation {
+                incompletePages.remove(browseId)
+            }
+        }
     }
 
     /// Follows a page's continuations, appending each to what is already on screen; stops when the
-    /// page is reopened or a page adds nothing new (a feed looping back on itself).
-    private func fillIn(_ browseId: String, token: String, generation: Int) async {
+    /// page is reopened or a page adds nothing new (a feed looping back on itself). Returns whether
+    /// it reached the end rather than being cut short.
+    private func fillIn(_ browseId: String, token: String, generation: Int) async -> Bool {
         var next: String? = token
         while let current = next {
-            guard let fetched = try? await service.moreSongs(current) else { return }
-            guard pageGeneration[browseId] == generation, let page = pages[browseId], let existing = page.songs.value else { return }
+            guard let fetched = try? await service.moreSongs(current) else { return false }
+            guard pageGeneration[browseId] == generation, let page = pages[browseId], let existing = page.songs.value else { return false }
             var known = Set(existing.map(\.videoId))
             let added = fetched.songs.filter { known.insert($0.videoId).inserted }.withArtwork(page.thumbnailUrl)
             var knownSuggested = Set(page.suggestedSongs.map(\.videoId))
             let addedSuggested = fetched.suggested
                 .filter { !known.contains($0.videoId) && knownSuggested.insert($0.videoId).inserted }
                 .withArtwork(page.thumbnailUrl)
-            if added.isEmpty && addedSuggested.isEmpty { return }
+            if added.isEmpty && addedSuggested.isEmpty { return true }
             updatePage(browseId) { page in
                 page.songs = .success(existing + added)
                 page.suggestedSongs += addedSuggested
             }
             next = fetched.continuation
         }
+        return true
     }
 
     /// Saves the release to the library or takes it out — optimistic, rolled back if YouTube

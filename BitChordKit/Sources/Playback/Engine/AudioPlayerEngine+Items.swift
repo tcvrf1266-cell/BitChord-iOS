@@ -506,18 +506,20 @@ extension AudioPlayerEngine {
     func logClock(_ moment: String, on deck: PlaybackDeck) {
         guard let entry = deck.current else { return }
         let timebase = entry.playerItem.timebase.map { String(format: "%.3f", CMTimebaseGetTime($0).seconds) } ?? "none"
-        var line = "clock at \(moment): player \(String(format: "%.3f", deck.player.currentTime().seconds))s, timebase \(timebase)s"
-        #if os(iOS)
-        let session = AVAudioSession.sharedInstance()
-        let route = session.currentRoute.outputs.map(\.portType.rawValue).joined(separator: "+")
-        line += ", output latency \(Int((session.outputLatency * 1_000).rounded()))ms on \(route)"
-        #endif
-        let reading = line
+        let reading = "clock at \(moment): player \(String(format: "%.3f", deck.player.currentTime().seconds))s, timebase \(timebase)s"
         let asset = entry.asset
         let track = entry.item.trackID
-        Task {
+        // Off the main actor: each session read is a synchronous XPC round trip, 120-140 ms on
+        // Bluetooth, and this runs after every seek (maanya145/BitChord-iOS 1.3).
+        Task.detached(priority: .utility) {
+            var line = reading
+            #if os(iOS)
+            let session = AVAudioSession.sharedInstance()
+            let route = session.currentRoute.outputs.map(\.portType.rawValue).joined(separator: "+")
+            line += ", output latency \(Int((session.outputLatency * 1_000).rounded()))ms on \(route)"
+            #endif
             let precise = (try? await asset.load(.providesPreciseDurationAndTiming)).map { $0 ? "on" : "off" } ?? "unknown"
-            PlaybackLog.info(reading + ", precise timing \(precise)", about: track)
+            PlaybackLog.info(line + ", precise timing \(precise)", about: track)
         }
         clockWatch = deck.isPlaying ? (entry: entry, from: deck.position, since: ContinuousClock.now, after: moment) : nil
     }

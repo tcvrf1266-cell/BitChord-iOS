@@ -100,6 +100,36 @@ final class SharedFetchTests: XCTestCase {
         XCTAssertEqual(cached, 0)
     }
 
+    /// Read-ahead's placeholder for a row ahead is still looking for a copy when the player opens
+    /// the same key on the copy it resolved. Joined to the placeholder's lookup, the player waited
+    /// out its 25 s poll and failed with its answer, and the working add-on copy was given up for
+    /// YouTube. The opening asks its own source, and the placeholder's late answer, another file,
+    /// doesn't replace the copy the player recorded: on an empty key, or on one an analysis head
+    /// left with a length but no type, which sends both lookups to their sources.
+    func testAnOpeningDoesNotWaitOnAnotherSourcesLookup() async throws {
+        for headLength in [nil, 80_000] as [Int64?] {
+            let cache = try makeCache()
+            let key = AudioCacheKey.substitute(videoId: "ahead", atmosAllowed: false)
+            if let headLength {
+                let head = MemoryAudioSource(patternData(count: Int(headLength)), mimeType: nil)
+                try await cache.store.fill(key, range: 0..<1_000, source: head, info: AudioContentInfo(contentLength: headLength, mimeType: nil), exact: true)
+                await eventually { !(await cache.store.isFetching(key)) }
+            }
+            let lookAhead = StalledSource(length: 50_000)
+            let readAhead = Task { try? await cache.store.contentInfo(for: key, source: lookAhead) }
+            await eventually { lookAhead.asked }
+
+            let resolved = MemoryAudioSource(patternData(count: 100_000))
+            let info = try await cache.store.contentInfo(for: key, source: resolved, opening: true)
+
+            XCTAssertEqual(info.contentLength, 100_000, "the player's own source answered (head \(String(describing: headLength)))")
+            let lateAnswer = await readAhead.value
+            XCTAssertNil(lateAnswer, "read-ahead's other file is refused (head \(String(describing: headLength)))")
+            let kept = await cache.contentLength(of: key)
+            XCTAssertEqual(kept, 100_000, "the player's copy stays (head \(String(describing: headLength)))")
+        }
+    }
+
     func testSourceThatEndsEarlyFailsInsteadOfSpinning() async throws {
         let cache = try makeCache()
         let key = AudioCacheKey.youtube(videoId: "short")
@@ -183,4 +213,24 @@ private struct LyingSource: AudioRangeDataSource {
         guard range.lowerBound < end else { return Data() }
         return actual.subdata(in: Int(range.lowerBound)..<Int(end))
     }
+}
+
+/// Read-ahead's placeholder still polling for a copy: it answers nothing for a while, then
+/// answers with a file of `length` bytes.
+private final class StalledSource: AudioRangeDataSource, @unchecked Sendable {
+    let length: Int64
+    private let lock = NSLock()
+    private var _asked = false
+
+    init(length: Int64) { self.length = length }
+
+    var asked: Bool { lock.withLock { _asked } }
+
+    func contentInfo() async throws -> AudioContentInfo {
+        lock.withLock { _asked = true }
+        try await Task.sleep(for: .milliseconds(300))
+        return AudioContentInfo(contentLength: length, mimeType: "audio/mp4")
+    }
+
+    func read(_ range: Range<Int64>) async throws -> Data { Data() }
 }

@@ -37,4 +37,32 @@ final class UpgradeSwapTests: EngineTestCase {
         XCTAssertTrue(landed.inStep, "the copy was started by the host clock")
         XCTAssertEqual(landed.skew, 0, accuracy: 0.04, "the copy began \(Int(landed.skew * 1_000)) ms off the playhead (negative: a repeat)")
     }
+
+    /// A copy whose server never answers must not hold the standby deck, and every crossfade with
+    /// it, past the swap's deadline: the open counts against it and the playing copy carries on.
+    /// (From maanya145/BitChord-iOS 1.3.)
+    func testACopyThatNeverOpensIsDroppedAtTheDeadlineAndThePlayingCopyCarriesOn() async throws {
+        let current = try tone(30, frequency: 440, name: "swap-stalled-current")
+        let url = try XCTUnwrap(current.fileURL)
+        // Deaf to cancellation, as an AVFoundation load can be.
+        let stalled = PlayableItem(id: "swap-stalled-copy", title: "Stalled copy", artist: "Test Artist", duration: 30,
+                                   source: .asset {
+                                       await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                                           DispatchQueue.global().asyncAfter(deadline: .now() + 25) { done.resume() }
+                                       }
+                                       return AVURLAsset(url: url)
+                                   })
+        let h = harness(queue: [current])
+        h.engine.load(current, playWhenReady: true)
+        await waitUntil("playing", timeout: 10) { h.engine.isPlaying && h.engine.position > 0.5 }
+        let before = h.engine.position
+
+        h.engine.replaceCurrent(with: stalled, ifNotReady: .keepPlaying)
+        XCTAssertTrue(h.engine.transitionsSuspended, "the swap holds the standby deck while the copy opens")
+        await waitUntil("the swap gives up", timeout: 12) { !h.engine.transitionsSuspended }
+
+        XCTAssertEqual(h.engine.currentItem?.id, current.id, "it cut over to a copy that never opened")
+        XCTAssertTrue(h.engine.isPlaying)
+        XCTAssertGreaterThan(h.engine.position, before + 5, "the playing copy carried on while the other opened")
+    }
 }
