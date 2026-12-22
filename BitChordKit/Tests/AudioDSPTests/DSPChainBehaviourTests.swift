@@ -179,6 +179,8 @@ final class DSPChainBehaviourTests: XCTestCase {
                              "a frame of rounding is not a seek")
         XCTAssertGreaterThan(rightChannelAfterLeftOnlyTone(nextPosition: 1_106, sourceFrames: 1_106), 0.01,
                              "nor is a track stretched to 1.08x, which covers more of itself than it outputs")
+        XCTAssertGreaterThan(rightChannelAfterLeftOnlyTone(nextPosition: 1_024 + Int64(sampleRate * 0.06)), 0.01,
+                             "nor the player's times moving under audio that runs on, as they do for 96 kHz FLACs")
         XCTAssertEqual(rightChannelAfterLeftOnlyTone(nextPosition: 500_000), 0,
                        "after a seek nothing from before the jump comes through")
     }

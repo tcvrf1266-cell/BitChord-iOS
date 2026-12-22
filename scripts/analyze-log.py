@@ -180,7 +180,7 @@ def karaoke_report(entries: list[Entry]) -> list[str]:
     aligned = find(r"^karaoke: alignment with the player ([+-]\d+) frames \(([+-]?[\d.]+) ms\), match ([\d.]+)", entries, "Karaoke")
     unclear = find(r"^karaoke: alignment unclear \(best ([+-]\d+) frames, match ([-\d.]+)\)", entries, "Karaoke")
     stored = find(r"stored at (\d+) Hz, (\d+) MB for the song", entries, "Karaoke")
-    sources = find(r"^karaoke: separating the voice from (\d+) s of (\S+)", entries, "Karaoke")
+    sources = find(r"^karaoke: separating (the voice from \d+ s of )?(\S+) \(", entries, "Karaoke")
     if not (settled or windows or used or trouble):
         return lines
     # "Rapido engine" up to 1.11.137, "separated voice" since there are two models.
@@ -199,7 +199,7 @@ def karaoke_report(entries: list[Entry]) -> list[str]:
         instant = sum(float(m.group(2)) for _, m in used)
         share = 100 * stem / (stem + instant) if stem + instant > 0 else 0
         lines.append(f"- Off centre: separated voice {stem:.0f} s, instant {instant:.0f} s ({share:.0f}% on the separated voice)")
-    models = Counter(m.group(1) for _, m in find(r"\((Rapido|Alta qualita) engine, model on CPU\)", entries, "Karaoke"))
+    models = Counter(m.group(1) for _, m in find(r"\((Rapido|Alta qualita) engine, model on CPU[;)]", entries, "Karaoke"))
     if models:
         lines.append("- Model: " + ", ".join(f"{name} {count}" for name, count in models.items()))
     for entry, _ in find(r"high-quality model|^karaoke model:", entries, "Karaoke")[:8]:
@@ -208,6 +208,11 @@ def karaoke_report(entries: list[Entry]) -> list[str]:
         lines.append(f"- Separation read from: {', '.join(sorted({m.group(2) for _, m in sources}))}")
     if stored:
         lines.append("- Voice kept: " + ", ".join(f"{m.group(1)} Hz / {m.group(2)} MB" for _, m in stored[:8]))
+    for entry, _ in find(r"^karaoke: the player's times moved", entries, "Player")[:8]:
+        lines.append(f"- {entry.short(160)}")
+    shown = Counter(m.group(1) for _, m in find(r"^karaoke: shown above the slider: (.+)$", entries, "Karaoke"))
+    if shown:
+        lines.append("- Shown above the slider: " + ", ".join(f"{name} {count}x" for name, count in shown.most_common()))
     # The voice plays only once it is confirmed in step with the player (else it is heard twice).
     if aligned or unclear:
         offsets = [float(m.group(2)) for _, m in aligned]

@@ -54651,6 +54651,210 @@
         }
       }
     },
+    "karaoke_voice_preparing_high" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing the high-quality voice…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparo la voce in alta qualità…"
+          }
+        }
+      }
+    },
+    "karaoke_voice_preparing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing the separated voice…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparo la voce separata…"
+          }
+        }
+      }
+    },
+    "karaoke_voice_waiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the song to download…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aspetto che il brano si scarichi…"
+          }
+        }
+      }
+    },
+    "karaoke_voice_meanwhile" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instant voice until it’s ready"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intanto suona la voce istantanea"
+          }
+        }
+      }
+    },
+    "karaoke_voice_high" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High-quality voice"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voce in alta qualità"
+          }
+        }
+      }
+    },
+    "karaoke_voice_fast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separated voice, built-in model"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voce separata, modello incluso"
+          }
+        }
+      }
+    },
+    "karaoke_voice_instant" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instant voice"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voce istantanea"
+          }
+        }
+      }
+    },
+    "karaoke_voice_turn_on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For a cleaner one, turn on “Separate the voice for karaoke” in Settings"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per averla più pulita attiva “Separa la voce per il karaoke” nelle Impostazioni"
+          }
+        }
+      }
+    },
+    "karaoke_voice_heat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The iPhone is hot: separation resumes when it cools down"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’iPhone è caldo: la separazione riprende quando si raffredda"
+          }
+        }
+      }
+    },
+    "karaoke_voice_memory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memory is low: separation resumes in a moment"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La memoria è poca: la separazione riprende tra poco"
+          }
+        }
+      }
+    },
+    "karaoke_voice_speed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The separated voice plays only at 1× speed"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La voce separata suona solo a velocità 1×"
+          }
+        }
+      }
+    },
+    "karaoke_voice_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This song’s voice couldn’t be separated"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è stato possibile separare la voce di questo brano"
+          }
+        }
+      }
+    },
     "karaoke_on" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -159879,13 +160083,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The model included in the app is quick but leaves traces of the instruments in the voice, and of the voice in the backing track. This one leaves clearly fewer: on the 50 song excerpts we compared, the voice came out about 3.5 dB cleaner. It takes 27 MB on the iPhone, and it needs more processor, memory and battery while the slider is off the centre. If the iPhone is short of memory or can't keep up, the app uses the included model for that song by itself; if it gets too hot, the separation waits. Tap the row to download it, and tap it again to delete it and free the space. It is used only when \"Separate the voice for karaoke\" is on; nothing you play is sent online."
+            "value" : "The model included in the app is quick but leaves traces of the instruments in the voice, and of the voice in the backing track. This one leaves clearly fewer: on the 50 song excerpts we compared, the voice came out about 3.5 dB cleaner. It takes 27 MB on the iPhone, and it needs more processor, memory and battery while it separates. When it is the one playing, the label above the slider says \"High-quality voice\". If the iPhone is short of memory or can't keep up, the app uses the included model for that song by itself; if it gets too hot, the separation waits. Tap the row to download it, and tap it again to delete it and free the space. It is used only when \"Separate the voice for karaoke\" is on; nothing you play is sent online."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il modello incluso nell'app è veloce, ma lascia tracce degli strumenti nella voce e della voce nella base. Questo ne lascia molte meno: sui 50 estratti di canzoni che abbiamo confrontato, la voce è uscita più pulita di circa 3,5 dB. Occupa 27 MB sull'iPhone e, mentre lo slider è fuori dal centro, usa più processore, memoria e batteria. Se l'iPhone ha poca memoria o non sta al passo, l'app usa da sola il modello incluso per quel brano; se si scalda troppo, la separazione aspetta. Tocca la riga per scaricarlo e toccala di nuovo per eliminarlo e liberare lo spazio. Si usa solo quando \"Separa la voce per il karaoke\" è attiva; nulla di ciò che ascolti viene inviato online."
+            "value" : "Il modello incluso nell'app è veloce, ma lascia tracce degli strumenti nella voce e della voce nella base. Questo ne lascia molte meno: sui 50 estratti di canzoni che abbiamo confrontato, la voce è uscita più pulita di circa 3,5 dB. Occupa 27 MB sull'iPhone e, mentre separa la voce, usa più processore, memoria e batteria. Quando sta suonando lui, sopra lo slider leggi \"Voce in alta qualità\". Se l'iPhone ha poca memoria o non sta al passo, l'app usa da sola il modello incluso per quel brano; se si scalda troppo, la separazione aspetta. Tocca la riga per scaricarlo e toccala di nuovo per eliminarlo e liberare lo spazio. Si usa solo quando \"Separa la voce per il karaoke\" è attiva; nulla di ciò che ascolti viene inviato online."
           }
         }
       }
@@ -159930,13 +160134,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The karaoke slider uses an on-device model for a cleaner voice and backing track; uses more battery while the slider is off centre"
+            "value" : "The karaoke slider uses an on-device model for a cleaner voice and backing track; uses more battery while it separates"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lo slider del karaoke usa un modello sul telefono per una voce e una base più pulite; consuma più batteria mentre lo slider è fuori dal centro"
+            "value" : "Lo slider del karaoke usa un modello sul telefono per una voce e una base più pulite; consuma più batteria mentre separa la voce"
           }
         }
       }
@@ -159964,13 +160168,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Without this, the slider uses an instant trick: it turns down what is in the centre of the stereo image, where the lead voice usually sits. It costs nothing but leaves backing vocals and reverb, and can take bass and drums with it. With this on, once you move the slider off the centre the app separates the voice of the song playing, a few seconds ahead of what you hear, and the slider then moves between the real voice and the real backing track. Until the separation catches up (the first seconds, or right after a jump in the song) the instant trick fills in, with a smooth switch. It runs only while the app is open and the slider is off the centre, stops at the next song, and uses nothing online. Off by default."
+            "value" : "Without this, the slider uses an instant trick: it turns down what is in the centre of the stereo image, where the lead voice usually sits. It costs nothing but leaves backing vocals and reverb, and can take bass and drums with it. With this on, once you open the slider the app separates the voice of the song playing, a few seconds ahead of what you hear, and the slider then moves between the real voice and the real backing track. Until the separation catches up (the first seconds, or right after a jump in the song) the instant trick fills in, with a smooth switch. The label above the slider tells you what it is preparing and which voice is playing. It runs only while the app is open, stops at the next song unless the slider is still open, and uses nothing online. Off by default."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Senza questa opzione lo slider usa un trucco istantaneo: abbassa ciò che sta al centro dell'immagine stereo, dove di solito c'è la voce principale. Non costa nulla, ma lascia i cori e il riverbero e può portarsi via un po' di basso e batteria. Con questa opzione attiva, appena sposti lo slider fuori dal centro l'app separa la voce del brano in riproduzione, qualche secondo prima di quello che ascolti, e lo slider passa così tra la voce vera e la base vera. Finché la separazione non è pronta (i primi secondi, o subito dopo un salto nel brano) lavora il trucco istantaneo, con un passaggio senza scatti. Funziona solo con l'app aperta e lo slider fuori dal centro, si ferma al brano successivo e non usa nulla online. Disattivata di default."
+            "value" : "Senza questa opzione lo slider usa un trucco istantaneo: abbassa ciò che sta al centro dell'immagine stereo, dove di solito c'è la voce principale. Non costa nulla, ma lascia i cori e il riverbero e può portarsi via un po' di basso e batteria. Con questa opzione attiva, appena apri lo slider l'app separa la voce del brano in riproduzione, qualche secondo prima di quello che ascolti, e lo slider passa così tra la voce vera e la base vera. Finché la separazione non è pronta (i primi secondi, o subito dopo un salto nel brano) lavora il trucco istantaneo, con un passaggio senza scatti. La scritta sopra lo slider ti dice cosa sta preparando e quale voce sta suonando. Funziona solo con l'app aperta, si ferma al brano successivo se lo slider è chiuso e non usa nulla online. Disattivata di default."
           }
         }
       }

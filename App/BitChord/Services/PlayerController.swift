@@ -149,10 +149,21 @@ final class PlayerController {
         karaokeStems.cachedCopy = cachedCopy
     }
 
-    /// Off centre with "Separate the voice for karaoke" on: separate the playing song (once).
+    /// The slider is on screen: with "Separate the voice for karaoke" on, the voice is prepared
+    /// already then, so it is there (or nearly) when the slider moves.
+    @ObservationIgnored var karaokeSliderShown = false {
+        didSet { if karaokeSliderShown, !oldValue { startKaraokeSeparationIfWanted() } }
+    }
+
+    /// Which engine makes the karaoke voice and what is still being prepared, for the slider.
+    var karaokeVoice: KaraokeVoiceState { karaokeStems.state }
+
+    /// The slider open or off centre with "Separate the voice for karaoke" on: separate the
+    /// playing song (once).
     private func startKaraokeSeparationIfWanted() {
-        guard karaokeBalance != 0, settings.karaokeSeparation, let item = engine.currentItem else { return }
-        karaokeStems.start(trackID: item.trackID)
+        guard karaokeBalance != 0 || karaokeSliderShown, settings.karaokeSeparation,
+              let trackID = queue.currentSong?.videoId ?? engine.currentItem?.trackID else { return }
+        karaokeStems.start(trackID: trackID)
     }
 
     /// The high-quality model was installed or deleted: the song playing starts over with what is
@@ -170,6 +181,10 @@ final class PlayerController {
             let frames = processor.takeKaraokeEngineFrames()
             stemFrames += frames.stem
             estimateFrames += frames.estimate
+            let wander = processor.chain.vocals.takeTimeWander()
+            if wander.steps > 0, frames.stem + frames.estimate > 0 {
+                DebugLog.i("Player", "karaoke: the player's times moved \(wander.steps) times against its audio, by up to \(wander.frames) frames")
+            }
         }
         guard stemFrames + estimateFrames > 0 else { return }
         let rate = karaokeStems.stem?.sampleRate ?? 44_100
@@ -1190,6 +1205,8 @@ final class PlayerController {
             self.karaokeStems.stop(reason: "next song")
             self.karaokeBalance = 0
             for processor in self.processors { processor.releaseKaraoke() }
+            // The slider still open: the new song's voice is prepared too.
+            self.startKaraokeSeparationIfWanted()
         })
         trackers.append(ChangeTracker.track({ AudioDSPSettings.from(settings) }) { [weak self] dsp in
             guard let self else { return }

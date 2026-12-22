@@ -1093,6 +1093,7 @@ private struct LyricsTranslationDiscs: View {
             ) { toggle(translation.romanizationState) { translation.toggleRomanization() } }
             Spacer()
             KaraokeDisc(on: settings.karaoke || (player?.karaokeBalance ?? 0) != 0 || showingSlider,
+                        working: !showingSlider && (player?.karaokeBalance ?? 0) != 0 && voice.isWorking,
                         sliderShown: showingSlider, enabled: shown) {
                 if settings.karaoke {
                     // The old on/off switch becomes the same position on the slider (voice down
@@ -1101,19 +1102,22 @@ private struct LyricsTranslationDiscs: View {
                     player?.karaokeBalance = -0.85
                 }
                 showingSlider.toggle()
+                player?.karaokeSliderShown = showingSlider
                 Haptics.shared.play(showingSlider ? .expand : .tap)
                 if showingSlider { player?.notice = QueueNotice(message: L10n.karaokeSliderHint, symbol: "music.mic") }
             }
             .overlay(alignment: .bottom) {
                 if showingSlider && shown {
-                    KaraokeSlider(balance: Binding(get: { player?.karaokeBalance ?? 0 },
-                                                   set: { player?.karaokeBalance = $0 }),
-                                  onSettled: { player?.karaokeSliderSettled() })
+                    KaraokeSliderPanel(voice: voice,
+                                       balance: Binding(get: { player?.karaokeBalance ?? 0 },
+                                                        set: { player?.karaokeBalance = $0 }),
+                                       onSettled: { player?.karaokeSliderSettled() })
                         .offset(y: -52)
                         .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottom)))
                 }
             }
             .animation(.easeOut(duration: 0.2), value: showingSlider)
+            .onDisappear { player?.karaokeSliderShown = false }
             Spacer()
             LyricsTranslationDisc(
                 kind: .translate,
@@ -1129,6 +1133,9 @@ private struct LyricsTranslationDiscs: View {
             if new > old { Haptics.shared.play(.toggleOn) }
         }
     }
+
+    /// Which engine makes the karaoke voice, and what is still being prepared.
+    private var voice: KaraokeVoiceState { player?.karaokeVoice ?? .instant }
 
     /// How many versions have come back, so arriving at one plays the "on" haptic.
     private var readyCount: Int {
@@ -1146,9 +1153,11 @@ private struct LyricsTranslationDiscs: View {
 
 /// Karaoke: opens the slider that moves the song between the voice alone and the music alone
 /// (``KaraokeSlider``). Lit while the slider is open or off centre (or the old switch is on); lit
-/// or not, it is the same size and glass as the discs beside it.
+/// or not, it is the same size and glass as the discs beside it. With the slider closed and off
+/// centre, a voice still on its way takes the icon's place, as a translation does.
 private struct KaraokeDisc: View {
     let on: Bool
+    let working: Bool
     let sliderShown: Bool
     let enabled: Bool
     let action: () -> Void
@@ -1157,9 +1166,15 @@ private struct KaraokeDisc: View {
         Button(action: action) {
             ZStack {
                 Circle().fill(.white.opacity(on ? 0.34 : 0.18))
-                Image(systemName: "music.mic")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white.opacity(enabled ? (on ? 1 : 0.78) : 0.42))
+                if working {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(.white)
+                } else {
+                    Image(systemName: "music.mic")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white.opacity(enabled ? (on ? 1 : 0.78) : 0.42))
+                }
             }
             .frame(width: 34, height: 34)
             .animation(.easeOut(duration: 0.2), value: on)
@@ -1171,6 +1186,96 @@ private struct KaraokeDisc: View {
         .accessibilityLabel(sliderShown ? L10n.karaokeSliderHide : L10n.karaokeSliderShow)
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("lyrics.karaoke")
+    }
+}
+
+/// The karaoke slider with the label that says which voice it is working with.
+struct KaraokeSliderPanel: View {
+    let voice: KaraokeVoiceState
+    @Binding var balance: Float
+    let onSettled: () -> Void
+    /// Wider than the disc it stands over, so the label can say what it needs to.
+    static let width: CGFloat = 280
+
+    var body: some View {
+        VStack(spacing: 8) {
+            KaraokeVoiceLabel(voice: voice)
+            KaraokeSlider(balance: $balance, onSettled: onSettled)
+        }
+        .frame(width: Self.width)
+    }
+}
+
+/// Over the slider: the engine making the voice right now, or a spinner and what is on its way,
+/// with a second line when the instant engine stands in and there is a reason to give.
+struct KaraokeVoiceLabel: View {
+    let voice: KaraokeVoiceState
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if voice.isWorking {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(.white)
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(AppTheme.Typeface.bodySmall.weight(.semibold))
+                if let detail {
+                    Text(detail)
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.7))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        // It stands over the words, which are white too: blurred and darkened, or neither is read.
+        .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .environment(\.colorScheme, .dark)
+        .animation(.easeOut(duration: 0.2), value: voice)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([title, detail].compactMap { $0 }.joined(separator: ". "))
+        .accessibilityAddTraits(.updatesFrequently)
+        .accessibilityIdentifier("lyrics.karaokeVoice")
+    }
+
+    var title: String {
+        switch voice {
+        case .preparing(true): L10n.karaokeVoicePreparingHigh
+        case .preparing(false): L10n.karaokeVoicePreparing
+        case .waitingForSong: L10n.karaokeVoiceWaiting
+        case .separated(true): L10n.karaokeVoiceHigh
+        case .separated(false): L10n.karaokeVoiceFast
+        case .instant, .held: L10n.karaokeVoiceInstant
+        }
+    }
+
+    var detail: String? {
+        switch voice {
+        case .preparing, .waitingForSong: L10n.karaokeVoiceMeanwhile
+        case .separated: nil
+        case .instant: L10n.karaokeVoiceTurnOn
+        case .held(.heat): L10n.karaokeVoiceHeat
+        case .held(.memory): L10n.karaokeVoiceMemory
+        case .held(.speed): L10n.karaokeVoiceSpeed
+        case .held(.failed): L10n.karaokeVoiceFailed
+        }
+    }
+
+    private var symbol: String {
+        switch voice {
+        case .separated(true): "sparkles"
+        case .separated(false): "waveform"
+        case .held: "exclamationmark.circle"
+        case .instant, .preparing, .waitingForSong: "bolt.fill"
+        }
     }
 }
 

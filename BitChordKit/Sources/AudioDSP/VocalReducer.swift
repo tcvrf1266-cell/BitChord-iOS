@@ -94,9 +94,86 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         var stemStep: Float = 0
         /// Frames the crossing takes: the stem must reach this far past a block to stay on it.
         var stemCrossFrames = 0
-        /// The previous block's source position and length, to tell playback at another speed.
-        var lastPosition: Int64 = -1
-        var lastFrames = 0
+        /// Where the audio is, counted from the frames that really went by: see ``SourceClock``.
+        var clock = SourceClock()
+    }
+
+    /// Follows where in the item each block is.
+    ///
+    /// The player gives a time with every block, but on an iPhone those times are not steady for a
+    /// 96 kHz FLAC: over a song they wander by up to 60 ms against the audio, which itself runs on
+    /// without a break (log of 1.11.142: the same song measured at +4720 and +10688 frames a few
+    /// seconds apart, always with a perfect match). A separated voice read by those times is heard
+    /// a moment before or after the song's own. So the clock starts from the player's time and
+    /// then counts the frames played, and goes back to the player's time only for a real move: a
+    /// seek (``VocalReducer/seekSeconds`` off or more) or another speed.
+    struct SourceClock {
+        private(set) var isRunning = false
+        /// The frame the next block starts at, by count.
+        private var next: Int64 = 0
+        private var lastPosition: Int64 = 0
+        private var lastFrames = 0
+        /// How far the last block's time was from following on the one before.
+        private var lastSlip: Int64 = 0
+        /// The player's time against the count, for the log.
+        private var lastDeviation: Int64 = 0
+
+        struct Reading {
+            /// The block's first frame; nil before the player has given any time.
+            var start: Int64?
+            /// Whether the block plays at normal speed from a known place.
+            var holds: Bool
+            /// The clock was set anew by a seek: what played before is no use.
+            var jumped = false
+            /// The player's time moved against its audio in this block, and how far it is off now.
+            var step = false
+            var deviation: Int64 = 0
+        }
+
+        mutating func read(position: Int64?, frames: Int, seekFrames: Int64) -> Reading {
+            guard let position else {
+                // The first blocks after a seek can come without a time: count on, but nothing is
+                // certain until a time arrives.
+                guard isRunning else { return Reading(start: nil, holds: false) }
+                let start = next
+                next += Int64(frames)
+                lastPosition += Int64(lastFrames)
+                lastFrames = frames
+                lastSlip = 0
+                return Reading(start: start, holds: false)
+            }
+            guard isRunning else {
+                isRunning = true
+                set(position, frames)
+                return Reading(start: position, holds: false)
+            }
+            let slip = position - lastPosition - Int64(lastFrames)
+            // Another speed moves every block by the same extra amount; a wandering time moves once.
+            let another = abs(slip) > VocalReducer.timingToleranceFrames && abs(lastSlip) > VocalReducer.timingToleranceFrames
+                && abs(slip) <= seekFrames && abs(slip - lastSlip) <= max(8, abs(slip) / 4)
+            let deviation = position - next
+            guard !another, abs(deviation) <= seekFrames else {
+                set(position, frames)
+                lastSlip = another ? slip : 0
+                return Reading(start: position, holds: !another, jumped: !another)
+            }
+            let start = next
+            let step = abs(deviation - lastDeviation) > VocalReducer.timingToleranceFrames
+            next += Int64(frames)
+            lastPosition = position
+            lastFrames = frames
+            lastSlip = slip
+            lastDeviation = deviation
+            return Reading(start: start, holds: true, step: step, deviation: deviation)
+        }
+
+        private mutating func set(_ position: Int64, _ frames: Int) {
+            next = position + Int64(frames)
+            lastPosition = position
+            lastFrames = frames
+            lastSlip = 0
+            lastDeviation = 0
+        }
     }
 
     /// Why a block played on the estimate instead of the separated stem (``stemFallback``).
@@ -135,6 +212,9 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
     private let fallbackWord = AtomicWord(StemFallback.noStem.rawValue)
     private let stemFramesWord = AtomicWord(0)
     private let estimateFramesWord = AtomicWord(0)
+    private let lastBlockWord = AtomicWord(0)
+    private let timeStepsWord = AtomicWord(0)
+    private let timeDeviationWord = AtomicWord(0)
     private let ownerLock = NSLock()
     private var ownedStem: VocalStemBuffer?
     private var retiredStems: [VocalStemBuffer] = []
@@ -189,8 +269,7 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         rs.pointee.stemStep = 1 / Float(max(Self.stemCrossSeconds * sampleRate, 1))
         rs.pointee.stemCrossFrames = Int((Self.stemCrossSeconds * sampleRate).rounded(.up)) + 1
         rs.pointee.stemWeight = 0
-        rs.pointee.lastPosition = -1
-        rs.pointee.lastFrames = 0
+        rs.pointee.clock = SourceClock()
         // A new item starts where the switch and the slider are, without a ramp.
         let target = targets()
         rs.pointee.voice = target.voice
@@ -213,29 +292,26 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         let frameCount = channels.frameCount
         guard frameCount > 0, channels.channelCount == 2 else { return }
         let rs = render
+        lastBlockWord.store(Int64(bitPattern: mach_absolute_time()))
         // Read in this order (see ``setStem(_:)``): the generation, then the stem it covers.
         let generation = stemGeneration.load()
         let stem = generation > stemDetachedAt.load() ? Self.stem(fromBits: stemBits.load()) : nil
         defer { stemAcknowledged.store(generation) }
 
-        // Speed check against the previous block, before the centre shortcut so it stays current.
-        var timingHolds = false
-        if let position = sourceFramePosition {
-            let last = rs.pointee.lastPosition
-            if last >= 0 {
-                let moved = position - last
-                let expected = Int64(rs.pointee.lastFrames)
-                // A seek is a jump (the stem is exact from there); a different speed moves by
-                // frames × rate on every block.
-                let jumped = abs(moved - expected) > Int64(Self.seekFrames)
-                timingHolds = jumped || abs(moved - expected) <= Int64(Self.timingToleranceFrames)
-            }
-            // The first block can't be checked yet: it stays on the estimate.
-            rs.pointee.lastPosition = position
-            rs.pointee.lastFrames = frameCount
-        } else {
-            rs.pointee.lastPosition = -1
+        // Where the block is, before the centre shortcut so the count stays current.
+        let reading = rs.pointee.clock.read(position: sourceFramePosition, frames: frameCount,
+                                            seekFrames: Int64(Self.seekSeconds * rs.pointee.sampleRate))
+        if reading.step {
+            timeStepsWord.add(1)
+            stem?.noteTimeStep()
         }
+        if abs(reading.deviation) > timeDeviationWord.load() { timeDeviationWord.store(abs(reading.deviation)) }
+        let sourceStart = reading.start.map { Int($0) }
+        // The player's own audio, by source frame, for the separation job's alignment check.
+        let probe: VocalStemBuffer? = sourceStart != nil ? stem : nil
+        let probeStart = sourceStart ?? 0
+        // First, so a voice measured before a seek is not played after it.
+        probe?.beginRunIfBroken(at: probeStart)
 
         let target = targets()
         var voiceGain = rs.pointee.voice
@@ -244,6 +320,16 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         // so moving off centre later doesn't replay stale state.
         guard target.voice != 1 || target.band != 1 || voiceGain != 1 || bandGain != 1 else {
             rs.pointee.stemWeight = 0
+            // Still measured, so the voice is in step already when the slider leaves the centre.
+            if let probe {
+                let left = channels.base(of: 0)
+                let right = channels.base(of: 1)
+                for frame in 0..<frameCount {
+                    let index = frame * channels.stride
+                    probe.recordProbe((left[index] + right[index]) * 0.5, at: probeStart + frame)
+                }
+                probe.finishProbe(from: probeStart, to: probeStart + frameCount)
+            }
             return
         }
 
@@ -253,11 +339,11 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
             fallback = .noStem
         } else if let stem, abs(stem.sampleRate - rs.pointee.sampleRate) > 0.5 {
             fallback = .sampleRate
-        } else if sourceFramePosition == nil || !timingHolds {
+        } else if !reading.holds {
             fallback = .timing
         } else if let stem, !stem.isAligned {
             fallback = .aligning
-        } else if let stem, let position = sourceFramePosition.map({ Int($0) + stem.offsetFrames }),
+        } else if let stem, let position = sourceStart.map({ $0 + stem.offsetFrames }),
                   stem.covers(position, count: min(frameCount + rs.pointee.stemCrossFrames, stem.frameCount - position)),
                   stem.covers(position, count: frameCount) {
             // It reaches a crossing's length past this block too (or to the song's end), so where
@@ -274,7 +360,7 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         // Fading out of the stem needs the stem's samples too; without them (a seek past what is
         // ready, the stem taken away) it is dropped at once: the seek's flush hides that.
         if !useStem && stemWeight > 0 {
-            if let stem, let position = sourceFramePosition.map({ Int($0) + stem.offsetFrames }), fallback != .sampleRate,
+            if !reading.jumped, let stem, let position = sourceStart.map({ $0 + stem.offsetFrames }), fallback != .sampleRate,
                stem.covers(position, count: frameCount) {
                 stemStart = position
             } else {
@@ -287,9 +373,6 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         let step = rs.pointee.step
         var below = rs.pointee.below
         var above = rs.pointee.above
-        // The player's own audio, by source frame, for the separation job's alignment check.
-        let probe: VocalStemBuffer? = sourceFramePosition != nil ? stem : nil
-        let probeStart = Int(sourceFramePosition ?? 0)
 
         let left = channels.base(of: 0)
         let right = channels.base(of: 1)
@@ -339,9 +422,11 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
     }
 
     /// Frames of drift between blocks still counted as normal speed (rounding of the tap's times).
-    static let timingToleranceFrames = 4
-    /// A move this far from where the previous block ended is a seek, not another speed.
-    static let seekFrames = 4_096
+    static let timingToleranceFrames: Int64 = 4
+    /// A time this far from where the audio should be is a seek. The player's times move by less
+    /// while the audio runs on: 62 ms at most in the log of 1.11.142, and 171 ms (16,384 frames at
+    /// 96 kHz) on the simulator when the tap is put in mid-song (`KaraokeAlignmentTests` prints it).
+    static let seekSeconds = 0.2
 
     @inline(__always)
     private static func stem(fromBits bits: Int64) -> VocalStemBuffer? {
@@ -414,6 +499,16 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
     /// Frames played off centre on the stem and on the estimate since the last call; resets both.
     public func takeEngineFrames() -> (stem: Int64, estimate: Int64) {
         (stemFramesWord.exchange(0), estimateFramesWord.exchange(0))
+    }
+
+    /// When the last block ran (`mach_absolute_time`), 0 before any: of two decks that began the
+    /// same song, the one that is playing it.
+    public var lastBlockTime: UInt64 { UInt64(bitPattern: lastBlockWord.load()) }
+
+    /// How unsteady the player's times were against its own audio since the last call (how many
+    /// times they moved, and the furthest they were off, in frames); resets both.
+    public func takeTimeWander() -> (steps: Int64, frames: Int64) {
+        (timeStepsWord.exchange(0), timeDeviationWord.exchange(0))
     }
 
     public func flush() {
