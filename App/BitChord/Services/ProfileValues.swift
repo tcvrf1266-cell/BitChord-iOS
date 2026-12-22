@@ -28,7 +28,7 @@ struct ProfileValues {
     private static let addonOrder = "src.order"
 
     static let deviceSettings: Set<String> = [
-        "settings_sync", "audio_cache_limit_bytes", "last_player_screen", "car_live_activity",
+        "settings_sync", "audio_cache_limit_bytes", "last_player_screen",
     ]
     static let credentialNames = AppSettings.credentialNames + AIProvider.allCases.map(\.keychainKey)
     static let defaultNames = AIPlaylistAccounts.syncedDefaults + [
