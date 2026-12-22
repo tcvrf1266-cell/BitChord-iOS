@@ -251,7 +251,21 @@ public enum AutomixAudioDecoder {
     ) async -> DecodedFormat? {
         if !(end > start) { return nil }
         return await withLocalCopy(of: url, fetcher: fetcher) { local in
-            let asset = AVURLAsset(url: local)
+            var asset = AVURLAsset(url: local)
+            var fromTheTop = false
+            if start > 0, (try? await asset.load(.providesPreciseDurationAndTiming)) != true {
+                // A raw FLAC or MP3 has no index: the reader looks for `start` at a byte estimated
+                // from the average bit rate and stamps what it finds there with the time asked for.
+                // That is other music, up to seconds away, under the right time (a quality upgrade
+                // measured on it was lined up 1.6 s off and those seconds were heard twice, log of
+                // 2026-12-22). Near the top it's cheapest to read from the top, which is exact, and
+                // drop what comes before; further in, precise timing walks the file's frames.
+                if start <= readFromTheTopSeconds {
+                    fromTheTop = true
+                } else {
+                    asset = AVURLAsset(url: local, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+                }
+            }
             let track: AVAssetTrack
             do {
                 guard let first = try await asset.loadTracks(withMediaType: .audio).first else { return nil }
@@ -261,14 +275,21 @@ public enum AutomixAudioDecoder {
                 return nil
             }
             let job = UncheckedSendable((asset, track, sink))
+            let readsFromTheTop = fromTheTop
             return await withCheckedContinuation { continuation in
                 decodeQueue.async {
                     let (asset, track, sink) = job.value
-                    continuation.resume(returning: read(asset: asset, track: track, start: start, end: end, sink: sink, abort: abort))
+                    continuation.resume(returning: read(asset: asset, track: track, start: start, end: end, fromTheTop: readsFromTheTop,
+                                                        sink: sink, abort: abort))
                 }
             }
         }
     }
+
+    /// The furthest into a file without an index (a raw FLAC or MP3) a region may start and still be
+    /// reached by decoding from the top: under a second of work, where the walk precise timing makes
+    /// of a hi-res file takes several.
+    static let readFromTheTopSeconds = 30.0
 
     /// Length the recovery re-reads start at, and the ceiling they double up to. A range that
     /// decodes in full doubles the next one; one that stops partway drops back to the start.
@@ -387,16 +408,27 @@ public enum AutomixAudioDecoder {
     /// its reader budget (``recoveryReaderBudget(from:to:)``), or when the caller aborts — every
     /// reader start-up re-parses the container and re-seeks, so the number of them has to stay
     /// small.
+    ///
+    /// `fromTheTop` decodes from the file's beginning and drops everything before `start`, for a file
+    /// whose reader can't find `start` by itself.
     private static func read(
         asset: AVAsset,
         track: AVAssetTrack,
         start: Double,
         end: Double,
+        fromTheTop: Bool = false,
         sink: PCMSink,
         abort: () -> Bool
     ) -> DecodedFormat? {
         var state = ReadState()
-        let outcome = readRange(asset: asset, track: track, start: start, end: end, sink: sink, state: &state, abort: abort)
+        if fromTheTop {
+            // Audio before `start` counts as already held, so it's dropped as an overlap is.
+            state.actualStart = start
+            state.decodedEnd = start
+        }
+        let outcome = readRange(asset: asset, track: track, start: fromTheTop ? 0 : start, end: end, sink: sink, state: &state, abort: abort)
+        // Stopped before `start`: a re-read from there would land on an estimated place again.
+        if fromTheTop, sink.isEmpty { return nil }
         if outcome == .failed {
             let aborted = Self.recover(from: state.decodedEnd ?? max(0, start), to: end, sampleRate: state.sampleRate) { rangeStart, rangeEnd in
                 let before = sink.frames

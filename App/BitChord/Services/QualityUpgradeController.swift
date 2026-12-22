@@ -170,8 +170,10 @@ final class QualityUpgradeController {
     /// much of the copy has arrived.
     static let wholeCheck: Duration = .milliseconds(500)
     /// The longest the alignment before a swap may take; past it the copy is kept for a replay
-    /// (no swap is ever made unaligned).
-    static let alignTimeout: Duration = .seconds(4)
+    /// (no swap is ever made unaligned). More than a few seconds because past the opening the
+    /// decoder has to walk a hi-res FLAC's frames to read it at the right place, while the track
+    /// plays on.
+    static let alignTimeout: Duration = .seconds(12)
     /// Copies whose lengths differ by more than this mostly differ in lead-in, which only the
     /// alignment can say; kept for the record (no swap is made unaligned, whatever the lengths).
     static let unalignedLengthSlack: TimeInterval = 0.1
