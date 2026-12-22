@@ -313,8 +313,8 @@ final class KaraokeStemJob {
                 }
                 try? await Task.sleep(nanoseconds: tries < 10 ? 500_000_000 : 2_000_000_000)
             }
-            guard let found, !Task.isCancelled else { break }
-            let result = await separate(job: job, token: token, trackID: trackID, source: found.source, itemDuration: found.itemDuration,
+            guard let song = found, !Task.isCancelled else { break }
+            let result = await separate(job: job, token: token, trackID: trackID, source: song.source, itemDuration: song.itemDuration,
                                         cachedCopy: cachedCopy, separator: &separator)
             switch result {
             case .anotherCopy:
