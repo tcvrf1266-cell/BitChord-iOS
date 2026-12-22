@@ -57,6 +57,11 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
         .applicationSupport("Replay/Listening")
     }
 
+    /// Where the other devices' months live (see "Other devices" below).
+    public static func standardOthersStore() -> JSONFileStore {
+        .applicationSupport("Replay/Devices")
+    }
+
     private final class OpenBucket {
         let key: String
         var tracks: [String: ReplayTrackEntry] = [:]
@@ -137,6 +142,8 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
     }
 
     private let store: JSONFileStore
+    /// The months played on the listener's other devices, brought here by the profile sync.
+    private let others: JSONFileStore?
     private let facts: (any ReplayArtistFactsReading)?
     private let now: () -> Date
     private let calendar: Calendar
@@ -147,6 +154,7 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
     private var cached: Cached?
 
     /// - `store`: where `YYYY-MM.json` buckets live. Tests point this at a temporary directory.
+    /// - `others`: where the other devices' months are kept. Nil counts this device alone.
     /// - `facts`: artist pictures/pages/genres. Nil in tests that don't cover them.
     /// - `now`/`calendar`: the clock and time zone. Tests fix both for determinism. Only the time
     ///   zone is taken: months, days and hours are Gregorian like Android's java.time, so a
@@ -154,11 +162,13 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
     ///   platform's backups.
     public init(
         store: JSONFileStore,
+        others: JSONFileStore? = nil,
         facts: (any ReplayArtistFactsReading)? = nil,
         now: @escaping () -> Date = { Date() },
         calendar: Calendar = .current
     ) {
         self.store = store
+        self.others = others
         self.facts = facts
         self.now = now
         var gregorian = Calendar(identifier: .gregorian)
@@ -207,7 +217,7 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
         facts: (any ReplayArtistFactsReading)? = nil,
         calendar: Calendar = .current
     ) -> ReplayListeningStats {
-        ReplayListeningStats(store: standardListeningStore(), facts: facts, calendar: calendar)
+        ReplayListeningStats(store: standardListeningStore(), others: standardOthersStore(), facts: facts, calendar: calendar)
     }
 
     // MARK: Writing
@@ -412,7 +422,7 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
             } else {
                 wanted = period.covers(monthKey: month.key, today: todayMonth)
             }
-            if wanted, let bucket = read(month.key) { merger.add(bucket) }
+            if wanted, let bucket = readEveryDevice(month.key) { merger.add(bucket) }
         }
         let summary = merger.toSummary(period: period, label: period.label(today: today, calendar: calendar), facts: facts)
         let currentVersion = lock.withLock { version }
@@ -431,7 +441,7 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
         var monthTops: [ReplayMonthTop] = []
         var buckets: [String: ReplayStoredBucket] = [:]
         for month in yearMonths {
-            guard let bucket = read(month.key) else { continue }
+            guard let bucket = readEveryDevice(month.key) else { continue }
             buckets[month.key] = bucket
             merger.add(bucket)
             // A month on its own, for its top song only, ranked by the same merge as the year.
@@ -461,9 +471,12 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
         return String(format: "%04d-%02d-%02d", parts.year ?? 2000, parts.month ?? 1, parts.day ?? 1)
     }
 
-    /// Every month with a file, oldest first. Unparseable files are ignored, never deleted here.
+    /// Every month with a file, on this device or brought from another, oldest first. Unparseable
+    /// files are ignored, never deleted here.
     public func months() -> [ReplayMonth] {
-        lock.withLock { monthsLocked() }
+        let own = lock.withLock { monthsLocked() }
+        let elsewhere = otherShards().compactMap { ReplayMonth(key: $0.month) }
+        return elsewhere.isEmpty ? own : Set(own + elsewhere).sorted()
     }
 
     private func monthsLocked() -> [ReplayMonth] {
@@ -534,12 +547,137 @@ public final class ReplayListeningStats: ReplayListeningSink, @unchecked Sendabl
         for victim in victims { map.removeValue(forKey: victim.key) }
     }
 
+    // MARK: Other devices
+
+    // Each device only ever writes its own months. The others' arrive whole, through the profile
+    // sync, into a folder of their own, and are added up on reading. Nothing is ever added into
+    // this device's files, so bringing the same month over twice cannot count it twice, and an app
+    // reinstalled is simply one more device: what the previous install played is still there.
+
+    /// One device's month, as the sync names it.
+    public struct Shard: Hashable, Sendable {
+        public var device: String
+        public var month: String
+
+        public init(device: String, month: String) {
+            self.device = device
+            self.month = month
+        }
+
+        var fileName: String { "\(device)_\(month).json" }
+
+        init?(fileName: String) {
+            guard fileName.hasSuffix(".json"), let cut = fileName.lastIndex(of: "_") else { return nil }
+            let device = String(fileName[..<cut])
+            let month = String(fileName[fileName.index(after: cut)...].dropLast(5))
+            guard !device.isEmpty, ReplayMonth(key: month) != nil else { return nil }
+            self.init(device: device, month: month)
+        }
+    }
+
+    /// The months held from other devices.
+    public func otherShards() -> [Shard] {
+        ((try? others?.fileNames()) ?? []).compactMap(Shard.init(fileName:))
+    }
+
+    public func otherBucket(_ shard: Shard) -> ReplayStoredBucket? {
+        try? others?.load(ReplayStoredBucket.self, from: shard.fileName)
+    }
+
+    /// Keeps `bucket` as what `shard.device` played that month, in place of an earlier copy.
+    public func setOther(_ shard: Shard, _ bucket: ReplayStoredBucket) throws {
+        guard let others, bucket.month == shard.month, ReplayMonth(key: shard.month) != nil else { return }
+        try others.save(bucket, to: shard.fileName)
+        lock.withLock { version += 1 }
+    }
+
+    public func removeOther(_ shard: Shard) throws {
+        guard let others else { return }
+        try others.remove(shard.fileName)
+        lock.withLock { version += 1 }
+    }
+
+    /// The months this device played itself, each with when its file last changed.
+    public func ownMonths() -> [String: Date] {
+        flush()
+        var found: [String: Date] = [:]
+        for name in (try? store.fileNames()) ?? [] {
+            guard let month = ReplayMonth(fileName: name) else { continue }
+            let values = try? store.url(for: name).resourceValues(forKeys: [.contentModificationDateKey])
+            found[month.key] = values?.contentModificationDate ?? .distantPast
+        }
+        return found
+    }
+
+    /// What this device played in a month, in a fixed order, so an unchanged month always encodes
+    /// to the same bytes.
+    public func ownBucket(_ month: String) -> ReplayStoredBucket? {
+        read(month)?.inFixedOrder()
+    }
+
+    /// Brings this device's own month up to `bucket`, an older or fuller copy of the same month
+    /// from the shared copy (see `ReplayStoredBucket.raised(to:)`): its file was lost, or the app
+    /// was put back from an earlier device backup.
+    public func raiseOwn(to bucket: ReplayStoredBucket) {
+        guard let month = ReplayMonth(key: bucket.month) else { return }
+        lock.withLock {
+            let own = bucketFor(month)
+            // Unreadable right now: raising what is held apart would be added to the file later.
+            guard !own.unread else { return }
+            open[month.key] = OpenBucket(key: month.key, stored: own.snapshot().raised(to: bucket))
+            dirty.insert(month.key)
+        }
+        flush()
+    }
+
+    /// Files everything played here so far under `device`, and starts this device's own count from
+    /// nothing. For an app that finds itself on another phone (moved there by a device backup):
+    /// the months it carries belong to the phone they came from, which may still be adding to them.
+    public func handOwnMonths(to device: String) throws {
+        guard let others else { return }
+        flush()
+        try lock.withLock {
+            for name in try store.fileNames() {
+                guard let month = ReplayMonth(fileName: name), let bucket = try load(month.key) else { continue }
+                try others.save(bucket, to: Shard(device: device, month: month.key).fileName)
+                try store.remove(name)
+                open.removeValue(forKey: month.key)
+                dirty.remove(month.key)
+            }
+            version += 1
+        }
+    }
+
+    /// A month as played on every device.
+    private func readEveryDevice(_ key: String) -> ReplayStoredBucket? {
+        let elsewhere = otherShards().filter { $0.month == key }.compactMap(otherBucket)
+        guard !elsewhere.isEmpty else { return read(key) }
+        let sum = OpenBucket(key: key, stored: read(key) ?? ReplayStoredBucket(month: key))
+        for bucket in elsewhere { sum.absorb(OpenBucket(key: key, stored: bucket)) }
+        return sum.snapshot()
+    }
+
     // MARK: Backup
 
-    /// Every bucket, for `ReplayBackup`.
+    /// Every bucket, for `ReplayBackup`: the listening of every device, as the page shows it.
     public func exportAll() -> [ReplayStoredBucket] {
         flush()
-        return months().compactMap { read($0.key) }
+        return months().compactMap { readEveryDevice($0.key) }
+    }
+
+    /// Adds only the months of `buckets` nothing is known about, on any device. What an import does
+    /// once the listening is shared: the shared copy is the fuller one, and adding a month it
+    /// already has would count it twice. Returns how many were added.
+    public func importMissing(_ buckets: [ReplayStoredBucket]) throws -> Int {
+        flush()
+        let known = Set(months().map(\.key))
+        var added = 0
+        for bucket in buckets where ReplayMonth(key: bucket.month) != nil && !known.contains(bucket.month) {
+            try store.save(bucket, to: "\(bucket.month).json")
+            added += 1
+        }
+        if added > 0 { lock.withLock { version += 1 } }
+        return added
     }
 
     /// Replaces everything held with `buckets`.

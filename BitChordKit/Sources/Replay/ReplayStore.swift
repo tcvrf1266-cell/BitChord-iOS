@@ -193,6 +193,19 @@ public struct ReplayStoredBucket: Codable, Hashable, Sendable {
         hours = try c.decodeIfPresent([Int64].self, forKey: .hours) ?? Array(repeating: 0, count: 24)
         days = try c.decodeIfPresent([Int: Int64].self, forKey: .days) ?? [:]
     }
+
+    /// Everything played in the month. Only ever grows on the device that plays it, which is how
+    /// two copies of one device's month are told apart: the larger is the later.
+    public var totalMs: Int64 { days.values.reduce(0, +) }
+
+    /// The same month with its rows sorted (they come out of dictionaries, in any order).
+    public func inFixedOrder() -> ReplayStoredBucket {
+        var copy = self
+        copy.tracks.sort { $0.id < $1.id }
+        copy.artists.sort { ($0.key ?? $0.name) < ($1.key ?? $1.name) }
+        copy.albums.sort { ($0.key ?? $0.name) < ($1.key ?? $1.name) }
+        return copy
+    }
 }
 
 /// How an album is filed: its name and its artist, folded to lower case.
