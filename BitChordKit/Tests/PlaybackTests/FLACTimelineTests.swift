@@ -11,6 +11,13 @@ import XCTest
 final class FLACTimelineTests: EngineTestCase {
     private static let rate = 96_000.0
 
+    /// Real playback and long searches in an unoptimised build: more than the default minute on a
+    /// slow simulator.
+    override func setUp() async throws {
+        try await super.setUp()
+        executionTimeAllowance = 180
+    }
+
     /// White noise, so any 2,048 samples of it are found in one place only. Loud and quiet
     /// stretches alternate, so the file's bit rate varies as a song's does: a seek by average bit
     /// rate would land beside the target.
@@ -62,7 +69,7 @@ final class FLACTimelineTests: EngineTestCase {
 
     /// How far `piece`, said to start at `frame`, sits from where it is in `reference`: 0 when the
     /// timeline is right, positive when the audio is from later in the song. Nil when not found.
-    private func lag(of piece: ArraySlice<Float>, at frame: Int, in reference: [Float], reach: Int = 200_000) -> (lag: Int, match: Float)? {
+    private func lag(of piece: ArraySlice<Float>, at frame: Int, in reference: [Float], reach: Int = 40_000) -> (lag: Int, match: Float)? {
         let piece = Array(piece.prefix(2_048))
         guard piece.count == 2_048 else { return nil }
         var energy: Float = 0
@@ -127,15 +134,12 @@ final class FLACTimelineTests: EngineTestCase {
         for seekTable in [true, false] {
             let url = try write(samples, name: "stretch-\(seekTable)", seekTable: seekTable)
             for seconds in [4.37, 12.9, 21.61] {
-                for precise in [true, false] {
-                    let piece = try await readerPiece(url, from: seconds, precise: precise)
-                    let found = lag(of: piece.samples[...], at: piece.frame, in: samples)
-                    print("TIMELINE reader table=\(seekTable) precise=\(precise) at \(seconds): \(describe(found))")
-                    if precise { XCTAssertEqual(found?.lag, 0, "AVAssetReader, seek table \(seekTable), from \(seconds) s: \(describe(found))") }
-                }
+                // Precise timing asked for: without it the reader starts up to seconds beside.
+                let read = try await readerPiece(url, from: seconds, precise: true)
+                let foundRead = lag(of: read.samples[...], at: read.frame, in: samples)
+                XCTAssertEqual(foundRead?.lag, 0, "AVAssetReader, seek table \(seekTable), from \(seconds) s: \(describe(foundRead))")
                 let piece = try filePiece(url, from: seconds)
                 let found = lag(of: piece.samples[...], at: piece.frame, in: samples)
-                print("TIMELINE file table=\(seekTable) at \(seconds): \(describe(found))")
                 XCTAssertEqual(found?.lag, 0, "AVAudioFile, seek table \(seekTable), from \(seconds) s: \(describe(found))")
             }
         }
