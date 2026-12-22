@@ -156,7 +156,8 @@ final class LoopbackHTTPServer: @unchecked Sendable {
     func start(for test: XCTestCase) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let once = OnceFlag()
-            listener.stateUpdateHandler = { [weak self] state in
+            // self. spelled out: Xcode 26.3 takes the bare name for the local declared below.
+            self.listener.stateUpdateHandler = { [weak self] state in
                 switch state {
                 case .ready:
                     self?.port = self?.listener.port?.rawValue ?? 0
@@ -167,11 +168,11 @@ final class LoopbackHTTPServer: @unchecked Sendable {
                     break
                 }
             }
-            listener.newConnectionHandler = { [weak self] connection in
+            self.listener.newConnectionHandler = { [weak self] connection in
                 connection.start(queue: self?.queue ?? .main)
                 self?.receive(connection, buffer: Data())
             }
-            listener.start(queue: queue)
+            self.listener.start(queue: queue)
         }
         // Not named `listener`: Xcode 26.3 takes the closure above to capture it before it exists.
         let started = listener
