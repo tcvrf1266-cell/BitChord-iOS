@@ -605,7 +605,7 @@ final class AppModel {
             artworkWarmer.schedule(PlayerArtworkWarmer.neighbours(in: player.queueState))
         })
 
-        var observers: [PlaybackEventObserver] = [
+        let observers: [PlaybackEventObserver] = [
             ScrobblingObserver(settings: settings),
             DiscordPresenceObserver(
                 settings: settings,
@@ -625,10 +625,6 @@ final class AppModel {
                 Array((self?.player.queue.state.upcoming ?? []).prefix(AudioStreamCache.queueDepth))
             }),
         ]
-        // The "now playing" Live Activity (also on the CarPlay Dashboard), while its setting is on.
-        if #available(iOS 18.0, *) {
-            observers.append(NowPlayingActivityObserver(player: player, settings: settings))
-        }
         observers.forEach(player.addObserver)
         self.observers = observers
 
