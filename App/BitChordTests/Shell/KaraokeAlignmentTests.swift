@@ -41,11 +41,20 @@ final class KaraokeAlignmentTests: XCTestCase {
         }
     }
 
-    /// A 96 kHz FLAC as the listener plays it: slider already off the centre, then moved while the
-    /// song plays, then a seek. Each time the offset measured puts the job's audio exactly under
-    /// the player's.
+    /// A 96 kHz FLAC as the listener plays it, the slider already off the centre, then a seek.
+    /// Each time the offset measured puts the job's audio exactly under the player's.
     func testTheOffsetPutsTheVoiceUnderWhatThePlayerPlays() async throws {
-        let song = noise(seconds: 30)
+        try await playAndCheck(sliderFirst: true)
+    }
+
+    /// The same with the slider moved while the song plays with no tap: the player's times are off
+    /// by another amount then.
+    func testTheOffsetIsRightWithTheSliderMovedMidSong() async throws {
+        try await playAndCheck(sliderFirst: false)
+    }
+
+    private func playAndCheck(sliderFirst: Bool) async throws {
+        let song = noise(seconds: 40)
         let url = makeTemporaryDirectory(self).appending(path: "song.flac")
         do {
             let settings: [String: Any] = [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: Self.rate, AVNumberOfChannelsKey: 2, AVEncoderBitDepthHintKey: 24]
@@ -61,33 +70,33 @@ final class KaraokeAlignmentTests: XCTestCase {
         let loaded = try await asset.loadTracks(withMediaType: .audio).first
         let track = try XCTUnwrap(loaded)
 
-        for sliderFirst in [true, false] {
-            let processors = [AudioDSPProcessor(facts: StreamFactsBook()), AudioDSPProcessor(facts: StreamFactsBook())]
-            let engine = AudioPlayerEngine(configuration: AudioPlayerEngine.Configuration(
-                audioProcessorFactory: { deck in processors[deck == .a ? 0 : 1] },
-                integratesWithSystem: false, scansAheadForSilence: false, positionUpdateInterval: 0.05, sampleInterval: 0.5
-            ))
-            addTeardownBlock { @MainActor in engine.shutdown() }
-            for processor in processors { processor.apply(AudioDSPSettings(), automix: false) }
-            if sliderFirst { processors.forEach { $0.setKaraokeBalance(0.5) } }
-            engine.load(PlayableItem(song: Song(videoId: "karaokeTrack1", title: "t", artist: "a"), source: .file(url)), playWhenReady: true)
-            await wait("playing") { engine.isPlaying && engine.position > 1 }
-            if !sliderFirst {
-                processors.forEach { $0.setKaraokeBalance(0.5) }
-                engine.audioProcessingDidChange()
-            }
-            try await check("slider first \(sliderFirst), from the top", song, asset, track, processors)
-            engine.seek(to: 17.3)
-            await wait("playing after the seek") { engine.isPlaying && engine.position > 17.6 }
-            try await check("slider first \(sliderFirst), after a seek", song, asset, track, processors)
-            engine.shutdown()
+        let processors = [AudioDSPProcessor(facts: StreamFactsBook()), AudioDSPProcessor(facts: StreamFactsBook())]
+        let engine = AudioPlayerEngine(configuration: AudioPlayerEngine.Configuration(
+            audioProcessorFactory: { deck in processors[deck == .a ? 0 : 1] },
+            integratesWithSystem: false, scansAheadForSilence: false, positionUpdateInterval: 0.05, sampleInterval: 0.5
+        ))
+        defer { engine.shutdown() }
+        for processor in processors { processor.apply(AudioDSPSettings(), automix: false) }
+        if sliderFirst { processors.forEach { $0.setKaraokeBalance(0.5) } }
+        engine.load(PlayableItem(song: Song(videoId: "karaokeTrack1", title: "t", artist: "a"), source: .file(url)), playWhenReady: true)
+        await wait("playing") { engine.isPlaying && engine.position > 1 }
+        if !sliderFirst {
+            processors.forEach { $0.setKaraokeBalance(0.5) }
+            engine.audioProcessingDidChange()
         }
+        try await check("from the top", song, asset, track, processors)
+        engine.seek(to: 17.3)
+        await wait("playing after the seek") { engine.isPlaying && engine.position > 17.6 }
+        try await check("after a seek", song, asset, track, processors)
     }
 
     private func check(_ what: String, _ song: [Float], _ asset: AVAsset, _ track: AVAssetTrack, _ processors: [AudioDSPProcessor]) async throws {
         let stem = VocalStemBuffer(sampleRate: Self.rate, frameCount: song.count)
-        processors.forEach { $0.setKaraokeStem(stem, forTrack: "karaokeTrack1") }
-        await wait("what the player played, \(what)") { stem.readProbe() != nil }
+        // Offered until taken, as the job does: a tap just put in hasn't begun the song yet.
+        await wait("what the player played, \(what)") {
+            processors.forEach { $0.setKaraokeStem(stem, forTrack: "karaokeTrack1") }
+            return stem.readProbe() != nil
+        }
         let check = await Task.detached { KaraokeStemJob.measureAlignment(buffer: stem, asset: asset, track: track) }.value
         guard case .measured(let offset, let match) = check else { return XCTFail("\(what): nothing measured") }
         XCTAssertGreaterThan(match, 0.99, "\(what): offset \(offset)")

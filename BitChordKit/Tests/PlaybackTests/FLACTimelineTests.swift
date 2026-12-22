@@ -14,9 +14,9 @@ final class FLACTimelineTests: EngineTestCase {
     /// White noise, so any 2,048 samples of it are found in one place only. Loud and quiet
     /// stretches alternate, so the file's bit rate varies as a song's does: a seek by average bit
     /// rate would land beside the target.
-    private func reference(seconds: Double) -> [Float] {
+    private func reference(seconds: Double, rate: Double = FLACTimelineTests.rate) -> [Float] {
         var state: UInt32 = 0x2545_F491
-        return (0..<Int(seconds * Self.rate)).map { index in
+        return (0..<Int(seconds * rate)).map { index in
             state ^= state << 13
             state ^= state >> 17
             state ^= state << 5
@@ -25,9 +25,9 @@ final class FLACTimelineTests: EngineTestCase {
         }
     }
 
-    private func write(_ samples: [Float], name: String, seekTable: Bool) throws -> URL {
+    private func write(_ samples: [Float], name: String, seekTable: Bool, rate: Double = FLACTimelineTests.rate) throws -> URL {
         let url = directory.appendingPathComponent("\(name).flac")
-        let settings: [String: Any] = [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: Self.rate, AVNumberOfChannelsKey: 2, AVEncoderBitDepthHintKey: 24]
+        let settings: [String: Any] = [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: rate, AVNumberOfChannelsKey: 2, AVEncoderBitDepthHintKey: 24]
         do {
             let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
             let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(samples.count)))
@@ -147,8 +147,17 @@ final class FLACTimelineTests: EngineTestCase {
     /// karaoke voice relies on is that it stays the same for as long as the item plays, and small
     /// enough to be searched for (KaraokeStemJob's ± 0.6 s).
     func testThePlayersTimesAreOffByASteadyAmount() async throws {
-        let samples = reference(seconds: 30)
-        let url = try write(samples, name: "play", seekTable: true)
+        try await playAndCheck(rate: 96_000)
+    }
+
+    func testThePlayersTimesAreOffByASteadyAmountAtCDRate() async throws {
+        try await playAndCheck(rate: 44_100)
+    }
+
+    private func playAndCheck(rate: Double) async throws {
+        let samples = reference(seconds: 30, rate: rate)
+        let url = try write(samples, name: "play", seekTable: true, rate: rate)
+        let sought = Int(17 * rate)
         for tapFromTheStart in [true, false] {
             let item = PlayableItem.file(url, id: "play-\(tapFromTheStart)")
             let h = harness(queue: [item])
@@ -161,14 +170,14 @@ final class FLACTimelineTests: EngineTestCase {
                 h.engine.audioProcessingDidChange()
             }
             await waitUntil("audio through the tap", timeout: 15) { processor.kept.count > 60 }
-            check(processor.kept, in: samples, "played from the top, tap from the start \(tapFromTheStart)")
+            check(processor.kept, in: samples, "\(Int(rate)) Hz, played from the top, tap from the start \(tapFromTheStart)")
 
             processor.dropKept()
             h.engine.seek(to: 17.3)
             await waitUntil("playing after the seek", timeout: 10) { h.engine.isPlaying && h.engine.position > 17.8 }
             let after = try XCTUnwrap(h.processors[h.engine.activeDeckID])
-            await waitUntil("audio through the tap", timeout: 15) { after.kept.filter { $0.frame > 1_600_000 }.count > 60 }
-            check(after.kept.filter { $0.frame > 1_600_000 }, in: samples, "after a seek, tap from the start \(tapFromTheStart)")
+            await waitUntil("audio through the tap", timeout: 15) { after.kept.filter { $0.frame > sought }.count > 60 }
+            check(after.kept.filter { $0.frame > sought }, in: samples, "\(Int(rate)) Hz, after a seek, tap from the start \(tapFromTheStart)")
             h.engine.shutdown()
         }
     }
