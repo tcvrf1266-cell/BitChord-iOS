@@ -50,6 +50,15 @@ public final class VocalStemBuffer: @unchecked Sendable {
     /// The current run's number, from 1; 0 before anything played.
     private let probeRun = AtomicWord(0)
 
+    private let timeStepWord = AtomicWord(0)
+
+    /// Audio thread: the player's time moved against its audio, by too little for a seek. Most
+    /// likely only the time did, but if the audio jumped with it the voice is out of step now.
+    func noteTimeStep() { timeStepWord.add(1) }
+
+    /// How many times that happened: the job looks at the alignment again when it changes.
+    public var timeSteps: Int64 { timeStepWord.load() }
+
     /// The storage factor for an item at `sampleRate`: 1 up to 48 kHz, 2 up to 96 kHz, 4 above,
     /// and 1 whenever a second doesn't divide evenly.
     public static func factor(for sampleRate: Double) -> Int {

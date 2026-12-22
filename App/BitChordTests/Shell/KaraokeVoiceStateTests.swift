@@ -55,22 +55,19 @@ final class KaraokeVoiceStateTests: XCTestCase {
                 XCTAssertLessThanOrEqual(size.width, KaraokeSliderPanel.width, "\(language) \(state)")
                 XCTAssertLessThan(size.height, 80, "\(language) \(state)")
             }
-            let sheet = LazyVGrid(columns: [GridItem(.fixed(300)), GridItem(.fixed(300))], spacing: 24) {
-                ForEach(states.indices, id: \.self) { index in
-                    KaraokeSliderPanel(voice: states[index], balance: .constant(index % 2 == 0 ? 0 : 0.6), onSettled: {})
-                }
+            let sheet = VStack(spacing: 10) {
+                ForEach(states.indices.dropLast(), id: \.self) { KaraokeVoiceLabel(voice: states[$0]) }
+                KaraokeSliderPanel(voice: states[states.count - 1], balance: .constant(0.6), onSettled: {})
             }
-            .padding(24)
+            .frame(width: KaraokeSliderPanel.width)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(red: 0.24, green: 0.16, blue: 0.32))
             .environment(\.colorScheme, .dark)
-            let host = UIHostingController(rootView: sheet)
-            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 660, height: 1_160))
-            window.rootViewController = host
-            window.makeKeyAndVisible()
-            host.view.layoutIfNeeded()
+            let host = hostInScene(sheet, test: self)
+            let window = try XCTUnwrap(host.view.window)
             RunLoop.main.run(until: Date().addingTimeInterval(0.3))
             let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
             }
             let attachment = XCTAttachment(image: image)
             attachment.name = "karaoke-label-\(language)"

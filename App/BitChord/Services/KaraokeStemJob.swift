@@ -511,17 +511,23 @@ final class KaraokeStemJob {
     }
 
     /// Keeps the voice on the playing deck and measures it against what the player plays: at once
-    /// after a start or a seek (the voice waits for it), then every ``alignmentCheckInterval``.
+    /// after a start or a seek (the voice waits for it), then every ``alignmentCheckInterval``, or
+    /// at once when the player's time moved.
     private nonisolated static func keepInStep(job: KaraokeStemJob?, token: UUID, buffer: VocalStemBuffer, asset: AVAsset, track: AVAssetTrack) async {
         var measured: (start: Int, run: Int64)?
         var logged: (offset: Int, run: Int64, matched: Bool)?
         var lastCheck = Date.distantPast
+        var steps: Int64 = 0
+        var doubtful = false
         while !Task.isCancelled {
             guard await MainActor.run(body: { job?.handOver(buffer) ?? false }) else { return }
             let aligned = buffer.isAligned
             // Paused, the same moment would be measured over and over.
             if let probe = buffer.readProbe(), measured.map({ $0 != (probe.start, probe.run) }) ?? true,
-               !aligned || Date().timeIntervalSince(lastCheck) >= alignmentCheckInterval {
+               !aligned || doubtful || buffer.timeSteps != steps || Date().timeIntervalSince(lastCheck) >= alignmentCheckInterval {
+                // A step in the last moments is only half in the probe: once more after this.
+                doubtful = buffer.timeSteps != steps
+                steps = buffer.timeSteps
                 measured = (probe.start, probe.run)
                 lastCheck = Date()
                 let known = buffer.offsetFrames

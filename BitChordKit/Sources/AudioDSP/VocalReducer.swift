@@ -301,7 +301,10 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
         // Where the block is, before the centre shortcut so the count stays current.
         let reading = rs.pointee.clock.read(position: sourceFramePosition, frames: frameCount,
                                             seekFrames: Int64(Self.seekSeconds * rs.pointee.sampleRate))
-        if reading.step { timeStepsWord.add(1) }
+        if reading.step {
+            timeStepsWord.add(1)
+            stem?.noteTimeStep()
+        }
         if abs(reading.deviation) > timeDeviationWord.load() { timeDeviationWord.store(abs(reading.deviation)) }
         let sourceStart = reading.start.map { Int($0) }
         // The player's own audio, by source frame, for the separation job's alignment check.
@@ -420,8 +423,10 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
 
     /// Frames of drift between blocks still counted as normal speed (rounding of the tap's times).
     static let timingToleranceFrames: Int64 = 4
-    /// A time this far from where the audio should be is a seek; the player's times wander by less.
-    static let seekSeconds = 0.2
+    /// A time this far from where the audio should be is a seek. The player's times wander by less
+    /// (62 ms at most in the log of 1.11.142); a tap put in mid-song starts with a jump of 144 ms
+    /// in the audio itself (KaraokeAlignmentTests, on a simulator).
+    static let seekSeconds = 0.1
 
     @inline(__always)
     private static func stem(fromBits bits: Int64) -> VocalStemBuffer? {
