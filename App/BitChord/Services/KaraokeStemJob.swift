@@ -39,7 +39,9 @@ struct KaraokeSource: Sendable {
 /// frame (``VocalStemBuffer/readProbe()``). After each window the job decodes the same frames itself
 /// and cross-correlates the two: the lag is the offset between the player's timeline and its own,
 /// which it sets on the buffer (``VocalStemBuffer/offsetFrames``). Only a confirmed match lets the
-/// voice play.
+/// voice play. The decode is exact; it is the times the player gives its tap that are off, by the
+/// same amount for as long as an item plays: 85 ms late for a 96 kHz FLAC, 59 ms early when the tap
+/// goes in mid-song (FLACTimelineTests, on a simulator).
 @MainActor
 final class KaraokeStemJob {
     /// Memory iOS must still grant the app before the high-quality model is loaded: its runs peak
@@ -53,8 +55,10 @@ final class KaraokeStemJob {
     nonisolated static let joinSeconds = 0.03
     /// How far ahead of the playhead the job runs before it waits.
     nonisolated static let aheadSeconds = 90.0
-    /// The alignment search: ± this many seconds, and the match needed to trust it.
-    nonisolated static let alignmentSearchSeconds = 0.06
+    /// The alignment search: ± this many seconds, and the match needed to trust it. Once in step,
+    /// a check looks only ± ``alignmentRecheckSeconds`` around the offset it has.
+    nonisolated static let alignmentSearchSeconds = 0.6
+    nonisolated static let alignmentRecheckSeconds = 0.01
     nonisolated static let alignmentMatch: Float = 0.9
 
     private let engine: AudioPlayerEngine
@@ -219,10 +223,18 @@ final class KaraokeStemJob {
         var tail: VoiceTail?
         var slowWindows = 0
         var resting = false
+        var lastCheck = Date()
 
         /// Measures the voice against what the player played and, on a clear match, lets it play.
         /// `retries`: further tries 0.8 s apart while the probe fills or the match is unclear.
         func align(_ made: VocalStemBuffer, retries: Int) async {
+            // In step already: a look around the known offset is enough, unless it no longer fits.
+            if made.isAligned,
+               case .measured(let offset, let match) = await onDecodeQueue({ measureAlignment(buffer: made, asset: asset, track: track, near: made.offsetFrames) }),
+               match >= alignmentMatch {
+                made.offsetFrames = offset
+                return
+            }
             var check = await onDecodeQueue { measureAlignment(buffer: made, asset: asset, track: track) }
             var tries = 0
             while tries < retries, !Task.isCancelled {
@@ -261,7 +273,12 @@ final class KaraokeStemJob {
                     buffer.isAligned = false
                     alignmentLogged = nil
                 }
-                if !buffer.isAligned { await align(buffer, retries: anew ? 3 : 0) }
+                // In step, it is looked at again now and then: a pause or a new output can move
+                // the player's times with no new item.
+                if !buffer.isAligned || Date().timeIntervalSince(lastCheck) > 10 {
+                    await align(buffer, retries: anew ? 3 : 0)
+                    lastCheck = Date()
+                }
             }
             if Task.isCancelled { break }
 
@@ -483,32 +500,34 @@ final class KaraokeStemJob {
         return .done(buffer, published: buffer.store(from: storeFrom, left: left, right: right), tail: rest)
     }
 
-    private enum AlignmentCheck: Sendable {
+    enum AlignmentCheck: Sendable {
         case measured(offset: Int, match: Float)
         case noProbe
     }
 
     /// The player's last half second (the probe) against the job's own decode of the same frames:
-    /// the lag with the best normalised cross-correlation of the centre signal.
-    private nonisolated static func measureAlignment(buffer: VocalStemBuffer, asset: AVAsset, track: AVAssetTrack) -> AlignmentCheck {
+    /// the lag with the best normalised cross-correlation of the centre signal, anywhere in the
+    /// search or, with `near`, close to that offset only.
+    nonisolated static func measureAlignment(buffer: VocalStemBuffer, asset: AVAsset, track: AVAssetTrack, near: Int? = nil) -> AlignmentCheck {
         guard let probe = buffer.readProbe(), probe.samples.count > 1_000 else { return .noProbe }
         // Silence aligns with anything.
         var energy: Float = 0
         vDSP_svesq(probe.samples, 1, &energy, vDSP_Length(probe.samples.count))
         guard energy / Float(probe.samples.count) > 1e-6 else { return .noProbe }
         let rate = buffer.sampleRate
-        let search = Int(alignmentSearchSeconds * rate)
-        let from = Double(probe.start - search) / rate
-        let to = Double(probe.start + probe.samples.count + search) / rate
-        guard from >= 0, let audio = decode(asset: asset, track: track, from: from, to: to) else { return .noProbe }
-        let offset = bestLag(player: probe.samples, playerStart: probe.start, mine: zip(audio.left, audio.right).map { ($0 + $1) * 0.5 },
+        let search = Int((near == nil ? alignmentSearchSeconds : alignmentRecheckSeconds) * rate)
+        let centre = near ?? 0
+        let from = max(0, Double(probe.start + centre - search) / rate)
+        let to = Double(probe.start + centre + probe.samples.count + search) / rate
+        guard to > from, let audio = decode(asset: asset, track: track, from: from, to: to) else { return .noProbe }
+        let offset = bestLag(player: probe.samples, playerStart: probe.start + centre, mine: zip(audio.left, audio.right).map { ($0 + $1) * 0.5 },
                              mineStart: audio.firstFrame, step: buffer.factor, search: search)
-        return offset.map { .measured(offset: $0.offset, match: $0.match) } ?? .noProbe
+        return offset.map { .measured(offset: centre + $0.offset, match: $0.match) } ?? .noProbe
     }
 
     /// The lag (in frames) with the best normalised cross-correlation between `player` (frames from
-    /// `playerStart`) and `mine` (frames from `mineStart`), within ± `search` frames, compared every
-    /// `step` frames: the player's frame p sounds like my frame p + offset.
+    /// `playerStart`) and `mine` (frames from `mineStart`), within ± `search` frames, searched every
+    /// `step` frames and then settled to the frame: the player's frame p sounds like my frame p + offset.
     nonisolated static func bestLag(player: [Float], playerStart: Int, mine: [Float], mineStart: Int,
                                     step: Int, search: Int) -> (offset: Int, match: Float)? {
         let step = max(step, 1)
@@ -519,20 +538,38 @@ final class KaraokeStemJob {
         let reach = max(search / step, 1)
         var aEnergy: Float = 0
         vDSP_svesq(a, 1, &aEnergy, vDSP_Length(a.count))
+        // The energy of any stretch of `b` from running sums, so each lag costs one dot product.
+        var energyUpTo = [Double](repeating: 0, count: b.count + 1)
+        for index in 0..<b.count { energyUpTo[index + 1] = energyUpTo[index] + Double(b[index]) * Double(b[index]) }
         var best: (lag: Int, match: Float)?
         b.withUnsafeBufferPointer { pointer in
             for lag in -reach...reach {
                 let at = base + lag
                 guard at >= 0, at + a.count <= b.count else { continue }
                 var dot: Float = 0
-                var bEnergy: Float = 0
                 vDSP_dotpr(a, 1, pointer.baseAddress! + at, 1, &dot, vDSP_Length(a.count))
-                vDSP_svesq(pointer.baseAddress! + at, 1, &bEnergy, vDSP_Length(a.count))
-                let match = dot / max((aEnergy * bEnergy).squareRoot(), 1e-12)
+                let bEnergy = Float(energyUpTo[at + a.count] - energyUpTo[at])
+                let match = dot / max((aEnergy * bEnergy).squareRoot(), 1e-9)
                 if best == nil || match > best!.match { best = (lag, match) }
             }
         }
-        return best.map { ($0.lag * step + (base * step - (playerStart - mineStart)), $0.match) }
+        guard let coarse = best else { return nil }
+        // To the frame: a voice one 96 kHz frame out no longer cancels its highest notes.
+        var exact: (offset: Int, match: Float)?
+        for at in ((base + coarse.lag - 1) * step)...((base + coarse.lag + 1) * step) {
+            guard at >= 0, at + player.count <= mine.count else { continue }
+            var dot: Float = 0
+            var playerEnergy: Float = 0
+            var mineEnergy: Float = 0
+            mine.withUnsafeBufferPointer { pointer in
+                vDSP_dotpr(player, 1, pointer.baseAddress! + at, 1, &dot, vDSP_Length(player.count))
+                vDSP_svesq(pointer.baseAddress! + at, 1, &mineEnergy, vDSP_Length(player.count))
+            }
+            vDSP_svesq(player, 1, &playerEnergy, vDSP_Length(player.count))
+            let match = dot / max((playerEnergy * mineEnergy).squareRoot(), 1e-9)
+            if exact == nil || match > exact!.match { exact = (at + mineStart - playerStart, match) }
+        }
+        return exact
     }
 
     private struct DecodedAudio: Sendable {
