@@ -12,6 +12,13 @@ import XCTest
 final class KaraokeAlignmentTests: XCTestCase {
     private static let rate = 96_000.0
 
+    /// Real playback and unoptimised signal work: more than the minute a test gets by default on a
+    /// slow simulator.
+    override func setUp() async throws {
+        try await super.setUp()
+        executionTimeAllowance = 180
+    }
+
     /// Noise with the top taken off, as in music (the search looks at every other frame): every
     /// moment of it is found in one place only.
     private func noise(seconds: Double) -> [Float] {
@@ -54,7 +61,7 @@ final class KaraokeAlignmentTests: XCTestCase {
     }
 
     private func playAndCheck(sliderFirst: Bool) async throws {
-        let song = noise(seconds: 40)
+        let song = noise(seconds: 30)
         let url = makeTemporaryDirectory(self).appending(path: "song.flac")
         do {
             let settings: [String: Any] = [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: Self.rate, AVNumberOfChannelsKey: 2, AVEncoderBitDepthHintKey: 24]
@@ -79,26 +86,39 @@ final class KaraokeAlignmentTests: XCTestCase {
         for processor in processors { processor.apply(AudioDSPSettings(), automix: false) }
         if sliderFirst { processors.forEach { $0.setKaraokeBalance(0.5) } }
         engine.load(PlayableItem(song: Song(videoId: "karaokeTrack1", title: "t", artist: "a"), source: .file(url)), playWhenReady: true)
-        await wait("playing") { engine.isPlaying && engine.position > 1 }
+        await wait("playing", engine) { engine.isPlaying && engine.position > 1 }
         if !sliderFirst {
             processors.forEach { $0.setKaraokeBalance(0.5) }
             engine.audioProcessingDidChange()
         }
-        try await check("from the top", song, asset, track, processors)
+        // Both stretches are played first and measured after: measuring takes seconds in a debug
+        // build, and the song would play on meanwhile.
+        let fromTheTop = await playedInto(processors, "from the top", engine)
         engine.seek(to: 17.3)
-        await wait("playing after the seek") { engine.isPlaying && engine.position > 17.6 }
-        try await check("after a seek", song, asset, track, processors)
+        await wait("playing after the seek", engine) { engine.isPlaying && engine.position > 17.6 }
+        let afterTheSeek = await playedInto(processors, "after a seek", engine)
+        engine.pause()
+        try await check("from the top", fromTheTop, song, asset, track)
+        try await check("after a seek", afterTheSeek, song, asset, track)
     }
 
-    private func check(_ what: String, _ song: [Float], _ asset: AVAsset, _ track: AVAssetTrack, _ processors: [AudioDSPProcessor]) async throws {
-        let stem = VocalStemBuffer(sampleRate: Self.rate, frameCount: song.count)
+    /// A stem holding what the player played last, taken from the deck again when it is full.
+    private func playedInto(_ processors: [AudioDSPProcessor], _ what: String, _ engine: AudioPlayerEngine) async -> VocalStemBuffer {
+        let stem = VocalStemBuffer(sampleRate: Self.rate, frameCount: Int(30 * Self.rate))
         // Offered until taken, as the job does: a tap just put in hasn't begun the song yet.
-        await wait("what the player played, \(what)") {
+        await wait("what the player played, \(what)", engine) {
             processors.forEach { $0.setKaraokeStem(stem, forTrack: "karaokeTrack1") }
             return stem.readProbe() != nil
         }
+        processors.forEach { $0.setKaraokeStem(nil, forTrack: nil) }
+        return stem
+    }
+
+    private func check(_ what: String, _ stem: VocalStemBuffer, _ song: [Float], _ asset: AVAsset, _ track: AVAssetTrack) async throws {
+        let started = Date()
         let check = await Task.detached { KaraokeStemJob.measureAlignment(buffer: stem, asset: asset, track: track) }.value
         guard case .measured(let offset, let match) = check else { return XCTFail("\(what): nothing measured") }
+        print("ALIGNMENT \(what): \(offset) frames, match \(match), measured in \(Date().timeIntervalSince(started)) s")
         XCTAssertGreaterThan(match, 0.99, "\(what): offset \(offset)")
 
         let probe = try XCTUnwrap(stem.readProbe())
@@ -112,10 +132,10 @@ final class KaraokeAlignmentTests: XCTestCase {
         XCTAssertGreaterThan(nearMatch, 0.99, what)
     }
 
-    private func wait(_ what: String, timeout: TimeInterval = 15, _ condition: @escaping @MainActor () -> Bool) async {
+    private func wait(_ what: String, _ engine: AudioPlayerEngine, timeout: TimeInterval = 15, _ condition: @escaping @MainActor () -> Bool) async {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() {
-            guard Date() < deadline else { return XCTFail("timed out waiting for: \(what)") }
+            guard Date() < deadline else { return XCTFail("timed out waiting for: \(what); at \(engine.position) s of \(engine.duration), playing \(engine.isPlaying), buffering \(engine.isBuffering), ended \(engine.hasEnded)") }
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
     }
