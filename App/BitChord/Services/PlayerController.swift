@@ -155,6 +155,13 @@ final class PlayerController {
         karaokeStems.start(trackID: item.trackID)
     }
 
+    /// The high-quality model was installed or deleted: the song playing starts over with what is
+    /// there now (the instant engine plays meanwhile).
+    func karaokeModelChanged() {
+        karaokeStems.stop(reason: "model changed")
+        startKaraokeSeparationIfWanted()
+    }
+
     /// How the song's karaoke went, for the log, before the next one starts.
     private func logKaraokeEnginesUsed() {
         var stemFrames: Int64 = 0

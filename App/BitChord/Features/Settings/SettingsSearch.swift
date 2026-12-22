@@ -49,7 +49,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     case downloadQuality, downloadWifiOnly, downloadLikedSongs, syncDownloadedPlaylists
     // Playback
     case preferMusicOnly, loudnessNormalization, crossfade, automix, automixLyricSafe, automixPerformance, skipSilence,
-         sleepTimerFadeOut, resumeInCar, carLiveActivity, spatialAudio, karaokeSeparation, equalizer
+         sleepTimerFadeOut, resumeInCar, carLiveActivity, spatialAudio, karaokeSeparation, karaokeHighQuality, equalizer
     // Appearance
     case theme, pureBlack, pureBlackPlayer, accentPalette, tabLayout, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, showTotalDuration, playerTheme,
          artworkGlow, tintedMiniPlayer,
@@ -101,6 +101,9 @@ struct SettingsVisibility: Hashable {
     var diagnosticLog = true
     /// The black player switch only means something while Nero OLED is on.
     var pureBlack = false
+    /// The high-quality model's row: while the voice is separated for karaoke, and for as long as
+    /// the model is on the phone, so it can always be deleted.
+    var karaokeModel = false
 }
 
 /// The Settings screen's rows, grouped and filtered.
@@ -142,8 +145,12 @@ enum SettingsCatalog {
             row(.spatialAudio, L10n.spatialAudio, "surround", "3d"),
             row(.karaokeSeparation, L10n.karaokeSeparation, "karaoke", "vocals", "voice", "instrumental", "stems",
                 "voce", "voci", "base", "strumentale", "cantare"),
-            row(.equalizer, L10n.equalizer, "eq", "bass", "treble"),
         ]
+        if v.karaokeModel {
+            playback.append(row(.karaokeHighQuality, L10n.karaokeHighQuality, "karaoke", "model", "download", "delete", "storage",
+                                "voice", "modello", "scarica", "elimina", "cancella", "spazio", "voce", sub: true))
+        }
+        playback.append(row(.equalizer, L10n.equalizer, "eq", "bass", "treble"))
 
         var appearance = [
             row(.theme, L10n.theme, "dark mode", "light mode"),

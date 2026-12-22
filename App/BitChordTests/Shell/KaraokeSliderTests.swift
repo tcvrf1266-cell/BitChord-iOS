@@ -10,6 +10,19 @@ final class KaraokeSliderTests: XCTestCase {
     private let flac = PlayableItem(song: Song(videoId: "karaokeTrack1", title: "t", artist: "a"),
                                     source: .file(URL(fileURLWithPath: "/dev/null")))
 
+    /// Two windows' estimates meet: the second starts from the first's last sample and ends as its
+    /// own; a window that doesn't follow on is left alone.
+    func testOneWindowsVoiceCrossesIntoTheNext() {
+        let tail = KaraokeStemJob.VoiceTail(frame: 1_000, left: [1, 1, 1], right: [-1, -1, -1])
+        var left: [Float] = [0, 0, 0, 0]
+        var right: [Float] = [0, 0, 0, 0]
+        tail.cross(into: &left, &right, from: 1_000)
+        XCTAssertEqual(left, [0.75, 0.5, 0.25, 0])
+        XCTAssertEqual(right, [-0.75, -0.5, -0.25, 0])
+        tail.cross(into: &left, &right, from: 2_000)
+        XCTAssertEqual(left, [0.75, 0.5, 0.25, 0])
+    }
+
     func testOffCentreTheSliderTakesTheTapAndKeepsItUntilTheNextSong() {
         let processor = AudioDSPProcessor(facts: StreamFactsBook())
         processor.apply(AudioDSPSettings(), automix: false)

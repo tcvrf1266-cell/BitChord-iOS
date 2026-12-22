@@ -174,8 +174,9 @@ final class LoopbackHTTPServer: @unchecked Sendable {
             }
             self.listener.start(queue: queue)
         }
-        let listener = self.listener
-        test.addTeardownBlock { listener.cancel() }
+        // Not named `listener`: Xcode 26.3 takes the closure above to capture it before it exists.
+        let started = listener
+        test.addTeardownBlock { started.cancel() }
     }
 
     private func receive(_ connection: NWConnection, buffer: Data) {

@@ -91,6 +91,8 @@ final class AppModel {
     @ObservationIgnored let sourceResolver: SourceResolver
     @ObservationIgnored let audioCache: AudioStreamCache?
     @ObservationIgnored let offlineBackup: OfflineBackup
+    /// The high-quality karaoke model the listener can download and delete in Settings.
+    let karaokeModel = KaraokeModelDownload()
     @ObservationIgnored let qualityCeiling: PlaybackQualityCeiling
     /// Whether the connection is too weak for the audio and the canvas or video together.
     @ObservationIgnored let audioFirstGate: AudioFirstGate
@@ -380,6 +382,7 @@ final class AppModel {
             AudioCacheRenditions(cache: cache, headSource: headSource, playingKey: { playingKeys.key(for: $0) })
         }
         automixRenditions = renditions
+        karaokeModel.onChange = { [weak player = self.player] in player?.karaokeModelChanged() }
         // Karaoke separation decodes its own copy of the song from the cache, never the player's.
         if let renditions {
             player.setKaraokeSource { trackID in

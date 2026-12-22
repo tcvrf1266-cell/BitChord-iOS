@@ -63,6 +63,16 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertTrue(shown[0].rows[1].isSubRow)
     }
 
+    func testTheKaraokeModelsRowSitsUnderItsSwitchAndHasItsExplanation() throws {
+        XCTAssertFalse(ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(""))).contains(.karaokeHighQuality))
+        let shown = ids(SettingsCatalog.groups(visibility: SettingsVisibility(karaokeModel: true), search: SettingsSearch("")))
+        let at = try XCTUnwrap(shown.firstIndex(of: .karaokeHighQuality))
+        XCTAssertEqual(shown[at - 1], .karaokeSeparation)
+        let info = try XCTUnwrap(SettingsRowID.karaokeHighQuality.info)
+        XCTAssertNotNil(info.details)
+        XCTAssertNotNil(info.tip)
+    }
+
     func testLyricsRowsFollowSyncedLyrics() {
         let off = ids(SettingsCatalog.groups(visibility: SettingsVisibility(syncedLyrics: false), search: SettingsSearch("")))
         XCTAssertFalse(off.contains(.lyricsSources))

@@ -126,34 +126,66 @@ extension VocalTracker {
     }
 }
 
-/// The karaoke slider's "Rapido" engine: the voice of a stretch of song from the bundled
-/// open-unmix model, for the app's background job. A session of its own (not Automix's), loaded on
-/// the first window and let go with ``release()``, so a listener who never moves the slider never
-/// pays for it. CPU only; call from a background thread.
+/// The voice of a stretch of song for the karaoke slider's background job, from one of two models:
+/// the bundled open-unmix one ("Rapido") or the downloaded one ("Alta qualità",
+/// ``HighQualityVoice``). A session of its own (not Automix's), loaded on the first window and let
+/// go with ``release()``, so a listener who never moves the slider never pays for it. CPU only;
+/// call from one background thread at a time.
 public final class KaraokeSeparator: @unchecked Sendable {
-    /// The longest stretch one call takes, seconds: the model's fixed width (~22.3 s at 44.1 kHz),
-    /// less a margin for resampling.
-    public static let maximumSeconds = 22.0
+    public enum Quality: Sendable { case fast, high }
 
-    private let tracker: VocalTracker
-
-    public init(threads: Int = 2) {
-        let count = max(1, threads)
-        tracker = VocalTracker(threads: { count })
+    /// How the job cuts the song for a model: the stretch each window adds (whole seconds) and the
+    /// context read before and after it, which together fill the model's input.
+    public struct Plan: Sendable, Equatable {
+        public let window: Double
+        public let leadIn: Double
+        public let leadOut: Double
     }
 
-    /// Whether this build ships the model and its runtime.
-    public var isConfigured: Bool { tracker.isConfigured }
+    public let quality: Quality
+    private let fast: VocalTracker?
+    private let high: HighQualityVoice?
+
+    /// The bundled model.
+    public init(threads: Int = 2) {
+        let count = max(1, threads)
+        quality = .fast
+        fast = VocalTracker(threads: { count })
+        high = nil
+    }
+
+    /// The downloaded model at `modelURL`.
+    public init(highQualityModel modelURL: URL, threads: Int = 2) {
+        let count = max(1, threads)
+        quality = .high
+        fast = nil
+        high = HighQualityVoice(modelURL: modelURL, threads: { count })
+    }
+
+    /// Whether the model and its runtime are there.
+    public var isConfigured: Bool { fast?.isConfigured ?? high?.isConfigured ?? false }
+
+    /// The longest stretch one call takes, seconds: the model's fixed width, less a margin for
+    /// resampling (~22.3 s at 44.1 kHz for the bundled one, 7.8 s for the other).
+    public var maximumSeconds: Double { quality == .fast ? 22.0 : HighQualityVoice.maximumSeconds }
+
+    public var plan: Plan {
+        quality == .fast ? Plan(window: 20, leadIn: 1, leadOut: 0.5) : Plan(window: 6, leadIn: 0.9, leadOut: 0.85)
+    }
 
     /// The voice of `left`/`right` at `sampleRate` (at most ``maximumSeconds``), the same span at
     /// `outputRate` (default: `sampleRate`, the same length); nil when the model can't run or the
     /// stretch is too long.
     public func voice(left: [Float], right: [Float], sampleRate: Double,
                       outputRate: Double? = nil) -> (left: [Float], right: [Float])? {
-        guard sampleRate > 0, Double(left.count) / sampleRate <= Self.maximumSeconds else { return nil }
-        return tracker.stem(left: left, right: right, sampleRate: sampleRate, outputRate: outputRate)
+        guard sampleRate > 0, Double(left.count) / sampleRate <= maximumSeconds else { return nil }
+        if let high { return high.stem(left: left, right: right, sampleRate: sampleRate, outputRate: outputRate ?? sampleRate) }
+        return fast?.stem(left: left, right: right, sampleRate: sampleRate, outputRate: outputRate)
     }
 
     /// Frees the model's session (it loads again on the next call).
-    public func release() { tracker.release() }
+    public func release() {
+        fast?.release()
+        high?.release()
+    }
 }

@@ -20,6 +20,11 @@ on:
         description: "Runner label. xcode-27 (default) uses Xcode 27.0, as pull requests do; any other label (macos-26, macos-15-intel) takes the newest released Xcode on its image, for when xcode-27 gets no runner"
         required: false
         default: xcode-27
+      live:
+        description: "Also run the live tests (real downloads: BITCHORD_LIVE_TESTS=1)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -126,6 +131,8 @@ jobs:
       - name: Test
         env:
           ONLY: ${{ inputs.only }}
+          # xcodebuild hands the test process TEST_RUNNER_ variables without the prefix.
+          TEST_RUNNER_BITCHORD_LIVE_TESTS: ${{ inputs.live && '1' || '0' }}
         run: |
           set -o pipefail
           XCTESTRUN=$(find .derived-ci/Build/Products -maxdepth 1 -name 'BitChord_BitChord_*.xctestrun' | head -1)
