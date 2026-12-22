@@ -158,6 +158,10 @@ actor AudioCacheStore {
     private var fetches: [Int: Fetch] = [:]
     private var nextID = 0
     private var infoTasks: [AudioCacheKey: Task<AudioContentInfo, Error>] = [:]
+    /// How many lookups an opening has started per key: one that an opening overtook sees the count
+    /// move, and leaves what the opening recorded. ponytail: one Int per key ever opened, never
+    /// pruned; drop a key's count with its entry if this ever shows up in memory.
+    private var openingLookups: [AudioCacheKey: Int] = [:]
     private var capacityReading: (at: Date, available: Int64, cacheSize: Int64)?
     private var openFiles: [AudioCacheKey] = []
     private var flushTask: Task<Void, Never>?
@@ -400,7 +404,7 @@ actor AudioCacheStore {
     // MARK: Content information
 
     /// What `key` is: from the index when it is known, otherwise from `source` (once, however many
-    /// callers ask at the same time). A source that disagrees with the recorded length means the key
+    /// callers ask at the same time, but an opening always asks its own). A source that disagrees with the recorded length means the key
     /// now names a different file; the old bytes are discarded.
     ///
     /// - Parameter opening: asked for a player opening this key afresh, the one asker that may replace
@@ -437,14 +441,19 @@ actor AudioCacheStore {
             }
         }
         guard let source else { throw AudioCacheError.notCached(key) }
+        let openingsBefore = openingLookups[key, default: 0]
         let task: Task<AudioContentInfo, Error>
-        if let running = infoTasks[key] {
+        // An opening asks its own source. The lookup under way may be another source's: read-ahead's
+        // placeholder for a row ahead, polling up to 25 s for a copy. Joined, the player waited out
+        // that poll and failed with its "no copy", and the copy it resolved was never asked.
+        if !opening, let running = infoTasks[key] {
             task = running
         } else {
             // Asked afresh: whatever length the source was told to expect no longer applies.
             source.expectContentLength(nil)
             task = Task { try await source.contentInfo() }
             infoTasks[key] = task
+            if opening { openingLookups[key, default: 0] += 1 }
         }
         let info: AudioContentInfo
         do {
@@ -458,6 +467,11 @@ actor AudioCacheStore {
             throw AudioCacheError.badResponse("\(key) reported no length")
         }
         if let existing = entries[key], let recorded = existing.contentLength, recorded != info.contentLength {
+            // An opening overtook this lookup and may have recorded the file the player reads: it
+            // stays, whatever this key held when the lookup began.
+            if !opening, openingLookups[key, default: 0] != openingsBefore {
+                throw AudioCacheError.contentChanged(key: key, expected: recorded, actual: info.contentLength)
+            }
             TrackLog.w(Self.category, "\(key) is now \(info.contentLength) bytes, not \(recorded); discarding the old copy", about: key.trackID)
             removeKey(key)
         }
