@@ -310,19 +310,22 @@ final class VocalStemPlaybackTests: XCTestCase {
         XCTAssertEqual(made.timeSteps, 1, "the job looks at the alignment again")
     }
 
-    /// The player opens every start and seek with a silent block: the check begins after it.
+    /// The player opens every start and seek with silence that ends within a block: the check
+    /// begins where the song does.
     func testTheSilenceARunOpensWithIsNotMeasured() {
         let buffer = VocalStemBuffer(sampleRate: sampleRate, frameCount: frames)
-        func record(_ value: Float, from start: Int, count: Int) {
-            for frame in start..<(start + count) { buffer.recordProbe(value, at: frame) }
-            buffer.finishProbe(from: start, to: start + count)
+        func record(from start: Int, to end: Int, _ value: (Int) -> Float) {
+            for frame in start..<end { buffer.recordProbe(value(frame), at: frame) }
+            buffer.finishProbe(from: start, to: end)
         }
-        record(0, from: 1_000, count: 2_000)
-        record(0.5, from: 3_000, count: buffer.probeLength - 1)
+        // A silent block, then one the song sets in 700 frames into.
+        let first = 3_700
+        record(from: 1_000, to: 3_000) { _ in 0 }
+        record(from: 3_000, to: first + buffer.probeLength - 1) { $0 < first ? 0 : 0.5 }
         XCTAssertNil(buffer.readProbe(), "the silence doesn't count")
-        record(0, from: 3_000 + buffer.probeLength - 1, count: 1)
+        record(from: first + buffer.probeLength - 1, to: first + buffer.probeLength) { _ in 0 }
         let probe = buffer.readProbe()
-        XCTAssertEqual(probe?.start, 3_000)
+        XCTAssertEqual(probe?.start, first)
         XCTAssertEqual(probe?.run, 1)
         XCTAssertEqual(probe?.samples.first, 0.5)
         XCTAssertEqual(probe?.samples.last, 0, "a pause within the music does")
