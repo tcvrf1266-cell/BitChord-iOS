@@ -60,7 +60,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // Storage
     case songCacheLimit, clearSongCache, clearImageCache
     // Your data
-    case settingsSync, replay, workOutGenres, exportData, importData
+    case profileSync, settingsSync, replay, workOutGenres, exportData, importData
     // Miscellaneous
     case playNextOnSwipe, dontRepeatSongs, queueNoDuplicates, shuffleLibraryWhenEmpty, hideVolumeBar, showQueueHistory, hideSongStatus
     // Language
@@ -104,6 +104,10 @@ struct SettingsVisibility: Hashable {
     /// The high-quality model's row: while the voice is separated for karaoke, and for as long as
     /// the model is on the phone, so it can always be deleted.
     var karaokeModel = false
+    /// The whole profile in Google Drive, in builds that can connect to it.
+    var profileSync = false
+    /// The settings-only sync steps aside while the whole profile is shared.
+    var settingsSync = true
 }
 
 /// The Settings screen's rows, grouped and filtered.
@@ -233,9 +237,13 @@ enum SettingsCatalog {
                 row(.clearSongCache, L10n.clearSongCache, "cache", "free space"),
                 row(.clearImageCache, L10n.clearImageCache, "cache", "artwork", "free space"),
             ]),
-            SettingsGroupSpec(id: "yourData", header: L10n.yourData, rows: [
+            SettingsGroupSpec(id: "yourData", header: L10n.yourData, rows: (v.profileSync ? [
+                row(.profileSync, L10n.profileSync, "sync", "account", "devices", "ipad", "cloud", "google", "drive", "backup",
+                    "sincronizza", "dispositivi", "profilo"),
+            ] : []) + (v.settingsSync ? [
                 row(.settingsSync, L10n.settingsSync, "sync", "account", "devices", "ipad", "cloud", "google",
                     "sincronizza", "dispositivi"),
+            ] : []) + [
                 row(.replay, L10n.replay, "stats", "history", "wrapped"),
                 row(.workOutGenres, L10n.workOutGenres, "genre", "replay"),
                 row(.exportData, L10n.exportData, "backup"),

@@ -31,11 +31,13 @@ final class HiddenSongs {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        if let data = defaults.data(forKey: Self.key),
-           let saved = try? JSONDecoder().decode([Entry].self, from: data) {
-            entries = saved
-            ids = Set(saved.map(\.videoId))
-        }
+        reload()
+    }
+
+    /// Reads the list again, after the profile sync brought another device's.
+    func reload() {
+        entries = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
+        ids = Set(entries.map(\.videoId))
     }
 
     func hides(_ videoId: String?) -> Bool {

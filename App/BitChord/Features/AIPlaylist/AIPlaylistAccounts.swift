@@ -42,14 +42,31 @@ final class AIPlaylistAccounts {
     init(credentials: CredentialStoring = KeychainStore(), defaults: UserDefaults = .standard) {
         self.credentials = credentials
         self.defaults = defaults
+        preferred = .gemini
+        autoRetry = true
+        fastAnswers = true
+        reload()
+    }
+
+    /// Reads everything again, after the profile sync brought another device's keys and choices.
+    func reload() {
         preferred = defaults.string(forKey: Self.providerKey).flatMap(AIProvider.init(rawValue:)) ?? .gemini
         autoRetry = defaults.object(forKey: Self.autoRetryKey) as? Bool ?? true
         fastAnswers = defaults.object(forKey: Self.fastAnswersKey) as? Bool ?? true
+        connected = []
+        models = [:]
+        modelLists = [:]
         for provider in AIProvider.allCases {
             if let key = try? credentials.string(forKey: provider.keychainKey), !key.isEmpty { connected.insert(provider) }
             if let model = defaults.string(forKey: Self.modelKey(provider)), !model.isEmpty { models[provider] = model }
             if let list = defaults.stringArray(forKey: Self.modelListKey(provider)), !list.isEmpty { modelLists[provider] = list }
         }
+    }
+
+    /// The defaults that make up the listener's choices here, for the profile sync. The lists of
+    /// models a key can use aren't among them: each device asks for its own.
+    static var syncedDefaults: [String] {
+        [providerKey, autoRetryKey, fastAnswersKey] + AIProvider.allCases.map(modelKey)
     }
 
     /// The provider that will make the next playlist: the picked one while it is connected,

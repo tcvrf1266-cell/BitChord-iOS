@@ -89,6 +89,9 @@ struct SettingsBackup {
     let settings: AppSettings
     let stats: ReplayListeningStats
     let searchHistory: SearchHistory
+    /// The listening here is also in the profile's shared copy: an import then only adds the months
+    /// missing from it, or they would count twice.
+    var listeningIsShared = false
     var versionName: String = SettingsBackup.appVersion
 
     static var appVersion: String {
@@ -130,7 +133,11 @@ struct SettingsBackup {
     @discardableResult
     func restore(from data: Data) throws -> ReplayBackupFile.Summary {
         let file = try ReplayBackup.decode(data)
-        try stats.importAll(file.listening)
+        if listeningIsShared {
+            _ = try stats.importMissing(file.listening)
+        } else {
+            try stats.importAll(file.listening)
+        }
         settings.importPrefs(file.settings)
         searchHistory.reload()
         return file.summary

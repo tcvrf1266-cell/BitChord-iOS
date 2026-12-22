@@ -324,6 +324,8 @@ struct SheetDestination: View {
                 .presentationDetents([.large])
         case .listeningQuiz:
             ListeningQuiz()
+        case .profileSync:
+            ProfileSyncSheet()
         case .partyInvite:
             NavigationStack { ListenTogetherScreen() }
         }

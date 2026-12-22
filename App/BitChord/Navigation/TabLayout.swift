@@ -82,6 +82,11 @@ final class TabLayout {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        reload()
+    }
+
+    /// Reads the layout again, after the profile sync brought another device's.
+    func reload() {
         let saved = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(Stored.self, from: $0) }
         tabs = Self.completed(saved?.tabs ?? [], all: Self.defaultTabs)
         home = Self.completed(saved?.home ?? [], all: HomeBlock.allCases)

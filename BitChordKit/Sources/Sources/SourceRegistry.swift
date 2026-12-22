@@ -28,7 +28,7 @@ public final class SourceRegistry {
     /// False when the stored file exists but could not be read (a transient filesystem error, or
     /// file protection before the first unlock). Nothing is written then: the seeded list would
     /// replace every source the user configured, addon tokens included.
-    @ObservationIgnored private var storeIsReadable = true
+    @ObservationIgnored public private(set) var storeIsReadable = true
 
     private struct Snapshot {
         var configs: [SourceConfig] = []
@@ -238,6 +238,14 @@ public final class SourceRegistry {
         let reordered = moved + missed
         guard reordered.map(\.id) != addons.map(\.id) else { return }
         publish(reordered + configs.filter { !$0.kind.isUserAdded })
+    }
+
+    /// Puts a whole list in place of the stored one (the profile sync, with what another device
+    /// changed). The built-in kinds stay, as at launch.
+    public func replaceAll(_ next: [SourceConfig]) {
+        let complete = Self.sourcesForInit(next.map(Self.tidied), forceJioSaavnOff: false)
+        guard complete != configs else { return }
+        publish(complete)
     }
 
     /// The URL as stored, not as typed: an addon's root and its `manifest.json` are one server.

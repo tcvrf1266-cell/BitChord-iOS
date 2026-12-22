@@ -195,7 +195,7 @@ struct ListeningQuiz: View {
             }
         }
         settings.onboardingDone = true
-        Task { await app.settingsSync.push() }
+        app.sendProfile()
         dismiss()
     }
 
