@@ -20,7 +20,7 @@ import UIKit
 final class ProfileSync {
     /// The OAuth client of the listener's Google Cloud project, for this bundle identifier. Not a
     /// secret (an installed app can't keep one). Empty hides the feature.
-    nonisolated static let clientID = ""
+    nonisolated static let clientID = "882801569073-6sm73biu7p4oqt3sm92ds9dgqaa94peh.apps.googleusercontent.com"
 
     enum Status: Equatable {
         /// This build has no Google client.
