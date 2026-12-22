@@ -36,8 +36,9 @@ final class NowPlayingActivityObserver: PlaybackEventObserver {
     private var settingTracker: ChangeTracker?
     private var foregroundObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
-    /// The audio goes to CarPlay now.
-    private var inCar = NowPlayingActivityObserver.outputIsCar()
+    /// The audio goes to CarPlay, as of the last read (``readRoute()``). False while the setting is off.
+    private var inCar = false
+    private var routeRead: Task<Void, Never>?
     /// Ends the activity once the car has been gone for ``carGoneGrace``.
     private var carGoneTimer: Task<Void, Never>?
     static let carGoneGrace: Duration = .seconds(300)
@@ -54,16 +55,17 @@ final class NowPlayingActivityObserver: PlaybackEventObserver {
         TrackLog.i("CarDash", "live activities \(ActivityAuthorizationInfo().areActivitiesEnabled ? "allowed" : "turned off in iOS Settings")"
                    + ", setting \(settings.carLiveActivity ? "on" : "off")"
                    + ", widget app group \(SharedAppGroup.containerMissing ? "missing, so its buttons stay live without a title" : "available")"
-                   + ", output \(inCar ? "CarPlay" : "not CarPlay")"
                    + (activity == nil ? "" : ", adopting the one already shown"),
                    about: nil)
         settingTracker = ChangeTracker.track({ settings.carLiveActivity }, initial: false) { [weak self] on in
             guard let self else { return }
             if on {
                 self.waitingForForeground = false
-                self.refresh()
+                self.readRoute()
             } else {
                 self.end(because: "the setting was turned off")
+                self.routeRead?.cancel()
+                self.inCar = false
             }
         }
         foregroundObserver = NotificationCenter.default.addObserver(
@@ -77,33 +79,45 @@ final class NowPlayingActivityObserver: PlaybackEventObserver {
         routeObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.routeChanged() }
+            MainActor.assumeIsolated { self?.readRoute() }
         }
-        // A left-over activity with no car around is the phone-only case it shouldn't cover.
-        if activity != nil, !inCar { scheduleCarGoneEnd() }
+        readRoute()
     }
 
     deinit {
         if let foregroundObserver { NotificationCenter.default.removeObserver(foregroundObserver) }
         if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
+        routeRead?.cancel()
         carGoneTimer?.cancel()
     }
 
     // MARK: The car
 
-    nonisolated static func outputIsCar() -> Bool {
-        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
+    /// Asks where the audio goes, off the main actor: a session read is a synchronous round trip to
+    /// the audio server, 120-170 ms on Bluetooth. With the setting off nothing needs the answer.
+    private func readRoute() {
+        guard settings.carLiveActivity || activity != nil else { return }
+        // The newest read wins: an older one that comes back late must not undo it.
+        routeRead?.cancel()
+        routeRead = Task { [weak self] in
+            let car = await Task.detached(priority: .utility) {
+                AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .carAudio }
+            }.value
+            guard !Task.isCancelled else { return }
+            self?.outputRead(inCar: car)
+        }
     }
 
-    private func routeChanged() {
-        let car = Self.outputIsCar()
-        guard car != inCar else { return }
+    private func outputRead(inCar car: Bool) {
+        if car != inCar { TrackLog.i("CarDash", "output is \(car ? "CarPlay" : "no longer CarPlay")", about: nil) }
         inCar = car
         if car {
             carGoneTimer?.cancel()
             carGoneTimer = nil
             refresh()
-        } else if activity != nil {
+        } else if activity != nil, carGoneTimer == nil {
+            // Also a left-over activity at launch with no car around. A countdown already running
+            // is left alone, so other route changes don't put the end off.
             scheduleCarGoneEnd()
         }
     }
