@@ -3637,6 +3637,56 @@ enum L10n {
     static var settingsSync: String { tr("settings_sync") }
     /// Settings follow your Google account to your other devices
     static var settingsSyncSubtitle: String { tr("settings_sync_subtitle") }
+    /// Profile on every device
+    static var profileSync: String { tr("profile_sync") }
+    /// Settings, keys, connected accounts and Replay, the same on every device of yours
+    static var profileSyncSubtitle: String { tr("profile_sync_subtitle") }
+    /// Reconnect
+    static var profileSyncReconnect: String { tr("profile_sync_reconnect") }
+    /// Your profile, on every device
+    static var profileSyncTitle: String { tr("profile_sync_title") }
+    /// Settings, API keys, Spotify, Discord, music sources and Replay: on a new iPhone or iPad you find them all as you left them. What you change on one device changes on the others, by itself.
+    static var profileSyncIntro: String { tr("profile_sync_intro") }
+    /// It's kept in a hidden folder of your own Google Drive, reserved for BitChord. Only you can get to it, and BitChord can't see your other files.
+    static var profileSyncPrivacy: String { tr("profile_sync_privacy") }
+    /// Continue with Google
+    static var profileSyncContinue: String { tr("profile_sync_continue") }
+    /// Choose the same Google account on every device. It's needed only once on each.
+    static var profileSyncChooseAccount: String { tr("profile_sync_choose_account") }
+    /// Not now
+    static var profileSyncNotNow: String { tr("profile_sync_not_now") }
+    /// Looking for your profile…
+    static var profileSyncWorking: String { tr("profile_sync_working") }
+    /// Google asks you to sign in again to keep this device in step. Nothing has been lost.
+    static var profileSyncReconnectText: String { tr("profile_sync_reconnect_text") }
+    /// Google didn't give access to the hidden folder. Try again and leave the permission ticked.
+    static var profileSyncDeclined: String { tr("profile_sync_declined") }
+    /// Couldn't connect. Check the connection and try again.
+    static var profileSyncCouldNotConnect: String { tr("profile_sync_could_not_connect") }
+    /// Your profile is in step
+    static var profileSyncOnTitle: String { tr("profile_sync_on_title") }
+    /// This device shares its settings, keys, connected accounts and Replay with your others. There's nothing to do.
+    static var profileSyncOnText: String { tr("profile_sync_on_text") }
+    /// Google account
+    static var profileSyncAccount: String { tr("profile_sync_account") }
+    /// Last sync
+    static var profileSyncLast: String { tr("profile_sync_last") }
+    /// Syncing…
+    static var profileSyncSyncing: String { tr("profile_sync_syncing") }
+    /// Sync now
+    static var profileSyncNow: String { tr("profile_sync_now") }
+    /// Disconnect this device
+    static var profileSyncDisconnect: String { tr("profile_sync_disconnect") }
+    /// Everything stays on this device and in your Google Drive, but changes no longer travel. If you connect it again, it takes the profile as it is then.
+    static var profileSyncDisconnectText: String { tr("profile_sync_disconnect_text") }
+    /// No connection right now. It carries on by itself when it's back.
+    static var profileSyncOffline: String { tr("profile_sync_offline") }
+    /// Your Google Drive is full: free some space to go on syncing.
+    static var profileSyncStorageFull: String { tr("profile_sync_storage_full") }
+    /// Another device has a newer BitChord. Update this one to go on syncing.
+    static var profileSyncNewerVersion: String { tr("profile_sync_newer_version") }
+    /// The last sync didn't work (%1$@). It tries again by itself.
+    static func profileSyncFailed(_ a1: String) -> String { String(format: tr("profile_sync_failed"), locale: LanguageBundle.locale, a1) }
     /// Redo the listening quiz
     static var listeningQuizRedo: String { tr("listening_quiz_redo") }
     /// Five quick questions to set up your sound again

@@ -194,11 +194,14 @@ struct SettingsScreen: View {
                            alternateIcons: UIApplication.shared.supportsAlternateIcons,
                            diagnosticLog: settings.keepDiagnosticLog,
                            pureBlack: settings.pureBlack,
-                           karaokeModel: settings.karaokeSeparation || app.karaokeModel.state != .notInstalled)
+                           karaokeModel: settings.karaokeSeparation || app.karaokeModel.state != .notInstalled,
+                           profileSync: app.profileSync.status != .unavailable,
+                           settingsSync: app.profileSync.status != .connected)
     }
 
     private var backup: SettingsBackup {
-        SettingsBackup(settings: settings, stats: app.replayStats, searchHistory: app.searchHistory)
+        SettingsBackup(settings: settings, stats: app.replayStats, searchHistory: app.searchHistory,
+                       listeningIsShared: app.profileSync.sharesListening)
     }
 
     private static func read(_ url: URL) throws -> Data {
@@ -505,6 +508,12 @@ struct SettingsScreen: View {
         case .importData:
             SettingsRow(symbol: "square.and.arrow.down", title: L10n.importData,
                         subtitle: importStatus ?? L10n.importDataSubtitle) { confirmImport = true }
+        case .profileSync:
+            SettingsRow(symbol: "checkmark.icloud", title: L10n.profileSync, subtitle: L10n.profileSyncSubtitle,
+                        value: app.profileSync.status == .connected ? L10n.connected
+                            : app.profileSync.status == .needsReconnect ? L10n.profileSyncReconnect : nil) {
+                router.present(.profileSync)
+            }
         case .settingsSync:
             SettingsToggleRow(symbol: "arrow.triangle.2.circlepath", title: L10n.settingsSync,
                               subtitle: L10n.settingsSyncSubtitle, isOn: $settings.settingsSync)

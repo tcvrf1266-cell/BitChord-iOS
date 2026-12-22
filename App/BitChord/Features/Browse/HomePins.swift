@@ -55,12 +55,19 @@ final class HomePins {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        reload()
+    }
+
+    /// Reads the pins again, after the profile sync brought another device's.
+    func reload() {
         if let data = defaults.data(forKey: Self.key),
            let saved = try? JSONDecoder().decode([HomePin].self, from: data) {
             pins = saved
         } else if let data = defaults.data(forKey: Self.legacyKey),
                   let saved = try? JSONDecoder().decode([BrowseItem].self, from: data) {
             pins = saved.map(HomePin.page)
+        } else {
+            pins = []
         }
     }
 

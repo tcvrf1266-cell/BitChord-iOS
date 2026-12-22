@@ -73,6 +73,16 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertNotNil(info.tip)
     }
 
+    func testTheProfileRowReplacesTheSettingsSyncOnceConnectedAndHasItsExplanation() throws {
+        XCTAssertFalse(ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(""))).contains(.profileSync))
+        let connected = ids(SettingsCatalog.groups(visibility: SettingsVisibility(profileSync: true, settingsSync: false), search: SettingsSearch("")))
+        XCTAssertTrue(connected.contains(.profileSync))
+        XCTAssertFalse(connected.contains(.settingsSync))
+        let info = try XCTUnwrap(SettingsRowID.profileSync.info)
+        XCTAssertNotNil(info.details)
+        XCTAssertNotNil(info.tip)
+    }
+
     func testLyricsRowsFollowSyncedLyrics() {
         let off = ids(SettingsCatalog.groups(visibility: SettingsVisibility(syncedLyrics: false), search: SettingsSearch("")))
         XCTAssertFalse(off.contains(.lyricsSources))

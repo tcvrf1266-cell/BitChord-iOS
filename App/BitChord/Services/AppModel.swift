@@ -245,6 +245,14 @@ final class AppModel {
 
     /// The settings, kept in step with the other devices signed in to the same account.
     @ObservationIgnored private(set) lazy var settingsSync = SettingsSync(settings: settings, repository: repository, accounts: accounts)
+    /// The whole profile, in step across the listener's devices (takes over from ``settingsSync``
+    /// once connected). Off in tests, which must not find a real sign-in.
+    @ObservationIgnored private(set) lazy var profileSync = ProfileSync(
+        clientID: launch.integratesWithSystem ? ProfileSync.clientID : "",
+        values: ProfileValues(settings: settings, sources: sourceRegistry, written: { [weak self] keys in self?.profileWritten(keys) }),
+        stats: replayStats,
+        account: { [accounts] in accounts.isSignedIn ? accounts.activeAccountId : nil }
+    )
 
     /// Play-history pings, so plays show in the account's YouTube Music history.
     @ObservationIgnored private(set) lazy var historyTracker: PlaybackHistoryTracker = {
@@ -576,6 +584,7 @@ final class AppModel {
         trackers.append(ChangeTracker.track({ [settings] in settings.settingsSync }, initial: false) { [weak self] on in
             if on { self?.syncAccount(force: true) }
         })
+        profileSync.start(isInForeground: { [weak self] in self?.isInForeground ?? false })
         listenTogether.start()
         // Keep the audio output route snapshot fresh even while Now Playing is closed (e.g. Discord status).
         outputRouteTask?.cancel()
@@ -648,28 +657,57 @@ final class AppModel {
     /// The app went to the background: write the restart snapshot now.
     func didEnterBackground() {
         player.flushPersistence()
-        settingsSync.pushInBackground()
+        sendProfile()
     }
 
-    /// Brings the settings in line with the account's copy (at most every five minutes unless
-    /// `force`), then offers the listening quiz to an account that hasn't taken it.
+    /// Sends what changed here to the listener's other devices, held open if the app is suspended.
+    func sendProfile() {
+        if profileSync.connection != nil { profileSync.syncInBackground() } else { settingsSync.pushInBackground() }
+    }
+
+    /// Brings this device in line with the account's copy: the whole profile where it is
+    /// connected, otherwise the settings (at most every five minutes unless `force`). Then offers
+    /// what a newly signed-in account hasn't been offered.
     func syncAccount(force: Bool) {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.settingsSync.syncNow(force: force)
-            self.offerListeningQuizIfDue()
+            await self.profileSync.syncIfDue(force: force)
+            if self.profileSync.connection == nil || self.profileSync.status == .off {
+                await self.settingsSync.syncNow(force: force)
+            }
+            self.offerWhatIsDue()
         }
     }
 
     /// Once per account, after sign-in, when the app is on screen and nothing but the sign-in page
-    /// is presented. Waits for the account's settings to be read, so a quiz answered on another
-    /// device isn't asked again here.
-    private func offerListeningQuizIfDue() {
-        guard isInForeground, !settings.onboardingDone, accounts.isSignedIn,
-              let listener = accounts.listenerKey, settingsSync.pulledFor == listener else { return }
+    /// is presented: the profile on every device, then the listening quiz. The quiz waits for the
+    /// account's settings to be read, so one answered on another device isn't asked again here.
+    func offerWhatIsDue() {
+        guard isInForeground, accounts.isSignedIn, let listener = accounts.listenerKey else { return }
         switch router.sheet {
-        case nil, .googleSignIn?: router.presentAfterTransition(.listeningQuiz)
+        case nil, .googleSignIn?: break
         default: return
+        }
+        if profileSync.shouldOffer {
+            profileSync.markOffered()
+            router.presentAfterTransition(.profileSync)
+        } else if !settings.onboardingDone,
+                  settingsSync.pulledFor == listener || profileSync.settledFor == accounts.activeAccountId {
+            router.presentAfterTransition(.listeningQuiz)
+        }
+    }
+
+    /// The profile sync wrote `keys` underneath the stores that keep a copy of them.
+    private func profileWritten(_ keys: Set<String>) {
+        HomePins.shared.reload()
+        HiddenSongs.shared.reload()
+        TabLayout.shared.reload()
+        AIPlaylistAccounts.shared.reload()
+        searchHistory.reload()
+        if keys.contains("def." + LanguageBundle.overrideKey) { languageRevision += 1 }
+        if keys.contains("cred.spotify_spdc_token") {
+            let tokens = spotifyTokens
+            Task { await tokens.reset() }
         }
     }
 

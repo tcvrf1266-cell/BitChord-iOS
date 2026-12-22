@@ -1071,6 +1071,10 @@ public final class AppSettings {
         return applied
     }
 
+    /// The Keychain names of every credential in the settings, for the profile sync: the one
+    /// caller that carries them between the listener's own devices.
+    public nonisolated static var credentialNames: [String] { CredentialKey.allCases.map(\.rawValue) }
+
     // MARK: Reading
 
     private func readAll() {

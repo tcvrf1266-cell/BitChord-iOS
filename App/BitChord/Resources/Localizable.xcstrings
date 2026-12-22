@@ -117934,6 +117934,57 @@
         }
       }
     },
+    "settings_info_profile_sync" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps the whole app the same on every device where you use the same Google account."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantiene tutta l'app uguale su ogni dispositivo in cui usi lo stesso account Google."
+          }
+        }
+      }
+    },
+    "settings_info_profile_sync_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It covers settings, API keys, Spotify and Discord sign-ins, music sources, pinned and hidden items, search history and Replay. You connect each device once with \"Continue with Google\"; from then on a change made on one goes up within moments and reaches the others when you open the app. If two devices change the same thing, the later change wins. Replay adds up what you play on each device, without counting anything twice. Everything is kept in a hidden folder of your own Google Drive that only BitChord uses: it takes very little space, nobody else can get to it, and BitChord can't see your other files. Downloaded songs, the song cache and the diagnostic log stay on each device."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprende impostazioni, chiavi API, accessi a Spotify e Discord, sorgenti musicali, elementi fissati e nascosti, cronologia delle ricerche e Replay. Colleghi ogni dispositivo una volta sola con «Continua con Google»; da lì in poi una modifica fatta su uno parte entro pochi istanti e arriva agli altri quando apri l'app. Se due dispositivi cambiano la stessa cosa, vince la modifica più recente. Replay somma ciò che ascolti su ogni dispositivo, senza contare nulla due volte. Tutto resta in una cartella nascosta del tuo Google Drive usata solo da BitChord: occupa pochissimo spazio, nessun altro può accedervi e BitChord non può vedere gli altri tuoi file. Brani scaricati, cache dei brani e log diagnostico restano su ciascun dispositivo."
+          }
+        }
+      }
+    },
+    "settings_info_profile_sync_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect it, even with a single device: if you change iPhone or delete the app by mistake, you get everything back."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collegalo anche se hai un solo dispositivo: se cambi iPhone o elimini l'app per sbaglio, ritrovi tutto."
+          }
+        }
+      }
+    },
     "settings_info_share_diagnostic_log" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -119135,6 +119186,431 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le impostazioni seguono il tuo account Google sugli altri dispositivi"
+          }
+        }
+      }
+    },
+    "profile_sync" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profile on every device"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profilo su tutti i dispositivi"
+          }
+        }
+      }
+    },
+    "profile_sync_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings, keys, connected accounts and Replay, the same on every device of yours"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impostazioni, chiavi, account collegati e Replay uguali su tutti i tuoi dispositivi"
+          }
+        }
+      }
+    },
+    "profile_sync_reconnect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnect"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ricollega"
+          }
+        }
+      }
+    },
+    "profile_sync_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your profile, on every device"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo profilo, su ogni dispositivo"
+          }
+        }
+      }
+    },
+    "profile_sync_intro" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings, API keys, Spotify, Discord, music sources and Replay: on a new iPhone or iPad you find them all as you left them. What you change on one device changes on the others, by itself."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impostazioni, chiavi API, Spotify, Discord, sorgenti musicali e Replay: su un nuovo iPhone o iPad ritrovi tutto come l'hai lasciato. Quello che cambi su un dispositivo cambia anche sugli altri, da solo."
+          }
+        }
+      }
+    },
+    "profile_sync_privacy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It's kept in a hidden folder of your own Google Drive, reserved for BitChord. Only you can get to it, and BitChord can't see your other files."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutto resta in una cartella nascosta del tuo Google Drive, riservata a BitChord. Solo tu puoi accedervi e BitChord non può vedere gli altri tuoi file."
+          }
+        }
+      }
+    },
+    "profile_sync_continue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue with Google"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continua con Google"
+          }
+        }
+      }
+    },
+    "profile_sync_choose_account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the same Google account on every device. It's needed only once on each."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli lo stesso account Google su ogni dispositivo. Serve una volta sola su ciascuno."
+          }
+        }
+      }
+    },
+    "profile_sync_not_now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not now"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non ora"
+          }
+        }
+      }
+    },
+    "profile_sync_working" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for your profile…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerco il tuo profilo…"
+          }
+        }
+      }
+    },
+    "profile_sync_reconnect_text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google asks you to sign in again to keep this device in step. Nothing has been lost."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google chiede di accedere di nuovo per tenere aggiornato questo dispositivo. Non hai perso nulla."
+          }
+        }
+      }
+    },
+    "profile_sync_declined" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google didn't give access to the hidden folder. Try again and leave the permission ticked."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google non ha dato accesso alla cartella nascosta. Riprova e lascia spuntato il permesso."
+          }
+        }
+      }
+    },
+    "profile_sync_could_not_connect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't connect. Check the connection and try again."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collegamento non riuscito. Controlla la connessione e riprova."
+          }
+        }
+      }
+    },
+    "profile_sync_on_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your profile is in step"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo profilo è sincronizzato"
+          }
+        }
+      }
+    },
+    "profile_sync_on_text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device shares its settings, keys, connected accounts and Replay with your others. There's nothing to do."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo dispositivo condivide impostazioni, chiavi, account collegati e Replay con gli altri tuoi. Non devi fare nulla."
+          }
+        }
+      }
+    },
+    "profile_sync_account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google account"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account Google"
+          }
+        }
+      }
+    },
+    "profile_sync_last" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last sync"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ultima sincronizzazione"
+          }
+        }
+      }
+    },
+    "profile_sync_syncing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Syncing…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizzo…"
+          }
+        }
+      }
+    },
+    "profile_sync_now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync now"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizza ora"
+          }
+        }
+      }
+    },
+    "profile_sync_disconnect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnect this device"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scollega questo dispositivo"
+          }
+        }
+      }
+    },
+    "profile_sync_disconnect_text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything stays on this device and in your Google Drive, but changes no longer travel. If you connect it again, it takes the profile as it is then."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutto resta su questo dispositivo e nel tuo Google Drive, ma le modifiche non si propagano più. Se lo ricolleghi, prende il profilo com'è in quel momento."
+          }
+        }
+      }
+    },
+    "profile_sync_offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No connection right now. It carries on by itself when it's back."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ora non c'è connessione. Riprende da sola appena torna."
+          }
+        }
+      }
+    },
+    "profile_sync_storage_full" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Google Drive is full: free some space to go on syncing."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo Google Drive è pieno: libera spazio per continuare a sincronizzare."
+          }
+        }
+      }
+    },
+    "profile_sync_newer_version" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another device has a newer BitChord. Update this one to go on syncing."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un altro dispositivo ha un BitChord più recente. Aggiorna questo per continuare a sincronizzare."
+          }
+        }
+      }
+    },
+    "profile_sync_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The last sync didn't work (%1$@). It tries again by itself."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'ultima sincronizzazione non è riuscita (%1$@). Riprova da sola."
           }
         }
       }
