@@ -49,7 +49,8 @@ final class TempoReturnTests: EngineTestCase {
             figures.append("\(name) \(Int((seconds * 1_000).rounded())) ms")
             return seconds
         }
-        _ = await measure("no change", steps: 1) { _ in player.defaultRate = 1 }
+        let still = await lost(on: player, steps: 0, over: 1) { _ in }
+        figures.append("no change \(Int((still * 1_000).rounded())) ms")
         _ = await measure("16 × playImmediately", steps: 16) { player.playImmediately(atRate: $0) }
         _ = await measure("16 × rate, waiting", steps: 16) { player.rate = $0 }
         _ = await measure("16 × rate, not waiting", steps: 16, waits: false) { player.rate = $0 }
@@ -59,8 +60,6 @@ final class TempoReturnTests: EngineTestCase {
         _ = await measure("1 × rate, not waiting", steps: 1, waits: false) { player.rate = $0 }
         let once = await measure("1 × playImmediately", steps: 1) { player.playImmediately(atRate: $0) }
         XCTAssertLessThan(once, 0.1, figures.joined(separator: ", "))
-        // Said on every run, so the figures can be read without a failure.
-        XCTContext.runActivity(named: "lost: " + figures.joined(separator: ", ")) { _ in }
         print("TEMPO-COST " + figures.joined(separator: ", "))
     }
 
@@ -76,15 +75,15 @@ final class TempoReturnTests: EngineTestCase {
         await waitUntil("fading", timeout: 8) { h.engine.crossfade.phase == .fading }
         let player = h.engine.deck(h.engine.activeDeckID).player
         var rates: [Float] = []
-        let watching = player.observe(\.rate, options: [.new]) { _, change in
-            guard let rate = change.newValue else { return }
-            MainActor.assumeIsolated { rates.append(rate) }
+        let end = Date().addingTimeInterval(7)
+        while Date() < end {
+            let rate = player.rate
+            if rate > 0, rate != rates.last { rates.append(rate) }
+            await pause(for: 0.01)
         }
-        await waitUntil("the fade over", timeout: 6) { !h.engine.isTransitioning }
-        await pause(for: 5)
-        watching.invalidate()
+        XCTAssertFalse(h.engine.isTransitioning)
         XCTAssertEqual(player.rate, 1, accuracy: 0.001)
-        XCTAssertEqual(rates.filter { abs($0 - 1.1) > 0.001 }, [1], "one change, straight to the song's own tempo")
+        XCTAssertEqual(rates, [1.1, 1], "one change, straight to the song's own tempo")
         let glitches = h.engine.deck(h.engine.activeDeckID).recentGlitches
         XCTAssertEqual(glitches, [], "nothing lost on the way back")
         withExtendedLifetime(planner) {}
