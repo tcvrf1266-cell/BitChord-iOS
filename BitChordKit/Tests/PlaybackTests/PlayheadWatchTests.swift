@@ -125,6 +125,33 @@ final class PlayheadWatchTests: XCTestCase {
         XCTAssertEqual(hiccups.first?.lost ?? 0, 0.5, accuracy: 0.02)
     }
 
+    /// The 1.11.137 log: 50 ms lost at every quarter-second step of a tempo ease, each under the
+    /// tick tolerance, 0.8 s in all.
+    func testSmallLossesThatAddUpAreOneHiccup() {
+        var watch = PlayheadWatch()
+        var ticks = even(from: 100, media: 10, count: 4)            // last: 100.75 → 10.75
+        for step in 1...16 {
+            let steps = Double(step)
+            ticks.append((100.75 + steps * 0.25, 10.75 + steps * 0.2))
+        }
+        ticks += even(from: 105.0, media: 14.2, count: 24)
+        let hiccups = feed(ticks, watch: &watch)
+        XCTAssertEqual(hiccups.count, 1)
+        XCTAssertEqual(hiccups.first?.inPieces, true)
+        XCTAssertGreaterThan(hiccups.first?.lost ?? 0, 0.6)
+        XCTAssertLessThan(hiccups.first?.lost ?? 1, 0.85)
+    }
+
+    /// A Bluetooth clock running a tenth of a percent slow is not audio lost.
+    func testAClockSlightlyOffIsQuiet() {
+        var watch = PlayheadWatch()
+        let ticks = (0..<400).map { (step: Int) -> (TimeInterval, TimeInterval) in
+            let wall: TimeInterval = Double(step) * 0.25
+            return (100 + wall, 10 + wall * 0.999)
+        }
+        XCTAssertEqual(feed(ticks, watch: &watch), [])
+    }
+
     func testASeekOrAPauseStartsTheComparisonOver() {
         var watch = PlayheadWatch()
         _ = feed(even(from: 100, media: 10, count: 4), watch: &watch)

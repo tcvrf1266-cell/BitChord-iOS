@@ -85,6 +85,8 @@ def hiccup_cause(hiccup: Entry, entries: list[Entry], window: float = 3.0) -> st
     before = [e for e in entries if 0 <= (hiccup.at - e.at).total_seconds() <= window and e is not hiccup]
     if any(e.category == "Playback" and e.text.startswith("handoff at") for e in before):
         return "crossfade handoff"
+    if any(e.category == "Playback" and e.text.startswith("tempo back from") for e in before):
+        return "tempo set back after a blend"
     if any(e.category == "Playback" and "at a seek to" in e.text for e in before):
         return "seek"
     if any(e.category == "Playback" and e.text.startswith("clock started") for e in before):
@@ -301,6 +303,9 @@ def report(entries: list[Entry], context: int) -> str:
         causes = Counter(hiccup_cause(entry, entries) for entry, _ in hiccups)
         lines.append("- What came just before each hiccup (3 s): "
                      + ", ".join(f"{cause} {count}" for cause, count in causes.most_common()))
+    tempo = find(r"^tempo back from [\d.]+ to [\d.]+ in one change: (-?\d+) ms of the song lost", entries, "Playback")
+    if tempo:
+        lines.append(f"- Tempo set back after a blend: {len(tempo)}; song lost each time: {ms([float(m.group(1)) for _, m in tempo])}")
     quiets = find(r"^quiet: ", entries, "Glitch")
     lines.append(f"- Quiet stretches (deck turned down with no fade running): **{len(quiets)}**")
     for entry, _ in quiets[:5]:

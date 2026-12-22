@@ -536,14 +536,16 @@ final class PlaybackDeck: TransitionDeck {
     /// A change on a deck that is sounding goes through `playImmediately(atRate:)`, not `rate =`.
     /// With waiting to minimise stalls on (``startPlayer()``), setting `rate` makes AVPlayer judge the
     /// buffer again, and a stream it calls not "likely to keep up" stops until ``startIfBuffered()``
-    /// starts it: the timebase read 0 at rate 0.99 right after a blend, and Automix's sixteen-step
-    /// ease back to the song's own tempo lost 3 to 4 s of audio in stutters (log 2026-12-15).
+    /// starts it: the timebase read 0 at rate 0.99 right after a blend, and Automix's return to the
+    /// song's own tempo lost 3 to 4 s of audio in stutters (log 2026-12-15). Even so a change costs
+    /// about 50 ms of the song (log 2026-12-20), so a rate the deck already plays at changes nothing.
     var rate: Float {
         get { player.defaultRate }
         set {
             player.defaultRate = newValue
             guard player.rate != 0 else { return }
             if player.timeControlStatus == .playing {
+                guard player.rate != newValue else { return }
                 player.playImmediately(atRate: newValue)
             } else {
                 player.rate = newValue
@@ -942,7 +944,8 @@ extension PlaybackDeck {
         record(DeckGlitch(kind: .hiccup(lost: hiccup.lost), itemID: entry.item.id, at: hiccup.at))
         guard countGlitchLine() else { return }
         TrackLog.w(Self.glitchCategory, "hiccup: \(Int((hiccup.lost * 1_000).rounded())) ms of audio not heard at "
-            + "\(String(format: "%.1f", hiccup.at))s over \(String(format: "%.2f", hiccup.span))s while playing, no stall reported; "
+            + "\(String(format: "%.1f", hiccup.at))s over \(String(format: "%.2f", hiccup.span))s"
+            + (hiccup.inPieces ? " in small pieces" : "") + " while playing, no stall reported; "
             + "deck \(id.rawValue) at gain \(String(format: "%.2f", volume)), rate \(player.rate), "
             + "\(String(format: "%.1f", loadedAhead(of: entry)))s buffered ahead, \(entry.item.id)", about: entry.item.trackID)
     }
