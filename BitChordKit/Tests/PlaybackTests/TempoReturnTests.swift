@@ -10,57 +10,28 @@ import XCTest
 /// every blend played off tempo, and only after those.
 @MainActor
 final class TempoReturnTests: EngineTestCase {
-    /// Seconds of audio lost while `changes` run on a deck playing at 1.1, and in the second after.
-    private func lost(on player: AVPlayer, steps: Int, over length: TimeInterval, _ change: (Float) -> Void) async -> TimeInterval {
+    /// Seconds of audio lost when `change` takes a deck playing at 1.1 back to 1, within a second.
+    private func lost(on player: AVPlayer, _ change: (Float) -> Void) async -> TimeInterval {
         player.playImmediately(atRate: 1.1)
         await pause(for: 1)
-        var rate = 1.1
-        var expected: TimeInterval = 0
         let media = player.currentTime().seconds
-        var last = ProcessInfo.processInfo.systemUptime
-        func tally() {
-            let now = ProcessInfo.processInfo.systemUptime
-            expected += (now - last) * rate
-            last = now
-        }
-        for step in 0..<steps {
-            await pause(for: length / Double(steps))
-            tally()
-            rate = 1.1 - 0.1 * Double(step + 1) / Double(steps)
-            change(Float(rate))
-        }
+        let start = ProcessInfo.processInfo.systemUptime
         await pause(for: 1)
-        tally()
-        return expected - (player.currentTime().seconds - media)
+        let changed = ProcessInfo.processInfo.systemUptime
+        change(1)
+        await pause(for: 1)
+        let end = ProcessInfo.processInfo.systemUptime
+        return (changed - start) * 1.1 + (end - changed) - (player.currentTime().seconds - media)
     }
 
-    func testWhatARateChangeCostsAPlayingDeck() async throws {
-        executionTimeAllowance = 180
-        let item = try tone(90, name: "tempo-cost")
+    func testOneRateChangeCostsAPlayingDeckAlmostNothing() async throws {
+        let item = try tone(20, name: "tempo-cost")
         let h = harness(queue: [item])
         h.engine.load(item, playWhenReady: true)
         await waitUntil("playing") { h.engine.isPlaying && h.engine.position > 0.3 }
         let player = h.engine.deck(h.engine.activeDeckID).player
-
-        var figures: [String] = []
-        func measure(_ name: String, steps: Int, waits: Bool = true, _ change: (Float) -> Void) async -> TimeInterval {
-            player.automaticallyWaitsToMinimizeStalling = waits
-            let seconds = await lost(on: player, steps: steps, over: steps == 1 ? 1 : 4, change)
-            figures.append("\(name) \(Int((seconds * 1_000).rounded())) ms")
-            return seconds
-        }
-        let still = await lost(on: player, steps: 0, over: 1) { _ in }
-        figures.append("no change \(Int((still * 1_000).rounded())) ms")
-        _ = await measure("16 × playImmediately", steps: 16) { player.playImmediately(atRate: $0) }
-        _ = await measure("16 × rate, waiting", steps: 16) { player.rate = $0 }
-        _ = await measure("16 × rate, not waiting", steps: 16, waits: false) { player.rate = $0 }
-        _ = await measure("16 × setRate, not waiting", steps: 16, waits: false) {
-            player.setRate($0, time: .invalid, atHostTime: .invalid)
-        }
-        _ = await measure("1 × rate, not waiting", steps: 1, waits: false) { player.rate = $0 }
-        let once = await measure("1 × playImmediately", steps: 1) { player.playImmediately(atRate: $0) }
-        XCTAssertLessThan(once, 0.1, figures.joined(separator: ", "))
-        print("TEMPO-COST " + figures.joined(separator: ", "))
+        let once = await lost(on: player) { player.playImmediately(atRate: $0) }
+        XCTAssertLessThan(once, 0.1)
     }
 
     /// The song's own tempo comes back once: every change is a moment the song stops.
