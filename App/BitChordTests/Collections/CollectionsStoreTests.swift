@@ -556,6 +556,48 @@ final class PlaylistManagementTests: XCTestCase {
         XCTAssertEqual(closed, [CollectionsFixtures.playlistId])
     }
 
+    /// A refused removal or deletion says so and leaves the song and the playlist where they are.
+    func testARefusedRemovalOrDeletionSaysSoAndChangesNothing() async throws {
+        let (store, service) = makeCollectionsStore()
+        var notices = 0
+        var forgotten: [String] = []
+        store.notify = { _, _ in notices += 1 }
+        store.playlistDeleted = { forgotten.append($0) }
+        let mine = UserPlaylist(playlistId: "PLmine", title: "Mine", subtitle: "", thumbnailUrl: nil)
+        service.playlists = [mine]
+        service.owned["VLPLmine"] = true
+        service.songPages[CollectionsFixtures.playlistId] = .init(songs: CollectionsFixtures.playlistSongs, continuation: nil, owned: true)
+        await store.loadPlaylists()
+        await store.openPage(CollectionsFixtures.playlistId, seed: nil, type: .playlist)
+
+        service.failWrites = true
+        await store.removeFromPlaylist(CollectionsFixtures.playlistId, song: CollectionsFixtures.playlistSongs[1])
+        XCTAssertEqual(notices, 1)
+        XCTAssertEqual(store.page(CollectionsFixtures.playlistId)?.songs.value?.count, CollectionsFixtures.playlistSongs.count)
+        await store.deletePlaylist(mine)
+        XCTAssertEqual(notices, 2)
+        XCTAssertEqual(store.playlists.map(\.playlistId), ["PLmine"])
+        XCTAssertEqual(forgotten, [])
+
+        service.failWrites = false
+        await store.deletePlaylist(mine)
+        XCTAssertEqual(forgotten, ["VLPLmine"], "its pin is let go once it is really gone")
+    }
+
+    /// The open page stopped short (its second part failed): a song further down is looked for in
+    /// the whole playlist, not added twice.
+    func testASongPastTheLoadedPartOfAPlaylistIsNotAddedTwice() async throws {
+        let (store, service) = makeCollectionsStore()
+        let first = CollectionsFixtures.song("a", "A"), later = CollectionsFixtures.song("z", "Z")
+        let long = UserPlaylist(playlistId: "PLlong", title: "Long", subtitle: "", thumbnailUrl: nil)
+        service.songPages[long.browseId] = .init(songs: [first], continuation: "lost", owned: true)
+        service.allSongsById[long.browseId] = [first, later]
+        await store.openPage(long.browseId, seed: nil, type: .playlist)
+        let already = await store.addToPlaylist(long, songs: [later])
+        XCTAssertEqual(already, true)
+        XCTAssertTrue(service.added.isEmpty)
+    }
+
     /// Adding a suggestion moves it from Suggested into the track list.
     func testAddingASuggestedSongMovesItIntoThePlaylist() async {
         let (store, service) = makeCollectionsStore()
