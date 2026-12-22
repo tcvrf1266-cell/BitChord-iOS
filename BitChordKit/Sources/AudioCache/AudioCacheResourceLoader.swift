@@ -33,6 +33,8 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
     /// The byte ranges AVFoundation asked for and hasn't been handed in full yet.
     private var openReads: [ObjectIdentifier: Range<Int64>] = [:]
     private var hasOpened = false
+    /// Fetching the fragment headers of a long YouTube file (see ``fetchFragmentHeads(of:)``).
+    private var fragmentHeads: Task<Void, Never>?
 
     init(key: AudioCacheKey, source: (any AudioRangeDataSource)?, store: AudioCacheStore, retryDelays: [Duration] = []) {
         self.key = key
@@ -77,6 +79,7 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
     deinit {
         let running = lock.withLock { tasks.values }
         for task in running { task.cancel() }
+        fragmentHeads?.cancel()
     }
 
     // MARK: Serving
@@ -116,12 +119,61 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
         defer { lock.withLock { openReads[read] = nil } }
         do {
             try await serveBytes(range, info: info) { request.respond(with: $0) }
+            if opening { startFragmentHeads(length: info.contentLength) }
         } catch {
             // A precisely timed FLAC or MP3 won't open until it has looked for a tag at the file's
             // end. With those bytes out of reach (offline, on a copy only partly here), a read that
             // ends short lets it open and play what is here; failing it would fail the asset.
             guard !Task.isCancelled, !AudioCacheStore.isCancellation(error), range.lowerBound > 0,
                   info.contentLength - range.lowerBound <= Self.tailProbeBytes else { throw error }
+        }
+    }
+
+    /// How much of each fragment is fetched ahead: its `moof`, about 2 KB for ten seconds of audio.
+    private static let fragmentHeadBytes: Int64 = 4 * 1_024
+    /// How many of them are asked for at once.
+    private static let fragmentHeadRequests = 8
+
+    /// Starts ``fetchFragmentHeads(of:)`` for a file longer than the first fetch brings anyway.
+    private func startFragmentHeads(length: Int64) {
+        guard let source, source.isCacheable, source.requiresYouTubeDurationFix, length > AudioCacheStore.lingerBytes else { return }
+        lock.withLock {
+            guard fragmentHeads == nil else { return }
+            fragmentHeads = Task { [key, store] in
+                await Self.fetchFragmentHeads(of: key, length: length, from: source, into: store)
+            }
+        }
+    }
+
+    /// Brings the header of every fragment past the first megabyte onto disk, several at a time.
+    ///
+    /// AVFoundation visits each `moof` of a fragmented file in turn before it says what tracks the
+    /// file has, so opening one cost a round trip for every ten seconds of music: on cellular 3.9 s
+    /// for a 6-minute song and 4.6 s for an 8.5-minute one. The file's `sidx` says where they all
+    /// are. Nothing depends on this: what it doesn't bring is fetched when it is asked for, as before.
+    private static func fetchFragmentHeads(of key: AudioCacheKey, length: Int64, from source: any AudioRangeDataSource, into store: AudioCacheStore) async {
+        let started = ContinuousClock.now
+        do {
+            // The opening is on its way with the fetch the first request began, so this joins it.
+            let indexBytes = min(length, 16 * 1_024)
+            try await store.fill(key, range: 0..<indexBytes, source: source)
+            guard let head = await store.read(key, at: 0, maxLength: indexBytes) else { return }
+            // Nearer ones come with that same fetch, which a request ahead of it would cut short.
+            let starts = FragmentedMP4Durations.fragmentStarts(in: head).filter { $0 >= AudioCacheStore.lingerBytes && $0 < length }
+            guard !starts.isEmpty else { return }
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for (index, start) in starts.enumerated() {
+                    if index >= fragmentHeadRequests { _ = try await group.next() }
+                    group.addTask {
+                        try await store.fill(key, range: start..<min(length, start + fragmentHeadBytes), source: source, exact: true)
+                    }
+                }
+                try await group.waitForAll()
+            }
+            TrackLog.d(AudioCacheStore.category, "\(key): \(starts.count) fragment headers fetched in \(started.duration(to: .now))", about: key.trackID)
+        } catch {
+            guard !Task.isCancelled, !AudioCacheStore.isCancellation(error) else { return }
+            TrackLog.d(AudioCacheStore.category, "\(key): fragment headers not fetched ahead: \(error.localizedDescription)", about: key.trackID)
         }
     }
 

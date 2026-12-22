@@ -33,6 +33,10 @@ struct SongActionsSheet: View {
     @State private var audioSpecs: DownloadedAudioSpecs?
     @State private var links: Song?
     @State private var resolvingLinks = false
+    /// The artists to choose from, once a joint credit has been looked up.
+    @State private var artistChoices: [ArtistLink] = []
+    @State private var resolvingArtists = false
+    @State private var visible = true
 
     private var localAudioURL: URL? {
         model.downloadLibrary.savedFileURL(for: song.videoId)
@@ -104,6 +108,15 @@ struct SongActionsSheet: View {
                         SleepTimerPicker(accent: palette.accentColor, divider: palette.dividerColor) { pickingSleepTimer = false }
                     } else if pickingSpeed {
                         PlaybackSpeedPicker(accent: palette.accentColor, divider: palette.dividerColor) { pickingSpeed = false }
+                    } else if !artistChoices.isEmpty {
+                        SheetPanelHeader(title: L10n.openArtist, subtitle: song.title) { artistChoices = [] }
+                        SheetDivider(color: palette.dividerColor)
+                        ForEach(artistChoices, id: \.browseId) { artist in
+                            SheetActionRow(symbol: "person", label: artist.name, accent: palette.accentColor,
+                                           identifier: "songActions.artist.\(artist.browseId)") {
+                                openArtist(artist.browseId, name: artist.name)
+                            }
+                        }
                     } else if showingSongInfo {
                         SongInfoPanel(song: song, palette: palette) { showingSongInfo = false }
                     } else if viewingAudioQuality, let specs = resolvedAudioSpecs {
@@ -139,6 +152,7 @@ struct SongActionsSheet: View {
             await loadAudioQualityIfAvailable()
         }
         .onDisappear {
+            visible = false
             // A failure is worth stating once, not again next week.
             if case .failed = store.service.downloadState(song.videoId) { store.service.dismissDownloadFailure(song.videoId) }
         }
@@ -253,11 +267,11 @@ struct SongActionsSheet: View {
         } else if resolvingLinks {
             loadingRow(symbol: AppSymbol.album, label: L10n.openAlbum, palette: palette)
         }
-        if let artistId {
+        if resolvingArtists {
+            loadingRow(symbol: "person", label: L10n.openArtist, palette: palette)
+        } else if let artistId {
             SheetActionRow(symbol: "person", label: L10n.openArtist, accent: palette.accentColor, identifier: "songActions.openArtist") {
-                // Never the track's cover for an artist: that page loads its own picture.
-                openPage(.artist(browseId: artistId, seed: BrowseItem(browseId: artistId, title: song.artist, subtitle: L10n.artist,
-                                                                       thumbnailUrl: nil, type: .artist)))
+                chooseArtist(lead: artistId)
             }
         } else if resolvingLinks {
             loadingRow(symbol: "person", label: L10n.openArtist, palette: palette)
@@ -370,6 +384,34 @@ struct SongActionsSheet: View {
         resolvingLinks = true
         links = try? await model.repository.trackLinks(videoId: song.videoId)
         resolvingLinks = false
+    }
+
+    /// Opens the artist, or asks which one for a song by several (Android 1.11): a row only carries
+    /// the first one's page, so the others are looked up when they are wanted. A lookup that finds no
+    /// second page, or fails, opens the first as before.
+    private func chooseArtist(lead: String) {
+        guard !isOffline, song.artist != song.primaryArtist else {
+            openArtist(lead, name: song.artist)
+            return
+        }
+        resolvingArtists = true
+        Task {
+            let found = (try? await model.repository.artistLinks(videoId: song.videoId)) ?? []
+            resolvingArtists = false
+            // The sheet may have been closed while the answer was on its way.
+            guard visible else { return }
+            if found.count > 1 {
+                artistChoices = found
+            } else {
+                openArtist(lead, name: song.artist)
+            }
+        }
+    }
+
+    private func openArtist(_ browseId: String, name: String) {
+        // Never the track's cover for an artist: that page loads its own picture.
+        openPage(.artist(browseId: browseId, seed: BrowseItem(browseId: browseId, title: name, subtitle: L10n.artist,
+                                                              thumbnailUrl: nil, type: .artist)))
     }
 
     private func close() {

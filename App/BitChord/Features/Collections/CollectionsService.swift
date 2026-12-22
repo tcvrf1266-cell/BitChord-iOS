@@ -31,6 +31,8 @@ protocol CollectionsService: AnyObject {
     func allSongs(_ browseId: String) async throws -> [Song]
     func shelfItems(_ browseId: String) async throws -> [ShelfItem]
     func playlistOwned(_ browseId: String) async throws -> Bool?
+    /// What YouTube Music would play on after a track, the track itself first.
+    func radio(_ videoId: String) async throws -> [Song]
 
     func setSaved(playlistId: String, saved: Bool) async throws
     func setSubscribed(channelId: String, subscribed: Bool) async throws
@@ -121,6 +123,7 @@ final class LiveCollectionsService: CollectionsService {
     func allSongs(_ browseId: String) async throws -> [Song] { try await repository.allSongs(browseId: browseId) }
     func shelfItems(_ browseId: String) async throws -> [ShelfItem] { try await repository.shelfItems(browseId: browseId) }
     func playlistOwned(_ browseId: String) async throws -> Bool? { try await repository.playlistOwned(browseId: browseId) }
+    func radio(_ videoId: String) async throws -> [Song] { try await repository.radio(videoId: videoId) }
     func setSaved(playlistId: String, saved: Bool) async throws { try await repository.setSaved(playlistId: playlistId, saved: saved) }
     func setSubscribed(channelId: String, subscribed: Bool) async throws {
         try await repository.setSubscribed(channelId: channelId, subscribed: subscribed)
