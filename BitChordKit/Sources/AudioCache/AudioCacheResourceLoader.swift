@@ -164,6 +164,9 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
 
     private func progressiveView(_ info: AudioContentInfo) async -> ProgressiveMP4View? {
         guard info.contentType == AudioContentType.mpeg4Audio else { return nil }
+        // A copy put together from segments (it alone knows its length ahead of its bytes) has no
+        // index, and may have less than one read's worth to give yet: nothing to wait for.
+        guard source?.knownDuration == nil else { return nil }
         let task = lock.withLock {
             if let progressive { return progressive }
             let task = Task { [key, store, source] in
