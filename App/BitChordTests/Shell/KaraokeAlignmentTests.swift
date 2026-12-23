@@ -76,6 +76,12 @@ final class KaraokeAlignmentTests: XCTestCase {
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let loaded = try await asset.loadTracks(withMediaType: .audio).first
         let track = try XCTUnwrap(loaded)
+        let opened = await Task.detached {
+            KaraokeSongReader.open(url: url, asset: asset, track: track, playable: 30, indexed: false, onlyFromTheTop: false)
+        }.value
+        let (reader, note) = try XCTUnwrap(opened)
+        print("READING \(reader.method.logName): \(note)")
+        XCTAssertNotEqual(reader.method, .fromTheTop, note)
 
         let processors = [AudioDSPProcessor(facts: StreamFactsBook()), AudioDSPProcessor(facts: StreamFactsBook())]
         let recorders = processors.map(TapRecorder.init)
@@ -100,8 +106,8 @@ final class KaraokeAlignmentTests: XCTestCase {
         let afterTheSeek = await playedInto(processors, "after a seek", engine)
         engine.pause()
         for recorder in recorders { recorder.printTimeline(against: song, rate: Self.rate) }
-        try await check("from the top", fromTheTop, song, asset, track)
-        try await check("after a seek", afterTheSeek, song, asset, track)
+        try await check("from the top", fromTheTop, song, reader)
+        try await check("after a seek", afterTheSeek, song, reader)
     }
 
     /// A stem holding what the player played last, taken from the deck again when it is full.
@@ -116,9 +122,9 @@ final class KaraokeAlignmentTests: XCTestCase {
         return stem
     }
 
-    private func check(_ what: String, _ stem: VocalStemBuffer, _ song: [Float], _ asset: AVAsset, _ track: AVAssetTrack) async throws {
+    private func check(_ what: String, _ stem: VocalStemBuffer, _ song: [Float], _ reader: KaraokeSongReader) async throws {
         let started = Date()
-        let check = await Task.detached { KaraokeStemJob.measureAlignment(buffer: stem, asset: asset, track: track) }.value
+        let check = await Task.detached { KaraokeStemJob.measureAlignment(buffer: stem, reader: reader) }.value
         guard case .measured(let offset, let match, _) = check else { return XCTFail("\(what): nothing measured") }
         print("ALIGNMENT \(what): \(offset) frames, match \(match), measured in \(Date().timeIntervalSince(started)) s")
         XCTAssertGreaterThan(match, 0.99, "\(what): offset \(offset)")
@@ -128,7 +134,7 @@ final class KaraokeAlignmentTests: XCTestCase {
         XCTAssertLessThan(worst, 0.001, "\(what): the song \(offset) frames on is what was played")
 
         // In step: the quick look around the offset agrees.
-        let again = await Task.detached { KaraokeStemJob.measureAlignment(buffer: stem, asset: asset, track: track, near: offset) }.value
+        let again = await Task.detached { KaraokeStemJob.measureAlignment(buffer: stem, reader: reader, near: offset) }.value
         guard case .measured(let near, let nearMatch, _) = again else { return XCTFail("\(what): nothing measured again") }
         XCTAssertEqual(near, offset, what)
         XCTAssertGreaterThan(nearMatch, 0.99, what)

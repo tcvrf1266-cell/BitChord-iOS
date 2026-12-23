@@ -42,8 +42,8 @@ struct KaraokeSource: Sendable {
 /// source frame (``VocalStemBuffer/readProbe()``). The job decodes the same frames itself and
 /// cross-correlates the two: the lag is the offset between the player's timeline and its own, which
 /// it sets on the buffer (``VocalStemBuffer/confirm(offset:run:)``). Only a confirmed match lets the
-/// voice play. The decode is exact; it is the times the player gives its tap that are off (a 96 kHz
-/// FLAC: 50 to 110 ms on an iPhone), by an amount that holds until the next seek. This runs beside
+/// voice play. The job reads the song exactly (``KaraokeSongReader``); it is the times the player
+/// gives its tap that are off, by an amount that holds until the next seek. This runs beside
 /// the separation, so the voice is in step as soon as its first window is ready.
 ///
 /// ``state`` says what is going on, for the label above the slider.
@@ -86,6 +86,8 @@ final class KaraokeStemJob {
     @ObservationIgnored private var hold: KaraokeVoiceState.Hold?
     @ObservationIgnored private var waitingForSong = false
     @ObservationIgnored private var highQuality = false
+    /// Set when the job's own reads of this song turned out not to be where they say.
+    @ObservationIgnored private var readsFromTheTop = false
     /// The seconds of the song the high-quality model separated.
     @ObservationIgnored private var highQualitySeconds = IndexSet()
 
@@ -110,6 +112,7 @@ final class KaraokeStemJob {
         self.token = token
         self.trackID = trackID
         hold = nil
+        readsFromTheTop = false
         waitingForSong = false
         highQuality = separator.quality == .high
         highQualitySeconds = IndexSet()
@@ -169,14 +172,14 @@ final class KaraokeStemJob {
 
     /// The voice's buffer for the copy of the song now playing: handed to its deck, still empty,
     /// so the check against the player runs while the first window is separated.
-    private func adopt(_ stem: VocalStemBuffer, asset: AVAsset, track: AVAssetTrack, token: UUID) {
+    private func adopt(_ stem: VocalStemBuffer, reader: KaraokeSongReader, token: UUID) {
         guard self.token == token, task != nil else { return }
         self.stem = stem
         highQualitySeconds = IndexSet()
         _ = handOver()
         aligner?.cancel()
         aligner = Task.detached(priority: .utility) { [weak self] in
-            await Self.keepInStep(job: self, token: token, buffer: stem, asset: asset, track: track)
+            await Self.keepInStep(job: self, token: token, buffer: stem, reader: reader)
         }
     }
 
@@ -186,6 +189,15 @@ final class KaraokeStemJob {
         guard let stem, let trackID, expected == nil || expected === stem else { return false }
         for processor in processors { processor.setKaraokeStem(stem, forTrack: trackID) }
         return true
+    }
+
+    /// The offset moved while the player's times didn't: what the job reads isn't where it says, and
+    /// neither is the voice made from it.
+    private func readingMoved(token: UUID) {
+        guard self.token == token, !readsFromTheTop else { return }
+        DebugLog.w("Karaoke", "karaoke: the song's stretches don't stay in place; reading it from the top from now on")
+        readsFromTheTop = true
+        stem?.unalign()
     }
 
     private func report(token: UUID, hold: KaraokeVoiceState.Hold? = nil, waitingForSong: Bool = false, highQuality: Bool) {
@@ -317,7 +329,7 @@ final class KaraokeStemJob {
             let result = await separate(job: job, token: token, trackID: trackID, source: song.source, itemDuration: song.itemDuration,
                                         cachedCopy: cachedCopy, separator: &separator)
             switch result {
-            case .anotherCopy:
+            case .anotherCopy, .anotherReading:
                 await report()
             case .notYet:
                 await report(waiting: true)
@@ -338,6 +350,8 @@ final class KaraokeStemJob {
         case stopped
         /// The player reads the song from another copy now.
         case anotherCopy
+        /// The song's stretches didn't stay in place against the player: read it from the top.
+        case anotherReading
         /// Too little of the copy is on disk to open it.
         case notYet
         case failed(String)
@@ -356,15 +370,25 @@ final class KaraokeStemJob {
               let duration = [itemDuration, assetDuration].compactMap({ $0 }).first(where: { $0.isFinite && $0 > 1 }) else {
             return source.readyFraction < 1 ? .notYet : .failed("no audio track or length in \(source.label)")
         }
-        // The rate the audio really decodes to, from a moment of it.
-        guard let sampleRate = await onQueue(decodeQueue, { decode(asset: asset, track: track, from: 0, to: 0.5)?.sampleRate }) else {
+        // Whether the file knows where its audio is; the option above only asks for a precise answer.
+        let indexed = (try? await AVURLAsset(url: source.url).load(.providesPreciseDurationAndTiming)) ?? false
+        let playable = source.readyFraction >= 1 ? duration : source.readyFraction * duration - 3
+        // A file without an index is tried a little way in: that much has to be there.
+        guard indexed || source.readyFraction >= 1 || playable > 10 else { return .notYet }
+        let onlyFromTheTop = await MainActor.run { job?.readsFromTheTop ?? false }
+        let url = source.url
+        guard let (reader, note) = await onQueue(decodeQueue, {
+            KaraokeSongReader.open(url: url, asset: asset, track: track, playable: playable, indexed: indexed, onlyFromTheTop: onlyFromTheTop)
+        }) else {
             return source.readyFraction < 1 ? .notYet : .failed("decode of \(source.label)")
         }
+        let sampleRate = reader.sampleRate
         let buffer = VocalStemBuffer(sampleRate: sampleRate, frameCount: Int((duration * sampleRate).rounded(.up)))
         DebugLog.i("Karaoke", String(format: "karaoke: separating %@ (%@ engine, model on CPU; %.0f Hz, stored at %.0f Hz, %.0f MB for the song)",
                                      source.label, separator.quality == .high ? "Alta qualita" : "Rapido",
                                      sampleRate, buffer.storageRate, Double(buffer.byteSize) / 1_000_000))
-        await MainActor.run { job?.adopt(buffer, asset: asset, track: track, token: token) }
+        DebugLog.i("Karaoke", "karaoke: reading the song \(reader.method.logName) (\(note))")
+        await MainActor.run { job?.adopt(buffer, reader: reader, token: token) }
 
         var pause: Pause?
         var windows = 0
@@ -385,9 +409,11 @@ final class KaraokeStemJob {
             if Task.isCancelled { break }
 
             // Pauses: checked before every window, logged when they change.
-            let player: (background: Bool, position: TimeInterval, playing: Bool) = await MainActor.run {
-                (UIApplication.shared.applicationState == .background, job?.engine.position ?? 0, job?.engine.isPlaying ?? false)
+            let player: (background: Bool, position: TimeInterval, playing: Bool, fromTheTop: Bool) = await MainActor.run {
+                (UIApplication.shared.applicationState == .background, job?.engine.position ?? 0, job?.engine.isPlaying ?? false,
+                 job?.readsFromTheTop ?? false)
             }
+            if player.fromTheTop, reader.method != .fromTheTop { return .anotherReading }
             let playhead = max(0, min(player.position, duration))
             guard let start = nextWindow(in: buffer, playhead: playhead, lead: player.playing ? pace.expected : 0) else {
                 // All in: the model goes; the voice stays on the deck and in step (``keepInStep``).
@@ -455,11 +481,12 @@ final class KaraokeStemJob {
             let voiceModel = separator
             let before = tail
             let outcome: WindowOutcome = await onQueue(decodeQueue) {
-                separateWindow(asset: asset, track: track, from: from, to: to, start: start,
+                separateWindow(reader: reader, from: from, to: to, start: start,
                                duration: duration, buffer: buffer, tail: before, separator: voiceModel)
             }
             if Task.isCancelled { break }
             let published: Int
+            let reading: Double
             switch outcome {
             case .failed(let why) where separator.quality == .high:
                 DebugLog.w("Karaoke", "karaoke: the high-quality model failed at \(Int(start)) s (\(why)); the bundled one goes on")
@@ -470,9 +497,10 @@ final class KaraokeStemJob {
                 continue
             case .failed(let why):
                 return .failed("\(why) at \(Int(start)) s")
-            case .done(let count, let rest):
+            case .done(let count, let rest, let seconds):
                 published = count
                 tail = rest
+                reading = seconds
             }
             guard published > 0 else { return .failed("no progress at \(Int(start)) s") }
             windows += 1
@@ -485,8 +513,8 @@ final class KaraokeStemJob {
                 let position = max(0, min(job?.engine.position ?? 0, duration))
                 return Double(buffer.readyEnd(from: Int(position * sampleRate))) / sampleRate - position
             }
-            DebugLog.i("Karaoke", String(format: "karaoke: voice ready %.0f–%.0f s (window %d in %.2f s, app CPU %.2f s, %.0f Hz, %.0f s ahead)",
-                                         start, end, windows, wall, cpu, sampleRate, max(reserve, 0)))
+            DebugLog.i("Karaoke", String(format: "karaoke: voice ready %.0f–%.0f s (window %d in %.2f s, app CPU %.2f s, %.0f Hz, %.0f s ahead, read in %.2f s)",
+                                         start, end, windows, wall, cpu, sampleRate, max(reserve, 0), reading))
             // What the large model costs this iPhone, once it is loaded and working.
             if high, windows <= 2 { DebugLog.i("Karaoke", "karaoke: with the high-quality model loaded: \(AppHealthMonitor.snapshot())") }
             if pace.tookTooLong(wall, window: plan.window, reserve: reserve) {
@@ -513,18 +541,22 @@ final class KaraokeStemJob {
     /// Keeps the voice on the playing deck and measures it against what the player plays: at once
     /// after a start or a seek (the voice waits for it), then every ``alignmentCheckInterval``, or
     /// at once when the player's time moved.
-    private nonisolated static func keepInStep(job: KaraokeStemJob?, token: UUID, buffer: VocalStemBuffer, asset: AVAsset, track: AVAssetTrack) async {
+    private nonisolated static func keepInStep(job: KaraokeStemJob?, token: UUID, buffer: VocalStemBuffer, reader: KaraokeSongReader) async {
         var measured: (start: Int, run: Int64)?
         var logged: (offset: Int, run: Int64, matched: Bool)?
         var lastCheck = Date.distantPast
         var steps: Int64 = 0
         var doubtful = false
+        var moves = 0
+        // Reading from the top takes a second or two far into a song, and stays in place.
+        let interval = reader.method == .fromTheTop ? alignmentCheckInterval * 10 : alignmentCheckInterval
         while !Task.isCancelled {
             guard await MainActor.run(body: { job?.handOver(buffer) ?? false }) else { return }
             let aligned = buffer.isAligned
             // Paused, the same moment would be measured over and over.
             if let probe = buffer.readProbe(), measured.map({ $0 != (probe.start, probe.run) }) ?? true,
-               !aligned || doubtful || buffer.timeSteps != steps || Date().timeIntervalSince(lastCheck) >= alignmentCheckInterval {
+               !aligned || doubtful || buffer.timeSteps != steps || Date().timeIntervalSince(lastCheck) >= interval {
+                let stepped = doubtful || buffer.timeSteps != steps
                 // A step in the last moments is only half in the probe: once more after this.
                 doubtful = buffer.timeSteps != steps
                 steps = buffer.timeSteps
@@ -532,12 +564,19 @@ final class KaraokeStemJob {
                 lastCheck = Date()
                 let known = buffer.offsetFrames
                 var check = aligned
-                    ? await onQueue(alignQueue) { measureAlignment(buffer: buffer, asset: asset, track: track, near: known) } : .noProbe
+                    ? await onQueue(alignQueue) { measureAlignment(buffer: buffer, reader: reader, near: known) } : .noProbe
                 if case .measured(_, let match, _) = check, match >= alignmentMatch {} else {
-                    check = await onQueue(alignQueue) { measureAlignment(buffer: buffer, asset: asset, track: track) }
+                    check = await onQueue(alignQueue) { measureAlignment(buffer: buffer, reader: reader) }
                 }
                 if case .measured(let offset, let match, let run) = check, !Task.isCancelled {
                     if match >= alignmentMatch {
+                        if let last = logged, last.matched, last.run == run, !stepped, abs(last.offset - offset) > 2 {
+                            moves += 1
+                            if moves == 2, reader.method != .fromTheTop {
+                                await MainActor.run { job?.readingMoved(token: token) }
+                                return
+                            }
+                        }
                         buffer.confirm(offset: offset, run: run)
                         // A line for every start and seek, and for an offset that moved.
                         if logged.map({ $0.run != run || !$0.matched || abs($0.offset - offset) > 2 }) ?? true {
@@ -564,7 +603,8 @@ final class KaraokeStemJob {
     }
 
     private enum WindowOutcome: Sendable {
-        case done(published: Int, tail: VoiceTail?)
+        /// `reading`: how long decoding the stretch took, seconds.
+        case done(published: Int, tail: VoiceTail?, reading: Double)
         case failed(String)
     }
 
@@ -589,10 +629,12 @@ final class KaraokeStemJob {
 
     /// Decodes `from ..< to`, separates it, and stores the part from `start` on (to the song's end
     /// when the window reaches it) into `buffer`.
-    private nonisolated static func separateWindow(asset: AVAsset, track: AVAssetTrack, from: Double, to: Double, start: Double,
+    private nonisolated static func separateWindow(reader: KaraokeSongReader, from: Double, to: Double, start: Double,
                                                    duration: Double, buffer: VocalStemBuffer, tail: VoiceTail?,
                                                    separator: KaraokeSeparator) -> WindowOutcome {
-        guard var audio = decode(asset: asset, track: track, from: from, to: to) else { return .failed("decode") }
+        let clock = Date()
+        guard var audio = reader.decode(from: from, to: to) else { return .failed("decode") }
+        let reading = Date().timeIntervalSince(clock)
         guard abs(buffer.sampleRate - audio.sampleRate) < 0.5 else { return .failed("sample rate changed") }
         // Stored samples sit every `factor` frames from frame 0: start the decode on that grid.
         let factor = buffer.factor
@@ -628,7 +670,7 @@ final class KaraokeStemJob {
                 right += [Float](repeating: 0, count: wanted - right.count)
             }
         }
-        return .done(published: buffer.store(from: storeFrom, left: left, right: right), tail: rest)
+        return .done(published: buffer.store(from: storeFrom, left: left, right: right), tail: rest, reading: reading)
     }
 
     enum AlignmentCheck: Sendable {
@@ -640,7 +682,7 @@ final class KaraokeStemJob {
     /// The player's last half second (the probe) against the job's own decode of the same frames:
     /// the lag with the best normalised cross-correlation of the centre signal, anywhere in the
     /// search or, with `near`, close to that offset only.
-    nonisolated static func measureAlignment(buffer: VocalStemBuffer, asset: AVAsset, track: AVAssetTrack, near: Int? = nil) -> AlignmentCheck {
+    nonisolated static func measureAlignment(buffer: VocalStemBuffer, reader: KaraokeSongReader, near: Int? = nil) -> AlignmentCheck {
         guard let probe = buffer.readProbe(), probe.samples.count > 1_000 else { return .noProbe }
         // Silence aligns with anything.
         var energy: Float = 0
@@ -651,8 +693,8 @@ final class KaraokeStemJob {
         let centre = near ?? 0
         let from = max(0, Double(probe.start + centre - search) / rate)
         let to = Double(probe.start + centre + probe.samples.count + search) / rate
-        guard to > from, let audio = decode(asset: asset, track: track, from: from, to: to) else { return .noProbe }
-        let offset = bestLag(player: probe.samples, playerStart: probe.start + centre, mine: zip(audio.left, audio.right).map { ($0 + $1) * 0.5 },
+        guard to > from, let audio = reader.decode(from: from, to: to) else { return .noProbe }
+        let offset = bestLag(player: probe.samples, playerStart: probe.start + centre, mine: audio.centre,
                              mineStart: audio.firstFrame, step: buffer.factor, search: search)
         return offset.map { .measured(offset: centre + $0.offset, match: $0.match, run: probe.run) } ?? .noProbe
     }
@@ -702,64 +744,6 @@ final class KaraokeStemJob {
             if exact == nil || match > exact!.match { exact = (at + mineStart - playerStart, match) }
         }
         return exact
-    }
-
-    private struct DecodedAudio: Sendable {
-        var left: [Float]
-        var right: [Float]
-        var sampleRate: Double
-        /// The source frame of `left[0]`, from the first buffer's presentation time.
-        var firstFrame: Int
-    }
-
-    private nonisolated static func decode(asset: AVAsset, track: AVAssetTrack, from: Double, to: Double) -> DecodedAudio? {
-        guard to > from, let reader = try? AVAssetReader(asset: asset) else { return nil }
-        reader.timeRange = CMTimeRange(start: CMTime(seconds: from, preferredTimescale: 192_000),
-                                       end: CMTime(seconds: to, preferredTimescale: 192_000))
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
-            AVFormatIDKey: kAudioFormatLinearPCM,
-            AVLinearPCMIsFloatKey: true,
-            AVLinearPCMBitDepthKey: 32,
-            AVLinearPCMIsNonInterleaved: false,
-            AVLinearPCMIsBigEndianKey: false,
-        ])
-        output.alwaysCopiesSampleData = false
-        guard reader.canAdd(output) else { return nil }
-        reader.add(output)
-        guard reader.startReading() else { return nil }
-        var left: [Float] = []
-        var right: [Float] = []
-        var sampleRate = 0.0
-        var firstFrame: Int?
-        while let sample = output.copyNextSampleBuffer() {
-            guard let format = CMSampleBufferGetFormatDescription(sample),
-                  let description = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee,
-                  let block = CMSampleBufferGetDataBuffer(sample) else { continue }
-            let channels = Int(description.mChannelsPerFrame)
-            let frames = CMSampleBufferGetNumSamples(sample)
-            guard channels > 0, frames > 0, description.mSampleRate > 0 else { continue }
-            if firstFrame == nil {
-                sampleRate = description.mSampleRate
-                firstFrame = Int((CMSampleBufferGetPresentationTimeStamp(sample).seconds * sampleRate).rounded())
-                left.reserveCapacity(Int((to - from + 0.5) * sampleRate))
-                right.reserveCapacity(Int((to - from + 0.5) * sampleRate))
-            }
-            var data = [Float](repeating: 0, count: frames * channels)
-            let status = data.withUnsafeMutableBytes { bytes in
-                CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: bytes.count, destination: bytes.baseAddress!)
-            }
-            guard status == kCMBlockBufferNoErr else {
-                reader.cancelReading()
-                return nil
-            }
-            for frame in 0..<frames {
-                let base = frame * channels
-                left.append(data[base])
-                right.append(data[base + min(1, channels - 1)])
-            }
-        }
-        guard reader.status == .completed, let firstFrame, !left.isEmpty else { return nil }
-        return DecodedAudio(left: left, right: right, sampleRate: sampleRate, firstFrame: firstFrame)
     }
 
     /// The app's CPU time so far (user + system, every thread), for the log: separation runs
