@@ -17,19 +17,24 @@ public struct SourceConfig: Codable, Hashable, Sendable, Identifiable {
     public var baseUrl: String
     /// JioSaavn is opt-in because catalogue matches can select the wrong recording.
     public var enabled: Bool
+    /// Which of an addon's own qualities the listener chose for Lossless (``AddonQualityOption/value``),
+    /// or nil for Automatic: the best the addon lists. Android's field of the same name.
+    public var pickedQuality: String?
 
     public init(
         id: String = UUID().uuidString.lowercased(),
         kind: SourceKind,
         label: String = "",
         baseUrl: String = "",
-        enabled: Bool? = nil
+        enabled: Bool? = nil,
+        pickedQuality: String? = nil
     ) {
         self.id = id
         self.kind = kind
         self.label = label
         self.baseUrl = baseUrl
         self.enabled = enabled ?? (kind != .jioSaavn)
+        self.pickedQuality = pickedQuality
     }
 
     /// What the Sources screen and the player show. Never blank.
@@ -47,7 +52,7 @@ public struct SourceConfig: Codable, Hashable, Sendable, Identifiable {
         !kind.needsServer || baseUrl.nonBlank != nil
     }
 
-    private enum CodingKeys: String, CodingKey { case id, kind, label, baseUrl, enabled }
+    private enum CodingKeys: String, CodingKey { case id, kind, label, baseUrl, enabled, pickedQuality }
 
     /// Android's `SourceConfig` defaults, so a stored entry missing a field still loads. A kind this
     /// build doesn't know is a decode failure; ``SourceConfigStore`` drops that one entry only.
@@ -59,7 +64,8 @@ public struct SourceConfig: Codable, Hashable, Sendable, Identifiable {
             kind: kind,
             label: try c.decodeIfPresent(String.self, forKey: .label) ?? "",
             baseUrl: try c.decodeIfPresent(String.self, forKey: .baseUrl) ?? "",
-            enabled: try c.decodeIfPresent(Bool.self, forKey: .enabled)
+            enabled: try c.decodeIfPresent(Bool.self, forKey: .enabled),
+            pickedQuality: try? c.decodeIfPresent(String.self, forKey: .pickedQuality)
         )
     }
 }

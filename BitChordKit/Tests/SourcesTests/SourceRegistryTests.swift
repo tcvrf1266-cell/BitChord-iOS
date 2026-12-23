@@ -189,7 +189,7 @@ final class SourceRegistryTests: XCTestCase {
         registry.add(SourceConfig(kind: .addon, baseUrl: "https://a.example"))
         registry.setEnabled(registry.configs.first { $0.kind == .jioSaavn }!.id, true)
         XCTAssertEqual(registry.activeForPlayback(.playback(.lossless)).map(\.kind), [.addon, .jioSaavn, .youtube])
-        XCTAssertEqual(registry.activeForPlayback(.playback(.high)).map(\.kind), [.jioSaavn, .youtube])
+        XCTAssertEqual(registry.activeForPlayback(.playback(.high)).map(\.kind), [.addon, .jioSaavn, .youtube])
         XCTAssertEqual(registry.activeForPlayback(.playback(.low)).map(\.kind), [.youtube])
     }
 
@@ -298,6 +298,28 @@ final class SourceRegistryTests: XCTestCase {
         let youtube = SourceConfig(id: "yt", kind: .youtube)
         let ids = SourceRegistry.enabledConfigs([first, copy, otherKey, youtube]).map(\.id)
         XCTAssertEqual(ids, ["a", "c", "yt"])
+    }
+
+    /// The accounts of one addon answer in turns, so the quality chosen on one is chosen on all.
+    @MainActor
+    func testAPickedQualityIsSharedByTheAddonsAccountsAndSurvivesStorage() throws {
+        let registry = makeRegistry()
+        registry.add(SourceConfig(id: "one", kind: .addon, baseUrl: "https://addon.example/key1"))
+        registry.add(SourceConfig(id: "two", kind: .addon, baseUrl: "https://addon.example/key2"))
+        registry.add(SourceConfig(id: "other", kind: .addon, baseUrl: "https://other.example/key"))
+        registry.setPickedQuality("two", "cd")
+        XCTAssertEqual(["one", "two", "other"].map { registry.config($0)?.pickedQuality }, ["cd", "cd", nil])
+
+        let stored = try JSONEncoder().encode(registry.config("one"))
+        XCTAssertEqual(try JSONDecoder().decode(SourceConfig.self, from: stored).pickedQuality, "cd")
+        let older = Data(#"{"id":"a","kind":"ADDON","label":"","baseUrl":"https://a.example","enabled":true}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(SourceConfig.self, from: older).pickedQuality)
+
+        registry.setPickedQuality("one", nil)
+        XCTAssertNil(registry.config("two")?.pickedQuality)
+        let jio = registry.configs.first { $0.kind == .jioSaavn }!
+        registry.setPickedQuality(jio.id, "cd")
+        XCTAssertNil(registry.config(jio.id)?.pickedQuality, "only an addon has qualities of its own")
     }
 
     func testAccountsOnOneAddonServerTakeTurns() {

@@ -328,10 +328,12 @@ final class QualityUpgradeLifecycleTests: XCTestCase {
 
     // MARK: The ceiling
 
-    /// Wi-Fi's lossless ceiling, then High on cellular: High pays for JioSaavn but not an add-on.
+    /// Wi-Fi's lossless ceiling, then High on cellular: High pays for a compressed copy, an
+    /// add-on's included, but not for a FLAC.
     func testTheCeilingInForceDecidesWhichSourcesAStreamMayComeFrom() {
         let high = QualityUpgrade(search: search, requestForNow: { .playback(.high) }, streamChoice: StreamChoice(), nerdStats: stats)
         XCTAssertFalse(high.permitsForPlayback(flac()), "an add-on's FLAC")
+        XCTAssertTrue(high.permitsForPlayback(Streams.make("cdn.addon.test", codec: "aac", kbps: 256, origin: .addon)), "its AAC")
         XCTAssertTrue(high.permitsForPlayback(Streams.make("aac.saavncdn.com", codec: "aac", kbps: 320, origin: .jioSaavn)))
         XCTAssertTrue(high.permitsForPlayback(Streams.youTubeOpus), "YouTube is permitted on every rung")
         XCTAssertTrue(upgrade.permitsForPlayback(flac()), "lossless pays for everything")

@@ -168,8 +168,11 @@ public final class PlaybackQualityCeiling: Observable, @unchecked Sendable {
     public var isCellularCeilingActive: Bool { network.status.isMetered == true }
 
     /// What to ask the resolver for, for a stream started now (Android `SourceResolver.requestForNow`):
-    /// Lossless → the lossless tier from every source; High → best lossy, addons skipped; Medium →
+    /// Lossless → the lossless tier from every source; High → best lossy, addons included; Medium →
     /// YouTube's best; Low → YouTube capped at 64 kbps.
+    ///
+    /// High because the connection measures too slow for the quality chosen (``AdaptiveQuality``)
+    /// leaves the addons out: a weak link gets the quickest start, not one more server to wait on.
     ///
     /// "Direct source stream" rides along: Always waits for the ranked sources
     /// (``StreamRequest/waitsForSources``), Queue only reads ahead from them
@@ -179,7 +182,10 @@ public final class PlaybackQualityCeiling: Observable, @unchecked Sendable {
     public var currentRequest: StreamRequest {
         // Typed and `self.`-qualified: Swift 6.2 (Xcode 26) reads the bare names as the locals being declared.
         let (directSource, inParty): (DirectSourceStream, Bool) = lock.withLock { (self.directSource, self.inParty) }
-        return .playback(effectiveQuality, directSource: inParty ? .off : directSource)
+        let quality = effectiveQuality
+        var request = StreamRequest.playback(quality, directSource: inParty ? .off : directSource)
+        if quality == .high, chosenQuality == .lossless { request.permittedSources.remove(.addon) }
+        return request
     }
 
     /// Whether this device is in a Listen Together party; the app keeps it in step.

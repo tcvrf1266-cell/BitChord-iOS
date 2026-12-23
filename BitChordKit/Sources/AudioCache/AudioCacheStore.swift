@@ -358,7 +358,8 @@ actor AudioCacheStore {
         for key in await keys(ofTrack: trackID) {
             let prefix = await cachedPrefixBytes(key)
             guard prefix > 0 else { continue }
-            found.append(AudioCacheRendition(key: key, contentLength: max(0, entries[key]?.contentLength ?? 0), cachedPrefix: prefix))
+            found.append(AudioCacheRendition(key: key, contentLength: max(0, entries[key]?.contentLength ?? 0), cachedPrefix: prefix,
+                                             maybeCompressed: entries[key]?.contentType.map(AudioContentType.compressedContainers.contains) ?? false))
         }
         return found.sorted { ($0.contentLength, $0.key) < ($1.contentLength, $1.key) }
     }

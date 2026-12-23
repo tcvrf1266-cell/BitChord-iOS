@@ -326,7 +326,7 @@ public final class VersionAudioAligner: @unchecked Sendable {
         if let provider = renditions,
            let watch = URL(string: "bitchord://watch?v=\(track.videoId)") {
             let onDisk = provider.renditions(of: watch)
-            let sameSource = onDisk.filter { !$0.key.hasSuffix("#alt") }.max { $0.cachedPrefix < $1.cachedPrefix }
+            let sameSource = onDisk.filter { !$0.key.contains("#alt") }.max { $0.cachedPrefix < $1.cachedPrefix }
             let pick = sameSource.flatMap { $0.cachedPrefix >= Self.minAlignmentPrefixBytes ? $0 : nil }
                 ?? onDisk.max { $0.cachedPrefix < $1.cachedPrefix }
             if let pick { return pick.fileURL }

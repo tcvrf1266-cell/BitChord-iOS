@@ -602,13 +602,17 @@ public struct AudioCacheRendition: Hashable, Sendable {
     public var contentLength: Int64
     /// Bytes on disk contiguously from the start.
     public var cachedPrefix: Int64
+    /// Whether its container is one compressed audio comes in (AAC in MP4, MP3). An MP4 can hold
+    /// ALAC or an Atmos mix too, so this is "may be", never proof.
+    public var maybeCompressed: Bool
 
     public var isComplete: Bool { contentLength > 0 && cachedPrefix >= contentLength }
 
-    public init(key: AudioCacheKey, contentLength: Int64, cachedPrefix: Int64) {
+    public init(key: AudioCacheKey, contentLength: Int64, cachedPrefix: Int64, maybeCompressed: Bool = false) {
         self.key = key
         self.contentLength = contentLength
         self.cachedPrefix = cachedPrefix
+        self.maybeCompressed = maybeCompressed
     }
 }
 

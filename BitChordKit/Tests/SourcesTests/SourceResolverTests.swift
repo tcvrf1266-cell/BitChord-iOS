@@ -606,6 +606,23 @@ final class SourceResolverTests: XCTestCase {
         XCTAssertEqual(stream.sourceConfigId, "addon")
     }
 
+    /// High asks the addons for their compressed copy: one that answers with a FLAC anyway is
+    /// passed over, for playback and for the upgrade alike. Lossless takes it.
+    @MainActor
+    func testHighTakesAnAddonsCompressedCopyAndNotItsFlac() async throws {
+        let flac = FakeSource("flac", after: 0, format: StreamFormat(codec: "flac"), kind: .addon)
+        let aac = FakeSource("aac", after: 0, format: StreamFormat(codec: "mp4", kbps: 256), kind: .addon)
+        let target = TrackMatcher.targetOf(song(raceTitle, raceArtist, "2:00", id: "yt123"))
+        let (both, bothRegistry) = resolver([flac, aac])
+        seed(bothRegistry, [flac, aac])
+        let high = try await both.substituteForYouTube(target, request: .playback(.high))
+        XCTAssertEqual(high?.sourceConfigId, "aac")
+        let lossless = try await both.substituteForYouTube(target, request: .playback(.lossless))
+        XCTAssertEqual(lossless?.sourceConfigId, "flac")
+        let better = try await both.upgradeFor(target, playing: StreamFormat(codec: "mp4a", kbps: 129), request: .playback(.high))
+        XCTAssertEqual(better?.sourceConfigId, "aac")
+    }
+
     /// A source-backed track plays from its pin; a disabled pin is not reopened, and the track
     /// falls to another source.
     @MainActor

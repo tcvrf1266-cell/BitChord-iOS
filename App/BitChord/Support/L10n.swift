@@ -3785,4 +3785,28 @@ enum L10n {
     static var audioFirstSubtitle: String { tr("audio_first_subtitle") }
     /// The mini player takes on the colour of the cover
     static var tintedMiniPlayerSubtitle: String { tr("tinted_mini_player_subtitle") }
+    /// FLAC from your add-ons, from CD quality up to 24-bit/192 kHz
+    static var audioQualityLosslessDetail: String { tr("audio_quality_lossless_detail") }
+    /// Compressed at 256–320 kbps, from your add-ons or JioSaavn
+    static var audioQualityHighDetail: String { tr("audio_quality_high_detail") }
+    /// YouTube Music only, usually about 128 kbps
+    static var audioQualityMediumDetail: String { tr("audio_quality_medium_detail") }
+    /// YouTube Music at its smallest, about 64 kbps
+    static var audioQualityLowDetail: String { tr("audio_quality_low_detail") }
+    /// Add-on quality
+    static var addonQuality: String { tr("addon_quality") }
+    /// Quality: %1$s
+    static func addonQualityLine(_ a1: String) -> String { String(format: tr("addon_quality_line"), locale: LanguageBundle.locale, a1) }
+    /// What Lossless asks this add-on for
+    static var addonQualitySubtitle: String { tr("addon_quality_subtitle") }
+    /// Automatic
+    static var addonQualityAutomatic: String { tr("addon_quality_automatic") }
+    /// The best one the add-on lists
+    static var addonQualityAutomaticDetail: String { tr("addon_quality_automatic_detail") }
+    /// Which of its own qualities this add-on is asked for when BitChord plays in Lossless. The list comes from the add-on.
+    static var addonQualityInfo: String { tr("addon_quality_info") }
+    /// With Automatic, BitChord asks for the best quality on the list. Choose one yourself if you want smaller files, for example CD instead of Hi-Res. It also applies to Lossless downloads, and to every account you have on the same add-on. Songs already in the cache keep the copy they have. On High, BitChord always asks for the add-on's compressed copy, whatever you choose here; on Medium and Low the add-on isn't used.
+    static var addonQualityInfoMore: String { tr("addon_quality_info_more") }
+    /// Leave it on Automatic. To use less mobile data, set On mobile data to High instead.
+    static var addonQualityInfoTip: String { tr("addon_quality_info_tip") }
 }
