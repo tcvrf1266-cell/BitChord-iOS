@@ -518,6 +518,7 @@ final class PlaybackSourceFactory {
     /// and not pinned, YouTube's copy isn't played off the disk before the ranked sources are asked
     /// (Android's `settleDirectEntry`), so nil and the race runs. If YouTube wins it, its entry
     /// serves the bytes; a source's answer fills its own key, so YouTube's needn't be deleted.
+    /// The same goes for a first upgrade's copy (`hifi`) that looks compressed.
     nonisolated static func cachedCopy(among known: [AudioCacheRendition], videoId: String, pinned: Bool,
                                        wantsLossless: Bool, atmosAllowed: Bool, offline: Bool,
                                        asksSourcesFirst: Bool = false) -> AudioCacheKey? {
@@ -530,7 +531,10 @@ final class PlaybackSourceFactory {
         }
         preferred.append(.youtube(videoId: videoId))
         if let key = preferred.first(where: whole.contains) {
-            if asksSourcesFirst, !pinned, !offline, key == .youtube(videoId: videoId) { return nil }
+            // An upgrade kept while High was in force is the sources' compressed copy; lossless is
+            // wanted here, so it is no reason to skip asking them either.
+            let compressed = key.rendition == "hifi" && complete.contains { $0.key == key && $0.maybeCompressed }
+            if asksSourcesFirst, !pinned, !offline, compressed || key == .youtube(videoId: videoId) { return nil }
             return key
         }
         guard offline else { return nil }
@@ -758,7 +762,7 @@ final class PlaybackSourceFactory {
             if let cache, stream.origin != .youtube, SegmentedAudioSource.handles(stream),
                let source = await segmented?.source(for: stream, refresh: foundAgain, listening: { await MainActor.run { factory?.isPlaying(song.videoId) ?? true } }) {
                 let key = sourceKey.map { AudioCacheKey.source($0.configId, track: $0.trackId) }
-                    ?? .substitute(videoId: song.videoId, atmosAllowed: atmos)
+                    ?? .substitute(videoId: song.videoId, atmosAllowed: atmos, lossless: wanted.wantsLossless)
                 playingKeys.set(key.rawValue, for: song.videoId, item: itemID)
                 let factory = self
                 await MainActor.run { factory?.completeLater(key, source: source, videoId: song.videoId) }
@@ -792,7 +796,7 @@ final class PlaybackSourceFactory {
                 if let sourceKey {
                     key = AudioCacheKey.source(sourceKey.configId, track: sourceKey.trackId)
                 } else {
-                    key = .substitute(videoId: song.videoId, atmosAllowed: atmos)
+                    key = .substitute(videoId: song.videoId, atmosAllowed: atmos, lossless: wanted.wantsLossless)
                 }
                 refresh = foundAgain
             }
@@ -878,7 +882,7 @@ final class PlaybackSourceFactory {
             defer { isNext = false }
             let key = AudioCacheKey.youtube(videoId: song.videoId)
             // Where the open reads the sources' copy.
-            let copyKey = AudioCacheKey.substitute(videoId: song.videoId, atmosAllowed: atmos)
+            let copyKey = AudioCacheKey.substitute(videoId: song.videoId, atmosAllowed: atmos, lossless: request.wantsLossless)
             let refused = streamChoice.substitutesRefused(for: song.videoId)
             // Started after the playing track's start, not alongside it: on a weak link the start
             // has the connection to itself (Android waits 8 s before reading ahead at all).

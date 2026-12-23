@@ -14,6 +14,8 @@ final class SourcesModel {
     let registry: SourceRegistry
     /// Last known reachability per source, filled in as the probes come back.
     private(set) var health: [String: SourceHealth] = [:]
+    /// The qualities each addon lets the listener choose between, as its manifest last said.
+    private(set) var qualityOptions: [String: [AddonQualityOption]] = [:]
 
     init(registry: SourceRegistry) {
         self.registry = registry
@@ -32,6 +34,22 @@ final class SourcesModel {
     func refreshHealth() async {
         let results = await registry.refreshHealth()
         health.merge(results) { _, new in new }
+        for config in registry.configs where config.kind == .addon {
+            guard let addon = registry.instance(config.id) as? AddonSource, let options = await addon.qualityOptions() else { continue }
+            qualityOptions[config.id] = options
+        }
+    }
+
+    /// What the quality line of an addon's row says: the listener's pick by the addon's own name
+    /// for it, or Automatic. Nil for a source with no choice to offer. A pick the addon no longer
+    /// lists isn't sent (``SourceConfig/pickedQuality``), so it reads as Automatic.
+    func qualityLabel(_ config: SourceConfig) -> String? {
+        guard let options = qualityOptions[config.id], !options.isEmpty else { return nil }
+        return options.first { $0.value == config.pickedQuality }?.label ?? L10n.addonQualityAutomatic
+    }
+
+    func pickQuality(_ value: String?, for config: SourceConfig) {
+        registry.setPickedQuality(config.id, value)
     }
 
     /// The ceiling in force right now: the only one this screen can speak for.
@@ -49,9 +67,9 @@ final class SourcesModel {
     func footer(ceiling: AudioQuality) -> String {
         var text = L10n.sourcesOrderFooter
         let anyLosslessSource = registry.configs.contains { $0.enabled && $0.isComplete && $0.kind.canServeLossless }
-        if ceiling != .lossless {
+        if ceiling == .medium || ceiling == .low {
             text += "\n\n" + L10n.sourcesQualityCapped
-        } else if !anyLosslessSource {
+        } else if ceiling == .lossless, !anyLosslessSource {
             text += "\n\n" + L10n.sourcesNoLossless
         }
         return text

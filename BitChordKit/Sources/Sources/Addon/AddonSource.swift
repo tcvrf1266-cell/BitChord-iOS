@@ -31,7 +31,7 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         self.config = config
         sourceConfig = config
         self.environment = environment
-        client = AddonClient(baseUrl: config.baseUrl, session: environment.session, atmosWanted: {
+        client = AddonClient(baseUrl: config.baseUrl, session: environment.session, pickedQuality: config.pickedQuality, atmosWanted: {
             await environment.atmosWanted()
         })
     }
@@ -68,6 +68,12 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     /// · Quality First" rather than a hostname). Free after ``health()``: the manifest is cached.
     public func manifestName() async -> String? {
         (try? await client.manifest().get())?.displayName.nonBlank
+    }
+
+    /// The qualities the addon lets the listener choose between; nil when its manifest can't be
+    /// read just now, which says nothing about them. Free after ``health()``, as the name is.
+    public func qualityOptions() async -> [AddonQualityOption]? {
+        try? await client.manifest().get().qualityOptions
     }
 
     // MARK: Search

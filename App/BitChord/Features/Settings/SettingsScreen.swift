@@ -598,7 +598,7 @@ struct SettingsScreen: View {
             title: L10n.audioQuality,
             subtitle: L10n.audioQualityConnection(target.title.lowercased(with: LanguageBundle.locale)),
             options: AudioQuality.allCases.reversed().map {
-                SettingsChoice(value: $0, label: $0.settingsLabel, detail: L10n.qualityHourly($0.detail, $0.hourly))
+                SettingsChoice(value: $0, label: $0.settingsLabel, detail: $0.settingsDetail)
             },
             selected: selected
         ) { quality in
@@ -718,6 +718,16 @@ extension AudioQuality {
         case .medium: return L10n.medium
         case .high: return L10n.high
         case .lossless: return L10n.lossless
+        }
+    }
+
+    /// What the rung plays and from where, then what an hour of it weighs.
+    var settingsDetail: String {
+        switch self {
+        case .low: return L10n.audioQualityLowDetail
+        case .medium: return L10n.audioQualityMediumDetail
+        case .high: return L10n.audioQualityHighDetail
+        case .lossless: return L10n.audioQualityLosslessDetail
         }
     }
 }

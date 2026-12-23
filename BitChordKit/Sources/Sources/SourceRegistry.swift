@@ -222,6 +222,24 @@ public final class SourceRegistry {
         })
     }
 
+    /// Chooses which of an addon's own qualities Lossless asks it for; nil is Automatic. Every
+    /// account on the same server gets it: they take turns, and the quality shouldn't change with
+    /// whichever one is answering.
+    public func setPickedQuality(_ configId: String, _ value: String?) {
+        guard let target = configs.first(where: { $0.id == configId }), target.kind == .addon else { return }
+        let group = Self.accountGroup(target.baseUrl)
+        let next = configs.map { config -> SourceConfig in
+            guard config.kind == .addon,
+                  config.id == configId || (group != nil && Self.accountGroup(config.baseUrl) == group) else { return config }
+            var changed = config
+            changed.pickedQuality = value
+            return changed
+        }
+        guard next != configs else { return }
+        SourcesLog.d("\(target.displayName): quality for Lossless now \(value ?? "automatic")")
+        publish(next)
+    }
+
     /// Puts the user-added sources in `orderedIds`, the order they will be asked in. The stored
     /// list *is* the priority (``active()`` sorts stably by rank), so there is no rank field to
     /// drift. Unknown ids are dropped and forgotten ones appended, so a list that moved under the

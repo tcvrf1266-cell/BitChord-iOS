@@ -746,10 +746,12 @@ public final class QualityUpgrade: @unchecked Sendable {
     /// `SourceRegistry.permitsForPlayback`). A stream found or shelved under a higher ceiling (on
     /// Wi-Fi, before the listener left the house) is asked again where it would be warmed and where
     /// it would be swapped in. A stream no source kind serves (a file, a share) is a yes, as is
-    /// YouTube's, which every rung permits.
+    /// YouTube's, which every rung permits. A lossless one is a no once lossless isn't asked for:
+    /// High still permits the addon that found it, for its smaller copy.
     public func permitsForPlayback(_ stream: ResolvedStream) -> Bool {
         guard let kind = stream.origin.sourceKind else { return true }
-        return requestForNow().permits(kind)
+        let request = requestForNow()
+        return request.permits(kind) && (request.wantsLossless || stream.format.isLossless != true)
     }
 
     /// The ceiling was lowered (Android `QualityUpgrade.onCeilingLowered`):

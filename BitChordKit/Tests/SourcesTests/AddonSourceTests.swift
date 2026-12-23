@@ -262,6 +262,42 @@ final class AddonSourceTests: XCTestCase {
         XCTAssertEqual(server.query("quality", of: "/search"), "lossless")
     }
 
+    /// The listener's own pick is what Lossless asks for, while the addon still lists it; below
+    /// Lossless the rung decides.
+    func testThePickedQualityIsSentForLosslessWhileTheAddonListsIt() async throws {
+        server.route("/manifest.json", .json("""
+        {"id":"a","name":"A","resources":["search","stream","settings"],
+         "settings":[{"key":"quality","type":"select","default":"hires",
+           "options":[{"value":"hires","label":"Hi-Res"},{"value":"cd","label":"CD"},{"value":"high"}]}]}
+        """))
+        for id in ["picked", "high", "dropped", "auto"] { server.route("/stream/\(id)", .json(#"{"url":"https://cdn.test/a.flac"}"#)) }
+        func addon(_ picked: String?) -> AddonSource {
+            var config = config()
+            config.pickedQuality = picked
+            return AddonSource(config: config, environment: environment())
+        }
+        let options = await addon("cd").qualityOptions()
+        XCTAssertEqual(options, [AddonQualityOption(value: "hires", label: "Hi-Res"), AddonQualityOption(value: "cd", label: "CD"),
+                                 AddonQualityOption(value: "high", label: "high")])
+        _ = try await addon("cd").stream(trackId: "picked", tier: .lossless)
+        _ = try await addon("cd").stream(trackId: "high", tier: .best)
+        _ = try await addon("gone").stream(trackId: "dropped", tier: .lossless)
+        _ = try await addon(nil).stream(trackId: "auto", tier: .lossless)
+        XCTAssertEqual(server.query("quality", of: "/stream/picked"), "cd")
+        XCTAssertEqual(server.query("quality", of: "/stream/high"), "high")
+        XCTAssertEqual(server.query("quality", of: "/stream/dropped"), server.query("quality", of: "/stream/auto"), "one it no longer lists is Automatic")
+        XCTAssertNotEqual(server.query("quality", of: "/stream/auto"), "cd")
+    }
+
+    /// No list, or a single entry, is no choice to offer; an unreachable manifest says nothing.
+    func testAnAddonWithoutAChoiceOffersNone() async {
+        let unknown = await source().qualityOptions()
+        XCTAssertNil(unknown)
+        server.route("/manifest.json", manifest())
+        let none = await source().qualityOptions()
+        XCTAssertEqual(none, [])
+    }
+
     func testAnAddonThatEnumeratesNoOptionsIsSentTheTierVerbatim() async throws {
         server.route("/manifest.json", manifest())
         server.route("/stream/t1", .json(#"{"url":"https://cdn.test/a.flac"}"#))

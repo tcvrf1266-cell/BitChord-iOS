@@ -82,14 +82,16 @@ final class SourcesScreenModelTests: XCTestCase {
         XCTAssertEqual(SourcesModel.statusLine(SourceConfig(kind: .youtube), health: nil), "Lossy · Full catalogue · Radio")
     }
 
-    /// Under a High ceiling addons are skipped: the row says so and the footer says what caps it.
+    /// Under a Medium ceiling addons are skipped (High asks them for their compressed copy): the row says so and the footer says what caps it.
     func testTheCeilingInForceSkipsSourcesItDoesNotPermit() {
         let addon = SourceConfig(id: "a", kind: .addon, label: "A", baseUrl: "https://a.test")
         let model = SourcesModel(registry: makeSettingsTestRegistry([addon]))
-        XCTAssertTrue(SourcesModel.skippedByQuality(addon, ceiling: .high))
+        XCTAssertTrue(SourcesModel.skippedByQuality(addon, ceiling: .medium))
+        XCTAssertFalse(SourcesModel.skippedByQuality(addon, ceiling: .high))
         XCTAssertFalse(SourcesModel.skippedByQuality(addon, ceiling: .lossless))
-        XCTAssertEqual(model.statusLine(addon, ceiling: .high, metered: true), L10n.sourceSkippedByQuality(L10n.mobileData, L10n.high))
-        XCTAssertTrue(model.footer(ceiling: .high).hasSuffix(L10n.sourcesQualityCapped))
+        XCTAssertEqual(model.statusLine(addon, ceiling: .medium, metered: true), L10n.sourceSkippedByQuality(L10n.mobileData, L10n.medium))
+        XCTAssertTrue(model.footer(ceiling: .medium).hasSuffix(L10n.sourcesQualityCapped))
+        XCTAssertFalse(model.footer(ceiling: .high).contains(L10n.sourcesQualityCapped))
         XCTAssertFalse(model.footer(ceiling: .lossless).contains(L10n.sourcesNoLossless))
         XCTAssertTrue(SourcesModel(registry: makeSettingsTestRegistry()).footer(ceiling: .lossless).hasSuffix(L10n.sourcesNoLossless))
     }

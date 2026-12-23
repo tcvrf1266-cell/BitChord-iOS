@@ -39,6 +39,7 @@ final class AdaptiveQualityTests: XCTestCase {
         for _ in 0..<2 { speed.record(bytes: 2_000_000, seconds: 10, cellular: false) } // 1.6 Mbit/s
         XCTAssertEqual(ceiling.effectiveQuality, .high)
         XCTAssertEqual(ceiling.adaptiveReading.cap, .high)
+        XCTAssertEqual(ceiling.currentRequest.permittedSources, [.jioSaavn, .youtube], "a weak link isn't given an addon to wait on")
 
         ceiling.setAdaptive(false)
         XCTAssertEqual(ceiling.effectiveQuality, .lossless)
@@ -46,6 +47,7 @@ final class AdaptiveQualityTests: XCTestCase {
         ceiling.setAdaptive(true)
         network.send(.cellular)
         XCTAssertEqual(ceiling.effectiveQuality, .high, "Wi-Fi's samples say nothing about mobile data")
+        XCTAssertTrue(ceiling.currentRequest.permits(.addon), "High as chosen keeps the addons")
         for _ in 0..<2 { speed.record(bytes: 2_000_000, seconds: 0.1, cellular: true) } // 160 Mbit/s
         XCTAssertEqual(ceiling.effectiveQuality, .high, "never above the choice")
     }

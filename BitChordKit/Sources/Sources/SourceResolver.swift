@@ -323,7 +323,8 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         guard target.title.nonBlank != nil, !target.isVideo else { return nil }
         let active = registry.activeForPlayback(request)
         guard let youtube = active.first(where: { $0.kind == .youtube }) else { return nil }
-        guard let (source, stream) = try await bestAcross(Self.rankedAbove(youtube.configId, active), target, request.tier, provesFirstBytes: true) else {
+        guard let (source, stream) = try await bestAcross(Self.rankedAbove(youtube.configId, active), target, request.tier, provesFirstBytes: true,
+                                                              accept: { Self.withinBudget($1, of: $0, request, target) }) else {
             return nil
         }
         SourcesLog.d("substituted: '\(target.title)' served by \(source.displayName) over YouTube at \(stream.format.summary)"
@@ -382,6 +383,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
             waitForAll: true, strictLength: true, requireSharedArtist: true, provesFirstBytes: true,
             patience: Self.upgradePatience,
             accept: { candidate, stream in
+                guard Self.withinBudget(stream, of: candidate, request, target) else { return false }
                 let worth = Self.worthSwapping(stream.format, playing: playing)
                 if !worth {
                     // Named rather than skipped silently: a silent skip reads like a source having
@@ -804,6 +806,15 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     }
 
     // MARK: Rules (pure)
+
+    /// Whether `stream` is no bigger than `request` pays for: under High, an addon that ignores the
+    /// quality asked for and answers with a FLAC (or an Atmos mix) is passed over, as a High
+    /// download already does. Lossless pays for anything.
+    private static func withinBudget(_ stream: ResolvedStream, of source: MusicSource, _ request: StreamRequest, _ target: TrackMatcher.Target) -> Bool {
+        if request.wantsLossless || (stream.format.isLossless != true && !stream.format.isDolbyAtmos) { return true }
+        SourcesLog.d("\(source.displayName) offered \(stream.format.summary) for '\(target.title)'; more than this quality asks for")
+        return false
+    }
 
     /// The matching rows in the order worth opening. Length decides which recording first: when any
     /// candidate agrees with the runtime to within ``sameRecordingSec``, only those are eligible (a

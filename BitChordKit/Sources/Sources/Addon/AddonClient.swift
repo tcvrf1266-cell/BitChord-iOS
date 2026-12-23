@@ -35,6 +35,8 @@ final class AddonClient: @unchecked Sendable {
     private let session: URLSession
     /// Where every request sent (and every one held back) is counted for the day.
     private let usage: AddonUsageLedger
+    /// The `quality` value the listener chose for this addon, or nil for the best it lists.
+    private let pickedQuality: String?
     private let atmosWanted: @Sendable () async -> Bool
     private let manifests: SharedCalls<AddonManifest>
     private let searches: SharedCalls<AddonSearchResponse>
@@ -66,11 +68,13 @@ final class AddonClient: @unchecked Sendable {
         baseUrl rawBaseUrl: String,
         session: URLSession,
         usage: AddonUsageLedger = .shared,
+        pickedQuality: String? = nil,
         atmosWanted: @escaping @Sendable () async -> Bool
     ) {
         baseUrl = Self.normalizeBase(rawBaseUrl)
         self.session = session
         self.usage = usage
+        self.pickedQuality = pickedQuality
         self.atmosWanted = atmosWanted
         let log: @Sendable (String) -> Void = { SourcesLog.d($0) }
         manifests = SharedCalls(ttl: Self.manifestTTL, log: log)
@@ -162,7 +166,10 @@ final class AddonClient: @unchecked Sendable {
     /// The addon's declared defaults go on first, because that is what the reference host sends
     /// when the user changed nothing. Then `quality` is set to what is actually being asked for,
     /// negotiated against the addon's own option list when it enumerates one (an addon whose
-    /// options are `high|normal|low` understands none of `LOSSLESS/HIGH/LOW`). The manifest is read
+    /// options are `high|normal|low` understands none of `LOSSLESS/HIGH/LOW`). A lossless request
+    /// carries the listener's own pick instead, while the addon still lists it: one it dropped would
+    /// land on its fallback. Below Lossless the request says what a file may cost, and a pick doesn't
+    /// overrule that (Android `settingsFor`). The manifest is read
     /// best-effort: a briefly unreachable manifest costs a tier hint, not the search. Last comes the
     /// `atmos` hint.
     private func settings(for tier: String) async -> [(String, String)] {
@@ -201,7 +208,8 @@ final class AddonClient: @unchecked Sendable {
            Date().timeIntervalSince(memo.at) < Self.settingsMemoLifetime {
             return memo.params
         }
-        let declared = (try? await manifest().get())?.settings ?? []
+        let known = try? await manifest().get()
+        let declared = known?.settings ?? []
         var params: [(String, String)] = []
         func set(_ key: String, _ value: String) {
             if let index = params.firstIndex(where: { $0.0 == key }) {
@@ -216,13 +224,16 @@ final class AddonClient: @unchecked Sendable {
         }
         if tier.nonBlank != nil {
             let quality = declared.first { $0.key == Self.qualityKey }
-            set(Self.qualityKey, Self.matchTier(tier, options: quality?.options ?? [], labels: quality?.optionLabels ?? [:]) ?? tier)
+            let options = quality?.options ?? []
+            let picked = tier == Self.tierLossless ? pickedQuality.flatMap { known == nil || options.contains($0) ? $0 : nil } : nil
+            set(Self.qualityKey, picked ?? Self.matchTier(tier, options: options, labels: quality?.optionLabels ?? [:]) ?? tier)
         }
         // Once per manifest read: whether this addon says anything about immersive audio at all,
         // the first thing to look at when Dolby Atmos never arrives from it.
         let atmos = declared.first { $0.key == Self.atmosKey }
         SourcesLog.d("addon \(Self.redact(baseUrl)) settings for \(tier.nonBlank ?? "any tier"): "
-            + "quality=\(params.first { $0.0 == Self.qualityKey }?.1 ?? "-"), atmos "
+            + "quality=\(params.first { $0.0 == Self.qualityKey }?.1 ?? "-") "
+            + "of \(declared.first { $0.key == Self.qualityKey }?.options ?? []) (picked \(pickedQuality ?? "automatic")), atmos "
             + (atmos.map { "declared (default \($0.defaultValue ?? "none"), options \($0.options))" } ?? "not declared; the auto hint is sent when Atmos is on"))
         quietLock.withLock { settingsMemo[tier] = (Date(), params) }
         return params
@@ -442,7 +453,7 @@ final class AddonClient: @unchecked Sendable {
     static let tierHigh = "HIGH"
     static let tierLow = "LOW"
 
-    private static let qualityKey = "quality"
+    static let qualityKey = "quality"
     private static let atmosKey = "atmos"
     private static let atmosAuto = "auto"
     private static let losslessWords = ["lossless", "flac", "hifi", "hi-res", "hires", "max", "best"]

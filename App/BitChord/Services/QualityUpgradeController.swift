@@ -429,12 +429,14 @@ final class QualityUpgradeController {
         ceilingRead(quality)
     }
 
-    /// Acts on a reading of the ceiling that lost a source kind the last one paid for. Both
+    /// Acts on a reading of the ceiling that lost a source kind the last one paid for, or lossless
+    /// (High keeps the addons, for their smaller copy). Both
     /// watches can report the same change; the second finds nothing lost.
     private func ceilingRead(_ quality: AudioQuality) {
         defer { ceilingInForce = quality }
         guard let previous = ceilingInForce,
-              SourceKind.allCases.contains(where: { previous.permits($0) && !quality.permits($0) }) else { return }
+              (previous == .lossless && quality != .lossless)
+                || SourceKind.allCases.contains(where: { previous.permits($0) && !quality.permits($0) }) else { return }
         ceilingLowered(to: quality)
     }
 

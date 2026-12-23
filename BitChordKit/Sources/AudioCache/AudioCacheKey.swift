@@ -49,8 +49,13 @@ public struct AudioCacheKey: Hashable, Comparable, Codable, Sendable, CustomStri
     /// who turns Atmos off can't be handed an Atmos file back out of the cache: the cache answers
     /// from disk without ever calling the resolver, and the Atmos check lives in the resolver.
     /// Flipping the setting back reads the original file again rather than re-fetching it.
-    public static func substitute(videoId: String, atmosAllowed: Bool) -> AudioCacheKey {
-        AudioCacheKey(trackID: videoId, rendition: atmosAllowed ? substituteTag : substituteTag + "-noatmos")
+    ///
+    /// The compressed copy played below Lossless has an entry of its own (`#alt-high`; Atmos never
+    /// plays there): under one key, High on mobile data would throw away the FLAC kept on Wi-Fi,
+    /// and Lossless would then find the compressed copy whole and play that.
+    public static func substitute(videoId: String, atmosAllowed: Bool, lossless: Bool = true) -> AudioCacheKey {
+        guard lossless else { return AudioCacheKey(trackID: videoId, rendition: substituteTag + "-high") }
+        return AudioCacheKey(trackID: videoId, rendition: atmosAllowed ? substituteTag : substituteTag + "-noatmos")
     }
 
     /// A source-backed track keyed on the source and its track id alone. Title and artist are left

@@ -159,7 +159,9 @@ final class SettingsQualityTests: XCTestCase {
     func testTheQualitySheetsListBestFirstWithTheirCost() {
         XCTAssertEqual(AudioQuality.allCases.reversed().map(\.settingsLabel), [L10n.lossless, L10n.high, L10n.medium, L10n.low])
         XCTAssertEqual(DownloadQuality.allCases.reversed().map(\.settingsLabel), [L10n.lossless, L10n.high, L10n.standard])
-        XCTAssertTrue(L10n.qualityHourly(AudioQuality.low.detail, AudioQuality.low.hourly).contains("29 MB/hr"))
+        let details = AudioQuality.allCases.map(\.settingsDetail)
+        XCTAssertEqual(Set(details).count, 4, "each rung says what sets it apart")
+        XCTAssertTrue(details.allSatisfy { $0.contains("MB") && $0.contains("\n") })
     }
 
     func testWifiOnlyDownloadsWaitOnCellularAndSitsUnderDownloadQuality() {
@@ -175,7 +177,7 @@ final class SettingsQualityTests: XCTestCase {
     func testThePickerSheetRenders() {
         settingsHostAndLayOut(SettingsChoiceSheet(
             symbol: "wifi", title: L10n.audioQuality, subtitle: L10n.audioQualityConnection(L10n.wifi),
-            options: AudioQuality.allCases.map { SettingsChoice(value: $0, label: $0.settingsLabel, detail: $0.detail) },
+            options: AudioQuality.allCases.map { SettingsChoice(value: $0, label: $0.settingsLabel, detail: $0.settingsDetail) },
             selected: .lossless, onSelect: { _ in }))
     }
 }

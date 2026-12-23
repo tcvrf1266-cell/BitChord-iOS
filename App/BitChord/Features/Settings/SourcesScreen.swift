@@ -63,6 +63,7 @@ struct SourcesList: View {
     @Binding var editingLibrary: RemoteLibraryKind?
     @Binding var confirmJioSaavn: Bool
     let tester: RemoteLibraryTester
+    @State private var choosingQuality: SourceConfig?
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
@@ -112,6 +113,20 @@ struct SourcesList: View {
         .settingsGroupList()
         // Dragging a row only works in edit mode, which also draws the grips.
         .environment(\.editMode, .constant(.active))
+        .sheet(item: $choosingQuality) { qualitySheet($0) }
+    }
+
+    /// The addon's own list, in its order and its words, under Automatic.
+    private func qualitySheet(_ config: SourceConfig) -> some View {
+        let options = model.qualityOptions[config.id] ?? []
+        return SettingsChoiceSheet(
+            symbol: "puzzlepiece.extension.fill",
+            title: config.displayName,
+            subtitle: L10n.addonQualitySubtitle,
+            options: [SettingsChoice(value: String?.none, label: L10n.addonQualityAutomatic, detail: L10n.addonQualityAutomaticDetail)]
+                + options.map { SettingsChoice(value: Optional($0.value), label: $0.label, detail: nil) },
+            selected: options.contains { $0.value == config.pickedQuality } ? config.pickedQuality : nil
+        ) { model.pickQuality($0, for: config) }
     }
 
     private func row(_ config: SourceConfig, position: Int, ceiling: AudioQuality) -> some View {
@@ -125,7 +140,9 @@ struct SourcesList: View {
                 get: { config.enabled },
                 set: { on in if model.setEnabled(config, on) { confirmJioSaavn = true } }
             ) : nil,
-            onEdit: SourcesModel.isEditable(config) ? { editing = config } : nil
+            onEdit: SourcesModel.isEditable(config) ? { editing = config } : nil,
+            quality: model.qualityLabel(config),
+            onChooseQuality: { choosingQuality = config }
         )
     }
 }
@@ -141,11 +158,48 @@ private struct SourceRow: View {
     let dimmed: Bool
     let isOn: Binding<Bool>?
     let onEdit: (() -> Void)?
+    let quality: String?
+    let onChooseQuality: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            source
+            if let quality { qualityLine(quality) }
+        }
+        // Android's source rows: 60 pt tall, 10 above and below.
+        .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+    }
+
+    /// The addon's own quality, under its name: a button of its own, since a tap on the row edits
+    /// the address.
+    private func qualityLine(_ quality: String) -> some View {
+        HStack(spacing: 4) {
+            Button(action: onChooseQuality) {
+                HStack(spacing: 4) {
+                    Text(L10n.addonQualityLine(quality))
+                        .multilineTextAlignment(.leading)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .imageScale(.small)
+                        .accessibilityHidden(true)
+                }
+                .font(.subheadline)
+                .foregroundStyle(Color.accentColor)
+                .frame(minHeight: 30)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("sources.quality.\(config.id)")
+            InfoButton(title: L10n.addonQuality, summary: L10n.addonQualityInfo,
+                       details: L10n.addonQualityInfoMore, tip: L10n.addonQualityInfoTip)
+        }
+        .padding(.leading, 24 + SettingsMetrics.iconSize + SettingsMetrics.iconGap)
+        .opacity(dimmed ? 0.4 : 1)
+    }
+
+    private var source: some View {
         let large = typeSize.isAccessibilitySize
-        HStack(spacing: 0) {
+        return HStack(spacing: 0) {
             HStack(spacing: 0) {
                 Text("\(position)")
                     .foregroundStyle(.secondary)
@@ -187,8 +241,6 @@ private struct SourceRow: View {
             }
         }
         .frame(minHeight: 40)
-        // Android's source rows: 60 pt tall, 10 above and below.
-        .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
     }
 
     private var symbol: String {
