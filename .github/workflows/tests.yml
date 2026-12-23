@@ -67,8 +67,12 @@ jobs:
           VERSION=$(xcrun --sdk iphonesimulator --show-sdk-version)
           sw_vers -productVersion; echo "Xcode $XCODE, iOS $VERSION"
           xcrun -sdk iphonesimulator swiftc -O -parse-as-library -swift-version 5 \
-            -target "$(uname -m)-apple-ios26.0-simulator" "scripts/probes/$PROBE.swift" -o "$RUNNER_TEMP/probe"
-          UDID=$(xcrun simctl create "$SIM_NAME" com.apple.CoreSimulator.SimDeviceType.iPhone-16 "com.apple.CoreSimulator.SimRuntime.iOS-${VERSION//./-}")
+            -target "$(uname -m)-apple-ios26.0-simulator" "scripts/probes/$PROBE.swift" \
+            $(sed -n 's#^// with: ##p' "scripts/probes/$PROBE.swift") -o "$RUNNER_TEMP/probe"
+          # The newest iOS the image has a simulator for, which may be older than the newest Xcode's.
+          RUNTIME=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and .platform == "iOS")] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
+          echo "simulator: $RUNTIME"
+          UDID=$(xcrun simctl create "$SIM_NAME" com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$RUNTIME")
           xcrun simctl bootstatus "$UDID" -b > /dev/null
           xcrun simctl spawn "$UDID" "$RUNNER_TEMP/probe"
 
