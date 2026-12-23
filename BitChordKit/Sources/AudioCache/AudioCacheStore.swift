@@ -501,7 +501,7 @@ actor AudioCacheStore {
         let wanted = min(16, length)
         if await cachedLength(key, position: 0, length: wanted) < wanted {
             guard source != nil else { return nil }
-            try await fill(key, range: 0..<wanted, source: source)
+            try await fill(key, range: 0..<wanted, source: source, player: true)
         }
         guard let prefix = readFromDisk(key, at: 0, length: wanted, touch: false) else { return nil }
         return AudioContentType.sniff(prefix)

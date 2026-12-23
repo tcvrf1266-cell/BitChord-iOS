@@ -32,6 +32,7 @@ final class PlayingTrackFirstTests: XCTestCase {
         let body = patternData(count: 4_000_000)
         let source = SlowLinkSource(body, latency: .milliseconds(5), bytesPerSecond: 1_500_000)
 
+        _ = try await cache.store.contentInfo(for: next, source: source)
         let ahead = Task { try await cache.store.fill(self.next, range: 0..<4_000_000, source: source) }
         await eventually { await cache.store.cachedBytes(self.next, position: 0, length: 4_000_000) > 0 || !source.reads.isEmpty }
         try await Task.sleep(for: .milliseconds(400))
@@ -48,7 +49,7 @@ final class PlayingTrackFirstTests: XCTestCase {
         try await ahead.value
         let read = try await readThroughCache(cache, key: next, source: source, range: 0..<4_000_000)
         XCTAssertEqual(read, body)
-        XCTAssertEqual(source.reads.last?.lowerBound, stoppedAt, "it went on from where it stopped")
+        XCTAssertEqual(source.reads.dropFirst(asked).first?.lowerBound, stoppedAt, "it went on from where it stopped")
     }
 
     func testThePlayingTracksOwnReadsNeverWait() async throws {
@@ -62,6 +63,7 @@ final class PlayingTrackFirstTests: XCTestCase {
         // Another copy of the same song, for an analysis or an upgrade, does.
         let analysis = await cache.store.givesWay(playing, player: false)
         XCTAssertTrue(analysis)
+        _ = try await cache.store.contentInfo(for: playing, source: source)
         try await cache.store.fill(playing, range: 0..<500_000, source: source, player: true)
         let held = await cache.cachedPrefixBytes(of: playing)
         XCTAssertEqual(held, 500_000)
@@ -71,6 +73,7 @@ final class PlayingTrackFirstTests: XCTestCase {
         let cache = try makeCache()
         await cache.setTrackNeedingLink { "playing" }
         let source = MemoryAudioSource(patternData(count: 500_000))
+        _ = try await cache.store.contentInfo(for: next, source: source)
         let ahead = Task { try await cache.store.fill(self.next, range: 0..<500_000, source: source) }
         try await Task.sleep(for: .milliseconds(100))
         ahead.cancel()
