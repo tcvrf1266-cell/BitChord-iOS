@@ -78,8 +78,9 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
     }
 
     deinit {
-        let running = lock.withLock { tasks.values }
+        let (running, head) = lock.withLock { (tasks.values, directHead) }
         for task in running { task.cancel() }
+        head?.cancel()
         progressive?.cancel()
     }
 
@@ -163,6 +164,9 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
 
     private func progressiveView(_ info: AudioContentInfo) async -> ProgressiveMP4View? {
         guard info.contentType == AudioContentType.mpeg4Audio else { return nil }
+        // A copy put together from segments (it alone knows its length ahead of its bytes) has no
+        // index, and may have less than one read's worth to give yet: nothing to wait for.
+        guard source?.knownDuration == nil else { return nil }
         let task = lock.withLock {
             if let progressive { return progressive }
             let task = Task { [key, store, source] in
@@ -342,8 +346,12 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
         let total = info.contentLength
         let perSecond = Double(total) / length
         let from = min(total, max(0, Int64((seconds - ahead) * perSecond)))
-        let cachedRun = await store.cachedLength(key, position: from, length: total - from)
-        let start = from + max(0, cachedRun)
+        let start = await firstMissing(
+            from: from,
+            playhead: min(total, max(0, Int64(seconds * perSecond))),
+            windowEnd: min(total, max(0, Int64((seconds + ahead) * perSecond))),
+            total: total
+        )
         let range = start..<min(total, start + Int64(ahead * perSecond))
         guard !range.isEmpty else { return }
         let arrival = LastArrival()
@@ -358,6 +366,31 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
             _ = try await group.next()
             group.cancelAll()
         }
+    }
+
+    /// Where ``fetchAhead(at:of:ahead:stallLimit:)`` starts: after what is on disk around the
+    /// playhead. `from` is a little behind it, and after a seek forward that is inside the part
+    /// skipped over: fetched from there, a song waiting for its next bytes was given audio already
+    /// behind it (fix from K007-K/BitChord).
+    private func firstMissing(from: Int64, playhead: Int64, windowEnd: Int64, total: Int64) async -> Int64 {
+        // Negative is the length of the hole a position is in.
+        let cached = await store.cachedLength(key, position: from, length: total - from)
+        guard cached < 0 else { return from + cached }
+        var next = from - cached
+        while next < total, next < windowEnd {
+            let end = next + max(0, await store.cachedLength(key, position: next, length: total - next))
+            if end >= total {
+                // On disk to the end from past the playhead: what is missing is before it.
+                return next > playhead ? from : end
+            }
+            if end - next > Self.indexBytes { return end }
+            // A fragment's header, brought on its own by the opening (see ``makeProgressiveView``):
+            // the audio around it is still to come, so look past it.
+            let gap = await store.cachedLength(key, position: end, length: total - end)
+            guard gap < 0 else { return end }
+            next = end - gap
+        }
+        return from
     }
 
     /// Errors that say the network is (for now) not there, as opposed to a server's answer.
@@ -432,7 +465,13 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
             directHead = task
             return task
         }
-        return try await task.value
+        do {
+            return try await task.value
+        } catch {
+            // Not kept: a network folder that dropped once would fail this song on every retry.
+            lock.withLock { if directHead == task { directHead = nil } }
+            throw error
+        }
     }
 }
 

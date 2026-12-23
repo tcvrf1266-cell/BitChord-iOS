@@ -97,6 +97,27 @@ final class InnerTubeRequestTests: XCTestCase {
         XCTAssertEqual(InnerTubeStub.bodyField("params", of: try XCTUnwrap(stub.requests(to: "get_transcript").first)), InnerTubeClient.transcriptParams(videoId: "khnokW3Mw24"))
     }
 
+    /// Searches name no country, so YouTube ranks them for where the listener is; everything else, and
+    /// a search in Chinese, keeps the pinned one.
+    func testSearchesAreRankedForTheListenersOwnCountry() async throws {
+        for endpoint in ["browse", "search", "music/get_search_suggestions"] { stub.on(endpoint, "{}") }
+        let client = stub.makeClient(language: "it")
+        _ = try await client.search("amore")
+        _ = try await client.searchContinuation("TOKEN")
+        _ = try await client.searchTypeahead("amo")
+        _ = try await client.searchSuggestions("amo")
+        _ = try await client.browse("FEmusic_home")
+
+        func gl(_ request: URLRequest) -> String? { InnerTubeStub.body(of: request).o("context").o("client").s("gl") }
+        XCTAssertEqual(stub.requests(to: "search").count, 3)
+        for request in stub.requests(to: "search") + stub.requests(to: "music/get_search_suggestions") {
+            XCTAssertNil(gl(request))
+        }
+        XCTAssertEqual(gl(try XCTUnwrap(stub.requests(to: "browse").first)), "US")
+
+        XCTAssertEqual(InnerTubeClient.searchRegion(for: "zh"), "US")
+    }
+
     func testTypeaheadSearchNeverCarriesTheSession() async throws {
         stub.on("search", "{}")
         stub.stub.register(host: "music.youtube.com", path: "/", response: .text(try Fixtures.text("signed_in/music_shell_signed_in.html")))

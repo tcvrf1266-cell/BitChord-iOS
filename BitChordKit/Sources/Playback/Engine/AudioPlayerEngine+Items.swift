@@ -11,6 +11,7 @@ extension AudioPlayerEngine {
     /// (no announcement, and the retry budget carries over).
     func openItem(_ item: PlayableItem, at start: TimeInterval, reason: ItemChangeReason?, source: PlayableItem.Source? = nil) {
         loadGeneration += 1
+        failureBeforeCurrent = nil
         let generation = loadGeneration
         // The item's own preload, still opening it (a skip or a track end that came first): the load
         // joins that open before the preload lets go of it. Cancelled first, the preload was its only
@@ -424,10 +425,14 @@ extension AudioPlayerEngine {
         switch event {
         case .advanced(let from, let to):
             guard deck === active else { return }
+            failureBeforeCurrent = nil
             itemEnded(from) { [self] in
                 crossfade.onActiveAdvanced()
                 itemBecameCurrent(to.item, reason: to.item.id == from.item.id ? .repeated : .ended)
                 entryBecameCurrent(to)
+                guard let failed = failureBeforeCurrent else { return }
+                failureBeforeCurrent = nil
+                if failed.entry === to { handleFailure(itemID: to.item.id, error: failed.error) }
             }
         case .endedWithoutAdvancing(let entry):
             // The outgoing deck of a crossfade ending is the controller's business.
@@ -444,7 +449,12 @@ extension AudioPlayerEngine {
             if RecoveryLedger.isMediaServicesReset(error) {
                 mediaServicesFailed(error)
             } else if deck === active {
-                if entry === deck.current {
+                if entry === deck.current, entry.item.id != currentItem?.id {
+                    // Dropped, it left the next song silent with nothing trying it again (fix from
+                    // K007-K/BitChord).
+                    PlaybackLog.info("\(entry.item.id) failed before it became current; handled once it is", about: entry.item.trackID)
+                    failureBeforeCurrent = (entry, error)
+                } else if entry === deck.current {
                     handleFailure(itemID: entry.item.id, error: error)
                 } else if entry === deck.queued {
                     deck.removeQueued()
