@@ -29,6 +29,10 @@ on:
         description: "Instead of the tests, run scripts/probes/<this>.swift in the simulator (a few minutes): how iOS itself behaves, measured without the app"
         required: false
         default: ""
+      tries:
+        description: "How many times to queue again while GitHub has no Mac for it (it gives up on a job after 15 minutes)"
+        required: false
+        default: "1"
 
 permissions:
   contents: read
@@ -190,3 +194,36 @@ jobs:
           path: ${{ runner.temp }}/*.xcresult
           if-no-files-found: ignore
           retention-days: 7
+
+  # A job no Mac took ends by itself after 15 minutes. With `tries` left, the same run is queued
+  # again: only then, never after a failure of its own or a cancellation.
+  again:
+    name: Queue again
+    needs: [test, probe]
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.tries > 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      - name: Queue again if no Mac took it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIES: ${{ inputs.tries }}
+          ONLY: ${{ inputs.only }}
+          RUNNER_LABEL: ${{ inputs.runner }}
+          LIVE: ${{ inputs.live }}
+          PROBE: ${{ inputs.probe }}
+        run: |
+          REPO="repos/$GITHUB_REPOSITORY"
+          WAITED=no
+          for id in $(gh api "$REPO/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[] | select(.conclusion == "cancelled" or .conclusion == "failure") | .id'); do
+            if gh api "$REPO/check-runs/$id/annotations" --jq '.[].message' | grep -q "not acquired by Runner"; then WAITED=yes; fi
+          done
+          echo "no Mac took it: $WAITED, tries left: $((TRIES - 1))"
+          if [ "$WAITED" = yes ]; then
+            gh api -X POST "$REPO/actions/workflows/tests.yml/dispatches" -f "ref=$GITHUB_REF_NAME" \
+              -f "inputs[only]=$ONLY" -f "inputs[runner]=$RUNNER_LABEL" -f "inputs[live]=$LIVE" \
+              -f "inputs[probe]=$PROBE" -f "inputs[tries]=$((TRIES - 1))"
+          fi
