@@ -1,5 +1,7 @@
 // What AVFoundation asks for when it opens a fragmented AAC (YouTube's shape) and when it seeks in
 // a FLAC, measured outside the app: `gh workflow run tests.yml -f probe=open-and-seek`.
+// with: BitChordKit/Sources/AudioCache/FragmentedMP4Durations.swift
+// with: BitChordKit/Sources/AudioCache/ProgressiveMP4View.swift
 import AVFoundation
 import Foundation
 
@@ -241,12 +243,64 @@ func open(_ title: String, _ loader: Loader, precise: Bool, wait: Double = 25) a
     player.replaceCurrentItem(with: nil)
 }
 
+/// The first 15 s of sound from `seconds`, and when it says it starts.
+func sound(_ url: URL, from seconds: Double) async throws -> (start: Double, pcm: Data) {
+    let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+    let track = try await asset.loadTracks(withMediaType: .audio)[0]
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+        AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false,
+        AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
+    ])
+    reader.add(output)
+    reader.timeRange = CMTimeRange(start: CMTime(seconds: seconds, preferredTimescale: 44_100), duration: CMTime(seconds: 15, preferredTimescale: 1))
+    _ = reader.startReading()
+    var start: Double?, pcm = Data()
+    while let buffer = output.copyNextSampleBuffer() {
+        start = start ?? buffer.presentationTimeStamp.seconds
+        if let block = buffer.dataBuffer { pcm.append(try block.dataBytes()) }
+    }
+    return (start ?? -1, pcm)
+}
+
+/// The app's rewritten header for that AAC: whether it opens on little, and sounds the same.
+func rewritten(_ aac: Data) async throws {
+    let starts = FragmentedMP4Durations.fragmentStarts(in: aac)
+    let moofs = starts.map { aac.subdata(in: Int($0)..<(Int($0) + u32(aac, Int($0)))) }
+    guard let view = ProgressiveMP4View(opening: aac, starts: starts, moofs: moofs, fileLength: Int64(aac.count)) else { say("V: NO VIEW"); return }
+    let shown = view.header + aac.dropFirst(Int(starts[0]))
+    say("V: header \(view.header.count) bytes, \(shown.count) in all")
+    let type = AVFileType.m4a.rawValue, atHand = [0..<(view.header.count + 200_000)]
+    for precise in [false, true] {
+        await open("V1 header and 200 KB at hand, nothing else ever", Loader(shown, type: type, ready: atHand, rate: 0), precise: precise)
+    }
+    let slow = Loader(shown, type: type, ready: [0..<view.header.count], rate: 200_000)
+    await play("V2 AVPlayer, header at hand, 200 KB/s", slow.asset(precise: false), at: 0, wait: 40)
+    say(slow.report())
+    let sought = Loader(shown, type: type, ready: [0..<view.header.count], rate: 200_000)
+    await play("V3 the same, at 200", sought.asset(precise: false), at: 200, wait: 40)
+    say(sought.report())
+    var patched = aac
+    FragmentedMP4Durations.patchYouTubeInitSegment(&patched)
+    let folder = FileManager.default.temporaryDirectory
+    let plain = folder.appending(path: "\(UUID().uuidString).m4a"), viewed = folder.appending(path: "\(UUID().uuidString).m4a")
+    try patched.write(to: plain)
+    try shown.write(to: viewed)
+    for from in [0.0, 21.3, 200] {
+        let a = try await sound(plain, from: from), b = try await sound(viewed, from: from)
+        say("V4 from \(from): starts \(a.start) and \(b.start), \(a.pcm.count) and \(b.pcm.count) bytes, \(a.pcm == b.pcm ? "SAME SOUND" : "DIFFERENT SOUND")")
+    }
+    let before = try await AVURLAsset(url: plain).load(.duration).seconds, after = try await AVURLAsset(url: viewed).load(.duration).seconds
+    say("V5 durations \(before) and \(after)")
+}
+
 @main struct Probe {
     static func main() async throws {
         say("OS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         let aac = try await fragmentedAAC(seconds: 360)
         let moofs = boxes(aac).filter { $0.type == "moof" }
         say("fragmented AAC: \(aac.count) bytes, \(moofs.count) moofs of \(moofs.map(\.size).max()!) bytes at most, first at \(moofs[0].start), \(moofs[1].start), \(moofs[2].start)")
+        try await rewritten(aac)
         let page = 16_384, mega = 1_048_576
         let heads = [0..<mega] + moofs.filter { $0.start >= mega }.map { ($0.start / page * page)..<min(aac.count, ($0.start + 4_096 + page - 1) / page * page) }
         let everything = [0..<aac.count]
