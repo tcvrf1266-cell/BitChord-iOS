@@ -70,9 +70,15 @@ jobs:
           export DEVELOPER_DIR="/Applications/Xcode_${XCODE}.app/Contents/Developer"
           VERSION=$(xcrun --sdk iphonesimulator --show-sdk-version)
           sw_vers -productVersion; echo "Xcode $XCODE, iOS $VERSION"
+          # The package's own files a probe names are built with it as one module, so the imports
+          # of the package's modules go.
+          mkdir -p "$RUNNER_TEMP/with"
+          for file in $(sed -n 's#^// with: ##p' "scripts/probes/$PROBE.swift"); do
+            grep -v '^import StreamResolution$' "$file" > "$RUNNER_TEMP/with/$(basename "$file")"
+          done
           xcrun -sdk iphonesimulator swiftc -O -parse-as-library -swift-version 5 \
             -target "$(uname -m)-apple-ios26.0-simulator" "scripts/probes/$PROBE.swift" \
-            $(sed -n 's#^// with: ##p' "scripts/probes/$PROBE.swift") -o "$RUNNER_TEMP/probe"
+            $(ls "$RUNNER_TEMP"/with/*.swift 2>/dev/null) -o "$RUNNER_TEMP/probe"
           # The newest iOS the image has a simulator for, which may be older than the newest Xcode's.
           RUNTIME=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and .platform == "iOS")] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
           echo "simulator: $RUNTIME"

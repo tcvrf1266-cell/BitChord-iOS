@@ -1,5 +1,6 @@
 // What AVFoundation asks for when it opens a fragmented AAC (YouTube's shape) and when it seeks in
 // a FLAC, measured outside the app: `gh workflow run tests.yml -f probe=open-and-seek`.
+// with: BitChordKit/Sources/StreamResolution/YouTubeMP4InitSegment.swift
 // with: BitChordKit/Sources/AudioCache/FragmentedMP4Durations.swift
 // with: BitChordKit/Sources/AudioCache/ProgressiveMP4View.swift
 import AVFoundation
