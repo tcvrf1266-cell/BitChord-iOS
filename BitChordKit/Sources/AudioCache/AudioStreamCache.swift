@@ -220,6 +220,16 @@ public final class AudioStreamCache: Sendable {
         return precise
     }
 
+    /// ``preciselyTimed(_:)`` with a loader of its own, for reading `asset` through while it plays.
+    public static func preciseCopy(of asset: AVURLAsset) -> AVURLAsset {
+        guard !asset.url.isFileURL, let playing = resourceLoader(of: asset) else { return preciselyTimed(asset) }
+        let precise = AVURLAsset(url: asset.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let loader = AudioCacheResourceLoader(key: playing.key, source: playing.source, store: playing.store, retryDelays: playing.retryDelays)
+        precise.resourceLoader.setDelegate(loader, queue: loader.queue)
+        objc_setAssociatedObject(precise, &AudioStreamCache.loaderAssociation, loader, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return precise
+    }
+
     /// An asset that plays `key` through the cache. Cached bytes come off disk; missing ones come
     /// from `source` and are written to disk on the way through. With a nil `source` the asset
     /// plays only what is cached (offline, or an analysis read that must never fetch).
@@ -320,6 +330,15 @@ public final class AudioStreamCache: Sendable {
     /// ``AudioCacheReadAhead`` for the rules the caller is expected to apply.
     public func prefetch(_ upcoming: [AudioCachePrefetchItem]) async {
         await readAhead.prefetch(upcoming)
+    }
+
+    /// Names the track the link is for right now, or nil when nothing needs it: the one playing,
+    /// while it opens or has only seconds of audio in hand. Until it answers nil, every fetch for
+    /// another track waits, whoever started it (read-ahead, warm-ups, analysis, the next track's
+    /// own opening), and one already running stops and carries on from there later. On cellular
+    /// three such fetches left a FLAC with 4 s of audio, and it stood still for 7 s (2026-12-23).
+    public func setTrackNeedingLink(_ track: (@Sendable () async -> String?)?) async {
+        await store.setTrackNeedingLink(track)
     }
 
     /// Nothing to read ahead for once playback stops. Resuming starts the fetch again rather than

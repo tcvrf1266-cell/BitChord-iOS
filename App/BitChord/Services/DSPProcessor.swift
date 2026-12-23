@@ -36,36 +36,74 @@ final class StreamFactsBook: @unchecked Sendable {
 
     /// YouTube's figure per video id, whichever copy plays: an add-on's FLAC carries none of its
     /// own, and a track replayed from disk after a relaunch resolves nothing. Kept on disk.
-    private let tracks: OSAllocatedUnfairLock<[String: Double]>
-    private let defaults: UserDefaults?
+    private struct TrackBook {
+        var figures: [String: Double]
+        /// Holds figures the disk doesn't have yet.
+        var dirty = false
+    }
+
+    private let tracks: OSAllocatedUnfairLock<TrackBook>
+    /// Writes the book when it is dirty; nil for one kept in memory only.
+    private let save: (@Sendable () -> Void)?
+    private let writer = DispatchQueue(label: "com.music.bitchord.loudness", qos: .utility)
     static let tracksKey = "loudness_db_by_track"
     static let trackLimit = 5_000
 
     init(defaults: UserDefaults? = nil) {
-        self.defaults = defaults
-        tracks = OSAllocatedUnfairLock(initialState: defaults?.dictionary(forKey: Self.tracksKey) as? [String: Double] ?? [:])
+        let saved = defaults?.dictionary(forKey: Self.tracksKey) as? [String: Double] ?? [:]
+        let tracks = OSAllocatedUnfairLock(initialState: TrackBook(figures: saved))
+        self.tracks = tracks
+        guard let defaults else {
+            save = nil
+            return
+        }
+        // Holds the lock's state, not the book, so a save still waiting never keeps the book alive.
+        nonisolated(unsafe) let store = defaults
+        save = {
+            let figures: [String: Double]? = tracks.withLock { book in
+                guard book.dirty else { return nil }
+                book.dirty = false
+                return book.figures
+            }
+            if let figures { store.set(figures, forKey: Self.tracksKey) }
+        }
+    }
+
+    deinit { flushLoudness() }
+
+    /// Writes any figure still waiting for its save, before the app may be suspended.
+    func flushLoudness() {
+        guard let save else { return }
+        writer.sync(execute: save)
     }
 
     /// Records YouTube's figure for `videoId`. True when it's news, so a deck already playing the
     /// track without one can take it up.
+    ///
+    /// Saved a second later, off the caller's thread, with whatever else arrived meanwhile: the
+    /// whole book (up to ``trackLimit`` figures) used to be written on the way to every new song
+    /// (from K007-K/BitChord 1eda116).
     @discardableResult
     func noteLoudness(_ db: Double, forTrack videoId: String) -> Bool {
-        let snapshot: [String: Double]? = tracks.withLock { book in
-            guard book[videoId] != db else { return nil }
+        let (isNews, needsSave) = tracks.withLock { book -> (Bool, Bool) in
+            guard book.figures[videoId] != db else { return (false, false) }
             // ponytail: past the bound one arbitrary figure goes, not the oldest; an LRU if the
             // wrong one being forgotten ever matters.
-            if book.count >= Self.trackLimit, book[videoId] == nil, let victim = book.keys.first { book.removeValue(forKey: victim) }
-            book[videoId] = db
-            return book
+            if book.figures.count >= Self.trackLimit, book.figures[videoId] == nil, let victim = book.figures.keys.first {
+                book.figures.removeValue(forKey: victim)
+            }
+            book.figures[videoId] = db
+            let wasDirty = book.dirty
+            book.dirty = true
+            return (true, !wasDirty)
         }
-        guard let snapshot else { return false }
-        defaults?.set(snapshot, forKey: Self.tracksKey)
-        return true
+        if needsSave, let save { writer.asyncAfter(deadline: .now() + 1, execute: save) }
+        return isNews
     }
 
     /// Render-thread safe: never blocks.
     func trackLoudness(_ videoId: String) -> Double? {
-        tracks.withLockIfAvailable { $0[videoId] } ?? nil
+        tracks.withLockIfAvailable { $0.figures[videoId] } ?? nil
     }
 
     /// The figure for `item`: its own stream's, else its recording's.

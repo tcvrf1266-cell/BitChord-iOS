@@ -33,10 +33,9 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
     /// The byte ranges AVFoundation asked for and hasn't been handed in full yet.
     private var openReads: [ObjectIdentifier: Range<Int64>] = [:]
     private var hasOpened = false
-    /// Fetching the fragment headers of a long YouTube file (see ``startFragmentHeaders(_:)``).
-    private var fragmentHeaders: Task<Void, Never>?
-    /// Where each of those not yet visited begins and ends.
-    private var headerPages: [Int64: Int64] = [:]
+    /// Reading the header a fragmented MP4 is shown with (see ``ProgressiveMP4View``): started by the
+    /// first request, and what it says holds for every request this loader answers.
+    private var progressive: Task<ProgressiveMP4View?, Never>?
 
     init(key: AudioCacheKey, source: (any AudioRangeDataSource)?, store: AudioCacheStore, retryDelays: [Duration] = []) {
         self.key = key
@@ -79,9 +78,10 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
     }
 
     deinit {
-        let running = lock.withLock { tasks.values }
+        let (running, head) = lock.withLock { (tasks.values, directHead) }
         for task in running { task.cancel() }
-        fragmentHeaders?.cancel()
+        head?.cancel()
+        progressive?.cancel()
     }
 
     // MARK: Serving
@@ -114,22 +114,31 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
             try await store.contentInfo(for: key, source: source, opening: opening)
         }
         let fullyCached = await store.cachedLength(key, position: 0, length: info.contentLength) >= info.contentLength
-        request.answer(info, entireLengthAvailable: fullyCached)
-        guard let range = request.dataRange(length: info.contentLength) else { return }
+        let view = await progressiveView(info)
+        var shown = info
+        if let view {
+            // Its header says where the samples of one particular file are.
+            guard view.fileLength == info.contentLength else {
+                throw AudioCacheError.contentChanged(key: key, expected: view.fileLength, actual: info.contentLength)
+            }
+            shown.contentLength = view.length
+        }
+        request.answer(shown, entireLengthAvailable: fullyCached)
+        guard var range = request.dataRange(length: shown.contentLength) else { return }
+        if let view {
+            if range.lowerBound < Int64(view.header.count) {
+                let end = min(range.upperBound, Int64(view.header.count))
+                request.respond(with: view.header.subdata(in: Int(range.lowerBound)..<Int(end)))
+                guard end < range.upperBound else { return }
+                range = end..<range.upperBound
+            }
+            range = (range.lowerBound - view.shift)..<(range.upperBound - view.shift)
+        }
         let read = ObjectIdentifier(request)
         lock.withLock { openReads[read] = range }
         defer { lock.withLock { openReads[read] = nil } }
         do {
-            var rest = range
-            if let end = lock.withLock({ headerPages.removeValue(forKey: range.lowerBound) }), end < range.upperBound {
-                // AVFoundation looking at a fragment's header asks for all that follows and cancels
-                // once it has the box: given a moment to, it costs no request of its own.
-                try await serveBytes(range.lowerBound..<end, info: info) { request.respond(with: $0) }
-                try await Task.sleep(for: Self.headerVisit)
-                rest = end..<range.upperBound
-            }
-            try await serveBytes(rest, info: info) { request.respond(with: $0) }
-            if opening, !fullyCached { startFragmentHeaders(info) }
+            try await serveBytes(range, info: info) { request.respond(with: $0) }
         } catch {
             // A precisely timed FLAC or MP3 won't open until it has looked for a tag at the file's
             // end. With those bytes out of reach (offline, on a copy only partly here), a read that
@@ -139,74 +148,107 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
         }
     }
 
-    /// AVFoundation reads a file in pages of this size, from the start of the page a box is in.
-    private static let pageBytes: Int64 = 16 * 1_024
+    // MARK: Fragmented files
+
+    /// Enough for the header and the index of a YouTube song.
+    private static let indexBytes: Int64 = 16 * 1_024
     /// Room for a fragment's `moof`: about 2 KB for ten seconds of audio.
-    private static let fragmentHeaderBytes: Int64 = 4 * 1_024
-    /// How many fragment headers are asked for at once, under `BitChordHTTP.maxConnectionsPerHost`.
-    private static let fragmentHeaderRequests = 12
-    /// How long a request that began at a fragment's header waits, header served, to be cancelled.
-    private static let headerVisit: Duration = .milliseconds(50)
+    private static let moofBytes: Int64 = 4 * 1_024
+    private static let maxMoofBytes: Int64 = 256 * 1_024
+    /// How many `moof`s are asked for at once, under `BitChordHTTP.maxConnectionsPerHost`.
+    private static let moofRequests = 12
+    /// The most fragments worth fetching ahead of the first sound: over an hour of music.
+    private static let maxFragments = 500
+    /// How long an opening waits for them. The file opens without them, only much later.
+    private static let viewDeadline: Duration = .seconds(12)
 
-    /// Starts ``fetchFragmentHeaders(of:length:from:into:planned:)`` for an MP4 longer than the first fetch brings.
-    private func startFragmentHeaders(_ info: AudioContentInfo) {
-        let length = info.contentLength
-        guard let source, info.contentType == AudioContentType.mpeg4Audio, length > AudioCacheStore.lingerBytes else { return }
-        lock.withLock {
-            guard fragmentHeaders == nil else { return }
-            fragmentHeaders = Task { [weak self, key, store] in
-                await Self.fetchFragmentHeaders(of: key, length: length, from: source, into: store) { [weak self] pages in
-                    self?.setHeaderPages(pages)
-                }
+    private func progressiveView(_ info: AudioContentInfo) async -> ProgressiveMP4View? {
+        guard info.contentType == AudioContentType.mpeg4Audio else { return nil }
+        // A copy put together from segments (it alone knows its length ahead of its bytes) has no
+        // index, and may have less than one read's worth to give yet: nothing to wait for.
+        guard source?.knownDuration == nil else { return nil }
+        let task = lock.withLock {
+            if let progressive { return progressive }
+            let task = Task { [key, store, source] in
+                await Self.makeProgressiveView(of: key, length: info.contentLength, from: source, in: store)
             }
+            progressive = task
+            return task
         }
+        return await task.value
     }
 
-    private func setHeaderPages(_ pages: [Int64: Int64]) {
-        lock.withLock { headerPages = pages }
-    }
-
-    /// Brings the header of every fragment onto disk, several at a time.
-    ///
-    /// AVFoundation visits each `moof` of a fragmented file in turn before it says what tracks the
-    /// file has, asking for the rest of the file from there and cancelling once it has the box. So
-    /// opening one cost a round trip for every ten seconds of music: on cellular 3.9 s for a
-    /// 6-minute song and 4.6 s for an 8.5-minute one. The file's `sidx` says where they all are.
-    /// Nothing depends on this: what it doesn't bring is fetched when it is asked for, as before.
-    private static func fetchFragmentHeaders(
-        of key: AudioCacheKey, length: Int64, from source: any AudioRangeDataSource, into store: AudioCacheStore,
-        planned: @Sendable ([Int64: Int64]) -> Void
-    ) async {
+    /// The header to show a fragmented file with, its `moof`s fetched side by side; nil for any
+    /// other file, and for one whose fragments can't be had, which AVFoundation then reads as it is.
+    private static func makeProgressiveView(of key: AudioCacheKey, length: Int64, from source: (any AudioRangeDataSource)?,
+                                            in store: AudioCacheStore) async -> ProgressiveMP4View? {
         let started = ContinuousClock.now
         do {
-            // On its way already, with the fetch the first request began.
-            let indexBytes = min(length, pageBytes)
-            try await store.fill(key, range: 0..<indexBytes, source: source)
-            guard let head = await store.read(key, at: 0, maxLength: indexBytes) else { return }
-            let opening = AudioCacheStore.lingerBytes
-            var pages: [Int64: Int64] = [:]
-            for start in FragmentedMP4Durations.fragmentStarts(in: head) where start >= opening && start < length {
-                let page = start / pageBytes * pageBytes
-                pages[page] = min(length, (start + fragmentHeaderBytes + pageBytes - 1) / pageBytes * pageBytes)
+            let opening = try await bytes(of: key, 0..<min(length, indexBytes), from: source, in: store)
+            guard FragmentedMP4Durations.isFragmented(opening) else { return nil }
+            let starts = FragmentedMP4Durations.fragmentStarts(in: opening)
+            guard let last = starts.last, last < length, starts.count <= maxFragments else {
+                TrackLog.d(AudioCacheStore.category, "\(key): a fragmented file served as it is (\(starts.count) fragments in its index)", about: key.trackID)
+                return nil
             }
-            guard !pages.isEmpty else { return }
-            planned(pages)
-            let ordered = pages.sorted { $0.key < $1.key }
-            try await withThrowingTaskGroup(of: Void.self) { group in
-                // The first headers come with the opening, whose fetch would otherwise end when
-                // AVFoundation cancels the request that is reading it.
-                group.addTask { try await store.fill(key, range: 0..<opening, source: source) }
-                for (index, page) in ordered.enumerated() {
-                    if index >= fragmentHeaderRequests { _ = try await group.next() }
-                    group.addTask { try await store.fill(key, range: page.key..<page.value, source: source, exact: true) }
+            // The first seconds of audio on their way meanwhile, up to the next `moof`.
+            Task {
+                try? await store.fill(key, range: 0..<(starts.count > 1 ? starts[1] : length), source: source, exact: true, player: true)
+            }
+            let moofs = try await withThrowingTaskGroup(of: (Int, Data)?.self) { group in
+                group.addTask {
+                    try await Task.sleep(for: viewDeadline)
+                    throw URLError(.timedOut)
                 }
-                try await group.waitForAll()
+                var next = 0, found: [Int: Data] = [:]
+                func ask() {
+                    guard next < starts.count else { return }
+                    let index = next, start = starts[index]
+                    next += 1
+                    group.addTask { (index, try await moof(of: key, at: start, length: length, from: source, in: store)) }
+                }
+                for _ in 0..<moofRequests { ask() }
+                while found.count < starts.count, let answer = try await group.next() {
+                    if let answer { found[answer.0] = answer.1 }
+                    ask()
+                }
+                group.cancelAll()
+                return starts.indices.compactMap { found[$0] }
             }
-            TrackLog.d(AudioCacheStore.category, "\(key): \(ordered.count) fragment headers fetched in \(started.duration(to: .now))", about: key.trackID)
+            let took = started.duration(to: .now)
+            guard let view = ProgressiveMP4View(opening: opening, starts: starts, moofs: moofs, fileLength: length) else {
+                TrackLog.d(AudioCacheStore.category, "\(key): its \(starts.count) fragments aren't in a form that can be listed; served as it is", about: key.trackID)
+                return nil
+            }
+            TrackLog.d(AudioCacheStore.category, "\(key): \(starts.count) fragments listed in one header of \(view.header.count) bytes, \(took)", about: key.trackID)
+            return view
         } catch {
-            guard !Task.isCancelled, !AudioCacheStore.isCancellation(error) else { return }
-            TrackLog.d(AudioCacheStore.category, "\(key): fragment headers not fetched ahead: \(error.localizedDescription)", about: key.trackID)
+            guard !Task.isCancelled, !AudioCacheStore.isCancellation(error) else { return nil }
+            TrackLog.d(AudioCacheStore.category, "\(key): its fragments' headers didn't come (\(error.localizedDescription)) after \(started.duration(to: .now)); served as it is", about: key.trackID)
+            return nil
         }
+    }
+
+    private static func moof(of key: AudioCacheKey, at start: Int64, length: Int64, from source: (any AudioRangeDataSource)?,
+                             in store: AudioCacheStore) async throws -> Data {
+        let data = try await bytes(of: key, start..<min(length, start + moofBytes), from: source, in: store)
+        let size = data.prefix(4).reduce(Int64(0)) { $0 << 8 | Int64($1) }
+        guard size >= 8, size <= maxMoofBytes, start + size <= length else { throw URLError(.cannotParseResponse) }
+        if size <= Int64(data.count) { return data.prefix(Int(size)) }
+        return try await bytes(of: key, start..<(start + size), from: source, in: store)
+    }
+
+    /// `range` of the file, fetched where it isn't on disk.
+    private static func bytes(of key: AudioCacheKey, _ range: Range<Int64>, from source: (any AudioRangeDataSource)?,
+                              in store: AudioCacheStore) async throws -> Data {
+        try await store.fill(key, range: range, source: source, exact: true, player: true)
+        var data = Data(capacity: Int(range.upperBound - range.lowerBound))
+        while Int64(data.count) < range.upperBound - range.lowerBound {
+            guard let piece = await store.read(key, at: range.lowerBound + Int64(data.count), maxLength: range.upperBound - range.lowerBound - Int64(data.count)),
+                  !piece.isEmpty else { throw AudioCacheError.notCached(key) }
+            data.append(piece)
+        }
+        return data
     }
 
     /// Hands `range` to `respond` piece by piece: off disk where it's cached, from the source (and
@@ -245,20 +287,31 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
                     continue
                 }
                 do {
+                    // The next track, opened ahead of time, leaves the link to the playing one.
+                    try await store.waitForLink(key, player: true)
                     let subscription = try await store.subscribe(key, at: position, wantEnd: range.upperBound, source: source, info: info)
+                    var gaveWay = false
                     do {
+                        var looked = ContinuousClock.now
                         for try await piece in subscription.stream {
                             arrived()
                             let take = min(Int64(piece.count), range.upperBound - position)
                             respond(take == Int64(piece.count) ? piece : piece.prefix(Int(take)))
                             position += take
                             if position >= range.upperBound { break }
+                            if looked.duration(to: .now) >= AudioCacheStore.yieldPoll {
+                                looked = .now
+                                if await store.givesWay(key, player: true) {
+                                    gaveWay = true
+                                    break
+                                }
+                            }
                         }
                     } catch {
                         await store.release(subscription, cancelled: Task.isCancelled)
                         throw error
                     }
-                    await store.release(subscription, cancelled: Task.isCancelled)
+                    await store.release(subscription, cancelled: Task.isCancelled || gaveWay)
                 } catch {
                     guard Self.isTransientNetworkError(error), let delay = retries.popFirst() else { throw error }
                     retried += 1
@@ -293,8 +346,12 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
         let total = info.contentLength
         let perSecond = Double(total) / length
         let from = min(total, max(0, Int64((seconds - ahead) * perSecond)))
-        let cachedRun = await store.cachedLength(key, position: from, length: total - from)
-        let start = from + max(0, cachedRun)
+        let start = await firstMissing(
+            from: from,
+            playhead: min(total, max(0, Int64(seconds * perSecond))),
+            windowEnd: min(total, max(0, Int64((seconds + ahead) * perSecond))),
+            total: total
+        )
         let range = start..<min(total, start + Int64(ahead * perSecond))
         guard !range.isEmpty else { return }
         let arrival = LastArrival()
@@ -309,6 +366,31 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
             _ = try await group.next()
             group.cancelAll()
         }
+    }
+
+    /// Where ``fetchAhead(at:of:ahead:stallLimit:)`` starts: after what is on disk around the
+    /// playhead. `from` is a little behind it, and after a seek forward that is inside the part
+    /// skipped over: fetched from there, a song waiting for its next bytes was given audio already
+    /// behind it (fix from K007-K/BitChord).
+    private func firstMissing(from: Int64, playhead: Int64, windowEnd: Int64, total: Int64) async -> Int64 {
+        // Negative is the length of the hole a position is in.
+        let cached = await store.cachedLength(key, position: from, length: total - from)
+        guard cached < 0 else { return from + cached }
+        var next = from - cached
+        while next < total, next < windowEnd {
+            let end = next + max(0, await store.cachedLength(key, position: next, length: total - next))
+            if end >= total {
+                // On disk to the end from past the playhead: what is missing is before it.
+                return next > playhead ? from : end
+            }
+            if end - next > Self.indexBytes { return end }
+            // A fragment's header, brought on its own by the opening (see ``makeProgressiveView``):
+            // the audio around it is still to come, so look past it.
+            let gap = await store.cachedLength(key, position: end, length: total - end)
+            guard gap < 0 else { return end }
+            next = end - gap
+        }
+        return from
     }
 
     /// Errors that say the network is (for now) not there, as opposed to a server's answer.
@@ -383,7 +465,13 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
             directHead = task
             return task
         }
-        return try await task.value
+        do {
+            return try await task.value
+        } catch {
+            // Not kept: a network folder that dropped once would fail this song on every retry.
+            lock.withLock { if directHead == task { directHead = nil } }
+            throw error
+        }
     }
 }
 

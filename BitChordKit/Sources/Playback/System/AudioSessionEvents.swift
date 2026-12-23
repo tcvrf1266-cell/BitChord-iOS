@@ -158,10 +158,13 @@ final class AudioSessionController {
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] note in
             let line = Self.describeInterruption(note.userInfo)
             let event = Self.interruptionEvent(note.userInfo)
+            let began = Self.isInterruptionStart(note.userInfo)
             MainActor.assumeIsolated {
                 PlaybackLog.info(line + (self?.interruptionContext(event) ?? ""))
+                // Also one reported late, for the time the app was suspended: nothing to pause, but
+                // the session is off, and the next play has to turn it on again.
+                if began { self?.isActive = false }
                 guard let event else { return }
-                if case .interruptionBegan = event { self?.isActive = false }
                 self?.onEvent(event)
             }
         })
@@ -276,6 +279,10 @@ final class AudioSessionController {
         case .unknown?: return "unknown"
         default: return "reason \(reason.map { String($0.rawValue) } ?? "?")"
         }
+    }
+
+    nonisolated static func isInterruptionStart(_ info: [AnyHashable: Any]?) -> Bool {
+        (info?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue
     }
 
     nonisolated static func interruptionEvent(_ info: [AnyHashable: Any]?) -> AudioSessionEvent? {

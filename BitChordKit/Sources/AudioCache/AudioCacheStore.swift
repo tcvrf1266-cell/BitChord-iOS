@@ -165,6 +165,10 @@ actor AudioCacheStore {
     private var capacityReading: (at: Date, available: Int64, cacheSize: Int64)?
     private var openFiles: [AudioCacheKey] = []
     private var flushTask: Task<Void, Never>?
+    /// See ``AudioStreamCache/setTrackNeedingLink(_:)``.
+    private var trackNeedingLink: (@Sendable () async -> String?)?
+    /// Its last answer, shared by every read that asks within a moment: each one is a main-thread look at the player.
+    private var linkAnswer: (at: ContinuousClock.Instant, track: String?)?
     /// The index load, started in ``init`` so construction never blocks on entry files. Every
     /// public method awaits it before touching state, so nobody sees a half-loaded index.
     private var loadTask: Task<Void, Never>? = nil
@@ -497,7 +501,7 @@ actor AudioCacheStore {
         let wanted = min(16, length)
         if await cachedLength(key, position: 0, length: wanted) < wanted {
             guard source != nil else { return nil }
-            try await fill(key, range: 0..<wanted, source: source)
+            try await fill(key, range: 0..<wanted, source: source, player: true)
         }
         guard let prefix = readFromDisk(key, at: 0, length: wanted, touch: false) else { return nil }
         return AudioContentType.sniff(prefix)
@@ -796,14 +800,52 @@ actor AudioCacheStore {
         remove(evicted: evictor.spanAdded(span))
     }
 
+    // MARK: The playing track first
+
+    /// How often a read that gives way looks again.
+    static let yieldPoll: Duration = .milliseconds(250)
+
+    func setTrackNeedingLink(_ track: (@Sendable () async -> String?)?) {
+        trackNeedingLink = track
+        linkAnswer = nil
+    }
+
+    /// Whether the playing track needs the link more than `key` does: it is opening, or has only
+    /// seconds of audio in hand. What `player` reads for that track itself goes ahead; a warm-up or
+    /// an analysis never does, not even of another copy of the same song.
+    func givesWay(_ key: AudioCacheKey, player: Bool) async -> Bool {
+        guard let trackNeedingLink else { return false }
+        let answer: String?
+        if let last = linkAnswer, last.at.duration(to: .now) < Self.yieldPoll / 2 {
+            answer = last.track
+        } else {
+            answer = await trackNeedingLink()
+            linkAnswer = (.now, answer)
+        }
+        guard let track = answer else { return false }
+        return !player || track != key.trackID
+    }
+
+    /// Returns once `key` may use the link. Throws only on cancellation.
+    func waitForLink(_ key: AudioCacheKey, player: Bool) async throws {
+        guard await givesWay(key, player: player) else { return }
+        let started = ContinuousClock.now
+        repeat { try await Task.sleep(for: Self.yieldPoll) } while await givesWay(key, player: player)
+        let waited = started.duration(to: .now)
+        TrackLog.d(Self.category, "\(key) waited \(waited.formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1)))) for the playing track to have its audio", about: key.trackID)
+    }
+
     /// Fills `range` of `key` (skipping what is already there), for read-ahead and the analysis
     /// head. Throws what the fetch threw; cancellation stops it and whatever it started.
     ///
     /// With `exact` the fetches stop at the end of `range` instead of lingering on to a whole
     /// ``lingerBytes`` (a warm-up of a header or a swap point, where the bytes past it are not
     /// about to be read).
+    ///
+    /// Gives way to the playing track (see ``givesWay(_:player:)``): it waits before each fetch, and
+    /// stops one that is running, carrying on from the same byte later.
     func fill(_ key: AudioCacheKey, range: Range<Int64>, source: (any AudioRangeDataSource)?, info: AudioContentInfo? = nil,
-              exact: Bool = false) async throws {
+              exact: Bool = false, player: Bool = false) async throws {
         await ensureLoaded()
         var position = range.lowerBound
         while position < range.upperBound {
@@ -812,17 +854,27 @@ actor AudioCacheStore {
                 position = run.upperBound
                 continue
             }
+            try await waitForLink(key, player: player)
             let subscription = try await subscribe(key, at: position, wantEnd: range.upperBound, source: source, info: info, exact: exact, background: true)
+            var gaveWay = false
             do {
+                var looked = ContinuousClock.now
                 for try await piece in subscription.stream {
                     position += Int64(piece.count)
                     if position >= range.upperBound { break }
+                    if looked.duration(to: .now) >= Self.yieldPoll {
+                        looked = .now
+                        if await givesWay(key, player: player) {
+                            gaveWay = true
+                            break
+                        }
+                    }
                 }
             } catch {
                 await release(subscription, cancelled: Task.isCancelled)
                 throw error
             }
-            await release(subscription, cancelled: Task.isCancelled)
+            await release(subscription, cancelled: Task.isCancelled || gaveWay)
         }
     }
 

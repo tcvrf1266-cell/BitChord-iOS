@@ -91,6 +91,8 @@ extension AudioPlayerEngine {
             lastError = PlaybackError(itemID: item.id, message: message, isPermanent: false, attempt: attempt)
             delegate?.audioPlayerEngine(self, didFail: lastError!, willRetry: true)
             let sourceRecovery = self.sourceRecovery
+            // A load since then (the same song started again, a reset) has replaced this failure.
+            let generation = loadGeneration
             // Read now, not after the delay: it describes this failure.
             let networkFault = RecoveryLedger.isNetworkFault(error)
             let reason: RecoveryReason = RecoveryLedger.isSystemFault(error) ? .systemFault : .retry(attempt: attempt, networkFault: networkFault)
@@ -98,9 +100,10 @@ extension AudioPlayerEngine {
                 // Long enough for the failed source to let go of its cache entry.
                 try? await Task.sleep(for: .seconds(RecoveryLedger.recoveryDelay))
                 // Play in the meantime already reopened it (see `play()`): that open stands.
-                guard let self, self.currentItem?.id == item.id, !self.isLoadingItem, !self.active.isPlaying else { return }
+                guard let self, generation == self.loadGeneration, self.currentItem?.id == item.id,
+                      !self.isLoadingItem, !self.active.isPlaying else { return }
                 let replacement = try? await sourceRecovery?(item, reason)
-                guard self.currentItem?.id == item.id else { return }
+                guard generation == self.loadGeneration, self.currentItem?.id == item.id else { return }
                 PlaybackLog.debug("retrying \(item.id) from \(position)s (attempt \(attempt))", about: item.trackID)
                 var reopened = item
                 if let replacement { reopened.source = replacement }
@@ -119,10 +122,14 @@ extension AudioPlayerEngine {
             }
             isLoadingItem = false
             updatePlayingState()
-            guard let skipReason else { return }
+            guard let skipReason else {
+                parkSilent(item)
+                return
+            }
+            let generation = loadGeneration
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(RecoveryLedger.recoveryDelay))
-                guard let self, self.currentItem?.id == item.id else { return }
+                guard let self, generation == self.loadGeneration, self.currentItem?.id == item.id else { return }
                 self.skipPastUnplayable(item, reason: skipReason)
             }
         }
@@ -245,6 +252,7 @@ extension AudioPlayerEngine {
     func skipPastUnplayable(_ item: PlayableItem, reason: String) {
         guard let next = upcomingItem else {
             PlaybackLog.warning("\(reason) — and nothing after it in the queue", about: item.trackID)
+            parkSilent(item)
             return
         }
         PlaybackLog.warning("\(reason) — skipping to the next track", about: item.trackID)
@@ -252,6 +260,14 @@ extension AudioPlayerEngine {
         openItem(next, at: 0, reason: .skippedUnplayable(reason: reason))
         // Keep the reason visible until the next track actually plays.
         if lastError == nil { lastError = error }
+    }
+
+    /// Nothing more will be tried for `item`. Says so with a play button: left meaning to play, the
+    /// player showed pause over silence, and the first tap only paused it (from K007-K/BitChord).
+    private func parkSilent(_ item: PlayableItem) {
+        guard active.isIdle, playWhenReady else { return }
+        PlaybackLog.info("\(item.id) is parked at \(String(format: "%.1f", position))s; play opens it again", about: item.trackID)
+        pausePlayback()
     }
 
     static func missingFile(in error: Error, item: PlayableItem) -> URL? {
