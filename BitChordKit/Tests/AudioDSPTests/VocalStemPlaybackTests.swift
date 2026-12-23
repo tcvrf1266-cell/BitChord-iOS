@@ -278,8 +278,8 @@ final class VocalStemPlaybackTests: XCTestCase {
         XCTAssertEqual(probe?.samples.last, Float((probe?.start ?? 0) + buffer.probeLength - 1))
     }
 
-    /// An iPhone's times for a 96 kHz FLAC wander by tens of milliseconds while the audio runs on
-    /// (log of 1.11.142). The voice has to stay under the audio, not under the times.
+    /// The player's times can move by tens of milliseconds while the audio runs on. The voice has to
+    /// stay under the audio, not under the times.
     func testTimesThatWanderDoNotMoveTheVoice() {
         // Up to ±60 ms, a step every few blocks, as a sawtooth.
         let wander: (Int) -> Int = { index in index < 8 ? 0 : 2_600 - ((index / 6) * 397) % 5_200 }

@@ -100,11 +100,10 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
 
     /// Follows where in the item each block is.
     ///
-    /// The player gives a time with every block, but on an iPhone those times are not steady for a
-    /// 96 kHz FLAC: over a song they wander by up to 60 ms against the audio, which itself runs on
-    /// without a break (log of 1.11.142: the same song measured at +4720 and +10688 frames a few
-    /// seconds apart, always with a perfect match). A separated voice read by those times is heard
-    /// a moment before or after the song's own. So the clock starts from the player's time and
+    /// The player gives a time with every block, but those times can move while the audio runs on
+    /// without a break: by up to 171 ms with a 96 kHz FLAC, on the simulator and on an iPhone (log
+    /// of 1.11.166). A separated voice read by those times is heard a moment before or after the
+    /// song's own. So the clock starts from the player's time and
     /// then counts the frames played, and goes back to the player's time only for a real move: a
     /// seek (``VocalReducer/seekSeconds`` off or more) or another speed.
     struct SourceClock {
@@ -424,8 +423,8 @@ public final class VocalReducer: FloatAudioProcessor, @unchecked Sendable {
     /// Frames of drift between blocks still counted as normal speed (rounding of the tap's times).
     static let timingToleranceFrames: Int64 = 4
     /// A time this far from where the audio should be is a seek. The player's times move by less
-    /// while the audio runs on: 62 ms at most in the log of 1.11.142, and 171 ms (16,384 frames at
-    /// 96 kHz) on the simulator when the tap is put in mid-song (`KaraokeAlignmentTests` prints it).
+    /// while the audio runs on: 171 ms at most (16,384 frames at 96 kHz), on the simulator when the
+    /// tap is put in mid-song (`KaraokeAlignmentTests` prints it) and in the log of 1.11.166.
     static let seekSeconds = 0.2
 
     @inline(__always)
