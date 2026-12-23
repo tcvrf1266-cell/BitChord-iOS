@@ -657,6 +657,7 @@ final class AppModel {
     /// The app went to the background: write the restart snapshot now.
     func didEnterBackground() {
         player.flushPersistence()
+        streamFacts.flushLoudness()
         sendProfile()
     }
 

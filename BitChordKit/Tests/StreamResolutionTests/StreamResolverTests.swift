@@ -405,6 +405,19 @@ final class StreamResolverTests: XCTestCase {
         XCTAssertEqual(youtube.playerRequests.count, 3)
     }
 
+    /// A refused download is asked for once more with a fresh visitor id, as playback is, before
+    /// the walk moves on.
+    func testARefusedDownloadIsAskedAgainWithAFreshVisitorId() async throws {
+        let youtube = FakeYouTube()
+        youtube.rotateVisitorIds()
+        youtube.media("VISIONOS", sequence: [StreamStubResponse(status: 403), .audio(bytes: 64 * 1024)])
+        let stream = try await youtube.resolver(catalog: [.visionOS, .androidVR]).resolveForDownload(video, maxKbps: .max)
+        XCTAssertEqual(stream.profileId, "visionos")
+        let ids = youtube.visitorIds("VISIONOS")
+        XCTAssertEqual(ids.count, 2)
+        XCTAssertNotEqual(ids.first, ids.last, "asked again with the same visitor id")
+    }
+
     func testDownloadFailureSaysWhetherTryingAgainCanHelp() async {
         let refused = FakeYouTube()
         for client in ["VISIONOS", "ANDROID_VR"] { refused.media(client, StreamStubResponse(status: 403)) }
