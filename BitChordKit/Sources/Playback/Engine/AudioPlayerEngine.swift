@@ -272,6 +272,10 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var silenceScanFailures: Set<String> = []
     /// The deck and entry the live skip-silence fallback is fast-forwarding, if it is.
     @ObservationIgnored var liveSkip: (deck: PlaybackDeck, entry: DeckEntry)?
+    /// The current song opened precisely timed, ahead of the first seek into it.
+    @ObservationIgnored var seekCopy: SeekCopy?
+    /// How long a song plays before that starts.
+    @ObservationIgnored var seekCopyDelay: Duration = .seconds(4)
     /// Notices the playing deck left turned down with no transition running (diagnostics only).
     @ObservationIgnored var quietWatch = QuietWatch()
 
@@ -313,6 +317,7 @@ public final class AudioPlayerEngine {
     public func shutdown() {
         checkpoint()
         cancelSwap()
+        dropSeekCopy()
         crossfade.release()
         [loadTask, preloadTask, armTask, statsTask, sleepTask, tickerTask, samplerTask].forEach { $0?.cancel() }
         silenceScans.values.forEach { $0.cancel() }
@@ -437,7 +442,8 @@ public final class AudioPlayerEngine {
         position = target
         hasEnded = false
         // Sought mid-song as it was opened, this entry's clock would be off from the sound for the
-        // rest of the track. Opened afresh it walks its frames first: a silent wait, once per item.
+        // rest of the track. Opened afresh it walks its frames first: a silent wait, once per item,
+        // unless its ``SeekCopy`` has them already.
         if target > 0, let item = currentItem, let entry = active.current, entry.item.id == item.id, !entry.isPreciselyTimed {
             PlaybackLog.info("\(item.id): reopening it precisely timed for a seek to \(String(format: "%.3f", target))s", about: item.trackID)
             cancelSwap()
@@ -482,6 +488,7 @@ public final class AudioPlayerEngine {
     /// Stops and forgets the current item, and the sleep timer with it.
     public func stop() {
         cancelSwap()
+        dropSeekCopy()
         crossfade.onSkipRequested()
         crossfade.release()
         loadGeneration += 1
@@ -691,6 +698,23 @@ public final class AudioPlayerEngine {
             guard !Task.isCancelled, let self, self.active.current === entry else { return }
             self.stats = sampled
         }
+    }
+
+    /// How much audio the playing track has in hand before anything else may use the link.
+    static let comfortableBuffer: TimeInterval = 10
+    /// How long an opening is waited on: past this it isn't the link that holds it up.
+    static let openingNeedsLink: Duration = .seconds(45)
+
+    /// The track the connection is for right now: ``currentItem``, meant to play and still opening or
+    /// with less than ``comfortableBuffer`` in hand. Nil when nothing playing needs it.
+    public var trackNeedingLink: String? {
+        guard playWhenReady, !hasEnded, let item = currentItem else { return nil }
+        if isLoadingItem {
+            guard let asked = awaitingFirstAudio?.since, asked.duration(to: .now) < Self.openingNeedsLink else { return nil }
+            return item.trackID
+        }
+        guard active.current?.item.id == item.id, let ahead = active.audioInHand else { return nil }
+        return ahead < Self.comfortableBuffer ? item.trackID : nil
     }
 
     // MARK: - Test and diagnostics access

@@ -80,6 +80,24 @@ final class ReadAheadTests: XCTestCase {
         XCTAssertFalse(source.reads.contains { $0.overlaps(1_680_000..<2_000_000) }, "read behind the playhead: \(source.reads)")
     }
 
+    /// The same in a YouTube song, whose fragments' headers were all fetched when it opened: one of
+    /// them inside the skipped part is not where the audio on disk begins.
+    func testFetchingAheadAfterASeekLooksPastFragmentHeaders() async throws {
+        let source = MemoryAudioSource(patternData(count: 4_000_000))
+        let cache = try makeCache()
+        let key = AudioCacheKey.youtube(videoId: "sought-fragments")
+        let store = cache.store
+        // 100 s at 40 KB a second, with the header at 45 s and five seconds where the seek landed.
+        try await store.fill(key, range: 1_800_000..<1_804_096, source: source, exact: true)
+        try await store.fill(key, range: 2_000_000..<2_200_000, source: source, exact: true)
+
+        let loader = AudioCacheResourceLoader(key: key, source: source, store: store)
+        try await loader.fetchAhead(at: 52, of: 100, ahead: 10, stallLimit: .seconds(10))
+
+        await eventually { await store.cachedLength(key, position: 2_000_000, length: 2_000_000) >= 600_000 }
+        XCTAssertFalse(source.reads.contains { $0.overlaps(1_804_096..<2_000_000) }, "read behind the playhead: \(source.reads)")
+    }
+
     func testOnlyWholeRenditionsAreListedAsComplete() async throws {
         let cache = try makeCache()
         let whole = AudioCacheKey.youtube(videoId: "whole")

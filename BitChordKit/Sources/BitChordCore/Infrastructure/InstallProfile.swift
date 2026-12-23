@@ -19,7 +19,9 @@ public struct InstallProfile: Sendable, Equatable {
         /// A paid developer certificate with a list of devices (ad hoc or development), as
         /// Feather or ESign install with a purchased certificate.
         case paid = "Pagato"
-        /// Xcode or the simulator, or a profile that couldn't be read.
+        /// Xcode or the simulator, a profile that couldn't be read, or none at all: some signing
+        /// services take it out of the app. Left out of the log's name and opening line, where it
+        /// says nothing.
         case unknown = "Sconosciuto"
     }
 
@@ -93,7 +95,8 @@ public struct InstallProfile: Sendable, Equatable {
         return (try? PropertyListSerialization.propertyList(from: xml, format: nil)) as? [String: Any]
     }
 
-    /// `bitchord_full_Enterprise_2026-12-12_16-43` (`index` > 0 adds `_part2` and so on, for the
+    /// `bitchord_full_Enterprise_2026-12-12_16-43`, or `bitchord_full_2026-12-12_16-43` when nothing
+    /// says who signed it (`index` > 0 adds `_part2` and so on, for the
     /// rotated file).
     public func logFileName(at date: Date, timeZone: TimeZone = .current, index: Int = 0) -> String {
         let formatter = DateFormatter()
@@ -101,11 +104,12 @@ public struct InstallProfile: Sendable, Equatable {
         formatter.timeZone = timeZone
         formatter.dateFormat = "yyyy-MM-dd_HH-mm"
         let part = index > 0 ? "_part\(index + 1)" : ""
-        return "bitchord_\(variant.rawValue)_\(signer.rawValue)_\(formatter.string(from: date))\(part).log"
+        let signedBy = signer == .unknown ? "" : "_\(signer.rawValue)"
+        return "bitchord_\(variant.rawValue)\(signedBy)_\(formatter.string(from: date))\(part).log"
     }
 
     /// For the log's opening line.
     public var summary: String {
-        "\(variant.rawValue) IPA, \(signer.rawValue) signature" + (profileDetails.isEmpty ? "" : " (\(profileDetails))")
+        "\(variant.rawValue) IPA" + (signer == .unknown ? "" : ", \(signer.rawValue) signature") + (profileDetails.isEmpty ? "" : " (\(profileDetails))")
     }
 }

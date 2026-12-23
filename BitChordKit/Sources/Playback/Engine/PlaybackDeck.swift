@@ -711,6 +711,16 @@ final class PlaybackDeck: TransitionDeck {
         isHeldForBytes = false
     }
 
+    /// Seconds of audio in hand past the playhead; nil with everything to the end in hand, or for a
+    /// playlist, which AVPlayer paces itself.
+    var audioInHand: TimeInterval? {
+        guard let entry = current else { return 0 }
+        guard !entry.asset.isStreamingPlaylist else { return nil }
+        let ahead = loadedAhead(of: entry)
+        if let duration = entry.duration, duration > 0, position + ahead >= duration - 1 { return nil }
+        return ahead
+    }
+
     /// Seconds loaded past the playhead; 0 when nothing is loaded there.
     private func loadedAhead(of entry: DeckEntry) -> TimeInterval {
         let now = entry.playerItem.currentTime().seconds

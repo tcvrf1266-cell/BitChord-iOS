@@ -372,7 +372,16 @@ final class AppModel {
         player = PlayerController(engine: engine, queue: queue, settings: settings, sources: sources, likeState: likeState, processors: processors)
         sources.isPlaying = { [weak player = self.player] videoId in player?.currentSong?.videoId == videoId }
         // A couple of seconds of sound: the track playing has its start before anything ahead is looked up.
-        sources.isSounding = { [weak player = self.player] in player.map { $0.isPlaying && $0.position >= 2 } ?? true }
+        sources.isSounding = { [weak player = self.player, weak engine = self.engine] in
+            player.map { $0.isPlaying && $0.position >= 2 && engine?.trackNeedingLink == nil } ?? true
+        }
+        // Its bytes come first too, for as long as it has only seconds of them.
+        let trackNeedingLink: @Sendable () async -> String? = { [weak engine = self.engine] in
+            guard let track = await engine?.trackNeedingLink else { return nil }
+            // A source-backed row is cached under the source's own track id.
+            return SourceRegistry.parseTrackKey(track).map { AudioCacheKey.source($0.configId, track: $0.trackId).trackID } ?? track
+        }
+        if let audioCache { Task { await audioCache.setTrackNeedingLink(trackNeedingLink) } }
         // Off: JioSaavn, quick enough to ask for the next track before it plays.
         let quickSources = sourceResolver
         sources.quickCopy = { song, request in try await quickSources.prefetchSubstitute(TrackMatcher.targetOf(song), request: request) }
