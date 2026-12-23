@@ -32,7 +32,11 @@ final class TransitionFilterAutomationTests: XCTestCase {
 
         filter.setCutoffs(lowPassHz: 400, highPassHz: TransitionFilterProcessor.offHz)
         XCTAssertTrue(filter.isFiltering)
-        let noise = (0..<(8_192 * 2)).map { Float(($0 * 7_919) % 201 - 100) / 200 }
+        // In steps: Xcode 26 gives up on the type of the one-line form.
+        let noise = (0..<(8_192 * 2)).map { (index: Int) -> Float in
+            let value: Int = (index * 7_919) % 201 - 100
+            return Float(value) / 200
+        }
         _ = DSPTestSignals.run(filter, noise, sampleRate: sampleRate, configure: false)
 
         filter.open()
