@@ -88,8 +88,8 @@ final class ReadAheadTests: XCTestCase {
         let key = AudioCacheKey.youtube(videoId: "sought-fragments")
         let store = cache.store
         // 100 s at 40 KB a second, with the header at 45 s and five seconds where the seek landed.
-        try await store.fill(key, range: 1_800_000..<1_804_096, source: source, exact: true)
-        try await store.fill(key, range: 2_000_000..<2_200_000, source: source, exact: true)
+        await cache.warmRange(key, source: source, range: 1_800_000..<1_804_096)
+        await cache.warmRange(key, source: source, range: 2_000_000..<2_200_000)
 
         let loader = AudioCacheResourceLoader(key: key, source: source, store: store)
         try await loader.fetchAhead(at: 52, of: 100, ahead: 10, stallLimit: .seconds(10))
