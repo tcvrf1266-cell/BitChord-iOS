@@ -114,6 +114,34 @@ final class ShortEndTests: EngineTestCase {
         XCTAssertEqual(h.delegate.changes.map(\.reason), [.requested, .ended])
     }
 
+    /// The next song fails in the moment the disk is asked whether the last one really ended: it is
+    /// handled once it is current, not lost with the song left silent.
+    func testTheNextSongFailingWhileTheEndIsCheckedIsStillTriedAgain() async throws {
+        let url = try ToneFile.write([.tone(frequency: 440, seconds: 6)], to: directory, name: "checked", container: .aac(bitrate: 128_000))
+        let source = GatedSource(data: try Data(contentsOf: url), gate: .max, knownDuration: nil)
+        let cache = try makeCache()
+        let key = AudioCacheKey(rawValue: "checked")
+        let filled = await cache.cacheCompletely(key, source: source)
+        XCTAssertTrue(filled)
+        let item = PlayableItem(id: "checked", title: "C", artist: "A", duration: 300, source: .asset { cache.makeAsset(for: key, source: source) })
+        let next = try tone(5, frequency: 660, name: "checked-next")
+        let h = harness(queue: [item, next])
+        h.engine.load(item, playWhenReady: true)
+        let deck = h.engine.deck(h.engine.activeDeckID)
+        await waitUntil("preloaded", timeout: 10) { deck.queued?.item.id == next.id }
+        await waitUntil("playing", timeout: 10) { h.engine.isPlaying && h.engine.position > 0.3 }
+        let first = try XCTUnwrap(deck.current)
+        let second = try XCTUnwrap(deck.advanceToQueued())
+
+        h.engine.handle(.advanced(from: first, to: second), from: deck)
+        h.engine.handle(.itemFailed(second, URLError(.networkConnectionLost)), from: deck)
+
+        await waitUntil("the failure handled") { h.delegate.failures.contains { $0.error.itemID == next.id } }
+        XCTAssertEqual(h.delegate.failures.first?.willRetry, true)
+        XCTAssertEqual(h.delegate.changes.map(\.reason), [.requested, .ended])
+        XCTAssertNil(h.engine.failureBeforeCurrent)
+    }
+
     /// The catalogue is wrong and the copy isn't whole: one reopen, then it's believed, so a wrong
     /// length can't hold the queue up for long or send it round for ever.
     func testAnEndThatComesBackAtTheSamePlaceIsTakenAsItsEnd() async throws {

@@ -277,6 +277,20 @@ final class AudioSessionEventTests: EngineTestCase {
         await waitUntil("resumed") { h.engine.isPlaying }
     }
 
+    #if os(iOS)
+    /// Told late that the app was suspended: nothing to pause, but the session is off.
+    func testAnInterruptionFromBeingSuspendedOnlyTurnsTheSessionOff() {
+        let info: [AnyHashable: Any] = [
+            AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue,
+            AVAudioSessionInterruptionReasonKey: AVAudioSession.InterruptionReason.appWasSuspended.rawValue,
+        ]
+        XCTAssertNil(AudioSessionController.interruptionEvent(info))
+        XCTAssertTrue(AudioSessionController.isInterruptionStart(info))
+        let ended: [AnyHashable: Any] = [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue]
+        XCTAssertFalse(AudioSessionController.isInterruptionStart(ended))
+    }
+    #endif
+
     func testEveryAudioSessionEventIsAlsoHandedToTheHost() async throws {
         let item = try tone(6, name: "session-host")
         let h = harness(queue: [item])

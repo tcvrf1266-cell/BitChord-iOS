@@ -221,7 +221,12 @@ public actor StreamResolver {
         // Whether any client offered the container at all, as distinct from whether one could be
         // turned into a working URL. Only the second is worth "try again".
         var offered = false
-        for _ in 0..<max(1, configuration.catalog.count) {
+        // Whether a refusal already had a client asked again with a fresh visitor id, as playback
+        // does (from K007-K/BitChord 2956674, which asks the refused client once more).
+        var askedAgain = false
+        // One more turn than there are clients: the ask after a fresh visitor id.
+        for _ in 0..<(max(1, configuration.catalog.count) + 1) {
+            try Task.checkCancellation()
             switch await extractor.extract(videoId: videoId, selection: selection, skip: skip) {
             case .found(let found):
                 offered = true
@@ -234,6 +239,15 @@ public actor StreamResolver {
                         throw StreamResolutionError.downloadUnavailable(message: "Can't save \(stream.mimeType) — try again")
                     }
                     return stream
+                }
+                // Not the embedded player: its URLs are refused for their first seconds whatever the id.
+                if verdict == .refused, !askedAgain, found.profileId != StreamClientProfile.webEmbedded.id {
+                    askedAgain = true
+                    if await extractor.refreshIdentityAfterRefusal(videoId: videoId) {
+                        TrackLog.w(Self.logCategory, "YouTube download: \(found.profileId)'s URL refused; "
+                            + "asking it again with a fresh visitor id", about: videoId)
+                        continue
+                    }
                 }
                 if verdict == .refused { await extractor.noteProbe(profileId: found.profileId, ok: false) }
                 skip.insert(found.profileId)
