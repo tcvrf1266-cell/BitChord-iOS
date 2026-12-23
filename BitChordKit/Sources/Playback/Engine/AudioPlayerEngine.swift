@@ -402,9 +402,10 @@ public final class AudioPlayerEngine {
         carLostWhilePlaying = nil
         setPlayWhenReady(true)
         hasEnded = false
-        // Parked after its retries ran out (offline, say): the last attempt emptied the deck, so
-        // there is nothing to resume. Play opens it again where it stopped, with a fresh budget.
-        if active.current == nil, !isLoadingItem {
+        // Parked after its retries ran out (offline, say): the last attempt emptied the deck or left
+        // a dead item on it, so there is nothing to resume. Play opens it again where it stopped,
+        // with a fresh budget.
+        if active.isIdle, !isLoadingItem {
             cancelSwap()
             openItem(item, at: position, reason: nil)
             return

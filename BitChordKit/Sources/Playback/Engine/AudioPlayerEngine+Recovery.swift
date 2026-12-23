@@ -122,7 +122,10 @@ extension AudioPlayerEngine {
             }
             isLoadingItem = false
             updatePlayingState()
-            guard let skipReason else { return }
+            guard let skipReason else {
+                parkSilent(item)
+                return
+            }
             let generation = loadGeneration
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(RecoveryLedger.recoveryDelay))
@@ -249,6 +252,7 @@ extension AudioPlayerEngine {
     func skipPastUnplayable(_ item: PlayableItem, reason: String) {
         guard let next = upcomingItem else {
             PlaybackLog.warning("\(reason) — and nothing after it in the queue", about: item.trackID)
+            parkSilent(item)
             return
         }
         PlaybackLog.warning("\(reason) — skipping to the next track", about: item.trackID)
@@ -256,6 +260,14 @@ extension AudioPlayerEngine {
         openItem(next, at: 0, reason: .skippedUnplayable(reason: reason))
         // Keep the reason visible until the next track actually plays.
         if lastError == nil { lastError = error }
+    }
+
+    /// Nothing more will be tried for `item`. Says so with a play button: left meaning to play, the
+    /// player showed pause over silence, and the first tap only paused it (from K007-K/BitChord).
+    private func parkSilent(_ item: PlayableItem) {
+        guard active.isIdle, playWhenReady else { return }
+        PlaybackLog.info("\(item.id) is parked at \(String(format: "%.1f", position))s; play opens it again", about: item.trackID)
+        pausePlayback()
     }
 
     static func missingFile(in error: Error, item: PlayableItem) -> URL? {
