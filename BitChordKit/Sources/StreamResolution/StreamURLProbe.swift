@@ -75,6 +75,9 @@ struct StreamURLProbe: Sendable {
     private static func read(_ request: URLRequest, session: URLSession) async -> Verdict {
         do {
             let (bytes, response) = try await session.bytes(for: request)
+            // The answer is in the first 16 KB: the rest of the megabyte asked for would go on
+            // arriving, on the same link as the song being opened (fix from K007-K/BitChord).
+            defer { bytes.task.cancel() }
             guard let http = response as? HTTPURLResponse else { return .unreachable }
             let code = http.statusCode
             // Which client and what the CDN said: "refused" alone couldn't tell a missing PO token

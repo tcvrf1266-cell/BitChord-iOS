@@ -56,6 +56,25 @@ final class PlaybackRecoveryEngineTests: EngineTestCase {
         XCTAssertEqual(reasons, [.retry(attempt: 1, networkFault: true)])
     }
 
+    /// The song is loaded again while a retry waits its moment: the retry stands down.
+    func testARetryStandsDownWhenTheSongWasLoadedAgain() async throws {
+        let good = try ToneFile.tone(4, in: directory, name: "recover-again")
+        let bad = PlayableItem(id: "again", title: "N", artist: "A", source: .asset { throw URLError(.networkConnectionLost) })
+        let h = harness(queue: [bad])
+        var asked = 0
+        h.engine.sourceRecovery = { _, _ in
+            asked += 1
+            return nil
+        }
+        h.engine.load(bad, playWhenReady: true)
+        await waitUntil("failed once") { h.delegate.failures.count == 1 }
+        h.engine.load(PlayableItem(id: "again", title: "N", artist: "A", source: .file(good)), playWhenReady: false)
+
+        await pause(for: RecoveryLedger.recoveryDelay + 1)
+        XCTAssertEqual(asked, 0)
+        XCTAssertNotNil(h.engine.deck(h.engine.activeDeckID).current, "the new load stays on the deck")
+    }
+
     func testTheRetryResumesWhereTheStreamDied() async throws {
         let good = try ToneFile.tone(8, in: directory, name: "recover-position")
         let bad = try garbage("recover-position-bad")

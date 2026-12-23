@@ -436,7 +436,9 @@ enum PlayerQuality {
             isLoading: player.isBuffering && !onDisk,
             stillRacing: NerdStats.shared.isRacing(player.currentSong?.videoId),
             effectiveQuality: app.qualityCeiling.effectiveQuality,
-            stats: snapshot(player: player)
+            stats: snapshot(player: player),
+            // With no source above YouTube there is nothing better to wait for.
+            canUpgrade: app.sourceResolver.canSubstituteForYouTube(app.qualityCeiling.currentRequest)
         )
     }
 }

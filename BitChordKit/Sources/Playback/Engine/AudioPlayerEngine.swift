@@ -231,6 +231,9 @@ public final class AudioPlayerEngine {
     /// The player said it was playing at `from` and its clock hasn't been seen to move since.
     @ObservationIgnored var clockWatch: (entry: DeckEntry, from: TimeInterval, since: ContinuousClock.Instant, after: String)?
     @ObservationIgnored var loadGeneration = 0
+    /// The next item failing right after the queue player moved to it, while ``itemEnded(_:genuine:)``
+    /// is still asking the disk whether the last one really ended: handled once it is current.
+    @ObservationIgnored var failureBeforeCurrent: (entry: DeckEntry, error: Error)?
     @ObservationIgnored var loadTask: Task<Void, Never>?
     /// The ``loadTask`` waiting to reopen after a media-services reset an item reported, which the
     /// other items reporting the same reset don't start again.
@@ -481,6 +484,7 @@ public final class AudioPlayerEngine {
         crossfade.onSkipRequested()
         crossfade.release()
         loadGeneration += 1
+        failureBeforeCurrent = nil
         [loadTask, preloadTask, armTask, statsTask].forEach { $0?.cancel() }
         active.pause()
         active.clear()

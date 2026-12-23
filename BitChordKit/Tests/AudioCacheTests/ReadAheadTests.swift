@@ -62,6 +62,24 @@ final class ReadAheadTests: XCTestCase {
         XCTAssertEqual(nextBytes, 0, "the next track's bytes still wait out the delay")
     }
 
+    /// A song waiting for its next bytes after a seek forward: what comes next is fetched, not the
+    /// part the seek skipped, which starts ten seconds behind the playhead.
+    func testFetchingAheadAfterASeekLeavesTheSkippedPartAlone() async throws {
+        let source = MemoryAudioSource(patternData(count: 4_000_000))
+        let cache = try makeCache()
+        let key = AudioCacheKey.youtube(videoId: "sought")
+        // 100 s at 40 KB a second: the opening, and five seconds where the seek landed.
+        await cache.warmRange(key, source: source, range: 0..<200_000)
+        await cache.warmRange(key, source: source, range: 2_000_000..<2_200_000)
+
+        let loader = AudioCacheResourceLoader(key: key, source: source, store: cache.store)
+        try await loader.fetchAhead(at: 52, of: 100, ahead: 10, stallLimit: .seconds(10))
+
+        let store = cache.store
+        await eventually { await store.cachedLength(key, position: 2_000_000, length: 2_000_000) >= 600_000 }
+        XCTAssertFalse(source.reads.contains { $0.overlaps(1_680_000..<2_000_000) }, "read behind the playhead: \(source.reads)")
+    }
+
     func testOnlyWholeRenditionsAreListedAsComplete() async throws {
         let cache = try makeCache()
         let whole = AudioCacheKey.youtube(videoId: "whole")
