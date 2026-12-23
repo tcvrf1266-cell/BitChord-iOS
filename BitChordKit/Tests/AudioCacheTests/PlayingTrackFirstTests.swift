@@ -56,7 +56,7 @@ final class PlayingTrackFirstTests: XCTestCase {
         let cache = try makeCache()
         await cache.setTrackNeedingLink { "playing" }
         let source = MemoryAudioSource(patternData(count: 500_000))
-        for key in [playing, AudioCacheKey(trackID: "playing", rendition: "alt")] {
+        for key in [playing, .substitute(videoId: "playing", atmosAllowed: true), .substitute(videoId: "playing", atmosAllowed: true, lossless: false)] {
             let givesWay = await cache.store.givesWay(key, player: true)
             XCTAssertFalse(givesWay, "\(key)")
         }
