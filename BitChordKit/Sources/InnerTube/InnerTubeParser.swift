@@ -856,6 +856,11 @@ public enum InnerTubeParser {
         guard let endpoint = renderer.o("onTap").o("browseEndpoint"), let browseId = endpoint.s("browseId") else {
             return nil
         }
+        // An upload YouTube never matched to the catalogue, billed as an "Episode". A big song's own
+        // title often promotes one while the real track sits in the rows below, so it doesn't get the
+        // top slot. Read off the page type, as the word is translated (Android's parser does this).
+        let pageType = pageTypeOf(endpoint)
+        if pageType.contains("NON_MUSIC_AUDIO_TRACK") { return nil }
         let title = renderer.o("title").runs()
         if title.isBlankText { return nil }
         let subtitle = renderer.o("subtitle").runs()
@@ -865,7 +870,7 @@ public enum InnerTubeParser {
             title: title,
             subtitle: subtitle,
             thumbnailUrl: renderer.o("thumbnail").o("musicThumbnailRenderer").o("thumbnail").a("thumbnails").bestThumbnail(),
-            type: browseType(forPageType: pageTypeOf(endpoint))
+            type: browseType(forPageType: pageType)
         )
     }
 

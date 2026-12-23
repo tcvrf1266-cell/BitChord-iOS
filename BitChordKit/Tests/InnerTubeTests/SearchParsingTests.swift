@@ -244,6 +244,32 @@ final class SearchParsingTests: XCTestCase {
         XCTAssertNil(songs.first?.albumId)
     }
 
+    /// An uncatalogued upload billed as an "Episode" doesn't take the top slot from the song below it.
+    func testAnUncataloguedEpisodeIsNotTheTopResult() {
+        let response = json(#"""
+        {
+          "contents": [
+            {
+              "musicCardShelfRenderer": {
+                "title": { "runs": [{ "text": "Tum Hi Ho" }] },
+                "subtitle": { "runs": [{ "text": "Episodio • Someone" }] },
+                "onTap": {
+                  "browseEndpoint": {
+                    "browseId": "MPEDabc",
+                    "browseEndpointContextSupportedConfigs": {
+                      "browseEndpointContextMusicConfig": { "pageType": "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE" }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+        """#)
+
+        XCTAssertTrue(InnerTubeParser.parseSearchPage(response).rows.isEmpty)
+    }
+
     /// The other card shape lists *related* uploads rather than its own, so the promoted track's
     /// credit must not be lent to rows that carry their own.
     func testRowsUnderASongCardKeepTheirOwnCredit() {
