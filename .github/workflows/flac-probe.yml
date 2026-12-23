@@ -1,0 +1,28 @@
+name: FLAC probe
+on:
+  push:
+    branches: [claude/project-thread-nglv6b]
+    paths: [".github/probe/**", ".github/workflows/flac-probe.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [xcode-27, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install flac >/dev/null 2>&1; flac --version
+          swiftc -O .github/probe/flac.swift -o /tmp/probe
+          cd /tmp
+          for r in 96000 176400 44100; do
+            /tmp/probe wav s$r.wav $r 88
+            for b in 4096 4608; do
+              flac -s -f --lax --no-seektable -b $b -o f$r-$b.flac s$r.wav && /tmp/probe read f$r-$b.flac $r $b
+            done
+            flac -s -f --lax -b 4608 -o f$r-table.flac s$r.wav && /tmp/probe read f$r-table.flac $r 4608
+          done
