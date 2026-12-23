@@ -269,6 +269,10 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var silenceScanFailures: Set<String> = []
     /// The deck and entry the live skip-silence fallback is fast-forwarding, if it is.
     @ObservationIgnored var liveSkip: (deck: PlaybackDeck, entry: DeckEntry)?
+    /// The current song opened precisely timed, ahead of the first seek into it.
+    @ObservationIgnored var seekCopy: SeekCopy?
+    /// How long a song plays before that starts.
+    @ObservationIgnored var seekCopyDelay: Duration = .seconds(4)
     /// Notices the playing deck left turned down with no transition running (diagnostics only).
     @ObservationIgnored var quietWatch = QuietWatch()
 
@@ -310,6 +314,7 @@ public final class AudioPlayerEngine {
     public func shutdown() {
         checkpoint()
         cancelSwap()
+        dropSeekCopy()
         crossfade.release()
         [loadTask, preloadTask, armTask, statsTask, sleepTask, tickerTask, samplerTask].forEach { $0?.cancel() }
         silenceScans.values.forEach { $0.cancel() }
@@ -433,7 +438,8 @@ public final class AudioPlayerEngine {
         position = target
         hasEnded = false
         // Sought mid-song as it was opened, this entry's clock would be off from the sound for the
-        // rest of the track. Opened afresh it walks its frames first: a silent wait, once per item.
+        // rest of the track. Opened afresh it walks its frames first: a silent wait, once per item,
+        // unless its ``SeekCopy`` has them already.
         if target > 0, let item = currentItem, let entry = active.current, entry.item.id == item.id, !entry.isPreciselyTimed {
             PlaybackLog.info("\(item.id): reopening it precisely timed for a seek to \(String(format: "%.3f", target))s", about: item.trackID)
             cancelSwap()
@@ -478,6 +484,7 @@ public final class AudioPlayerEngine {
     /// Stops and forgets the current item, and the sleep timer with it.
     public func stop() {
         cancelSwap()
+        dropSeekCopy()
         crossfade.onSkipRequested()
         crossfade.release()
         loadGeneration += 1

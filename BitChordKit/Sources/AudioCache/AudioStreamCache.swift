@@ -220,6 +220,16 @@ public final class AudioStreamCache: Sendable {
         return precise
     }
 
+    /// ``preciselyTimed(_:)`` with a loader of its own, for reading `asset` through while it plays.
+    public static func preciseCopy(of asset: AVURLAsset) -> AVURLAsset {
+        guard !asset.url.isFileURL, let playing = resourceLoader(of: asset) else { return preciselyTimed(asset) }
+        let precise = AVURLAsset(url: asset.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let loader = AudioCacheResourceLoader(key: playing.key, source: playing.source, store: playing.store, retryDelays: playing.retryDelays)
+        precise.resourceLoader.setDelegate(loader, queue: loader.queue)
+        objc_setAssociatedObject(precise, &AudioStreamCache.loaderAssociation, loader, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return precise
+    }
+
     /// An asset that plays `key` through the cache. Cached bytes come off disk; missing ones come
     /// from `source` and are written to disk on the way through. With a nil `source` the asset
     /// plays only what is cached (offline, or an analysis read that must never fetch).

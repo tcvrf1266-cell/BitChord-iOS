@@ -94,6 +94,12 @@ extension AudioPlayerEngine {
         guard track != nil || asset.isStreamingPlaylist else { throw PlaybackSourceError.noAudioTrack }
         var isPrecise = asset.isStreamingPlaylist
         if !isPrecise { isPrecise = (try? await asset.load(.providesPreciseDurationAndTiming)) == true }
+        if preciselyTimed, !isPrecise, let ready = await preparedForSeek(item, asset: asset) {
+            try Task.checkCancellation()
+            asset = ready
+            track = try await asset.loadTracks(withMediaType: .audio).first
+            isPrecise = true
+        }
         if preciselyTimed, !isPrecise {
             asset = AudioStreamCache.preciselyTimed(asset)
             track = try await asset.loadTracks(withMediaType: .audio).first
@@ -286,6 +292,7 @@ extension AudioPlayerEngine {
             applySilenceMap(to: entry)
             skipIntroIfNeeded(entry, on: active)
         }
+        prepareSeekCopy(for: entry)
         preloadUpcoming()
         sampleStats()
         updatePlayingState()

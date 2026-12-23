@@ -137,6 +137,7 @@ extension AudioPlayerEngine {
         let item = currentItem
         let wasPlaying = playWhenReady
         cancelSwap()
+        dropSeekCopy()
         endLiveSkip()
         crossfade.release()
         [loadTask, preloadTask, armTask, statsTask].forEach { $0?.cancel() }
