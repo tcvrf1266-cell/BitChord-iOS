@@ -45,7 +45,12 @@ final class HighQualityVoiceTests: XCTestCase {
     func testTheSpectrumGivesTheSoundBack() throws {
         let spectrum = try XCTUnwrap(VoiceModelSpectrum())
         for count in [VoiceModelSpectrum.segment, 100_000] {
-            let samples = (0..<count).map { Float(sin(Double($0) * 0.031) * 0.4 + sin(Double($0) * 0.7) * 0.1) }
+            // In steps: as one expression it was more than Xcode 26.6 would type-check.
+            let samples: [Float] = (0..<count).map { index in
+                let time = Double(index)
+                let low = sin(time * 0.031) * 0.4, high = sin(time * 0.7) * 0.1
+                return Float(low + high)
+            }
             let made = planes(samples, with: spectrum)
             let back = spectrum.inverse(real: made.real, imaginary: made.imaginary, count: count)
             XCTAssertEqual(back.count, count)
