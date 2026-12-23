@@ -181,7 +181,7 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
         do {
             // On its way already, with the fetch the first request began.
             let indexBytes = min(length, pageBytes)
-            try await store.fill(key, range: 0..<indexBytes, source: source)
+            try await store.fill(key, range: 0..<indexBytes, source: source, player: true)
             guard let head = await store.read(key, at: 0, maxLength: indexBytes) else { return }
             let opening = AudioCacheStore.lingerBytes
             var pages: [Int64: Int64] = [:]
@@ -195,10 +195,10 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
             try await withThrowingTaskGroup(of: Void.self) { group in
                 // The first headers come with the opening, whose fetch would otherwise end when
                 // AVFoundation cancels the request that is reading it.
-                group.addTask { try await store.fill(key, range: 0..<opening, source: source) }
+                group.addTask { try await store.fill(key, range: 0..<opening, source: source, player: true) }
                 for (index, page) in ordered.enumerated() {
                     if index >= fragmentHeaderRequests { _ = try await group.next() }
-                    group.addTask { try await store.fill(key, range: page.key..<page.value, source: source, exact: true) }
+                    group.addTask { try await store.fill(key, range: page.key..<page.value, source: source, exact: true, player: true) }
                 }
                 try await group.waitForAll()
             }
@@ -245,20 +245,31 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
                     continue
                 }
                 do {
+                    // The next track, opened ahead of time, leaves the link to the playing one.
+                    try await store.waitForLink(key, player: true)
                     let subscription = try await store.subscribe(key, at: position, wantEnd: range.upperBound, source: source, info: info)
+                    var gaveWay = false
                     do {
+                        var looked = ContinuousClock.now
                         for try await piece in subscription.stream {
                             arrived()
                             let take = min(Int64(piece.count), range.upperBound - position)
                             respond(take == Int64(piece.count) ? piece : piece.prefix(Int(take)))
                             position += take
                             if position >= range.upperBound { break }
+                            if looked.duration(to: .now) >= AudioCacheStore.yieldPoll {
+                                looked = .now
+                                if await store.givesWay(key, player: true) {
+                                    gaveWay = true
+                                    break
+                                }
+                            }
                         }
                     } catch {
                         await store.release(subscription, cancelled: Task.isCancelled)
                         throw error
                     }
-                    await store.release(subscription, cancelled: Task.isCancelled)
+                    await store.release(subscription, cancelled: Task.isCancelled || gaveWay)
                 } catch {
                     guard Self.isTransientNetworkError(error), let delay = retries.popFirst() else { throw error }
                     retried += 1

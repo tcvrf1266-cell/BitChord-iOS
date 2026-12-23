@@ -688,6 +688,23 @@ public final class AudioPlayerEngine {
         }
     }
 
+    /// How much audio the playing track has in hand before anything else may use the link.
+    static let comfortableBuffer: TimeInterval = 10
+    /// How long an opening is waited on: past this it isn't the link that holds it up.
+    static let openingNeedsLink: Duration = .seconds(45)
+
+    /// The track the connection is for right now: ``currentItem``, meant to play and still opening or
+    /// with less than ``comfortableBuffer`` in hand. Nil when nothing playing needs it.
+    public var trackNeedingLink: String? {
+        guard playWhenReady, !hasEnded, let item = currentItem else { return nil }
+        if isLoadingItem {
+            guard let asked = awaitingFirstAudio?.since, asked.duration(to: .now) < Self.openingNeedsLink else { return nil }
+            return item.trackID
+        }
+        guard active.current?.item.id == item.id, let ahead = active.audioInHand else { return nil }
+        return ahead < Self.comfortableBuffer ? item.trackID : nil
+    }
+
     // MARK: - Test and diagnostics access
 
     func deck(_ id: PlaybackDeckID) -> PlaybackDeck { id == .a ? deckA : deckB }
