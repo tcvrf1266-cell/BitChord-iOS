@@ -237,14 +237,10 @@ extension AudioPlayerEngine {
         stallWatch?.cancel()
         let at = deck.position
         stallWatch = Task { [weak self, weak entry, weak deck] in
-            func isStuck() -> Bool {
-                guard !Task.isCancelled, let self, let entry, let deck, deck === self.active, entry === deck.current else { return false }
-                return self.playWhenReady && !self.isLoadingItem && !deck.isHeldForBytes && abs(deck.position - at) < 0.25
-            }
             var idle = 0
             while idle < 2 {
                 try? await Task.sleep(for: Self.stallPoll)
-                guard isStuck(), let entry else { return }
+                guard let self, let entry, let deck, self.isStuck(entry, on: deck, at: at) else { return }
                 idle = AudioStreamCache.isReading(entry.asset) ? 0 : idle + 1
             }
             guard let entry, let known = entry.lengthBeyondEnd(at: at) else { return }
@@ -257,11 +253,17 @@ extension AudioPlayerEngine {
                 return
             }
             let bytes = await AudioStreamCache.bytesOnDisk(of: entry.asset)
-            guard isStuck(), let self, !self.gainedNothing(entry, at: at, bytes: bytes) else { return }
+            guard let self, let deck, self.isStuck(entry, on: deck, at: at), !self.gainedNothing(entry, at: at, bytes: bytes) else { return }
             PlaybackLog.warning("\(entry.item.id): the player stopped at \(String(format: "%.1f", at))s with [\(entry.loadedDescription)] loaded and asks for nothing more; "
                 + "opening it again there", about: entry.item.trackID)
             self.reopen(entry.item, at: at, bytes: bytes)
         }
+    }
+
+    /// Whether `deck` still sits where it ran out, with the listener wanting music.
+    private func isStuck(_ entry: DeckEntry, on deck: PlaybackDeck, at: TimeInterval) -> Bool {
+        guard !Task.isCancelled, deck === active, entry === deck.current else { return false }
+        return playWhenReady && !isLoadingItem && !deck.isHeldForBytes && abs(deck.position - at) < 0.25
     }
 
     /// How often a stalled player is looked at.
