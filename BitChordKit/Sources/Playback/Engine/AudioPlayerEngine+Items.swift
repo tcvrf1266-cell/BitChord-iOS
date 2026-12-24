@@ -101,6 +101,13 @@ extension AudioPlayerEngine {
             track = try await asset.loadTracks(withMediaType: .audio).first
             isPrecise = true
         }
+        // A FLAC all on disk needs no walk: its frames are found in a moment and listed for the player.
+        if preciselyTimed, !isPrecise, let listed = await AudioStreamCache.framesListed(asset),
+           let found = try? await listed.loadTracks(withMediaType: .audio).first {
+            asset = listed
+            track = found
+            isPrecise = true
+        }
         if preciselyTimed, !isPrecise {
             asset = AudioStreamCache.preciselyTimed(asset)
             track = try await asset.loadTracks(withMediaType: .audio).first
@@ -463,9 +470,13 @@ extension AudioPlayerEngine {
             } else if crossfade.armedIncomingID == entry.item.id {
                 crossfade.onArmFailed(itemID: entry.item.id)
             }
-        case .timeControlChanged, .stalled:
+        case .timeControlChanged:
             guard deck === active else { return }
             updatePlayingState()
+        case .stalled(let entry):
+            guard deck === active else { return }
+            updatePlayingState()
+            watchStall(entry, on: deck)
         case .bytesArrivedWhileHeld(let entry):
             bytesArrivedWhileHeld(entry, on: deck)
         }
