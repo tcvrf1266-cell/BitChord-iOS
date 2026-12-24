@@ -4,6 +4,43 @@ import Foundation
 /// the shape differs per client and Google adds and drops fields freely, so a missing field
 /// reads as absent rather than failing the decode.
 struct PlayerResponse: Decodable {
+    /// What a refused request's body says about why, in Google's own fixed words (K007-K f157eeef):
+    /// "INVALID_ARGUMENT, field context.client.clientVersion". Only words from these lists, since the
+    /// log gets shared: never the body's free text, values or unknown names.
+    static func errorSummary(_ data: Data) -> String {
+        guard data.count <= 64 * 1024,
+              let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let error = body["error"] as? [String: Any] else { return "" }
+        var words: [String] = []
+        if let status = error["status"] as? String, knownStatuses.contains(status) { words.append(status) }
+        let details = (error["details"] as? [[String: Any]] ?? []) + (error["errors"] as? [[String: Any]] ?? [])
+        for detail in details.prefix(8) {
+            if let reason = detail["reason"] as? String, knownReasons.contains(reason) { words.append(reason) }
+            for violation in (detail["fieldViolations"] as? [[String: Any]] ?? []).prefix(4) {
+                guard let field = violation["field"] as? String else { continue }
+                let plain = field.replacingOccurrences(of: "_", with: "").lowercased()
+                if let name = knownFields.first(where: { $0.lowercased() == plain }) { words.append("field \(name)") }
+            }
+        }
+        var seen = Set<String>()
+        return words.filter { seen.insert($0).inserted }.prefix(5).joined(separator: ", ")
+    }
+
+    private static let knownStatuses: Set<String> = [
+        "INVALID_ARGUMENT", "FAILED_PRECONDITION", "RESOURCE_EXHAUSTED", "BAD_REQUEST", "UNAUTHENTICATED",
+        "PERMISSION_DENIED", "NOT_FOUND", "UNAVAILABLE", "INTERNAL",
+    ]
+    private static let knownReasons: Set<String> = [
+        "badRequest", "invalidParameter", "required", "keyInvalid", "quotaExceeded", "rateLimitExceeded",
+        "API_KEY_INVALID", "API_KEY_SERVICE_BLOCKED", "API_KEY_HTTP_REFERRER_BLOCKED", "SERVICE_DISABLED",
+        "RATE_LIMIT_EXCEEDED",
+    ]
+    private static let knownFields = [
+        "videoId", "context.client.clientName", "context.client.clientVersion", "context.client.visitorData",
+        "context.client.hl", "context.client.gl", "playbackContext.contentPlaybackContext.signatureTimestamp",
+        "serviceIntegrityDimensions.poToken", "contentCheckOk", "racyCheckOk",
+    ]
+
     var responseContext: ResponseContext?
     var playabilityStatus: PlayabilityStatus?
     var streamingData: StreamingData?

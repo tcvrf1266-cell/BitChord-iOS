@@ -58,6 +58,8 @@ actor InnerTubeStreamExtractor {
     /// Clients whose URLs keep failing the probe across tracks, and until when. See `noteProbe`.
     private var benchedUntil: [String: Date] = [:]
     private var consecutiveProbeFailures: [String: Int] = [:]
+    /// Refusal reasons already written to the log. See `refusalReason`.
+    private var loggedRefusals: Set<String> = []
 
     /// When a refused URL last cost the visitor id its place; see `refreshIdentityAfterRefusal`.
     private var lastIdentityRefresh: Date?
@@ -122,10 +124,9 @@ actor InnerTubeStreamExtractor {
                 // be one slow host, so it takes a second in a row, from the next client, to end
                 // the walk: a client that answers in between shows the network is up.
                 if Self.isOffline(error) { break }
-                if (error as? URLError)?.code == .timedOut {
-                    timeouts += 1
-                    if timeouts >= 2 { break }
-                }
+                // Any other failure (an HTTP 400, say) is an answer too, and starts the count again.
+                timeouts = (error as? URLError)?.code == .timedOut ? timeouts + 1 : 0
+                if timeouts >= 2 { break }
                 index += 1
                 continue
             }
@@ -304,6 +305,14 @@ actor InnerTubeStreamExtractor {
 
     // MARK: - Requests
 
+    /// Why YouTube refused a request, the first time each client gives that reason: the same refusal
+    /// comes back for every track (780 of them in the log of 2026-12-22), so once is enough.
+    private func refusalReason(_ data: Data, client: String, status: Int) -> String {
+        let summary = PlayerResponse.errorSummary(data)
+        guard !summary.isEmpty, loggedRefusals.insert("\(client) \(status) \(summary)").inserted else { return "" }
+        return " (\(summary))"
+    }
+
     private func requestPlayer(
         _ profile: StreamClientProfile, videoId: String, auth: StreamAuthSession?
     ) async throws -> PlayerResponse {
@@ -341,7 +350,9 @@ actor InnerTubeStreamExtractor {
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
-            throw StreamResolutionError.noPlayableStream(detail: "\(profile.clientName) player HTTP \(status)")
+            throw StreamResolutionError.noPlayableStream(
+                detail: "\(profile.clientName) player HTTP \(status)" + refusalReason(data, client: profile.clientName, status: status)
+            )
         }
         var decoded = try PlayerResponse.decode(data)
         if let poToken { decoded.attachedPoToken = poToken }

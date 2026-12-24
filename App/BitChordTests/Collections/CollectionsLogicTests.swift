@@ -50,6 +50,9 @@ final class SortOptionsTests: XCTestCase {
         XCTAssertEqual(shelf.pinnedFirst(["VLc"]).sortedForLibrary(.titleAsc).items.map(\.title), ["Alpha", "beta", "Gamma"])
         XCTAssertEqual(shelf.sortedForLibrary(.titleDesc).items.map(\.title), ["Gamma", "beta", "Alpha"])
         XCTAssertEqual(shelf.sortedForLibrary(.default).items.map(\.title), ["beta", "Alpha", "Gamma"])
+        XCTAssertEqual(shelf.matching(" ALP ").items.map(\.title), ["Alpha"])
+        XCTAssertEqual(shelf.matching("alpha nothing").items.count, 0, "every word has to be there")
+        XCTAssertEqual(shelf.matching("  ").items.count, 3, "an empty search is the whole shelf")
     }
 }
 

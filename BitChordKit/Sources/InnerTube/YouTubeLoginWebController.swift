@@ -152,7 +152,11 @@ public final class YouTubeLoginWebController: NSObject, WKNavigationDelegate {
         if navigationAction.targetFrame?.isMainFrame == true {
             inFlightURL = navigationAction.request.httpMethod == "GET" ? navigationAction.request.url : nil
         }
-        decisionHandler(.allow)
+        // Coming back from Google to music.youtube.com can hand the page to the YouTube Music app
+        // where that is installed, and the login never returns here (K007-K 9d91a3ad). This is
+        // WebKit's "allow, without trying the app link" (allow + 2, stable since iOS 9); where it is
+        // not known it is plain allow, as before.
+        decisionHandler(WKNavigationActionPolicy(rawValue: WKNavigationActionPolicy.allow.rawValue + 2) ?? .allow)
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
