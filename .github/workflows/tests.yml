@@ -80,7 +80,8 @@ jobs:
             -target "$(uname -m)-apple-ios26.0-simulator" "scripts/probes/$PROBE.swift" \
             $(ls "$RUNNER_TEMP"/with/*.swift 2>/dev/null) -o "$RUNNER_TEMP/probe"
           # The newest iOS the image has a simulator for, which may be older than the newest Xcode's.
-          RUNTIME=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and .platform == "iOS")] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
+          # Some are for one new iPhone only, so it has to run on the model made below.
+          RUNTIME=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and .platform == "iOS" and any(.supportedDeviceTypes[]?; .identifier | endswith(".iPhone-16")))] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
           echo "simulator: $RUNTIME"
           UDID=$(xcrun simctl create "$SIM_NAME" com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$RUNTIME")
           xcrun simctl bootstatus "$UDID" -b > /dev/null
