@@ -30,19 +30,17 @@ launch
 # Past the first set-up.
 shot benvenuto 15; down; down; shot benvenuto-giu; ok
 shot home 12
-down; down; down; shot home-giu
+down; down; down; down; shot home-album; key DPAD_RIGHT
 adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; shot menu-tenuto-premuto 2
-down; shot menu-giu; back; shot menu-chiuso; down; down; shot home-piu-giu; part home
+down; down; shot menu-giu; back; shot menu-chiuso; ok; shot album 7; down; shot album-giu; down; down; shot album-giu-2; back; shot album-indietro 2; part home
 
-fresh; down; back; shot barra
-for t in esplora radio libreria cerca; do key DPAD_RIGHT DPAD_CENTER; shot "$t" 6; up; up; shot "$t-su"; back; done; part sezioni
+fresh; back; shot barra
+for t in esplora radio libreria cerca; do key DPAD_RIGHT DPAD_CENTER; shot "$t" 6; up; up; shot "$t-su"; key DPAD_RIGHT; shot "$t-destra"; back; done; part sezioni
 
-fresh; down; back; up; shot mini-lettore; ok; shot lettore 4; down; shot lettore-giu; down; shot lettore-giu-2
-key DPAD_RIGHT DPAD_RIGHT; shot lettore-destra; ok; shot lettore-aperto 3; back; shot lettore-indietro; part lettore
+fresh; back; up; shot mini-lettore; ok; shot lettore 4; down; shot lettore-volume; down; shot lettore-coda; ok; shot lettore-coda-aperta 2; part lettore
 
-fresh; down; down; down; key DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; shot impostazioni 4
-down; down; down; shot impostazioni-1; ok; shot impostazioni-voce 3; down; down; shot impostazioni-voce-giu; back
-for i in 2 3 4; do down; down; down; down; down; shot "impostazioni-$i"; done; part impostazioni
+fresh; up; shot profilo; ok; shot impostazioni 4; down; down; ok; shot impostazioni-voce 3; down; shot impostazioni-voce-giu; back; shot impostazioni-indietro 2
+for i in 1 2 3; do down; down; down; down; down; shot "impostazioni-$i"; done; up; ok; shot impostazioni-voce-2 3; part impostazioni
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
 adb shell pidof "$id" && echo "still running" || echo "NOT RUNNING"
 adb logcat -d > "$out/logcat.txt"
