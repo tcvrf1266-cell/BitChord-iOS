@@ -128,6 +128,8 @@ final class MusicVideoUIView: UIView {
         item.preferredForwardBufferDuration = 8
         let player = AVPlayer(playerItem: item)
         player.isMuted = true
+        // The picture stays in the app: an AirPlay route is the song's.
+        player.allowsExternalPlayback = false
         player.automaticallyWaitsToMinimizeStalling = false
         player.preventsDisplaySleepDuringVideoPlayback = false
         playerLayer.player = player

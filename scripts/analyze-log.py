@@ -209,7 +209,7 @@ def karaoke_report(entries: list[Entry]) -> list[str]:
     if stored:
         lines.append("- Voice kept: " + ", ".join(f"{m.group(1)} Hz / {m.group(2)} MB" for _, m in stored[:8]))
     for entry, _ in find(r"^karaoke: (reading the song|the song's stretches)", entries, "Karaoke")[:12]:
-        lines.append(f"  - {entry.clock} {entry.message[:200]}")
+        lines.append(f"  - {entry.short(200)}")
     for entry, _ in find(r"^karaoke: the player's times moved", entries, "Player")[:8]:
         lines.append(f"- {entry.short(160)}")
     shown = Counter(m.group(1) for _, m in find(r"^karaoke: shown above the slider: (.+)$", entries, "Karaoke"))
