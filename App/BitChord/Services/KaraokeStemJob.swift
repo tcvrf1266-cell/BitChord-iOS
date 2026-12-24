@@ -516,7 +516,10 @@ final class KaraokeStemJob {
             DebugLog.i("Karaoke", String(format: "karaoke: voice ready %.0f–%.0f s (window %d in %.2f s, app CPU %.2f s, %.0f Hz, %.0f s ahead, read in %.2f s)",
                                          start, end, windows, wall, cpu, sampleRate, max(reserve, 0), reading))
             // What the large model costs this iPhone, once it is loaded and working.
-            if high, windows <= 2 { DebugLog.i("Karaoke", "karaoke: with the high-quality model loaded: \(AppHealthMonitor.snapshot())") }
+            if high, windows <= 2 {
+                let peak = AppHealthMonitor.peakFootprintBytes().map(AppHealthMonitor.megabytes) ?? "unknown"
+                DebugLog.i("Karaoke", "karaoke: with the high-quality model loaded: \(AppHealthMonitor.snapshot()); at most \(peak) since launch")
+            }
             if pace.tookTooLong(wall, window: plan.window, reserve: reserve) {
                 DebugLog.i("Karaoke", "karaoke: the high-quality model can't keep up; the bundled one separates the rest of the song")
                 separator.release()

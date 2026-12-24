@@ -15,7 +15,7 @@ final class HighQualityVoice: @unchecked Sendable {
     private let spectrum: VoiceModelSpectrum?
 
     init(modelURL: URL?, threads: @escaping @Sendable () -> Int) {
-        model = AutomixModelSession(modelURL: modelURL, threads: threads)
+        model = AutomixModelSession(modelURL: modelURL, shrinksAfterRun: true, threads: threads)
         spectrum = VoiceModelSpectrum()
     }
 

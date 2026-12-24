@@ -111,7 +111,26 @@ final class HighQualityVoiceTests: XCTestCase {
             let sdr = 10 * log10(signal / max(error, 1e-12))
             // The same line through the same model in Python: 27.8 dB.
             XCTAssertGreaterThan(sdr, 20, "at \(rate) Hz, in \(Date().timeIntervalSince(started)) s")
+            print("HIGH QUALITY VOICE at \(rate) Hz: \(sdr) dB in \(Date().timeIntervalSince(started)) s, \(Self.footprint() / 1_048_576) MB after")
         }
+
+        // The model stays open for a whole song, so what it needs to run has to come back after
+        // every window: about 1,600 MB stayed taken without that.
+        let open = Self.footprint()
+        separator.release()
+        let released = Self.footprint()
+        XCTAssertLessThan(Int64(open) - Int64(released), 500 * 1_048_576, "\(open / 1_048_576) MB open, \(released / 1_048_576) MB released")
+    }
+
+    private static func footprint() -> UInt64 {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? info.phys_footprint : 0
     }
 
     /// Five notes of an "a"-like vowel with vibrato, over noise hits and a 55 Hz bass.
