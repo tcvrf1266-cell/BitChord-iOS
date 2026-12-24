@@ -116,6 +116,26 @@ final class ClientCatalogWalkTests: XCTestCase {
         let apart = try found(await youtube.extractor(catalog: [.visionOS, .ios, .visionOS, .androidVR])
             .extract(videoId: video, selection: .playback(maxKbps: .max), skip: []))
         XCTAssertEqual(apart.profileId, "android_vr")
+
+        // A refusal in between is an answer as well: the network is up.
+        youtube.answer("IOS", StreamStubResponse(status: 400, body: Data("{}".utf8)))
+        let refused = try found(await youtube.extractor(catalog: [.visionOS, .ios, .visionOS, .androidVR])
+            .extract(videoId: video, selection: .playback(maxKbps: .max), skip: []))
+        XCTAssertEqual(refused.profileId, "android_vr")
+    }
+
+    /// The log gets the reason YouTube gives for a refusal once per client, in its own fixed words
+    /// and nothing else from the body.
+    func testARefusalsReasonIsLoggedOnce() async {
+        let youtube = FakeYouTube()
+        let body = #"{"error":{"code":400,"message":"secret text","status":"INVALID_ARGUMENT","details":[{"fieldViolations":[{"field":"context.client.client_version","description":"private"},{"field":"mine"}]}]}}"#
+        youtube.answer("VISIONOS", StreamStubResponse(status: 400, body: Data(body.utf8)))
+        let extractor = youtube.extractor(catalog: [.visionOS])
+        for expected in ["player HTTP 400 (INVALID_ARGUMENT, field context.client.clientVersion)", "player HTTP 400"] {
+            let outcome = await extractor.extract(videoId: video, selection: .playback(maxKbps: .max), skip: [])
+            guard case .exhausted(_, _, let detail) = outcome else { return XCTFail("expected a refusal, got \(outcome)") }
+            XCTAssertTrue(detail.hasSuffix(expected), detail)
+        }
     }
 
     /// An `OK` with only a SABR session is not a stream; the walk moves on.

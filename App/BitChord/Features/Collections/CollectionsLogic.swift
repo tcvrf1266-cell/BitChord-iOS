@@ -317,6 +317,19 @@ extension HomeShelf {
         return copy
     }
 
+    /// The cards a search finds: every word typed is in the title or the subtitle, whatever the case
+    /// or the accents (Android 1.12's Library search). An empty search is the whole shelf.
+    func matching(_ query: String) -> HomeShelf {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return self }
+        var copy = self
+        copy.items = items.filter { item in
+            let text = item.title + " " + item.subtitle
+            return words.allSatisfy { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        }
+        return copy
+    }
+
     /// What a shelf's row shows: at most five slots, a leading card counting against the cap
     /// (LibraryScreen.kt's `LibraryGridShelf`).
     func libraryRow(hasLeadingCard: Bool) -> (items: [ShelfItem], showsShowAll: Bool) {

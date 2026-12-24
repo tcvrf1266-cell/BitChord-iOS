@@ -428,6 +428,42 @@ final class LibraryTests: XCTestCase {
             XCTAssertLessThan(mine, liked, "the pinned playlist comes first")
         }
     }
+
+    /// Android 1.12: the same page as rows, with the search field and the switch above them.
+    func testShowAllAsAListKeepsTheTileAndThePins() async {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        service.libraryPage = libraryPage()
+        let (model, store, _) = makeCollectionsTestModel(self, service: service)
+        model.settings.libraryViewType = .list
+        await store.loadLibrary()
+        XCTAssertTrue(model.settings.togglePinnedPlaylist("VLPLmine"))
+        let host = await host(LibraryShowAllScreen(browseId: LibraryShelves.keyPrefix + "Playlists", title: "Playlists"), model: model,
+                              inScene: true, settle: 0.8)
+        await waitUntil("the shelf's rows are on screen") { host.view.renderedLabels.contains { $0.contains("Mine") } }
+        let labels = host.view.renderedLabels
+        XCTAssertTrue(labels.contains { $0.contains(L10n.switchToGridView) }, "\(labels)")
+        for name in ["list", "grid"] {
+            model.settings.libraryViewType = name == "list" ? .list : .grid
+            try? await Task.sleep(for: .milliseconds(400))
+            let bounds = host.view.bounds
+            let image = UIGraphicsImageRenderer(bounds: bounds).image { _ in _ = host.view.drawHierarchy(in: bounds, afterScreenUpdates: true) }
+            let attachment = XCTAttachment(image: image)
+            attachment.name = "library-show-all-\(name)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        let create = labels.firstIndex { $0.contains(L10n.newPlaylist) }
+        let mine = labels.firstIndex { $0.contains("Mine") }
+        let liked = labels.firstIndex { $0.contains("Liked Music") }
+        XCTAssertNotNil(create, "\(labels)")
+        if let create, let mine, let liked {
+            XCTAssertLessThan(create, mine)
+            XCTAssertLessThan(mine, liked)
+        } else {
+            XCTFail("a row is missing: \(labels)")
+        }
+    }
 }
 
 @MainActor

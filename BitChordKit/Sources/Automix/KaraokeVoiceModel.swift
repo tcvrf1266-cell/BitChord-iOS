@@ -6,7 +6,7 @@ import Foundation
 /// downloads it from Settings and can delete it there. A file is only installed once its size and
 /// SHA-256 are the known ones, so a cut-off or altered download never reaches the runtime.
 public enum KaraokeVoiceModel {
-    public static let remoteURL = URL(string: "https://github.com/kushagrasinghx/BitChord/releases/download/v1.11.1/model_stems_scnet_q8.onnx")!
+    public static let remoteURL = URL(string: "https://github.com/TeamBitChord/BitChord/releases/download/v1.11.1/model_stems_scnet_q8.onnx")!
     public static let byteCount = 26_844_182
     static let digest = "2b7ea1b451dc18a4c51d25ffbd4e4b3d4570bd9a1798425ba421f05b29abede5"
 
