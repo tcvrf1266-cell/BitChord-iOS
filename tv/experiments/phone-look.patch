@@ -1,5 +1,5 @@
 diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
-index cf1df44e..ac3d82e4 100644
+index cf1df44..ac3d82e 100644
 --- a/app/src/main/java/com/music/bitchord/MainActivity.kt
 +++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
 @@ -453,7 +453,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
@@ -12,7 +12,7 @@ index cf1df44e..ac3d82e4 100644
          super.onCreate(savedInstanceState)
          enableEdgeToEdge()
 diff --git a/tv/src/main/AndroidManifest.xml b/tv/src/main/AndroidManifest.xml
-index cdf6dabb..57f5b98f 100644
+index cdf6dab..57f5b98 100644
 --- a/tv/src/main/AndroidManifest.xml
 +++ b/tv/src/main/AndroidManifest.xml
 @@ -288,6 +288,14 @@
@@ -32,11 +32,74 @@ index cdf6dabb..57f5b98f 100644
              android:banner="@drawable/tv_banner"
 diff --git a/tv/src/main/java/com/music/bitchord/PhoneLookActivity.kt b/tv/src/main/java/com/music/bitchord/PhoneLookActivity.kt
 new file mode 100644
-index 00000000..0c8117ac
+index 0000000..3f26f3f
 --- /dev/null
 +++ b/tv/src/main/java/com/music/bitchord/PhoneLookActivity.kt
-@@ -0,0 +1,4 @@
+@@ -0,0 +1,67 @@
 +package com.music.bitchord
 +
-+/** The phone app's whole interface, opened on the TV. */
-+class PhoneLookActivity : MainActivity()
++import android.content.Context
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.Paint
++import android.graphics.Rect
++import android.graphics.RectF
++import android.os.Bundle
++import android.view.View
++import android.view.ViewGroup
++import com.music.bitchord.data.settings.AppSettings
++
++/** The phone app's whole interface, opened on the TV, with a ring around what the remote is on. */
++class PhoneLookActivity : MainActivity() {
++    override fun onCreate(savedInstanceState: Bundle?) {
++        AppSettings.setOnboardingComplete()
++        super.onCreate(savedInstanceState)
++        (window.decorView as ViewGroup).addView(
++            FocusRing(this),
++            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
++        )
++    }
++}
++
++/** Follows the focused element of the screen below it. Compose reports it through the view's own focus. */
++private class FocusRing(context: Context) : View(context) {
++    private val dp = resources.displayMetrics.density
++    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
++        style = Paint.Style.STROKE
++        strokeWidth = 3 * dp
++        color = Color.WHITE
++    }
++    private val target = Rect()
++    private val drawn = RectF()
++
++    init {
++        isFocusable = false
++        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
++    }
++
++    override fun onAttachedToWindow() {
++        super.onAttachedToWindow()
++        viewTreeObserver.addOnPreDrawListener {
++            val focused = rootView.findFocus()
++            if (focused == null || focused === rootView || isInTouchMode) {
++                target.setEmpty()
++            } else {
++                focused.getFocusedRect(target)
++                (rootView as ViewGroup).offsetDescendantRectToMyCoords(focused, target)
++                if (target.width() >= width && target.height() >= height) target.setEmpty()
++            }
++            if (RectF(target) != drawn) {
++                drawn.set(target)
++                invalidate()
++            }
++            true
++        }
++    }
++
++    override fun onDraw(canvas: Canvas) {
++        if (drawn.isEmpty) return
++        val r = RectF(drawn).apply { inset(-2 * dp, -2 * dp) }
++        val corner = minOf(14 * dp, r.height() / 2)
++        canvas.drawRoundRect(r, corner, corner, paint)
++    }
++}
