@@ -90,6 +90,8 @@ final class HighQualityVoiceTests: XCTestCase {
     /// and bass. Skipped unless `BITCHORD_LIVE_TESTS=1`.
     func testLiveTheDownloadedModelSeparatesAVoice() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["BITCHORD_LIVE_TESTS"] == "1", "live tests need BITCHORD_LIVE_TESTS=1")
+        // The model in a debug build on a CI Mac: over a minute, and correctness is what is tested.
+        executionTimeAllowance = 180
         let (download, response) = try await URLSession.shared.download(from: KaraokeVoiceModel.remoteURL)
         XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
         try KaraokeVoiceModel.install(download, in: directory)
