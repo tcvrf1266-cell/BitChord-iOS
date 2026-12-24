@@ -555,7 +555,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				INFOPLIST_KEY_NSAppleMusicUsageDescription = "BitChord plays music from your library.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "BitChord connects to SMB and WebDAV servers and Listen Together parties on your local network.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "BitChord connects to your other devices with BitChord, to SMB and WebDAV servers and to Listen Together parties on your local network.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "BitChord saves your Replay poster to Photos.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -590,7 +590,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				INFOPLIST_KEY_NSAppleMusicUsageDescription = "BitChord plays music from your library.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "BitChord connects to SMB and WebDAV servers and Listen Together parties on your local network.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "BitChord connects to your other devices with BitChord, to SMB and WebDAV servers and to Listen Together parties on your local network.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "BitChord saves your Replay poster to Photos.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

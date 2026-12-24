@@ -76,7 +76,6 @@ public final class ConnectHub {
     @ObservationIgnored public var onNotice: (@MainActor (Notice) -> Void)?
     /// This device's own answer to another's question about a track's lyrics.
     @ObservationIgnored public var lyrics: (@MainActor (ConnectLyricsRequest) async -> ConnectLyrics)?
-    @ObservationIgnored public var addons: (@MainActor () -> [ConnectAddon])?
     @ObservationIgnored public var onFavorite: (@MainActor (_ id: String, _ liked: Bool) -> Void)?
     @ObservationIgnored public let store: ConnectDeviceStore
     @ObservationIgnored private let queue: PlaybackQueueController
@@ -619,8 +618,9 @@ public final class ConnectHub {
             store.rename(id, to: name)
             refreshDevices()
         case .addonsRequest:
-            // Add-ons can carry tokens: they go to devices of the same profile, not to everyone paired.
-            session.link.send(.addons(session.link.sameProfile ? addons?() ?? [] : []))
+            // An add-on's address can carry a token: devices of the same profile already share them,
+            // and a device paired by code may be somebody else's.
+            session.link.send(.addons([]))
         case .favorite(let song, let liked):
             if ConnectProtocol.isPortable(song) { onFavorite?(song, liked) }
         case .lyricsRequest(let request):

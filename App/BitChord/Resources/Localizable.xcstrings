@@ -160875,6 +160875,822 @@
           }
         }
       }
+    },
+    "connect_devices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play on your other devices"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riproduci sugli altri dispositivi"
+          }
+        }
+      }
+    },
+    "connect_devices_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick your TV, computer or iPad as the one that plays, and control it from here"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli la TV, il computer o l'iPad come dispositivo che suona e comandalo da qui"
+          }
+        }
+      }
+    },
+    "connect_device_list" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your devices"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I tuoi dispositivi"
+          }
+        }
+      }
+    },
+    "connect_device_list_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which one plays, pairing and this device's name"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quale suona, abbinamento e nome di questo dispositivo"
+          }
+        }
+      }
+    },
+    "connect_intro" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose which of your devices plays the music, and use this one as the remote. The device you pick plays by itself, with BitChord open on it: nothing goes through AirPlay."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli quale dei tuoi dispositivi suona e usa questo come telecomando. Il dispositivo scelto suona da solo, con BitChord aperto: non passa da AirPlay."
+          }
+        }
+      }
+    },
+    "connect_privacy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devices find each other on your own Wi-Fi. Those with the same BitChord profile connect by themselves, the others are paired once with a code."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I dispositivi si trovano sulla tua rete Wi-Fi. Quelli con lo stesso profilo BitChord si collegano da soli, gli altri si abbinano una volta sola con un codice."
+          }
+        }
+      }
+    },
+    "connect_turn_on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attiva"
+          }
+        }
+      }
+    },
+    "connect_this_device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo dispositivo"
+          }
+        }
+      }
+    },
+    "connect_other_devices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other devices"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Altri dispositivi"
+          }
+        }
+      }
+    },
+    "connect_name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name shown on the others"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nome mostrato sugli altri"
+          }
+        }
+      }
+    },
+    "connect_playing_here" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The music plays here"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La musica suona qui"
+          }
+        }
+      }
+    },
+    "connect_tap_for_here" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap to play here"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca per riprodurre qui"
+          }
+        }
+      }
+    },
+    "connect_playing_there" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plays your music"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suona la tua musica"
+          }
+        }
+      }
+    },
+    "connect_plays" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playing %1$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suona %1$@"
+          }
+        }
+      }
+    },
+    "connect_ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pronto"
+          }
+        }
+      }
+    },
+    "connect_connecting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collegamento…"
+          }
+        }
+      }
+    },
+    "connect_reconnecting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnecting…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ricollegamento…"
+          }
+        }
+      }
+    },
+    "connect_new" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap to pair"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca per abbinare"
+          }
+        }
+      }
+    },
+    "connect_away" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not found on this Wi-Fi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non trovato su questa rete Wi-Fi"
+          }
+        }
+      }
+    },
+    "connect_looking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for devices…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerco dispositivi…"
+          }
+        }
+      }
+    },
+    "connect_none_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open BitChord on the other device, turn this option on there too, and check that both are on the same Wi-Fi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apri BitChord sull'altro dispositivo, attiva anche lì questa opzione e controlla che siano sulla stessa rete Wi-Fi."
+          }
+        }
+      }
+    },
+    "connect_denied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord isn't allowed to use the local network, so it can't find your devices. Turn on Local Network in the iOS settings."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BitChord non ha il permesso di usare la rete locale e quindi non trova i tuoi dispositivi. Attiva Rete locale nelle impostazioni di iOS."
+          }
+        }
+      }
+    },
+    "connect_open_settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open iOS settings"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apri le impostazioni di iOS"
+          }
+        }
+      }
+    },
+    "connect_code_waiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check that %1$@ shows the same code, then accept there."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controlla che su %1$@ ci sia lo stesso codice, poi accetta da lì."
+          }
+        }
+      }
+    },
+    "connect_code_asked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ wants to connect. Accept only if it shows this same code."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ vuole collegarsi. Accetta solo se mostra questo stesso codice."
+          }
+        }
+      }
+    },
+    "connect_accept" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accept"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accetta"
+          }
+        }
+      }
+    },
+    "connect_decline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decline"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rifiuta"
+          }
+        }
+      }
+    },
+    "connect_forget" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forget this device"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dimentica questo dispositivo"
+          }
+        }
+      }
+    },
+    "connect_forget_text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ will need a new code to connect again."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per ricollegare %1$@ servirà un nuovo codice."
+          }
+        }
+      }
+    },
+    "connect_playing_on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playing on %1$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In riproduzione su %1$@"
+          }
+        }
+      }
+    },
+    "connect_volume" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volume of %1$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volume di %1$@"
+          }
+        }
+      }
+    },
+    "connect_party" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "During a Listen Together party everyone hears their own device."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durante un ascolto insieme ognuno sente dal proprio dispositivo."
+          }
+        }
+      }
+    },
+    "connect_no_sleep_timer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sleep timer can't stop %1$@: bring the music back here to use it"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il timer di spegnimento non può fermare %1$@: riporta qui la musica per usarlo"
+          }
+        }
+      }
+    },
+    "connect_declined" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ declined"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ha rifiutato"
+          }
+        }
+      }
+    },
+    "connect_busy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is already pairing with another device"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ si sta già abbinando con un altro dispositivo"
+          }
+        }
+      }
+    },
+    "connect_no_answer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ didn't answer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ non ha risposto"
+          }
+        }
+      }
+    },
+    "connect_version" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ needs a newer version of BitChord"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su %1$@ serve una versione più recente di BitChord"
+          }
+        }
+      }
+    },
+    "connect_unreachable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ can't be reached. Check that BitChord is open there"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ non è raggiungibile. Controlla che BitChord sia aperto"
+          }
+        }
+      }
+    },
+    "connect_cannot_play" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ can't play these songs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ non può riprodurre questi brani"
+          }
+        }
+      }
+    },
+    "connect_lost" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lost the connection with %1$@. The music is paused here"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collegamento con %1$@ perso. La musica è in pausa qui"
+          }
+        }
+      }
+    },
+    "connect_playing_here_now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ now plays on this device"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ora suona su questo dispositivo"
+          }
+        }
+      }
+    },
+    "connect_passed_over" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ can't play on %2$@ and was skipped"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ non può suonare su %2$@ ed è stato saltato"
+          }
+        }
+      }
+    },
+    "settings_info_connect_devices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose another of your devices as the one that plays, and this one becomes its remote: play, skip, queue and volume."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli un altro dei tuoi dispositivi come quello che suona, e questo diventa il suo telecomando: play, avanti, coda e volume."
+          }
+        }
+      }
+    },
+    "settings_info_connect_devices_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the player, tap the output name under the controls and pick a device: the queue moves there and carries on from the same second. The other device needs BitChord open, this option on and the same Wi-Fi. Devices with the same BitChord profile recognise each other after a sync, the others are paired once with a six-digit code. If the connection drops, the other device keeps playing and here the music shows as paused: it never starts by itself. While another device plays, iOS puts BitChord to sleep when you leave the app, so the lock screen has no controls for it: open BitChord again and it reconnects. Karaoke, Automix and the equalizer on this device don't act on music playing elsewhere."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nel player tocca il nome dell'uscita sotto i comandi e scegli un dispositivo: la coda si sposta lì e continua dallo stesso secondo. Sull'altro dispositivo servono BitChord aperto, questa opzione attiva e la stessa rete Wi-Fi. I dispositivi con lo stesso profilo BitChord si riconoscono dopo una sincronizzazione, gli altri si abbinano una volta sola con un codice di sei cifre. Se il collegamento cade, l'altro dispositivo continua a suonare e qui la musica risulta in pausa: non parte mai da sola. Mentre suona un altro dispositivo, iOS sospende BitChord quando esci dall'app, quindi nella schermata di blocco non ci sono i comandi: riapri BitChord e si ricollega. Karaoke, Automix ed equalizzatore di questo dispositivo non agiscono sulla musica che suona altrove."
+          }
+        }
+      }
+    },
+    "settings_info_connect_devices_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you use BitChord on a TV, a computer or an iPad too. Off if you only have this device: nothing is looked for on the network."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se usi BitChord anche su una TV, un computer o un iPad. Spento se hai solo questo dispositivo: così non cerca niente in rete."
+          }
+        }
+      }
+    },
+    "settings_info_connect_device_list" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The devices with BitChord found on your Wi-Fi: tap one to move the music to it."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I dispositivi con BitChord trovati sulla tua rete Wi-Fi: toccane uno per spostare lì la musica."
+          }
+        }
+      }
+    },
+    "settings_info_connect_device_list_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Here you also choose the name this device shows on the others, pair a new one by comparing a code, and forget one you no longer use. Keep a device pressed to forget it. The keys stay in the Keychain of this device."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qui scegli anche il nome che questo dispositivo mostra sugli altri, ne abbini uno nuovo confrontando un codice e dimentichi quelli che non usi più. Tieni premuto un dispositivo per dimenticarlo. Le chiavi restano nel Portachiavi di questo dispositivo."
+          }
+        }
+      }
+    },
+    "settings_info_connect_device_list_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Give each device its own name, for example Kitchen iPad, so you recognise it at once."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dai a ogni dispositivo un nome suo, per esempio iPad cucina, così lo riconosci subito."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

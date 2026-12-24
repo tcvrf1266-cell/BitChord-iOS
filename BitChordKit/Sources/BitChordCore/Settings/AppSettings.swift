@@ -165,6 +165,17 @@ public final class AppSettings {
         didSet { write(.resumeInCar, resumeInCar) }
     }
 
+    /// BitChord Connect: the listener's other devices can be picked as the one that plays, and can
+    /// pick this one. Off: nothing is announced on the local network and nothing is looked for. iOS only.
+    public var connectDevices: Bool = false {
+        didSet { write(.connectDevices, connectDevices) }
+    }
+
+    /// What this device is called on the others; empty uses the name iOS gives it.
+    public var connectDeviceName: String = "" {
+        didSet { write(.connectDeviceName, connectDeviceName) }
+    }
+
     /// Show the track's total length at the end of the player's scrubber instead of the time left.
     public var showTotalDuration: Bool = false {
         didSet { write(.showTotalDuration, showTotalDuration) }
@@ -1101,6 +1112,8 @@ public final class AppSettings {
         skipSilence = readBool(.skipSilence, default: false)
         sleepTimerFadeOut = readBool(.sleepTimerFadeOut, default: true)
         resumeInCar = readBool(.resumeInCar, default: false)
+        connectDevices = readBool(.connectDevices, default: false)
+        connectDeviceName = readString(.connectDeviceName) ?? ""
         showTotalDuration = readBool(.showTotalDuration, default: false)
         loudnessNormalization = readBool(.loudnessNormalization, default: true)
         dolbyAtmos = readBool(.dolbyAtmos, default: true)

@@ -32,6 +32,8 @@ extension AppSettings {
         case sleepTimerFadeOut = "sleep_timer_fade_out"
         /// iOS only: start again when CarPlay comes back after dropping mid-song.
         case resumeInCar = "resume_in_car"
+        case connectDevices = "connect_devices"
+        case connectDeviceName = "connect_device_name"
         case showTotalDuration = "show_total_duration"
         case loudnessNormalization = "loudness_normalization"
         case dolbyAtmos = "dolby_atmos"

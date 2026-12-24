@@ -267,6 +267,13 @@ struct PlayerDeck: View {
             if settings.hideVolumeBar {
                 // The slot keeps its footprint: a display preference shouldn't move the controls.
                 Color.clear.frame(height: 32)
+            } else if let remote = player.remote {
+                if remote.peer?.takesVolume == true {
+                    PlayerRemoteVolumeRow(speaker: remote) { model.volumeDragging = $0 }
+                } else {
+                    // An iPhone's or iPad's volume is only its own to set.
+                    Color.clear.frame(height: 32)
+                }
             } else {
                 PlayerVolumeRow { model.volumeDragging = $0 }
             }
@@ -346,7 +353,8 @@ struct PlayerActions: View {
                 onParty: openListenTogether
             )
             PlayerOutputCaption(
-                outputName: PlayerOutputLabel.activeName(of: output.outputs, accountName: accountName),
+                outputName: player.remote?.peer.map { L10n.connectPlayingOn($0.name) }
+                    ?? PlayerOutputLabel.activeName(of: output.outputs, accountName: accountName),
                 party: model.party,
                 shines: PlaybackQualityBadge.outputCaptionShines(
                     stats: PlayerQuality.snapshot(player: player),
@@ -368,8 +376,10 @@ struct PlayerActions: View {
 
 @MainActor
 enum PlayerQuality {
+    /// Nil while another device plays: what was measured here says nothing about what sounds there.
     static func snapshot(player: PlayerController) -> NerdStats.Snapshot? {
-        PlayerNerdStatsText.snapshot(
+        guard player.remote == nil else { return nil }
+        return PlayerNerdStatsText.snapshot(
             stats: player.stats,
             stream: player.currentStream,
             itemID: playingItemID(player),
@@ -429,6 +439,7 @@ enum PlayerQuality {
 
     /// The badge between the timestamps, decided by PlaybackPolicy on measured figures.
     static func badge(player: PlayerController, app: AppModel) -> PlaybackQualityBadge? {
+        guard player.remote == nil else { return nil }
         // A copy opening off the disk isn't waiting on a better one: before it is measured, its
         // load read as "Upgrading quality" over an Atmos copy already kept whole.
         let onDisk = player.currentSong.map { player.sources.playingFromCache(for: $0.videoId) } ?? false
