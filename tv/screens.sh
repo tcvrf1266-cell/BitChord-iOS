@@ -34,8 +34,12 @@ down; down; down; down; shot home-album; key DPAD_RIGHT
 adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; shot menu-tenuto-premuto 2
 down; down; shot menu-giu; back; shot menu-chiuso; ok; shot album 7; down; shot album-giu; down; down; shot album-giu-2; back; shot album-indietro 2; part home
 
-fresh; back; shot barra
-for t in esplora radio libreria cerca; do key DPAD_RIGHT DPAD_CENTER; shot "$t" 6; up; shot "$t-su"; down; shot "$t-giu"; back; done; part sezioni
+# Back leads from any page to Home, as on the phone, so every tab starts from a fresh Home.
+steps=
+for t in esplora radio libreria cerca; do
+  fresh; back; steps="$steps DPAD_RIGHT"; [ "$t" = esplora ] && shot barra
+  key $steps DPAD_CENTER; shot "$t" 6; up; shot "$t-su"; down; shot "$t-giu"; ok; shot "$t-ok" 5; back; shot "$t-indietro" 2
+done; part sezioni
 
 fresh; back; up; shot mini-lettore; ok; shot lettore 4; down; shot lettore-volume; down; shot lettore-coda; ok; shot lettore-coda-aperta 2; part lettore
 
