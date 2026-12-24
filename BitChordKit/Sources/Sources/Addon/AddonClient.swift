@@ -408,9 +408,15 @@ final class AddonClient: @unchecked Sendable {
         return min(max(statedRetryAfter(header) ?? backoff, backoffBase), backoffCap)
     }
 
-    /// `Retry-After` in seconds, when it is a number (an HTTP date reads as unstated).
-    static func statedRetryAfter(_ header: String?) -> TimeInterval? {
-        header.flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }.flatMap { $0 >= 0 ? $0 : nil }
+    /// `Retry-After` in seconds, whether it was sent as a number or as an HTTP date (Android 1.12).
+    static func statedRetryAfter(_ header: String?, now: Date = Date()) -> TimeInterval? {
+        guard let value = header?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return nil }
+        if let seconds = Double(value) { return seconds.isFinite && seconds >= 0 ? seconds : nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return formatter.date(from: value).map { max($0.timeIntervalSince(now), 0) }
     }
 
     /// How long a rate-limiting addon is left alone: what it asked for, else 30 s doubling with each

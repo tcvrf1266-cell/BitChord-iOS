@@ -623,6 +623,11 @@ public final class AppSettings {
         didSet { write(.musicVideoQuality, musicVideoQuality.rawValue) }
     }
 
+    /// Layout of the Library's "Show all" pages: the grid, or rows (Android 1.12).
+    public var libraryViewType: LibraryViewType = .grid {
+        didSet { write(.libraryViewType, libraryViewType.rawValue) }
+    }
+
     /// Library "Show all" grid ordering.
     public var librarySort: LibrarySort = .default {
         didSet { write(.librarySort, librarySort.rawValue) }
@@ -1187,6 +1192,7 @@ public final class AppSettings {
         localMusicViewType = readEnum(.localMusicViewType, default: .list)
         downloadedMusicViewType = readEnum(.downloadedMusicViewType, default: .list)
         homeRecentsViewType = readEnum(.homeRecentsViewType, default: .list)
+        libraryViewType = readEnum(.libraryViewType, default: .grid)
         hideRecents = readBool(.hideRecents, default: false)
         hideTopPicks = readBool(.hideTopPicks, default: false)
         hideHomeMoods = readBool(.hideHomeMoods, default: false)

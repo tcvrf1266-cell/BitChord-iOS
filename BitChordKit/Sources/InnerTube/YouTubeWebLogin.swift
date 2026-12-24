@@ -106,7 +106,10 @@ public enum YouTubeWebLogin {
     /// Whether a finished page load enables the confirm button: the browser is back on YouTube
     /// Music. Reaching it only *enables* confirmation — see the type's discussion.
     public static func isReadyForConfirmation(_ url: URL?) -> Bool {
-        url?.absoluteString.hasPrefix(musicOrigin) == true
+        // The exact host: a prefix would also accept "music.youtube.com.example.org".
+        guard let url, url.scheme?.lowercased() == "https", (url.port ?? 443) == 443,
+              url.user == nil, url.password == nil else { return false }
+        return url.host?.lowercased() == musicURL.host
     }
 
     /// Origins whose cookies make up "the Google login" in the browser's jar. Only these are cleared

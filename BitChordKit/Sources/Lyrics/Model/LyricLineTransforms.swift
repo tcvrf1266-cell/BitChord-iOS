@@ -55,6 +55,28 @@ extension Array where Element == LyricLine {
     }
 }
 
+extension [LyricLine] {
+    /// Drops a break that follows another one, which would only repeat it (Android 1.12).
+    func withoutDoubledGaps() -> [LyricLine] {
+        enumerated().filter { index, line in !line.isGap || index == 0 || !self[index - 1].isGap }.map(\.element)
+    }
+}
+
+/// True for a line that is only music notes, like YouTube Music's "♪": the source's own way of
+/// saying "no singing here" (Android 1.12, 76209e78). Read as a break it gets the interlude dots,
+/// and neither karaoke nor Automix takes it for a sung word.
+func isInstrumentalMark(_ text: String) -> Bool {
+    var any = false
+    for scalar in text.unicodeScalars {
+        switch scalar.value {
+        case 0x2669...0x266C, 0x1F3B5, 0x1F3B6: any = true
+        case 0xFE0E, 0xFE0F: continue // the emoji forms can carry a variation selector
+        default: if !scalar.properties.isWhitespace { return false }
+        }
+    }
+    return any
+}
+
 /// Shorter instrumental breaks aren't worth interrupting the line for.
 let lyricMinGapMs = 4_000
 
