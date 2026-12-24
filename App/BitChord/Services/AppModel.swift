@@ -376,8 +376,9 @@ final class AppModel {
         player = PlayerController(engine: engine, queue: queue, settings: settings, sources: sources, likeState: likeState, processors: processors)
         sources.isPlaying = { [weak player = self.player] videoId in player?.currentSong?.videoId == videoId }
         // A couple of seconds of sound: the track playing has its start before anything ahead is looked up.
-        sources.isSounding = { [weak player = self.player, weak engine = self.engine] in
-            player.map { $0.isPlaying && $0.position >= 2 && engine?.trackNeedingLink == nil } ?? true
+        // This device's own sound, whatever another one plays for it.
+        sources.isSounding = { [weak engine = self.engine] in
+            engine.map { $0.isPlaying && $0.position >= 2 && $0.trackNeedingLink == nil } ?? true
         }
         // Its bytes come first too, for as long as it has only seconds of them.
         let trackNeedingLink: @Sendable () async -> String? = { [weak engine = self.engine] in
