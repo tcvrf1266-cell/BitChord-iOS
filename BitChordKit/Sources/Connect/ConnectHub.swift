@@ -42,6 +42,8 @@ public final class ConnectHub {
         public var standing: Standing
         /// What it plays by itself or for another device.
         public var playing: ConnectTrack?
+        /// Whether it uses this device's sources; nil while the listener hasn't been asked.
+        public var sharesSources: Bool?
     }
 
     public enum Pairing: Equatable, Sendable {
@@ -77,6 +79,8 @@ public final class ConnectHub {
     /// This device's own answer to another's question about a track's lyrics.
     @ObservationIgnored public var lyrics: (@MainActor (ConnectLyricsRequest) async -> ConnectLyrics)?
     @ObservationIgnored public var onFavorite: (@MainActor (_ id: String, _ liked: Bool) -> Void)?
+    /// The add-ons played from here, in the listener's order; nil while they can't be read.
+    @ObservationIgnored public var sources: (@MainActor () -> [ConnectAddon]?)?
     @ObservationIgnored public let store: ConnectDeviceStore
     @ObservationIgnored private let queue: PlaybackQueueController
     @ObservationIgnored private let receiver: ConnectReceiver
@@ -461,11 +465,44 @@ public final class ConnectHub {
     public func forget(_ id: String) {
         log("forgot \(name(of: id))")
         if speaker.peer?.id == id { letGo() }
-        if let session = sessions.removeValue(forKey: id) { end(session, reason: "forgotten") }
+        if let session = sessions.removeValue(forKey: id) {
+            if sharesSources(id) == true { session.link.send(.addons([])) }
+            end(session, reason: "forgotten")
+        }
         if servedBy == id { serve(nil) }
         store.forget(id)
         strangers.insert(id)
         refreshDevices()
+    }
+
+    // MARK: - Sources
+
+    /// An add-on's address can carry its user's token: a device of the same profile holds it already,
+    /// one paired by code may be somebody else's and gets it only once the listener says so.
+    private func sharesSources(_ id: String) -> Bool? {
+        store.record(id)?.sharesSources ?? (sessions[id]?.link.sameProfile == true ? true : nil)
+    }
+
+    private func sendSources(to id: String, _ session: Session) {
+        guard sharesSources(id) == true else { return session.link.send(.addons([])) }
+        // Unread is not none: the other device would drop the ones it has.
+        guard let list = sources?() else { return }
+        session.link.send(.addons(list))
+        log("\(name(of: id)) was given \(list.count) sources")
+    }
+
+    /// The listener's answer for a device: it finds the best copy of a song by itself with this
+    /// device's add-ons, or gives back the ones it had.
+    public func setSharesSources(_ id: String, _ shares: Bool) {
+        store.setSharesSources(id, shares)
+        log("\(name(of: id)) \(shares ? "may" : "may not") use this device's sources")
+        if let session = sessions[id] { sendSources(to: id, session) }
+        refreshDevices()
+    }
+
+    /// The add-ons here changed: the devices that use them follow.
+    public func sourcesChanged() {
+        for (id, session) in sessions where sharesSources(id) == true { sendSources(to: id, session) }
     }
 
     // MARK: - Choosing where the music plays
@@ -618,9 +655,7 @@ public final class ConnectHub {
             store.rename(id, to: name)
             refreshDevices()
         case .addonsRequest:
-            // An add-on's address can carry a token: devices of the same profile already share them,
-            // and a device paired by code may be somebody else's.
-            session.link.send(.addons([]))
+            sendSources(to: id, session)
         case .favorite(let song, let liked):
             if ConnectProtocol.isPortable(song) { onFavorite?(song, liked) }
         case .lyricsRequest(let request):
@@ -809,7 +844,8 @@ public final class ConnectHub {
             let state = sessions[id]?.state
             list.append(Device(id: id, name: name(of: id), platform: hello?.platform ?? record?.platform ?? found?.platform ?? "",
                                form: hello?.form ?? record?.form ?? found?.form ?? "", standing: standing,
-                               playing: state?.active == true && state?.playing == true ? state?.track : nil))
+                               playing: state?.active == true && state?.playing == true ? state?.track : nil,
+                               sharesSources: sharesSources(id)))
         }
         func rank(_ device: Device) -> Int {
             switch device.standing {

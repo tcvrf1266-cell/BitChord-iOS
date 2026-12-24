@@ -160944,6 +160944,91 @@
         }
       }
     },
+    "connect_sources_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can %1$@ use your sources?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ può usare le tue fonti?"
+          }
+        }
+      }
+    },
+    "connect_sources_text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It then finds the best copy of each song by itself, at full quality, with the add-ons you use here. They travel encrypted and include your personal keys: say yes only for a device of yours."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Così trova da solo la copia migliore di ogni brano, in qualità piena, con gli addon che usi qui. Viaggiano cifrati e contengono le tue chiavi personali: accetta solo se il dispositivo è tuo."
+          }
+        }
+      }
+    },
+    "connect_sources_yes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use my sources"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa le mie fonti"
+          }
+        }
+      }
+    },
+    "connect_sources_no" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not on this one"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non su questo"
+          }
+        }
+      }
+    },
+    "connect_sources_toggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can use my sources"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Può usare le mie fonti"
+          }
+        }
+      }
+    },
     "connect_intro" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -161664,13 +161749,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Here you also choose the name this device shows on the others, pair a new one by comparing a code, and forget one you no longer use. Keep a device pressed to forget it. The keys stay in the Keychain of this device."
+            "value" : "Here you also choose the name this device shows on the others, pair a new one by comparing a code, and forget one you no longer use. Keep a device pressed to forget it or to choose whether it can use your sources: with them a TV or a computer finds the best copy of each song by itself, at full quality, and takes them off when you change your mind. The keys stay in the Keychain of this device."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Qui scegli anche il nome che questo dispositivo mostra sugli altri, ne abbini uno nuovo confrontando un codice e dimentichi quelli che non usi più. Tieni premuto un dispositivo per dimenticarlo. Le chiavi restano nel Portachiavi di questo dispositivo."
+            "value" : "Qui scegli anche il nome che questo dispositivo mostra sugli altri, ne abbini uno nuovo confrontando un codice e dimentichi quelli che non usi più. Tieni premuto un dispositivo per dimenticarlo o per scegliere se può usare le tue fonti: con quelle una TV o un computer trova da solo la copia migliore di ogni brano, in qualità piena, e le toglie se cambi idea. Le chiavi restano nel Portachiavi di questo dispositivo."
           }
         }
       }

@@ -9,13 +9,16 @@ public struct ConnectDeviceRecord: Codable, Equatable, Identifiable, Sendable {
     public var form: String
     /// The pairing made by code; nil for a device of the same profile, which needs none.
     public var key: Data?
+    /// The listener's answer on whether it may use this device's sources; nil until asked.
+    public var sharesSources: Bool?
 
-    public init(id: String, name: String, platform: String, form: String, key: Data? = nil) {
+    public init(id: String, name: String, platform: String, form: String, key: Data? = nil, sharesSources: Bool? = nil) {
         self.id = id
         self.name = name
         self.platform = platform
         self.form = form
         self.key = key
+        self.sharesSources = sharesSources
     }
 }
 
@@ -37,7 +40,8 @@ public final class ConnectDeviceStore {
     /// Remembers `hello`'s device, with the key a new pairing left or the one already held.
     func keep(_ hello: ConnectHello, key: Data?) {
         let known = record(hello.id)
-        let updated = ConnectDeviceRecord(id: hello.id, name: hello.name, platform: hello.platform, form: hello.form, key: key ?? known?.key)
+        let updated = ConnectDeviceRecord(id: hello.id, name: hello.name, platform: hello.platform, form: hello.form, key: key ?? known?.key,
+                                          sharesSources: known?.sharesSources)
         guard updated != known else { return }
         records.removeAll { $0.id == hello.id }
         records.append(updated)
@@ -47,6 +51,12 @@ public final class ConnectDeviceStore {
     func rename(_ id: String, to name: String) {
         guard let index = records.firstIndex(where: { $0.id == id }), records[index].name != name, !name.isEmpty else { return }
         records[index].name = String(name.prefix(80))
+        save()
+    }
+
+    func setSharesSources(_ id: String, _ shares: Bool) {
+        guard let index = records.firstIndex(where: { $0.id == id }), records[index].sharesSources != shares else { return }
+        records[index].sharesSources = shares
         save()
     }
 

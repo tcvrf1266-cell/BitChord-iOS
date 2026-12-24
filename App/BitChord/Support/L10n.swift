@@ -3863,6 +3863,16 @@ enum L10n {
     static var connectAccept: String { tr("connect_accept") }
     /// Decline
     static var connectDecline: String { tr("connect_decline") }
+    /// Can %1$@ use your sources?
+    static func connectSourcesTitle(_ a1: String) -> String { String(format: tr("connect_sources_title"), locale: LanguageBundle.locale, a1) }
+    /// It then finds the best copy of each song by itself, at full quality, with the add-ons you use here. …
+    static var connectSourcesText: String { tr("connect_sources_text") }
+    /// Use my sources
+    static var connectSourcesYes: String { tr("connect_sources_yes") }
+    /// Not on this one
+    static var connectSourcesNo: String { tr("connect_sources_no") }
+    /// Can use my sources
+    static var connectSourcesToggle: String { tr("connect_sources_toggle") }
     /// Forget this device
     static var connectForget: String { tr("connect_forget") }
     /// %1$@ will need a new code to connect again.

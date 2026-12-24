@@ -25,7 +25,7 @@ Services you connect or turn on yourself (lyrics, scrobbling, Discord, Spotify, 
 
 ## Your other devices
 
-"Play on your other devices" is off until you turn it on. While it is on, BitChord announces this device on your local network (a name and a random identifier) and looks for your others. What they say to each other, such as the songs and the volume, is encrypted and stays on that network.
+"Play on your other devices" is off until you turn it on. While it is on, BitChord announces this device on your local network (a name and a random identifier) and looks for your others. What they say to each other, such as the songs and the volume, is encrypted and stays on that network. A television or a computer gets your music sources, with the personal keys in their addresses, only if you say so for that device or it belongs to your own BitChord profile.
 
 ## Stopping and deleting
 
@@ -64,7 +64,7 @@ I servizi che colleghi o attivi tu (testi, scrobbling, Discord, Spotify, sorgent
 
 ## I tuoi altri dispositivi
 
-«Riproduci sugli altri dispositivi» è spento finché non lo attivi. Quando è attivo, BitChord annuncia questo dispositivo sulla tua rete locale (un nome e un identificativo casuale) e cerca gli altri. Ciò che si dicono, come i brani e il volume, è cifrato e resta su quella rete.
+«Riproduci sugli altri dispositivi» è spento finché non lo attivi. Quando è attivo, BitChord annuncia questo dispositivo sulla tua rete locale (un nome e un identificativo casuale) e cerca gli altri. Ciò che si dicono, come i brani e il volume, è cifrato e resta su quella rete. Una TV o un computer riceve le tue fonti musicali, con le chiavi personali contenute nei loro indirizzi, solo se lo permetti per quel dispositivo o se fa parte del tuo stesso profilo BitChord.
 
 ## Interrompere ed eliminare
 

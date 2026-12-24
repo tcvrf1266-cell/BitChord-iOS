@@ -288,6 +288,67 @@ final class ConnectHubTests: XCTestCase {
         XCTAssertTrue(phone.connectPlayback.isLoaded && !phone.hub.speaker.isActive)
     }
 
+    // MARK: Sources
+
+    /// A television's side of a session: connected to `home`, listing the add-ons it was given.
+    private func television(calling home: Home, in house: House, keys: ConnectKeys = ConnectKeys()) async throws -> (ConnectLink, Lists) {
+        let tv = ConnectIdentity(id: "tv", name: "TV", platform: "android", form: "tv", app: "1")
+        async let dialled = ConnectHandshake.dial(house.dial(from: "tv", to: "a-phone"), as: tv, keys: keys, pairing: { _ in })
+        if keys.accountSecret == nil {
+            await wait("asked") { home.hub.pairing != nil }
+            home.hub.acceptPairing()
+        }
+        let link = try await dialled, lists = Lists()
+        Task {
+            while let message = try? await link.receive() {
+                if case .addons(let addons) = message { lists.append(addons.map(\.url)) }
+            }
+        }
+        link.send(.addonsRequest)
+        return (link, lists)
+    }
+
+    private final class Lists: @unchecked Sendable {
+        private let lock = NSLock()
+        private var lists: [[String]] = []
+        func append(_ list: [String]) { lock.withLock { lists.append(list) } }
+        var all: [[String]] { lock.withLock { lists } }
+    }
+
+    func testADevicePairedByCodeGetsTheSourcesOnceTheListenerSaysSo() async throws {
+        let house = House()
+        let phone = home("a-phone", in: house)
+        var mine = ["https://one.example/key", "https://two.example"]
+        phone.hub.sources = { mine.map { ConnectAddon(url: $0, name: "") } }
+        let (link, lists) = try await television(calling: phone, in: house)
+        XCTAssertEqual(link.peer.features?.contains(ConnectProtocol.sourcesFeature), true)
+        await wait("an answer") { lists.all.count == 1 }
+        XCTAssertEqual(lists.all, [[]], "nobody said it may")
+        XCTAssertNil(phone.hub.devices.first { $0.id == "tv" }?.sharesSources, "to be asked")
+
+        phone.hub.setSharesSources("tv", true)
+        await wait("the sources") { lists.all.last == mine }
+        XCTAssertEqual(phone.hub.devices.first { $0.id == "tv" }?.sharesSources, true)
+        mine.removeFirst()
+        phone.hub.sourcesChanged()
+        await wait("the change") { lists.all.last == ["https://two.example"] }
+        phone.hub.sources = { nil }
+        phone.hub.sourcesChanged()
+        phone.hub.setSharesSources("tv", false)
+        await wait("taken back") { lists.all.last == [] }
+        XCTAssertEqual(lists.all.count, 4, "a list that couldn't be read is not an empty one")
+        link.close(reason: "done")
+    }
+
+    func testADeviceOfTheSameProfileGetsTheSourcesUnasked() async throws {
+        let house = House()
+        let phone = home("a-phone", in: house, secret: secret)
+        phone.hub.sources = { [ConnectAddon(url: "https://one.example/key", name: "One", quality: "27")] }
+        let (link, lists) = try await television(calling: phone, in: house, keys: ConnectKeys(accountSecret: secret))
+        await wait("the sources") { lists.all == [["https://one.example/key"]] }
+        link.close(reason: "done")
+    }
+
     func testOffMeansNoNetworkAtAll() async {
         let house = House()
         let phone = Home("a-phone", in: house, secret: secret)

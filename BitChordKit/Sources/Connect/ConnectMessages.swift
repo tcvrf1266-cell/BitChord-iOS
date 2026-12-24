@@ -24,6 +24,8 @@ public enum ConnectProtocol {
     /// How long a new device waits for its code to be accepted.
     public static let pairingSeconds: TimeInterval = 90
 
+    /// ``ConnectHello/features``: the add-ons this device lists are for the other to play from.
+    public static let sourcesFeature = "sources"
     /// ``ConnectHello/features``: this device takes a ``ConnectQueue`` from its remote while it plays.
     public static let queueFeature = "queue"
 
@@ -299,11 +301,14 @@ public struct ConnectAddon: Codable, Equatable, Sendable {
     public var url: String
     public var name: String
     public var kind: String?
+    /// Which of its qualities the listener chose, where it isn't the best it has. Ours.
+    public var quality: String?
 
-    public init(url: String, name: String, kind: String? = "addon") {
+    public init(url: String, name: String, kind: String? = "addon", quality: String? = nil) {
         self.url = url
         self.name = name
         self.kind = kind
+        self.quality = quality
     }
 }
 

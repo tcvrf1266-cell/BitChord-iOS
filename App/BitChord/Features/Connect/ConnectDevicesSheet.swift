@@ -149,6 +149,7 @@ struct ConnectDevicesSheet: View {
     private var devices: some View {
         let speaker = hub.speaker
         header(symbol: "tv.and.hifispeaker.fill", title: L10n.connectDeviceList)
+        if let device = app.connect.undecided { sourcesQuestion(device) }
         title(L10n.connectThisDevice)
         card {
             Button { bringBack() } label: {
@@ -201,6 +202,12 @@ struct ConnectDevicesSheet: View {
                     .disabled(player.isInParty || device.standing == .away)
                     .contextMenu {
                         if device.standing != .new {
+                            // An iPhone or iPad brings its own.
+                            if device.platform != "ios" {
+                                Toggle(L10n.connectSourcesToggle, systemImage: "waveform", isOn: Binding {
+                                    device.sharesSources == true
+                                } set: { hub.setSharesSources(device.id, $0) })
+                            }
                             Button(L10n.connectForget, systemImage: "trash", role: .destructive) { forgetting = device }
                         }
                     }
@@ -218,6 +225,32 @@ struct ConnectDevicesSheet: View {
             note(L10n.connectNoneHint)
         }
         note(L10n.connectPrivacy)
+    }
+
+    private func sourcesQuestion(_ device: ConnectHub.Device) -> some View {
+        card {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(L10n.connectSourcesTitle(device.name))
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                text(L10n.connectSourcesText)
+                Button {
+                    Haptics.shared.play(.toggleOn)
+                    hub.setSharesSources(device.id, true)
+                } label: {
+                    Text(L10n.connectSourcesYes).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("connect.sources.yes")
+                Button { hub.setSharesSources(device.id, false) } label: {
+                    Text(L10n.connectSourcesNo).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+            .controlSize(.large)
+            .padding(16)
+        }
     }
 
     private func bringBack() {

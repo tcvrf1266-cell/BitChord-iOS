@@ -3,6 +3,7 @@ import Connect
 import Foundation
 import Lyrics
 import PlaybackQueue
+import Sources
 import UIKit
 
 /// BitChord Connect in the app: ``ConnectHub`` on this device's player, network and settings.
@@ -45,6 +46,7 @@ final class DeviceConnect {
         hub.onNotice = { [weak self] in self?.show($0) }
         hub.onFavorite = { [likeState = app.likeState] id, liked in likeState.set(liked ? .like : .indifferent, for: id) }
         hub.lyrics = { [weak self] in await self?.lyrics(for: $0) ?? ConnectLyrics(id: $0.id, found: false) }
+        hub.sources = { [registry = app.sourceRegistry] in Self.shared(registry) }
         app.player.remoteSpeaker = hub.speaker
     }
 
@@ -57,12 +59,13 @@ final class DeviceConnect {
         guard trackers.isEmpty else { return }
         secret = readSecret()
         app.player.addObserver(self)
-        let settings = app.settings, player = app.player, sync = app.profileSync, router = app.router, hub = hub
+        let settings = app.settings, player = app.player, sync = app.profileSync, router = app.router, hub = hub, registry = app.sourceRegistry
         trackers = [
             ChangeTracker.track({ settings.connectDevices }) { on in
                 if on { hub.start() } else { hub.stop() }
             },
             ChangeTracker.track({ settings.connectDeviceName }, initial: false) { _ in hub.identityChanged() },
+            ChangeTracker.track({ Self.shared(registry) }, initial: false) { _ in hub.sourcesChanged() },
             // The profile's secret is made once a sync has shown there is none yet.
             ChangeTracker.track({ settings.connectDevices && sync.connection != nil && sync.lastSync != nil }) { [weak self] ready in
                 if ready { self?.makeSecretIfNeeded() }
@@ -97,6 +100,22 @@ final class DeviceConnect {
         let id = ConnectCrypto.randomID()
         defaults.set(["id": id, "vendor": vendor], forKey: identityKey)
         return id
+    }
+
+    // MARK: Sources
+
+    /// The add-ons in use here, for a television or a computer to play from; nil while the stored
+    /// ones can't be read.
+    private static func shared(_ registry: SourceRegistry) -> [ConnectAddon]? {
+        guard registry.storeIsReadable else { return nil }
+        return SourceRegistry.enabledConfigs(registry.configs).filter { $0.kind == .addon }
+            .map { ConnectAddon(url: $0.baseUrl, name: $0.displayName, quality: $0.pickedQuality) }
+    }
+
+    /// A device paired by code whose use of the sources the listener hasn't decided yet.
+    var undecided: ConnectHub.Device? {
+        guard Self.shared(app.sourceRegistry)?.isEmpty == false else { return nil }
+        return hub.devices.first { $0.standing == .connected && $0.sharesSources == nil && $0.platform != "ios" }
     }
 
     // MARK: The profile's secret
