@@ -725,6 +725,9 @@ final class PlaybackSourceFactory {
                     + (picked.belowRequest ? " (below request)" : ""), about: song.videoId)
             }
             var stamped = picked
+            // Kept with the copy, so a setting raised while it plays (or waits its turn) shows it was
+            // never asked for more.
+            stamped.askedFor = wanted
             if refind != nil, stamped.origin != .youtube {
                 // A copy found ahead counts as expired past its freshness, so the byte source finds
                 // it again before reading on (a lookup already stamped it when it was found).

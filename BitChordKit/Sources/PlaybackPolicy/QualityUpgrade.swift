@@ -212,10 +212,19 @@ public final class QualityUpgrade: @unchecked Sendable {
         /// track never a candidate look identical — which is the whole difference for
         /// ``QualityUpgrade/adoptUnresolved(_:uri:target:playingMime:playing:)``, offered the same
         /// playing track every few seconds.
-        var asked: Set<String> = []
+        ///
+        /// With what was asked for at the time: "nothing better" under High says nothing about
+        /// Lossless, so the verdict stops counting once the request asks for more
+        /// (``StreamRequest/asksMore(than:)``), and counts again if it goes back down.
+        var asked: [String: StreamRequest] = [:]
         /// Tracks the listener has asked to upgrade themselves — the one exemption from the marker
         /// rule in ``QualityUpgrade/couldStillUpgrade(_:uri:)``; see ``QualityUpgrade/askByHand(_:)``.
         var handAsked: Set<String> = []
+
+        /// Whether `mediaId` has a verdict that answers `request`.
+        func isAnswered(_ mediaId: String, for request: StreamRequest) -> Bool {
+            asked[mediaId].map { !request.asksMore(than: $0) } ?? false
+        }
     }
 
     private let lock = NSLock()
@@ -332,7 +341,7 @@ public final class QualityUpgrade: @unchecked Sendable {
             state.shelved[mediaId] = stream
             // The answer was yes. Recording it as settled is what would stop couldStillUpgrade ever
             // offering the track again.
-            state.asked.remove(mediaId)
+            state.asked[mediaId] = nil
         }
     }
 
@@ -412,13 +421,14 @@ public final class QualityUpgrade: @unchecked Sendable {
     public func couldStillUpgrade(_ mediaId: String, uri: String?) -> Bool {
         guard let uri, PlaybackURI.queryValue(PlaybackURI.videoIdParameter, in: uri) != nil,
               PlaybackURI.queryValue(PlaybackURI.musicVideoParameter, in: uri) != "1" else { return false }
+        let request = requestForNow()
         let blocked: Bool = lock.withLock {
             // Already upgraded: this *is* the better copy. Except when the listener asked by hand,
             // where the marker is on a *reverted* item and "this is the copy that was chosen" is the
             // very thing being overruled.
             if !state.handAsked.contains(mediaId),
                PlaybackURI.queryValue(Self.marker, in: uri) != nil { return true }
-            return state.asked.contains(mediaId) || state.refused.contains(mediaId) || state.pending[mediaId] != nil
+            return state.isAnswered(mediaId, for: request) || state.refused.contains(mediaId) || state.pending[mediaId] != nil
         }
         if blocked { return false }
         // Same widening as settledForLess: a track playing off the cache is worth a second look
@@ -454,11 +464,12 @@ public final class QualityUpgrade: @unchecked Sendable {
         playing: StreamFormat?
     ) -> Bool {
         guard couldStillUpgrade(mediaId, uri: uri) else { return false }
+        let request = requestForNow()
         // `asked` is set only on the two *verdicts* below, not on adoption: pending keeps
         // couldStillUpgrade off an adopted track for exactly as long as the question is open, and
         // marking it answered before it was asked is what made a skip permanent.
         if NerdStats.isLosslessMime(playingMime) {
-            _ = lock.withLock { state.asked.insert(mediaId) }
+            lock.withLock { state.asked[mediaId] = request }
             // The codec is named because this line is a dead end, and without it a correct verdict
             // can't be told from one reached on the previous track's format.
             TrackLog.d(
@@ -469,7 +480,7 @@ public final class QualityUpgrade: @unchecked Sendable {
             return false
         }
         if target.title.trimmingCharacters(in: .whitespaces).isEmpty {
-            _ = lock.withLock { state.asked.insert(mediaId) }
+            lock.withLock { state.asked[mediaId] = request }
             return false
         }
         lock.withLock {
@@ -518,6 +529,9 @@ public final class QualityUpgrade: @unchecked Sendable {
         }
         let target = waiting.target.with(durationSec: effectiveSec)
         let playing = waiting.playing
+        // Read before the search: if the setting is raised while it runs, its answer is still an
+        // answer to what was asked.
+        let request = requestForNow()
 
         // The lookup still running when the fallback won the race gets first refusal: what it
         // returns is the stream that would have played with no seam at all. It is not taken on
@@ -529,7 +543,7 @@ public final class QualityUpgrade: @unchecked Sendable {
             if Task.isCancelled { return notAnswered(mediaId) }
             if let late, Self.worthSwapping(late.format, over: playing),
                Self.sameRecording(candidateSec: late.durationSeconds, playingSec: effectiveSec) {
-                return answered(mediaId, with: late, target: target)
+                return answered(mediaId, with: late, target: target, request: request)
             }
             // Named, as Android names it: the live lookup logged its find, so a refusal that said
             // nothing would read as a swap that happened.
@@ -549,7 +563,7 @@ public final class QualityUpgrade: @unchecked Sendable {
         // `upgradeFor`'s own preconditions: no search without a title, without a length to check
         // candidates against, or for a music video.
         if target.title.trimmingCharacters(in: .whitespaces).isEmpty || target.durationSec == nil || target.isVideo {
-            return answered(mediaId, with: nil, target: target)
+            return answered(mediaId, with: nil, target: target, request: request)
         }
 
         // The lookup finished with nothing better, so the question is asked again from scratch —
@@ -562,7 +576,7 @@ public final class QualityUpgrade: @unchecked Sendable {
                 isWorthSwapping: { Self.worthSwapping($0.format, over: playing) }
             )
             if Task.isCancelled { return notAnswered(mediaId) }
-            return answered(mediaId, with: found, target: target)
+            return answered(mediaId, with: found, target: target, request: request)
         } catch is CancellationError {
             return notAnswered(mediaId)
         } catch {
@@ -577,14 +591,19 @@ public final class QualityUpgrade: @unchecked Sendable {
     /// Records a verdict: the question has been asked, whatever the answer. Leaving it pending would
     /// re-run the whole search on every pause and resume, and leaving it out of `asked` would let
     /// adoptUnresolved offer it again at the next progress sample. Only a *no* ends the race here.
-    private func answered(_ mediaId: String, with found: ResolvedStream?, target: Target) -> ResolvedStream? {
+    private func answered(_ mediaId: String, with answer: ResolvedStream?, target: Target, request: StreamRequest) -> ResolvedStream? {
+        var found = answer
+        found?.askedFor = request
+        // The source that served a copy asked for under a lower setting hasn't been asked for a better one.
+        let outgrown = requestForNow().asksMore(than: request)
         let followUp = found.flatMap { stream -> Pending? in
             guard needsLosslessFollowUp(stream.format) else { return nil }
-            return Pending(target: target, inFlight: nil, playing: stream.format, servedBy: stream.sourceConfigId)
+            return Pending(target: target, inFlight: nil, playing: stream.format,
+                           servedBy: outgrown ? nil : stream.sourceConfigId)
         }
         lock.withLock {
             state.pending[mediaId] = nil
-            state.asked.insert(mediaId)
+            state.asked[mediaId] = request
             if let followUp { state.followUps[mediaId] = followUp }
         }
         if found == nil { nerdStats.onLosslessRaceEnd(mediaId) }
@@ -613,7 +632,7 @@ public final class QualityUpgrade: @unchecked Sendable {
     /// - Parameter rendition: the item's marker, via ``cacheTag(_:)`` — nil for an ordinary entry.
     public func onPlaybackStarted(_ mediaId: String, rendition: String?) {
         guard rendition == nil else { return }
-        _ = lock.withLock { state.asked.remove(mediaId) }
+        lock.withLock { state.asked[mediaId] = nil }
     }
 
     /// Whether `mediaId` is *known* to be playing YouTube's own copy, so the player menu should
@@ -642,12 +661,14 @@ public final class QualityUpgrade: @unchecked Sendable {
 
     /// Test seam: whether `mediaId` has had its second look this play.
     func hasAnswered(_ mediaId: String) -> Bool {
-        lock.withLock { state.asked.contains(mediaId) }
+        let request = requestForNow()
+        return lock.withLock { state.isAnswered(mediaId, for: request) }
     }
 
     /// Test seam: puts `mediaId` in the state a completed second look leaves it.
     func markAnsweredForTest(_ mediaId: String) {
-        _ = lock.withLock { state.asked.insert(mediaId) }
+        let request = requestForNow()
+        lock.withLock { state.asked[mediaId] = request }
     }
 
     /// Abandons the second look for `mediaId` — the queue has moved on. Cancels any lookup it held.
@@ -694,7 +715,7 @@ public final class QualityUpgrade: @unchecked Sendable {
     public func askByHand(_ mediaId: String) {
         lock.withLock {
             state.handAsked.insert(mediaId)
-            state.asked.remove(mediaId)
+            state.asked[mediaId] = nil
             state.refused.remove(mediaId)
         }
     }
@@ -775,6 +796,24 @@ public final class QualityUpgrade: @unchecked Sendable {
         followUps.forEach { $0.inFlight?.cancel() }
     }
 
+    /// Whether `stream`, the copy `mediaId` plays, was found for less than is asked for now and the
+    /// sources haven't been asked since: the setting went from High back to Lossless while the track
+    /// (or the row the player had already opened behind it) played its AAC. Such a copy met its own
+    /// request, so nothing marked it as settling for less.
+    public func isOutgrown(_ stream: ResolvedStream, for mediaId: String) -> Bool {
+        let request = requestForNow()
+        guard stream.isOutgrown(by: request) else { return false }
+        return lock.withLock { !state.isAnswered(mediaId, for: request) && !state.refused.contains(mediaId) }
+    }
+
+    /// The ceiling now pays for more than it did. A lossy copy shelved under the lower one is let
+    /// go, so the sources are asked for what is wanted now rather than that copy proved back in.
+    /// Verdicts need nothing: each remembers the request it answered.
+    public func onCeilingRaised() {
+        let request = requestForNow()
+        lock.withLock { state.shelved = state.shelved.filter { !$0.value.isOutgrown(by: request) } }
+    }
+
     /// Abandons the second look for every track at once, because the player all of it was about is
     /// gone. Makes a warm restart of the Playback engine behave like a cold one: on Android a
     /// surviving process kept `asked` from last session's *successful* upgrade and refused the same
@@ -813,7 +852,7 @@ public final class QualityUpgrade: @unchecked Sendable {
         let rearmed: Bool = lock.withLock {
             guard let next = state.followUps.removeValue(forKey: mediaId) else { return false }
             state.pending[mediaId] = next
-            state.asked.remove(mediaId)
+            state.asked[mediaId] = nil
             return true
         }
         if rearmed { nerdStats.onLosslessRaceStart(mediaId) }

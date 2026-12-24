@@ -63,6 +63,10 @@ public struct ResolvedStream: Codable, Hashable, Sendable {
     /// Which configured source instance answered, when a source did. Lets a second look during
     /// playback skip the source already serving the track.
     public var sourceConfigId: String?
+    /// What was asked for when this copy was found, once a player has taken it up. A copy found
+    /// under High is the right answer to High, and no answer to Lossless: see
+    /// ``isOutgrown(by:)``. Nil when nobody noted it.
+    public var askedFor: StreamRequest?
 
     public init(
         url: URL,
@@ -75,7 +79,8 @@ public struct ResolvedStream: Codable, Hashable, Sendable {
         expiresAt: Date? = nil,
         durationSeconds: Int? = nil,
         belowRequest: Bool = false,
-        sourceConfigId: String? = nil
+        sourceConfigId: String? = nil,
+        askedFor: StreamRequest? = nil
     ) {
         self.url = url
         self.origin = origin
@@ -88,6 +93,16 @@ public struct ResolvedStream: Codable, Hashable, Sendable {
         self.durationSeconds = durationSeconds
         self.belowRequest = belowRequest
         self.sourceConfigId = sourceConfigId
+        self.askedFor = askedFor
+    }
+
+    /// Whether this is a lossy copy found for a request that `request` asks more than: the setting
+    /// was raised (or the connection got better) since, so the sources have never been asked for
+    /// what is wanted now. A lossless or Atmos copy is never outgrown, nor is one nobody noted the
+    /// request of.
+    public func isOutgrown(by request: StreamRequest) -> Bool {
+        guard let askedFor, format.isLossless != true, !format.isDolbyAtmos else { return false }
+        return request.asksMore(than: askedFor)
     }
 
     /// Whether this is an HLS playlist rather than one progressive file. HLS can't be saved as a
@@ -178,6 +193,13 @@ public struct StreamRequest: Codable, Hashable, Sendable {
     public var wantsLossless: Bool { tier == .lossless }
 
     public func permits(_ kind: SourceKind) -> Bool { permittedSources.contains(kind) }
+
+    /// Whether an answer to `other` leaves this request unanswered: this one wants lossless and that
+    /// one didn't, or this one may ask a kind of source that one had to skip. The caps of YouTube's
+    /// own ladder don't count: no other source answers for those.
+    public func asksMore(than other: StreamRequest) -> Bool {
+        (wantsLossless && !other.wantsLossless) || !permittedSources.isSubset(of: other.permittedSources)
+    }
 
     /// The request for streaming under `quality` (Android `SourceResolver.requestForNow`).
     /// Lossless → lossless tier; Medium/High → best; Low → capped. Sources filtered by
