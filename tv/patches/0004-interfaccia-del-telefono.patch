@@ -1,8 +1,8 @@
 diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
-index cf1df44..c35a649 100644
+index cf1df44..8e208b6 100644
 --- a/app/src/main/java/com/music/bitchord/MainActivity.kt
 +++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
-@@ -1,5 +1,13 @@
+@@ -1,5 +1,14 @@
  package com.music.bitchord
  
 +import com.music.bitchord.ui.remote.RemotePageOpened
@@ -12,11 +12,12 @@ index cf1df44..c35a649 100644
 +import com.music.bitchord.ui.remote.remoteLayer
 +import com.music.bitchord.ui.remote.remoteBar
 +import com.music.bitchord.ui.remote.remotePage
++import com.music.bitchord.ui.remote.remoteScreen
 +import com.music.bitchord.ui.remote.RemoteControl
  import android.Manifest
  import android.content.Context
  import android.content.Intent
-@@ -453,7 +461,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
+@@ -453,7 +462,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
      if (continuation == null) songs else emptyList()
  
  
@@ -25,7 +26,7 @@ index cf1df44..c35a649 100644
      override fun onCreate(savedInstanceState: Bundle?) {
          super.onCreate(savedInstanceState)
          enableEdgeToEdge()
-@@ -501,6 +509,7 @@ class MainActivity : AppCompatActivity() {
+@@ -501,6 +510,7 @@ class MainActivity : AppCompatActivity() {
                      LocalOverscrollFactory provides iosOverscrollFactory,
                      LocalLiquidGlassEnabled provides liquidGlassEnabled,
                      LocalAppBackdrop provides appBackdrop,
@@ -33,7 +34,7 @@ index cf1df44..c35a649 100644
                  ) {
                  // The window's width, measured rather than asked for.
                  //
-@@ -3106,6 +3115,12 @@ private fun BitChordApp(
+@@ -3106,6 +3116,12 @@ private fun BitChordApp(
          // drawn over a page, then the alerts drawn over everything. Each sheet
          // and dialog further down registers its own handler as it opens, and
          // so outranks all of these while it is up.
@@ -46,15 +47,23 @@ index cf1df44..c35a649 100644
          BackHandler(enabled = canGoBack, onBack = goBack)
          // Replay's stories and its share sheet are drawn over everything, and
          // unwind in the order they were opened. Only while there is a summary
-@@ -3140,6 +3155,7 @@ private fun BitChordApp(
+@@ -3140,6 +3156,7 @@ private fun BitChordApp(
              Row(
                  Modifier
                      .fillMaxSize()
-+                    .remotePage()
++                    .remoteScreen()
                      .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
              ) {
                  Box(Modifier.weight(1f).fillMaxHeight()) {
-@@ -4203,7 +4219,7 @@ private fun BitChordApp(
+@@ -3188,6 +3205,7 @@ private fun BitChordApp(
+                             }
+                         },
+                         modifier = Modifier
++                            .remotePage()
+                             .hazeSource(hazeState)
+                             .then(
+                                 if (glassActive) {
+@@ -4203,7 +4221,7 @@ private fun BitChordApp(
                              route != null || detail != null || selectedMoodGenre != null -> goBack
                              else -> null
                          },
@@ -63,7 +72,7 @@ index cf1df44..c35a649 100644
                          // Only on the Search tab itself, not on anything pushed over it.
                          accessory = if (
                              selectedTab == TAB_SEARCH && route == null && detail == null && selectedMoodGenre == null
-@@ -4539,6 +4555,7 @@ private fun BitChordApp(
+@@ -4539,6 +4557,7 @@ private fun BitChordApp(
                      val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
                      if (glassActive) Column(
                          modifier = Modifier
@@ -71,7 +80,7 @@ index cf1df44..c35a649 100644
                              .align(Alignment.BottomCenter)
                              .widthIn(max = FLOATING_BAR_MAX_WIDTH)
                              .fillMaxWidth()
-@@ -4578,6 +4595,7 @@ private fun BitChordApp(
+@@ -4578,6 +4597,7 @@ private fun BitChordApp(
                          )
                      } else Column(
                          modifier = Modifier
@@ -79,7 +88,7 @@ index cf1df44..c35a649 100644
                              .align(Alignment.BottomCenter)
                              // Capped and centred rather than run to the page's edges
                              // — see [FLOATING_BAR_MAX_WIDTH]. It sits on the Column
-@@ -5882,6 +5900,13 @@ private fun BitChordApp(
+@@ -5882,6 +5902,13 @@ private fun BitChordApp(
  
          // ---- Google sign-in (full screen WebView) ----
          webSession?.let { mode ->
@@ -93,7 +102,7 @@ index cf1df44..c35a649 100644
              BackHandler { webSession = null }
              // Raised by "Use this channel", read by the browser as "take the
              // session from the page as it now stands". A counter rather than a
-@@ -6649,7 +6674,8 @@ private fun FrostedMenuPanel(
+@@ -6649,7 +6676,8 @@ private fun FrostedMenuPanel(
                          )
                      },
                  )
@@ -1222,19 +1231,6 @@ index 7031ca0..31403c1 100644
      <string name="opened_file">File aperto</string>
      <string name="folders">Cartelle</string>
      <string name="folder">Cartella</string>
-diff --git a/sharedUi/build.gradle.kts b/sharedUi/build.gradle.kts
-index 63ef7a5..109f19d 100644
---- a/sharedUi/build.gradle.kts
-+++ b/sharedUi/build.gradle.kts
-@@ -91,6 +91,8 @@ kotlin {
-         jvmTest.dependencies {
-             implementation(kotlin("test"))
-             implementation("junit:junit:4.13.2")
-+            // Draws the pages RemoteFocusTest walks through.
-+            runtimeOnly("org.jetbrains.skiko:skiko-awt-runtime-linux-x64:0.150.1")
-         }
-         androidMain.dependencies {
-             // The phone's own versions, so nothing here moves them.
 diff --git a/sharedUi/src/commonMain/composeResources/values-it/strings.xml b/sharedUi/src/commonMain/composeResources/values-it/strings.xml
 index b57c69c..91e5f51 100644
 --- a/sharedUi/src/commonMain/composeResources/values-it/strings.xml
@@ -1923,10 +1919,10 @@ index 0000000..147d0bc
 +    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
 new file mode 100644
-index 0000000..9a676a3
+index 0000000..adcee38
 --- /dev/null
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,313 @@
 +package com.music.bitchord.ui.remote
 +
 +import androidx.compose.foundation.ExperimentalFoundationApi
@@ -1943,6 +1939,7 @@ index 0000000..9a676a3
 +import androidx.compose.runtime.mutableStateOf
 +import androidx.compose.runtime.remember
 +import androidx.compose.runtime.setValue
++import androidx.compose.runtime.snapshots.Snapshot
 +import androidx.compose.runtime.withFrameNanos
 +import androidx.compose.ui.Modifier
 +import androidx.compose.ui.focus.FocusDirection
@@ -1971,32 +1968,65 @@ index 0000000..9a676a3
 +    /** Opens the TV's own sign-in, which the remote can type in, in place of the phone's. */
 +    var openSignIn: (() -> Unit)? = null
 +
-+    /** The pages, and the tab of the one on screen in the bar under them. */
++    /** The whole screen; in it the pages, and the tab of the page on screen in the bar under them. */
++    val screen = FocusRequester()
++    internal val lists = mutableSetOf<FocusRequester>()
 +    val page = FocusRequester()
 +    val tab = FocusRequester()
 +    var pageFocused by mutableStateOf(false)
 +    var barFocused by mutableStateOf(false)
++
++    /** The pages wait behind the first set-up or the sign-in, and must not take the remote. */
++    var covered by mutableStateOf(false)
 +}
 +
-+/** The pages under every menu and alert. They get their focused row back when one closes. */
-+@Composable
-+fun Modifier.remotePage(): Modifier =
++/** The pages and their bars, under every menu and alert. They get their focus back when one closes. */
++fun Modifier.remoteScreen(): Modifier =
 +    if (RemoteControl.active) {
-+        focusRequester(RemoteControl.page)
-+            .onFocusChanged { RemoteControl.pageFocused = it.hasFocus }
-+            .focusProperties { onExit = { runCatching { RemoteControl.page.saveFocusedChild() } } }
-+            .focusGroup()
++        onPreviewKeyEvent {
++            // OK can replace the page, and a list that goes away with the focus in it isn't asked
++            // to remember its item first.
++            if (it.type == KeyEventType.KeyDown && it.key in OK) {
++                RemoteControl.lists.forEach { list -> runCatching { list.saveFocusedChild() } }
++            }
++            false
++        }.remembers(RemoteControl.screen)
 +    } else {
 +        this
 +    }
++
++private val OK = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
++
++/** The pages, without the bars that float over them. */
++fun Modifier.remotePage(): Modifier =
++    if (RemoteControl.active) {
++        onFocusChanged { RemoteControl.pageFocused = it.hasFocus }.remembers(RemoteControl.page)
++    } else {
++        this
++    }
++
++private fun Modifier.remembers(group: FocusRequester): Modifier =
++    focusRequester(group)
++        .focusProperties { onExit = { runCatching { group.saveFocusedChild() } } }
++        .focusGroup()
 +
 +/**
 + * A list or shelf that remembers which of its items the remote was on. Compose keeps that for one
 + * group at a time, so each list on the way down to the item has to.
 + */
-+fun Modifier.remoteList(): Modifier = if (RemoteControl.active) focusRestorer() else this
++@Composable
++fun Modifier.remoteList(): Modifier {
++    if (!RemoteControl.active) return this
++    val list = remember { FocusRequester() }
++    DisposableEffect(list) {
++        RemoteControl.lists += list
++        onDispose { RemoteControl.lists -= list }
++    }
++    return focusRequester(list).focusRestorer()
++}
 +
 +/** The tabs and mini player, under the page: up goes back to where the page was left. */
++@Composable
 +fun Modifier.remoteBar(): Modifier =
 +    if (RemoteControl.active) {
 +        onFocusChanged { RemoteControl.barFocused = it.hasFocus }.leadsToPage(FocusDirection.Up)
@@ -2005,31 +2035,44 @@ index 0000000..9a676a3
 +    }
 +
 +/** The buttons above the page: down goes to it. */
++@Composable
 +fun Modifier.remoteTop(): Modifier =
 +    if (RemoteControl.active) leadsToPage(FocusDirection.Down) else this
 +
 +/** The pages run under both bars, so the arrows alone would jump from one bar to the other. */
-+private fun Modifier.leadsToPage(way: FocusDirection): Modifier =
-+    focusProperties {
-+        onExit = {
-+            if (requestedFocusDirection == way) toPage()
++@Composable
++private fun Modifier.leadsToPage(way: FocusDirection): Modifier {
++    val bar = remember { FocusRequester() }
++    return focusRequester(bar)
++        .focusProperties {
++            onExit = {
++                runCatching { bar.saveFocusedChild() }
++                if (requestedFocusDirection == way) toPage()
++            }
 +        }
-+    }.focusGroup()
++        .focusGroup()
++}
 +
 +/** To the row the page was left on, or to its first one. */
 +private fun toPage(): Boolean =
-+    runCatching { RemoteControl.page.restoreFocusedChild() || RemoteControl.page.requestFocus() }.getOrDefault(false)
++    runCatching { RemoteControl.page.restoreFocusedChild() || RemoteControl.page.requestFocus(FocusDirection.Down) }.getOrDefault(false)
 +
 +/** Puts the remote on a page as it opens. Choosing a tab leaves it on the tab. */
 +@Composable
 +fun RemotePageOpened(page: Any) {
 +    if (!RemoteControl.active) return
-+    LaunchedEffect(page) {
-+        // The page it replaces fades out first, and its rows can wait for the network.
++    // Read before the page is replaced: the row that opened it goes with it, and Android then hands
++    // the focus to the first thing left, often the tabs.
++    val fromTabs = remember(page) { Snapshot.withoutReadObservation { RemoteControl.barFocused } }
++    LaunchedEffect(page, RemoteControl.covered) {
++        if (fromTabs || RemoteControl.covered) return@LaunchedEffect
++        // Its rows can wait for the network, and the page it replaces fades out first: a row of that
++        // one takes the focus and is gone a moment later, so one look is not enough.
++        var held = false
 +        repeat(20) {
 +            delay(450)
-+            if (RemoteControl.barFocused || RemoteControl.pageFocused) return@LaunchedEffect
-+            if (toPage()) return@LaunchedEffect
++            if (RemoteControl.pageFocused && held) return@LaunchedEffect
++            held = RemoteControl.pageFocused || toPage()
 +        }
 +    }
 +}
@@ -2049,7 +2092,7 @@ index 0000000..9a676a3
 +    var entered by remember { mutableStateOf(false) }
 +    LaunchedEffect(open) {
 +        if (open) {
-+            runCatching { RemoteControl.page.saveFocusedChild() }
++            runCatching { RemoteControl.screen.saveFocusedChild() }
 +            // Its rows are laid out a frame or two after the layer is.
 +            repeat(20) {
 +                withFrameNanos { }
@@ -2058,11 +2101,11 @@ index 0000000..9a676a3
 +            }
 +        } else if (entered) {
 +            entered = false
-+            runCatching { RemoteControl.page.restoreFocusedChild() }
++            runCatching { RemoteControl.screen.restoreFocusedChild() }
 +        }
 +    }
 +    DisposableEffect(Unit) {
-+        onDispose { if (entered) runCatching { RemoteControl.page.restoreFocusedChild() } }
++        onDispose { if (entered) runCatching { RemoteControl.screen.restoreFocusedChild() } }
 +    }
 +    return focusRequester(layer)
 +        .onFocusChanged { if (it.hasFocus) entered = true }
@@ -2392,150 +2435,35 @@ index 975955b..eb4002b 100644
          ) {
              gridItems(TopPickMood.entries, key = { it.name }) { mood ->
                  MoodTile(mood, onClick, Modifier.fillMaxWidth())
-diff --git a/sharedUi/src/jvmTest/kotlin/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/sharedUi/src/jvmTest/kotlin/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-new file mode 100644
-index 0000000..e663350
---- /dev/null
-+++ b/sharedUi/src/jvmTest/kotlin/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-@@ -0,0 +1,138 @@
-+package com.music.bitchord.ui.remote
-+
-+import androidx.compose.foundation.clickable
-+import androidx.compose.foundation.layout.Box
-+import androidx.compose.foundation.layout.Column
-+import androidx.compose.foundation.layout.Row
-+import androidx.compose.foundation.layout.fillMaxSize
-+import androidx.compose.foundation.layout.fillMaxWidth
-+import androidx.compose.foundation.layout.height
-+import androidx.compose.foundation.layout.padding
-+import androidx.compose.foundation.layout.size
-+import androidx.compose.foundation.lazy.LazyColumn
-+import androidx.compose.foundation.text.BasicTextField
-+import androidx.compose.runtime.getValue
-+import androidx.compose.runtime.key
-+import androidx.compose.runtime.mutableStateOf
-+import androidx.compose.runtime.setValue
-+import androidx.compose.ui.Alignment
-+import androidx.compose.ui.ExperimentalComposeUiApi
-+import androidx.compose.ui.ImageComposeScene
-+import androidx.compose.ui.InternalComposeUiApi
-+import androidx.compose.ui.Modifier
-+import androidx.compose.ui.focus.FocusDirection
-+import androidx.compose.ui.focus.FocusManager
-+import androidx.compose.ui.focus.onFocusChanged
-+import androidx.compose.ui.input.key.Key
-+import androidx.compose.ui.input.key.KeyEvent
-+import androidx.compose.ui.input.key.KeyEventType
-+import androidx.compose.ui.platform.LocalFocusManager
-+import androidx.compose.ui.unit.dp
-+import kotlin.test.Test
-+import kotlin.test.assertEquals
-+
-+/** The remote's way through a page that runs under a bar at the top and one at the bottom. */
-+@OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-+class RemoteFocusTest {
-+    private var focused = ""
-+    private var page by mutableStateOf("home")
-+    private var time = 0L
-+    private lateinit var focus: FocusManager
-+
-+    private fun Modifier.stop(name: String) =
-+        onFocusChanged { if (it.isFocused) focused = name else if (focused == name) focused = "" }
-+
-+    private fun ImageComposeScene.wait(ms: Long) {
-+        repeat((ms / 16).toInt()) {
-+            time += 16_000_000
-+            render(time)
-+            Thread.sleep(16)
-+        }
-+    }
-+
-+    private fun ImageComposeScene.press(key: Key): String {
-+        // Android moves the focus with the arrows nobody took; the desktop doesn't.
-+        if (!sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))) {
-+            focus.moveFocus(if (key == Key.DirectionUp) FocusDirection.Up else FocusDirection.Down)
-+        }
-+        sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
-+        wait(64)
-+        return focused
-+    }
-+
-+    private fun scene() = ImageComposeScene(960, 540) {
-+        RemoteControl.active = true
-+        focus = LocalFocusManager.current
-+        Box(Modifier.fillMaxSize()) {
-+            Row(Modifier.fillMaxSize().remotePage()) {
-+                key(page) { LazyColumn(Modifier.fillMaxSize().remoteList()) {
-+                    if (page == "settings") {
-+                        item {
-+                            var text by mutableStateOf("")
-+                            Box(Modifier.padding(top = 100.dp).fillMaxWidth().height(40.dp)) {
-+                                BasicTextField(text, { text = it }, Modifier.stop("field").fillMaxWidth().remoteField())
-+                            }
-+                        }
-+                    } else {
-+                        item { Box(Modifier.height(100.dp)) }
-+                    }
-+                    items(20) { n ->
-+                        Box(Modifier.stop("$page$n").clickable {}.fillMaxWidth().height(60.dp))
-+                    }
-+                } }
-+            }
-+            RemotePageOpened(page)
-+            Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().remoteTop()) {
-+                Box(Modifier.stop("top").size(40.dp).clickable {})
-+            }
-+            Column(Modifier.align(Alignment.BottomCenter).remoteBar()) {
-+                Box(Modifier.stop("mini").size(300.dp, 50.dp).clickable {})
-+                Row {
-+                    repeat(3) { n ->
-+                        Box(Modifier.stop("tab$n").remoteCurrentTab(n == 0).size(100.dp, 50.dp).clickable {})
-+                    }
+diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
+index 5d86fd8..ff75b15 100644
+--- a/tv/build.gradle.kts
++++ b/tv/build.gradle.kts
+@@ -267,6 +267,16 @@ android {
+             // so a test of that layer fails on the logging rather than on the
+             // logic it was written to check.
+             isReturnDefaultValues = true
++            // RemoteFocusTest runs Android's own Compose, whose arrows behave unlike the desktop's.
++            isIncludeAndroidResources = true
++            if (System.getenv("CI") != null) {
++                all {
++                    it.systemProperty(
++                        "robolectric.dependency.repo.url",
++                        "https://maven-central.storage-download.googleapis.com/maven2",
++                    )
 +                }
 +            }
-+        }
-+    }
-+
-+    @Test
-+    fun arrowsGoFromTheBarsIntoThePage() {
-+        val scene = scene()
-+        scene.wait(700)
-+        assertEquals("home0", focused)
-+        assertEquals("home1", scene.press(Key.DirectionDown))
-+        RemoteControl.tab.requestFocus()
-+        scene.wait(64)
-+        assertEquals("tab0", focused)
-+        assertEquals("mini", scene.press(Key.DirectionUp))
-+        assertEquals("home1", scene.press(Key.DirectionUp))
-+        assertEquals("home0", scene.press(Key.DirectionUp))
-+        assertEquals("top", scene.press(Key.DirectionUp))
-+        assertEquals("home0", scene.press(Key.DirectionDown))
-+        scene.close()
-+    }
-+
-+    @Test
-+    fun aNewPageTakesTheRemote() {
-+        val scene = scene()
-+        scene.wait(700)
-+        scene.press(Key.DirectionUp)
-+        assertEquals("top", focused)
-+        page = "settings"
-+        scene.wait(700)
-+        assertEquals("field", focused)
-+        assertEquals("settings0", scene.press(Key.DirectionDown))
-+        page = "other"
-+        scene.wait(700)
-+        assertEquals("other0", focused)
-+        RemoteControl.tab.requestFocus()
-+        scene.wait(64)
-+        page = "explore"
-+        scene.wait(700)
-+        assertEquals("tab0", focused)
-+        scene.press(Key.DirectionUp)
-+        assertEquals("explore0", scene.press(Key.DirectionUp))
-+        scene.close()
-+    }
-+}
+         }
+     }
+ }
+@@ -483,6 +493,7 @@ dependencies {
+     implementation("com.google.android.gms:play-services-auth:21.3.0")
+ 
+     testImplementation("junit:junit:4.13.2")
++    testImplementation("org.robolectric:robolectric:4.16")
+     // A real HTTP server for the addon tests. The addon protocol is entirely
+     // "what does this app send, and what does it do with what comes back", and
+     // a hand-rolled fake of the client would be a test of the fake. Pinned to
 diff --git a/tv/src/main/AndroidManifest.xml b/tv/src/main/AndroidManifest.xml
 index cdf6dab..a28d96f 100644
 --- a/tv/src/main/AndroidManifest.xml
@@ -2569,10 +2497,10 @@ index cdf6dab..a28d96f 100644
              android:name=".playback.PlaybackService"
 diff --git a/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt b/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt
 new file mode 100644
-index 0000000..4228311
+index 0000000..2035a9d
 --- /dev/null
 +++ b/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,109 @@
 +package com.music.bitchord
 +
 +import android.content.ComponentName
@@ -2607,7 +2535,7 @@ index 0000000..4228311
 +    private val viewModel: MainViewModel by viewModels()
 +    private var settingUp by mutableStateOf(false)
 +    private var signingIn by mutableStateOf(false)
-+    private lateinit var pages: View
++    private lateinit var pages: ViewGroup
 +    private lateinit var setup: ComposeView
 +
 +    override fun onCreate(savedInstanceState: Bundle?) {
@@ -2616,7 +2544,7 @@ index 0000000..4228311
 +        if (!AppSettings.onboardingComplete.value) AppSettings.setOnboardingComplete()
 +        super.onCreate(savedInstanceState)
 +        settingUp = TvSettings.tvSetupVersionCompleted.value == 0
-+        pages = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
++        pages = findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
 +        setup = ComposeView(this).apply {
 +            setContent {
 +                BitChordTvTheme {
@@ -2650,10 +2578,20 @@ index 0000000..4228311
 +        pages.requestFocus()
 +    }
 +
-+    /** One of the two at a time, so the arrows can't reach the one behind. */
++    /**
++     * One of the two at a time. Hiding a view doesn't stop what is inside it from asking for the
++     * focus, so the hidden one is told to refuse it, or the remote would drive what nobody sees.
++     */
 +    private fun showPages(visible: Boolean) {
-+        pages.visibility = if (visible) View.VISIBLE else View.INVISIBLE
-+        setup.visibility = if (visible) View.GONE else View.VISIBLE
++        RemoteControl.covered = !visible
++        pages.show(visible, View.INVISIBLE)
++        setup.show(!visible, View.GONE)
++    }
++
++    private fun ViewGroup.show(shown: Boolean, hidden: Int) {
++        visibility = if (shown) View.VISIBLE else hidden
++        descendantFocusability =
++            if (shown) ViewGroup.FOCUS_BEFORE_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
 +    }
 +
 +    override fun onDestroy() {
@@ -2822,13 +2760,14 @@ index 0000000..e830540
 +}
 diff --git a/tv/src/plus/res/values-it/strings.xml b/tv/src/plus/res/values-it/strings.xml
 new file mode 100644
-index 0000000..0f1fc48
+index 0000000..4a428d7
 --- /dev/null
 +++ b/tv/src/plus/res/values-it/strings.xml
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,14 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- What the phone's texts say wrongly on a TV. These take the place of the ones in app/. -->
 +<resources>
++    <string name="app_name">BitChord Plus</string>
 +    <string name="connect_to_pc">Altri dispositivi</string>
 +    <string name="connect_subtitle">Riproduci su questa TV da iPhone, iPad o computer</string>
 +    <string name="connect_visible">Visibile agli altri dispositivi</string>
@@ -2858,3 +2797,205 @@ index 0000000..fea57c7
 +    <string name="connect_footer">Works on the same Wi-Fi or Ethernet network. A paired device reconnects by itself, even after a restart.</string>
 +    <string name="connect_download_pc">Get BitChord for PC</string>
 +</resources>
+diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
+new file mode 100644
+index 0000000..5a91875
+--- /dev/null
++++ b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
+@@ -0,0 +1,196 @@
++package com.music.bitchord.ui.remote
++
++import android.app.Application
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.view.KeyEvent
++import android.view.View
++import androidx.activity.ComponentActivity
++import androidx.activity.compose.setContent
++import androidx.compose.animation.AnimatedContent
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.LazyListState
++import androidx.compose.foundation.lazy.LazyRow
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.text.BasicTextField
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.saveable.rememberSaveableStateHolder
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.snapshots.Snapshot
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.focus.onFocusChanged
++import androidx.compose.ui.unit.dp
++import java.util.concurrent.TimeUnit
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.Robolectric
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++import org.robolectric.shadows.ShadowLooper
++
++/** The remote's way through pages that run under a bar at the top and one at the bottom. */
++@RunWith(RobolectricTestRunner::class)
++@Config(
++    sdk = [28],
++    manifest = Config.NONE,
++    qualifiers = "w960dp-h540dp-land-xhdpi",
++    application = Application::class,
++)
++class RemoteFocusTest {
++    private var focused = ""
++    private var page by mutableStateOf("home")
++    private lateinit var window: View
++    private val canvas = Canvas(Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888))
++
++    /** One walk and not four tests: Compose's frame clock doesn't outlive the first in a process. */
++    @Test
++    fun theRemoteWalksThroughThePages() {
++        RemoteControl.active = true
++        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
++        window = activity.window.decorView
++        activity.setContent { App() }
++        settle()
++        arrowsGoFromTheBarsIntoThePage()
++        goingBackFindsTheCoverAgain()
++        aPageOpenedFromTheTopBarTakesTheRemote()
++        choosingATabStaysOnTheTab()
++    }
++
++    private fun arrowsGoFromTheBarsIntoThePage() {
++        assertEquals("home0.0", focused)
++        assertEquals("home1.0", press(DOWN))
++        RemoteControl.tab.requestFocus()
++        assertEquals("home1.0", press(UP))
++        assertEquals("home0.0", press(UP))
++        assertEquals("profile", press(UP))
++        assertFalse(RemoteControl.pageFocused)
++        assertEquals("home0.0", press(DOWN))
++    }
++
++    private fun goingBackFindsTheCoverAgain() {
++        repeat(9) { press(DOWN) }
++        press(RIGHT)
++        assertEquals("home9.2", press(RIGHT))
++        press(OK)
++        settle()
++        assertEquals("album0.0", focused)
++        press(DOWN)
++        page = "home"
++        settle()
++        assertEquals("home9.2", focused)
++    }
++
++    private fun aPageOpenedFromTheTopBarTakesTheRemote() {
++        repeat(10) { press(UP) }
++        assertEquals("profile", focused)
++        page = "settings"
++        settle()
++        assertEquals("settings-search", focused)
++        assertEquals("settings0", press(DOWN))
++        assertEquals("settings1", press(DOWN))
++    }
++
++    private fun choosingATabStaysOnTheTab() {
++        RemoteControl.tab.requestFocus()
++        settle(100)
++        page = "explore"
++        settle()
++        assertEquals("tab0", focused)
++        assertEquals("explore0.0", press(UP))
++    }
++
++    private fun press(key: Int): String {
++        window.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
++        window.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
++        settle(100)
++        return focused
++    }
++
++    /** Time passes on both clocks: coroutines wait on the real one, frames on Robolectric's. */
++    private fun settle(ms: Long = 1500) = repeat((ms / 16).toInt()) {
++        Thread.sleep(16)
++        Snapshot.sendApplyNotifications()
++        window.draw(canvas)
++        ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
++    }
++
++    private fun Modifier.stop(name: String) =
++        onFocusChanged { if (it.isFocused) focused = name else if (focused == name) focused = "" }
++
++    @Composable
++    private fun App() {
++        val slots = rememberSaveableStateHolder()
++        val lists = remember { mutableMapOf<String, LazyListState>() }
++        Box(Modifier.fillMaxSize().remoteScreen()) {
++            AnimatedContent(page, Modifier.remotePage(), label = "page") { page ->
++                slots.SaveableStateProvider(page) {
++                    if (page == "settings") Settings() else Shelves(page, lists.getOrPut(page) { LazyListState() })
++                }
++            }
++            RemotePageOpened(page)
++            Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().remoteTop()) {
++                if (page == "settings") Box(Modifier.stop("back").size(40.dp).clickable {})
++                Spacer(Modifier.weight(1f))
++                if (page != "settings") Box(Modifier.stop("profile").size(40.dp).clickable {})
++            }
++            Row(Modifier.align(Alignment.BottomCenter).remoteBar()) {
++                repeat(3) { n ->
++                    Box(Modifier.stop("tab$n").remoteCurrentTab(n == 0).size(100.dp, 50.dp).clickable {})
++                }
++            }
++        }
++    }
++
++    @Composable
++    private fun Settings() {
++        Column(
++            Modifier.fillMaxWidth().remoteList().verticalScroll(rememberScrollState()).padding(top = 100.dp),
++        ) {
++            var text by remember { mutableStateOf("") }
++            BasicTextField(
++                text,
++                { text = it },
++                Modifier.stop("settings-search").fillMaxWidth().height(40.dp).remoteField(),
++            )
++            repeat(20) { n -> Box(Modifier.stop("settings$n").clickable {}.fillMaxWidth().height(60.dp)) }
++        }
++    }
++
++    @Composable
++    private fun Shelves(name: String, state: LazyListState) {
++        LazyColumn(Modifier.remoteList().fillMaxSize(), state) {
++            item { Spacer(Modifier.height(100.dp)) }
++            items(20) { shelf ->
++                LazyRow(Modifier.remoteList()) {
++                    items(9) { n ->
++                        Box(Modifier.stop("$name$shelf.$n").clickable { page = "album" }.size(300.dp, 60.dp))
++                    }
++                }
++            }
++        }
++    }
++
++    private companion object {
++        const val UP = KeyEvent.KEYCODE_DPAD_UP
++        const val DOWN = KeyEvent.KEYCODE_DPAD_DOWN
++        const val RIGHT = KeyEvent.KEYCODE_DPAD_RIGHT
++        const val OK = KeyEvent.KEYCODE_DPAD_CENTER
++    }
++}

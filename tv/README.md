@@ -21,7 +21,7 @@ OK held down for a menu). Only the first set-up and the sign-in are the TV's own
 ```bash
 tv/prepare.sh /tmp/bitchord-tv
 cd /tmp/bitchord-tv
-CI=1 ./gradlew :tv:assemblePlusRelease
+CI=1 ./gradlew :tv:testPlusDebugUnitTest :tv:assemblePlusRelease
 ```
 
 It needs JDK 21 and an Android SDK with `platforms;android-37.0`. Without `keystore.properties` the
