@@ -5,6 +5,10 @@ Our version of BitChord for Google TV, Android TV and Fire TV. It is the officia
 `patches/` on top. It has its own app id (`com.music.bitchord.tv.plus`) and signing key, so it
 installs beside the official app and never replaces it.
 
+It opens the phone's interface, the one our iPhone app is made after, and not the official TV
+screens: `TvHomeActivity` turns on the remote control layer in `ui/remote` (arrows, OK, Back, and
+OK held down for a menu). Only the first set-up and the sign-in are the TV's own screens.
+
 | Path | What it is |
 | --- | --- |
 | `upstream.txt` | The official commit the patches apply to |
