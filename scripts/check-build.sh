@@ -11,10 +11,9 @@ cd "$(dirname "$0")/.."
 
 DERIVED=${DERIVED:-.derived-check}
 xcodebuild build -workspace BitChord.xcworkspace -scheme BitChord -configuration Debug \
-  -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$DERIVED" -jobs "${JOBS:-3}" -quiet \
+  -destination 'generic/platform=iOS' -derivedDataPath "$DERIVED" -jobs "${JOBS:-3}" -quiet \
   -skipPackagePluginValidation -skipMacroValidation ${=XCB_EXTRA:-} \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
   COMPILER_INDEX_STORE_ENABLE=NO ENABLE_TESTABILITY=NO \
-  SUPPORTS_MACCATALYST=YES DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
   DEBUG_INFORMATION_FORMAT=dwarf GCC_GENERATE_DEBUGGING_SYMBOLS=NO
 echo "compile check passed"
