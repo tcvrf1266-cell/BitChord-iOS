@@ -78,7 +78,7 @@ struct Downloader: Sendable {
     /// URLSession can't fetch that scheme ("unsupported URL", -1002). Nil for any other URL.
     var localPlaylist: (@Sendable (URL) -> String?)?
 
-    static let refusalCodes: Set<Int> = [403, 404, 410]
+    static let refusalCodes: Set<Int> = [401, 403, 404, 410]
 
     // MARK: Progressive, ranged (googlevideo)
 

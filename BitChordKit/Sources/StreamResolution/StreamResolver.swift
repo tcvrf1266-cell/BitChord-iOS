@@ -270,8 +270,11 @@ public actor StreamResolver {
         for _ in 0..<max(1, configuration.catalog.count) {
             switch await extractor.extract(videoId: videoId, selection: .video(maxHeight: maxHeight), skip: skip) {
             case .found(let found):
-                let verdict = await probe.probe(found.url, headers: found.headers)
-                if verdict == .ok { return found.resolved }
+                let verdict = await probe.probe(found.url, headers: found.headers, media: "video")
+                if verdict == .ok {
+                    TrackLog.d(Self.logCategory, "music video picture: \(found.profileId)", about: videoId)
+                    return found.resolved
+                }
                 skip.insert(found.profileId)
             case .exhausted(_, _, let detail):
                 streamLog.info("no video picture for \(videoId, privacy: .public): \(detail, privacy: .public)")

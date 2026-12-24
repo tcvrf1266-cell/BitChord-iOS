@@ -215,19 +215,34 @@ public final class AudioStreamCache: Sendable {
         if asset.url.isFileURL { return AVURLAsset(url: asset.url, options: options) }
         guard let loader = resourceLoader(of: asset) else { return asset }
         let precise = AVURLAsset(url: asset.url, options: options)
-        precise.resourceLoader.setDelegate(loader, queue: loader.queue)
-        objc_setAssociatedObject(precise, &AudioStreamCache.loaderAssociation, loader, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        attach(loader, to: precise)
         return precise
     }
 
-    /// ``preciselyTimed(_:)`` with a loader of its own, for reading `asset` through while it plays.
-    public static func preciseCopy(of asset: AVURLAsset) -> AVURLAsset {
-        guard !asset.url.isFileURL, let playing = resourceLoader(of: asset) else { return preciselyTimed(asset) }
-        let precise = AVURLAsset(url: asset.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
-        let loader = AudioCacheResourceLoader(key: playing.key, source: playing.source, store: playing.store, retryDelays: playing.retryDelays)
-        precise.resourceLoader.setDelegate(loader, queue: loader.queue)
-        objc_setAssociatedObject(precise, &AudioStreamCache.loaderAssociation, loader, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        return precise
+    /// `asset`, a raw FLAC whole on disk, over again as FLAC in MP4: the same frames with every one's
+    /// place listed ahead of them (``FLACFrameList``), so a seek is exact and immediate. Nil for
+    /// anything else, which ``preciselyTimed(_:)`` is for.
+    public static func framesListed(_ asset: AVURLAsset) async -> AVURLAsset? {
+        guard let playing = resourceLoader(of: asset) else { return nil }
+        let key = playing.key, store = playing.store
+        guard await store.isFullyCached(key), let info = try? await store.contentInfo(for: key, source: nil),
+              info.contentType == AudioContentType.flac else { return nil }
+        let started = ContinuousClock.now
+        let reading = Task.detached(priority: .userInitiated) {
+            try await FLACFrameList.read(length: info.contentLength) { offset, most in
+                await store.read(key, at: offset, maxLength: Int64(most)) ?? Data()
+            }?.view(fileLength: info.contentLength)
+        }
+        let view = try? await withTaskCancellationHandler { try await reading.value } onCancel: { reading.cancel() }
+        guard !Task.isCancelled else { return nil }
+        guard let view else {
+            TrackLog.d(AudioCacheStore.category, "\(key): its frames can't be listed", about: key.trackID)
+            return nil
+        }
+        TrackLog.d(AudioCacheStore.category, "\(key): its frames listed in one header of \(view.header.count) bytes, \(TrackLog.ms(since: started))ms", about: key.trackID)
+        let listed = AVURLAsset(url: asset.url)
+        attach(AudioCacheResourceLoader(key: key, source: playing.source, store: store, retryDelays: playing.retryDelays, view: view), to: listed)
+        return listed
     }
 
     /// An asset that plays `key` through the cache. Cached bytes come off disk; missing ones come
@@ -236,9 +251,7 @@ public final class AudioStreamCache: Sendable {
     public func makeAsset(for key: AudioCacheKey, source: (any AudioRangeDataSource)?, options: [String: Any]? = nil) -> AVURLAsset {
         let asset = AVURLAsset(url: Self.url(for: key), options: options)
         let loader = AudioCacheResourceLoader(key: key, source: source, store: store, retryDelays: configuration.networkRetryDelays)
-        asset.resourceLoader.setDelegate(loader, queue: loader.queue)
-        // The resource loader holds its delegate weakly; tie the delegate's life to the asset's.
-        objc_setAssociatedObject(asset, &AudioStreamCache.loaderAssociation, loader, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        Self.attach(loader, to: asset)
         return asset
     }
 
@@ -272,6 +285,17 @@ public final class AudioStreamCache: Sendable {
     /// an asset this cache didn't make.
     public static func readReport(of asset: AVAsset) async -> String? {
         await resourceLoader(of: asset)?.readReport()
+    }
+
+    /// Whether AVFoundation is waiting on bytes behind `asset`; false for one this cache didn't make.
+    public static func isReading(_ asset: AVAsset) -> Bool {
+        resourceLoader(of: asset)?.isReading ?? false
+    }
+
+    /// The resource loader holds its delegate weakly; this ties the delegate's life to the asset's.
+    private static func attach(_ loader: AudioCacheResourceLoader, to asset: AVURLAsset) {
+        asset.resourceLoader.setDelegate(loader, queue: loader.queue)
+        objc_setAssociatedObject(asset, &AudioStreamCache.loaderAssociation, loader, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
 
     private static func resourceLoader(of asset: AVAsset) -> AudioCacheResourceLoader? {

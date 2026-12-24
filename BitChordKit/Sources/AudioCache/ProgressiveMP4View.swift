@@ -30,6 +30,13 @@ struct ProgressiveMP4View: Sendable, Equatable {
     /// What to take off an offset past the header for the file's own.
     var shift: Int64 { Int64(header.count) - bodyStart }
 
+    /// A header made some other way (``FLACFrameList/view(fileLength:)``).
+    init(header: Data, bodyStart: Int64, fileLength: Int64) {
+        self.header = header
+        self.bodyStart = bodyStart
+        self.fileLength = fileLength
+    }
+
     /// - Parameters:
     ///   - opening: the file from its start to at least its first fragment.
     ///   - starts: where each fragment starts (``FragmentedMP4Durations/fragmentStarts(in:)``).
@@ -263,13 +270,13 @@ struct ProgressiveMP4View: Sendable, Equatable {
         return true
     }
 
-    private static func be(_ value: UInt32) -> Data {
+    static func be(_ value: UInt32) -> Data {
         var data = Data(capacity: 4)
         data.append(uint32: value)
         return data
     }
 
-    private static func box(_ type: String, _ parts: [Data]) -> Data {
+    static func box(_ type: String, _ parts: [Data]) -> Data {
         let size = 8 + parts.reduce(0) { $0 + $1.count }
         var data = Data(capacity: size)
         data.append(uint32: UInt32(size))
@@ -279,7 +286,7 @@ struct ProgressiveMP4View: Sendable, Equatable {
     }
 
     /// A box of a version, flags and a counted list.
-    private static func table(_ type: String, count: Int, _ rows: (inout Data) -> Void) -> Data {
+    static func table(_ type: String, count: Int, _ rows: (inout Data) -> Void) -> Data {
         var data = Data(count: 4)
         data.append(uint32: UInt32(count))
         rows(&data)
@@ -319,7 +326,7 @@ struct ProgressiveMP4View: Sendable, Equatable {
     }
 }
 
-private extension Data {
+extension Data {
     mutating func append(uint32 value: UInt32) {
         Swift.withUnsafeBytes(of: value.bigEndian) { append(contentsOf: $0) }
     }

@@ -233,7 +233,7 @@ final class ShortEndTests: EngineTestCase {
     }
 
     /// A segmented copy with only its first fragment available, until the source's gate opens.
-    private func arrivingCopy(id: String) async throws -> (item: PlayableItem, source: GatedSource, firstSeconds: Double) {
+    private func arrivingCopy(id: String, knownDuration: TimeInterval? = 12, catalogue: TimeInterval? = nil) async throws -> (item: PlayableItem, source: GatedSource, firstSeconds: Double) {
         let (initialization, segments) = try await FragmentedAAC.make(seconds: 12, segmentSeconds: 2)
         var file = initialization
         var firstEnd = 0
@@ -241,12 +241,26 @@ final class ShortEndTests: EngineTestCase {
             file.append(segment.data.dropFirst(try moofOffset(in: segment.data)))
             if index == 0 { firstEnd = file.count }
         }
-        let source = GatedSource(data: file, gate: firstEnd, knownDuration: 12)
+        let source = GatedSource(data: file, gate: firstEnd, knownDuration: knownDuration)
         let cache = try makeCache()
-        let item = PlayableItem(id: id, title: "A", artist: "A", source: .asset {
+        let item = PlayableItem(id: id, title: "A", artist: "A", duration: catalogue, source: .asset {
             cache.makeAsset(for: AudioCacheKey(rawValue: id), source: source)
         })
         return (item, source, segments[0].duration)
+    }
+
+    /// The rest of the song was refused while it opened, and can be had since: AVFoundation doesn't
+    /// ask again by itself, and stood still with all of it on disk (log of 2026-12-24).
+    func testASongRefusedWhileItOpenedPlaysOnOnceItsBytesCanBeHad() async throws {
+        let (item, source, firstSeconds) = try await arrivingCopy(id: "refused", knownDuration: nil, catalogue: 12)
+        source.fail(with: AudioCacheError.httpStatus(503, url: URL(string: "https://example.com/song")!))
+        let h = harness(queue: [item])
+        h.engine.load(item, playWhenReady: true)
+        await waitUntil("playing the audio it has", timeout: 20) { h.engine.position > 0.3 }
+        source.openGate()
+        await waitUntil("played on past what it had", timeout: 30) { h.engine.position > firstSeconds + 0.5 }
+        XCTAssertEqual(h.engine.currentItem?.id, item.id)
+        XCTAssertTrue(h.delegate.finished.isEmpty)
     }
 
     /// A preloaded copy slower than its bitrate, skipped to with its first fragment in hand. It
