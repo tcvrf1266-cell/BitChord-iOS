@@ -1,0 +1,774 @@
+diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
+index cf1df44..95286fd 100644
+--- a/app/src/main/java/com/music/bitchord/MainActivity.kt
++++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
+@@ -1,5 +1,11 @@
+ package com.music.bitchord
+ 
++import com.music.bitchord.ui.remote.remoteScrolling
++import com.music.bitchord.ui.remote.RemoteBackToTabs
++import com.music.bitchord.ui.remote.remoteLayer
++import com.music.bitchord.ui.remote.remoteBar
++import com.music.bitchord.ui.remote.remotePage
++import com.music.bitchord.ui.remote.RemoteControl
+ import android.Manifest
+ import android.content.Context
+ import android.content.Intent
+@@ -453,7 +459,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
+     if (continuation == null) songs else emptyList()
+ 
+ 
+-class MainActivity : AppCompatActivity() {
++open class MainActivity : AppCompatActivity() {
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+         enableEdgeToEdge()
+@@ -501,6 +507,7 @@ class MainActivity : AppCompatActivity() {
+                     LocalOverscrollFactory provides iosOverscrollFactory,
+                     LocalLiquidGlassEnabled provides liquidGlassEnabled,
+                     LocalAppBackdrop provides appBackdrop,
++                    remoteScrolling(),
+                 ) {
+                 // The window's width, measured rather than asked for.
+                 //
+@@ -3106,6 +3113,7 @@ private fun BitChordApp(
+         // drawn over a page, then the alerts drawn over everything. Each sheet
+         // and dialog further down registers its own handler as it opens, and
+         // so outranks all of these while it is up.
++        RemoteBackToTabs(enabled = !canGoBack)
+         BackHandler(enabled = canGoBack, onBack = goBack)
+         // Replay's stories and its share sheet are drawn over everything, and
+         // unwind in the order they were opened. Only while there is a summary
+@@ -3140,6 +3148,7 @@ private fun BitChordApp(
+             Row(
+                 Modifier
+                     .fillMaxSize()
++                    .remotePage()
+                     .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
+             ) {
+                 Box(Modifier.weight(1f).fillMaxHeight()) {
+@@ -4539,6 +4548,7 @@ private fun BitChordApp(
+                     val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
+                     if (glassActive) Column(
+                         modifier = Modifier
++                            .remoteBar()
+                             .align(Alignment.BottomCenter)
+                             .widthIn(max = FLOATING_BAR_MAX_WIDTH)
+                             .fillMaxWidth()
+@@ -4578,6 +4588,7 @@ private fun BitChordApp(
+                         )
+                     } else Column(
+                         modifier = Modifier
++                            .remoteBar()
+                             .align(Alignment.BottomCenter)
+                             // Capped and centred rather than run to the page's edges
+                             // — see [FLOATING_BAR_MAX_WIDTH]. It sits on the Column
+@@ -5882,6 +5893,13 @@ private fun BitChordApp(
+ 
+         // ---- Google sign-in (full screen WebView) ----
+         webSession?.let { mode ->
++            RemoteControl.openSignIn?.let { openSignIn ->
++                LaunchedEffect(mode) {
++                    webSession = null
++                    openSignIn()
++                }
++                return@let
++            }
+             BackHandler { webSession = null }
+             // Raised by "Use this channel", read by the browser as "take the
+             // session from the page as it now stands". A counter rather than a
+@@ -6649,7 +6667,8 @@ private fun FrostedMenuPanel(
+                         )
+                     },
+                 )
+-                .clickable(onClick = {}),
++                .clickable(onClick = {})
++                .remoteLayer(),
+         ) {
+             Column(Modifier.padding(vertical = 8.dp), content = content)
+         }
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt b/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt
+index 61e23ae..fe16382 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.components
+ 
++import com.music.bitchord.ui.remote.remoteLayer
+ import com.music.bitchord.R
+ import com.music.bitchord.data.scrobbling.ResonanceManager
+ 
+@@ -1063,7 +1064,8 @@ internal fun AlertScaffold(
+                     indication = null,
+                     interactionSource = remember { MutableInteractionSource() },
+                     onClick = {},
+-                ),
++                )
++                .remoteLayer(),
+             content = content,
+         )
+     }
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/AccountChannelDialog.kt b/app/src/main/java/com/music/bitchord/ui/components/AccountChannelDialog.kt
+index 39d3522..6032a48 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/AccountChannelDialog.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/AccountChannelDialog.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.components
+ 
++import com.music.bitchord.ui.remote.remoteLayer
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.interaction.MutableInteractionSource
+@@ -103,7 +104,8 @@ fun AccountChannelDialog(
+                     indication = null,
+                     interactionSource = remember { MutableInteractionSource() },
+                     onClick = {},
+-                ),
++                )
++                .remoteLayer(),
+         ) {
+             Column(
+                 modifier = Modifier
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/AccountProfileSelector.kt b/app/src/main/java/com/music/bitchord/ui/components/AccountProfileSelector.kt
+index 930efaa..20f25ab 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/AccountProfileSelector.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/AccountProfileSelector.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.components
+ 
++import com.music.bitchord.ui.remote.remoteLayer
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.clickable
+@@ -117,7 +118,8 @@ fun AccountProfileSelector(
+                     if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f),
+                     shape,
+                 )
+-                .clickable(onClick = {}),
++                .clickable(onClick = {})
++                .remoteLayer(),
+         ) {
+             // Room under the last row to match the space between rows, so the
+             // list doesn't stop short against the card's edge.
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/AppLanguageDialog.kt b/app/src/main/java/com/music/bitchord/ui/components/AppLanguageDialog.kt
+index 52a4cea..6726b3e 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/AppLanguageDialog.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/AppLanguageDialog.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.components
+ 
++import com.music.bitchord.ui.remote.remoteLayer
+ import androidx.appcompat.app.AppCompatDelegate
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+@@ -162,7 +163,8 @@ fun AppLanguageDialog(
+                     indication = null,
+                     interactionSource = remember { MutableInteractionSource() },
+                     onClick = {},
+-                ),
++                )
++                .remoteLayer(),
+         ) {
+             Column(
+                 modifier = Modifier
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/AudioPopupCard.kt b/app/src/main/java/com/music/bitchord/ui/components/AudioPopupCard.kt
+index 462a7fb..134b78b 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/AudioPopupCard.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/AudioPopupCard.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.components
+ 
++import com.music.bitchord.ui.remote.remoteLayer
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.interaction.MutableInteractionSource
+@@ -98,7 +99,8 @@ internal fun AudioPopupCard(
+                     indication = null,
+                     interactionSource = remember { MutableInteractionSource() },
+                     onClick = {},
+-                ),
++                )
++                .remoteLayer(),
+         ) {
+             Column(
+                 modifier = Modifier
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/HeldContextMenu.kt b/app/src/main/java/com/music/bitchord/ui/components/HeldContextMenu.kt
+index 287619a..5b70e9d 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/HeldContextMenu.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/HeldContextMenu.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.components
+ 
++import com.music.bitchord.ui.remote.remoteLayer
+ import android.provider.Settings
+ import androidx.activity.compose.BackHandler
+ import androidx.compose.animation.core.Animatable
+@@ -239,6 +240,7 @@ fun <T : Any> HeldContextMenu(
+             }
+             Column(
+                 Modifier
++                    .remoteLayer(open)
+                     // Taps between rows land on the menu, not the scrim under it.
+                     .pointerInput(Unit) {}
+                     // The same frosted plate the held item sits on, so the
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/HomeLayoutDialog.kt b/app/src/main/java/com/music/bitchord/ui/components/HomeLayoutDialog.kt
+index a528865..1e9eeef 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/HomeLayoutDialog.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/HomeLayoutDialog.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.components
+ 
++import com.music.bitchord.ui.remote.remoteLayer
+ import com.music.bitchord.R
+ 
+ import androidx.compose.foundation.background
+@@ -120,7 +121,8 @@ fun HomeLayoutDialog(
+                     indication = null,
+                     interactionSource = remember { MutableInteractionSource() },
+                     onClick = {},
+-                ),
++                )
++                .remoteLayer(),
+         ) {
+             Column(
+                 modifier = Modifier
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/IosMenu.kt b/app/src/main/java/com/music/bitchord/ui/components/IosMenu.kt
+index c5eca0c..3af4209 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/IosMenu.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/IosMenu.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.components
+ 
++import com.music.bitchord.ui.remote.remoteLayer
+ import android.provider.Settings
+ import com.music.bitchord.ui.player.PlayerBackHandler
+ import com.music.bitchord.ui.player.additiveChrome
+@@ -530,6 +531,7 @@ fun <T : Any> IosMenuPopover(
+             Box(Modifier.iosMenuShadow(IosMenuShadowShape))
+             Box(
+                 Modifier
++                    .remoteLayer(open)
+                     // Taps between rows land on the panel, not the scrim under it.
+                     .pointerInput(Unit) {}
+                     .iosMenuPanel(
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/LyricsSourcesDialog.kt b/app/src/main/java/com/music/bitchord/ui/components/LyricsSourcesDialog.kt
+index 6760e80..a777da9 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/LyricsSourcesDialog.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/LyricsSourcesDialog.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.components
+ 
++import com.music.bitchord.ui.remote.remoteLayer
+ import com.music.bitchord.R
+ 
+ import androidx.compose.foundation.background
+@@ -122,7 +123,8 @@ fun LyricsSourcesDialog(
+                     indication = null,
+                     interactionSource = remember { MutableInteractionSource() },
+                     onClick = {},
+-                ),
++                )
++                .remoteLayer(),
+         ) {
+             Column(
+                 modifier = Modifier
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/TranslationLanguageDialog.kt b/app/src/main/java/com/music/bitchord/ui/components/TranslationLanguageDialog.kt
+index 3522bfe..f6a7cc5 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/TranslationLanguageDialog.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/TranslationLanguageDialog.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.components
+ 
++import com.music.bitchord.ui.remote.remoteLayer
+ import androidx.appcompat.app.AppCompatDelegate
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+@@ -132,7 +133,8 @@ fun TranslationLanguageDialog(
+                     indication = null,
+                     interactionSource = remember { MutableInteractionSource() },
+                     onClick = {},
+-                ),
++                )
++                .remoteLayer(),
+         ) {
+             Column(
+                 modifier = Modifier
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/UpdateAvailableDialog.kt b/app/src/main/java/com/music/bitchord/ui/components/UpdateAvailableDialog.kt
+index d09dfe2..4739034 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/UpdateAvailableDialog.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/UpdateAvailableDialog.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.components
+ 
++import com.music.bitchord.ui.remote.remoteLayer
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.interaction.MutableInteractionSource
+@@ -130,7 +131,8 @@ fun UpdateAvailableDialog(
+                     indication = null,
+                     interactionSource = remember { MutableInteractionSource() },
+                     onClick = {},
+-                ),
++                )
++                .remoteLayer(),
+         ) {
+             Column(
+                 modifier = Modifier
+diff --git a/app/src/main/java/com/music/bitchord/ui/remote/RemoteBack.kt b/app/src/main/java/com/music/bitchord/ui/remote/RemoteBack.kt
+new file mode 100644
+index 0000000..c6d9dd0
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/ui/remote/RemoteBack.kt
+@@ -0,0 +1,12 @@
++package com.music.bitchord.ui.remote
++
++import androidx.activity.compose.BackHandler
++import androidx.compose.runtime.Composable
++
++/** On Home with nothing open, Back goes to the tabs first. Pressed again there, it leaves the app. */
++@Composable
++fun RemoteBackToTabs(enabled: Boolean) {
++    BackHandler(enabled = enabled && RemoteControl.active && !RemoteControl.barFocused) {
++        runCatching { RemoteControl.bar.requestFocus() }
++    }
++}
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsOffsetSheet.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsOffsetSheet.kt
+index 4445b24..4d1659b 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsOffsetSheet.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsOffsetSheet.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.player
+ 
++import com.music.bitchord.ui.remote.remoteLayer
+ import androidx.compose.animation.AnimatedVisibility
+ import androidx.compose.animation.core.FastOutSlowInEasing
+ import androidx.compose.animation.core.Spring
+@@ -136,6 +137,7 @@ internal fun LyricsOffsetSheet(
+                         interactionSource = remember { MutableInteractionSource() },
+                         onClick = {},
+                     )
++                    .remoteLayer()
+                     .pointerInput(height) {
+                         detectVerticalDragGestures(
+                             onDragEnd = {
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/MixViewPopup.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/MixViewPopup.kt
+index 1e472db..d47337f 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/MixViewPopup.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/MixViewPopup.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.player
+ 
++import com.music.bitchord.ui.remote.remoteLayer
+ import androidx.compose.animation.AnimatedVisibility
+ import androidx.compose.animation.animateColorAsState
+ import androidx.compose.animation.scaleOut
+@@ -219,6 +220,7 @@ internal fun MixViewPopup(
+                         interactionSource = remember { MutableInteractionSource() },
+                         onClick = {},
+                     )
++                    .remoteLayer()
+                     .padding(vertical = 14.dp),
+                 horizontalAlignment = Alignment.CenterHorizontally,
+             ) {
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerDrawer.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerDrawer.kt
+index 40214b1..3bf2d06 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerDrawer.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerDrawer.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.player
+ 
++import com.music.bitchord.ui.remote.remoteLayer
+ import androidx.compose.animation.AnimatedVisibility
+ import androidx.compose.animation.core.FastOutSlowInEasing
+ import androidx.compose.animation.core.Spring
+@@ -217,6 +218,7 @@ fun PlayerDrawer(
+                     interactionSource = remember { MutableInteractionSource() },
+                     onClick = {},
+                 )
++                .remoteLayer()
+                 // Dragged down to dismiss, like every other sheet in the app.
+                 // Upward drag is clamped to zero rather than followed: there is
+                 // nothing above the drawer to reveal.
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
+new file mode 100644
+index 0000000..b3272ce
+--- /dev/null
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
+@@ -0,0 +1,130 @@
++package com.music.bitchord.ui.remote
++
++import androidx.compose.foundation.ExperimentalFoundationApi
++import androidx.compose.foundation.focusGroup
++import androidx.compose.foundation.gestures.BringIntoViewSpec
++import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.ProvidedValue
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.withFrameNanos
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.focus.FocusRequester
++import androidx.compose.ui.focus.focusProperties
++import androidx.compose.ui.focus.focusRequester
++import androidx.compose.ui.focus.onFocusChanged
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.LocalWindowInfo
++import androidx.compose.ui.unit.dp
++
++/**
++ * The phone interface used from a sofa: arrows and OK instead of a finger. The TV app turns it on
++ * before the first frame; everywhere else [active] stays false and nothing here does anything.
++ */
++object RemoteControl {
++    var active by mutableStateOf(false)
++
++    /** Opens the TV's own sign-in (a code read by the phone) in place of the web page. */
++    var openSignIn: (() -> Unit)? = null
++
++    /** The pages, and the bar with the tabs and the mini player under them. */
++    val page = FocusRequester()
++    val bar = FocusRequester()
++    var barFocused by mutableStateOf(false)
++}
++
++/** The pages under every menu and alert. They get their focused row back when one closes. */
++fun Modifier.remotePage(): Modifier =
++    if (RemoteControl.active) focusRequester(RemoteControl.page).focusGroup() else this
++
++/** The tabs and mini player, which Back goes to. */
++fun Modifier.remoteBar(): Modifier =
++    if (RemoteControl.active) {
++        focusRequester(RemoteControl.bar)
++            .onFocusChanged { RemoteControl.barFocused = it.hasFocus }
++            .focusGroup()
++    } else {
++        this
++    }
++
++/**
++ * A menu or alert drawn over the pages in their own window. It takes the focus as it opens and
++ * keeps it until it closes, or the arrows would walk off it onto the page it covers.
++ */
++@Composable
++fun Modifier.remoteLayer(open: Boolean = true): Modifier {
++    if (!RemoteControl.active) return this
++    val layer = remember { FocusRequester() }
++    var entered by remember { mutableStateOf(false) }
++    LaunchedEffect(open) {
++        if (open) {
++            runCatching { RemoteControl.page.saveFocusedChild() }
++            // Its rows are laid out a frame or two after the layer is.
++            repeat(20) {
++                withFrameNanos { }
++                if (entered) return@LaunchedEffect
++                runCatching { layer.requestFocus() }
++            }
++        } else if (entered) {
++            entered = false
++            runCatching { RemoteControl.page.restoreFocusedChild() }
++        }
++    }
++    DisposableEffect(Unit) {
++        onDispose { if (entered) runCatching { RemoteControl.page.restoreFocusedChild() } }
++    }
++    return focusRequester(layer)
++        .onFocusChanged { if (it.hasFocus) entered = true }
++        .focusProperties { onExit = { if (open) cancelFocusChange() } }
++        .focusGroup()
++}
++
++/** The current scroll rule, or the one that clears the floating bars when a remote drives the app. */
++@OptIn(ExperimentalFoundationApi::class)
++@Composable
++fun remoteScrolling(): ProvidedValue<*> = LocalBringIntoViewSpec provides rememberScrollRule()
++
++@OptIn(ExperimentalFoundationApi::class)
++@Composable
++private fun rememberScrollRule(): BringIntoViewSpec {
++    val default = LocalBringIntoViewSpec.current
++    if (!RemoteControl.active) return default
++    val density = LocalDensity.current
++    val height = LocalWindowInfo.current.containerSize.height
++    return remember(density, height) {
++        with(density) {
++            RemoteBringIntoViewSpec(
++                windowHeight = height.toFloat(),
++                top = 96.dp.toPx(),
++                bottom = 170.dp.toPx(),
++                side = 32.dp.toPx(),
++            )
++        }
++    }
++}
++
++/** Keeps the focused row clear of the top bar and of the tabs, which float over the page. */
++@OptIn(ExperimentalFoundationApi::class)
++private class RemoteBringIntoViewSpec(
++    private val windowHeight: Float,
++    private val top: Float,
++    private val bottom: Float,
++    private val side: Float,
++) : BringIntoViewSpec {
++    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
++        val vertical = containerSize <= windowHeight
++        val start = if (vertical) top.coerceAtMost(containerSize / 4) else side
++        val end = containerSize - if (vertical) bottom.coerceAtMost(containerSize / 3) else side
++        return when {
++            size > end - start -> offset - start
++            offset < start -> offset - start
++            offset + size > end -> offset + size - end
++            else -> 0f
++        }
++    }
++}
+diff --git a/tv/src/main/AndroidManifest.xml b/tv/src/main/AndroidManifest.xml
+index cdf6dab..a28d96f 100644
+--- a/tv/src/main/AndroidManifest.xml
++++ b/tv/src/main/AndroidManifest.xml
+@@ -160,7 +160,7 @@
+             android:name=".MainActivity"
+             android:banner="@drawable/tv_banner"
+             android:exported="true"
+-            android:targetActivity=".TvActivity">
++            android:targetActivity=".TvHomeActivity">
+             <intent-filter>
+                 <action android:name="android.intent.action.MAIN" />
+                 <category android:name="android.intent.category.LAUNCHER" />
+@@ -289,7 +289,7 @@
+           Landscape, TV theme, and singleTask to prevent duplicate playback tasks.
+         -->
+         <activity
+-            android:name=".TvActivity"
++            android:name=".TvHomeActivity"
+             android:banner="@drawable/tv_banner"
+             android:exported="false"
+             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+@@ -297,7 +297,7 @@
+             android:label="@string/app_name"
+             android:launchMode="singleTask"
+             android:screenOrientation="landscape"
+-            android:theme="@style/Theme.BitChord.Tv" />
++            android:theme="@style/Theme.BitChord" />
+ 
+         <service
+             android:name=".playback.PlaybackService"
+diff --git a/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt b/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt
+new file mode 100644
+index 0000000..67bd0b9
+--- /dev/null
++++ b/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt
+@@ -0,0 +1,93 @@
++package com.music.bitchord
++
++import android.content.ComponentName
++import android.os.Bundle
++import android.view.View
++import android.view.ViewGroup
++import androidx.activity.viewModels
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.platform.ComposeView
++import androidx.core.content.ContextCompat
++import androidx.media3.session.MediaController
++import androidx.media3.session.SessionToken
++import com.music.bitchord.data.settings.AppSettings
++import com.music.bitchord.data.settings.TvSettings
++import com.music.bitchord.playback.PlaybackService
++import com.music.bitchord.ui.MainViewModel
++import com.music.bitchord.ui.remote.RemoteControl
++import com.music.bitchord.ui.theme.BitChordTheme
++import com.music.bitchord.ui.tv.dialogs.TvAccountDialog
++import com.music.bitchord.ui.tv.onboarding.TvSetupScreen
++import com.music.bitchord.ui.tv.remote.FocusRing
++import com.music.bitchord.ui.tv.theme.BitChordTvTheme
++
++/**
++ * The app on a TV: the phone's interface, the one our iPhone app is made after, driven by the
++ * remote. Only the first set-up and signing in are the TV's own screens, laid over it, because the
++ * phone's ask for a finger and a keyboard.
++ */
++class TvHomeActivity : MainActivity() {
++    private val viewModel: MainViewModel by viewModels()
++    private var settingUp by mutableStateOf(false)
++    private var signingIn by mutableStateOf(false)
++    private lateinit var pages: View
++    private lateinit var setup: ComposeView
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        RemoteControl.active = true
++        RemoteControl.openSignIn = { signingIn = true }
++        if (!AppSettings.onboardingComplete.value) AppSettings.setOnboardingComplete()
++        super.onCreate(savedInstanceState)
++        settingUp = TvSettings.tvSetupVersionCompleted.value == 0
++        pages = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
++        setup = ComposeView(this).apply {
++            setContent {
++                BitChordTvTheme {
++                    BitChordTheme(darkTheme = true) {
++                        if (settingUp) {
++                            TvSetupScreen(viewModel = viewModel, onComplete = ::endSetup)
++                        } else if (signingIn) {
++                            TvAccountDialog(viewModel = viewModel, onDismiss = { signingIn = false })
++                        }
++                    }
++                }
++            }
++        }
++        addContentView(
++            setup,
++            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
++        )
++        showPages(!settingUp)
++        FocusRing.follow(window.decorView) { !settingUp && !signingIn }
++    }
++
++    private fun endSetup() {
++        settingUp = false
++        showPages(true)
++        pages.requestFocus()
++    }
++
++    /** One of the two at a time, so the arrows can't reach the one behind. */
++    private fun showPages(visible: Boolean) {
++        pages.visibility = if (visible) View.VISIBLE else View.INVISIBLE
++        setup.visibility = if (visible) View.GONE else View.VISIBLE
++    }
++
++    override fun onDestroy() {
++        // Leaving the app pauses the music rather than leaving it playing behind the launcher.
++        if (isFinishing) {
++            runCatching {
++                val controller = MediaController.Builder(
++                    applicationContext,
++                    SessionToken(applicationContext, ComponentName(applicationContext, PlaybackService::class.java)),
++                ).buildAsync()
++                controller.addListener({
++                    runCatching { controller.get().run { pause(); release() } }
++                }, ContextCompat.getMainExecutor(applicationContext))
++            }
++        }
++        super.onDestroy()
++    }
++}
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/remote/FocusRing.kt b/tv/src/main/java/com/music/bitchord/ui/tv/remote/FocusRing.kt
+new file mode 100644
+index 0000000..e830540
+--- /dev/null
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/remote/FocusRing.kt
+@@ -0,0 +1,111 @@
++package com.music.bitchord.ui.tv.remote
++
++import android.annotation.SuppressLint
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.ColorFilter
++import android.graphics.Paint
++import android.graphics.PixelFormat
++import android.graphics.Rect
++import android.graphics.RectF
++import android.graphics.drawable.Drawable
++import android.os.Build
++import android.view.View
++import android.view.ViewGroup
++import android.view.inspector.WindowInspector
++import java.util.WeakHashMap
++
++/**
++ * A white outline around what the remote is on. The phone's screens never show the focus, having
++ * been made for a finger; this draws it over all of them, reading where it is from the window
++ * itself, so no screen has to know.
++ */
++internal object FocusRing {
++    private val followed = WeakHashMap<View, Boolean>()
++
++    /** Follows [root], and every window opened over it: the player and some menus have their own. */
++    fun follow(root: View, shown: () -> Boolean) {
++        if (followed.put(root, true) != null) return
++        val ring = Ring(root)
++        root.overlay.add(ring)
++        root.viewTreeObserver.addOnPreDrawListener {
++            ring.moveTo(if (shown()) focusedRect(root) else null)
++            true
++        }
++        root.viewTreeObserver.addOnWindowFocusChangeListener { focused ->
++            if (!focused) {
++                val scan = Runnable { windows().forEach { if (it !== root) follow(it, shown) } }
++                scan.run()
++                root.postDelayed(scan, 120)
++            }
++        }
++    }
++
++    private fun focusedRect(root: View): Rect? {
++        if (root.isInTouchMode || !root.hasWindowFocus()) return null
++        val view = root.findFocus()?.takeIf { it !== root } ?: return null
++        val rect = Rect()
++        view.getFocusedRect(rect)
++        (root as? ViewGroup)?.offsetDescendantRectToMyCoords(view, rect)
++        // A scrim, or the whole page: nothing to point at.
++        val fills = rect.width() >= root.width * 0.98f && rect.height() >= root.height * 0.9f
++        return rect.takeUnless { it.isEmpty || fills }
++    }
++
++    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
++    private fun windows(): List<View> =
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
++            WindowInspector.getGlobalWindowViews()
++        } else {
++            // The same list, before Android had a way to ask for it.
++            runCatching {
++                val type = Class.forName("android.view.WindowManagerGlobal")
++                val instance = type.getMethod("getInstance").invoke(null)
++                val views = type.getDeclaredField("mViews").apply { isAccessible = true }.get(instance)
++                (views as List<*>).filterIsInstance<View>()
++            }.getOrDefault(emptyList())
++        }
++
++    private class Ring(private val root: View) : Drawable() {
++        private val dp = root.resources.displayMetrics.density
++        private val at = RectF()
++        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
++            style = Paint.Style.STROKE
++            strokeWidth = 3 * dp
++            color = Color.WHITE
++        }
++        private val edge = Paint(line).apply {
++            strokeWidth = 5 * dp
++            color = 0x66000000
++        }
++
++        fun moveTo(rect: Rect?) {
++            val next = if (rect == null) {
++                RectF()
++            } else {
++                val inset = line.strokeWidth / 2
++                RectF(rect).apply {
++                    inset(-3 * dp, -3 * dp)
++                    // Kept on the screen for rows that run edge to edge.
++                    intersect(inset, inset, root.width - inset, root.height - inset)
++                }
++            }
++            if (next == at) return
++            at.set(next)
++            setBounds(0, 0, root.width, root.height)
++            invalidateSelf()
++        }
++
++        override fun draw(canvas: Canvas) {
++            if (at.isEmpty) return
++            val corner = minOf(14 * dp, at.height() / 2)
++            canvas.drawRoundRect(at, corner, corner, edge)
++            canvas.drawRoundRect(at, corner, corner, line)
++        }
++
++        override fun setAlpha(alpha: Int) = Unit
++        override fun setColorFilter(filter: ColorFilter?) = Unit
++        @Deprecated("Deprecated in Java")
++        override fun getOpacity() = PixelFormat.TRANSLUCENT
++    }
++}

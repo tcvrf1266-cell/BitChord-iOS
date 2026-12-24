@@ -1,11 +1,14 @@
 #!/bin/bash
-# Opens an APK in the running emulator, in Italian, and takes pictures of the main screens.
+# Opens an APK in the running emulator, in Italian, drives it with the remote's keys and takes
+# pictures of what it shows.
 #   tv/screens.sh <apk> <folder for the pictures>
 set -uo pipefail
 apk=$1; out=$2; id=com.music.bitchord.tv.plus
 mkdir -p "$out"
-shot() { sleep "${2:-3}"; adb exec-out screencap -p > "$out/$1.png"; }
-key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 1; done; }
+n=10
+shot() { sleep "${2:-1}"; adb exec-out screencap -p > "$out/$n-$1.png"; n=$((n + 1)); }
+key() { for k in "$@"; do adb shell input keyevent "KEYCODE_$k"; sleep 0.7; done; }
+up() { key DPAD_UP; }; down() { key DPAD_DOWN; }; ok() { key DPAD_CENTER; }; back() { key BACK; }
 # Older images take the language as root; those that refuse root (Google TV) take it per app, below.
 if adb root 2>&1 | grep -qv 'cannot run as root'; then
   sleep 3; adb wait-for-device
@@ -16,23 +19,22 @@ sleep 15
 adb install -r "$apk" || exit 1
 adb shell cmd locale set-app-locales "$id" --user 0 --locales it-IT 2>/dev/null
 adb logcat -c
-adb shell monkey -p "$id" -c android.intent.category.LEANBACK_LAUNCHER 1
-shot 01-benvenuto 15
-key KEYCODE_DPAD_CENTER; shot 02-accesso
-key KEYCODE_DPAD_DOWN KEYCODE_DPAD_CENTER; shot 03-aspetto
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/03.xml" >/dev/null 2>&1
-for n in 04 05 06; do key KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_CENTER; shot "$n"; done
-shot 07-home 12
-# Experiment: the phone app's own interface on the TV.
-if adb shell am start -n "$id/com.music.bitchord.PhoneLookActivity" 2>&1 | grep -qv Error; then
-  shot 20-telefono 20
-  for n in 21 22 23 24; do key KEYCODE_DPAD_DOWN; shot "$n-giu" 1; done
-  for n in 31 32; do key KEYCODE_DPAD_RIGHT; shot "$n-destra" 1; done
-  key KEYCODE_DPAD_CENTER; shot 40-ok 10
-  key KEYCODE_BACK; shot 41-indietro 2
-  for n in 42 43 44 45 46 47 48; do key KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN; shot "$n-giu" 1; done
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/40.xml" >/dev/null 2>&1
-fi
+adb shell monkey -p "$id" -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null
+# The first set-up, skipping the sign-in.
+shot benvenuto 15; ok; ok; shot accesso; down; ok; shot aspetto
+down; ok; shot ascolto; down; down; down; down; ok; shot pronto; ok; ok
+shot home 12
+down; down; down; shot home-giu; key DPAD_RIGHT DPAD_RIGHT; shot home-destra
+adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; shot menu-tenuto-premuto 2
+down; shot menu-giu; back; shot menu-chiuso
+ok; shot pagina-album 8; down; down; shot album-giu; ok; shot album-suona 10
+back; back; shot indietro 2; back; back; shot barra
+for t in esplora radio libreria cerca; do key DPAD_RIGHT DPAD_CENTER; shot "$t" 7; back; [ "$t" = cerca ] && back; done
+shot dopo-schede 2
+for _ in 1 2 3 4 5 6 7 8; do up; done; shot in-alto; key DPAD_RIGHT DPAD_RIGHT; shot profilo; ok; shot impostazioni 4
+for i in 1 2 3 4; do down; down; down; shot "impostazioni-$i"; done; ok; shot voce 3
+back; back; back; shot fine 2
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
 adb shell pidof "$id" && echo "still running" || echo "NOT RUNNING"
 adb logcat -d > "$out/logcat.txt"
 grep -n 'FATAL EXCEPTION' -A 12 "$out/logcat.txt" | head -60
