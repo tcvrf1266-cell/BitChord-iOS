@@ -1,0 +1,301 @@
+import XCTest
+import BitChordCore
+import PlaybackQueue
+@testable import Connect
+
+/// Devices in one house: each hub with its own queue and player, on a network that lives in memory.
+@MainActor
+final class ConnectHubTests: XCTestCase {
+    /// Who is on the network, and the sockets between them.
+    private final class House: @unchecked Sendable {
+        private let lock = NSLock()
+        private var rooms: [String: (nearby: ConnectNearby, events: AsyncStream<ConnectNetworkEvent>.Continuation)] = [:]
+        private var open: [(String, String, PipeSocket)] = []
+
+        func join(_ who: ConnectNearby, _ events: AsyncStream<ConnectNetworkEvent>.Continuation) {
+            lock.withLock { rooms[who.id] = (who, events) }
+            tell()
+        }
+
+        func leave(_ id: String) {
+            let gone = lock.withLock { () -> [PipeSocket] in
+                rooms[id] = nil
+                defer { open.removeAll { $0.0 == id || $0.1 == id } }
+                return open.filter { $0.0 == id || $0.1 == id }.map(\.2)
+            }
+            gone.forEach { $0.close(reason: "gone") }
+            tell()
+        }
+
+        private func tell() {
+            let (all, events) = lock.withLock { (rooms.values.map(\.nearby), rooms.values.map(\.events)) }
+            events.forEach { $0.yield(.nearby(all)) }
+        }
+
+        func dial(from: String, to id: String) throws -> PipeSocket {
+            guard let room = lock.withLock({ rooms[id] }) else { throw ConnectFailure.unreachable }
+            let (near, far) = PipeSocket.pair()
+            lock.withLock { open.append((from, id, near)) }
+            room.events.yield(.incoming(far))
+            return near
+        }
+    }
+
+    private final class Wire: ConnectNetwork, @unchecked Sendable {
+        let house: House
+        var id = ""
+        init(_ house: House) { self.house = house }
+        func start(as identity: ConnectIdentity) -> AsyncStream<ConnectNetworkEvent> {
+            id = identity.id
+            let (stream, continuation) = AsyncStream<ConnectNetworkEvent>.makeStream()
+            house.join(ConnectNearby(id: identity.id, name: identity.name, platform: identity.platform, form: identity.form), continuation)
+            return stream
+        }
+        func dial(_ other: String) async throws -> any ConnectSocket { try house.dial(from: id, to: other) }
+        func stop() { house.leave(id) }
+    }
+
+    @MainActor
+    private final class Home: ConnectLocalPlayer {
+        let queue: PlaybackQueueController
+        var hub: ConnectHub!
+        var connectPlayback = ConnectPlayback()
+        var connectMayMove = true
+        var secret: Data?
+        var notices: [ConnectHub.Notice] = []
+
+        init(_ id: String, in house: House, secret: Data? = nil) {
+            let defaults = UserDefaults(suiteName: "connect-\(UUID().uuidString)")!
+            let settings = AppSettings(defaults: defaults)
+            settings.autoplay = false
+            queue = PlaybackQueueController(settings: settings)
+            self.secret = secret
+            hub = ConnectHub(queue: queue, player: self, network: Wire(house), store: ConnectDeviceStore(credentials: InMemoryCredentialStore()),
+                             defaults: defaults, identity: { ConnectIdentity(id: id, name: id.uppercased(), platform: "ios", form: "phone", app: "1") },
+                             accountSecret: { [unowned self] in self.secret })
+            hub.onNotice = { [unowned self] in notices.append($0) }
+            queue.onCurrentItemChange = { [unowned self] change in
+                if hub.speaker.isActive {
+                    hub.speaker.itemChanged(change)
+                    return
+                }
+                connectPlayback.isLoaded = change.song != nil
+                connectPlayback.positionMs = change.startPositionMs
+                connectPlayback.durationMs = 200_000
+                if change.playback != .keep { connectPlayback.isPlaying = change.playback == .play }
+            }
+        }
+
+        func connectPlay() { connectPlayback.isPlaying = true }
+        func connectPause() { connectPlayback.isPlaying = false }
+        func connectSeek(toMs ms: Int64) { connectPlayback.positionMs = ms }
+        func connectSetVolume(_ level: Double) { connectPlayback.volume = level }
+        func connectStop() { connectPlayback = ConnectPlayback() }
+        func connectHandedOver() { connectPlayback = ConnectPlayback() }
+        func connectTookBack(atMs ms: Int64, play: Bool) {
+            connectPlayback = ConnectPlayback(isLoaded: queue.currentSong != nil, isPlaying: play, positionMs: ms, durationMs: 200_000)
+        }
+        func playSongs(_ numbers: ClosedRange<Int>) {
+            queue.setItems(numbers.map { Song(videoId: String(format: "song%07d", $0), title: "T\($0)", artist: "A") }, startIndex: 0, playback: .play)
+        }
+        var ids: [String] { queue.state.songs.map(\.videoId) }
+    }
+
+    private var homes: [Home] = []
+
+    override func tearDown() async throws {
+        await MainActor.run {
+            homes.forEach { $0.hub.stop() }
+            homes = []
+        }
+    }
+
+    private func home(_ id: String, in house: House, secret: Data? = nil) -> Home {
+        let home = Home(id, in: house, secret: secret)
+        homes.append(home)
+        home.hub.start()
+        return home
+    }
+
+    private func wait(_ what: String, seconds: Double = 5, line: UInt = #line, until done: () -> Bool) async {
+        for _ in 0..<Int(seconds * 50) {
+            if done() { return }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTFail("never: \(what)", line: line)
+    }
+
+    private let secret = Data(repeating: 5, count: 32)
+
+    private func standing(_ home: Home, _ id: String) -> ConnectHub.Device.Standing? { home.hub.devices.first { $0.id == id }?.standing }
+
+    // MARK: Finding each other
+
+    func testDevicesOfTheSameProfileFindEachOtherAndMoveTheMusic() async {
+        let house = House()
+        let phone = home("a-phone", in: house, secret: secret), tablet = home("b-tablet", in: house, secret: secret)
+        await wait("connected") { standing(phone, "b-tablet") == .connected && standing(tablet, "a-phone") == .connected }
+        XCTAssertNil(phone.hub.pairing)
+
+        phone.playSongs(1...4)
+        phone.connectPlayback.positionMs = 30_000
+        phone.hub.select("b-tablet")
+        await wait("playing there") { phone.hub.speaker.isPlaying }
+        XCTAssertEqual(tablet.ids, phone.ids)
+        XCTAssertTrue(tablet.connectPlayback.isPlaying)
+        XCTAssertEqual(tablet.connectPlayback.positionMs, 30_000)
+        XCTAssertFalse(phone.connectPlayback.isLoaded, "silent here")
+        XCTAssertTrue(tablet.queue.isAutoplayHeldElsewhere)
+        XCTAssertEqual(tablet.notices, [.playingHereNow(name: "A-PHONE")])
+
+        phone.queue.skipToNext()
+        await wait("next there") { tablet.queue.currentSong?.title == "T2" }
+        phone.queue.addToQueue(Song(videoId: "song0000009", title: "T9", artist: "A"))
+        await wait("the edit there") { tablet.ids == phone.ids }
+        _ = tablet.queue.trackDidFinish()
+        await wait("followed here") { phone.queue.currentSong?.videoId == tablet.queue.currentSong?.videoId && phone.queue.currentSong?.title != "T2" }
+        phone.hub.speaker.pause()
+        await wait("paused there") { !tablet.connectPlayback.isPlaying }
+        phone.hub.speaker.play()
+        await wait("playing again") { tablet.connectPlayback.isPlaying && phone.hub.speaker.isPlaying }
+
+        phone.hub.bringBack()
+        XCTAssertTrue(phone.connectPlayback.isPlaying && phone.connectPlayback.isLoaded)
+        await wait("silent there") { !tablet.connectPlayback.isLoaded }
+        XCTAssertFalse(tablet.queue.isAutoplayHeldElsewhere)
+    }
+
+    func testAStrangerIsPairedByCodeOnceAndKnownAfterwards() async {
+        let house = House()
+        let phone = home("a-phone", in: house), tv = home("tv", in: house)
+        await wait("seen") { standing(phone, "tv") == .new }
+        phone.playSongs(1...2)
+        phone.hub.select("tv")
+        await wait("codes") { phone.hub.pairing != nil && tv.hub.pairing != nil }
+        guard case .waiting(let mine)? = phone.hub.pairing, case .asked(let theirs)? = tv.hub.pairing else { return XCTFail("no codes") }
+        XCTAssertEqual(mine.code, theirs.code)
+        XCTAssertEqual(theirs.peer.name, "A-PHONE")
+        tv.hub.acceptPairing()
+        await wait("playing there") { phone.hub.speaker.isPlaying }
+        XCTAssertNil(phone.hub.pairing)
+        XCTAssertNil(tv.hub.pairing)
+        XCTAssertEqual(tv.ids, phone.ids)
+        XCTAssertNotNil(phone.hub.store.record("tv")?.key)
+        XCTAssertEqual(phone.hub.store.record("tv")?.key, tv.hub.store.record("a-phone")?.key)
+
+        // Forgotten on the TV: the phone is asked for a code again.
+        tv.hub.forget("a-phone")
+        await wait("lost") { standing(phone, "tv") == .new }
+        phone.hub.bringBack()
+        phone.hub.select("tv")
+        await wait("codes again") { tv.hub.pairing != nil && phone.hub.pairing != nil }
+        tv.hub.cancelPairing()
+        await wait("told") { phone.notices.contains(.connectFailed(name: "TV", .declined)) }
+        XCTAssertNil(phone.hub.pairing)
+        XCTAssertNil(phone.hub.connecting)
+    }
+
+    func testGivingUpOnThePhoneTakesTheQuestionOffTheOtherScreen() async {
+        let house = House()
+        let phone = home("a-phone", in: house), tv = home("tv", in: house)
+        await wait("seen") { standing(phone, "tv") == .new }
+        phone.hub.select("tv")
+        await wait("codes") { phone.hub.pairing != nil && tv.hub.pairing != nil }
+        phone.hub.cancelPairing()
+        XCTAssertNil(phone.hub.pairing)
+        await wait("the question gone") { tv.hub.pairing == nil }
+        XCTAssertNil(phone.hub.connecting)
+        XCTAssertTrue(phone.notices.isEmpty)
+    }
+
+    // MARK: Losing and finding again
+
+    func testAShortDropKeepsTheRemote() async {
+        let house = House()
+        let phone = home("a-phone", in: house, secret: secret), tablet = home("b-tablet", in: house, secret: secret)
+        await wait("connected") { standing(phone, "b-tablet") == .connected }
+        phone.playSongs(1...3)
+        phone.hub.select("b-tablet")
+        await wait("playing there") { phone.hub.speaker.isPlaying }
+        house.leave("b-tablet")
+        await wait("noticed") { phone.hub.speaker.isReconnecting }
+        XCTAssertTrue(phone.hub.speaker.isActive)
+        _ = tablet.queue.trackDidFinish()
+        tablet.hub.foreground()
+        await wait("back", seconds: 9) { !phone.hub.speaker.isReconnecting && phone.queue.currentSong?.title == "T2" }
+        XCTAssertTrue(phone.hub.speaker.isPlaying)
+        XCTAssertFalse(phone.connectPlayback.isLoaded)
+        // Its edits still count there.
+        phone.queue.addToQueue(Song(videoId: "song0000009", title: "T9", artist: "A"))
+        await wait("the edit there") { tablet.ids.contains("song0000009") }
+    }
+
+    func testADeviceGoneForGoodLeavesTheMusicPausedHere() async {
+        let house = House()
+        let phone = home("a-phone", in: house, secret: secret), tablet = home("b-tablet", in: house, secret: secret)
+        await wait("connected") { standing(phone, "b-tablet") == .connected }
+        phone.playSongs(1...3)
+        phone.hub.select("b-tablet")
+        await wait("playing there") { phone.hub.speaker.isPlaying }
+        tablet.hub.stop()
+        await wait("given up", seconds: ConnectHub.graceSeconds + 5) { !phone.hub.speaker.isActive }
+        XCTAssertTrue(phone.connectPlayback.isLoaded)
+        XCTAssertFalse(phone.connectPlayback.isPlaying, "never starts by itself")
+        XCTAssertEqual(phone.notices, [.lost(name: "B-TABLET")])
+    }
+
+    // MARK: Several devices
+
+    func testMovingOnToAThirdDeviceStopsTheSecond() async {
+        let house = House()
+        let phone = home("a-phone", in: house, secret: secret), tablet = home("b-tablet", in: house, secret: secret)
+        let tv = home("c-tv", in: house, secret: secret)
+        await wait("connected") { standing(phone, "b-tablet") == .connected && standing(phone, "c-tv") == .connected }
+        phone.playSongs(1...3)
+        phone.hub.select("b-tablet")
+        await wait("playing there") { phone.hub.speaker.isPlaying }
+        phone.hub.select("c-tv")
+        await wait("playing on the third") { phone.hub.speaker.isPlaying && phone.hub.speaker.peer?.id == "c-tv" }
+        await wait("the second is silent") { !tablet.connectPlayback.isLoaded }
+        XCTAssertTrue(tv.connectPlayback.isPlaying)
+        XCTAssertEqual(phone.hub.devices.first { $0.id == "c-tv" }?.playing?.title, "T1")
+    }
+
+    func testAnIdlePhoneBecomesTheRemoteOfWhatIsPlaying() async {
+        let house = House()
+        let phone = home("a-phone", in: house, secret: secret), tv = home("tv", in: house, secret: secret)
+        tv.playSongs(5...8)
+        await wait("seen playing") { phone.hub.devices.first { $0.id == "tv" }?.playing != nil }
+        XCTAssertFalse(phone.hub.speaker.isActive, "only when asked")
+        phone.hub.select("tv")
+        XCTAssertTrue(phone.hub.speaker.isActive)
+        await wait("the same queue") { phone.ids == tv.ids }
+        XCTAssertTrue(tv.connectPlayback.isPlaying)
+    }
+
+    func testAPartyKeepsTheMusicWhereItIs() async {
+        let house = House()
+        let phone = home("a-phone", in: house, secret: secret), tablet = home("b-tablet", in: house, secret: secret)
+        await wait("connected") { standing(phone, "b-tablet") == .connected }
+        phone.playSongs(1...3)
+        phone.connectMayMove = false
+        phone.hub.select("b-tablet")
+        XCTAssertFalse(phone.hub.speaker.isActive)
+        phone.connectMayMove = true
+        tablet.connectMayMove = false
+        phone.hub.select("b-tablet")
+        await wait("refused") { phone.notices == [.nothingToPlay(name: "B-TABLET")] }
+        XCTAssertTrue(phone.connectPlayback.isLoaded && !phone.hub.speaker.isActive)
+    }
+
+    func testOffMeansNoNetworkAtAll() async {
+        let house = House()
+        let phone = Home("a-phone", in: house, secret: secret)
+        homes.append(phone)
+        let tablet = home("b-tablet", in: house, secret: secret)
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(tablet.hub.devices.isEmpty)
+        phone.hub.select("b-tablet")
+        XCTAssertNil(phone.hub.connecting)
+    }
+}
