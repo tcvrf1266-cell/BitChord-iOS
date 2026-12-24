@@ -27,9 +27,8 @@ adb install -r "$apk" || exit 1
 adb shell cmd locale set-app-locales "$id" --user 0 --locales it-IT 2>/dev/null
 adb logcat -c
 launch
-# The first set-up, skipping the sign-in.
-shot benvenuto 15; ok; ok; shot accesso; down; ok; shot aspetto
-down; ok; shot ascolto; down; down; down; down; ok; shot pronto; ok; ok
+# Past the first set-up.
+shot benvenuto 15; down; down; shot benvenuto-giu; ok
 shot home 12
 down; down; down; shot home-giu
 adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; shot menu-tenuto-premuto 2

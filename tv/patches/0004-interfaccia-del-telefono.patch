@@ -791,7 +791,7 @@ index 0000000..147d0bc
 +    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
 new file mode 100644
-index 0000000..2a719f8
+index 0000000..958c0d9
 --- /dev/null
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
 @@ -0,0 +1,191 @@
@@ -833,7 +833,7 @@ index 0000000..2a719f8
 +object RemoteControl {
 +    var active by mutableStateOf(false)
 +
-+    /** Opens the TV's own sign-in (a code read by the phone) in place of the web page. */
++    /** Opens the TV's own sign-in, which the remote can type in, in place of the phone's. */
 +    var openSignIn: (() -> Unit)? = null
 +
 +    /** The pages, and the tab of the one on screen in the bar under them. */
@@ -1019,10 +1019,10 @@ index cdf6dab..a28d96f 100644
              android:name=".playback.PlaybackService"
 diff --git a/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt b/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt
 new file mode 100644
-index 0000000..29a8ea3
+index 0000000..4228311
 --- /dev/null
 +++ b/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,99 @@
 +package com.music.bitchord
 +
 +import android.content.ComponentName
@@ -1074,11 +1074,7 @@ index 0000000..29a8ea3
 +                        if (settingUp) {
 +                            TvSetupScreen(viewModel = viewModel, onComplete = ::endSetup)
 +                        } else if (signingIn) {
-+                            TvAccountDialog(
-+                                viewModel = viewModel,
-+                                onDismiss = { signIn(false) },
-+                                allowPhoneSignIn = true,
-+                            )
++                            TvAccountDialog(viewModel = viewModel, onDismiss = { signIn(false) })
 +                        }
 +                    }
 +                }
