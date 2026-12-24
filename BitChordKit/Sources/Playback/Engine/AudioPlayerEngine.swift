@@ -274,6 +274,8 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var liveSkip: (deck: PlaybackDeck, entry: DeckEntry)?
     /// The current song opened precisely timed, ahead of the first seek into it.
     @ObservationIgnored var seekCopy: SeekCopy?
+    /// Looking after a player that ran out of audio (``watchStall(_:on:)``).
+    @ObservationIgnored var stallWatch: Task<Void, Never>?
     /// How long a song plays before that starts.
     @ObservationIgnored var seekCopyDelay: Duration = .seconds(4)
     /// Notices the playing deck left turned down with no transition running (diagnostics only).

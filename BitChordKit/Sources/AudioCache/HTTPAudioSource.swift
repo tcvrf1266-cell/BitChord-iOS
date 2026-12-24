@@ -30,7 +30,7 @@ import BitChordCore
 /// **Expired and refused URLs.** Resolved URLs expire and get re-minted. Every refused range is
 /// reported to `onRefused` with its status — the one piece of evidence a resolver needs to retire
 /// the client that minted it (StreamResolver's `onPlaybackRefused(url:statusCode:)` fits as is) —
-/// and when the status says the URL itself is dead (403, 404, 410) and a resolver closure was
+/// and when the status says the URL itself is dead (401, 403, 404, 410) and a resolver closure was
 /// given, the URL is re-minted and the range asked again, once per range. A URL already past its `expire` is re-minted before use. A
 /// re-minted URL that names a file of a different length throws
 /// ``AudioCacheError/contentChanged(key:expected:actual:)`` rather than splicing two encodings.
@@ -45,8 +45,9 @@ public final class HTTPAudioSource: AudioRangeDataSource, @unchecked Sendable {
     /// Upper bound per googlevideo range (Android's `STREAM_CHUNK_BYTES`); ``rangeBytes(for:)``
     /// narrows it per client.
     public static let defaultChunkBytes: Int64 = 1_024 * 1_024
-    /// Statuses that mean "this URL is no good any more" rather than "try later".
-    public static let refusalCodes: Set<Int> = [403, 404, 410]
+    /// Statuses that mean "this URL is no good any more" rather than "try later". googlevideo has
+    /// answered 401 a second after serving the same URL (log of 2026-12-24).
+    public static let refusalCodes: Set<Int> = [401, 403, 404, 410]
     /// Enough to ride out a truncated range, not enough to hang on a dead one.
     static let maxEmptyRanges = 3
     /// How much a length/type probe asks for when the resolver didn't say. Kept and served as the

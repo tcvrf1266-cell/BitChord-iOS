@@ -99,6 +99,7 @@ struct FLACFrameList: Sendable, Equatable {
                     search = found.at + max(Header.shortest, info.minFrameBytes)
                 }
             }
+            if current == nil, !isLast, held.count < Header.longest { continue }
             guard var frame = current else { return nil }
             if isLast {
                 let bytes = held.count - frame.at

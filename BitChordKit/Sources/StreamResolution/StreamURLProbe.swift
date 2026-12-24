@@ -32,7 +32,7 @@ struct StreamURLProbe: Sendable {
     static let authBoundaryBytes: Int64 = 1024 * 1024
     /// How much of the answer must actually arrive, to catch a stalled body.
     static let readBytes: Int64 = 16 * 1024
-    static let refusalCodes: Set<Int> = [403, 404, 410]
+    static let refusalCodes: Set<Int> = [401, 403, 404, 410]
 
     /// The byte range the probe asks for: past the auth boundary when the file is long enough,
     /// and as wide as one real range request for this client.
@@ -46,7 +46,8 @@ struct StreamURLProbe: Sendable {
         return start...max(start, end)
     }
 
-    func probe(_ url: URL, headers: [String: String]) async -> Verdict {
+    /// `media` is what the URL has to serve: "audio", or "video" for a music video's picture.
+    func probe(_ url: URL, headers: [String: String], media: String = "audio") async -> Verdict {
         let range = Self.probeRange(for: url)
         var request = URLRequest(url: url)
         request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -57,7 +58,7 @@ struct StreamURLProbe: Sendable {
         let timeout = self.timeout
 
         return await withTaskGroup(of: Verdict?.self) { group in
-            group.addTask { await Self.read(request, session: session) }
+            group.addTask { await Self.read(request, media: media, session: session) }
             group.addTask {
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
                 return nil
@@ -72,7 +73,7 @@ struct StreamURLProbe: Sendable {
         }
     }
 
-    private static func read(_ request: URLRequest, session: URLSession) async -> Verdict {
+    private static func read(_ request: URLRequest, media: String, session: URLSession) async -> Verdict {
         do {
             let (bytes, response) = try await session.bytes(for: request)
             // The answer is in the first 16 KB: the rest of the megabyte asked for would go on
@@ -92,10 +93,10 @@ struct StreamURLProbe: Sendable {
                 return .unreachable
             }
             // A refusal dressed as a success: an error page, or the consent/captcha
-            // interstitial, rather than audio.
+            // interstitial, rather than media.
             let type = http.value(forHTTPHeaderField: "Content-Type") ?? ""
-            if !type.hasPrefix("audio/") {
-                TrackLog.d("StreamResolution", "probe: \(client) URL answered \(code) with \(type.isEmpty ? "no type" : type), not audio", about: nil)
+            if !type.hasPrefix("\(media)/") {
+                TrackLog.d("StreamResolution", "probe: \(client) URL answered \(code) with \(type.isEmpty ? "no type" : type), not \(media)", about: nil)
                 return .refused
             }
             // Headers can arrive long before a body that never does. Insisting on the bytes is
