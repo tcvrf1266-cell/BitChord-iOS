@@ -1,0 +1,42 @@
+diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
+index cf1df44e..ac3d82e4 100644
+--- a/app/src/main/java/com/music/bitchord/MainActivity.kt
++++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
+@@ -453,7 +453,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
+     if (continuation == null) songs else emptyList()
+ 
+ 
+-class MainActivity : AppCompatActivity() {
++open class MainActivity : AppCompatActivity() {
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+         enableEdgeToEdge()
+diff --git a/tv/src/main/AndroidManifest.xml b/tv/src/main/AndroidManifest.xml
+index cdf6dabb..57f5b98f 100644
+--- a/tv/src/main/AndroidManifest.xml
++++ b/tv/src/main/AndroidManifest.xml
+@@ -288,6 +288,14 @@
+           Reached through the ".MainActivity" alias above (launcher, links, share).
+           Landscape, TV theme, and singleTask to prevent duplicate playback tasks.
+         -->
++        <activity
++            android:name=".PhoneLookActivity"
++            android:exported="true"
++            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
++            android:launchMode="singleTask"
++            android:screenOrientation="landscape"
++            android:theme="@style/Theme.BitChord" />
++
+         <activity
+             android:name=".TvActivity"
+             android:banner="@drawable/tv_banner"
+diff --git a/tv/src/main/java/com/music/bitchord/PhoneLookActivity.kt b/tv/src/main/java/com/music/bitchord/PhoneLookActivity.kt
+new file mode 100644
+index 00000000..0c8117ac
+--- /dev/null
++++ b/tv/src/main/java/com/music/bitchord/PhoneLookActivity.kt
+@@ -0,0 +1,4 @@
++package com.music.bitchord
++
++/** The phone app's whole interface, opened on the TV. */
++class PhoneLookActivity : MainActivity()

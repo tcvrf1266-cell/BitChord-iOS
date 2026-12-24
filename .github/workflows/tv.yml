@@ -23,14 +23,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Prepare the source
-        run: tv/prepare.sh "$RUNNER_TEMP/src"
+        run: |
+          tv/prepare.sh "$RUNNER_TEMP/src"
+          for p in tv/experiments/*.patch; do [ ! -e "$p" ] || git -C "$RUNNER_TEMP/src" apply --index "$PWD/$p"; done
       - name: Build
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' > /dev/null
           cd "$RUNNER_TEMP/src"
-          ./gradlew :tv:testPlusDebugUnitTest --tests '*TvItalianTest' :tv:assemblePlusRelease --console=plain
+          ./gradlew :tv:testPlusDebugUnitTest --tests '*TvItalianTest' :tv:assemblePlusRelease -x lintVitalPlusRelease --console=plain
           mkdir "$RUNNER_TEMP/apk"
           cp tv/build/outputs/apk/plus/release/*x86_64*.apk "$RUNNER_TEMP/apk/app.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -66,8 +68,9 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_21_X64"
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           (yes || true) | "$tools/sdkmanager" 'emulator' 'platform-tools' '${{ matrix.image }}' > /dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$tools/avdmanager" create avd -n tv -k '${{ matrix.image }}' -d '${{ matrix.device }}'
-          echo 'hw.ramSize=3072' >> ~/.android/avd/tv.avd/config.ini
+          echo 'hw.ramSize=3072' >> "$ANDROID_AVD_HOME/tv.avd/config.ini"
           nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"

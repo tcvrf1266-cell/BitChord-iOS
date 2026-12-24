@@ -23,6 +23,14 @@ key KEYCODE_DPAD_DOWN KEYCODE_DPAD_CENTER; shot 03-aspetto
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/03.xml" >/dev/null 2>&1
 for n in 04 05 06; do key KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_DOWN KEYCODE_DPAD_CENTER; shot "$n"; done
 shot 07-home 12
+# Experiment: the phone app's own interface on the TV.
+if adb shell am start -n "$id/com.music.bitchord.PhoneLookActivity" 2>&1 | grep -qv Error; then
+  shot 20-telefono 20
+  for n in 21 22 23 24 25 26; do key KEYCODE_DPAD_DOWN; shot "$n-giu" 1; done
+  for n in 31 32 33; do key KEYCODE_DPAD_RIGHT; shot "$n-destra" 1; done
+  key KEYCODE_DPAD_CENTER; shot 40-ok 8
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/40.xml" >/dev/null 2>&1
+fi
 adb shell pidof "$id" && echo "still running" || echo "NOT RUNNING"
 adb logcat -d > "$out/logcat.txt"
 grep -n 'FATAL EXCEPTION' -A 12 "$out/logcat.txt" | head -60

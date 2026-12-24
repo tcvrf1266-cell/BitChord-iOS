@@ -55,10 +55,10 @@ index 180a1d6d..a63cc848 100644
              )
 diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/TvItalian.kt b/tv/src/main/java/com/music/bitchord/ui/tv/TvItalian.kt
 new file mode 100644
-index 00000000..19979d76
+index 00000000..9f333312
 --- /dev/null
 +++ b/tv/src/main/java/com/music/bitchord/ui/tv/TvItalian.kt
-@@ -0,0 +1,251 @@
+@@ -0,0 +1,262 @@
 +package com.music.bitchord.ui.tv
 +
 +import java.util.Locale
@@ -309,6 +309,17 @@ index 00000000..19979d76
 +    "%s Minutes" to "%s minuti",
 +    "BitChord %s Is Available" to "È disponibile BitChord %s",
 +    "Downloading… %s" to "Scarico… %s",
++    "Artwork" to "Copertina",
++    "Dark, softly tinted by the artwork of what's playing." to "Scuro, con una sfumatura presa dalla copertina del brano.",
++    "Midnight" to "Mezzanotte",
++    "A deep navy background." to "Uno sfondo blu notte.",
++    "Pure Black" to "Nero puro",
++    "True black, for OLED screens." to "Nero vero, per gli schermi OLED.",
++    "Now %s × %s at %s Hz" to "Ora %s × %s a %s Hz",
++    "1 song" to "1 brano",
++    "%s songs" to "%s brani",
++    "%s, %s hr %s min" to "%s, %s h %s min",
++    "%s, %s minutes" to "%s, %s minuti",
 +)
 diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/components/TvComponents.kt b/tv/src/main/java/com/music/bitchord/ui/tv/components/TvComponents.kt
 index a5e11f3d..297c776b 100644
@@ -340,7 +351,7 @@ index a5e11f3d..297c776b 100644
  }
  
 diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvDialogs.kt b/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvDialogs.kt
-index e614b6d0..3afcaa47 100644
+index e614b6d0..ccde988f 100644
 --- a/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvDialogs.kt
 +++ b/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvDialogs.kt
 @@ -1,5 +1,6 @@
@@ -773,16 +784,24 @@ index e614b6d0..3afcaa47 100644
              style = TvType.Caption,
              color = TvGlass.TextTertiary,
              textAlign = TextAlign.Center,
-@@ -1235,7 +1236,7 @@ fun TvRefreshRateDialog(onDismiss: () -> Unit) {
+@@ -1235,9 +1236,13 @@ fun TvRefreshRateDialog(onDismiss: () -> Unit) {
      val current by TvRefreshRateController.preference.collectAsState()
  
      TvDialog(
 -        title = "Refresh Rate",
+-        message = "Now ${capabilities.currentPhysicalWidth} × ${capabilities.currentPhysicalHeight} at " +
+-            String.format(java.util.Locale.US, "%.0f Hz", capabilities.actualRefreshRateHz),
 +        title = tr("Refresh Rate"),
-         message = "Now ${capabilities.currentPhysicalWidth} × ${capabilities.currentPhysicalHeight} at " +
-             String.format(java.util.Locale.US, "%.0f Hz", capabilities.actualRefreshRateHz),
++        message = tr(
++            "Now %s × %s at %s Hz",
++            capabilities.currentPhysicalWidth,
++            capabilities.currentPhysicalHeight,
++            String.format(java.util.Locale.US, "%.0f", capabilities.actualRefreshRateHz),
++        ),
          onDismissRequest = onDismiss,
-@@ -1264,7 +1265,7 @@ fun TvThemeDialog(onDismiss: () -> Unit) {
+     ) {
+         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+@@ -1264,12 +1269,12 @@ fun TvThemeDialog(onDismiss: () -> Unit) {
      val currentId by TvSettings.tvTheme.collectAsState()
      val current = AppThemeOption.fromId(currentId)
  
@@ -791,7 +810,14 @@ index e614b6d0..3afcaa47 100644
          Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
              AppThemeOption.entries.forEach { theme ->
                  TvListRow(
-@@ -1295,8 +1296,8 @@ fun TvLyricsSourcesDialog(onDismiss: () -> Unit) {
+-                    title = theme.title,
+-                    subtitle = theme.description,
++                    title = tr(theme.title),
++                    subtitle = tr(theme.description),
+                     trailingIcon = if (theme == current) Icons.Rounded.Check else null,
+                     modifier = if (theme == current) Modifier.tvInitialFocus() else Modifier,
+                     onClick = {
+@@ -1295,8 +1300,8 @@ fun TvLyricsSourcesDialog(onDismiss: () -> Unit) {
      val order = remember(savedOrder) { LyricsSource.ordered(savedOrder) }
  
      TvDialog(
@@ -802,7 +828,7 @@ index e614b6d0..3afcaa47 100644
          width = 512.dp,
          onDismissRequest = onDismiss,
      ) {
-@@ -1335,16 +1336,16 @@ fun TvLyricsSourcesDialog(onDismiss: () -> Unit) {
+@@ -1335,16 +1340,16 @@ fun TvLyricsSourcesDialog(onDismiss: () -> Unit) {
              }
              item(key = "wordFirst") {
                  TvListRow(
@@ -1216,7 +1242,7 @@ index d08bd61f..ab4fc18c 100644
      companion object {
          fun fromString(value: String): TvRefreshRatePreference = when (value.uppercase()) {
 diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/onboarding/TvSetupScreen.kt b/tv/src/main/java/com/music/bitchord/ui/tv/onboarding/TvSetupScreen.kt
-index 25fed760..05d9c26d 100644
+index 25fed760..c584bedd 100644
 --- a/tv/src/main/java/com/music/bitchord/ui/tv/onboarding/TvSetupScreen.kt
 +++ b/tv/src/main/java/com/music/bitchord/ui/tv/onboarding/TvSetupScreen.kt
 @@ -1,5 +1,6 @@
@@ -1368,6 +1394,15 @@ index 25fed760..05d9c26d 100644
                      tint = Color.White,
                      modifier = Modifier
                          .align(Alignment.TopEnd)
+@@ -344,7 +345,7 @@ private fun TvThemeSwatch(
+         }
+         Spacer(modifier = Modifier.height(11.dp))
+         Text(
+-            text = option.title,
++            text = tr(option.title),
+             style = TvType.CardTitle,
+             color = if (focused || selected) TvGlass.TextPrimary else TvGlass.TextSecondary,
+         )
 diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/player/TvNowPlayingParts.kt b/tv/src/main/java/com/music/bitchord/ui/tv/player/TvNowPlayingParts.kt
 index 86e42ae5..5763c113 100644
 --- a/tv/src/main/java/com/music/bitchord/ui/tv/player/TvNowPlayingParts.kt
@@ -1554,7 +1589,7 @@ index 97b4996a..7014cf99 100644
                  onClick = onToggleSubscription,
              )
 diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvDetailScreen.kt b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvDetailScreen.kt
-index b9602ffc..49763dc0 100644
+index b9602ffc..6b4e66d6 100644
 --- a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvDetailScreen.kt
 +++ b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvDetailScreen.kt
 @@ -1,5 +1,6 @@
@@ -1598,6 +1633,21 @@ index b9602ffc..49763dc0 100644
                  }
                  itemsIndexed(suggested, key = { index, song -> "s:${song.videoId}#$index" }) { index, song ->
                      TvTrackLine(
+@@ -420,11 +421,11 @@ private fun List<Song>.summary(): String? {
+             ?.fold(0L) { acc, part -> acc * 60 + part }
+             ?: 0L
+     }
+-    val count = if (size == 1) "1 song" else "$size songs"
++    val count = if (size == 1) tr("1 song") else tr("%s songs", size)
+     val minutes = totalSeconds / 60
+     return when {
+         totalSeconds <= 0 -> count
+-        minutes >= 60 -> "$count, ${minutes / 60} hr ${minutes % 60} min"
+-        else -> "$count, $minutes minutes"
++        minutes >= 60 -> tr("%s, %s hr %s min", count, minutes / 60, minutes % 60)
++        else -> tr("%s, %s minutes", count, minutes)
+     }
+ }
 diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvHomeScreen.kt b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvHomeScreen.kt
 index 8ccee273..c5c8e5ff 100644
 --- a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvHomeScreen.kt
@@ -1781,7 +1831,7 @@ index 4eb89cd4..01ab5397 100644
          val group = browse.filter { it.type == type }
          if (group.isNotEmpty()) {
 diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvSettingsScreen.kt b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvSettingsScreen.kt
-index 8fdfe53f..530a3313 100644
+index 8fdfe53f..6ae0f783 100644
 --- a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvSettingsScreen.kt
 +++ b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvSettingsScreen.kt
 @@ -1,5 +1,6 @@
@@ -1841,9 +1891,10 @@ index 8fdfe53f..530a3313 100644
              item {
                  TvListRow(
 -                    title = "Crossfade",
-+                    title = tr("Crossfade"),
-                     value = if (crossfade > 0) "$crossfade s" else "Off",
+-                    value = if (crossfade > 0) "$crossfade s" else "Off",
 -                    onFocused = { blurb = "Fades each song out as the next one fades in. Select to change the length." },
++                    title = tr("Crossfade"),
++                    value = if (crossfade > 0) "$crossfade s" else tr("Off"),
 +                    onFocused = { blurb = tr("Fades each song out as the next one fades in. Select to change the length.") },
                      onClick = {
                          AppSettings.setCrossfadeSeconds(
@@ -1974,9 +2025,10 @@ index 8fdfe53f..530a3313 100644
              item {
                  TvListRow(
 -                    title = "Appearance",
-+                    title = tr("Appearance"),
-                     value = AppThemeOption.fromId(themeId).title,
+-                    value = AppThemeOption.fromId(themeId).title,
 -                    onFocused = { blurb = "The background behind BitChord's pages." },
++                    title = tr("Appearance"),
++                    value = tr(AppThemeOption.fromId(themeId).title),
 +                    onFocused = { blurb = tr("The background behind BitChord's pages.") },
                      onClick = { sheet = SettingsSheet.Theme },
                  )
