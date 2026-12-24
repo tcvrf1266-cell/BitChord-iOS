@@ -52,6 +52,13 @@
     {
       "target": {
         "containerPath": "container:../BitChordKit",
+        "identifier": "ConnectTests",
+        "name": "ConnectTests"
+      }
+    },
+    {
+      "target": {
+        "containerPath": "container:../BitChordKit",
         "identifier": "AudioDSPTests",
         "name": "AudioDSPTests"
       }
