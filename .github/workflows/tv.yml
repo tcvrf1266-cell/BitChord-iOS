@@ -1,0 +1,83 @@
+name: TV
+
+# Builds our TV app (tv/README.md) and opens it in two emulators: a Google TV, and Android 9,
+# which is what Fire OS 7 is made from. The APK people install is signed and published by hand;
+# this one carries a throwaway key.
+on:
+  push:
+    paths:
+      - 'tv/**'
+      - '.github/workflows/tv.yml'
+
+concurrency:
+  group: tv-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Prepare the source
+        run: tv/prepare.sh "$RUNNER_TEMP/src"
+      - name: Build
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' > /dev/null
+          cd "$RUNNER_TEMP/src"
+          ./gradlew :tv:testPlusDebugUnitTest --tests '*TvItalianTest' :tv:assemblePlusRelease --console=plain
+          mkdir "$RUNNER_TEMP/apk"
+          cp tv/build/outputs/apk/plus/release/*x86_64*.apk "$RUNNER_TEMP/apk/app.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-emulator
+          path: ${{ runner.temp }}/apk/app.apk
+          retention-days: 3
+
+  screens:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: google-tv
+            image: system-images;android-36;google-tv;x86_64
+            device: tv_1080p
+          - name: android-9
+            image: system-images;android-28;default;x86_64
+            device: tv_1080p
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-emulator
+          path: apk
+      - name: Start the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          (yes || true) | "$tools/sdkmanager" 'emulator' 'platform-tools' '${{ matrix.image }}' > /dev/null
+          echo no | "$tools/avdmanager" create avd -n tv -k '${{ matrix.image }}' -d '${{ matrix.device }}'
+          echo 'hw.ramSize=3072' >> ~/.android/avd/tv.avd/config.ini
+          nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          timeout 400 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell \
+            'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+      - name: Open the app
+        run: tv/screens.sh apk/app.apk "$RUNNER_TEMP/screens"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-${{ matrix.name }}
+          path: ${{ runner.temp }}/screens
+          retention-days: 7

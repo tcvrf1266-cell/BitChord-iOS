@@ -1,0 +1,2120 @@
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/TvApp.kt b/tv/src/main/java/com/music/bitchord/ui/tv/TvApp.kt
+index 180a1d6d..a63cc848 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/TvApp.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/TvApp.kt
+@@ -85,11 +85,11 @@ import kotlinx.coroutines.delay
+ 
+ /** The tabs of the top bar. Now Playing is a tab too, but it opens the player rather than a page. */
+ enum class TvDestination(val label: String) {
+-    HOME("Home"),
+-    EXPLORE("Explore"),
+-    LIBRARY("Library"),
+-    SEARCH("Search"),
+-    SETTINGS("Settings"),
++    HOME(tr("Home")),
++    EXPLORE(tr("Explore")),
++    LIBRARY(tr("Library")),
++    SEARCH(tr("Search")),
++    SETTINGS(tr("Settings")),
+ }
+ 
+ /** A pushed album, playlist or artist page. */
+@@ -602,21 +602,21 @@ private fun TvTopBar(
+                 )
+             }
+             TvTabPill(
+-                label = "Now Playing",
++                label = tr("Now Playing"),
+                 selected = false,
+                 modifier = downToContent,
+                 onClick = onOpenNowPlaying,
+             )
+             TvTabIcon(
+                 icon = Icons.Rounded.Search,
+-                contentDescription = "Search",
++                contentDescription = tr("Search"),
+                 selected = destination == TvDestination.SEARCH,
+                 onClick = { onSelect(TvDestination.SEARCH) },
+                 modifier = downToContent.then(if (destination == TvDestination.SEARCH) Modifier.focusRequester(tabFocus) else Modifier),
+             )
+             TvTabIcon(
+                 icon = Icons.Rounded.Settings,
+-                contentDescription = "Settings",
++                contentDescription = tr("Settings"),
+                 selected = destination == TvDestination.SETTINGS,
+                 onClick = { onSelect(TvDestination.SETTINGS) },
+                 modifier = downToContent.then(if (destination == TvDestination.SETTINGS) Modifier.focusRequester(tabFocus) else Modifier),
+@@ -644,7 +644,7 @@ private fun TvAvatarButton(
+         if (imageUrl.isNullOrBlank()) {
+             Icon(
+                 imageVector = Icons.Rounded.Person,
+-                contentDescription = "Account",
++                contentDescription = tr("Account"),
+                 tint = TvGlass.TextSecondary,
+                 modifier = Modifier.size(18.dp),
+             )
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/TvItalian.kt b/tv/src/main/java/com/music/bitchord/ui/tv/TvItalian.kt
+new file mode 100644
+index 00000000..19979d76
+--- /dev/null
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/TvItalian.kt
+@@ -0,0 +1,251 @@
++package com.music.bitchord.ui.tv
++
++import java.util.Locale
++
++/**
++ * The TV screens in Italian. Upstream writes their texts straight into the code in English, so
++ * each one is looked up here by its English wording: a text with no entry stays in English, and a
++ * new upstream version merges without touching this file.
++ */
++fun tr(english: String, vararg args: Any?): String {
++    val text = if (Locale.getDefault().language == "it") ITALIAN[english] ?: english else english
++    return if (args.isEmpty()) text else text.format(*args)
++}
++
++internal val ITALIAN: Map<String, String> = mapOf(
++    "Explore" to "Esplora",
++    "Library" to "Libreria",
++    "Search" to "Cerca",
++    "Settings" to "Impostazioni",
++    "Now Playing" to "In riproduzione",
++    "Couldn't Load" to "Impossibile caricare",
++    "Try Again" to "Riprova",
++    "Auto (Recommended)" to "Automatica (consigliata)",
++    "Allows the TV and Android system to manage the display refresh rate dynamically." to "La TV e Android scelgono da soli la frequenza di aggiornamento.",
++    "Smooth 60 Hz" to "Fluida, 60 Hz",
++    "Requests standard 60 Hz interface motion at native resolution." to "Chiede i normali 60 Hz alla risoluzione nativa.",
++    "Ultra 120 Hz" to "Ultra, 120 Hz",
++    "Requests up to 120 fps for interface motion on compatible displays. Canvas video maintains native source frame rate." to "Chiede fino a 120 fps sugli schermi compatibili. Le copertine animate restano alla loro velocità.",
++    "Bands" to "Bande",
++    "Presets" to "Predefiniti",
++    "Flat" to "Piatto",
++    "Acoustic" to "Acustico",
++    "Bass Booster" to "Più bassi",
++    "Bass Reducer" to "Meno bassi",
++    "Classical" to "Classica",
++    "Electronic" to "Elettronica",
++    "Spoken Word" to "Parlato",
++    "Treble Booster" to "Più alti",
++    "Treble Reducer" to "Meno alti",
++    "Vocal Booster" to "Più voce",
++    "Small Speakers" to "Casse piccole",
++    "Late Night" to "Notte",
++    "Equalizer" to "Equalizzatore",
++    "On" to "Sì",
++    "Off" to "No",
++    "Up and down set a band. Select resets it." to "Su e giù regolano una banda. OK la azzera.",
++    "Reset All" to "Azzera tutto",
++    "Welcome to BitChord" to "Benvenuto in BitChord",
++    "Your music, made for the big screen." to "La tua musica, pensata per il grande schermo.",
++    "Continue" to "Continua",
++    "Set Up Later" to "Configura più tardi",
++    "Choose a Look" to "Scegli l'aspetto",
++    "You can change this later in Settings." to "Puoi cambiarlo più tardi nelle Impostazioni.",
++    "You're All Set" to "Tutto pronto",
++    "Find music in Home and Explore. Everything you save is in Library." to "Trovi la musica in Home ed Esplora. Quello che salvi è nella Libreria.",
++    "Start Listening" to "Inizia ad ascoltare",
++    "Signed In" to "Accesso eseguito",
++    "Sign In to YouTube Music" to "Accedi a YouTube Music",
++    "Bring your library, playlists and recommendations. You can also do this later in Settings." to "Porta qui libreria, playlist e consigli. Puoi farlo anche più tardi dalle Impostazioni.",
++    "Sign In" to "Accedi",
++    "Not Now" to "Non ora",
++    "Listening" to "Ascolto",
++    "Select a row to turn it on or off." to "Seleziona una riga per attivarla o disattivarla.",
++    "Synced Lyrics" to "Testi sincronizzati",
++    "Motion Artwork" to "Copertine animate",
++    "Spatial Audio" to "Audio spaziale",
++    "Selected" to "Selezionato",
++    "Allow Access to Music" to "Consenti l'accesso alla musica",
++    "BitChord needs permission to read music on this TV and on connected USB drives." to "BitChord ha bisogno del permesso per leggere la musica su questa TV e sulle chiavette USB collegate.",
++    "Allow Access" to "Consenti",
++    "No Songs" to "Nessun brano",
++    "There's nothing to play here yet." to "Qui non c'è ancora niente da ascoltare.",
++    "Suggestions" to "Suggerimenti",
++    "Your library, playlists and recommendations follow your account." to "Libreria, playlist e consigli seguono il tuo account.",
++    "Sign In on This TV" to "Accedi su questa TV",
++    "Use the remote to sign in to Google." to "Usa il telecomando per accedere a Google.",
++    "Sign In with Your Phone" to "Accedi con il telefono",
++    "Scan a code with a phone on the same Wi-Fi." to "Inquadra un codice con un telefono sulla stessa rete Wi-Fi.",
++    "Back" to "Indietro",
++    "Personal" to "Personale",
++    "Enter 4-Digit PIN" to "Inserisci il PIN di 4 cifre",
++    "Incorrect PIN. Try again." to "PIN errato. Riprova.",
++    "Who's watching?" to "Chi ascolta?",
++    "Nobody is signed in. Add a YouTube Music account to access your music." to "Nessuno ha eseguito l'accesso. Aggiungi un account YouTube Music per trovare la tua musica.",
++    "Choose a profile to switch your library, playlists and recommendations." to "Scegli un profilo per cambiare libreria, playlist e consigli.",
++    "Cancel" to "Annulla",
++    "Brand account" to "Account del brand",
++    "Account Settings" to "Impostazioni account",
++    "Set 4-Digit PIN" to "Imposta un PIN di 4 cifre",
++    "Confirm 4-Digit PIN" to "Conferma il PIN di 4 cifre",
++    "Re-enter your 4-digit PIN" to "Inserisci di nuovo il PIN di 4 cifre",
++    "PINs did not match. Try again." to "I PIN non coincidono. Riprova.",
++    "Turn Off App Lock" to "Togli il blocco",
++    "Enter current 4-digit PIN to remove lock" to "Inserisci il PIN attuale per togliere il blocco",
++    "Incorrect PIN" to "PIN errato",
++    "Sign Out" to "Esci",
++    "App Lock (4-Digit PIN)" to "Blocco con PIN di 4 cifre",
++    "Profile lock is On" to "Il profilo è bloccato",
++    "Profile lock is Off" to "Il profilo non è bloccato",
++    "Remove this account from TV" to "Rimuovi questo account dalla TV",
++    "Done" to "Fatto",
++    "Connect your phone to the same Wi-Fi as this TV." to "Collega il telefono alla stessa rete Wi-Fi di questa TV.",
++    "Follow the steps on your phone. This TV signs in by itself." to "Segui i passaggi sul telefono. La TV accede da sola.",
++    "Press Back for Done or Cancel" to "Premi Indietro per Fatto o Annulla",
++    "Show what you're listening to in your Discord status." to "Mostra cosa ascolti nel tuo stato di Discord.",
++    "Discord Token" to "Token di Discord",
++    "Turn Off" to "Disattiva",
++    "Turn On" to "Attiva",
++    "Connect these on the BitChord phone app; the TV uses the same accounts." to "Si collegano dall'app BitChord per telefono Android.",
++    "Not Connected" to "Non collegato",
++    "Connected" to "Collegato",
++    "Creator" to "Creatore",
++    "TV App" to "App TV",
++    "Free software under the GNU GPL v3. Not affiliated with YouTube or Google." to "Software libero con licenza GNU GPL v3. Non è affiliato a YouTube o Google.",
++    "Refresh Rate" to "Frequenza di aggiornamento",
++    "Appearance" to "Aspetto",
++    "Lyrics Sources" to "Fonti dei testi",
++    "Select to turn a source on or off. Press Left or Right to move it up or down; the first is asked first." to "OK attiva o disattiva una fonte. Sinistra e destra la spostano su o giù: la prima viene interrogata per prima.",
++    "Prefer Word-Synced" to "Preferisci parola per parola",
++    "Hold out for word-by-word lyrics before settling for line-by-line." to "Cerca prima i testi parola per parola, poi quelli riga per riga.",
++    "Reset to Default" to "Ripristina",
++    "Artists, Songs, Albums and More" to "Artisti, brani, album e altro",
++    "No Results" to "Nessun risultato",
++    "Search BitChord" to "Cerca in BitChord",
++    "Find songs, albums, artists and playlists." to "Trova brani, album, artisti e playlist.",
++    "Recent Searches" to "Ricerche recenti",
++    "Clear" to "Cancella",
++    "Top Results" to "Risultati migliori",
++    "Songs" to "Brani",
++    "Artists" to "Artisti",
++    "Albums" to "Album",
++    "Playlists" to "Playlist",
++    "More" to "Altro",
++    "Playback, sound and display preferences for BitChord on this TV." to "Riproduzione, suono e schermo di BitChord su questa TV.",
++    "Your library, playlists and recommendations come from this account." to "Libreria, playlist e consigli arrivano da questo account.",
++    "Playback" to "Riproduzione",
++    "Download failed" to "Download non riuscito",
++    "Blends one song into the next, matched to their tempo." to "Unisce un brano al successivo seguendo il loro ritmo.",
++    "Crossfade" to "Dissolvenza",
++    "Fades each song out as the next one fades in. Select to change the length." to "Sfuma un brano mentre entra il successivo. OK cambia la durata.",
++    "Autoplay" to "Riproduzione automatica",
++    "When the queue ends, keeps playing music similar to what you were listening to." to "Quando la coda finisce, continua con musica simile a quella che ascoltavi.",
++    "Skip Silence" to "Salta i silenzi",
++    "Skips over silent stretches at the start and end of songs." to "Salta i silenzi all'inizio e alla fine dei brani.",
++    "Sound" to "Suono",
++    "Shape the sound with presets or seven bands of your own." to "Regola il suono con i predefiniti o con sette bande tue.",
++    "Widens stereo music using the TV's audio virtualizer, where it has one." to "Allarga la musica stereo con il virtualizzatore della TV, se c'è.",
++    "Sound Check" to "Volume uniforme",
++    "Plays every song at the same perceived loudness." to "Riproduce ogni brano allo stesso volume percepito.",
++    "Sends audio straight to a connected USB DAC, unchanged, when one is attached." to "Manda l'audio senza modifiche a un DAC USB, quando è collegato.",
++    "Lyrics that follow along with the song, line by line." to "Testi che seguono il brano, riga per riga.",
++    "Choose which lyric databases to ask, and in what order." to "Scegli dove cercare i testi e in quale ordine.",
++    "Plays a song's looping video artwork behind the player, when it has one." to "Mostra la copertina animata del brano dietro il player, se c'è.",
++    "Motion Artwork in Lyrics" to "Copertine animate nei testi",
++    "Keeps the video artwork playing behind full-screen lyrics." to "Tiene la copertina animata dietro i testi a schermo intero.",
++    "Stats for Nerds" to "Statistiche per esperti",
++    "Shows the codec, bitrate and sample rate of what's playing." to "Mostra codec, bitrate e frequenza di campionamento del brano.",
++    "Display" to "Schermo",
++    "The background behind BitChord's pages." to "Lo sfondo delle pagine di BitChord.",
++    "Player Background" to "Sfondo del player",
++    "What Now Playing shows behind the song: the artwork's colours, or AMOLED's pure black." to "Cosa c'è dietro il brano: i colori della copertina o il nero puro AMOLED.",
++    "Interface Size" to "Dimensione interfaccia",
++    "Makes everything larger or smaller. Select to step through sizes." to "Ingrandisce o rimpicciolisce tutto. OK passa alla misura successiva.",
++    "How often the screen redraws while you browse." to "Quante volte al secondo si aggiorna lo schermo.",
++    "Reduce Motion" to "Riduci movimento",
++    "Calms the moving background and other decorative animation." to "Calma lo sfondo in movimento e le altre animazioni decorative.",
++    "Reduce Transparency" to "Riduci trasparenza",
++    "Replaces blurred backgrounds with solid ones. Helps on slower TVs." to "Usa sfondi pieni al posto di quelli sfocati. Aiuta sulle TV più lente.",
++    "Connections" to "Collegamenti",
++    "Last.fm and ListenBrainz." to "Last.fm e ListenBrainz.",
++    "General" to "Generali",
++    "Software Update" to "Aggiornamento",
++    "Download and install the new version of BitChord for TV." to "Scarica e installa la nuova versione di BitChord per TV.",
++    "Set Up Again" to "Ripeti la configurazione",
++    "Go through the first-time setup again." to "Rifai la configurazione iniziale.",
++    "About" to "Informazioni",
++    "Nothing Here Yet" to "Ancora niente qui",
++    "Sign in from Settings, or check your connection, to see your recommendations." to "Accedi dalle Impostazioni o controlla la connessione per vedere i tuoi consigli.",
++    "Recently Played" to "Ascoltati di recente",
++    "Liked Songs" to "Brani che ti piacciono",
++    "Downloaded" to "Scaricati",
++    "On This Device" to "Su questo dispositivo",
++    "Sign In…" to "Accedi…",
++    "Nothing Played Yet" to "Ancora nessun ascolto",
++    "Songs you play show up here." to "Qui compaiono i brani che ascolti.",
++    "There's nothing here yet." to "Qui non c'è ancora niente.",
++    "Reload Library" to "Ricarica la libreria",
++    "Latest Release" to "Ultima uscita",
++    "Top Songs" to "Brani più ascoltati",
++    "Default" to "Predefinito",
++    "Unfavorite" to "Togli Mi piace",
++    "Favorite" to "Mi piace",
++    "Lyrics" to "Testo",
++    "Up Next" to "In coda",
++    "Shuffle" to "Casuale",
++    "Repeat One" to "Ripeti il brano",
++    "Repeat All" to "Ripeti tutto",
++    "Repeat Off" to "Non ripetere",
++    "Similar music will play when this song ends." to "Dopo questo brano parte musica simile.",
++    "Nothing is queued after this song." to "Dopo questo brano la coda è vuota.",
++    "Not Playing" to "Nessun brano in riproduzione",
++    "Choose something from Home, Explore or your Library." to "Scegli qualcosa da Home, Esplora o dalla tua Libreria.",
++    "Browse Music" to "Sfoglia la musica",
++    "Play Next" to "Riproduci dopo",
++    "Play Last" to "Riproduci per ultimo",
++    "Start Station" to "Avvia radio",
++    "Unlove" to "Togli Mi piace",
++    "Love" to "Mi piace",
++    "Add to Playlist…" to "Aggiungi a playlist…",
++    "Go to Album" to "Vai all'album",
++    "Go to Artist" to "Vai all'artista",
++    "Sleep Timer" to "Timer di spegnimento",
++    "New Playlist" to "Nuova playlist",
++    "It will be private, with this song in it." to "Sarà privata e conterrà questo brano.",
++    "Playlist Name" to "Nome della playlist",
++    "Create" to "Crea",
++    "Add to Playlist" to "Aggiungi a playlist",
++    "New Playlist…" to "Nuova playlist…",
++    "Stop playing music after" to "Ferma la musica dopo",
++    "End of Current Song" to "Fine del brano attuale",
++    "Turn Off Timer" to "Disattiva il timer",
++    "Scan the code with your phone to get this update from GitHub." to "Inquadra il codice con il telefono per scaricare l'aggiornamento da GitHub.",
++    "Downloaded. Select Install Now to update." to "Scaricato. Scegli Installa per aggiornare.",
++    "Download and Install" to "Scarica e installa",
++    "Hide" to "Nascondi",
++    "Cancel Download" to "Annulla download",
++    "Install Now" to "Installa",
++    "Play" to "Riproduci",
++    "Unsubscribe" to "Annulla iscrizione",
++    "Subscribe" to "Iscriviti",
++    "BitChord will use the library and recommendations of %s." to "BitChord userà la libreria e i consigli di %s.",
++    "your account" to "il tuo account",
++    "Scan the code, or open %s." to "Inquadra il codice o apri %s.",
++    "the address shown here" to "l'indirizzo mostrato qui",
++    "Profile is locked. Enter PIN for %s" to "Il profilo è bloccato. Inserisci il PIN di %s",
++    "Create a 4-digit PIN for %s" to "Crea un PIN di 4 cifre per %s",
++    "Enter 4-digit PIN to sign out %s" to "Inserisci il PIN per far uscire %s",
++    "Try again in %s" to "Riprova tra %s",
++    "Version %s" to "Versione %s",
++    "Nothing matched “%s”. Check the spelling or try other words." to "Nessun risultato per “%s”. Controlla come è scritto o prova altre parole.",
++    "Downloading %s" to "Scarico, %s",
++    "%s On" to "%s attive",
++    "%s Available" to "%s disponibile",
++    "About %s" to "Informazioni su %s",
++    "Added to “%s”" to "Aggiunto a “%s”",
++    "Already in “%s”" to "È già in “%s”",
++    "Couldn't add to “%s”" to "Impossibile aggiungere a “%s”",
++    "%s Minutes" to "%s minuti",
++    "BitChord %s Is Available" to "È disponibile BitChord %s",
++    "Downloading… %s" to "Scarico… %s",
++)
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/components/TvComponents.kt b/tv/src/main/java/com/music/bitchord/ui/tv/components/TvComponents.kt
+index a5e11f3d..297c776b 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/components/TvComponents.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/components/TvComponents.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.tv.components
+ 
++import com.music.bitchord.ui.tv.tr
+ import android.graphics.Bitmap
+ import androidx.compose.animation.animateColorAsState
+ import androidx.compose.animation.core.animateFloatAsState
+@@ -317,7 +318,7 @@ fun TvErrorState(
+         horizontalAlignment = Alignment.CenterHorizontally,
+         verticalArrangement = Arrangement.Center,
+     ) {
+-        Text(text = "Couldn't Load", style = TvType.Title.copy(fontSize = 19.sp), color = TvGlass.TextPrimary)
++        Text(text = tr("Couldn't Load"), style = TvType.Title.copy(fontSize = 19.sp), color = TvGlass.TextPrimary)
+         Spacer(modifier = Modifier.height(6.dp))
+         Text(
+             text = message,
+@@ -327,7 +328,7 @@ fun TvErrorState(
+             modifier = Modifier.widthIn(max = 416.dp),
+         )
+         Spacer(modifier = Modifier.height(19.dp))
+-        TvButton(text = "Try Again", onClick = onRetry)
++        TvButton(text = tr("Try Again"), onClick = onRetry)
+     }
+ }
+ 
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvDialogs.kt b/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvDialogs.kt
+index e614b6d0..3afcaa47 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvDialogs.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvDialogs.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.tv.dialogs
+ 
++import com.music.bitchord.ui.tv.tr
+ import android.app.Activity
+ import android.content.Context
+ import android.content.ContextWrapper
+@@ -179,28 +180,28 @@ fun TvAccountDialog(
+             )
+         }
+         AccountDialogMode.SignInChoose -> TvDialog(
+-            title = "Sign In to YouTube Music",
+-            message = "Your library, playlists and recommendations follow your account.",
++            title = tr("Sign In to YouTube Music"),
++            message = tr("Your library, playlists and recommendations follow your account."),
+             onDismissRequest = backFromSignIn,
+         ) {
+             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                 TvListRow(
+-                    title = "Sign In on This TV",
+-                    subtitle = "Use the remote to sign in to Google.",
++                    title = tr("Sign In on This TV"),
++                    subtitle = tr("Use the remote to sign in to Google."),
+                     leadingIcon = Icons.Rounded.Tv,
+                     modifier = Modifier.tvInitialFocus(),
+                     onClick = { mode = AccountDialogMode.SignInTv },
+                 )
+                 TvListRow(
+-                    title = "Sign In with Your Phone",
+-                    subtitle = "Scan a code with a phone on the same Wi-Fi.",
++                    title = tr("Sign In with Your Phone"),
++                    subtitle = tr("Scan a code with a phone on the same Wi-Fi."),
+                     leadingIcon = Icons.Rounded.PhoneAndroid,
+                     onClick = { mode = AccountDialogMode.SignInPhone },
+                 )
+             }
+             Spacer(modifier = Modifier.height(14.dp))
+             TvDialogButton(
+-                text = if (googleAccounts.isNotEmpty() || signedIn) "Back" else "Not Now",
++                text = if (googleAccounts.isNotEmpty() || signedIn) tr("Back") else tr("Not Now"),
+                 onClick = backFromSignIn,
+             )
+         }
+@@ -239,7 +240,7 @@ private fun TvProfileSwitcher(
+                 listOf(
+                     account to YouTubeProfile(
+                         profileId = "default:${account.accountId}",
+-                        name = account.name.ifBlank { "Personal" },
++                        name = account.name.ifBlank { tr("Personal") },
+                         handle = account.email,
+                     )
+                 )
+@@ -275,8 +276,8 @@ private fun TvProfileSwitcher(
+     val unlockPair = pendingUnlockProfile
+     if (unlockPair != null) {
+         TvPinDialog(
+-            title = "Enter 4-Digit PIN",
+-            message = "Profile is locked. Enter PIN for ${unlockPair.second.name}",
++            title = tr("Enter 4-Digit PIN"),
++            message = tr("Profile is locked. Enter PIN for %s", unlockPair.second.name),
+             errorMessage = unlockError,
+             throttleKey = unlockPair.second.profileId,
+             onPinEntered = { entered ->
+@@ -287,7 +288,7 @@ private fun TvProfileSwitcher(
+                     pendingUnlockProfile = null
+                     onSelectProfile(account, profile)
+                 } else {
+-                    unlockError = "Incorrect PIN. Try again."
++                    unlockError = tr("Incorrect PIN. Try again.")
+                 }
+                 correct
+             },
+@@ -301,8 +302,8 @@ private fun TvProfileSwitcher(
+     val unlockSettingsPair = pendingUnlockSettingsProfile
+     if (unlockSettingsPair != null) {
+         TvPinDialog(
+-            title = "Enter 4-Digit PIN",
+-            message = "Profile is locked. Enter PIN for ${unlockSettingsPair.second.name}",
++            title = tr("Enter 4-Digit PIN"),
++            message = tr("Profile is locked. Enter PIN for %s", unlockSettingsPair.second.name),
+             errorMessage = unlockSettingsError,
+             throttleKey = unlockSettingsPair.second.profileId,
+             onPinEntered = { entered ->
+@@ -313,7 +314,7 @@ private fun TvProfileSwitcher(
+                     pendingUnlockSettingsProfile = null
+                     selectedAccountForSettings = account to profile
+                 } else {
+-                    unlockSettingsError = "Incorrect PIN. Try again."
++                    unlockSettingsError = tr("Incorrect PIN. Try again.")
+                 }
+                 correct
+             },
+@@ -363,7 +364,7 @@ private fun TvProfileSwitcher(
+                 Spacer(modifier = Modifier.height(18.dp))
+ 
+                 Text(
+-                    text = if (allProfiles.isEmpty()) "Sign In" else "Who's watching?",
++                    text = if (allProfiles.isEmpty()) tr("Sign In") else tr("Who's watching?"),
+                     style = TvType.Title.copy(fontSize = 32.sp, fontWeight = FontWeight.Bold),
+                     color = TvGlass.TextPrimary,
+                     textAlign = TextAlign.Center,
+@@ -373,9 +374,9 @@ private fun TvProfileSwitcher(
+ 
+                 Text(
+                     text = if (allProfiles.isEmpty()) {
+-                        "Nobody is signed in. Add a YouTube Music account to access your music."
++                        tr("Nobody is signed in. Add a YouTube Music account to access your music.")
+                     } else {
+-                        "Choose a profile to switch your library, playlists and recommendations."
++                        tr("Choose a profile to switch your library, playlists and recommendations.")
+                     },
+                     style = TvType.Callout,
+                     color = TvGlass.TextSecondary,
+@@ -443,7 +444,7 @@ private fun TvProfileSwitcher(
+                     Spacer(modifier = Modifier.height(28.dp))
+ 
+                     TvButton(
+-                        text = "Cancel",
++                        text = tr("Cancel"),
+                         onClick = onDismiss,
+                     )
+                 }
+@@ -505,7 +506,7 @@ private fun TvProfileCard(
+         Spacer(modifier = Modifier.height(14.dp))
+ 
+         Text(
+-            text = profile.name.ifBlank { account.name.ifBlank { "Account" } },
++            text = profile.name.ifBlank { account.name.ifBlank { tr("Account") } },
+             style = TvType.CardTitle.copy(fontWeight = FontWeight.Bold),
+             color = if (focused) TvGlass.OnPlatter else TvGlass.TextPrimary,
+             maxLines = 1,
+@@ -517,7 +518,7 @@ private fun TvProfileCard(
+ 
+         val handleOrEmail = profile.handle.ifBlank {
+             account.email.ifBlank {
+-                if (profile.isBrandAccount) "Brand account" else ""
++                if (profile.isBrandAccount) tr("Brand account") else ""
+             }
+         }
+         if (handleOrEmail.isNotBlank()) {
+@@ -560,7 +561,7 @@ private fun TvProfileSettingsButton(
+     ) {
+         Icon(
+             imageVector = Icons.Rounded.Settings,
+-            contentDescription = "Account Settings",
++            contentDescription = tr("Account Settings"),
+             tint = if (focused) TvGlass.OnPlatter else TvGlass.TextPrimary,
+             modifier = Modifier.size(18.dp),
+         )
+@@ -584,8 +585,8 @@ private fun TvAccountSettingsDialog(
+     when (pinMode) {
+         PinMode.Set -> {
+             TvPinDialog(
+-                title = "Set 4-Digit PIN",
+-                message = "Create a 4-digit PIN for ${profile.name}",
++                title = tr("Set 4-Digit PIN"),
++                message = tr("Create a 4-digit PIN for %s", profile.name),
+                 errorMessage = pinError,
+                 onPinEntered = { entered ->
+                     tempPin = entered
+@@ -598,8 +599,8 @@ private fun TvAccountSettingsDialog(
+         }
+         PinMode.Confirm -> {
+             TvPinDialog(
+-                title = "Confirm 4-Digit PIN",
+-                message = "Re-enter your 4-digit PIN",
++                title = tr("Confirm 4-Digit PIN"),
++                message = tr("Re-enter your 4-digit PIN"),
+                 errorMessage = pinError,
+                 onPinEntered = { entered ->
+                     if (entered == tempPin) {
+@@ -609,7 +610,7 @@ private fun TvAccountSettingsDialog(
+                         pinError = null
+                         true
+                     } else {
+-                        pinError = "PINs did not match. Try again."
++                        pinError = tr("PINs did not match. Try again.")
+                         pinMode = PinMode.Set
+                         false
+                     }
+@@ -619,8 +620,8 @@ private fun TvAccountSettingsDialog(
+         }
+         PinMode.Remove -> {
+             TvPinDialog(
+-                title = "Turn Off App Lock",
+-                message = "Enter current 4-digit PIN to remove lock",
++                title = tr("Turn Off App Lock"),
++                message = tr("Enter current 4-digit PIN to remove lock"),
+                 errorMessage = pinError,
+                 throttleKey = profile.profileId,
+                 onPinEntered = { entered ->
+@@ -631,7 +632,7 @@ private fun TvAccountSettingsDialog(
+                         pinMode = null
+                         pinError = null
+                     } else {
+-                        pinError = "Incorrect PIN"
++                        pinError = tr("Incorrect PIN")
+                     }
+                     correct
+                 },
+@@ -640,8 +641,8 @@ private fun TvAccountSettingsDialog(
+         }
+         PinMode.SignOut -> {
+             TvPinDialog(
+-                title = "Sign Out",
+-                message = "Enter 4-digit PIN to sign out ${profile.name}",
++                title = tr("Sign Out"),
++                message = tr("Enter 4-digit PIN to sign out %s", profile.name),
+                 errorMessage = pinError,
+                 throttleKey = profile.profileId,
+                 onPinEntered = { entered ->
+@@ -653,7 +654,7 @@ private fun TvAccountSettingsDialog(
+                         onSignOut()
+                         onDismiss()
+                     } else {
+-                        pinError = "Incorrect PIN"
++                        pinError = tr("Incorrect PIN")
+                     }
+                     correct
+                 },
+@@ -667,7 +668,7 @@ private fun TvAccountSettingsDialog(
+                 account.profiles.isEmpty()
+ 
+             TvDialog(
+-                title = profile.name.ifBlank { account.name.ifBlank { "Account Settings" } },
++                title = profile.name.ifBlank { account.name.ifBlank { tr("Account Settings") } },
+                 message = profile.handle.ifBlank { account.email.ifBlank { null } },
+                 onDismissRequest = onDismiss,
+             ) {
+@@ -685,9 +686,9 @@ private fun TvAccountSettingsDialog(
+                     modifier = Modifier.fillMaxWidth(),
+                 ) {
+                     TvListRow(
+-                        title = "App Lock (4-Digit PIN)",
+-                        subtitle = if (isLocked) "Profile lock is On" else "Profile lock is Off",
+-                        value = if (isLocked) "On" else "Off",
++                        title = tr("App Lock (4-Digit PIN)"),
++                        subtitle = if (isLocked) tr("Profile lock is On") else tr("Profile lock is Off"),
++                        value = if (isLocked) tr("On") else tr("Off"),
+                         leadingIcon = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                         onClick = {
+                             pinError = null
+@@ -697,8 +698,8 @@ private fun TvAccountSettingsDialog(
+ 
+                     if (isFirstProfile) {
+                         TvListRow(
+-                            title = "Sign Out",
+-                            subtitle = "Remove this account from TV",
++                            title = tr("Sign Out"),
++                            subtitle = tr("Remove this account from TV"),
+                             destructive = true,
+                             leadingIcon = Icons.AutoMirrored.Rounded.Logout,
+                             onClick = {
+@@ -717,7 +718,7 @@ private fun TvAccountSettingsDialog(
+ 
+                 Spacer(modifier = Modifier.height(16.dp))
+ 
+-                TvDialogButton(text = "Done", onClick = onDismiss, initialFocus = true)
++                TvDialogButton(text = tr("Done"), onClick = onDismiss, initialFocus = true)
+             }
+         }
+     }
+@@ -768,7 +769,7 @@ private fun TvPinDialog(
+             isInputBlocked = true
+             val sec = ceil(remainingMs / 1000.0).toInt()
+             val timeStr = TvPinThrottle.formatDuration(sec)
+-            throttleText = "Try again in $timeStr"
++            throttleText = tr("Try again in %s", timeStr)
+             delay(remainingMs)
+             isInputBlocked = false
+             throttleText = null
+@@ -785,11 +786,11 @@ private fun TvPinDialog(
+             if (!success) {
+                 pin = ""
+                 val delayMs = throttleKey?.let { TvPinThrottle.recordFailure(it) } ?: 0L
+-                localError = errorMessage ?: "Incorrect PIN"
++                localError = errorMessage ?: tr("Incorrect PIN")
+                 if (delayMs > 0L) {
+                     val sec = ceil(delayMs / 1000.0).toInt()
+                     val timeStr = TvPinThrottle.formatDuration(sec)
+-                    throttleText = "Try again in $timeStr"
++                    throttleText = tr("Try again in %s", timeStr)
+                     isInputBlocked = true
+                     cooldownTrigger = System.currentTimeMillis()
+                 } else {
+@@ -910,7 +911,7 @@ private fun TvPinDialog(
+                     throttleText != null -> {
+                         val base = localError
+                             ?.removeSuffix(".")
+-                            ?.replace(Regex("\\.?\\s*Try again\\.?$", RegexOption.IGNORE_CASE), "")
++                            ?.replace(Regex("\\.?\\s*(Try again|Riprova)\\.?$", RegexOption.IGNORE_CASE), "")
+                             ?.trim()
+                         if (!base.isNullOrBlank()) "$base. $throttleText" else throttleText
+                     }
+@@ -1011,7 +1012,7 @@ private fun TvPinDialog(
+                 Spacer(modifier = Modifier.height(24.dp))
+ 
+                 TvButton(
+-                    text = "Cancel",
++                    text = tr("Cancel"),
+                     onClick = onDismiss,
+                     modifier = Modifier.focusRequester(cancelFocusRequester),
+                 )
+@@ -1039,7 +1040,7 @@ private fun TvPhoneSignIn(viewModel: MainViewModel, onBack: () -> Unit) {
+         onDispose { TvAuthServer.stop() }
+     }
+ 
+-    TvDialog(title = "Sign In with Your Phone", width = 576.dp, onDismissRequest = onBack) {
++    TvDialog(title = tr("Sign In with Your Phone"), width = 576.dp, onDismissRequest = onBack) {
+         Row(
+             horizontalArrangement = Arrangement.spacedBy(29.dp),
+             verticalAlignment = Alignment.CenterVertically,
+@@ -1055,13 +1056,13 @@ private fun TvPhoneSignIn(viewModel: MainViewModel, onBack: () -> Unit) {
+                 if (link != null) TvQrCodeView(content = link, size = 147.dp) else TvActivityIndicator(color = Color.Black)
+             }
+             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+-                TvStep(1, "Connect your phone to the same Wi-Fi as this TV.")
+-                TvStep(2, "Scan the code, or open ${url ?: "the address shown here"}.")
+-                TvStep(3, "Follow the steps on your phone. This TV signs in by itself.")
++                TvStep(1, tr("Connect your phone to the same Wi-Fi as this TV."))
++                TvStep(2, tr("Scan the code, or open %s.", url ?: tr("the address shown here")))
++                TvStep(3, tr("Follow the steps on your phone. This TV signs in by itself."))
+             }
+         }
+         Spacer(modifier = Modifier.height(24.dp))
+-        TvDialogButton(text = "Back", onClick = onBack, initialFocus = true, modifier = Modifier.width(256.dp))
++        TvDialogButton(text = tr("Back"), onClick = onBack, initialFocus = true, modifier = Modifier.width(256.dp))
+     }
+ }
+ 
+@@ -1110,19 +1111,19 @@ private fun TvGoogleSignIn(viewModel: MainViewModel, onBack: () -> Unit, onSigne
+             ) {
+                 Column(modifier = Modifier.weight(1f)) {
+                     Text(
+-                        text = "Sign In to YouTube Music",
++                        text = tr("Sign In to YouTube Music"),
+                         style = TvType.Headline,
+                         color = TvGlass.TextPrimary,
+                     )
+                     Text(
+-                        text = "Press Back for Done or Cancel",
++                        text = tr("Press Back for Done or Cancel"),
+                         style = TvType.Caption,
+                         color = TvGlass.TextTertiary,
+                     )
+                 }
+-                TvButton(text = "Cancel", onClick = onBack)
++                TvButton(text = tr("Cancel"), onClick = onBack)
+                 Spacer(modifier = Modifier.width(10.dp))
+-                TvButton(text = "Done", isPrimary = true, onClick = { capture++ }, modifier = Modifier.focusRequester(doneFocus))
++                TvButton(text = tr("Done"), isPrimary = true, onClick = { capture++ }, modifier = Modifier.focusRequester(doneFocus))
+             }
+             Box(
+                 modifier = Modifier
+@@ -1153,18 +1154,18 @@ fun TvDiscordDialog(onDismiss: () -> Unit) {
+ 
+     TvDialog(
+         title = "Discord",
+-        message = "Show what you're listening to in your Discord status.",
++        message = tr("Show what you're listening to in your Discord status."),
+         onDismissRequest = onDismiss,
+     ) {
+         TvTextField(
+             value = token,
+             onValueChange = { token = it },
+-            placeholder = "Discord Token",
++            placeholder = tr("Discord Token"),
+             modifier = Modifier.tvInitialFocus(),
+         )
+         Spacer(modifier = Modifier.height(16.dp))
+         TvDialogButton(
+-            text = if (enabled) "Turn Off" else "Turn On",
++            text = if (enabled) tr("Turn Off") else tr("Turn On"),
+             enabled = enabled || token.isNotBlank(),
+             onClick = {
+                 AppSettings.setDiscordToken(token)
+@@ -1173,7 +1174,7 @@ fun TvDiscordDialog(onDismiss: () -> Unit) {
+             },
+         )
+         Spacer(modifier = Modifier.height(6.dp))
+-        TvDialogButton(text = "Cancel", onClick = onDismiss)
++        TvDialogButton(text = tr("Cancel"), onClick = onDismiss)
+     }
+ }
+ 
+@@ -1185,20 +1186,20 @@ fun TvScrobbleDialog(onDismiss: () -> Unit) {
+     val listenBrainzToken by AppSettings.listenBrainzToken.collectAsState()
+ 
+     TvDialog(
+-        title = "Scrobbling",
+-        message = "Connect these on the BitChord phone app; the TV uses the same accounts.",
++        title = tr("Scrobbling"),
++        message = tr("Connect these on the BitChord phone app; the TV uses the same accounts."),
+         onDismissRequest = onDismiss,
+     ) {
+         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+             TvListRow(
+                 title = "Last.fm",
+-                value = if (lastfmEnabled && lastfmUser.isNotBlank()) lastfmUser else "Not Connected",
++                value = if (lastfmEnabled && lastfmUser.isNotBlank()) lastfmUser else tr("Not Connected"),
+                 enabled = false,
+                 onClick = {},
+             )
+             TvListRow(
+                 title = "ListenBrainz",
+-                value = if (listenBrainzEnabled && listenBrainzToken.isNotBlank()) "Connected" else "Not Connected",
++                value = if (listenBrainzEnabled && listenBrainzToken.isNotBlank()) tr("Connected") else tr("Not Connected"),
+                 enabled = false,
+                 onClick = {},
+             )
+@@ -1210,15 +1211,15 @@ fun TvScrobbleDialog(onDismiss: () -> Unit) {
+ 
+ @Composable
+ fun TvAboutDialog(onDismiss: () -> Unit) {
+-    TvDialog(title = "BitChord", message = "Version ${BuildConfig.VERSION_NAME}", onDismissRequest = onDismiss) {
++    TvDialog(title = "BitChord", message = tr("Version %s", BuildConfig.VERSION_NAME), onDismissRequest = onDismiss) {
+         TvAppMark(size = 77.dp, modifier = Modifier.padding(bottom = 21.dp))
+         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+-            TvListRow(title = "Kushagra Singh", value = "Creator", enabled = false, onClick = {})
+-            TvListRow(title = "Nithyanantha", value = "TV App", enabled = false, onClick = {})
++            TvListRow(title = "Kushagra Singh", value = tr("Creator"), enabled = false, onClick = {})
++            TvListRow(title = "Nithyanantha", value = tr("TV App"), enabled = false, onClick = {})
+         }
+         Spacer(modifier = Modifier.height(14.dp))
+         Text(
+-            text = "Free software under the GNU GPL v3. Not affiliated with YouTube or Google.",
++            text = tr("Free software under the GNU GPL v3. Not affiliated with YouTube or Google."),
+             style = TvType.Caption,
+             color = TvGlass.TextTertiary,
+             textAlign = TextAlign.Center,
+@@ -1235,7 +1236,7 @@ fun TvRefreshRateDialog(onDismiss: () -> Unit) {
+     val current by TvRefreshRateController.preference.collectAsState()
+ 
+     TvDialog(
+-        title = "Refresh Rate",
++        title = tr("Refresh Rate"),
+         message = "Now ${capabilities.currentPhysicalWidth} × ${capabilities.currentPhysicalHeight} at " +
+             String.format(java.util.Locale.US, "%.0f Hz", capabilities.actualRefreshRateHz),
+         onDismissRequest = onDismiss,
+@@ -1264,7 +1265,7 @@ fun TvThemeDialog(onDismiss: () -> Unit) {
+     val currentId by TvSettings.tvTheme.collectAsState()
+     val current = AppThemeOption.fromId(currentId)
+ 
+-    TvDialog(title = "Appearance", onDismissRequest = onDismiss) {
++    TvDialog(title = tr("Appearance"), onDismissRequest = onDismiss) {
+         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+             AppThemeOption.entries.forEach { theme ->
+                 TvListRow(
+@@ -1295,8 +1296,8 @@ fun TvLyricsSourcesDialog(onDismiss: () -> Unit) {
+     val order = remember(savedOrder) { LyricsSource.ordered(savedOrder) }
+ 
+     TvDialog(
+-        title = "Lyrics Sources",
+-        message = "Select to turn a source on or off. Press Left or Right to move it up or down; the first is asked first.",
++        title = tr("Lyrics Sources"),
++        message = tr("Select to turn a source on or off. Press Left or Right to move it up or down; the first is asked first."),
+         width = 512.dp,
+         onDismissRequest = onDismiss,
+     ) {
+@@ -1335,16 +1336,16 @@ fun TvLyricsSourcesDialog(onDismiss: () -> Unit) {
+             }
+             item(key = "wordFirst") {
+                 TvListRow(
+-                    title = "Prefer Word-Synced",
+-                    subtitle = "Hold out for word-by-word lyrics before settling for line-by-line.",
+-                    value = if (wordFirst) "On" else "Off",
++                    title = tr("Prefer Word-Synced"),
++                    subtitle = tr("Hold out for word-by-word lyrics before settling for line-by-line."),
++                    value = if (wordFirst) tr("On") else tr("Off"),
+                     onClick = { AppSettings.setPrioritizeSyllableSync(!wordFirst) },
+                 )
+             }
+         }
+         Spacer(modifier = Modifier.height(14.dp))
+-        TvDialogButton(text = "Reset to Default", onClick = AppSettings::resetLyricsSourceSettings)
++        TvDialogButton(text = tr("Reset to Default"), onClick = AppSettings::resetLyricsSourceSettings)
+         Spacer(modifier = Modifier.height(6.dp))
+-        TvDialogButton(text = "Done", onClick = onDismiss)
++        TvDialogButton(text = tr("Done"), onClick = onDismiss)
+     }
+ }
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvEqualizerDialog.kt b/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvEqualizerDialog.kt
+index 759ce089..363686ee 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvEqualizerDialog.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvEqualizerDialog.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.tv.dialogs
+ 
++import com.music.bitchord.ui.tv.tr
+ import android.view.KeyEvent
+ import androidx.compose.animation.AnimatedContent
+ import androidx.compose.animation.animateColorAsState
+@@ -80,8 +81,8 @@ import kotlin.math.abs
+ import kotlin.math.roundToInt
+ 
+ private enum class EqTab(val label: String) {
+-    BANDS("Bands"),
+-    PRESETS("Presets"),
++    BANDS(tr("Bands")),
++    PRESETS(tr("Presets")),
+ }
+ 
+ /**
+@@ -100,29 +101,29 @@ fun TvEqualizerDialog(
+ 
+     val presets: List<Pair<EqualizerPreset, String>> = remember {
+         listOf(
+-            EqualizerPreset.FLAT to "Flat",
+-            EqualizerPreset.ACOUSTIC to "Acoustic",
+-            EqualizerPreset.BASS_BOOST to "Bass Booster",
+-            EqualizerPreset.BASS_CUT to "Bass Reducer",
+-            EqualizerPreset.CLASSICAL to "Classical",
+-            EqualizerPreset.ELECTRONIC to "Electronic",
+-            EqualizerPreset.HIP_HOP to "Hip-Hop",
+-            EqualizerPreset.JAZZ to "Jazz",
+-            EqualizerPreset.LOUDNESS to "Loudness",
+-            EqualizerPreset.ROCK to "Rock",
+-            EqualizerPreset.SPOKEN_WORD to "Spoken Word",
+-            EqualizerPreset.TREBLE_BOOST to "Treble Booster",
+-            EqualizerPreset.TREBLE_CUT to "Treble Reducer",
+-            EqualizerPreset.VOCAL to "Vocal Booster",
+-            EqualizerPreset.SMALL_SPEAKERS to "Small Speakers",
+-            EqualizerPreset.LATE_NIGHT to "Late Night",
++            EqualizerPreset.FLAT to tr("Flat"),
++            EqualizerPreset.ACOUSTIC to tr("Acoustic"),
++            EqualizerPreset.BASS_BOOST to tr("Bass Booster"),
++            EqualizerPreset.BASS_CUT to tr("Bass Reducer"),
++            EqualizerPreset.CLASSICAL to tr("Classical"),
++            EqualizerPreset.ELECTRONIC to tr("Electronic"),
++            EqualizerPreset.HIP_HOP to tr("Hip-Hop"),
++            EqualizerPreset.JAZZ to tr("Jazz"),
++            EqualizerPreset.LOUDNESS to tr("Loudness"),
++            EqualizerPreset.ROCK to tr("Rock"),
++            EqualizerPreset.SPOKEN_WORD to tr("Spoken Word"),
++            EqualizerPreset.TREBLE_BOOST to tr("Treble Booster"),
++            EqualizerPreset.TREBLE_CUT to tr("Treble Reducer"),
++            EqualizerPreset.VOCAL to tr("Vocal Booster"),
++            EqualizerPreset.SMALL_SPEAKERS to tr("Small Speakers"),
++            EqualizerPreset.LATE_NIGHT to tr("Late Night"),
+         )
+     }
+ 
+-    TvDialog(title = "Equalizer", width = 512.dp, onDismissRequest = onDismiss) {
++    TvDialog(title = tr("Equalizer"), width = 512.dp, onDismissRequest = onDismiss) {
+         TvListRow(
+-            title = "Equalizer",
+-            value = if (enabled) "On" else "Off",
++            title = tr("Equalizer"),
++            value = if (enabled) tr("On") else tr("Off"),
+             modifier = Modifier.tvInitialFocus(),
+             onClick = { AppSettings.setEqualizerEnabled(!enabled) },
+         )
+@@ -164,13 +165,13 @@ fun TvEqualizerDialog(
+                 }
+                 Spacer(modifier = Modifier.height(8.dp))
+                 Text(
+-                    text = "Up and down set a band. Select resets it.",
++                    text = tr("Up and down set a band. Select resets it."),
+                     style = TvType.Caption,
+                     color = TvGlass.TextTertiary,
+                 )
+                 Spacer(modifier = Modifier.height(14.dp))
+                 TvButton(
+-                    text = "Reset All",
++                    text = tr("Reset All"),
+                     onClick = {
+                         AppSettings.setEqualizerBands(List(EqLayout.MANUAL_COUNT) { 0f })
+                         AppSettings.setEqualizerPreset(EqualizerPreset.FLAT)
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvSongActionsDialog.kt b/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvSongActionsDialog.kt
+index 1f5afedd..7d4c429b 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvSongActionsDialog.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvSongActionsDialog.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.tv.dialogs
+ 
++import com.music.bitchord.ui.tv.tr
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+@@ -153,7 +154,7 @@ fun TvSongActionMenuDialog(
+         ) {
+             item {
+                 TvListRow(
+-                    title = "Play Next",
++                    title = tr("Play Next"),
+                     trailingIcon = Icons.AutoMirrored.Rounded.QueueMusic,
+                     modifier = Modifier.tvInitialFocus(),
+                     onClick = {
+@@ -164,7 +165,7 @@ fun TvSongActionMenuDialog(
+             }
+             item {
+                 TvListRow(
+-                    title = "Play Last",
++                    title = tr("Play Last"),
+                     trailingIcon = Icons.Rounded.PlaylistPlay,
+                     onClick = {
+                         mediaController?.addMediaItem(song.toMediaItem())
+@@ -174,7 +175,7 @@ fun TvSongActionMenuDialog(
+             }
+             item {
+                 TvListRow(
+-                    title = "Start Station",
++                    title = tr("Start Station"),
+                     trailingIcon = Icons.Rounded.Radio,
+                     onClick = {
+                         val controller = mediaController
+@@ -185,7 +186,7 @@ fun TvSongActionMenuDialog(
+             }
+             item {
+                 TvListRow(
+-                    title = if (isLiked) "Unlove" else "Love",
++                    title = if (isLiked) tr("Unlove") else tr("Love"),
+                     trailingIcon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                     onClick = {
+                         onToggleLike()
+@@ -195,7 +196,7 @@ fun TvSongActionMenuDialog(
+             }
+             item {
+                 TvListRow(
+-                    title = "Add to Playlist…",
++                    title = tr("Add to Playlist…"),
+                     trailingIcon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                     onClick = { sheet = SongSheet.Playlist },
+                 )
+@@ -203,7 +204,7 @@ fun TvSongActionMenuDialog(
+             if (onOpenAlbum != null) {
+                 item {
+                     TvListRow(
+-                        title = "Go to Album",
++                        title = tr("Go to Album"),
+                         trailingIcon = Icons.Rounded.Album,
+                         onClick = {
+                             onDismiss()
+@@ -215,7 +216,7 @@ fun TvSongActionMenuDialog(
+             if (onOpenArtist != null) {
+                 item {
+                     TvListRow(
+-                        title = "Go to Artist",
++                        title = tr("Go to Artist"),
+                         trailingIcon = Icons.Rounded.Person,
+                         onClick = {
+                             onDismiss()
+@@ -226,23 +227,23 @@ fun TvSongActionMenuDialog(
+             }
+             item {
+                 TvListRow(
+-                    title = "Equalizer",
++                    title = tr("Equalizer"),
+                     trailingIcon = Icons.Rounded.Equalizer,
+                     onClick = { sheet = SongSheet.Equalizer },
+                 )
+             }
+             item {
+                 TvListRow(
+-                    title = "Sleep Timer",
+-                    value = if (sleepDeadline != null || sleepAfterTrack) "On" else "Off",
++                    title = tr("Sleep Timer"),
++                    value = if (sleepDeadline != null || sleepAfterTrack) tr("On") else tr("Off"),
+                     trailingIcon = Icons.Rounded.Timer,
+                     onClick = { sheet = SongSheet.Sleep },
+                 )
+             }
+             item {
+                 TvListRow(
+-                    title = "Stats for Nerds",
+-                    value = if (nerdStats) "On" else "Off",
++                    title = tr("Stats for Nerds"),
++                    value = if (nerdStats) tr("On") else tr("Off"),
+                     trailingIcon = Icons.Rounded.Info,
+                     onClick = { AppSettings.setShowNerdStats(!nerdStats) },
+                 )
+@@ -294,31 +295,31 @@ fun TvAddToPlaylistDialog(
+             TvDialogButton(text = "OK", onClick = onDismiss, initialFocus = true)
+         }
+         creating -> TvDialog(
+-            title = "New Playlist",
+-            message = "It will be private, with this song in it.",
++            title = tr("New Playlist"),
++            message = tr("It will be private, with this song in it."),
+             onDismissRequest = { creating = false },
+         ) {
+             val create = {
+                 if (name.isNotBlank()) {
+                     viewModel.createPlaylist(name.trim(), PlaylistPrivacy.PRIVATE, song)
+-                    result = "Added to “${name.trim()}”"
++                    result = tr("Added to “%s”", name.trim())
+                 }
+             }
+             TvTextField(
+                 value = name,
+                 onValueChange = { name = it },
+-                placeholder = "Playlist Name",
++                placeholder = tr("Playlist Name"),
+                 capitalization = KeyboardCapitalization.Words,
+                 imeAction = ImeAction.Done,
+                 onImeAction = create,
+                 modifier = Modifier.tvInitialFocus(),
+             )
+             Spacer(modifier = Modifier.size(16.dp))
+-            TvDialogButton(text = "Create", enabled = name.isNotBlank(), onClick = create)
++            TvDialogButton(text = tr("Create"), enabled = name.isNotBlank(), onClick = create)
+             Spacer(modifier = Modifier.size(6.dp))
+-            TvDialogButton(text = "Cancel", onClick = { creating = false })
++            TvDialogButton(text = tr("Cancel"), onClick = { creating = false })
+         }
+-        else -> TvDialog(title = "Add to Playlist", message = song.title, onDismissRequest = onDismiss) {
++        else -> TvDialog(title = tr("Add to Playlist"), message = song.title, onDismissRequest = onDismiss) {
+             LazyColumn(
+                 modifier = Modifier
+                     .fillMaxWidth()
+@@ -327,7 +328,7 @@ fun TvAddToPlaylistDialog(
+             ) {
+                 item {
+                     TvListRow(
+-                        title = "New Playlist…",
++                        title = tr("New Playlist…"),
+                         trailingIcon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                         modifier = Modifier.tvInitialFocus(),
+                         onClick = { creating = true },
+@@ -347,9 +348,9 @@ fun TvAddToPlaylistDialog(
+                         onClick = {
+                             viewModel.addToPlaylists(listOf(playlist), song) { added, already, _ ->
+                                 result = when {
+-                                    added > 0 -> "Added to “${playlist.title}”"
+-                                    already > 0 -> "Already in “${playlist.title}”"
+-                                    else -> "Couldn't add to “${playlist.title}”"
++                                    added > 0 -> tr("Added to “%s”", playlist.title)
++                                    already > 0 -> tr("Already in “%s”", playlist.title)
++                                    else -> tr("Couldn't add to “%s”", playlist.title)
+                                 }
+                             }
+                         },
+@@ -367,11 +368,11 @@ fun TvSleepTimerDialog(onDismiss: () -> Unit) {
+     val afterTrack by SleepTimer.afterTrack.collectAsState()
+     val active = deadline != null || afterTrack
+ 
+-    TvDialog(title = "Sleep Timer", message = "Stop playing music after", onDismissRequest = onDismiss) {
++    TvDialog(title = tr("Sleep Timer"), message = tr("Stop playing music after"), onDismissRequest = onDismiss) {
+         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+             listOf(15, 30, 45, 60).forEachIndexed { index, minutes ->
+                 TvListRow(
+-                    title = "$minutes Minutes",
++                    title = tr("%s Minutes", minutes),
+                     modifier = if (index == 0) Modifier.tvInitialFocus() else Modifier,
+                     onClick = {
+                         SleepTimer.start(minutes)
+@@ -380,7 +381,7 @@ fun TvSleepTimerDialog(onDismiss: () -> Unit) {
+                 )
+             }
+             TvListRow(
+-                title = "End of Current Song",
++                title = tr("End of Current Song"),
+                 trailingIcon = if (afterTrack) Icons.Rounded.Check else null,
+                 onClick = {
+                     SleepTimer.startAfterTrack()
+@@ -389,7 +390,7 @@ fun TvSleepTimerDialog(onDismiss: () -> Unit) {
+             )
+             if (active) {
+                 TvListRow(
+-                    title = "Turn Off Timer",
++                    title = tr("Turn Off Timer"),
+                     destructive = true,
+                     onClick = {
+                         SleepTimer.cancel()
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvUpdateDialog.kt b/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvUpdateDialog.kt
+index 7eaf555b..07f9f259 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvUpdateDialog.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvUpdateDialog.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.tv.dialogs
+ 
++import com.music.bitchord.ui.tv.tr
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.fillMaxWidth
+@@ -45,10 +46,10 @@ fun TvUpdateDialog(update: AppUpdateChecker.UpdateInfo, onDismiss: () -> Unit) {
+     val notes = remember(update.notes) { update.notes?.let(::plainNotes) }
+ 
+     TvDialog(
+-        title = "BitChord ${update.version} Is Available",
++        title = tr("BitChord %s Is Available", update.version),
+         message = when {
+-            update.apkUrl == null -> "Scan the code with your phone to get this update from GitHub."
+-            state is DownloadState.Ready -> "Downloaded. Select Install Now to update."
++            update.apkUrl == null -> tr("Scan the code with your phone to get this update from GitHub.")
++            state is DownloadState.Ready -> tr("Downloaded. Select Install Now to update.")
+             state is DownloadState.Failed -> (state as DownloadState.Failed).message
+             else -> null
+         },
+@@ -87,21 +88,21 @@ private fun TvUpdateControls(state: DownloadState, notes: String?, onDismiss: ()
+         when (val s = state) {
+             DownloadState.Idle -> {
+                 TvDialogButton(
+-                    text = "Download and Install",
++                    text = tr("Download and Install"),
+                     onClick = { AppUpdateChecker.startDownload(context) },
+                     initialFocus = true,
+                 )
+                 Spacer(modifier = Modifier.height(6.dp))
+-                TvDialogButton(text = "Not Now", onClick = onDismiss)
++                TvDialogButton(text = tr("Not Now"), onClick = onDismiss)
+             }
+ 
+             is DownloadState.Downloading -> {
+                 TvDownloadProgress(fraction = s.fraction)
+                 Spacer(modifier = Modifier.height(21.dp))
+-                TvDialogButton(text = "Hide", onClick = onDismiss, initialFocus = true)
++                TvDialogButton(text = tr("Hide"), onClick = onDismiss, initialFocus = true)
+                 Spacer(modifier = Modifier.height(6.dp))
+                 TvDialogButton(
+-                    text = "Cancel Download",
++                    text = tr("Cancel Download"),
+                     destructive = true,
+                     onClick = AppUpdateChecker::cancelDownload,
+                 )
+@@ -109,23 +110,23 @@ private fun TvUpdateControls(state: DownloadState, notes: String?, onDismiss: ()
+ 
+             is DownloadState.Ready -> {
+                 TvDialogButton(
+-                    text = "Install Now",
++                    text = tr("Install Now"),
+                     onClick = { AppUpdateChecker.installApk(context, s.file) },
+                     initialFocus = true,
+                 )
+                 Spacer(modifier = Modifier.height(6.dp))
+-                TvDialogButton(text = "Not Now", onClick = onDismiss)
++                TvDialogButton(text = tr("Not Now"), onClick = onDismiss)
+             }
+ 
+             is DownloadState.Failed -> {
+                 TvDialogButton(
+-                    text = "Try Again",
++                    text = tr("Try Again"),
+                     onClick = { AppUpdateChecker.startDownload(context) },
+                     initialFocus = true,
+                 )
+                 Spacer(modifier = Modifier.height(6.dp))
+                 TvDialogButton(
+-                    text = "Not Now",
++                    text = tr("Not Now"),
+                     onClick = {
+                         AppUpdateChecker.resetDownload()
+                         onDismiss()
+@@ -155,7 +156,7 @@ private fun TvDownloadProgress(fraction: Float) {
+     )
+     Spacer(modifier = Modifier.height(10.dp))
+     Text(
+-        text = "Downloading… ${(fraction * 100).toInt()}%",
++        text = tr("Downloading… %s", "${(fraction * 100).toInt()}%"),
+         style = TvType.Caption,
+         color = TvGlass.TextSecondary,
+     )
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/display/TvDisplayModels.kt b/tv/src/main/java/com/music/bitchord/ui/tv/display/TvDisplayModels.kt
+index d08bd61f..ab4fc18c 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/display/TvDisplayModels.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/display/TvDisplayModels.kt
+@@ -1,11 +1,12 @@
+ package com.music.bitchord.ui.tv.display
+ 
++import com.music.bitchord.ui.tv.tr
+ import androidx.compose.runtime.Immutable
+ 
+ enum class TvRefreshRatePreference(val label: String, val description: String) {
+-    SYSTEM_AUTO("Auto (Recommended)", "Allows the TV and Android system to manage the display refresh rate dynamically."),
+-    SMOOTH_60("Smooth 60 Hz", "Requests standard 60 Hz interface motion at native resolution."),
+-    ULTRA_120("Ultra 120 Hz", "Requests up to 120 fps for interface motion on compatible displays. Canvas video maintains native source frame rate.");
++    SYSTEM_AUTO(tr("Auto (Recommended)"), tr("Allows the TV and Android system to manage the display refresh rate dynamically.")),
++    SMOOTH_60(tr("Smooth 60 Hz"), tr("Requests standard 60 Hz interface motion at native resolution.")),
++    ULTRA_120(tr("Ultra 120 Hz"), tr("Requests up to 120 fps for interface motion on compatible displays. Canvas video maintains native source frame rate."));
+ 
+     companion object {
+         fun fromString(value: String): TvRefreshRatePreference = when (value.uppercase()) {
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/onboarding/TvSetupScreen.kt b/tv/src/main/java/com/music/bitchord/ui/tv/onboarding/TvSetupScreen.kt
+index 25fed760..05d9c26d 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/onboarding/TvSetupScreen.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/onboarding/TvSetupScreen.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.tv.onboarding
+ 
++import com.music.bitchord.ui.tv.tr
+ import androidx.activity.compose.BackHandler
+ import androidx.compose.animation.AnimatedContent
+ import androidx.compose.animation.core.tween
+@@ -104,20 +105,20 @@ fun TvSetupScreen(
+     ) { current ->
+         when (current) {
+             SetupStep.Welcome -> TvSetupPage(
+-                title = "Welcome to BitChord",
+-                message = "Your music, made for the big screen.",
++                title = tr("Welcome to BitChord"),
++                message = tr("Your music, made for the big screen."),
+                 hero = { TvAppMark(size = 106.dp) },
+             ) {
+-                TvSetupButton("Continue", initialFocus = true) { step = SetupStep.SignIn }
+-                TvSetupButton("Set Up Later") { finish() }
++                TvSetupButton(tr("Continue"), initialFocus = true) { step = SetupStep.SignIn }
++                TvSetupButton(tr("Set Up Later")) { finish() }
+             }
+             SetupStep.SignIn -> TvSignInStep(
+                 viewModel = viewModel,
+                 onContinue = { step = SetupStep.Appearance },
+             )
+             SetupStep.Appearance -> TvSetupPage(
+-                title = "Choose a Look",
+-                message = "You can change this later in Settings.",
++                title = tr("Choose a Look"),
++                message = tr("You can change this later in Settings."),
+                 hero = {
+                     Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                         AppThemeOption.entries.forEach { option ->
+@@ -131,15 +132,15 @@ fun TvSetupScreen(
+                     }
+                 },
+             ) {
+-                TvSetupButton("Continue") {
++                TvSetupButton(tr("Continue")) {
+                     TvSettings.setTvTheme(theme.id)
+                     step = SetupStep.Preferences
+                 }
+             }
+             SetupStep.Preferences -> TvPreferencesStep(onContinue = { step = SetupStep.Done })
+             SetupStep.Done -> TvSetupPage(
+-                title = "You're All Set",
+-                message = "Find music in Home and Explore. Everything you save is in Library.",
++                title = tr("You're All Set"),
++                message = tr("Find music in Home and Explore. Everything you save is in Library."),
+                 hero = {
+                     Icon(
+                         imageVector = Icons.Rounded.CheckCircle,
+@@ -149,7 +150,7 @@ fun TvSetupScreen(
+                     )
+                 },
+             ) {
+-                TvSetupButton("Start Listening", initialFocus = true) { finish() }
++                TvSetupButton(tr("Start Listening"), initialFocus = true) { finish() }
+             }
+         }
+     }
+@@ -216,19 +217,19 @@ private fun TvSignInStep(viewModel: MainViewModel, onContinue: () -> Unit) {
+     }
+ 
+     TvSetupPage(
+-        title = if (signedIn) "Signed In" else "Sign In to YouTube Music",
++        title = if (signedIn) tr("Signed In") else tr("Sign In to YouTube Music"),
+         message = if (signedIn) {
+-            "BitChord will use ${account?.name ?: "your account"}'s library and recommendations."
++            tr("BitChord will use the library and recommendations of %s.", account?.name ?: tr("your account"))
+         } else {
+-            "Bring your library, playlists and recommendations. You can also do this later in Settings."
++            tr("Bring your library, playlists and recommendations. You can also do this later in Settings.")
+         },
+         hero = { TvAppMark(size = 77.dp) },
+     ) {
+         if (signedIn) {
+-            TvSetupButton("Continue", initialFocus = true, onClick = onContinue)
++            TvSetupButton(tr("Continue"), initialFocus = true, onClick = onContinue)
+         } else {
+-            TvSetupButton("Sign In", initialFocus = true) { signingIn = true }
+-            TvSetupButton("Not Now", onClick = onContinue)
++            TvSetupButton(tr("Sign In"), initialFocus = true) { signingIn = true }
++            TvSetupButton(tr("Not Now"), onClick = onContinue)
+         }
+     }
+ 
+@@ -246,32 +247,32 @@ private fun TvPreferencesStep(onContinue: () -> Unit) {
+     val spatial by TvSettings.spatialAudioEnabled.collectAsState()
+ 
+     TvSetupPage(
+-        title = "Listening",
+-        message = "Select a row to turn it on or off.",
++        title = tr("Listening"),
++        message = tr("Select a row to turn it on or off."),
+         hero = {
+             Column(
+                 modifier = Modifier.width(416.dp),
+                 verticalArrangement = Arrangement.spacedBy(5.dp),
+             ) {
+                 TvListRow(
+-                    title = "Synced Lyrics",
+-                    value = if (lyrics) "On" else "Off",
++                    title = tr("Synced Lyrics"),
++                    value = if (lyrics) tr("On") else tr("Off"),
+                     modifier = Modifier.tvInitialFocus(),
+                     onClick = { AppSettings.setSyncedLyrics(!lyrics) },
+                 )
+                 TvListRow(
+-                    title = "Motion Artwork",
+-                    value = if (canvas) "On" else "Off",
++                    title = tr("Motion Artwork"),
++                    value = if (canvas) tr("On") else tr("Off"),
+                     onClick = { AppSettings.setAnimatedCanvas(!canvas) },
+                 )
+                 TvListRow(
+-                    title = "Automix",
+-                    value = if (automix) "On" else "Off",
++                    title = tr("Automix"),
++                    value = if (automix) tr("On") else tr("Off"),
+                     onClick = { AppSettings.setSmartFadeEnabled(!automix) },
+                 )
+                 TvListRow(
+-                    title = "Spatial Audio",
+-                    value = if (spatial) "On" else "Off",
++                    title = tr("Spatial Audio"),
++                    value = if (spatial) tr("On") else tr("Off"),
+                     onClick = {
+                         TvSettings.setSpatialAudioEnabled(!spatial)
+                         TvSpatialAudioEngine.setEnabled(!spatial)
+@@ -280,7 +281,7 @@ private fun TvPreferencesStep(onContinue: () -> Unit) {
+             }
+         },
+     ) {
+-        TvSetupButton("Continue", onClick = onContinue)
++        TvSetupButton(tr("Continue"), onClick = onContinue)
+     }
+ }
+ 
+@@ -333,7 +334,7 @@ private fun TvThemeSwatch(
+             if (selected) {
+                 Icon(
+                     imageVector = Icons.Rounded.CheckCircle,
+-                    contentDescription = "Selected",
++                    contentDescription = tr("Selected"),
+                     tint = Color.White,
+                     modifier = Modifier
+                         .align(Alignment.TopEnd)
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/player/TvNowPlayingParts.kt b/tv/src/main/java/com/music/bitchord/ui/tv/player/TvNowPlayingParts.kt
+index 86e42ae5..5763c113 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/player/TvNowPlayingParts.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/player/TvNowPlayingParts.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.tv.player
+ 
++import com.music.bitchord.ui.tv.tr
+ import android.view.KeyEvent
+ import androidx.compose.animation.AnimatedVisibility
+ import androidx.compose.animation.core.Animatable
+@@ -369,25 +370,25 @@ internal fun TvTransport(
+             Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                 TvTransportButton(
+                     icon = if (isLiked) BitChordIcons.StarFilled else BitChordIcons.Star,
+-                    contentDescription = if (isLiked) "Unfavorite" else "Favorite",
++                    contentDescription = if (isLiked) tr("Unfavorite") else tr("Favorite"),
+                     onClick = onToggleLike,
+                 )
+                 TvTransportButton(
+                     icon = BitChordIcons.LyricsQuote,
+-                    contentDescription = "Lyrics",
++                    contentDescription = tr("Lyrics"),
+                     active = lyricsOn,
+                     enabled = lyricsAvailable,
+                     onClick = onToggleLyrics,
+                 )
+                 TvTransportButton(
+                     icon = BitChordIcons.Queue,
+-                    contentDescription = "Up Next",
++                    contentDescription = tr("Up Next"),
+                     active = upNextOpen,
+                     onClick = onToggleUpNext,
+                 )
+                 TvTransportButton(
+                     icon = Icons.Rounded.MoreHoriz,
+-                    contentDescription = "More",
++                    contentDescription = tr("More"),
+                     onClick = onMore,
+                 )
+             }
+@@ -692,7 +693,7 @@ internal fun TvUpNext(
+     Column {
+         Row(verticalAlignment = Alignment.CenterVertically) {
+             Text(
+-                text = "Up Next",
++                text = tr("Up Next"),
+                 style = TvType.Headline,
+                 color = TvGlass.TextPrimary,
+                 modifier = Modifier.weight(1f),
+@@ -700,7 +701,7 @@ internal fun TvUpNext(
+             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                 TvTransportButton(
+                     icon = BitChordIcons.Shuffle,
+-                    contentDescription = "Shuffle",
++                    contentDescription = tr("Shuffle"),
+                     active = shuffle,
+                     size = 32.dp,
+                     onClick = onToggleShuffle,
+@@ -708,9 +709,9 @@ internal fun TvUpNext(
+                 TvTransportButton(
+                     icon = if (repeatMode == Player.REPEAT_MODE_ONE) null else BitChordIcons.Repeat,
+                     contentDescription = when (repeatMode) {
+-                        Player.REPEAT_MODE_ONE -> "Repeat One"
+-                        Player.REPEAT_MODE_ALL -> "Repeat All"
+-                        else -> "Repeat Off"
++                        Player.REPEAT_MODE_ONE -> tr("Repeat One")
++                        Player.REPEAT_MODE_ALL -> tr("Repeat All")
++                        else -> tr("Repeat Off")
+                     },
+                     active = repeatMode != Player.REPEAT_MODE_OFF,
+                     badge = if (repeatMode == Player.REPEAT_MODE_ONE) "1" else null,
+@@ -719,7 +720,7 @@ internal fun TvUpNext(
+                 )
+                 TvTransportButton(
+                     icon = BitChordIcons.Infinity,
+-                    contentDescription = "Autoplay",
++                    contentDescription = tr("Autoplay"),
+                     active = autoplay,
+                     size = 32.dp,
+                     onClick = onToggleAutoplay,
+@@ -728,7 +729,7 @@ internal fun TvUpNext(
+         }
+         if (upcoming.isEmpty()) {
+             Text(
+-                text = if (autoplay) "Similar music will play when this song ends." else "Nothing is queued after this song.",
++                text = if (autoplay) tr("Similar music will play when this song ends.") else tr("Nothing is queued after this song."),
+                 style = TvType.Callout,
+                 color = TvGlass.TextSecondary,
+                 modifier = Modifier
+@@ -829,16 +830,16 @@ internal fun TvNothingPlaying(onBrowse: () -> Unit, modifier: Modifier = Modifie
+             modifier = Modifier.size(58.dp),
+         )
+         Spacer(modifier = Modifier.height(19.dp))
+-        Text(text = "Not Playing", style = TvType.Title, color = TvGlass.TextPrimary)
++        Text(text = tr("Not Playing"), style = TvType.Title, color = TvGlass.TextPrimary)
+         Spacer(modifier = Modifier.height(6.dp))
+         Text(
+-            text = "Choose something from Home, Explore or your Library.",
++            text = tr("Choose something from Home, Explore or your Library."),
+             style = TvType.Callout,
+             color = TvGlass.TextSecondary,
+             textAlign = TextAlign.Center,
+             modifier = Modifier.widthIn(max = 384.dp),
+         )
+         Spacer(modifier = Modifier.height(21.dp))
+-        TvButton(text = "Browse Music", onClick = onBrowse, modifier = Modifier.width(208.dp).tvInitialFocus())
++        TvButton(text = tr("Browse Music"), onClick = onBrowse, modifier = Modifier.width(208.dp).tvInitialFocus())
+     }
+ }
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvArtistPage.kt b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvArtistPage.kt
+index 6f738cec..4af62fa1 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvArtistPage.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvArtistPage.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.tv.screens
+ 
++import com.music.bitchord.ui.tv.tr
+ import androidx.compose.foundation.interaction.MutableInteractionSource
+ import androidx.compose.foundation.interaction.collectIsFocusedAsState
+ import androidx.compose.foundation.layout.Arrangement
+@@ -164,7 +165,7 @@ internal fun TvArtistContent(
+                 if (topRelease != null) {
+                     item(key = "latest", contentType = "latest") {
+                         Column {
+-                            TvShelfTitle(title = "Latest Release")
++                            TvShelfTitle(title = tr("Latest Release"))
+                             TvLatestRelease(
+                                 item = topRelease,
+                                 onClick = { openShelfItem(topRelease, { onPlay(listOf(it), 0) }, onNavigateToDetail) },
+@@ -183,7 +184,7 @@ internal fun TvArtistContent(
+                         val top = remember(songs) { songs.take(MaxTopSongs) }
+                         val columns = remember(top) { top.chunked(SongsPerColumn) }
+                         Column {
+-                            TvShelfTitle(title = "Top Songs")
++                            TvShelfTitle(title = tr("Top Songs"))
+                             TvRow(
+                                 items = columns,
+                                 key = { it.first().videoId },
+@@ -235,7 +236,7 @@ internal fun TvArtistContent(
+                 if (about != null || stats.isNotEmpty()) {
+                     item(key = "about", contentType = "about") {
+                         Column {
+-                            TvShelfTitle(title = "About ${page?.title ?: title}")
++                            TvShelfTitle(title = tr("About %s", page?.title ?: title))
+                             TvAbout(
+                                 text = about,
+                                 stats = stats,
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvDetailParts.kt b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvDetailParts.kt
+index 97b4996a..7014cf99 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvDetailParts.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvDetailParts.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.tv.screens
+ 
++import com.music.bitchord.ui.tv.tr
+ import androidx.compose.foundation.interaction.MutableInteractionSource
+ import androidx.compose.foundation.interaction.collectIsFocusedAsState
+ import androidx.compose.foundation.layout.Arrangement
+@@ -56,14 +57,14 @@ internal fun TvActionRow(
+     ) {
+         TvCircleAction(
+             icon = BitChordIcons.Shuffle,
+-            contentDescription = "Shuffle",
++            contentDescription = tr("Shuffle"),
+             size = 43.dp,
+             enabled = canPlay,
+             onClick = onShuffle,
+         )
+         TvCircleAction(
+             icon = BitChordIcons.Play,
+-            contentDescription = "Play",
++            contentDescription = tr("Play"),
+             size = 58.dp,
+             iconScale = 0.5f,
+             resting = playColor ?: TvGlass.AppleRed,
+@@ -74,7 +75,7 @@ internal fun TvActionRow(
+         if (subscribed != null) {
+             TvCircleAction(
+                 icon = if (subscribed) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+-                contentDescription = if (subscribed) "Unsubscribe" else "Subscribe",
++                contentDescription = if (subscribed) tr("Unsubscribe") else tr("Subscribe"),
+                 size = 43.dp,
+                 onClick = onToggleSubscription,
+             )
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvDetailScreen.kt b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvDetailScreen.kt
+index b9602ffc..49763dc0 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvDetailScreen.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvDetailScreen.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.tv.screens
+ 
++import com.music.bitchord.ui.tv.tr
+ import android.Manifest
+ import android.os.Build
+ import androidx.activity.compose.rememberLauncherForActivityResult
+@@ -228,10 +229,10 @@ private fun TvReleaseContent(
+                 is UiState.Error -> item(key = "error") {
+                     if (songsState.message.contains("permission", ignoreCase = true)) {
+                         TvEmptyState(
+-                            title = "Allow Access to Music",
+-                            message = "BitChord needs permission to read music on this TV and on connected USB drives.",
++                            title = tr("Allow Access to Music"),
++                            message = tr("BitChord needs permission to read music on this TV and on connected USB drives."),
+                             modifier = Modifier.height(224.dp),
+-                            action = { TvButton(text = "Allow Access", onClick = onRequestPermission) },
++                            action = { TvButton(text = tr("Allow Access"), onClick = onRequestPermission) },
+                         )
+                     } else {
+                         TvErrorState(message = songsState.message, onRetry = onRetry, modifier = Modifier.height(224.dp))
+@@ -240,8 +241,8 @@ private fun TvReleaseContent(
+                 is UiState.Success -> if (songs.isEmpty()) {
+                     item(key = "empty") {
+                         TvEmptyState(
+-                            title = "No Songs",
+-                            message = "There's nothing to play here yet.",
++                            title = tr("No Songs"),
++                            message = tr("There's nothing to play here yet."),
+                             modifier = Modifier.height(208.dp),
+                         )
+                     }
+@@ -264,7 +265,7 @@ private fun TvReleaseContent(
+             // the playlist's own — as the phone does.
+             if (suggested.isNotEmpty()) {
+                 item(key = "suggestedTitle") {
+-                    TvShelfTitle(title = "Suggestions", modifier = Modifier.padding(top = 24.dp, bottom = 6.dp))
++                    TvShelfTitle(title = tr("Suggestions"), modifier = Modifier.padding(top = 24.dp, bottom = 6.dp))
+                 }
+                 itemsIndexed(suggested, key = { index, song -> "s:${song.videoId}#$index" }) { index, song ->
+                     TvTrackLine(
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvHomeScreen.kt b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvHomeScreen.kt
+index 8ccee273..c5c8e5ff 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvHomeScreen.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvHomeScreen.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.tv.screens
+ 
++import com.music.bitchord.ui.tv.tr
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+@@ -66,8 +67,8 @@ fun TvHomeScreen(
+         is UiState.Success -> {
+             if (state.data.isEmpty()) {
+                 TvEmptyState(
+-                    title = "Nothing Here Yet",
+-                    message = "Sign in from Settings, or check your connection, to see your recommendations.",
++                    title = tr("Nothing Here Yet"),
++                    message = tr("Sign in from Settings, or check your connection, to see your recommendations."),
+                     modifier = modifier,
+                 )
+             } else {
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvLibraryScreen.kt b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvLibraryScreen.kt
+index df1cd42b..b91a9dad 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvLibraryScreen.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvLibraryScreen.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.tv.screens
+ 
++import com.music.bitchord.ui.tv.tr
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.PaddingValues
+@@ -52,9 +53,9 @@ import kotlinx.coroutines.launch
+ 
+ /** One entry in Library's sidebar. [key] survives the library reloading under it. */
+ private sealed class LibraryCategory(val key: String, val title: String) {
+-    data object RecentlyPlayed : LibraryCategory("recent", "Recently Played")
+-    data object Liked : LibraryCategory("liked", "Liked Songs")
+-    data object Songs : LibraryCategory("songs", "Songs")
++    data object RecentlyPlayed : LibraryCategory("recent", tr("Recently Played"))
++    data object Liked : LibraryCategory("liked", tr("Liked Songs"))
++    data object Songs : LibraryCategory("songs", tr("Songs"))
+     class Collection(val shelf: HomeShelf) : LibraryCategory("shelf:${shelf.title}", shelf.title)
+ }
+ 
+@@ -120,24 +121,24 @@ fun TvLibraryScreen(
+             }
+             item(key = "downloads") {
+                 TvListRow(
+-                    title = "Downloaded",
++                    title = tr("Downloaded"),
+                     resting = Color.Transparent,
+                     trailingIcon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+-                    onClick = { onNavigateToDetail("local:downloads", "Downloaded", "", null, BrowseType.PLAYLIST) },
++                    onClick = { onNavigateToDetail("local:downloads", tr("Downloaded"), "", null, BrowseType.PLAYLIST) },
+                 )
+             }
+             item(key = "device") {
+                 TvListRow(
+-                    title = "On This Device",
++                    title = tr("On This Device"),
+                     resting = Color.Transparent,
+                     trailingIcon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+-                    onClick = { onNavigateToDetail("local:all", "On This Device", "", null, BrowseType.PLAYLIST) },
++                    onClick = { onNavigateToDetail("local:all", tr("On This Device"), "", null, BrowseType.PLAYLIST) },
+                 )
+             }
+             if (!signedIn) {
+                 item(key = "signin") {
+                     TvListRow(
+-                        title = "Sign In…",
++                        title = tr("Sign In…"),
+                         resting = Color.Transparent,
+                         onClick = onOpenAccount,
+                     )
+@@ -213,7 +214,7 @@ private fun TvRecentlyPlayed(
+         UiState.Loading -> TvPaneLoading()
+         is UiState.Error -> TvErrorState(message = state.message, onRetry = { viewModel.loadHistory() })
+         is UiState.Success -> if (state.data.isEmpty()) {
+-            TvEmptyState(title = "Nothing Played Yet", message = "Songs you play show up here.")
++            TvEmptyState(title = tr("Nothing Played Yet"), message = tr("Songs you play show up here."))
+         } else {
+             TvLibrarySongs(state.data, playingId, isPlaying, onPlay, onSongMenu)
+         }
+@@ -229,7 +230,7 @@ private fun TvLibrarySongs(
+     onSongMenu: (Song) -> Unit,
+ ) {
+     if (songs.isEmpty()) {
+-        TvEmptyState(title = "No Songs", message = "There's nothing here yet.")
++        TvEmptyState(title = tr("No Songs"), message = tr("There's nothing here yet."))
+         return
+     }
+     LazyColumn(
+@@ -295,7 +296,7 @@ private fun TvLibraryBanner(message: String, onRetry: () -> Unit) {
+                 color = TvGlass.TextSecondary,
+                 maxLines = 1,
+             )
+-            TvButton(text = "Reload Library", onClick = onRetry)
++            TvButton(text = tr("Reload Library"), onClick = onRetry)
+         }
+     }
+ }
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvSearchScreen.kt b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvSearchScreen.kt
+index 4eb89cd4..01ab5397 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvSearchScreen.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvSearchScreen.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.tv.screens
+ 
++import com.music.bitchord.ui.tv.tr
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+@@ -151,7 +152,7 @@ fun TvSearchScreen(
+                 TvTextField(
+                     value = query,
+                     onValueChange = viewModel::onQueryChange,
+-                    placeholder = "Artists, Songs, Albums and More",
++                    placeholder = tr("Artists, Songs, Albums and More"),
+                     leadingIcon = Icons.Rounded.Search,
+                     imeAction = ImeAction.Search,
+                     onImeAction = {
+@@ -227,8 +228,8 @@ fun TvSearchScreen(
+             is UiState.Success -> if (deduped.isEmpty()) {
+                 item(key = "empty") {
+                     TvEmptyState(
+-                        title = "No Results",
+-                        message = "Nothing matched “$query”. Check the spelling or try other words.",
++                        title = tr("No Results"),
++                        message = tr("Nothing matched “%s”. Check the spelling or try other words.", query),
+                         modifier = Modifier.height(256.dp),
+                     )
+                 }
+@@ -270,8 +271,8 @@ private fun LazyListScope.idleContent(
+     if (history.isEmpty()) {
+         item(key = "idleEmpty") {
+             TvEmptyState(
+-                title = "Search BitChord",
+-                message = "Find songs, albums, artists and playlists.",
++                title = tr("Search BitChord"),
++                message = tr("Find songs, albums, artists and playlists."),
+                 modifier = Modifier.height(240.dp),
+             )
+         }
+@@ -279,8 +280,8 @@ private fun LazyListScope.idleContent(
+     }
+     item(key = "recentTitle") {
+         TvShelfTitle(
+-            title = "Recent Searches",
+-            trailing = { TvButton(text = "Clear", onClick = onClearHistory) },
++            title = tr("Recent Searches"),
++            trailing = { TvButton(text = tr("Clear"), onClick = onClearHistory) },
+             modifier = Modifier.padding(top = 6.dp, bottom = 5.dp),
+         )
+     }
+@@ -329,19 +330,19 @@ private fun LazyListScope.groupedResults(
+     val browse = results.filterIsInstance<SearchResult.Browse>().map { it.item }
+ 
+     item(key = "top") {
+-        TvShelf(title = "Top Results", items = results.take(10), key = { it.resultKey() }) { result ->
++        TvShelf(title = tr("Top Results"), items = results.take(10), key = { it.resultKey() }) { result ->
+             ResultLockup(result, onPlaySong, onOpen, onSongMenu)
+         }
+     }
+     if (songs.isNotEmpty()) {
+-        item(key = "songsTitle") { TvShelfTitle(title = "Songs") }
++        item(key = "songsTitle") { TvShelfTitle(title = tr("Songs")) }
+         songGrid(songs.take(12), onPlaySong, onSongMenu, keyPrefix = "song")
+     }
+     listOf(
+-        BrowseType.ARTIST to "Artists",
+-        BrowseType.ALBUM to "Albums",
+-        BrowseType.PLAYLIST to "Playlists",
+-        BrowseType.OTHER to "More",
++        BrowseType.ARTIST to tr("Artists"),
++        BrowseType.ALBUM to tr("Albums"),
++        BrowseType.PLAYLIST to tr("Playlists"),
++        BrowseType.OTHER to tr("More"),
+     ).forEach { (type, title) ->
+         val group = browse.filter { it.type == type }
+         if (group.isNotEmpty()) {
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvSettingsScreen.kt b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvSettingsScreen.kt
+index 8fdfe53f..530a3313 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvSettingsScreen.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvSettingsScreen.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.ui.tv.screens
+ 
++import com.music.bitchord.ui.tv.tr
+ import androidx.compose.animation.AnimatedContent
+ import androidx.compose.animation.fadeIn
+ import androidx.compose.animation.fadeOut
+@@ -53,7 +54,7 @@ import com.music.bitchord.ui.tv.theme.TvType
+ // Discord Rich Presence is hidden on TV for now; TvDiscordDialog is kept for when it returns.
+ private enum class SettingsSheet { Theme, RefreshRate, Equalizer, Scrobbling, LyricsSources, Update, About }
+ 
+-private const val DefaultBlurb = "Playback, sound and display preferences for BitChord on this TV."
++private val DefaultBlurb get() = tr("Playback, sound and display preferences for BitChord on this TV.")
+ 
+ /**
+  * Settings, as tvOS lays it out: the app on the left with a plain description of
+@@ -133,37 +134,37 @@ fun TvSettingsScreen(
+             contentPadding = PaddingValues(end = TvDimensions.SafeMarginHorizontal, bottom = 38.dp),
+             verticalArrangement = Arrangement.spacedBy(5.dp),
+         ) {
+-            item { TvListHeader("Account") }
++            item { TvListHeader(tr("Account")) }
+             item {
+                 TvListRow(
+                     title = "YouTube Music",
+-                    value = if (signedIn) account?.name ?: "Signed In" else "Sign In",
+-                    onFocused = { blurb = "Your library, playlists and recommendations come from this account." },
++                    value = if (signedIn) account?.name ?: tr("Signed In") else tr("Sign In"),
++                    onFocused = { blurb = tr("Your library, playlists and recommendations come from this account.") },
+                     onClick = onOpenAccount,
+                 )
+             }
+ 
+-            item { TvListHeader("Playback") }
++            item { TvListHeader(tr("Playback")) }
+             item {
+                 TvListRow(
+-                    title = "Automix",
++                    title = tr("Automix"),
+                     // Its models are fetched on first use; until then songs crossfade normally.
+                     value = when (val models = automixModels) {
+                         is com.music.bitchord.playback.smart.AutomixModels.State.Downloading ->
+-                            if (automix) "Downloading ${(models.fraction * 100).toInt()}%" else onOff(false)
++                            if (automix) tr("Downloading %s", "${(models.fraction * 100).toInt()}%") else onOff(false)
+                         com.music.bitchord.playback.smart.AutomixModels.State.Failed ->
+-                            if (automix) "Download failed" else onOff(false)
++                            if (automix) tr("Download failed") else onOff(false)
+                         else -> onOff(automix)
+                     },
+-                    onFocused = { blurb = "Blends one song into the next, matched to their tempo." },
++                    onFocused = { blurb = tr("Blends one song into the next, matched to their tempo.") },
+                     onClick = { AppSettings.setSmartFadeEnabled(!automix) },
+                 )
+             }
+             item {
+                 TvListRow(
+-                    title = "Crossfade",
++                    title = tr("Crossfade"),
+                     value = if (crossfade > 0) "$crossfade s" else "Off",
+-                    onFocused = { blurb = "Fades each song out as the next one fades in. Select to change the length." },
++                    onFocused = { blurb = tr("Fades each song out as the next one fades in. Select to change the length.") },
+                     onClick = {
+                         AppSettings.setCrossfadeSeconds(
+                             when (crossfade) {
+@@ -178,35 +179,35 @@ fun TvSettingsScreen(
+             }
+             item {
+                 TvListRow(
+-                    title = "Autoplay",
++                    title = tr("Autoplay"),
+                     value = onOff(autoplay),
+-                    onFocused = { blurb = "When the queue ends, keeps playing music similar to what you were listening to." },
++                    onFocused = { blurb = tr("When the queue ends, keeps playing music similar to what you were listening to.") },
+                     onClick = { AppSettings.setAutoplay(!autoplay) },
+                 )
+             }
+             item {
+                 TvListRow(
+-                    title = "Skip Silence",
++                    title = tr("Skip Silence"),
+                     value = onOff(skipSilence),
+-                    onFocused = { blurb = "Skips over silent stretches at the start and end of songs." },
++                    onFocused = { blurb = tr("Skips over silent stretches at the start and end of songs.") },
+                     onClick = { AppSettings.setSkipSilence(!skipSilence) },
+                 )
+             }
+ 
+-            item { TvListHeader("Sound") }
++            item { TvListHeader(tr("Sound")) }
+             item {
+                 TvListRow(
+-                    title = "Equalizer",
++                    title = tr("Equalizer"),
+                     value = onOff(eqEnabled),
+-                    onFocused = { blurb = "Shape the sound with presets or seven bands of your own." },
++                    onFocused = { blurb = tr("Shape the sound with presets or seven bands of your own.") },
+                     onClick = { sheet = SettingsSheet.Equalizer },
+                 )
+             }
+             item {
+                 TvListRow(
+-                    title = "Spatial Audio",
++                    title = tr("Spatial Audio"),
+                     value = onOff(spatial),
+-                    onFocused = { blurb = "Widens stereo music using the TV's audio virtualizer, where it has one." },
++                    onFocused = { blurb = tr("Widens stereo music using the TV's audio virtualizer, where it has one.") },
+                     onClick = {
+                         TvSettings.setSpatialAudioEnabled(!spatial)
+                         TvSpatialAudioEngine.setEnabled(!spatial)
+@@ -215,9 +216,9 @@ fun TvSettingsScreen(
+             }
+             item {
+                 TvListRow(
+-                    title = "Sound Check",
++                    title = tr("Sound Check"),
+                     value = onOff(loudness),
+-                    onFocused = { blurb = "Plays every song at the same perceived loudness." },
++                    onFocused = { blurb = tr("Plays every song at the same perceived loudness.") },
+                     onClick = { AppSettings.setLoudnessNormalization(!loudness) },
+                 )
+             }
+@@ -225,67 +226,67 @@ fun TvSettingsScreen(
+                 TvListRow(
+                     title = "USB DAC",
+                     value = onOff(usbDac),
+-                    onFocused = { blurb = "Sends audio straight to a connected USB DAC, unchanged, when one is attached." },
++                    onFocused = { blurb = tr("Sends audio straight to a connected USB DAC, unchanged, when one is attached.") },
+                     onClick = { AppSettings.setPreferUsbDac(!usbDac) },
+                 )
+             }
+ 
+-            item { TvListHeader("Now Playing") }
++            item { TvListHeader(tr("Now Playing")) }
+             item {
+                 TvListRow(
+-                    title = "Synced Lyrics",
++                    title = tr("Synced Lyrics"),
+                     value = onOff(syncedLyrics),
+-                    onFocused = { blurb = "Lyrics that follow along with the song, line by line." },
++                    onFocused = { blurb = tr("Lyrics that follow along with the song, line by line.") },
+                     onClick = { AppSettings.setSyncedLyrics(!syncedLyrics) },
+                 )
+             }
+             item {
+                 TvListRow(
+-                    title = "Lyrics Sources",
+-                    value = "${lyricsSources.size} On",
+-                    onFocused = { blurb = "Choose which lyric databases to ask, and in what order." },
++                    title = tr("Lyrics Sources"),
++                    value = tr("%s On", lyricsSources.size),
++                    onFocused = { blurb = tr("Choose which lyric databases to ask, and in what order.") },
+                     onClick = { sheet = SettingsSheet.LyricsSources },
+                 )
+             }
+             item {
+                 TvListRow(
+-                    title = "Motion Artwork",
++                    title = tr("Motion Artwork"),
+                     value = onOff(canvas),
+-                    onFocused = { blurb = "Plays a song's looping video artwork behind the player, when it has one." },
++                    onFocused = { blurb = tr("Plays a song's looping video artwork behind the player, when it has one.") },
+                     onClick = { AppSettings.setAnimatedCanvas(!canvas) },
+                 )
+             }
+             item {
+                 TvListRow(
+-                    title = "Motion Artwork in Lyrics",
++                    title = tr("Motion Artwork in Lyrics"),
+                     value = onOff(lyricsCanvas),
+-                    onFocused = { blurb = "Keeps the video artwork playing behind full-screen lyrics." },
++                    onFocused = { blurb = tr("Keeps the video artwork playing behind full-screen lyrics.") },
+                     onClick = { TvSettings.setTvLyricsCanvasEnabled(!lyricsCanvas) },
+                 )
+             }
+             item {
+                 TvListRow(
+-                    title = "Stats for Nerds",
++                    title = tr("Stats for Nerds"),
+                     value = onOff(nerdStats),
+-                    onFocused = { blurb = "Shows the codec, bitrate and sample rate of what's playing." },
++                    onFocused = { blurb = tr("Shows the codec, bitrate and sample rate of what's playing.") },
+                     onClick = { AppSettings.setShowNerdStats(!nerdStats) },
+                 )
+             }
+ 
+-            item { TvListHeader("Display") }
++            item { TvListHeader(tr("Display")) }
+             item {
+                 TvListRow(
+-                    title = "Appearance",
++                    title = tr("Appearance"),
+                     value = AppThemeOption.fromId(themeId).title,
+-                    onFocused = { blurb = "The background behind BitChord's pages." },
++                    onFocused = { blurb = tr("The background behind BitChord's pages.") },
+                     onClick = { sheet = SettingsSheet.Theme },
+                 )
+             }
+             item {
+                 TvListRow(
+-                    title = "Player Background",
+-                    value = playerStyle.label,
+-                    onFocused = { blurb = "What Now Playing shows behind the song: the artwork's colours, or AMOLED's pure black." },
++                    title = tr("Player Background"),
++                    value = tr(playerStyle.label),
++                    onFocused = { blurb = tr("What Now Playing shows behind the song: the artwork's colours, or AMOLED's pure black.") },
+                     onClick = {
+                         val styles = TvPlayerStyle.entries
+                         TvSettings.setTvPlayerStyle(styles[(playerStyle.ordinal + 1) % styles.size])
+@@ -294,9 +295,9 @@ fun TvSettingsScreen(
+             }
+             item {
+                 TvListRow(
+-                    title = "Interface Size",
++                    title = tr("Interface Size"),
+                     value = "${(uiScale * 100).toInt()}%",
+-                    onFocused = { blurb = "Makes everything larger or smaller. Select to step through sizes." },
++                    onFocused = { blurb = tr("Makes everything larger or smaller. Select to step through sizes.") },
+                     onClick = {
+                         val steps = listOf(0.8f, 0.9f, 1f, 1.1f, 1.2f, 1.3f)
+                         val next = steps.firstOrNull { it > uiScale + 0.01f } ?: steps.first()
+@@ -306,59 +307,59 @@ fun TvSettingsScreen(
+             }
+             item {
+                 TvListRow(
+-                    title = "Refresh Rate",
++                    title = tr("Refresh Rate"),
+                     value = refreshRate.label.substringBefore(" ("),
+-                    onFocused = { blurb = "How often the screen redraws while you browse." },
++                    onFocused = { blurb = tr("How often the screen redraws while you browse.") },
+                     onClick = { sheet = SettingsSheet.RefreshRate },
+                 )
+             }
+             item {
+                 TvListRow(
+-                    title = "Reduce Motion",
++                    title = tr("Reduce Motion"),
+                     value = onOff(reduceMotion),
+-                    onFocused = { blurb = "Calms the moving background and other decorative animation." },
++                    onFocused = { blurb = tr("Calms the moving background and other decorative animation.") },
+                     onClick = { AppSettings.setReduceAnimation(!reduceMotion) },
+                 )
+             }
+             item {
+                 TvListRow(
+-                    title = "Reduce Transparency",
++                    title = tr("Reduce Transparency"),
+                     value = onOff(reduceTransparency),
+-                    onFocused = { blurb = "Replaces blurred backgrounds with solid ones. Helps on slower TVs." },
++                    onFocused = { blurb = tr("Replaces blurred backgrounds with solid ones. Helps on slower TVs.") },
+                     onClick = { AppSettings.setReduceDynamicBlur(!reduceTransparency) },
+                 )
+             }
+ 
+-            item { TvListHeader("Connections") }
++            item { TvListHeader(tr("Connections")) }
+             item {
+                 TvListRow(
+-                    title = "Scrobbling",
+-                    onFocused = { blurb = "Last.fm and ListenBrainz." },
++                    title = tr("Scrobbling"),
++                    onFocused = { blurb = tr("Last.fm and ListenBrainz.") },
+                     onClick = { sheet = SettingsSheet.Scrobbling },
+                 )
+             }
+ 
+-            item { TvListHeader("General") }
++            item { TvListHeader(tr("General")) }
+             if (update != null) {
+                 item {
+                     TvListRow(
+-                        title = "Software Update",
+-                        value = "${update?.version.orEmpty()} Available",
+-                        onFocused = { blurb = "Download and install the new version of BitChord for TV." },
++                        title = tr("Software Update"),
++                        value = tr("%s Available", update?.version.orEmpty()),
++                        onFocused = { blurb = tr("Download and install the new version of BitChord for TV.") },
+                         onClick = { sheet = SettingsSheet.Update },
+                     )
+                 }
+             }
+             item {
+                 TvListRow(
+-                    title = "Set Up Again",
+-                    onFocused = { blurb = "Go through the first-time setup again." },
++                    title = tr("Set Up Again"),
++                    onFocused = { blurb = tr("Go through the first-time setup again.") },
+                     onClick = onRunSetupAgain,
+                 )
+             }
+             item {
+                 TvListRow(
+-                    title = "About",
++                    title = tr("About"),
+                     value = BuildConfig.VERSION_NAME,
+                     onFocused = { blurb = DefaultBlurb },
+                     onClick = { sheet = SettingsSheet.About },
+@@ -379,4 +380,4 @@ fun TvSettingsScreen(
+     }
+ }
+ 
+-private fun onOff(value: Boolean) = if (value) "On" else "Off"
++private fun onOff(value: Boolean) = if (value) tr("On") else tr("Off")
+diff --git a/tv/src/test/java/com/music/bitchord/ui/tv/TvItalianTest.kt b/tv/src/test/java/com/music/bitchord/ui/tv/TvItalianTest.kt
+new file mode 100644
+index 00000000..c01af34b
+--- /dev/null
++++ b/tv/src/test/java/com/music/bitchord/ui/tv/TvItalianTest.kt
+@@ -0,0 +1,26 @@
++package com.music.bitchord.ui.tv
++
++import java.util.Locale
++import org.junit.After
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++class TvItalianTest {
++    private val before = Locale.getDefault()
++
++    @After fun restore() = Locale.setDefault(before)
++
++    @Test fun everyTranslationKeepsItsPlaceholders() {
++        fun count(text: String) = Regex("%s").findAll(text).count()
++        ITALIAN.forEach { (english, italian) -> assertEquals(english, count(english), count(italian)) }
++    }
++
++    @Test fun italianOnlyOnAnItalianDevice() {
++        Locale.setDefault(Locale.ITALY)
++        assertEquals("Impostazioni", tr("Settings"))
++        assertEquals("Aggiunto a “100% x”", tr("Added to “%s”", "100% x"))
++        assertEquals("Not translated", tr("Not translated"))
++        Locale.setDefault(Locale.US)
++        assertEquals("Settings", tr("Settings"))
++    }
++}

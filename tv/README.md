@@ -1,0 +1,29 @@
+# BitChord Plus for TV
+
+Our version of BitChord for Google TV, Android TV and Fire TV. It is the official TV app
+([TeamBitChord/BitChord](https://github.com/TeamBitChord/BitChord), GPL-3.0) with the changes in
+`patches/` on top. It has its own app id (`com.music.bitchord.tv.plus`) and signing key, so it
+installs beside the official app and never replaces it.
+
+| Path | What it is |
+| --- | --- |
+| `upstream.txt` | The official commit the patches apply to |
+| `patches/*.patch` | Our changes, applied in name order |
+| `prepare.sh` | Fetches that commit and applies the patches: the complete source of our app |
+| `screens.sh` | Opens the app in an emulator and takes pictures of the main screens |
+
+## Build
+
+```bash
+tv/prepare.sh /tmp/bitchord-tv
+cd /tmp/bitchord-tv
+CI=1 ./gradlew :tv:assemblePlusRelease
+```
+
+It needs JDK 21 and an Android SDK with `platforms;android-37.0`. Without `keystore.properties` the
+APK is signed with the debug key and can't update an installed copy.
+
+## A new official version
+
+Put its commit in `upstream.txt`, run `prepare.sh`, fix the patch that no longer applies, and write
+it again with `git diff`. New texts stay in English until they are added to `TvItalian.kt`.
