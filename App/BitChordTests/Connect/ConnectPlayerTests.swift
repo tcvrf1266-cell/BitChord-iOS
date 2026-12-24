@@ -48,6 +48,8 @@ final class ConnectPlayerTests: XCTestCase {
         XCTAssertEqual(loaded, [list[0].videoId], "the song picked here is sent there")
         XCTAssertNil(harness.engine.currentItem, "and nothing is opened on this device")
 
+        // It began where it was told to, and later reports move the clock on.
+        speaker.received(playing(list[0], atMs: 0))
         speaker.received(playing(list[0], atMs: 42_000))
         XCTAssertTrue(player.isPlaying)
         XCTAssertFalse(harness.engine.isPlaying)
