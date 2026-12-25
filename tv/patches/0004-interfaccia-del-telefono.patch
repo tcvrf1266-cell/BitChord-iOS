@@ -1,5 +1,5 @@
 diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
-index cf1df44..1748a9a 100644
+index cf1df44..045449f 100644
 --- a/app/src/main/java/com/music/bitchord/MainActivity.kt
 +++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
 @@ -1,5 +1,15 @@
@@ -18,7 +18,15 @@ index cf1df44..1748a9a 100644
  import android.Manifest
  import android.content.Context
  import android.content.Intent
-@@ -453,7 +463,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
+@@ -220,7 +230,6 @@ import com.music.bitchord.playback.QueueBuilder
+ import com.music.bitchord.playback.QueueCoordinator
+ import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
+ import com.music.bitchord.playback.QueueShuffle
+-import com.music.bitchord.playback.ChristmasProgress
+ import com.music.bitchord.ui.screens.isSpeedDialSource
+ import com.music.bitchord.playback.QueueSource
+ import com.music.bitchord.playback.cast.CastController
+@@ -453,7 +462,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
      if (continuation == null) songs else emptyList()
  
  
@@ -27,7 +35,7 @@ index cf1df44..1748a9a 100644
      override fun onCreate(savedInstanceState: Bundle?) {
          super.onCreate(savedInstanceState)
          enableEdgeToEdge()
-@@ -501,6 +511,7 @@ class MainActivity : AppCompatActivity() {
+@@ -501,6 +510,7 @@ class MainActivity : AppCompatActivity() {
                      LocalOverscrollFactory provides iosOverscrollFactory,
                      LocalLiquidGlassEnabled provides liquidGlassEnabled,
                      LocalAppBackdrop provides appBackdrop,
@@ -35,7 +43,7 @@ index cf1df44..1748a9a 100644
                  ) {
                  // The window's width, measured rather than asked for.
                  //
-@@ -628,7 +639,7 @@ private fun BitChordApp(
+@@ -628,7 +638,7 @@ private fun BitChordApp(
      // The Top Picks and mood artwork loop forever; nobody sees it with the
      // app in the background or Now Playing pulled up over the page.
      val appForeground = com.music.bitchord.ui.rememberIsForeground()
@@ -44,7 +52,66 @@ index cf1df44..1748a9a 100644
      // Top Picks turns over each hour; coming back to the app after a
      // turn-over is an open too.
      LaunchedEffect(appForeground) {
-@@ -3106,6 +3117,15 @@ private fun BitChordApp(
+@@ -1893,58 +1903,6 @@ private fun BitChordApp(
+             title,
+         )
+     }
+-    /**
+-     * Home's Santa cap: a Christmas playlist, played as
+-     * [MainViewModel.ChristmasPlaylist.shuffle] says.
+-     *
+-     * In order, it picks up after the last of the playlist's tracks played
+-     * (the first, the first time) with shuffle off, and the queue pages in
+-     * the rest of the playlist as it plays, as a playlist page's Play does. Shuffled, shuffle goes on before the queue is built, as a release
+-     * page's Shuffle does, so the whole queue comes out shuffled, from a
+-     * random track.
+-     */
+-    val playChristmas: () -> Unit = {
+-        if (!refusedByHost()) {
+-            viewModel.christmasPlaylist { result ->
+-                result.fold(
+-                    onSuccess = { playlist ->
+-                        val label = context.getString(R.string.christmas_playlist)
+-                        val queue = playlist.songs.map {
+-                            it.copy(
+-                                playbackSource = label,
+-                                playbackSourceType = PlaybackSourceType.BROWSE,
+-                                playbackSourceId = playlist.browseId,
+-                            )
+-                        }
+-                        val source = QueueSource(label, PlaybackSourceType.BROWSE, playlist.browseId)
+-                        if (playlist.shuffle) {
+-                            QueueShuffle.enableForNextQueue()
+-                            playFrom(queue, playlist.start, source)
+-                        } else {
+-                            QueueShuffle.disableForNextQueue()
+-                            // All of a short playlist goes in the player, so the
+-                            // tracks queued after its last — the ones already
+-                            // heard — can be scrolled to and played again. A
+-                            // longer one keeps the usual window.
+-                            val whole = playlist.continuation == null &&
+-                                queue.size <= ChristmasProgress.FULL_QUEUE_MAX
+-                            playFrom(
+-                                queue,
+-                                playlist.start,
+-                                source,
+-                                boundedContext = playlist.continuation != null,
+-                                continuationToken = playlist.continuation,
+-                                fullQueue = whole,
+-                            )
+-                        }
+-                    },
+-                    onFailure = {
+-                        Toast.makeText(context, context.getString(R.string.couldnt_load_tracks), Toast.LENGTH_SHORT).show()
+-                    },
+-                )
+-            }
+-        }
+-    }
+     val addToQueue: (Song) -> Unit = { song ->
+         scope.launch {
+             if (refusedByHost()) return@launch
+@@ -3106,6 +3064,15 @@ private fun BitChordApp(
          // drawn over a page, then the alerts drawn over everything. Each sheet
          // and dialog further down registers its own handler as it opens, and
          // so outranks all of these while it is up.
@@ -60,7 +127,7 @@ index cf1df44..1748a9a 100644
          BackHandler(enabled = canGoBack, onBack = goBack)
          // Replay's stories and its share sheet are drawn over everything, and
          // unwind in the order they were opened. Only while there is a summary
-@@ -3140,6 +3160,7 @@ private fun BitChordApp(
+@@ -3140,6 +3107,7 @@ private fun BitChordApp(
              Row(
                  Modifier
                      .fillMaxSize()
@@ -68,7 +135,7 @@ index cf1df44..1748a9a 100644
                      .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
              ) {
                  Box(Modifier.weight(1f).fillMaxHeight()) {
-@@ -3188,6 +3209,7 @@ private fun BitChordApp(
+@@ -3188,6 +3156,7 @@ private fun BitChordApp(
                              }
                          },
                          modifier = Modifier
@@ -76,7 +143,15 @@ index cf1df44..1748a9a 100644
                              .hazeSource(hazeState)
                              .then(
                                  if (glassActive) {
-@@ -4063,17 +4085,18 @@ private fun BitChordApp(
+@@ -3758,7 +3727,6 @@ private fun BitChordApp(
+                                     artworkMotion = artworkMotion,
+                                     replayYear = replayYearBadge,
+                                     homeLayout = homeLayout,
+-                                    onSantaCapTap = playChristmas,
+                                     onTopPickLongPress = { pick ->
+                                         pick.browseId?.let { browseId ->
+                                             onShelfLongPress(
+@@ -4063,17 +4031,18 @@ private fun BitChordApp(
                          // A pushed page keeps its saved state — a scroll position,
                          // a search typed into Settings — for as long as it is on
                          // the stack, so coming back to it finds it as it was left.
@@ -98,7 +173,7 @@ index cf1df44..1748a9a 100644
                                  pageStates.SaveableStateProvider(key, pageContent)
                              }
                          }
-@@ -4203,7 +4226,7 @@ private fun BitChordApp(
+@@ -4203,7 +4172,7 @@ private fun BitChordApp(
                              route != null || detail != null || selectedMoodGenre != null -> goBack
                              else -> null
                          },
@@ -107,7 +182,7 @@ index cf1df44..1748a9a 100644
                          // Only on the Search tab itself, not on anything pushed over it.
                          accessory = if (
                              selectedTab == TAB_SEARCH && route == null && detail == null && selectedMoodGenre == null
-@@ -4216,7 +4239,7 @@ private fun BitChordApp(
+@@ -4216,7 +4185,7 @@ private fun BitChordApp(
                                  LaunchedEffect(searchFocusRequested) {
                                      if (searchFocusRequested) {
                                          searchFieldFocus.requestFocus()
@@ -116,7 +191,7 @@ index cf1df44..1748a9a 100644
                                          searchFocusRequested = false
                                      }
                                  }
-@@ -4539,6 +4562,7 @@ private fun BitChordApp(
+@@ -4539,6 +4508,7 @@ private fun BitChordApp(
                      val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
                      if (glassActive) Column(
                          modifier = Modifier
@@ -124,7 +199,7 @@ index cf1df44..1748a9a 100644
                              .align(Alignment.BottomCenter)
                              .widthIn(max = FLOATING_BAR_MAX_WIDTH)
                              .fillMaxWidth()
-@@ -4578,6 +4602,7 @@ private fun BitChordApp(
+@@ -4578,6 +4548,7 @@ private fun BitChordApp(
                          )
                      } else Column(
                          modifier = Modifier
@@ -132,7 +207,7 @@ index cf1df44..1748a9a 100644
                              .align(Alignment.BottomCenter)
                              // Capped and centred rather than run to the page's edges
                              // — see [FLOATING_BAR_MAX_WIDTH]. It sits on the Column
-@@ -4612,7 +4637,7 @@ private fun BitChordApp(
+@@ -4612,7 +4583,7 @@ private fun BitChordApp(
                                  onBlockedControl = showHostOnlyNotice,
                                  dock = activeDock,
                                  pull = playerSheetMotion.takeIf { !reducePlayerMotion },
@@ -141,7 +216,7 @@ index cf1df44..1748a9a 100644
                                  autoMixArtwork = miniArtwork,
                              )
                              Spacer(Modifier.height(8.dp))
-@@ -5882,6 +5907,13 @@ private fun BitChordApp(
+@@ -5882,6 +5853,13 @@ private fun BitChordApp(
  
          // ---- Google sign-in (full screen WebView) ----
          webSession?.let { mode ->
@@ -155,7 +230,7 @@ index cf1df44..1748a9a 100644
              BackHandler { webSession = null }
              // Raised by "Use this channel", read by the browser as "take the
              // session from the page as it now stands". A counter rather than a
-@@ -6649,7 +6681,8 @@ private fun FrostedMenuPanel(
+@@ -6649,7 +6627,8 @@ private fun FrostedMenuPanel(
                          )
                      },
                  )
@@ -182,6 +257,19 @@ index 53f1189..a628230 100644
      fun setOnboardingComplete() {
          onboardingComplete.value = true
          prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETE, true).apply()
+diff --git a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
+index d052ae3..dd972b3 100644
+--- a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
++++ b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
+@@ -4938,8 +4938,6 @@ class PlaybackService : MediaLibraryService() {
+         // The entry this track is read from now counts as played — the only
+         // kind the Cached songs folder lists. See [AudioCache.Origin].
+         mediaItem?.let { AudioCache.notePlayed(it.toSong(), it.localConfiguration?.uri) }
+-        // Where the Santa cap's in-order playlist has got to, for its next tap.
+-        ChristmasProgress.onTrackBecameCurrent(this, mediaItem)
+         scheduleForeignCachePurge()
+         mediaItem?.mediaId?.let { id ->
+             resolveLocalBitrate(id, mediaItem)
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt b/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt
 index 61e23ae..fe16382 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt
@@ -2618,7 +2706,7 @@ index d2abbb9..c3e99c2 100644
          items(chips, key = { it.title }) { shelf ->
              val label = when (shelf.title.trim().lowercase()) {
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/TopPicksShelf.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/TopPicksShelf.kt
-index 975955b..eb4002b 100644
+index 975955b..e688b51 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/TopPicksShelf.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/TopPicksShelf.kt
 @@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
@@ -2629,15 +2717,18 @@ index 975955b..eb4002b 100644
  import kotlin.random.Random
  import androidx.compose.runtime.setValue
  import androidx.compose.runtime.snapshotFlow
-@@ -1605,7 +1606,7 @@ fun MoodGridPage(
+@@ -1605,9 +1606,9 @@ fun MoodGridPage(
              contentPadding = contentPadding,
              horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
              verticalArrangement = Arrangement.spacedBy(20.dp),
 -            modifier = Modifier.padding(horizontal = PAGE_GUTTER),
 +            modifier = Modifier.remoteList().padding(horizontal = PAGE_GUTTER),
          ) {
-             gridItems(TopPickMood.entries, key = { it.name }) { mood ->
+-            gridItems(TopPickMood.entries, key = { it.name }) { mood ->
++            gridItems(TopPickMood.entries - TopPickMood.HOLIDAY, key = { it.name }) { mood ->
                  MoodTile(mood, onClick, Modifier.fillMaxWidth())
+             }
+         }
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
 index 6c8a60a..157bb08 100644
 --- a/tv/build.gradle.kts
