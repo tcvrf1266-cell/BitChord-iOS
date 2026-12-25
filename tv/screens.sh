@@ -36,15 +36,16 @@ if [ "$(adb shell id -u | tr -d '\r')" = 0 ]; then
 fi
 sleep 15
 adb install -r "$apk" || exit 1
+adb logcat -c
+launch; sleep 15
+# Once it is open: the app's very first start puts a language set before it back to the system's.
 for try in 1 2 3 4 5; do
   adb shell cmd locale set-app-locales "$id" --user 0 --locales it-IT 2>/dev/null
   adb shell "getprop persist.sys.locale; cmd locale get-app-locales $id --user 0 2>/dev/null" | tee "$out/language.txt" | grep -q it && break
   sleep 5
 done; echo "language: $(tr -d '\r' < "$out/language.txt" | tr '\n' ' ')"
-adb logcat -c
-launch
 # Past the first set-up.
-shot benvenuto 15; down; down; shot benvenuto-giu; ok
+shot benvenuto 10; down; down; shot benvenuto-giu; ok
 shot home 12
 down; down; down; key DPAD_RIGHT; shot home-album
 hold; shot menu-tenuto-premuto 2
@@ -65,6 +66,8 @@ fresh; back; key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 5; up; shot
 
 # A real search: typed, sent, walked and opened.
 fresh; back; key $steps DPAD_CENTER; sleep 3; down; key DPAD_RIGHT; shot cerca-fonti; up; ok; adb shell input text queen; shot cerca-scritto 4
+# The arrows type on a keyboard that is on the screen: it goes away first.
+adb shell dumpsys input_method | grep -q 'mInputShown=true' && back
 down; shot cerca-suggerimenti; up; ok; key ENTER; shot cerca-risultati 8; down; shot cerca-risultati-giu; down; down; shot cerca-risultati-giu-2
 hold; shot cerca-menu 2; back; ok; shot cerca-aperto 5; back; shot cerca-indietro 2; part ricerca
 

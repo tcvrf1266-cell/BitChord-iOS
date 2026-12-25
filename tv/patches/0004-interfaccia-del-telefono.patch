@@ -9412,7 +9412,7 @@ index 07c2901..2614017 100644
                  interactionSource = remember { MutableInteractionSource() },
                  indication = null,
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
-index 30acbc4..7a5f17a 100644
+index 30acbc4..76c3519 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
 @@ -6,6 +6,7 @@ import androidx.compose.ui.unit.constrainWidth
@@ -9452,13 +9452,13 @@ index 30acbc4..7a5f17a 100644
 +                                    Modifier
 +                                        .align(Alignment.BottomStart)
 +                                        .fillMaxWidth()
-+                                        .height(overlayPadding.calculateBottomPadding() + 48.dp)
++                                        .height(overlayPadding.calculateBottomPadding() + 80.dp)
 +                                        .graphicsLayer { alpha = dockFade() }
 +                                        .background(
 +                                            Brush.verticalGradient(
 +                                                0f to Color.Transparent,
-+                                                0.5f to Color.Black.copy(alpha = 0.6f),
-+                                                1f to Color.Black.copy(alpha = 0.8f),
++                                                0.45f to Color.Black.copy(alpha = 0.75f),
++                                                1f to Color.Black.copy(alpha = 0.88f),
 +                                            ),
 +                                        ),
 +                                )
@@ -9745,10 +9745,10 @@ index 0000000..147d0bc
 +    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
 new file mode 100644
-index 0000000..e828473
+index 0000000..0a37a44
 --- /dev/null
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
-@@ -0,0 +1,483 @@
+@@ -0,0 +1,500 @@
 +package com.music.bitchord.ui.remote
 +
 +import androidx.compose.foundation.ExperimentalFoundationApi
@@ -9825,6 +9825,9 @@ index 0000000..e828473
 +    val tab = FocusRequester()
 +    var pageFocused by mutableStateOf(false)
 +    var barFocused by mutableStateOf(false)
++
++    /** The tab with the focus, if a tab has it: see [remoteCurrentTab]. */
++    internal var focusedTab: Any? = null
 +
 +    /** The pages wait behind the first set-up or the sign-in, and must not take the remote. */
 +    var covered by mutableStateOf(false)
@@ -10050,9 +10053,23 @@ index 0000000..e828473
 +        this
 +    }
 +
-+/** The tab of the page on screen, which Back goes to. */
-+fun Modifier.remoteCurrentTab(current: Boolean): Modifier =
-+    if (RemoteControl.active && current) focusRequester(RemoteControl.tab) else this
++/**
++ * The tab of the page on screen, which Back goes to. Back from a tab opens another page, and the
++ * focus goes along to that page's tab.
++ */
++@Composable
++fun Modifier.remoteCurrentTab(current: Boolean): Modifier {
++    if (!RemoteControl.active) return this
++    val me = remember { Any() }
++    val leave = { if (RemoteControl.focusedTab === me) RemoteControl.focusedTab = null }
++    DisposableEffect(me) { onDispose { leave() } }
++    LaunchedEffect(current) {
++        val other = RemoteControl.focusedTab ?: return@LaunchedEffect
++        if (current && other !== me) runCatching { RemoteControl.tab.requestFocus() }
++    }
++    return (if (current) focusRequester(RemoteControl.tab) else this)
++        .onFocusChanged { if (it.hasFocus) RemoteControl.focusedTab = me else leave() }
++}
 +
 +/**
 + * A menu or alert drawn over the pages in their own window. It takes the focus as it opens and
@@ -10559,7 +10576,7 @@ index 975955b..e688b51 100644
              }
          }
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index d728cc5..fe46c0d 100644
+index b8feb85..d98a24b 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,7 +88,7 @@ android {
@@ -10569,8 +10586,8 @@ index d728cc5..fe46c0d 100644
 -        minSdk = 26
 +        minSdk = 28
          targetSdk = 36
-         versionCode = 4812
-         versionName = "1.12.0.12"
+         versionCode = 4813
+         versionName = "1.12.0.13"
 @@ -98,6 +98,12 @@ android {
          // Last.fm credentials are supplied locally and never committed.
          buildConfigField("String", "LASTFM_API_KEY", "\"${lastfmApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
@@ -14524,10 +14541,10 @@ index 0000000..4de44ac
 +}
 diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
 new file mode 100644
-index 0000000..c9e55f0
+index 0000000..f0f7517
 --- /dev/null
 +++ b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-@@ -0,0 +1,621 @@
+@@ -0,0 +1,643 @@
 +package com.music.bitchord.ui.remote
 +
 +import android.app.Application
@@ -14625,6 +14642,7 @@ index 0000000..c9e55f0
 +class RemoteFocusTest {
 +    private var focused = ""
 +    private var page by mutableStateOf("home")
++    private var tab by mutableStateOf(0)
 +    private var menu by mutableStateOf(false)
 +    private var held by mutableStateOf<HeldItem?>(null)
 +    private var alert by mutableStateOf(false)
@@ -14649,6 +14667,7 @@ index 0000000..c9e55f0
 +        anAlertStartsOnItsWayOut()
 +        aPageOpenedFromTheTopBarTakesTheRemote()
 +        choosingATabStaysOnTheTab()
++        backFromATabTakesTheRemoteAlong()
 +        downFromTheSearchFieldGoesToThePage()
 +        aGridOfTilesRemembersItsColumn()
 +        rightOfAShortRowIsNotTheTabs()
@@ -14900,6 +14919,26 @@ index 0000000..c9e55f0
 +        assertEquals("explore0.0", press(UP))
 +    }
 +
++    private fun backFromATabTakesTheRemoteAlong() {
++        RemoteControl.tab.requestFocus()
++        settle(100)
++        press(RIGHT)
++        assertEquals("tab2", press(RIGHT))
++        tab = 2
++        settle()
++        assertEquals("tab2", focused)
++        tab = 0
++        settle()
++        assertEquals("tab0", focused)
++        // The remote is only taken along from a tab, not from what else is in the bar.
++        assertEquals("mini", press(UP))
++        tab = 1
++        settle()
++        assertEquals("mini", focused)
++        tab = 0
++        settle()
++    }
++
 +    private fun downFromTheSearchFieldGoesToThePage() {
 +        RemoteControl.tab.requestFocus()
 +        settle(100)
@@ -15003,7 +15042,7 @@ index 0000000..c9e55f0
 +                Row {
 +                    repeat(3) { n ->
 +                        val open = Modifier.clickable { if (n == 1) page = "search" }
-+                        Box(Modifier.stop("tab$n").remoteCurrentTab(n == 0).size(100.dp, 50.dp).then(open))
++                        Box(Modifier.stop("tab$n").remoteCurrentTab(n == tab).size(100.dp, 50.dp).then(open))
 +                    }
 +                }
 +            }
