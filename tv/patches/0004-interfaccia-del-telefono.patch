@@ -40,7 +40,7 @@ index 9f46bbd..60546a8 100644
          // startup path: a save interrupted by process death, or a re-download
          // whose directory moved, leaves the whole package — segments, lyrics
 diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
-index cf1df44..a627ddd 100644
+index cf1df44..a1a2c18 100644
 --- a/app/src/main/java/com/music/bitchord/MainActivity.kt
 +++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
 @@ -1,5 +1,16 @@
@@ -453,6 +453,15 @@ index cf1df44..a627ddd 100644
                                          searchFocusRequested = false
                                      }
                                  }
+@@ -4440,7 +4474,7 @@ private fun BitChordApp(
+                                 // Left of the account photo, on an artist page: iOS's
+                                 // share glyph, sending the artist's channel link — the
+                                 // one YouTube Music itself shares for an artist.
+-                                if (detail != null && !isLocalDetail && detail.type == BrowseType.ARTIST &&
++                                if (!RemoteControl.active && detail != null && !isLocalDetail && detail.type == BrowseType.ARTIST &&
+                                     detailActiveShelf == null && detail.browseId.startsWith("UC")
+                                 ) {
+                                     IconButton(
 @@ -4539,6 +4573,7 @@ private fun BitChordApp(
                      val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
                      if (glassActive) Column(
@@ -478,11 +487,13 @@ index cf1df44..a627ddd 100644
                                  autoMixArtwork = miniArtwork,
                              )
                              Spacer(Modifier.height(8.dp))
-@@ -5025,7 +5061,17 @@ private fun BitChordApp(
+@@ -5024,8 +5060,18 @@ private fun BitChordApp(
+                 // this row to build a link from — SongActionsMenu already
                  // drops it for a local file via `isOffline`, this catches
                  // the rest.
-                 onShare = share.takeIf { song.videoId.isNotBlank() },
+-                onShare = share.takeIf { song.videoId.isNotBlank() },
 -                onCopyLog = if (fromPlayer && !fromQueue) {
++                onShare = share.takeIf { song.videoId.isNotBlank() && !RemoteControl.active },
 +                // A television has nowhere to paste a log, but it keeps one: this says where to look.
 +                onMarkProblem = if (fromPlayer && !fromQueue && RemoteControl.active && Diagnostics.enabled.value) {
 +                    {
@@ -522,6 +533,15 @@ index cf1df44..a627ddd 100644
                  },
                  onDismiss = { showSpotifyImportDialog = false },
              )
+@@ -5700,7 +5730,7 @@ private fun BitChordApp(
+                 // channel link, not a release, and nobody asked for it)
+                 // and off anything with no real browse id behind it.
+                 onShare = target.browseId
+-                    ?.takeIf { remote && (target.type == BrowseType.ALBUM || target.type == BrowseType.PLAYLIST) }
++                    ?.takeIf { !RemoteControl.active && remote && (target.type == BrowseType.ALBUM || target.type == BrowseType.PLAYLIST) }
+                     ?.let { id ->
+                         {
+                             val url = if (target.type == BrowseType.PLAYLIST) {
 @@ -5882,6 +5912,13 @@ private fun BitChordApp(
  
          // ---- Google sign-in (full screen WebView) ----
@@ -9194,6 +9214,31 @@ index 601d109..2e3051a 100644
          )
      }
  }
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/LongPressOrigin.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/LongPressOrigin.kt
+index 9834193..af7f0e0 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/LongPressOrigin.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/LongPressOrigin.kt
+@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalGraphicsContext
+ import androidx.compose.ui.platform.LocalLayoutDirection
+ import androidx.compose.ui.unit.IntSize
+ import androidx.compose.ui.unit.toSize
++import com.music.bitchord.ui.remote.RemoteControl
+ import kotlin.math.roundToInt
+ import kotlinx.coroutines.launch
+ 
+@@ -139,7 +140,11 @@ fun Modifier.longPressMenuClickable(
+     }
+     return this
+         .onPlaced { capture.coordinates = it }
+-        .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = longClick)
++        .combinedClickable(
++            enabled = enabled,
++            onClick = { if (RemoteControl.heldLong && longClick != null) longClick() else onClick() },
++            onLongClick = longClick,
++        )
+         .drawWithContent {
+             drawContent()
+             // Reading the counter is what subscribes this draw to a hold;
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/SearchField.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/SearchField.kt
 index b3734f3..a50cca2 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/SearchField.kt
@@ -9367,7 +9412,7 @@ index 07c2901..2614017 100644
                  interactionSource = remember { MutableInteractionSource() },
                  indication = null,
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
-index 30acbc4..bc0ef54 100644
+index 30acbc4..7a5f17a 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
 @@ -6,6 +6,7 @@ import androidx.compose.ui.unit.constrainWidth
@@ -9396,6 +9441,31 @@ index 30acbc4..bc0ef54 100644
  
      // Back out of the queue to the player.
      PlayerBackHandler(enabled = queueOpen) {
+@@ -2790,6 +2793,24 @@ fun NowPlayingScreen(
+                                         ),
+                                 )
+                             }
++                            // The row at its foot sits on the picture too. In the hand
++                            // that reads; from a sofa it needs something dark under it.
++                            if (landscapeFullBleed && RemoteControl.active) {
++                                Box(
++                                    Modifier
++                                        .align(Alignment.BottomStart)
++                                        .fillMaxWidth()
++                                        .height(overlayPadding.calculateBottomPadding() + 48.dp)
++                                        .graphicsLayer { alpha = dockFade() }
++                                        .background(
++                                            Brush.verticalGradient(
++                                                0f to Color.Transparent,
++                                                0.5f to Color.Black.copy(alpha = 0.6f),
++                                                1f to Color.Black.copy(alpha = 0.8f),
++                                            ),
++                                        ),
++                                )
++                            }
+                             // The stats belong to the player, not to the sleeve, so
+                             // they leave it along with the rest of the player.
+                             SleeveNerdStats(
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerControls.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerControls.kt
 index ea36d50..6ff0eef 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerControls.kt
@@ -9675,10 +9745,10 @@ index 0000000..147d0bc
 +    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
 new file mode 100644
-index 0000000..ba8e781
+index 0000000..71b08b1
 --- /dev/null
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
-@@ -0,0 +1,458 @@
+@@ -0,0 +1,464 @@
 +package com.music.bitchord.ui.remote
 +
 +import androidx.compose.foundation.ExperimentalFoundationApi
@@ -9740,6 +9810,12 @@ index 0000000..ba8e781
 +
 +    /** OK is down. A long press opens a menu, which must not take the rest of that press as its own. */
 +    internal var okHeld = false
++
++    /**
++     * The OK being let go was held as long as a long press, by the remote's own clock. A slow TV can
++     * be so busy that it gets the press and its end together, and would take a hold for a click.
++     */
++    var heldLong = false
 +    val page = FocusRequester()
 +    val tab = FocusRequester()
 +    var pageFocused by mutableStateOf(false)
@@ -10464,7 +10540,7 @@ index 975955b..e688b51 100644
              }
          }
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index 004ac86..927b5a5 100644
+index 9300ab9..fce133b 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,7 +88,7 @@ android {
@@ -10474,8 +10550,8 @@ index 004ac86..927b5a5 100644
 -        minSdk = 26
 +        minSdk = 28
          targetSdk = 36
-         versionCode = 4810
-         versionName = "1.12.0.10"
+         versionCode = 4811
+         versionName = "1.12.0.11"
 @@ -98,6 +98,12 @@ android {
          // Last.fm credentials are supplied locally and never committed.
          buildConfigField("String", "LASTFM_API_KEY", "\"${lastfmApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
@@ -10564,14 +10640,15 @@ index 0000000..7455bf1
 +HSPLdev/chrisbanes/haze/**->**(**)**
 diff --git a/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt b/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt
 new file mode 100644
-index 0000000..7543f5b
+index 0000000..a14f9e1
 --- /dev/null
 +++ b/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,116 @@
 +package com.music.bitchord
 +
 +import android.content.ComponentName
 +import android.os.Bundle
++import android.view.KeyEvent
 +import android.view.View
 +import android.view.ViewGroup
 +import androidx.activity.viewModels
@@ -10592,6 +10669,7 @@ index 0000000..7543f5b
 +import com.music.bitchord.ui.tv.dialogs.TvAccountDialog
 +import com.music.bitchord.ui.tv.onboarding.TvSetupScreen
 +import com.music.bitchord.ui.tv.remote.FocusRing
++import com.music.bitchord.ui.tv.remote.timed
 +import com.music.bitchord.ui.tv.theme.BitChordTvTheme
 +
 +/**
@@ -10635,6 +10713,8 @@ index 0000000..7543f5b
 +        showPages(!settingUp)
 +        FocusRing.follow(window.decorView) { !settingUp && !signingIn }
 +    }
++
++    override fun dispatchKeyEvent(event: KeyEvent): Boolean = event.timed { super.dispatchKeyEvent(it) }
 +
 +    private fun signIn(open: Boolean) {
 +        signingIn = open
@@ -10883,6 +10963,28 @@ index 0000000..1bb6ab0
 +        override fun setColorFilter(filter: ColorFilter?) = Unit
 +        @Deprecated("Deprecated in Java")
 +        override fun getOpacity() = PixelFormat.TRANSLUCENT
++    }
++}
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/remote/HeldOk.kt b/tv/src/main/java/com/music/bitchord/ui/tv/remote/HeldOk.kt
+new file mode 100644
+index 0000000..69daf43
+--- /dev/null
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/remote/HeldOk.kt
+@@ -0,0 +1,16 @@
++package com.music.bitchord.ui.tv.remote
++
++import android.view.KeyEvent
++import android.view.ViewConfiguration
++import com.music.bitchord.ui.remote.RemoteControl
++
++/** Passes on a key of the remote, saying whether it was held: see [RemoteControl.heldLong]. */
++internal inline fun KeyEvent.timed(dispatch: (KeyEvent) -> Boolean): Boolean {
++    RemoteControl.heldLong = action == KeyEvent.ACTION_UP &&
++        eventTime - downTime >= ViewConfiguration.getLongPressTimeout()
++    return try {
++        dispatch(this)
++    } finally {
++        RemoteControl.heldLong = false
 +    }
 +}
 diff --git a/tv/src/plus/res/drawable-hdpi/tv_banner.png b/tv/src/plus/res/drawable-hdpi/tv_banner.png
@@ -14403,10 +14505,10 @@ index 0000000..4de44ac
 +}
 diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
 new file mode 100644
-index 0000000..e7c5bcb
+index 0000000..acabcc2
 --- /dev/null
 +++ b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-@@ -0,0 +1,559 @@
+@@ -0,0 +1,577 @@
 +package com.music.bitchord.ui.remote
 +
 +import android.app.Application
@@ -14471,6 +14573,7 @@ index 0000000..e7c5bcb
 +import com.music.bitchord.ui.components.LongPressOrigin
 +import com.music.bitchord.ui.components.MessageState
 +import com.music.bitchord.ui.components.longPressMenuClickable
++import com.music.bitchord.ui.tv.remote.timed
 +import com.music.bitchord.ui.AndroidAppUiHost
 +import com.music.bitchord.ui.AppUi
 +import com.music.bitchord.ui.icons.BitChordIcons
@@ -14522,6 +14625,7 @@ index 0000000..e7c5bcb
 +        arrowsGoFromTheBarsIntoThePage()
 +        goingBackFindsTheCoverAgain()
 +        holdingOkOpensTheMenuAndNothingElse()
++        aHoldThatABusyTvHearsAtItsEndIsStillAHold()
 +        anAlertStartsOnItsWayOut()
 +        aPageOpenedFromTheTopBarTakesTheRemote()
 +        choosingATabStaysOnTheTab()
@@ -14702,6 +14806,22 @@ index 0000000..e7c5bcb
 +        assertEquals("menu1", press(DOWN))
 +        press(OK)
 +        assertEquals("menu1", chosen)
++        settle()
++        assertEquals("home9.2", focused)
++    }
++
++    /** The press and its end arrive together, as they do after the TV was stuck for a second. */
++    private fun aHoldThatABusyTvHearsAtItsEndIsStillAHold() {
++        chosen = ""
++        listOf(
++            KeyEvent(1000, 1000, KeyEvent.ACTION_DOWN, OK, 0),
++            KeyEvent(1000, 1900, KeyEvent.ACTION_UP, OK, 0),
++        ).forEach { key -> key.timed { window.dispatchKeyEvent(it) } }
++        settle(800)
++        assertEquals("menu0", focused)
++        assertEquals("", chosen)
++        press(OK)
++        assertEquals("menu0", chosen)
 +        settle()
 +        assertEquals("home9.2", focused)
 +    }
