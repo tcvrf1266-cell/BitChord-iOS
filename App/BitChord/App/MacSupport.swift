@@ -294,24 +294,6 @@ final class MacWindowView: UIView, UIGestureRecognizerDelegate, UIContextMenuInt
             })
         }
         // A web page that closes says nothing; the next click anywhere gives the keyboard back.
-        #if DEBUG
-        Task { @MainActor [weak window] in
-            var last = ""
-            while let window {
-                var lines: [String] = []
-                func visit(_ view: UIView) {
-                    if let scroll = view as? UIScrollView, scroll.bounds.width > 500 {
-                        lines.append("\(type(of: scroll)) frame \(scroll.convert(scroll.bounds, to: nil)) offset \(scroll.contentOffset) size \(scroll.contentSize) inset \(scroll.contentInset) adjusted \(scroll.adjustedContentInset) safe \(scroll.safeAreaInsets) behavior \(scroll.contentInsetAdjustmentBehavior.rawValue)")
-                    }
-                    view.subviews.forEach(visit)
-                }
-                visit(window)
-                let text = lines.joined(separator: "\n")
-                if text != last { print("SCROLL \(Date())\n" + text); fflush(stdout); last = text }
-                try? await Task.sleep(for: .milliseconds(300))
-            }
-        }
-        #endif
         window.addGestureRecognizer(click)
         window.addInteraction(rightClick)
         takeKeyboardSoon()

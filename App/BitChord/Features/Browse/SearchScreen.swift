@@ -42,14 +42,9 @@ struct SearchScreen: View {
                     content
                         .padding(.bottom, 16)
                 }
-                #if targetEnvironment(macCatalyst) && DEBUG
-                .safeAreaPadding(.bottom, nudge)
-                .task(id: probeKey) {
-                    guard Self.probe == "nudge" else { return }
-                    try? await Task.sleep(for: .milliseconds(100))
-                    nudge = nudge == 0 ? 1 : 0
-                }
-                #endif
+                // The last row scrolls clear of the mini player and the tab bar (on iPad too). On
+                // the list alone: the row of filters is a scroll view as well, and took the room too.
+                .collectionsListBottomInset()
                 // Android keeps the keyboard up while the list under it changes (recent searches
                 // give way to completions as you type); it never drops on a scroll or a content
                 // swap, so neither does this.
@@ -58,12 +53,6 @@ struct SearchScreen: View {
         }
         // Search has no big in-list heading to hand its title to — the field takes that space —
         // so the bar's title is always up, as on Android.
-        // The last row scrolls clear of the mini player and the tab bar (on iPad too).
-        #if targetEnvironment(macCatalyst) && DEBUG
-        .modifier(ProbeInset(enabled: Self.probe != "margin"))
-        #else
-        .collectionsListBottomInset()
-        #endif
         .navigationTitle(L10n.search)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -116,19 +105,6 @@ struct SearchScreen: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.search")
     }
-
-    #if targetEnvironment(macCatalyst) && DEBUG
-    @State private var nudge: CGFloat = 0
-    private static let probe = UserDefaults.standard.string(forKey: "macSearch") ?? ""
-    private var probeKey: String { "\(search.isSuggesting) \(search.resultsAreFinal) \(search.scrollResetTrigger)" }
-
-    private struct ProbeInset: ViewModifier {
-        let enabled: Bool
-        func body(content: Content) -> some View {
-            if enabled { content.collectionsListBottomInset() } else { content }
-        }
-    }
-    #endif
 
     private static let topAnchor = "search.top"
 

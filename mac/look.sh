@@ -16,13 +16,7 @@ start() { # arguments
 stop() { local p; p=$(pid); [ -n "$p" ] && kill "$p"; sleep 2; }
 alive() { local p; p=$(pid); if [ -n "$p" ]; then ps -o rss=,%cpu= -p "$p" | sed "s/^/$1: running, /"; else echo "$1: gone"; fi; }
 
-for probe in margin nudge none; do
-  start -macSearch $probe; sleep 20
-  "$tool" key 3 cmd; sleep 2; "$tool" type "lucio dalla"; sleep 1; "$tool" key 36; sleep 9; shot probe-$probe
-  cp "$out/output.txt" "$out/scroll-$probe.txt"; stop
-done
-start; sleep 14; "$tool" key 19 cmd; sleep 8; "$tool" click 600 250; sleep 8; shot probe-page; cp "$out/output.txt" "$out/scroll-page.txt"; stop
-exit 0
+start; sleep 25; shot avvio; alive avvio
 "$tool" key 19 cmd; sleep 6; shot esplora                       # cmd-2
 "$tool" click 903 94; sleep 5; shot clic-radio                  # the tab in the middle of the title bar
 "$tool" key 18 cmd; sleep 3; shot home                          # cmd-1
