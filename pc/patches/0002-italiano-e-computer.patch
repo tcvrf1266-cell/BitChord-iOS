@@ -482,6 +482,26 @@ index 67796f6..7bbe10d 100644
  
  const variants = {
    // On the page: the same quiet grey circle as the artwork actions.
+diff --git a/app/src/components/icons/MenuIcons.tsx b/app/src/components/icons/MenuIcons.tsx
+index 07bd6b9..28586de 100644
+--- a/app/src/components/icons/MenuIcons.tsx
++++ b/app/src/components/icons/MenuIcons.tsx
+@@ -194,6 +194,15 @@ export const SleepTimerIcon = strokeIcon('0 0 24 24', () => (
+   </>
+ ));
+ 
++/** SF gauge.with.needle */
++export const SpeedIcon = strokeIcon('0 0 24 24', () => (
++  <>
++    <path d="M5.75 18.25a8.75 8.75 0 1 1 12.5 0" />
++    <path d="M12 13l3.5-4.25" />
++    <circle cx="12" cy="13" r="1" fill="currentColor" stroke="none" />
++  </>
++));
++
+ /** SF slider.horizontal.3 */
+ export const SlidersIcon = strokeIcon('0 0 24 24', () => (
+   <>
 diff --git a/app/src/components/music/SearchField.tsx b/app/src/components/music/SearchField.tsx
 index 4c8f065..4c5bd1b 100644
 --- a/app/src/components/music/SearchField.tsx
@@ -513,7 +533,7 @@ index 4c8f065..4c5bd1b 100644
            placeholder="Artists, Songs, Lyrics, and More"
            aria-label="Search"
 diff --git a/app/src/components/music/TrackMenu.tsx b/app/src/components/music/TrackMenu.tsx
-index 8deac82..fff2d83 100644
+index 8deac82..6e015a0 100644
 --- a/app/src/components/music/TrackMenu.tsx
 +++ b/app/src/components/music/TrackMenu.tsx
 @@ -1,5 +1,5 @@
@@ -523,7 +543,15 @@ index 8deac82..fff2d83 100644
  import { useCallback, useEffect, useRef, useState } from 'react';
  import { useNavigate } from 'react-router';
  import {
-@@ -51,7 +51,7 @@ import type { Track } from '@/data/music/types';
+@@ -24,6 +24,7 @@ import {
+   RemoveFromPlaylistIcon,
+   ShareIcon,
+   SleepTimerIcon,
++  SpeedIcon,
+   SlidersIcon,
+   UpgradeIcon,
+   VideoIcon,
+@@ -51,7 +52,7 @@ import type { Track } from '@/data/music/types';
  import { ensureAddonsLoaded, useAddons } from '@/addons/store';
  import { useUpgrades } from '@/addons/upgrade';
  import { config } from '@/config';
@@ -532,15 +560,16 @@ index 8deac82..fff2d83 100644
  import { useParty } from '@/party/listenTogether';
  import {
    cancelDownload,
-@@ -83,6 +83,7 @@ import {
+@@ -83,6 +84,8 @@ import {
    startSleepTimer,
    useSleepTimer,
  } from '@/playback/sleepTimer';
 +import { markProblem } from '@/playback/diagnostics';
++import { MAX_SPEED, MIN_SPEED, setSpeed, SPEED_STEP, speedLabel, SPEEDS, useSpeed } from '@/playback/speed';
  import { useTrackLog } from '@/playback/trackLog';
  import { useVersionSwitch, versionsOf } from '@/playback/versionSwitch';
  import { PillLoader } from '@/components/PillLoader';
-@@ -91,7 +92,7 @@ import { ArtistChoices } from './ArtistChoices';
+@@ -91,7 +94,7 @@ import { ArtistChoices } from './ArtistChoices';
  import { describeStream } from '@/shell/NerdStats';
  import { albumPageFor, artistPageFor } from '@/shell/nowPlayingLinks';
  import { openSongInfo } from '@/shell/SongInfoDialog';
@@ -549,7 +578,55 @@ index 8deac82..fff2d83 100644
  import { copyText, toast } from '@/state/toast';
  import { useUi } from '@/state/ui';
  
-@@ -539,6 +540,14 @@ function copyLog(track: Track) {
+@@ -253,6 +256,47 @@ function SleepTimerChoices({ onBack, onDone }: { onBack: () => void; onDone: ()
+   );
+ }
+ 
++/** The iPhone's speed panel: its presets, and a step either way for what lies between them. */
++function SpeedChoices({ onBack }: { onBack: () => void }) {
++  const speed = useSpeed((s) => s.speed);
++  return (
++    <>
++      <MenuItem icon={<ChevronLeft size={14} />} onSelect={onBack}>
++        Back
++      </MenuItem>
++      <MenuSeparator />
++      <MenuHeader>Playback speed</MenuHeader>
++      {SPEEDS.map((preset) => (
++        <MenuItem key={preset} checked={speed === preset} onSelect={() => setSpeed(preset)}>
++          {speedLabel(preset)}
++        </MenuItem>
++      ))}
++      <div className="flex items-center gap-2 rounded-[9px] px-2 py-1">
++        <span className="inline-grid w-3.5 flex-none" />
++        <span className="min-w-0 flex-1 py-0.5 type-body text-primary tabular-nums" aria-live="polite">
++          {speedLabel(speed)}
++        </span>
++        <button
++          className="grid size-6 flex-none place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary disabled:opacity-40"
++          aria-label="Slower"
++          disabled={speed <= MIN_SPEED}
++          onClick={() => setSpeed(speed - SPEED_STEP)}
++        >
++          <Minus size={13} />
++        </button>
++        <button
++          className="grid size-6 flex-none place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary disabled:opacity-40"
++          aria-label="Faster"
++          disabled={speed >= MAX_SPEED}
++          onClick={() => setSpeed(speed + SPEED_STEP)}
++        >
++          <Plus size={13} />
++        </button>
++      </div>
++    </>
++  );
++}
++
+ /** Android's LyricsOffsetSheet as a subpage of the player's three-dot menu. */
+ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+   const offsetMs = useLyricsSettings((s) => s.offsetMs);
+@@ -539,6 +583,14 @@ function copyLog(track: Track) {
    void copyText(text, `Copied ${lineCount} log line${lineCount === 1 ? '' : 's'}`);
  }
  
@@ -564,7 +641,47 @@ index 8deac82..fff2d83 100644
  /** Android-parity Download row: stays open to show live progress ring + %, flips to Downloaded, then auto-collapses. */
  function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void }) {
    const downloading = useDownloads((s) => s.active[track.videoId]);
-@@ -816,6 +825,11 @@ function TrackMenuItems({
+@@ -631,12 +683,13 @@ function TrackMenuItems({
+   source?: QueueSource | null;
+   onClose: () => void;
+ }) {
+-  const [view, setView] = useState<'main' | 'playlists' | 'sleep-timer' | 'lyrics-offset' | 'artist'>('main');
++  const [view, setView] = useState<'main' | 'playlists' | 'sleep-timer' | 'speed' | 'lyrics-offset' | 'artist'>('main');
+   const signedIn = useSignedIn();
+   const automix = usePlayer((s) => s.automix);
+   const lyricsOffsetMs = useLyricsSettings((s) => s.offsetMs);
+   const sleepEndsAt = useSleepTimer((s) => s.endsAt);
+   const sleepAfterTrack = useSleepTimer((s) => s.afterTrack);
++  const speed = useSpeed((s) => s.speed);
+   const navigate = useNavigate();
+   const removeFromPlaylist = useRemoveFromPlaylist();
+   const removeFromHistory = useRemoveFromHistory();
+@@ -657,6 +710,9 @@ function TrackMenuItems({
+   if (view === 'playlists') {
+     return <PlaylistChoices videoId={track.videoId} onDone={onClose} onBack={() => setView('main')} />;
+   }
++  if (view === 'speed') {
++    return <SpeedChoices onBack={() => setView('main')} />;
++  }
+   if (view === 'sleep-timer') {
+     return <SleepTimerChoices onBack={() => setView('main')} onDone={onClose} />;
+   }
+@@ -808,6 +864,14 @@ function TrackMenuItems({
+           >
+             Sleep timer
+           </MenuItem>
++          <MenuItem
++            icon={<SpeedIcon size={17} />}
++            description={speed === 1 ? null : speedLabel(speed)}
++            trailing={<ChevronRight size={14} />}
++            onSelect={() => setView('speed')}
++          >
++            Playback speed
++          </MenuItem>
+           {automix && (
+             <MenuItem icon={<AutomixIcon size={17} />} onSelect={() => (onClose(), useUi.getState().setAutomixOverviewOpen(true))}>
+               Automix overview
+@@ -816,6 +880,11 @@ function TrackMenuItems({
            <MenuItem icon={<CopyLogIcon size={17} />} onSelect={() => (onClose(), copyLog(track))}>
              Copy log
            </MenuItem>
@@ -1066,24 +1183,26 @@ index 257c092..010a524 100644
              checked={downloadAnimatedArt}
              onChange={(on) => setDownloadSettings({ downloadAnimatedArt: on })}
 diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
-index f373a9d..c0e369b 100644
+index f373a9d..0a5e7e0 100644
 --- a/app/src/pages/PlaybackSettingsPage.tsx
 +++ b/app/src/pages/PlaybackSettingsPage.tsx
 @@ -1,4 +1,4 @@
 -import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
-+import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, Music4, RefreshCw, SlidersHorizontal, Speaker } from 'lucide-react';
++import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, Music4, RefreshCw, SlidersHorizontal, Speaker, Volume2 } from 'lucide-react';
  import { useEffect, useMemo } from 'react';
  import { PageHeader } from '@/components/PageHeader';
  import { Select } from '@/components/Select';
-@@ -14,6 +14,7 @@ import {
+@@ -14,6 +14,9 @@ import {
    useExclusiveSupported,
    useSetDesktopSettings,
  } from '@/desktop';
++import { useLoudness } from '@/playback/loudness';
++import { useSpeed } from '@/playback/speed';
 +import { QUALITY_STEPS, useQuality, type QualityStep } from '@/playback/quality';
  import { useParty } from '@/party/listenTogether';
  import { AUTOMIX_BARS } from '@/playback/automix/choices';
  import { useTurnOnAutomix } from '@/shell/AutomixWarning';
-@@ -21,9 +22,19 @@ import { BitPerfectMark } from '@/shell/QualityBadge';
+@@ -21,9 +24,19 @@ import { BitPerfectMark } from '@/shell/QualityBadge';
  import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
  import { useKaraoke } from '@/playback/karaoke/store';
  import { Toggle } from './IntegrationSettings';
@@ -1103,7 +1222,7 @@ index f373a9d..c0e369b 100644
  const AUTO_EXTERNAL_VALUE = '__auto__';
  
  function formatRateKhz(hz: number): string {
-@@ -40,10 +51,12 @@ export default function PlaybackSettingsPage() {
+@@ -40,10 +53,14 @@ export default function PlaybackSettingsPage() {
    const automixBars = usePlayer((s) => s.automixBars);
    const automixSameAlbum = usePlayer((s) => s.automixSameAlbum);
    const showNerdStats = usePlayer((s) => s.showNerdStats);
@@ -1112,15 +1231,16 @@ index f373a9d..c0e369b 100644
    const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setAutomixSameAlbum, setShowNerdStats, setSyncSong } = usePlayer.getState();
    const automixWarning = useTurnOnAutomix();
    const karaokeOn = useKaraoke((s) => s.on);
++  const loudness = useLoudness((s) => s.on);
++  const speed = useSpeed((s) => s.speed);
 +  const equalizerOn = useEqualizer((s) => s.enabled);
  
    const settings = useDesktopSettings();
    const set = useSetDesktopSettings();
-@@ -126,6 +139,24 @@ export default function PlaybackSettingsPage() {
-     <div className={settingsUi.centered}>
+@@ -127,6 +144,32 @@ export default function PlaybackSettingsPage() {
        <PageHeader title="Playback" back fallback="/settings" />
        <div className={settingsUi.body}>
-+        <section className={settingsUi.group}>
+         <section className={settingsUi.group}>
 +          <label className={settingsUi.controlRow}>
 +            <span className={settingsUi.rowIcon} aria-hidden="true">
 +              <Music4 size={18} />
@@ -1138,9 +1258,27 @@ index f373a9d..c0e369b 100644
 +          </label>
 +          <LinkRow to="/settings/equalizer" icon={<span className={settingsUi.rowIcon}><SlidersHorizontal size={18} /></span>} title="Equalizer" value={equalizerOn ? 'On' : 'Off'} />
 +        </section>
-         <section className={settingsUi.group}>
++        <section className={`${settingsUi.group} mt-5`}>
++          <Toggle
++            label="Loudness normalization"
++            detail={mixerBypassed ? 'Unavailable while Bit-Perfect DAC output is active' : 'Levels every track to the same loudness'}
++            icon={<Volume2 size={18} />}
++            checked={loudness}
++            disabled={mixerBypassed}
++            onChange={useLoudness.getState().setOn}
++          />
            <Toggle
              label="AutoPlay"
+             detail="When the queue ends, keep playing similar music."
+@@ -163,6 +206,8 @@ export default function PlaybackSettingsPage() {
+             detail={
+               karaokeOn && automix
+                 ? 'Stopped while Karaoke is on.'
++                : speed !== 1 && automix
++                  ? 'Stopped while the playback speed isn’t normal.'
+                 : 'Beat-matched DJ blends between songs. Overrides Crossfade.'
+             }
+             icon={<AudioWaveform size={18} />}
 diff --git a/app/src/pages/SettingsPage.test.tsx b/app/src/pages/SettingsPage.test.tsx
 index 518efde..2da1a1c 100644
 --- a/app/src/pages/SettingsPage.test.tsx
@@ -1202,18 +1340,19 @@ index 2b0482f..68885e4 100644
  export async function timed<T>(label: string, about: string | null, block: () => Promise<T>): Promise<T> {
    const start = performance.now();
 diff --git a/app/src/playback/youtube/engine.ts b/app/src/playback/youtube/engine.ts
-index 31617b1..de0ef1f 100644
+index 31617b1..b1b2beb 100644
 --- a/app/src/playback/youtube/engine.ts
 +++ b/app/src/playback/youtube/engine.ts
-@@ -9,6 +9,7 @@ import { botguard } from './botguard';
+@@ -9,6 +9,8 @@ import { botguard } from './botguard';
  import { config } from '@/config';
  import { desktop } from '@/desktop';
  import { ytAuthSnapshot } from '@/extension/useYtAuth';
++import { useLoudness } from '@/playback/loudness';
 +import { addonTier, qualityStep, youtubeMaxKbps } from '@/playback/quality';
  import {
    clearExclusiveFallbackReason,
    isEligibleAddonStreamForExclusive,
-@@ -19,7 +20,7 @@ import {
+@@ -19,7 +21,7 @@ import {
    setActiveExclusivePlayhead,
    startExclusiveForAddon,
  } from '@/playback/exclusiveTransport';
@@ -1222,7 +1361,17 @@ index 31617b1..de0ef1f 100644
  import { mimeTypeFor, MEDIA_SCHEME, proxied } from '@/addons/media';
  import { addonStreamFor, clearAddonLookups, isAddonKey, streamForKey, type ResolvedAddonStream } from '@/addons/resolve';
  import { activeAddons, ensureAddonsLoaded, lengthSlackSec, useAddons } from '@/addons/store';
-@@ -219,6 +220,7 @@ export class YouTubeEngine {
+@@ -101,6 +103,9 @@ export interface TrackMeta {
+  */
+ const LOOKUP_TIMEOUT_MS = 15_000;
+ 
++/** The iPhone's wait before asking for a missing loudness figure. */
++const LOUDNESS_LOOKUP_DELAY_MS = 6_000;
++
+ export interface LoadOptions {
+   startSec?: number;
+   autoplay?: boolean;
+@@ -219,6 +224,7 @@ export class YouTubeEngine {
    private proxyMedia = false;
    /** The addon stream playing, for recovering from its failure. */
    private addonPlaying: { key: string; meta: TrackMeta | null; retried: boolean } | null = null;
@@ -1230,7 +1379,25 @@ index 31617b1..de0ef1f 100644
    /** A YouTube Music track playing YouTube's own copy: what a second look searches with, and the bitrate it has to beat. */
    private onYouTube: { videoId: string; meta: TrackMeta; kbps: number | null } | null = null;
    /** A local downloaded audio file is attached directly to this.audio (Shaka detached). */
-@@ -480,7 +482,7 @@ export class YouTubeEngine {
+@@ -252,6 +258,9 @@ export class YouTubeEngine {
+   private trackAbort: AbortController | null = null;
+   private preferredCodecs: string[];
+ 
++  /** The track this deck holds or is loading. */
++  videoId: string | null = null;
++
+   /** Raised when a track can't be played at all, after every fallback. */
+   onFatal: (videoId: string, message: string, permanent: boolean) => void = () => {};
+   /** Raised when the engine moved a track to another client mid-playback. */
+@@ -457,6 +466,7 @@ export class YouTubeEngine {
+   ): Promise<LoadedTrack> {
+     const generation = ++this.generation;
+     this.loading = true;
++    this.videoId = videoId;
+     this.allowExclusive = allowExclusive;
+     this.abandonTrack();
+     const started = performance.now();
+@@ -480,7 +490,7 @@ export class YouTubeEngine {
              trackLog.w(`local file playback failed (${describe(error)}); falling back to stream`, videoId);
            }
          } else if (videoId.startsWith('disk:')) {
@@ -1239,7 +1406,42 @@ index 31617b1..de0ef1f 100644
          }
        }
  
-@@ -886,6 +888,7 @@ export class YouTubeEngine {
+@@ -661,10 +671,25 @@ export class YouTubeEngine {
+       }
+       throw error;
+     } finally {
+-      if (generation === this.generation) this.loading = false;
++      if (generation === this.generation) {
++        this.loading = false;
++        void this.learnLoudness(videoId, generation);
++      }
+     }
+   }
+ 
++  /** An addon's copy or a file on disk doesn't say how loud it is: YouTube's figure for the recording does. */
++  private async learnLoudness(videoId: string, generation: number) {
++    if (isAddonKey(videoId) || videoId.startsWith('disk:') || !navigator.onLine) return;
++    // After the start, not during it: by then YouTube has usually answered anyway.
++    await sleep(LOUDNESS_LOOKUP_DELAY_MS);
++    const { on, figures } = useLoudness.getState();
++    if (!on || figures.has(videoId) || generation !== this.generation) return;
++    await getInnertube()
++      .then((yt) => resolvePlayer(yt, videoId))
++      .catch((error: unknown) => trackLog.d(`no loudness figure: ${describe(error)}`, videoId));
++  }
++
+   private checkCurrent(generation: number) {
+     if (generation !== this.generation) throw new SupersededError('Replaced by a newer load');
+   }
+@@ -834,6 +859,7 @@ export class YouTubeEngine {
+   ): Promise<LoadedTrack> {
+     const generation = ++this.generation;
+     this.loading = true;
++    this.videoId = videoId;
+     this.allowExclusive = allowExclusive;
+     this.abandonTrack();
+     try {
+@@ -886,6 +912,7 @@ export class YouTubeEngine {
        this.direct = null;
        this.onYouTube = null;
        this.addonPlaying = { key, meta, retried: false };
@@ -1247,7 +1449,7 @@ index 31617b1..de0ef1f 100644
  
        const nativeState = exclusive.state;
        const durationSec = meta?.durationSec ?? stream.durationSec ?? Math.round(nativeState.durationSec || 0);
-@@ -1041,6 +1044,43 @@ export class YouTubeEngine {
+@@ -1041,6 +1068,43 @@ export class YouTubeEngine {
      return swapped;
    }
  
@@ -1291,7 +1493,7 @@ index 31617b1..de0ef1f 100644
    /**
     * "Revert to original": the playing substitute back to YouTube's own
     * upload, where it is, and kept there (no lookup or second look) until the
-@@ -1099,6 +1139,7 @@ export class YouTubeEngine {
+@@ -1099,6 +1163,7 @@ export class YouTubeEngine {
      this.proxyMedia = true;
      this.onYouTube = null;
      this.addonPlaying = { key, meta, retried: this.addonPlaying?.key === key ? this.addonPlaying.retried : false };
@@ -1299,7 +1501,16 @@ index 31617b1..de0ef1f 100644
      // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
      this.audio.muted = !autoplay;
  
-@@ -1517,8 +1558,13 @@ export class YouTubeEngine {
+@@ -1388,7 +1453,7 @@ export class YouTubeEngine {
+       addon: null,
+       format,
+       stream: { ...selected.stats, mode },
+-      loudnessDb: info.player_config?.audio_config?.loudness_db ?? null,
++      loudnessDb: useLoudness.getState().figures.get(videoId) ?? null,
+     };
+   }
+ 
+@@ -1517,8 +1582,13 @@ export class YouTubeEngine {
      });
    }
  
@@ -1314,7 +1525,7 @@ index 31617b1..de0ef1f 100644
      const tracks = player.getVariantTracks().filter((t) => !/drc/i.test(t.originalAudioId ?? ''));
      const statsOf = (t: shaka.extern.Track) => ({
        codec: codecName(t.audioCodec),
-@@ -1528,9 +1574,8 @@ export class YouTubeEngine {
+@@ -1528,9 +1598,8 @@ export class YouTubeEngine {
        channels: t.channelsCount,
      });
      for (const codec of this.preferredCodecs) {
@@ -1363,10 +1574,16 @@ index 535689a..52b7289 100644
 +  return useYoutubePremium.getState().enabled && youtubeMaxKbps() === null && ytAuthSnapshot().signedIn;
  }
 diff --git a/app/src/playback/youtube/resolver.ts b/app/src/playback/youtube/resolver.ts
-index 469b19c..74d5a83 100644
+index 469b19c..5e4f5d2 100644
 --- a/app/src/playback/youtube/resolver.ts
 +++ b/app/src/playback/youtube/resolver.ts
-@@ -181,7 +181,7 @@ export async function playerRequest(
+@@ -1,4 +1,5 @@
+ import type { ApiResponse, Innertube, YT } from 'youtubei.js/web';
++import { noteLoudness } from '../loudness';
+ import { trackLog } from '../trackLog';
+ import { botguard } from './botguard';
+ 
+@@ -181,7 +182,7 @@ export async function playerRequest(
  }
  
  /** Why a playability status is a verdict on the track rather than on the client, or null if it isn't. */
@@ -1375,7 +1592,7 @@ index 469b19c..74d5a83 100644
  
  function permanentReason(status: string | undefined, reason: string | undefined, signedIn: boolean): string | null {
    const text = (reason ?? '').toLowerCase();
-@@ -190,11 +190,11 @@ function permanentReason(status: string | undefined, reason: string | undefined,
+@@ -190,14 +191,24 @@ function permanentReason(status: string | undefined, reason: string | undefined,
        ? 'YouTube won’t serve this age-restricted track to this account. Check the account’s age is verified on YouTube.'
        : 'This track is age-restricted. Sign in to YouTube Music in this browser to play it.';
    }
@@ -1391,6 +1608,30 @@ index 469b19c..74d5a83 100644
    return null;
  }
  
++/** Loudness the iPhone levels songs to. YouTube's clients each answer against a level of their own (-14 or -7). */
++const COMMON_LKFS = -14;
++
++function loudnessOf(info: YT.VideoInfo): number | null {
++  const lkfs =
++    info.streaming_data?.adaptive_formats.find((f) => f.track_absolute_loudness_lkfs !== undefined)?.track_absolute_loudness_lkfs ??
++    info.player_config?.audio_config?.perceptual_loudness_db;
++  return lkfs === undefined ? null : lkfs - COMMON_LKFS;
++}
++
+ /**
+  * Walks the clients until one answers OK. Each refusal is logged; if every
+  * client refuses for a reason that is about the track, the verdict is
+@@ -231,7 +242,9 @@ export async function resolvePlayer(
+       const streaming = info.streaming_data;
+       const playable = !!streaming?.server_abr_streaming_url || !!streaming?.adaptive_formats.some((f) => f.has_audio && !f.has_video);
+       if (status === 'OK' && playable) {
+-        trackLog.d(`${client}${signed ? ' (signed in)' : ''} answered OK in ${ms}ms`, videoId);
++        const loudnessDb = loudnessOf(info);
++        noteLoudness(videoId, loudnessDb);
++        trackLog.d(`${client}${signed ? ' (signed in)' : ''} answered OK in ${ms}ms, loudness ${loudnessDb?.toFixed(1) ?? '?'} dB`, videoId);
+         return { videoId, client, info, yt, signed };
+       }
+       const reason = info.playability_status?.reason ?? (status === 'OK' ? 'no audio stream in the response' : status ?? 'no status');
 diff --git a/app/src/shell/AppShell.tsx b/app/src/shell/AppShell.tsx
 index 7c96ce4..cdb9369 100644
 --- a/app/src/shell/AppShell.tsx
@@ -1437,37 +1678,40 @@ index 7c96ce4..cdb9369 100644
          />
        )}
 diff --git a/app/src/shell/AudioPipelineDialog.tsx b/app/src/shell/AudioPipelineDialog.tsx
-index bf0745c..7f95a04 100644
+index bf0745c..ec59e5c 100644
 --- a/app/src/shell/AudioPipelineDialog.tsx
 +++ b/app/src/shell/AudioPipelineDialog.tsx
-@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
+@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom';
  import { useUpgrades } from '@/addons/upgrade';
  import { config } from '@/config';
  import { desktop } from '@/desktop';
 +import { useEqualizer } from '@/playback/equalizer/store';
++import { loudnessGainDb as gainOf, useLoudness } from '@/playback/loudness';
  import { getAudioPipelineRuntime, usePlayer } from '@/state/player';
  import { useUi } from '@/state/ui';
  import { buildAudioPipeline, calculateStageActivation, type PipelineStageId } from './audioPipeline';
-@@ -223,6 +224,7 @@ function AudioPipelineModal() {
+@@ -223,6 +225,8 @@ function AudioPipelineModal() {
    const crossfadeSec = usePlayer((s) => s.crossfadeSec);
    const automix = usePlayer((s) => s.automix);
    const automixBars = usePlayer((s) => s.automixBars);
 +  const equalizer = useEqualizer((s) => s.enabled && !s.failed);
++  const loudnessGainDb = useLoudness((s) => gainOf(nowPlaying?.videoId, s));
    const mixing = usePlayer((s) => s.mixing);
    const exclusiveActive = usePlayer((s) => Boolean(s.exclusiveState?.active));
    const upgrading = useUpgrades((s) => !!nowPlaying && s.upgrading.includes(nowPlaying.videoId));
-@@ -264,12 +266,13 @@ function AudioPipelineModal() {
+@@ -264,12 +268,14 @@ function AudioPipelineModal() {
          crossfadeSec,
          automix,
          automixBars,
 +        equalizer,
++        loudnessGainDb,
          mixing,
          outputDeviceLabel,
          platform: desktop?.platform ?? null,
          isDesktop: config.desktop,
        }),
 -    [nowPlaying, upgrading, runtime, volume, muted, crossfadeSec, automix, automixBars, mixing, outputDeviceLabel],
-+    [nowPlaying, upgrading, runtime, volume, muted, crossfadeSec, automix, automixBars, equalizer, mixing, outputDeviceLabel],
++    [nowPlaying, upgrading, runtime, volume, muted, crossfadeSec, automix, automixBars, equalizer, loudnessGainDb, mixing, outputDeviceLabel],
    );
  
    // Refs for measuring the 5 stage icon centers and driving canvas + label activation without React re-renders.
@@ -1563,19 +1807,54 @@ index fb1debd..3f156cd 100644
              onClick={(e) => {
                if (location.pathname === '/home') {
 diff --git a/app/src/shell/audioPipeline.ts b/app/src/shell/audioPipeline.ts
-index 8c4ce17..e9a2bec 100644
+index 8c4ce17..fa52443 100644
 --- a/app/src/shell/audioPipeline.ts
 +++ b/app/src/shell/audioPipeline.ts
-@@ -31,6 +31,8 @@ export interface AudioPipelineInput {
+@@ -22,7 +22,7 @@ export interface AudioPipelineModel {
+ }
+ 
+ export interface AudioPipelineInput {
+-  nowPlaying: Pick<NowPlaying, 'title' | 'stream' | 'format' | 'loudnessDb'> | null;
++  nowPlaying: Pick<NowPlaying, 'title' | 'stream' | 'format'> | null;
+   upgrading: boolean;
+   runtime: AudioPipelineRuntime;
+   volume: number;
+@@ -31,6 +31,10 @@ export interface AudioPipelineInput {
    automix: boolean;
    automixBars: number;
    mixing: boolean;
 +  /** The equaliser is in the sound's way. */
 +  equalizer?: boolean;
++  /** How much the song is turned up or down by loudness normalisation, in dB; null while it isn't. */
++  loudnessGainDb?: number | null;
    outputDeviceLabel: string | null;
    platform: string | null;
    isDesktop: boolean;
-@@ -301,6 +303,7 @@ export function buildAudioPipeline(input: AudioPipelineInput): AudioPipelineMode
+@@ -119,8 +123,9 @@ function bitExactVerdict(input: AudioPipelineInput): string {
+   if (volumePct < 100) return `No — digital volume (${volumePct}%)`;
+   if (mixing || runtime.deckGain < 0.999) return 'No — active mix gain';
+   if (runtime.playbackRate != null && Math.abs(runtime.playbackRate - 1) > 0.001) {
+-    return 'No — phase-lock rate nudge';
++    return input.mixing ? 'No — phase-lock rate nudge' : 'No — playback speed';
+   }
++  if (input.loudnessGainDb) return 'No — loudness normalization';
+   if (runtime.exclusiveFallbackReason) {
+     return `No — ${runtime.exclusiveFallbackReason}`;
+   }
+@@ -220,9 +225,9 @@ export function buildAudioPipeline(input: AudioPipelineInput): AudioPipelineMode
+         : 'System Mixer';
+   const loudnessValue = ext
+     ? 'Bypassed (Unity)'
+-    : nowPlaying?.loudnessDb != null
+-      ? `${nowPlaying.loudnessDb >= 0 ? '+' : ''}${nowPlaying.loudnessDb.toFixed(1)} dB (source)`
+-      : 'Flat';
++    : input.loudnessGainDb == null
++      ? 'Off'
++      : `${input.loudnessGainDb > 0 ? '+' : ''}${input.loudnessGainDb.toFixed(1)} dB`;
+   const blendValue = ext
+     ? 'Bypassed (Exclusive Mode)'
+     : mixing
+@@ -301,6 +306,7 @@ export function buildAudioPipeline(input: AudioPipelineInput): AudioPipelineMode
            { label: 'Format', value: dspFormat },
            { label: 'Sample rate', value: runtime.outputSampleRateHz ? formatSampleRate(runtime.outputSampleRateHz) : '—' },
            { label: 'Loudness', value: loudnessValue },
@@ -1606,22 +1885,100 @@ index 082a84f..dbdaaa8 100644
    if (stated) return artistHref(stated.id)!;
    const found = await queryClient
 diff --git a/app/src/state/player.ts b/app/src/state/player.ts
-index 10bfb24..ce109e4 100644
+index 10bfb24..5ce5c2c 100644
 --- a/app/src/state/player.ts
 +++ b/app/src/state/player.ts
-@@ -30,7 +30,11 @@ import { toast } from '@/state/toast';
+@@ -30,7 +30,13 @@ import { toast } from '@/state/toast';
  import { equalPowerCrossfade } from '@/playback/equalPowerFade';
  import { hasLocalDownload } from '@/playback/downloadedStore';
  import { useKaraoke } from '@/playback/karaoke/store';
 +import type { EqualizerSession } from '@/playback/equalizer/session';
 +import { useEqualizer } from '@/playback/equalizer/store';
++import { loudnessFactor, useLoudness } from '@/playback/loudness';
  import { AUTOMIX_MODELS, ensureModels } from '@/playback/models';
 +import { watchElement } from '@/playback/diagnostics';
 +import { useQuality } from '@/playback/quality';
++import { useSpeed } from '@/playback/speed';
  import { trackLog } from '@/playback/trackLog';
  import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
  import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
-@@ -626,6 +630,46 @@ useKaraoke.subscribe((state, before) => {
+@@ -206,6 +212,8 @@ interface Deck {
+   audio: HTMLAudioElement;
+   /** The crossfade's share of the volume, 0–1. */
+   gain: number;
++  /** Loudness normalisation's factor, as last applied (playback/loudness.ts). */
++  trim: number;
+ }
+ 
+ let decks: Deck[] | null = null;
+@@ -375,7 +383,7 @@ function getDecks(): Promise<Deck[]> {
+       // is fetched with CORS (prompt §6, the Web Audio caveat).
+       audio.crossOrigin = 'anonymous';
+       const engine = new YouTubeEngine(audio);
+-      const deck: Deck = { engine, audio, gain: 1 };
++      const deck: Deck = { engine, audio, gain: 1, trim: 1 };
+       engine.onFatal = (videoId, message) => {
+         if (decks?.[active] !== deck) return;
+         trackLog.e(`stopped: ${message}`, videoId);
+@@ -458,18 +466,45 @@ function applyVolumes() {
+   }
+   exclusiveMuteHold = false;
+   const level = (muted ? 0 : Math.min(1, Math.max(0, volume))) * sleepGain;
++  for (const deck of decks ?? []) deck.trim = trimOf(deck, level);
+   if (graph) {
+     // Routed through Web Audio: the elements stay at 1 and the graph carries volume and the fade.
+     const now = graph.ctx.currentTime;
+     graph.master.gain.setTargetAtTime(level, now, 0.015);
+     (decks ?? []).forEach((deck, n) => {
+       deck.audio.volume = 1;
+-      graph!.decks[n]!.fader.gain.setTargetAtTime(deck.gain, now, 0.015);
++      graph!.decks[n]!.fader.gain.setTargetAtTime(deck.gain * deck.trim, now, 0.015);
+     });
+     return;
+   }
+-  for (const deck of decks ?? []) deck.audio.volume = level * deck.gain;
+-}
++  for (const deck of decks ?? []) deck.audio.volume = level * deck.gain * deck.trim;
++}
++
++const TRIM_GLIDE_MS = 1_500;
++/** Songs already sounding when their level changed, on their way from the old one. */
++let trimGlide: { from: Map<Deck, number>; startedAt: number } | null = null;
++
++function trimOf(deck: Deck, level: number): number {
++  const target = loudnessFactor(deck.engine.videoId, level);
++  const from = trimGlide?.from.get(deck);
++  if (from === undefined) return target;
++  return from + (target - from) * Math.min(1, (performance.now() - trimGlide!.startedAt) / TRIM_GLIDE_MS);
++}
++
++// A figure learned mid-song, or the setting switched: the level glides rather than jumping.
++useLoudness.subscribe(() => {
++  const sounding = (decks ?? []).filter((deck) => !deck.audio.paused);
++  const running = trimGlide !== null;
++  trimGlide = { from: new Map(sounding.map((deck) => [deck, deck.trim])), startedAt: performance.now() };
++  if (running) return;
++  const timer = setInterval(() => {
++    if (performance.now() - trimGlide!.startedAt >= TRIM_GLIDE_MS) {
++      clearInterval(timer);
++      trimGlide = null;
++    }
++    applyVolumes();
++  }, 40);
++});
+ 
+ // ---- AutoMix (playback/automix): the two decks routed through Web Audio, mixed like a DJ ----
+ 
+@@ -493,6 +528,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
+           if (partyHooks?.inParty()) return null;
+           // Nor under Karaoke: the cut runs on the front deck only (the setting stays as it is).
+           if (useKaraoke.getState().on) return null;
++          // Nor off normal speed: matching beats needs the rate for itself.
++          if (speed() !== 1) return null;
+           const { queue, index, status } = usePlayer.getState();
+           const entry = queue[index];
+           return entry && status === 'playing' ? queued(entry) : null;
+@@ -626,6 +663,59 @@ useKaraoke.subscribe((state, before) => {
    });
  });
  
@@ -1665,10 +2022,52 @@ index 10bfb24..ce109e4 100644
 +}
 +useEqualizer.subscribe(syncEqualizer);
 +
++/** The speed in force: Listen Together keeps everyone at the same one, and Karaoke's cut follows the song at its own. */
++const speed = () => (inParty() || useKaraoke.getState().on ? 1 : useSpeed.getState().speed);
++
++function applySpeed() {
++  for (const { audio } of decks ?? []) {
++    // The default too: an element goes back to it with every song it loads.
++    audio.defaultPlaybackRate = speed();
++    if (audio.playbackRate !== speed()) audio.playbackRate = speed();
++  }
++  updatePositionState();
++}
++useSpeed.subscribe(syncAutomix);
++
  /** syncAutomix held the mix back until something plays. */
  let automixDeferred = false;
  
-@@ -2452,13 +2496,21 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
+@@ -642,8 +732,9 @@ function syncAutomix() {
+   // A party never mixes, as on the phone (CrossfadeController.mixingHeld): every
+   // member would start the next track at a moment of their own. Nor does Karaoke, whose
+   // cut runs on the front deck only.
+-  if (!automix || inParty() || useKaraoke.getState().on || decks?.[active]?.engine.isExclusiveActive()) {
++  if (!automix || inParty() || useKaraoke.getState().on || speed() !== 1 || decks?.[active]?.engine.isExclusiveActive()) {
+     graph?.dj.stop();
++    applySpeed();
+     return;
+   }
+   // A live AudioContext opened while nothing plays (a startup restore) would open the output device early,
+@@ -655,7 +746,7 @@ function syncAutomix() {
+   }
+   void ensureAutomix().then((g) => {
+     const current = usePlayer.getState();
+-    if (!g || !current.automix || inParty() || useKaraoke.getState().on || (current.status !== 'playing' && current.status !== 'buffering')) return;
++    if (!g || !current.automix || inParty() || useKaraoke.getState().on || speed() !== 1 || (current.status !== 'playing' && current.status !== 'buffering')) return;
+     void g.ctx.resume();
+     g.dj.transitionBars = current.automixBars;
+     g.dj.mixSameAlbum = current.automixSameAlbum;
+@@ -2300,7 +2391,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
+     streamInfo: `${track.format} via ${track.client}`,
+     stream: { ...track.stream, client: track.client },
+     format: track.format,
+-    loudnessDb: track.loudnessDb,
++    loudnessDb: track.loudnessDb ?? useLoudness.getState().figures.get(track.videoId) ?? null,
+   };
+   usePlayer.setState({ nowPlaying, error: null });
+   updateMediaSession(nowPlaying);
+@@ -2452,13 +2543,27 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
  function bindElement(deck: Deck, n: number) {
    const element = deck.audio;
    const inFront = () => active === n;
@@ -1686,12 +2085,18 @@ index 10bfb24..ce109e4 100644
 +      syncEqualizer();
 +    }
    };
++  // A new song has a level of its own.
++  element.addEventListener('loadedmetadata', () => {
++    applyVolumes();
++    // Automix sets the rate itself while it beat-matches.
++    if (speed() !== 1) applySpeed();
++  });
 +  element.addEventListener('play', () => restGraph(true));
 +  for (const stop of ['pause', 'ended', 'emptied']) element.addEventListener(stop, () => restGraph(false));
    element.addEventListener('playing', () => {
      set('playing');
      if (inFront() && !remote() && automixDeferred) syncAutomix();
-@@ -2834,6 +2886,20 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2834,6 +2939,20 @@ export async function prefetchRestoredTrack(): Promise<void> {
    }
  }
  

@@ -70,6 +70,13 @@ The iPhone's (`BitChordKit/Sources/AudioDSP`), filter for filter: `app/src/playb
 off, and `autoEq.ts` fits a headphone's correction to the seven bands. Its settings stay on each
 computer. `restGraph` in `state/player.ts` suspends the audio graph ten seconds into a pause.
 
+## Loudness and speed
+
+`app/src/playback/loudness.ts` levels songs to the iPhone's -14 LKFS from YouTube's own figure, read
+off the formats because each client answers against a different level (-14 or -7). A quiet song is
+turned up only as far as the volume leaves room, so nothing needs a limiter. `speed.ts` is the
+iPhone's 0.5× to 2×; Automix rests while it isn't 1×, Karaoke and Listen Together play at 1×.
+
 ## Build
 
 ```bash
