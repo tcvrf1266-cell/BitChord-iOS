@@ -1,8 +1,8 @@
 diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
-index cf1df44..8e208b6 100644
+index cf1df44..3d15558 100644
 --- a/app/src/main/java/com/music/bitchord/MainActivity.kt
 +++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
-@@ -1,5 +1,14 @@
+@@ -1,5 +1,15 @@
  package com.music.bitchord
  
 +import com.music.bitchord.ui.remote.RemotePageOpened
@@ -10,6 +10,7 @@ index cf1df44..8e208b6 100644
 +import com.music.bitchord.ui.remote.remoteScrolling
 +import com.music.bitchord.ui.remote.RemoteBackToTabs
 +import com.music.bitchord.ui.remote.remoteLayer
++import com.music.bitchord.ui.remote.remoteAboveTabs
 +import com.music.bitchord.ui.remote.remoteBar
 +import com.music.bitchord.ui.remote.remotePage
 +import com.music.bitchord.ui.remote.remoteScreen
@@ -17,7 +18,7 @@ index cf1df44..8e208b6 100644
  import android.Manifest
  import android.content.Context
  import android.content.Intent
-@@ -453,7 +462,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
+@@ -453,7 +463,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
      if (continuation == null) songs else emptyList()
  
  
@@ -26,7 +27,7 @@ index cf1df44..8e208b6 100644
      override fun onCreate(savedInstanceState: Bundle?) {
          super.onCreate(savedInstanceState)
          enableEdgeToEdge()
-@@ -501,6 +510,7 @@ class MainActivity : AppCompatActivity() {
+@@ -501,6 +511,7 @@ class MainActivity : AppCompatActivity() {
                      LocalOverscrollFactory provides iosOverscrollFactory,
                      LocalLiquidGlassEnabled provides liquidGlassEnabled,
                      LocalAppBackdrop provides appBackdrop,
@@ -34,7 +35,7 @@ index cf1df44..8e208b6 100644
                  ) {
                  // The window's width, measured rather than asked for.
                  //
-@@ -3106,6 +3116,12 @@ private fun BitChordApp(
+@@ -3106,6 +3117,15 @@ private fun BitChordApp(
          // drawn over a page, then the alerts drawn over everything. Each sheet
          // and dialog further down registers its own handler as it opens, and
          // so outranks all of these while it is up.
@@ -44,10 +45,13 @@ index cf1df44..8e208b6 100644
 +                ?: detail?.browseId
 +                ?: listOf(selectedTab, selectedMoodGenre?.title),
 +        )
++        // What a search finds takes the remote from the field it was typed in. Emptying the field
++        // starts the list again too, but leaves the remote there for the next one.
++        RemotePageOpened(searchScrollReset, opened = query.isNotBlank())
          BackHandler(enabled = canGoBack, onBack = goBack)
          // Replay's stories and its share sheet are drawn over everything, and
          // unwind in the order they were opened. Only while there is a summary
-@@ -3140,6 +3156,7 @@ private fun BitChordApp(
+@@ -3140,6 +3160,7 @@ private fun BitChordApp(
              Row(
                  Modifier
                      .fillMaxSize()
@@ -55,7 +59,7 @@ index cf1df44..8e208b6 100644
                      .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
              ) {
                  Box(Modifier.weight(1f).fillMaxHeight()) {
-@@ -3188,6 +3205,7 @@ private fun BitChordApp(
+@@ -3188,6 +3209,7 @@ private fun BitChordApp(
                              }
                          },
                          modifier = Modifier
@@ -63,7 +67,7 @@ index cf1df44..8e208b6 100644
                              .hazeSource(hazeState)
                              .then(
                                  if (glassActive) {
-@@ -4203,7 +4221,7 @@ private fun BitChordApp(
+@@ -4203,7 +4225,7 @@ private fun BitChordApp(
                              route != null || detail != null || selectedMoodGenre != null -> goBack
                              else -> null
                          },
@@ -72,7 +76,16 @@ index cf1df44..8e208b6 100644
                          // Only on the Search tab itself, not on anything pushed over it.
                          accessory = if (
                              selectedTab == TAB_SEARCH && route == null && detail == null && selectedMoodGenre == null
-@@ -4539,6 +4557,7 @@ private fun BitChordApp(
+@@ -4216,7 +4238,7 @@ private fun BitChordApp(
+                                 LaunchedEffect(searchFocusRequested) {
+                                     if (searchFocusRequested) {
+                                         searchFieldFocus.requestFocus()
+-                                        keyboard?.show()
++                                        if (!RemoteControl.active) keyboard?.show()
+                                         searchFocusRequested = false
+                                     }
+                                 }
+@@ -4539,6 +4561,7 @@ private fun BitChordApp(
                      val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
                      if (glassActive) Column(
                          modifier = Modifier
@@ -80,7 +93,7 @@ index cf1df44..8e208b6 100644
                              .align(Alignment.BottomCenter)
                              .widthIn(max = FLOATING_BAR_MAX_WIDTH)
                              .fillMaxWidth()
-@@ -4578,6 +4597,7 @@ private fun BitChordApp(
+@@ -4578,6 +4601,7 @@ private fun BitChordApp(
                          )
                      } else Column(
                          modifier = Modifier
@@ -88,7 +101,16 @@ index cf1df44..8e208b6 100644
                              .align(Alignment.BottomCenter)
                              // Capped and centred rather than run to the page's edges
                              // — see [FLOATING_BAR_MAX_WIDTH]. It sits on the Column
-@@ -5882,6 +5902,13 @@ private fun BitChordApp(
+@@ -4612,7 +4636,7 @@ private fun BitChordApp(
+                                 onBlockedControl = showHostOnlyNotice,
+                                 dock = activeDock,
+                                 pull = playerSheetMotion.takeIf { !reducePlayerMotion },
+-                                modifier = Modifier.fillMaxWidth(),
++                                modifier = Modifier.remoteAboveTabs().fillMaxWidth(),
+                                 autoMixArtwork = miniArtwork,
+                             )
+                             Spacer(Modifier.height(8.dp))
+@@ -5882,6 +5906,13 @@ private fun BitChordApp(
  
          // ---- Google sign-in (full screen WebView) ----
          webSession?.let { mode ->
@@ -102,7 +124,7 @@ index cf1df44..8e208b6 100644
              BackHandler { webSession = null }
              // Raised by "Use this channel", read by the browser as "take the
              // session from the page as it now stands". A counter rather than a
-@@ -6649,7 +6676,8 @@ private fun FrostedMenuPanel(
+@@ -6649,7 +6680,8 @@ private fun FrostedMenuPanel(
                          )
                      },
                  )
@@ -1482,17 +1504,18 @@ index 601d109..7bd938f 100644
      }
  }
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/SearchField.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/SearchField.kt
-index b3734f3..f47cb04 100644
+index b3734f3..a50cca2 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/SearchField.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/SearchField.kt
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,7 @@
  package com.music.bitchord.ui.components
  
++import com.music.bitchord.ui.remote.RemoteControl
 +import com.music.bitchord.ui.remote.remoteField
  import com.music.bitchord.sharedui.resources.*
  import org.jetbrains.compose.resources.stringResource
  import androidx.compose.foundation.background
-@@ -129,7 +130,7 @@ fun SearchField(
+@@ -129,7 +131,7 @@ fun SearchField(
                  keyboardActions = KeyboardActions(onSearch = { submit() }),
                  modifier = Modifier
                      .fillMaxWidth()
@@ -1501,6 +1524,15 @@ index b3734f3..f47cb04 100644
              )
          }
          // Emptying the field is also how the recent searches are got back to,
+@@ -144,7 +146,7 @@ fun SearchField(
+                         // Clearing is an edit, not a dismissal: leave the user
+                         // ready to immediately type their next search.
+                         focusRequester.requestFocus()
+-                        keyboardController?.show()
++                        if (!RemoteControl.active) keyboardController?.show()
+                     },
+                 contentAlignment = Alignment.Center,
+             ) {
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/ShelfRow.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/ShelfRow.kt
 index 05ddb5e..4e62a10 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/ShelfRow.kt
@@ -1919,10 +1951,10 @@ index 0000000..147d0bc
 +    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
 new file mode 100644
-index 0000000..adcee38
+index 0000000..ddd41a0
 --- /dev/null
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
-@@ -0,0 +1,313 @@
+@@ -0,0 +1,331 @@
 +package com.music.bitchord.ui.remote
 +
 +import androidx.compose.foundation.ExperimentalFoundationApi
@@ -1954,6 +1986,7 @@ index 0000000..adcee38
 +import androidx.compose.ui.input.key.onPreviewKeyEvent
 +import androidx.compose.ui.input.key.type
 +import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.LocalFocusManager
 +import androidx.compose.ui.platform.LocalWindowInfo
 +import androidx.compose.ui.unit.dp
 +import kotlinx.coroutines.delay
@@ -2059,13 +2092,13 @@ index 0000000..adcee38
 +
 +/** Puts the remote on a page as it opens. Choosing a tab leaves it on the tab. */
 +@Composable
-+fun RemotePageOpened(page: Any) {
++fun RemotePageOpened(page: Any, opened: Boolean = true) {
 +    if (!RemoteControl.active) return
 +    // Read before the page is replaced: the row that opened it goes with it, and Android then hands
 +    // the focus to the first thing left, often the tabs.
 +    val fromTabs = remember(page) { Snapshot.withoutReadObservation { RemoteControl.barFocused } }
 +    LaunchedEffect(page, RemoteControl.covered) {
-+        if (fromTabs || RemoteControl.covered) return@LaunchedEffect
++        if (!opened || fromTabs || RemoteControl.covered) return@LaunchedEffect
 +        // Its rows can wait for the network, and the page it replaces fades out first: a row of that
 +        // one takes the focus and is gone a moment later, so one look is not enough.
 +        var held = false
@@ -2076,6 +2109,17 @@ index 0000000..adcee38
 +        }
 +    }
 +}
++
++/** The mini player, over the tabs: down goes to the tab of the page on screen, not to the nearest. */
++fun Modifier.remoteAboveTabs(): Modifier =
++    if (RemoteControl.active) {
++        onPreviewKeyEvent {
++            it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown &&
++                runCatching { RemoteControl.tab.requestFocus() }.getOrDefault(false)
++        }
++    } else {
++        this
++    }
 +
 +/** The tab of the page on screen, which Back goes to. */
 +fun Modifier.remoteCurrentTab(current: Boolean): Modifier =
@@ -2212,7 +2256,8 @@ index 0000000..adcee38
 +
 +/**
 + * A text field the arrows can pass over: a TV opens its keyboard as soon as a field has the focus,
-+ * so this one takes it only when OK is pressed on it.
++ * so this one takes it only when OK is pressed on it. Up and down leave it again: the field would
++ * keep them for its cursor, which has nowhere to go in a single line.
 + */
 +@Composable
 +fun Modifier.remoteField(): Modifier {
@@ -2220,8 +2265,13 @@ index 0000000..adcee38
 +    val field = remember { FocusRequester() }
 +    var typing by remember { mutableStateOf(false) }
 +    var asked by remember { mutableStateOf(false) }
++    val focus = LocalFocusManager.current
 +    LaunchedEffect(typing) { if (typing) runCatching { field.requestFocus() } }
-+    return clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
++    return onPreviewKeyEvent {
++        val way = if (it.key == Key.DirectionUp) FocusDirection.Up else FocusDirection.Down
++        typing && it.type == KeyEventType.KeyDown && (it.key == Key.DirectionUp || it.key == Key.DirectionDown) &&
++            focus.moveFocus(way)
++    }.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
 +        asked = false
 +        typing = true
 +    }
@@ -2799,10 +2849,10 @@ index 0000000..fea57c7
 +</resources>
 diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
 new file mode 100644
-index 0000000..5a91875
+index 0000000..5fc4daf
 --- /dev/null
 +++ b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,251 @@
 +package com.music.bitchord.ui.remote
 +
 +import android.app.Application
@@ -2830,6 +2880,7 @@ index 0000000..5a91875
 +import androidx.compose.foundation.text.BasicTextField
 +import androidx.compose.foundation.verticalScroll
 +import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
 +import androidx.compose.runtime.getValue
 +import androidx.compose.runtime.mutableStateOf
 +import androidx.compose.runtime.remember
@@ -2838,6 +2889,8 @@ index 0000000..5a91875
 +import androidx.compose.runtime.snapshots.Snapshot
 +import androidx.compose.ui.Alignment
 +import androidx.compose.ui.Modifier
++import androidx.compose.ui.focus.FocusRequester
++import androidx.compose.ui.focus.focusRequester
 +import androidx.compose.ui.focus.onFocusChanged
 +import androidx.compose.ui.unit.dp
 +import java.util.concurrent.TimeUnit
@@ -2876,12 +2929,16 @@ index 0000000..5a91875
 +        goingBackFindsTheCoverAgain()
 +        aPageOpenedFromTheTopBarTakesTheRemote()
 +        choosingATabStaysOnTheTab()
++        downFromTheSearchFieldGoesToThePage()
 +    }
 +
 +    private fun arrowsGoFromTheBarsIntoThePage() {
 +        assertEquals("home0.0", focused)
 +        assertEquals("home1.0", press(DOWN))
 +        RemoteControl.tab.requestFocus()
++        assertEquals("mini", press(UP))
++        assertEquals("tab0", press(DOWN))
++        press(UP)
 +        assertEquals("home1.0", press(UP))
 +        assertEquals("home0.0", press(UP))
 +        assertEquals("profile", press(UP))
@@ -2918,7 +2975,26 @@ index 0000000..5a91875
 +        page = "explore"
 +        settle()
 +        assertEquals("tab0", focused)
++        assertEquals("mini", press(UP))
 +        assertEquals("explore0.0", press(UP))
++    }
++
++    private fun downFromTheSearchFieldGoesToThePage() {
++        RemoteControl.tab.requestFocus()
++        settle(100)
++        assertEquals("tab1", press(RIGHT))
++        press(OK)
++        settle()
++        assertEquals("search-field", focused)
++        assertEquals("search-field", press(UP))
++        assertEquals("source0", press(DOWN))
++        assertEquals("source1", press(RIGHT))
++        assertEquals("search-field", press(UP))
++        assertEquals("source1", press(DOWN))
++        assertEquals("search-field", press(UP))
++        // Once typed in, the field keeps the arrows for its cursor unless it is told otherwise.
++        press(OK)
++        assertEquals("source1", press(DOWN))
 +    }
 +
 +    private fun press(key: Int): String {
@@ -2946,18 +3022,38 @@ index 0000000..5a91875
 +        Box(Modifier.fillMaxSize().remoteScreen()) {
 +            AnimatedContent(page, Modifier.remotePage(), label = "page") { page ->
 +                slots.SaveableStateProvider(page) {
-+                    if (page == "settings") Settings() else Shelves(page, lists.getOrPut(page) { LazyListState() })
++                    when (page) {
++                        "settings" -> Settings()
++                        "search" -> Search()
++                        else -> Shelves(page, lists.getOrPut(page) { LazyListState() })
++                    }
 +                }
 +            }
 +            RemotePageOpened(page)
 +            Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().remoteTop()) {
 +                if (page == "settings") Box(Modifier.stop("back").size(40.dp).clickable {})
-+                Spacer(Modifier.weight(1f))
++                if (page == "search") {
++                    val field = remember { FocusRequester() }
++                    LaunchedEffect(Unit) { field.requestFocus() }
++                    Box(Modifier.weight(1f)) {
++                        BasicTextField(
++                            "",
++                            {},
++                            Modifier.stop("search-field").fillMaxWidth().focusRequester(field).remoteField(),
++                        )
++                    }
++                } else {
++                    Spacer(Modifier.weight(1f))
++                }
 +                if (page != "settings") Box(Modifier.stop("profile").size(40.dp).clickable {})
 +            }
-+            Row(Modifier.align(Alignment.BottomCenter).remoteBar()) {
-+                repeat(3) { n ->
-+                    Box(Modifier.stop("tab$n").remoteCurrentTab(n == 0).size(100.dp, 50.dp).clickable {})
++            Column(Modifier.align(Alignment.BottomCenter).remoteBar()) {
++                Box(Modifier.remoteAboveTabs().stop("mini").size(300.dp, 40.dp).clickable {})
++                Row {
++                    repeat(3) { n ->
++                        val open = Modifier.clickable { if (n == 1) page = "search" }
++                        Box(Modifier.stop("tab$n").remoteCurrentTab(n == 0).size(100.dp, 50.dp).then(open))
++                    }
 +                }
 +            }
 +        }
@@ -2975,6 +3071,15 @@ index 0000000..5a91875
 +                Modifier.stop("settings-search").fillMaxWidth().height(40.dp).remoteField(),
 +            )
 +            repeat(20) { n -> Box(Modifier.stop("settings$n").clickable {}.fillMaxWidth().height(60.dp)) }
++        }
++    }
++
++    /** Its field is in the bar above, and with nothing typed the list under its sources is empty. */
++    @Composable
++    private fun Search() {
++        Column(Modifier.fillMaxSize().padding(top = 100.dp)) {
++            Row { repeat(3) { n -> Box(Modifier.stop("source$n").size(300.dp, 30.dp).clickable {}) } }
++            LazyColumn(Modifier.remoteList().weight(1f).fillMaxWidth()) {}
 +        }
 +    }
 +

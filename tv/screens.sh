@@ -41,6 +41,11 @@ for t in esplora radio libreria cerca; do
   key $steps DPAD_CENTER; shot "$t" 6; up; shot "$t-su"; down; shot "$t-giu"; ok; shot "$t-ok" 5; back; shot "$t-indietro" 2
 done; part sezioni
 
+# A real search: typed, sent, walked and opened.
+fresh; back; key $steps DPAD_CENTER; sleep 3; down; shot cerca-fonti; up; ok; adb shell input text queen; shot cerca-scritto 4
+down; shot cerca-suggerimenti; up; ok; key ENTER; shot cerca-risultati 8; down; shot cerca-risultati-giu; down; down; shot cerca-risultati-giu-2
+adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; shot cerca-menu 2; back; ok; shot cerca-aperto 5; back; shot cerca-indietro 2; part ricerca
+
 fresh; back; up; shot mini-lettore; ok; shot lettore 4; down; shot lettore-volume; down; shot lettore-coda; ok; shot lettore-coda-aperta 2; part lettore
 
 fresh; up; shot profilo; ok; shot impostazioni 4; down; down; ok; shot impostazioni-voce 3; down; shot impostazioni-voce-giu; back; shot impostazioni-indietro 2
