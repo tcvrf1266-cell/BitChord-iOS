@@ -18,6 +18,8 @@ alive() { local p; p=$(pid); if [ -n "$p" ]; then ps -o rss=,%cpu= -p "$p" | sed
 
 start; sleep 25; shot avvio; alive avvio
 "$tool" key 19 cmd; sleep 6; shot esplora                       # cmd-2
+"$tool" click 903 94; sleep 5; shot clic-radio                  # the tab in the middle of the title bar
+"$tool" key 18 cmd; sleep 3; shot home                          # cmd-1
 "$tool" key 3 cmd; sleep 2; "$tool" type "lucio dalla"; sleep 1; "$tool" key 36; sleep 8; shot cerca   # cmd-F
 "$tool" right 900 460; sleep 2; shot tasto-destro
 "$tool" key 53; sleep 2; shot esc-chiude                        # Esc
@@ -30,8 +32,11 @@ start; sleep 25; shot avvio; alive avvio
 "$tool" key 33 cmd; sleep 2; shot indietro                      # cmd-[
 "$tool" key 13 cmd; sleep 3; shot finestra-chiusa; alive finestra-chiusa   # cmd-W
 open "$app"; sleep 5; shot riaperta
-osascript -e 'tell application "System Events" to tell process "BitChord" to click menu bar item 5 of menu bar 1' 2>&1 | tail -1; sleep 2; shot menu
-"$tool" key 53; stop
+for item in 2 3 4 5 6; do
+  osascript -e "tell application \"System Events\" to tell process \"BitChord\" to click menu bar item $item of menu bar 1" 2>&1 | tail -1; sleep 2; shot menu-$item
+  "$tool" key 53; sleep 1
+done
+stop
 # Without a graphics card these two end in Metal's own assertion ("Target device architecture is nil").
 if system_profiler SPDisplaysDataType | grep -q Metal; then
 start -accountOpen library -accountDemo; sleep 15; shot libreria; alive libreria; stop

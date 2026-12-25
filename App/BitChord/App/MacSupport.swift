@@ -10,68 +10,225 @@ import UIKit
 
 // MARK: - Menu bar
 
-/// The Settings item, a Playback menu, and the tabs in the View menu.
+/// The items SwiftUI places well. The others are UIKit's (MacMenu): from a group of several,
+/// SwiftUI put only the tabs in the View menu, last one first, and left out what followed them.
 struct MacCommands: Commands {
     var body: some Commands {
         // One window: every window would show the same page of the same player.
         CommandGroup(replacing: .newItem) {}
         CommandGroup(replacing: .help) {}
         CommandGroup(replacing: .appSettings) {
-            item(L10n.settings + "…", ",") { app in
+            Button(L10n.settings + "…") {
+                guard let app = AppModel.current else { return }
                 app.router.nowPlaying.close()
                 app.router.dismissSheet()
                 if app.router.path(for: app.router.selectedTab).last != .settings { app.router.open(.settings) }
             }
+            .keyboardShortcut(",", modifiers: .command)
         }
-        CommandGroup(before: .toolbar) {
-            ForEach(Array(TabLayout.shared.visibleTabs.enumerated()), id: \.element) { index, tab in
-                item(tab.title, KeyEquivalent(Character("\(index + 1)"))) { show(tab, $0) }
+    }
+}
+
+/// The tabs and pages in the View menu, and a Playback menu.
+@MainActor
+enum MacMenu {
+    private enum Item: String, CaseIterable {
+        case search, back, nowPlaying
+        case playPause, next, previous, louder, quieter, shuffle, repeatMode, like
+
+        var title: String {
+            switch self {
+            case .search: L10n.search
+            case .back: L10n.back
+            case .nowPlaying: L10n.nowPlaying
+            case .playPause: L10n.play + " / " + L10n.pause
+            case .next: L10n.widgetNext
+            case .previous: L10n.widgetPrevious
+            case .louder: "Volume +"
+            case .quieter: "Volume −"
+            case .shuffle: L10n.shuffle
+            case .repeatMode: L10n.repeatAll
+            case .like: L10n.like
             }
-            Divider()
-            item(L10n.search, "f") { show(.search, $0) }
-            item(L10n.back, "[") { MacWindowView.goBack($0) }
-            item(L10n.nowPlaying, "l") { app in
-                if app.router.nowPlaying.isPresented { app.router.nowPlaying.close() } else if app.player.currentSong != nil { app.router.nowPlaying.open() }
-            }
-            Divider()
         }
-        CommandMenu(L10n.playback) {
+
+        var key: String {
+            switch self {
+            case .search: "f"
+            case .back: "["
+            case .nowPlaying: "l"
             // The space bar does the same (MacWindowView), where nothing is being typed.
-            item(L10n.play + " / " + L10n.pause, "p") { $0.player.togglePlayPause() }
-            item(L10n.widgetNext, .rightArrow) { $0.player.next() }
-            item(L10n.widgetPrevious, .leftArrow) { $0.player.previous() }
-            Divider()
-            item("Volume +", .upArrow) { _ in MacVolume.shared.step(1) }
-            item("Volume −", .downArrow) { _ in MacVolume.shared.step(-1) }
-            Divider()
-            item(L10n.shuffle, "s") { $0.player.toggleShuffle() }
-            item(L10n.repeatAll, "r") { $0.player.cycleRepeatMode() }
-            item(L10n.like, "k") { app in
-                if app.player.currentSong != nil { app.player.toggleLike() }
+            case .playPause: "p"
+            case .next: UIKeyCommand.inputRightArrow
+            case .previous: UIKeyCommand.inputLeftArrow
+            case .louder: UIKeyCommand.inputUpArrow
+            case .quieter: UIKeyCommand.inputDownArrow
+            case .shuffle: "s"
+            case .repeatMode: "r"
+            case .like: "k"
             }
         }
     }
 
-    /// Takes out the system's menus that have nothing to do here. Find would also answer the
-    /// shortcut of the app's own search.
-    @MainActor static func trim(_ builder: any UIMenuBuilder) {
-        for menu in [UIMenu.Identifier.format, .find, .document, .openRecent, .spelling, .substitutions, .transformations, .speech] {
+    static func build(_ builder: any UIMenuBuilder) {
+        // The system's menus that have nothing to do here. Find would also answer the shortcut of
+        // the app's own search, and hiding the toolbar would hide the tabs.
+        for menu in [UIMenu.Identifier.format, .find, .document, .openRecent, .spelling, .substitutions, .transformations, .speech, .toolbar] {
             builder.remove(menu: menu)
         }
-    }
-
-    private func item(_ title: String, _ key: KeyEquivalent, _ action: @escaping @MainActor (AppModel) -> Void) -> some View {
-        Button(title) {
-            if let app = AppModel.current { action(app) }
+        // Nor windows gathered in one, which add two items to the View menu.
+        _ = (NSClassFromString("NSWindow") as? NSObject.Type)?.perform(NSSelectorFromString("setAllowsAutomaticWindowTabbing:"), with: nil)
+        let tabs = TabLayout.shared.visibleTabs.enumerated().map { index, tab in
+            command(tab.title, "\(index + 1)", "tab.\(tab.rawValue)")
         }
-        .keyboardShortcut(key, modifiers: .command)
+        builder.insertChild(section([.search, .back, .nowPlaying]), atStartOfMenu: .view)
+        builder.insertChild(UIMenu(options: .displayInline, children: tabs), atStartOfMenu: .view)
+        builder.insertSibling(
+            UIMenu(title: L10n.playback, identifier: UIMenu.Identifier("playback"), children: [
+                section([.playPause, .next, .previous]), section([.louder, .quieter]), section([.shuffle, .repeatMode, .like]),
+            ]),
+            afterMenu: .view
+        )
     }
 
-    private func show(_ tab: AppTab, _ app: AppModel) {
+    private static func section(_ items: [Item]) -> UIMenu {
+        UIMenu(options: .displayInline, children: items.map { command($0.title, $0.key, $0.rawValue) })
+    }
+
+    private static func command(_ title: String, _ key: String, _ id: String) -> UIKeyCommand {
+        UIKeyCommand(title: title, action: #selector(UIApplication.macMenuItem(_:)), input: key, modifierFlags: .command, propertyList: id)
+    }
+
+    static func run(_ id: String) {
+        guard let app = AppModel.current else { return }
+        if let tab = TabLayout.shared.visibleTabs.first(where: { "tab.\($0.rawValue)" == id }) { return show(tab, app) }
+        switch Item(rawValue: id) {
+        case .search: show(.search, app)
+        case .back: MacWindowView.goBack(app)
+        case .nowPlaying:
+            if app.router.nowPlaying.isPresented { app.router.nowPlaying.close() } else if app.player.currentSong != nil { app.router.nowPlaying.open() }
+        case .playPause: app.player.togglePlayPause()
+        case .next: app.player.next()
+        case .previous: app.player.previous()
+        case .louder: MacVolume.shared.step(1)
+        case .quieter: MacVolume.shared.step(-1)
+        case .shuffle: app.player.toggleShuffle()
+        case .repeatMode: app.player.cycleRepeatMode()
+        case .like: if app.player.currentSong != nil { app.player.toggleLike() }
+        case nil: break
+        }
+    }
+
+    /// Shows a tab, with nothing left over it.
+    static func show(_ tab: AppTab, _ app: AppModel) {
+        let wasCovered = app.router.nowPlaying.isPresented || app.router.sheet != nil
         app.router.nowPlaying.close()
         app.router.dismissSheet()
+        // The tab under the player comes back as it was left; chosen again, it returns to its start.
+        if wasCovered, tab == app.router.selectedTab, tab != .search { return }
         app.router.select(tab)
     }
+}
+
+extension UIApplication {
+    /// Every item of MacMenu. The application is the one responder always there, whatever is being
+    /// typed in or lies on top.
+    @objc func macMenuItem(_ command: UICommand) {
+        if let id = command.propertyList as? String { MacMenu.run(id) }
+    }
+}
+
+// MARK: - Tabs
+
+/// The tabs, in the title bar, and the page of the chosen one. In place of the system's: there the
+/// title bar keeps the old tab marked when the app changes it by itself, and a click on another may
+/// not reach the app (known faults of TabView on the Mac, developer.apple.com/forums/thread/765619).
+struct MacTabs<Page: View>: UIViewControllerRepresentable {
+    let tabs: [AppTab]
+    let selected: AppTab
+    /// A page doesn't inherit the environment here: `page` gives it.
+    let page: (AppTab) -> Page
+
+    func makeUIViewController(context: Context) -> MacTabsController { MacTabsController() }
+
+    func updateUIViewController(_ controller: MacTabsController, context: Context) {
+        controller.show(selected, of: tabs) { AnyView(page($0)) }
+    }
+}
+
+/// Keeps every page opened so far, and only the chosen one on screen, so that pages appear and
+/// disappear as they do under the iPhone's tab bar.
+final class MacTabsController: UIViewController, NSToolbarDelegate {
+    private static let item = NSToolbarItem.Identifier("tabs")
+
+    private var tabs: [AppTab] = []
+    private var selected: AppTab?
+    private var pages: [AppTab: UIHostingController<AnyView>] = [:]
+    private weak var group: NSToolbarItemGroup?
+
+    func show(_ tab: AppTab, of shown: [AppTab], page: (AppTab) -> AnyView) {
+        for (tab, controller) in pages { controller.rootView = page(tab) }
+        if tab != selected || pages[tab] == nil {
+            if let selected, let old = pages[selected] {
+                old.willMove(toParent: nil)
+                old.view.removeFromSuperview()
+                old.removeFromParent()
+            }
+            let new = pages[tab] ?? UIHostingController(rootView: page(tab))
+            pages[tab] = new
+            selected = tab
+            addChild(new)
+            new.view.frame = view.bounds
+            new.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.addSubview(new.view)
+            new.didMove(toParent: self)
+        }
+        if shown != tabs {
+            tabs = shown
+            for tab in pages.keys where tab != selected && !shown.contains(tab) { pages[tab] = nil }
+            installToolbar()
+        }
+        mark()
+    }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        installToolbar()
+    }
+
+    private func installToolbar() {
+        guard let titlebar = viewIfLoaded?.window?.windowScene?.titlebar else { return }
+        let toolbar = NSToolbar(identifier: "tabs")
+        toolbar.delegate = self
+        toolbar.displayMode = .iconOnly
+        toolbar.allowsUserCustomization = false
+        toolbar.centeredItemIdentifiers = [Self.item]
+        titlebar.toolbar = toolbar
+        titlebar.toolbarStyle = .unified
+        titlebar.titleVisibility = .hidden
+        UIMenuSystem.main.setNeedsRebuild()
+    }
+
+    private func mark() {
+        if let selected, let index = tabs.firstIndex(of: selected), group?.selectedIndex != index { group?.selectedIndex = index }
+    }
+
+    @objc private func chosen(_ sender: NSToolbarItemGroup) {
+        guard tabs.indices.contains(sender.selectedIndex), let app = AppModel.current else { return }
+        MacMenu.show(tabs[sender.selectedIndex], app)
+    }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        guard identifier == Self.item else { return nil }
+        let titles = tabs.map(\.title)
+        let group = NSToolbarItemGroup(itemIdentifier: identifier, titles: titles, selectionMode: .selectOne, labels: titles, target: self, action: #selector(chosen))
+        self.group = group
+        mark()
+        return group
+    }
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [Self.item] }
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [Self.item] }
 }
 
 // MARK: - Window
@@ -116,7 +273,6 @@ final class MacWindowView: UIView, UIGestureRecognizerDelegate {
         click.view?.removeGestureRecognizer(click)
         guard let window else { return }
         dress()
-        window.windowScene?.titlebar?.titleVisibility = .hidden
         window.windowScene?.sizeRestrictions?.minimumSize = CGSize(width: 480, height: 620)
         for name in [UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification, UIWindow.didBecomeKeyNotification] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
