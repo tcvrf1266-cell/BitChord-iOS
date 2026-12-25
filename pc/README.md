@@ -92,3 +92,10 @@ publishes it. To publish a new one, raise `version` in `patches/0001` (`desktop/
 
 The installer is not signed: Windows shows "Windows ha protetto il PC" once, and
 *Ulteriori informazioni*, then *Esegui comunque* opens it.
+
+## Translated lyrics
+
+am-lyrics translates only into English. `app/src/lyrics/translate.ts` is the iPhone's own translator
+(same service, same retry for Hindi written in Latin letters); `shell/LyricsPanel.tsx` writes its answer
+into am-lyrics' lines. The language is the app's unless Settings > Appearance says otherwise, and that
+choice is in the shared profile as `translation_language`.

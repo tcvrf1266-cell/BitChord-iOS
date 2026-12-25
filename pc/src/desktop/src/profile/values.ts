@@ -62,7 +62,7 @@ const ofType = (type: SettingType, names: string) =>
 export const SETTINGS: ReadonlyMap<string, SettingType> = new Map<string, SettingType>([
   ...ofType(
     'string',
-    `audio_quality_wifi theme_mode lastfm_username
+    `audio_quality_wifi theme_mode lastfm_username translation_language
      ai_playlist_provider ai_playlist_model_gemini ai_playlist_model_groq ai_playlist_model_openrouter`,
   ),
   ...ofType(

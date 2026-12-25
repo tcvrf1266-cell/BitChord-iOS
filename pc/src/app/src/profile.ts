@@ -47,6 +47,7 @@ export function heldSettings(): Record<string, string | number | boolean> {
     direct_source_stream: addons.directSourceStream,
     prioritize_syllable_sync: lyrics.preferSyllables,
     lyrics_offset_ms: lyrics.offsetMs,
+    translation_language: lyrics.translateTo,
     replay_genres: useReplaySettings.getState().genres,
     animated_canvas: useAppleSettings.getState().motion,
     disable_spotify_canvas: !useSpotifySettings.getState().canvas,
@@ -98,6 +99,8 @@ export function takeSettings(settings: ProfileChanges['settings']): void {
   on('prioritize_syllable_sync', useLyricsSettings.getState().setPreferSyllables);
   const offset = has('lyrics_offset_ms', 'number');
   if (offset !== undefined) useLyricsSettings.getState().setOffsetMs(offset);
+  const language = has('translation_language', 'string');
+  if (language !== undefined) useLyricsSettings.getState().setTranslateTo(language);
   on('replay_genres', useReplaySettings.getState().setGenres);
   on('animated_canvas', useAppleSettings.getState().setMotion);
   on('disable_spotify_canvas', (off) => useSpotifySettings.getState().setCanvas(!off));

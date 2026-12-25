@@ -482,6 +482,68 @@ index 67796f6..7bbe10d 100644
  
  const variants = {
    // On the page: the same quiet grey circle as the artwork actions.
+diff --git a/app/src/components/Menu.tsx b/app/src/components/Menu.tsx
+index c651483..d5dadac 100644
+--- a/app/src/components/Menu.tsx
++++ b/app/src/components/Menu.tsx
+@@ -224,7 +224,14 @@ export function Menu({
+   }, [anchor]);
+ 
+   useEffect(() => {
+-    panel.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus({ preventScroll: true });
++    const menu = panel.current;
++    const first = menu?.querySelector<HTMLElement>('[role^="menuitem"]');
++    // A list too long for the window opens at its current choice.
++    const chosen = menu && menu.scrollHeight > menu.clientHeight ? menu.querySelector<HTMLElement>('[aria-checked="true"]') : null;
++    (chosen ?? first)?.focus({ preventScroll: true });
++    if (menu && chosen) menu.scrollTop = chosen.offsetTop - menu.clientHeight / 2;
++    let typed = '';
++    let typedAt = 0;
+     const onKey = (event: KeyboardEvent) => {
+       if (event.key === 'Escape') {
+         event.stopPropagation();
+@@ -235,6 +242,18 @@ export function Menu({
+         const index = items.indexOf(document.activeElement as HTMLElement);
+         const next = event.key === 'ArrowDown' ? index + 1 : index - 1;
+         items[(next + items.length) % items.length]?.focus();
++      } else if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) {
++        // Typing a name goes to it, as in the system's own menus.
++        if (event.target instanceof HTMLInputElement) return;
++        typed = (event.timeStamp - typedAt < 900 ? typed : '') + event.key.toLocaleLowerCase();
++        typedAt = event.timeStamp;
++        const items = [...(panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? [])];
++        const match = items.find((item) => item.textContent?.trim().toLocaleLowerCase().startsWith(typed));
++        if (match) {
++          event.preventDefault();
++          event.stopPropagation();
++          match.focus();
++        }
+       }
+     };
+     const onPointerDown = (event: PointerEvent) => {
+diff --git a/app/src/components/Select.tsx b/app/src/components/Select.tsx
+index f00d72d..e352086 100644
+--- a/app/src/components/Select.tsx
++++ b/app/src/components/Select.tsx
+@@ -16,6 +16,9 @@ interface SelectProps<T> {
+   disabled?: boolean;
+ }
+ 
++/** Below the middle of the window there is more room above the button than under it. */
++const lowerHalf = (anchor: HTMLElement) => anchor.getBoundingClientRect().bottom > window.innerHeight / 2;
++
+ /**
+  * Apple's pop-up button (the macOS settings idiom): the current choice and a
+  * ⌃⌄ glyph, opening the app's own contextual menu with a checkmark on it.
+@@ -44,7 +47,7 @@ export function Select<T extends string | number>({ value, options, onChange, la
+         <ChevronsUpDown size={13} strokeWidth={2.4} className="flex-none text-secondary" />
+       </button>
+       {!disabled && anchor && (
+-        <Menu anchor={anchor} onClose={close} label={label} matchWidth>
++        <Menu anchor={anchor} placement={lowerHalf(anchor) ? 'above-end' : 'below-end'} onClose={close} label={label} matchWidth>
+           {options.map((o) => (
+             <MenuItem
+               key={String(o.value)}
 diff --git a/app/src/components/icons/MenuIcons.tsx b/app/src/components/icons/MenuIcons.tsx
 index 07bd6b9..28586de 100644
 --- a/app/src/components/icons/MenuIcons.tsx
@@ -1009,6 +1071,108 @@ index c534702..d538ab4 100644
  export interface ScrobbleTrack {
    title: string;
    artist: string;
+diff --git a/app/src/desktopConfigSync.ts b/app/src/desktopConfigSync.ts
+index eb961db..b947001 100644
+--- a/app/src/desktopConfigSync.ts
++++ b/app/src/desktopConfigSync.ts
+@@ -64,6 +64,7 @@ export function startConfigSync(): (() => void) | undefined {
+         disabled: s.disabled,
+         preferSyllables: s.preferSyllables,
+         offsetMs: s.offsetMs,
++        translateTo: s.translateTo,
+       },
+     });
+   };
+@@ -95,7 +96,7 @@ export function startConfigSync(): (() => void) | undefined {
+       }
+       const lyrics = saved?.lyrics;
+       if (lyrics && typeof lyrics === 'object') {
+-        const entry = lyrics as { order?: unknown; disabled?: unknown; preferSyllables?: unknown; offsetMs?: unknown };
++        const entry = lyrics as { order?: unknown; disabled?: unknown; preferSyllables?: unknown; offsetMs?: unknown; translateTo?: unknown };
+         useLyricsSettings.getState().hydrate({
+           ...(Array.isArray(entry.order) && {
+             order: orderedSources(entry.order.filter((id): id is LyricsSourceId => typeof id === 'string')),
+@@ -105,6 +106,7 @@ export function startConfigSync(): (() => void) | undefined {
+           }),
+           ...(typeof entry.preferSyllables === 'boolean' && { preferSyllables: entry.preferSyllables }),
+           ...(typeof entry.offsetMs === 'number' && Number.isFinite(entry.offsetMs) && { offsetMs: entry.offsetMs }),
++          ...(typeof entry.translateTo === 'string' && { translateTo: entry.translateTo }),
+         });
+       } else {
+         pushLyrics();
+diff --git a/app/src/lyrics/settings.ts b/app/src/lyrics/settings.ts
+index ef7fbc6..4d50c36 100644
+--- a/app/src/lyrics/settings.ts
++++ b/app/src/lyrics/settings.ts
+@@ -1,4 +1,5 @@
+ import { create } from 'zustand';
++import { isTranslationLanguage } from './languages';
+ import { LYRICS_SOURCES, orderedSources, type LyricsSourceId } from './sources';
+ 
+ export const MIN_LYRICS_OFFSET_MS = -5_000;
+@@ -36,16 +37,19 @@ interface LyricsSettings {
+   preferSyllables: boolean;
+   /** Positive values delay synced lyrics; negative values bring them forward. */
+   offsetMs: number;
++  /** What the translate button translates into; empty follows the app's language. */
++  translateTo: string;
+   setEnabled: (id: LyricsSourceId, on: boolean) => void;
+   move: (id: LyricsSourceId, by: -1 | 1) => void;
+   setPreferSyllables: (on: boolean) => void;
+   setOffsetMs: (ms: number) => void;
+-  hydrate: (saved: Partial<Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'offsetMs'>>) => void;
++  setTranslateTo: (code: string) => void;
++  hydrate: (saved: Partial<Saved>) => void;
+   reset: () => void;
+ }
+ 
+ const KEY = 'bitchord:lyrics';
+-type Saved = Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'offsetMs'>;
++type Saved = Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'offsetMs' | 'translateTo'>;
+ const OFFERED = new Set<string>(LYRICS_SOURCES.map((s) => s.id));
+ 
+ const DEFAULTS: Saved = {
+@@ -53,6 +57,7 @@ const DEFAULTS: Saved = {
+   disabled: [],
+   preferSyllables: false,
+   offsetMs: 0,
++  translateTo: '',
+ };
+ 
+ function sanitize(saved: Partial<Saved>): Saved {
+@@ -61,6 +66,7 @@ function sanitize(saved: Partial<Saved>): Saved {
+     disabled: (saved.disabled ?? DEFAULTS.disabled).filter((id): id is LyricsSourceId => OFFERED.has(id)),
+     preferSyllables: typeof saved.preferSyllables === 'boolean' ? saved.preferSyllables : DEFAULTS.preferSyllables,
+     offsetMs: typeof saved.offsetMs === 'number' ? normalizeLyricsOffsetMs(saved.offsetMs) : DEFAULTS.offsetMs,
++    translateTo: typeof saved.translateTo === 'string' && isTranslationLanguage(saved.translateTo) ? saved.translateTo : DEFAULTS.translateTo,
+   };
+ }
+ 
+@@ -75,8 +81,8 @@ function load(): Saved {
+ export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
+   const save = (change: Partial<Saved>) => {
+     set(change);
+-    const { order, disabled, preferSyllables, offsetMs } = get();
+-    localStorage.setItem(KEY, JSON.stringify({ order, disabled, preferSyllables, offsetMs }));
++    const { order, disabled, preferSyllables, offsetMs, translateTo } = get();
++    localStorage.setItem(KEY, JSON.stringify({ order, disabled, preferSyllables, offsetMs, translateTo }));
+   };
+   return {
+     ...load(),
+@@ -94,9 +100,12 @@ export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
+       const normalized = normalizeLyricsOffsetMs(value);
+       if (normalized !== get().offsetMs) save({ offsetMs: normalized });
+     },
++    setTranslateTo: (translateTo) => {
++      if (isTranslationLanguage(translateTo) && translateTo !== get().translateTo) save({ translateTo });
++    },
+     hydrate: (saved) => {
+       const current = get();
+-      save(sanitize({ order: current.order, disabled: current.disabled, preferSyllables: current.preferSyllables, offsetMs: current.offsetMs, ...saved }));
++      save(sanitize({ order: current.order, disabled: current.disabled, preferSyllables: current.preferSyllables, offsetMs: current.offsetMs, translateTo: current.translateTo, ...saved }));
+     },
+     reset: () => save({ order: DEFAULTS.order, disabled: DEFAULTS.disabled, preferSyllables: DEFAULTS.preferSyllables }),
+   };
 diff --git a/app/src/main.tsx b/app/src/main.tsx
 index b37010a..a18856b 100644
 --- a/app/src/main.tsx
@@ -1056,10 +1220,29 @@ index ec53c0d..b7f3f57 100644
    { path: '/settings/discord', load: () => import('@/pages/DiscordSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/scrobbling', load: () => import('@/pages/ScrobblingSettingsPage'), skeleton: <PlainSkeleton /> },
 diff --git a/app/src/pages/AppearanceSettingsPage.tsx b/app/src/pages/AppearanceSettingsPage.tsx
-index 4e1c340..ac7063a 100644
+index 4e1c340..9f42672 100644
 --- a/app/src/pages/AppearanceSettingsPage.tsx
 +++ b/app/src/pages/AppearanceSettingsPage.tsx
-@@ -35,7 +35,7 @@ const MOTION_QUALITY_OPTIONS: { value: MotionQuality; label: string }[] = [
+@@ -1,7 +1,8 @@
+-﻿import { lazy, Suspense, useEffect, useState } from 'react';
+-import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
++﻿import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
++import { AudioLines, ChevronRight, Gauge, Languages, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
+ import { config } from '@/config';
+ import { PageHeader } from '@/components/PageHeader';
++import { Select } from '@/components/Select';
+ import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
+ import {
+   checkSignatureHealth,
+@@ -11,6 +12,7 @@ import {
+ } from '@/data/artistSignature';
+ import { useExtension } from '@/extension/useExtension';
+ import { queryClient } from '@/lib/queryClient';
++import { appLanguage, languageName, translationLanguages } from '@/lyrics/languages';
+ import { useLyricsSettings } from '@/lyrics/settings';
+ import { AppleMusicToggles, LyricSourcesAccess, Toggle } from './IntegrationSettings';
+ import { settingsUi } from './settingsStyles';
+@@ -35,7 +37,7 @@ const MOTION_QUALITY_OPTIONS: { value: MotionQuality; label: string }[] = [
    { value: 'low', label: 'Low' },
  ];
  
@@ -1068,6 +1251,34 @@ index 4e1c340..ac7063a 100644
    label,
    value,
    options,
+@@ -192,7 +194,11 @@ export default function AppearanceSettingsPage() {
+   const motion = useAppleSettings((s) => s.motion);
+   const motionQuality = useAppleSettings((s) => s.motionQuality);
+   const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
+-  const { preferSyllables, setPreferSyllables } = useLyricsSettings();
++  const { preferSyllables, setPreferSyllables, translateTo, setTranslateTo } = useLyricsSettings();
++  const languages = useMemo(
++    () => [{ value: '', label: `App language (${languageName(appLanguage())})` }, ...translationLanguages()],
++    [],
++  );
+ 
+   return (
+     <div className={settingsUi.centered}>
+@@ -269,6 +275,14 @@ export default function AppearanceSettingsPage() {
+             checked={preferSyllables}
+             onChange={setPreferSyllables}
+           />
++          <div className={`${settingsUi.row} gap-4`}>
++            <span className={settingsUi.rowIcon} aria-hidden="true"><Languages size={18} /></span>
++            <span className={settingsUi.rowText}>
++              <span>Translation language</span>
++              <span className={settingsUi.rowDetail}>The language the translate button turns lyrics into.</span>
++            </span>
++            <Select label="Translation language" value={translateTo} options={languages} onChange={setTranslateTo} />
++          </div>
+         </section>
+       </div>
+       {lyrics && (
 diff --git a/app/src/pages/ArtistPage.tsx b/app/src/pages/ArtistPage.tsx
 index 85bdaa8..77dc465 100644
 --- a/app/src/pages/ArtistPage.tsx
@@ -1715,6 +1926,132 @@ index bf0745c..ec59e5c 100644
    );
  
    // Refs for measuring the 5 stage icon centers and driving canvas + label activation without React re-renders.
+diff --git a/app/src/shell/LyricsPanel.tsx b/app/src/shell/LyricsPanel.tsx
+index ed16fbd..751c2f2 100644
+--- a/app/src/shell/LyricsPanel.tsx
++++ b/app/src/shell/LyricsPanel.tsx
+@@ -9,6 +9,7 @@ import { getBridge } from '@/extension/bridge';
+ import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
+ import { LyricClock } from '@/lyrics/clock';
+ import { onUngrantedChange, ungrantedOrigins } from '@/lyrics/http';
++import { appLanguage, languageName } from '@/lyrics/languages';
+ import type { LyricsResult, LyricsResultSource, SourceState } from '@/lyrics/repository';
+ import {
+   adjustedLyricsPositionMs,
+@@ -17,9 +18,11 @@ import {
+   useLyricsSettings,
+ } from '@/lyrics/settings';
+ import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
++import { translateLines } from '@/lyrics/translate';
+ import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
+ import { useIsDarkTheme } from '@/lib/usePageTint';
+ import { getAudio, getAudioOutputDelaySec, getPlayhead, isRemote, usePlayer } from '@/state/player';
++import { toast } from '@/state/toast';
+ import { KaraokeControl, KaraokeNote } from './KaraokeControl';
+ import { LyricsSettings } from './LyricsSettings';
+ 
+@@ -34,7 +37,9 @@ type AmLyricsElement = HTMLElement & {
+   showRomanization: boolean;
+   showTranslation: boolean;
+   toggleRomanization: () => Promise<void>;
+-  toggleTranslation: () => Promise<void>;
++  /** What it shows, once read from the TTML; its own field, which translations are written into. */
++  lyrics?: { text: { text: string }[]; translation?: string }[];
++  isLoading: boolean;
+   updateComplete?: Promise<unknown>;
+ };
+ 
+@@ -231,6 +236,8 @@ function LyricsView({
+   const [elReady, setElReady] = useState(false);
+   const [romanization, setRomanization] = useState(false);
+   const [translation, setTranslation] = useState(false);
++  const [translating, setTranslating] = useState(false);
++  const language = useLyricsSettings((s) => s.translateTo) || appLanguage();
+   const isDarkTheme = useIsDarkTheme();
+   // Keep light dark-text styling on the light frosted glass panel (`!isDarkTheme`) unless Canvas/fullscreen provides dark backing.
+   const isLightPanel = !full && !hasCanvas && !darkSurface && !isDarkTheme;
+@@ -333,6 +340,12 @@ function LyricsView({
+     let cancelled = false;
+     // Pause time pushes while TTML updates so Lit never sees `ttml` and `currentTime` dirty together.
+     setElReady(false);
++    // Asked for one song at a time, as on the phone. Left on, the library would also translate
++    // the new lyrics itself, into English.
++    el.showTranslation = false;
++    el.showRomanization = false;
++    setTranslation(false);
++    setRomanization(false);
+     el.ttml = ttml;
+     void (async () => {
+       await Promise.resolve(el.updateComplete);
+@@ -475,12 +488,40 @@ function LyricsView({
+     void el.toggleRomanization();
+     setRomanization(el.showRomanization);
+   };
+-  const toggleTranslation = () => {
++
++  // Into the language chosen in Settings, which it follows while it's on.
++  useEffect(() => {
+     const el = element.current;
+-    if (!el) return;
+-    void el.toggleTranslation();
+-    setTranslation(el.showTranslation);
+-  };
++    if (!el || !elReady || !translation) return;
++    let cancelled = false;
++    const idle = async () => {
++      // It may still be reading the TTML or fetching the pronunciation, and would write over us.
++      while (!cancelled && (el.isLoading || !el.lyrics)) await new Promise((resolve) => setTimeout(resolve, 60));
++    };
++    void (async () => {
++      setTranslating(true);
++      await idle();
++      if (cancelled) return;
++      const answer = await translateLines(el.lyrics!.map((l) => l.text.map((part) => part.text).join('')), language);
++      await idle();
++      if (cancelled) return;
++      setTranslating(false);
++      if (answer.kind === 'translated') {
++        // A line without one would send the library to its own translation.
++        el.lyrics = el.lyrics!.map((l, index) => ({ ...l, translation: answer.lines[index] || l.text.map((part) => part.text).join('') || ' ' }));
++        el.showTranslation = true;
++      } else {
++        toast(answer.kind === 'same' ? `These lyrics are already in ${languageName(language)}` : 'Translation is unavailable right now');
++        setTranslation(false);
++      }
++    })();
++    return () => {
++      cancelled = true;
++      setTranslating(false);
++      el.showTranslation = false;
++    };
++  }, [translation, elReady, ttml, language]);
++  const toggleTranslation = () => setTranslation(!translation);
+ 
+   // am-lyrics renders and scrolls itself; it only needs the space. Full screen fades it out at the top and bottom.
+   return (
+@@ -494,8 +535,11 @@ function LyricsView({
+         }
+       />
+       {/* A floating glass capsule over the lines, revealed with the provider
+-          picker on hover; the same control in the side panel and full screen. */}
+-      <div className="liquid-glass pointer-events-none absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100">
++          picker on hover; the same control in the side panel and full screen.
++          In the side panel the player bar can reach under the lyrics, so it stands above it. */}
++      <div
++        className={`liquid-glass pointer-events-none absolute ${full || darkSurface ? 'bottom-4' : 'bottom-20'} left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100`}
++      >
+         <button
+           type="button"
+           className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
+@@ -518,7 +562,7 @@ function LyricsView({
+           aria-pressed={translation}
+           onClick={toggleTranslation}
+         >
+-          <Languages size={17} />
++          {translating ? <PillLoader size={15} /> : <Languages size={17} />}
+         </button>
+       </div>
+     </div>
 diff --git a/app/src/shell/NerdStats.tsx b/app/src/shell/NerdStats.tsx
 index 483445e..3d6791b 100644
 --- a/app/src/shell/NerdStats.tsx
