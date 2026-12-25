@@ -577,10 +577,45 @@ index 8deac82..fff2d83 100644
        )}
      </>
 diff --git a/app/src/data/music/api.ts b/app/src/data/music/api.ts
-index 6f7f382..0f942e3 100644
+index 6f7f382..ed80235 100644
 --- a/app/src/data/music/api.ts
 +++ b/app/src/data/music/api.ts
-@@ -327,16 +327,18 @@ export async function addToPlaylist(playlistId: string, videoId: string | string
+@@ -4,6 +4,7 @@ import { getInnertube, getMusicClient, getSignedInnertube } from '@/playback/you
+ import { isExactArtistMatch, normalizedArtistName } from '@/lib/artistCredits';
+ import { best, queries, type MatchTarget } from '@/data/match/trackMatcher';
+ import { LIBRARY_SECTIONS, LIKED_MUSIC_PLAYLIST, type LibrarySection } from './library';
++import type { KeyedMix } from './mixes';
+ import {
+   mapAlbum,
+   mapArtist,
+@@ -218,6 +219,26 @@ export async function fetchLibrary(section: LibrarySection): Promise<Paged<Brows
+   return { data: { ...page, title }, next: token ? () => orEnd(() => libraryContinuation(token, title), emptyPage(title)) : null };
+ }
+ 
++/** The "Mixed for you" cards, each with its English title (mixes.ts sorts them by it). */
++export async function fetchMixes(): Promise<KeyedMix[]> {
++  const yt = await getSignedInnertube();
++  const { YTNodes } = await import('youtubei.js/web');
++  const { browseId } = LIBRARY_SECTIONS['made-for-you'];
++  const client = yt.session.context.client;
++  const shownIn = client.hl;
++  const page = async (language: string) => {
++    // YouTube.js copies the context while execute() is being called, so the language goes back
++    // before anything else can ask for a page.
++    client.hl = language;
++    const asked = yt.actions.execute('/browse', { browseId, client: 'YTMUSIC', parse: true });
++    client.hl = shownIn;
++    return mapBrowse({ sections: (await asked).contents_memo?.getType(YTNodes.Grid) ?? [] }, '').grid;
++  };
++  const [shown, english] = await Promise.all([page(shownIn), shownIn.startsWith('en') ? [] : page('en').catch(() => [])]);
++  const titles = new Map(english.map((item) => [item.id, item.title]));
++  return shown.map((item) => ({ item, english: titles.get(item.id) ?? item.title }));
++}
++
+ const emptyPage = (title: string): BrowsePage => ({ title, shelves: [], grid: [], tracks: [] });
+ 
+ async function libraryContinuation(token: string, title: string): Promise<Paged<BrowsePage>> {
+@@ -327,16 +348,18 @@ export async function addToPlaylist(playlistId: string, videoId: string | string
    });
  }
  
@@ -674,6 +709,39 @@ index 009ef1a..f3d51ed 100644
            color: argbToCss(button.solid?.leftStripeColor ?? 0xff444444),
            link: { browseId: browse.browseId, params: browse.params ?? null },
          });
+diff --git a/app/src/data/music/queries.ts b/app/src/data/music/queries.ts
+index 79b7869..57adb1f 100644
+--- a/app/src/data/music/queries.ts
++++ b/app/src/data/music/queries.ts
+@@ -22,6 +22,7 @@ import {
+   fetchLibrary,
+   fetchLibraryPlaylists,
+   fetchLikeStatus,
++  fetchMixes,
+   fetchPlaylist,
+   fetchPlaylistOptions,
+   fetchSearch,
+@@ -236,6 +237,7 @@ export function prefetchPageData(pathname: string): void {
+   if (!id) {
+     if (kind === 'home') void queryClient.prefetchInfiniteQuery(homeQuery());
+     if (kind === 'new') void queryClient.prefetchQuery(exploreQuery());
++    if (kind === 'explore') void queryClient.prefetchQuery(categoriesQuery());
+     return;
+   }
+   const decoded = decodeURIComponent(id);
+@@ -270,6 +272,12 @@ export function useLibrary(section: LibrarySection) {
+   return useInfiniteQuery({ ...libraryQuery(section), enabled: signedIn });
+ }
+ 
++/** The Radio page's mixes. */
++export function useMixes() {
++  const signedIn = useSignedIn();
++  return useQuery({ queryKey: ['music', 'library', 'mixes'], queryFn: fetchMixes, enabled: signedIn, staleTime: STALE });
++}
++
+ /** The sidebar's playlist list. */
+ export function useLibraryPlaylists() {
+   const signedIn = useSignedIn();
 diff --git a/app/src/data/music/songInfo.ts b/app/src/data/music/songInfo.ts
 index 2eb0fea..fac26e0 100644
 --- a/app/src/data/music/songInfo.ts
@@ -842,10 +910,23 @@ index b37010a..a18856b 100644
  
  createRoot(document.getElementById('root')!).render(
 diff --git a/app/src/pageRegistry.tsx b/app/src/pageRegistry.tsx
-index ec53c0d..2c1f6c3 100644
+index ec53c0d..b7f3f57 100644
 --- a/app/src/pageRegistry.tsx
 +++ b/app/src/pageRegistry.tsx
-@@ -42,6 +42,11 @@ export const pages: PageRoute[] = [
+@@ -26,6 +26,8 @@ interface PageRoute {
+ export const pages: PageRoute[] = [
+   { path: '/home', load: () => import('@/pages/HomePage'), skeleton: <HomeSkeleton /> },
+   { path: '/new', load: () => import('@/pages/NewPage'), skeleton: <NewSkeleton /> },
++  { path: '/explore', load: () => import('@/pages/ExplorePage'), skeleton: <PlainSkeleton /> },
++  { path: '/radio', load: () => import('@/pages/RadioPage'), skeleton: <PlainSkeleton /> },
+   { path: '/search', load: () => import('@/pages/SearchPage'), skeleton: <SearchSkeleton /> },
+   { path: '/album/:id', load: () => import('@/pages/AlbumPage'), skeleton: <AlbumSkeleton /> },
+   { path: '/artist/:id', load: () => import('@/pages/ArtistPage'), skeleton: <ArtistSkeleton /> },
+@@ -39,9 +41,15 @@ export const pages: PageRoute[] = [
+   { path: '/settings/account', load: () => import('@/pages/AccountSettingsPage'), skeleton: <PlainSkeleton /> },
+   { path: '/settings/downloads', load: () => import('@/pages/DownloadsSettingsPage'), skeleton: <PlainSkeleton /> },
+   { path: '/settings/playback', load: () => import('@/pages/PlaybackSettingsPage'), skeleton: <PlainSkeleton /> },
++  { path: '/settings/equalizer', load: () => import('@/pages/EqualizerPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/content', load: () => import('@/pages/ContentSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/appearance', load: () => import('@/pages/AppearanceSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/desktop', load: () => import('@/pages/DesktopSettingsPage'), skeleton: <PlainSkeleton /> },
@@ -922,6 +1003,34 @@ index b0a509b..baf0e0c 100644
          </section>
        </div>
      </div>
+diff --git a/app/src/pages/DownloadsPage.test.tsx b/app/src/pages/DownloadsPage.test.tsx
+index dfd78ad..e9c09c8 100644
+--- a/app/src/pages/DownloadsPage.test.tsx
++++ b/app/src/pages/DownloadsPage.test.tsx
+@@ -153,7 +153,7 @@ afterEach(() => {
+ });
+ 
+ describe('Sidebar Downloads placement', () => {
+-  it('places Downloads right below Made for You inside Library', () => {
++  it('places Downloads inside Library, below the main pages', () => {
+     act(() => {
+       root.render(
+         <QueryClientProvider client={queryClient}>
+@@ -168,10 +168,11 @@ describe('Sidebar Downloads placement', () => {
+       text: a.textContent?.trim(),
+       href: a.getAttribute('href'),
+     }));
+-    const madeIdx = links.findIndex((l) => l.text === 'Made for You');
++    // The mixes made for the account are in Radio, as on the phone.
++    const radioIdx = links.findIndex((l) => l.text === 'Radio');
+     const dlIdx = links.findIndex((l) => l.text === 'Downloads');
+-    expect(madeIdx).toBeGreaterThan(-1);
+-    expect(dlIdx).toBe(madeIdx + 1);
++    expect(radioIdx).toBeGreaterThan(-1);
++    expect(dlIdx).toBeGreaterThan(radioIdx);
+     expect(links[dlIdx]!.href).toBe('/downloads');
+ 
+     // Downloads stays reachable under Library even when signed out.
 diff --git a/app/src/pages/DownloadsPage.tsx b/app/src/pages/DownloadsPage.tsx
 index 8d0cb9f..8afa819 100644
 --- a/app/src/pages/DownloadsPage.tsx
@@ -957,12 +1066,12 @@ index 257c092..010a524 100644
              checked={downloadAnimatedArt}
              onChange={(on) => setDownloadSettings({ downloadAnimatedArt: on })}
 diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
-index f373a9d..f0ef089 100644
+index f373a9d..c0e369b 100644
 --- a/app/src/pages/PlaybackSettingsPage.tsx
 +++ b/app/src/pages/PlaybackSettingsPage.tsx
 @@ -1,4 +1,4 @@
 -import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
-+import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, Music4, RefreshCw, Speaker } from 'lucide-react';
++import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, Music4, RefreshCw, SlidersHorizontal, Speaker } from 'lucide-react';
  import { useEffect, useMemo } from 'react';
  import { PageHeader } from '@/components/PageHeader';
  import { Select } from '@/components/Select';
@@ -974,8 +1083,13 @@ index f373a9d..f0ef089 100644
  import { useParty } from '@/party/listenTogether';
  import { AUTOMIX_BARS } from '@/playback/automix/choices';
  import { useTurnOnAutomix } from '@/shell/AutomixWarning';
-@@ -24,6 +25,14 @@ import { Toggle } from './IntegrationSettings';
+@@ -21,9 +22,19 @@ import { BitPerfectMark } from '@/shell/QualityBadge';
+ import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
+ import { useKaraoke } from '@/playback/karaoke/store';
+ import { Toggle } from './IntegrationSettings';
++import { useEqualizer } from '@/playback/equalizer/store';
  import { KaraokeToggle, ModelsRow } from './ModelSettings';
++import { LinkRow } from './SettingsPage';
  import { settingsUi } from './settingsStyles';
  
 +const QUALITY_LABEL: Record<QualityStep, string> = { LOSSLESS: 'Lossless', HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low' };
@@ -989,7 +1103,7 @@ index f373a9d..f0ef089 100644
  const AUTO_EXTERNAL_VALUE = '__auto__';
  
  function formatRateKhz(hz: number): string {
-@@ -40,6 +49,7 @@ export default function PlaybackSettingsPage() {
+@@ -40,10 +51,12 @@ export default function PlaybackSettingsPage() {
    const automixBars = usePlayer((s) => s.automixBars);
    const automixSameAlbum = usePlayer((s) => s.automixSameAlbum);
    const showNerdStats = usePlayer((s) => s.showNerdStats);
@@ -997,7 +1111,12 @@ index f373a9d..f0ef089 100644
    const syncSong = usePlayer((s) => s.syncSong);
    const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setAutomixSameAlbum, setShowNerdStats, setSyncSong } = usePlayer.getState();
    const automixWarning = useTurnOnAutomix();
-@@ -126,6 +136,23 @@ export default function PlaybackSettingsPage() {
+   const karaokeOn = useKaraoke((s) => s.on);
++  const equalizerOn = useEqualizer((s) => s.enabled);
+ 
+   const settings = useDesktopSettings();
+   const set = useSetDesktopSettings();
+@@ -126,6 +139,24 @@ export default function PlaybackSettingsPage() {
      <div className={settingsUi.centered}>
        <PageHeader title="Playback" back fallback="/settings" />
        <div className={settingsUi.body}>
@@ -1017,6 +1136,7 @@ index f373a9d..f0ef089 100644
 +              onChange={useQuality.getState().setStep}
 +            />
 +          </label>
++          <LinkRow to="/settings/equalizer" icon={<span className={settingsUi.rowIcon}><SlidersHorizontal size={18} /></span>} title="Equalizer" value={equalizerOn ? 'On' : 'Off'} />
 +        </section>
          <section className={settingsUi.group}>
            <Toggle
@@ -1316,6 +1436,41 @@ index 7c96ce4..cdb9369 100644
            style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
          />
        )}
+diff --git a/app/src/shell/AudioPipelineDialog.tsx b/app/src/shell/AudioPipelineDialog.tsx
+index bf0745c..7f95a04 100644
+--- a/app/src/shell/AudioPipelineDialog.tsx
++++ b/app/src/shell/AudioPipelineDialog.tsx
+@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
+ import { useUpgrades } from '@/addons/upgrade';
+ import { config } from '@/config';
+ import { desktop } from '@/desktop';
++import { useEqualizer } from '@/playback/equalizer/store';
+ import { getAudioPipelineRuntime, usePlayer } from '@/state/player';
+ import { useUi } from '@/state/ui';
+ import { buildAudioPipeline, calculateStageActivation, type PipelineStageId } from './audioPipeline';
+@@ -223,6 +224,7 @@ function AudioPipelineModal() {
+   const crossfadeSec = usePlayer((s) => s.crossfadeSec);
+   const automix = usePlayer((s) => s.automix);
+   const automixBars = usePlayer((s) => s.automixBars);
++  const equalizer = useEqualizer((s) => s.enabled && !s.failed);
+   const mixing = usePlayer((s) => s.mixing);
+   const exclusiveActive = usePlayer((s) => Boolean(s.exclusiveState?.active));
+   const upgrading = useUpgrades((s) => !!nowPlaying && s.upgrading.includes(nowPlaying.videoId));
+@@ -264,12 +266,13 @@ function AudioPipelineModal() {
+         crossfadeSec,
+         automix,
+         automixBars,
++        equalizer,
+         mixing,
+         outputDeviceLabel,
+         platform: desktop?.platform ?? null,
+         isDesktop: config.desktop,
+       }),
+-    [nowPlaying, upgrading, runtime, volume, muted, crossfadeSec, automix, automixBars, mixing, outputDeviceLabel],
++    [nowPlaying, upgrading, runtime, volume, muted, crossfadeSec, automix, automixBars, equalizer, mixing, outputDeviceLabel],
+   );
+ 
+   // Refs for measuring the 5 stage icon centers and driving canvas + label activation without React re-renders.
 diff --git a/app/src/shell/NerdStats.tsx b/app/src/shell/NerdStats.tsx
 index 483445e..3d6791b 100644
 --- a/app/src/shell/NerdStats.tsx
@@ -1339,17 +1494,38 @@ index 483445e..3d6791b 100644
      const next = state?.nextKey ?? nextInQueue;
      text = `Automix · this song: ${label(videoId, true)} · next: ${next ? label(next, false) : 'none'}`;
 diff --git a/app/src/shell/Sidebar.tsx b/app/src/shell/Sidebar.tsx
-index fb1debd..0fe5897 100644
+index fb1debd..3f156cd 100644
 --- a/app/src/shell/Sidebar.tsx
 +++ b/app/src/shell/Sidebar.tsx
 @@ -1,4 +1,4 @@
 -import { ArrowUpRight, CircleArrowDown, ListMusic, Settings } from 'lucide-react';
-+import { ArrowUpRight, ChartNoAxesColumn, CircleArrowDown, ListMusic, Settings, Sparkles } from 'lucide-react';
++import { ArrowUpRight, ChartNoAxesColumn, CircleArrowDown, Compass, ListMusic, Radio, Settings, Sparkles } from 'lucide-react';
  import type { CSSProperties, MouseEvent } from 'react';
  import { MdOutlineExtension } from 'react-icons/md';
  import { useLocation, useNavigate } from 'react-router';
-@@ -59,6 +59,15 @@ const LIBRARY_ICONS: Record<Exclude<LibrarySection, 'playlists'>, NavItem['Icon'
-   'made-for-you': MadeForYouIcon,
+@@ -10,7 +10,6 @@ import {
+   ArtistsIcon,
+   DownloadsNavIcon,
+   HomeIcon,
+-  MadeForYouIcon,
+   NewIcon,
+   RecentlyAddedIcon,
+   SearchIcon,
+@@ -49,16 +48,26 @@ const PRIMARY: NavItem[] = [
+   { to: '/search', label: 'Search', Icon: SearchIcon },
+   { to: '/home', label: 'Home', Icon: HomeIcon },
+   { to: '/new', label: 'New', Icon: NewIcon },
++  { to: '/explore', label: 'Explore', Icon: ({ className }) => <span className={className}><Compass size={19} strokeWidth={1.8} /></span> },
++  { to: '/radio', label: 'Radio', Icon: ({ className }) => <span className={className}><Radio size={19} strokeWidth={1.8} /></span> },
+ ];
+ 
+-const LIBRARY_ICONS: Record<Exclude<LibrarySection, 'playlists'>, NavItem['Icon']> = {
++const LIBRARY_ICONS: Record<Exclude<LibrarySection, 'playlists' | 'made-for-you'>, NavItem['Icon']> = {
+   recent: RecentlyAddedIcon,
+   artists: ArtistsIcon,
+   albums: AlbumsIcon,
+   songs: SongsIcon,
+-  'made-for-you': MadeForYouIcon,
  };
  
 +/** Only where the listener's keys can be kept (desktop/src/ai.ts). */
@@ -1386,6 +1562,27 @@ index fb1debd..0fe5897 100644
              aria-label="BitChord, Home"
              onClick={(e) => {
                if (location.pathname === '/home') {
+diff --git a/app/src/shell/audioPipeline.ts b/app/src/shell/audioPipeline.ts
+index 8c4ce17..e9a2bec 100644
+--- a/app/src/shell/audioPipeline.ts
++++ b/app/src/shell/audioPipeline.ts
+@@ -31,6 +31,8 @@ export interface AudioPipelineInput {
+   automix: boolean;
+   automixBars: number;
+   mixing: boolean;
++  /** The equaliser is in the sound's way. */
++  equalizer?: boolean;
+   outputDeviceLabel: string | null;
+   platform: string | null;
+   isDesktop: boolean;
+@@ -301,6 +303,7 @@ export function buildAudioPipeline(input: AudioPipelineInput): AudioPipelineMode
+           { label: 'Format', value: dspFormat },
+           { label: 'Sample rate', value: runtime.outputSampleRateHz ? formatSampleRate(runtime.outputSampleRateHz) : '—' },
+           { label: 'Loudness', value: loudnessValue },
++          { label: 'Equalizer', value: input.equalizer ? (ext ? 'Bypassed (Exclusive Mode)' : 'On') : 'Off' },
+           { label: 'Blend / FX', value: blendValue },
+           { label: 'Output gain', value: gainValue },
+           { label: 'Latency', value: latencyValue },
 diff --git a/app/src/shell/nowPlayingLinks.ts b/app/src/shell/nowPlayingLinks.ts
 index 082a84f..dbdaaa8 100644
 --- a/app/src/shell/nowPlayingLinks.ts
@@ -1409,19 +1606,69 @@ index 082a84f..dbdaaa8 100644
    if (stated) return artistHref(stated.id)!;
    const found = await queryClient
 diff --git a/app/src/state/player.ts b/app/src/state/player.ts
-index 10bfb24..4cf0949 100644
+index 10bfb24..ce109e4 100644
 --- a/app/src/state/player.ts
 +++ b/app/src/state/player.ts
-@@ -31,6 +31,8 @@ import { equalPowerCrossfade } from '@/playback/equalPowerFade';
+@@ -30,7 +30,11 @@ import { toast } from '@/state/toast';
+ import { equalPowerCrossfade } from '@/playback/equalPowerFade';
  import { hasLocalDownload } from '@/playback/downloadedStore';
  import { useKaraoke } from '@/playback/karaoke/store';
++import type { EqualizerSession } from '@/playback/equalizer/session';
++import { useEqualizer } from '@/playback/equalizer/store';
  import { AUTOMIX_MODELS, ensureModels } from '@/playback/models';
 +import { watchElement } from '@/playback/diagnostics';
 +import { useQuality } from '@/playback/quality';
  import { trackLog } from '@/playback/trackLog';
  import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
  import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
-@@ -2452,6 +2454,9 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
+@@ -626,6 +630,46 @@ useKaraoke.subscribe((state, before) => {
+   });
+ });
+ 
++/** How long a pause lasts before the audio graph rests. */
++const REST_AFTER_MS = 10_000;
++let restTimer: ReturnType<typeof setTimeout> | undefined;
++
++/**
++ * A graph that runs through a pause keeps the processor and the sound card awake for
++ * nothing, which on a laptop is battery. Every way of starting again ends in an element's
++ * 'play', so that is where it wakes.
++ */
++function restGraph(playing: boolean) {
++  clearTimeout(restTimer);
++  if (playing) {
++    if (graph?.ctx.state === 'suspended') void graph.ctx.resume();
++    return;
++  }
++  restTimer = setTimeout(() => {
++    if (graph?.ctx.state === 'running' && decks?.every((deck) => deck.audio.paused)) void graph.ctx.suspend();
++  }, REST_AFTER_MS);
++}
++
++let equalizer: EqualizerSession | null = null;
++
++/**
++ * Puts the equaliser in or out of the sound to match its settings. The graph it needs is
++ * built the first time it is on with something playing; until then nothing is routed.
++ */
++function syncEqualizer() {
++  if (!useEqualizer.getState().enabled && !equalizer) return;
++  const { status } = usePlayer.getState();
++  const playing = status === 'playing' || status === 'buffering';
++  if ((!graph && !playing) || decks?.[active]?.engine.isExclusiveActive()) return;
++  void Promise.all([ensureAutomix(), import('@/playback/equalizer/session')]).then(([g, { createEqualizer }]) => {
++    if (!g) return;
++    if (playing) void g.ctx.resume();
++    equalizer ??= createEqualizer(g.ctx, g.master);
++    equalizer.sync();
++  });
++}
++useEqualizer.subscribe(syncEqualizer);
++
+ /** syncAutomix held the mix back until something plays. */
+ let automixDeferred = false;
+ 
+@@ -2452,13 +2496,21 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
  function bindElement(deck: Deck, n: number) {
    const element = deck.audio;
    const inFront = () => active === n;
@@ -1431,7 +1678,20 @@ index 10bfb24..4cf0949 100644
    const set = (status: PlayerStatus) => {
      if (!inFront() || remote() || deck.engine.isExclusiveActive()) return;
      if (prefetching && !prefetching.startPlay) return;
-@@ -2834,6 +2839,20 @@ export async function prefetchRestoredTrack(): Promise<void> {
+     if (usePlayer.getState().status === 'error' && status !== 'playing') return;
+     usePlayer.setState({ status });
+-    if (status === 'playing') syncAutomix();
++    if (status === 'playing') {
++      syncAutomix();
++      syncEqualizer();
++    }
+   };
++  element.addEventListener('play', () => restGraph(true));
++  for (const stop of ['pause', 'ended', 'emptied']) element.addEventListener(stop, () => restGraph(false));
+   element.addEventListener('playing', () => {
+     set('playing');
+     if (inFront() && !remote() && automixDeferred) syncAutomix();
+@@ -2834,6 +2886,20 @@ export async function prefetchRestoredTrack(): Promise<void> {
    }
  }
  

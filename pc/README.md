@@ -56,6 +56,20 @@ files the iPhone and the television write. Each device shares only its own month
 profile sync, and the charts add them up when they are read. `artists.ts` looks up the artists'
 pictures (YouTube Music) and genres (MusicBrainz, which can be turned off).
 
+## Explore and Radio
+
+Explore puts YouTube Music's charts, new releases and moods on one page. Radio is the account's
+mixes: `app/src/data/music/mixes.ts` tells the stations, the daily mixes and the moods apart, as the
+iPhone does, with the English names asked beside the shown ones.
+
+## Equaliser
+
+The iPhone's (`BitChordKit/Sources/AudioDSP`), filter for filter: `app/src/playback/equalizer/`.
+`curve.ts` holds the bands, the tone pad and the preamp, `filters.ts` runs them in an audio worklet,
+`session.ts` puts it between the volume and the speakers while it is on and takes it out when it is
+off, and `autoEq.ts` fits a headphone's correction to the seven bands. Its settings stay on each
+computer. `restGraph` in `state/player.ts` suspends the audio graph ten seconds into a pause.
+
 ## Build
 
 ```bash

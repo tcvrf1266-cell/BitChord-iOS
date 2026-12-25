@@ -12,13 +12,13 @@ index 22c383c..c032055 100644
      <!-- DM Sans is the app's typeface (docs/apple-music-dom.md, "Font"). -->
      <link rel="preconnect" href="https://fonts.googleapis.com" />
 diff --git a/app/src/pages/SettingsPage.tsx b/app/src/pages/SettingsPage.tsx
-index 4459c9e..8321ad1 100644
+index 4459c9e..74a5ddc 100644
 --- a/app/src/pages/SettingsPage.tsx
 +++ b/app/src/pages/SettingsPage.tsx
 @@ -1,12 +1,14 @@
  import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 -import { ChevronRight, Download, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
-+import { ChevronRight, CloudCog, Download, FileText, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, Sparkles, User, Users, Video, X } from 'lucide-react';
++import { ChevronRight, CloudCog, Download, FileText, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, SlidersHorizontal, Sparkles, User, Users, Video, X } from 'lucide-react';
  import { ensureAddonsLoaded, useAddons } from '@/addons/store';
  import { config } from '@/config';
  import { desktop } from '@/desktop';
@@ -41,7 +41,7 @@ index 4459c9e..8321ad1 100644
    { label: 'Developer', href: desktop || config.desktop ? DESKTOP_DEVELOPER_HREF : DEVELOPER_HREF },
    { label: 'Discord', href: 'https://discord.gg/pDdKfrdHY6' },
    { label: 'Website', href: 'https://bitchord.kushagrasingh.in/' },
-@@ -77,20 +80,26 @@ export default function SettingsPage() {
+@@ -77,20 +80,29 @@ export default function SettingsPage() {
    const [notesOpen, setNotesOpen] = useState(false);
    const [query, setQuery] = useState('');
    const q = query.trim().toLowerCase();
@@ -57,7 +57,10 @@ index 4459c9e..8321ad1 100644
 +  const logMatch = config.desktop && match('Diagnostic log');
    const playbackMatch =
      match('Playback') || (config.desktop && (match('Bit-Perfect') || match('Bit Perfect') || match('DAC') || match('WASAPI')));
++  // It lives in Playback; a search finds it directly.
++  const equalizerMatch = !!q && (match('Equalizer') || match('Balance') || match('Headphone correction'));
    const generalMatch =
++    equalizerMatch ||
      addonsMatch ||
      desktopMatch ||
 +    aiMatch ||
@@ -70,7 +73,7 @@ index 4459c9e..8321ad1 100644
  
    return (
      <div className={settingsUi.centered}>
-@@ -123,13 +132,21 @@ export default function SettingsPage() {
+@@ -123,13 +135,21 @@ export default function SettingsPage() {
          </div>
  
          {/* Accounts */}
@@ -93,7 +96,15 @@ index 4459c9e..8321ad1 100644
                {listenTogetherMatch && (
                  <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'} />
                )}
-@@ -157,6 +174,12 @@ export default function SettingsPage() {
+@@ -145,6 +165,7 @@ export default function SettingsPage() {
+             {match('Downloads') && (
+               <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value="Offline playback" />
+             )}
++            {equalizerMatch && <LinkRow to="/settings/equalizer" icon={<SlidersHorizontal size={20} />} title="Equalizer" value="Tone, seven bands, headphones and balance" />}
+             {playbackMatch && (
+               <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Autoplay, crossfade, Automix, Karaoke" />
+             )}
+@@ -157,6 +178,12 @@ export default function SettingsPage() {
              {desktopMatch && (
                <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />
              )}
@@ -199,7 +210,7 @@ index c365dd8..8be3232 100644
    maintainer: Kushagra Singh
    synopsis: Music player for YouTube Music
 diff --git a/desktop/package.json b/desktop/package.json
-index 11aa54e..b5090b1 100644
+index 11aa54e..444d665 100644
 --- a/desktop/package.json
 +++ b/desktop/package.json
 @@ -1,8 +1,9 @@
@@ -209,7 +220,7 @@ index 11aa54e..b5090b1 100644
    "private": true,
 -  "version": "1.12.0",
 -  "description": "BitChord for Windows, macOS and Linux",
-+  "version": "1.12.5",
++  "version": "1.12.6",
 +  "description": "BitChord Plus for Windows and macOS",
    "author": "Kushagra Singh",
    "homepage": "https://bitchord.in",

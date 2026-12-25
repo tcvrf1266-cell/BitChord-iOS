@@ -75,6 +75,9 @@ try {
     ['registro', '/settings/diagnostic-log', 1200],
     ['playlist-ai', '/ai-playlist', 1200],
     ['replay', '/replay', 1200],
+    ['esplora', '/explore', 6000],
+    ['radio', '/radio', 1500],
+    ['equalizzatore', '/settings/equalizer', 1200],
     ['ai', '/settings/ai', 1200],
   ];
   for (const [name, path, ms] of walk) {
