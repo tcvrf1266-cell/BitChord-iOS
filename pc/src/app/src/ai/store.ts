@@ -4,7 +4,7 @@ import { LIKED_MUSIC_PLAYLIST } from '@/data/music/library';
 import type { Track } from '@/data/music/types';
 import { best, queries, sharesArtist } from '@/data/match/trackMatcher';
 import { candidateOf } from '@/data/spotify/api';
-import { desktop } from '@/desktop';
+import { desktop, type ReplaySummary } from '@/desktop';
 import { trackLog } from '@/playback/trackLog';
 import { PlaylistBuilder, type Progress } from './builder';
 import { AiClient } from './client';
@@ -52,6 +52,8 @@ interface AiState {
 
 const SETTINGS_KEY = 'bitchord:ai-playlists';
 const MODELS_KEY = 'bitchord:ai-models';
+/** How far down the Replay's charts the listener's taste goes. */
+const TASTE_LENGTH = 20;
 const DAY_MS = 24 * 3_600_000;
 /** Each try can cost a minute when a model hangs: past this the listener is better told. */
 const MOST_TRIES = 6;
@@ -232,21 +234,26 @@ export function changeDraft(change: (draft: Draft) => Partial<Draft>): void {
 
 const lineOf = (track: Track) => [track.title, track.artists.map((artist) => artist.name).join(', ')].filter(Boolean).join(' — ');
 
-/** From the YouTube Music account: a nicety, never worth holding the request for. */
+/** From the Replay and the YouTube Music account: a nicety, never worth holding the request for. */
 async function readTaste(): Promise<Taste | null> {
   const all = Promise.all([
     fetchLibrary('recent').then((page) => page.data.tracks, () => []),
     fetchPlaylist(LIKED_MUSIC_PLAYLIST).then(({ page }) => page.tracks, () => []),
+    desktop?.listening?.summary('always', TASTE_LENGTH).catch(() => null) ?? null,
   ]);
   const read = await Promise.race([all, new Promise<null>((done) => setTimeout(done, 10_000, null))]);
   return read && tasteOf(...read);
 }
 
-export function tasteOf(recent: Track[], liked: Track[]): Taste {
+export function tasteOf(recent: Track[], liked: Track[], replay: ReplaySummary | null = null): Taste {
   const plays = new Map<string, number>();
   for (const track of recent) for (const { name } of track.artists.slice(0, 1)) plays.set(name, (plays.get(name) ?? 0) + 1);
+  const topArtists = (replay?.artists ?? []).slice(0, 15).map(({ title }) => title);
   return {
-    recentArtists: [...plays].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([name]) => name),
+    topArtists,
+    topGenres: (replay?.genres ?? []).slice(0, 8).map(({ title }) => title),
+    topSongs: (replay?.songs ?? []).slice(0, TASTE_LENGTH).map(({ title, artist }) => [title, artist].filter(Boolean).join(' — ')),
+    recentArtists: [...plays].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([name]) => name).filter((name) => !topArtists.includes(name)),
     recentSongs: [...new Set(recent.map(lineOf))].slice(0, 20),
     likedSongs: liked.slice(0, 25).map(lineOf),
   };

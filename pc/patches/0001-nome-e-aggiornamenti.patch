@@ -199,7 +199,7 @@ index c365dd8..8be3232 100644
    maintainer: Kushagra Singh
    synopsis: Music player for YouTube Music
 diff --git a/desktop/package.json b/desktop/package.json
-index 11aa54e..e401525 100644
+index 11aa54e..b5090b1 100644
 --- a/desktop/package.json
 +++ b/desktop/package.json
 @@ -1,8 +1,9 @@
@@ -209,7 +209,7 @@ index 11aa54e..e401525 100644
    "private": true,
 -  "version": "1.12.0",
 -  "description": "BitChord for Windows, macOS and Linux",
-+  "version": "1.12.4",
++  "version": "1.12.5",
 +  "description": "BitChord Plus for Windows and macOS",
    "author": "Kushagra Singh",
    "homepage": "https://bitchord.in",
@@ -351,7 +351,7 @@ index 230b651..ed15ba8 100644
      vcHead.writeUInt32LE(vendor.byteLength, 0);
      vendor.copy(vcHead, 4);
 diff --git a/desktop/src/main.ts b/desktop/src/main.ts
-index 9c11ae4..4dde8e9 100644
+index 9c11ae4..38db945 100644
 --- a/desktop/src/main.ts
 +++ b/desktop/src/main.ts
 @@ -1,4 +1,6 @@
@@ -376,15 +376,16 @@ index 9c11ae4..4dde8e9 100644
  import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
  import { configFlush, configGet, configSet } from './configStore';
  import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
-@@ -38,6 +42,7 @@ import {
+@@ -38,6 +42,8 @@ import {
  import { serveConnect } from './connect/ipc';
  import { serveUpdates } from './updates';
  import { handleModelRequest, MODEL_SCHEME, serveModels } from './models';
++import { serveListening } from './listening';
 +import { noteSpotifySignOut, serveProfile } from './profile';
  import { serveScrobbling } from './scrobble';
  
  
-@@ -104,6 +109,9 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
+@@ -104,6 +110,9 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
  // minutes. Measured: 273 MB → 123 MB in the page's process.
  app.commandLine.appendSwitch('js-flags', '--expose-gc');
  
@@ -394,7 +395,7 @@ index 9c11ae4..4dde8e9 100644
  if (!app.requestSingleInstanceLock()) app.quit();
  
  let mainWindow: BrowserWindow | null = null;
-@@ -261,6 +269,7 @@ async function handleBridge(message: BridgeRequest): Promise<BridgeResponse> {
+@@ -261,6 +270,7 @@ async function handleBridge(message: BridgeRequest): Promise<BridgeResponse> {
      await forgetSession('discord');
      return response;
    }
@@ -402,7 +403,7 @@ index 9c11ae4..4dde8e9 100644
    await forgetSession(service);
    // Nothing is left to be connected to, so "connected" goes back to its
    // default: the next sign-in is used at once, with no extra Connect step.
-@@ -315,7 +324,7 @@ function createMainWindow(): void {
+@@ -315,7 +325,7 @@ function createMainWindow(): void {
      height: 820,
      minWidth: 760,
      minHeight: 560,
@@ -411,7 +412,7 @@ index 9c11ae4..4dde8e9 100644
      show: false,
      backgroundColor: '#000000',
      autoHideMenuBar: true,
-@@ -340,6 +349,7 @@ function createMainWindow(): void {
+@@ -340,6 +350,7 @@ function createMainWindow(): void {
    mainWindow.once('ready-to-show', () => mainWindow?.show());
    thumbar?.attach(mainWindow);
    attachTrayWindow(mainWindow);
@@ -419,7 +420,7 @@ index 9c11ae4..4dde8e9 100644
  
    // Tell the page when the window enters or leaves OS full screen, so the
    // full-screen player can show or hide its own toggle accordingly.
-@@ -404,9 +414,12 @@ async function serveDesktopSettings(): Promise<void> {
+@@ -404,9 +415,12 @@ async function serveDesktopSettings(): Promise<void> {
    const update = await setUpTray(() => mainWindow, createMainWindow);
    const deviceHeading = detectDesktopLogHeading(app.getVersion());
    ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? settingsNow() : null));
@@ -435,7 +436,7 @@ index 9c11ae4..4dde8e9 100644
    ipcMain.handle('bitchord-desktop:device-heading', (event) => (fromPage(event) ? deviceHeading : null));
  }
  
-@@ -433,6 +446,8 @@ function serveDownloadedCovers(): void {
+@@ -433,6 +447,8 @@ function serveDownloadedCovers(): void {
  }
  
  app.whenReady().then(async () => {
@@ -444,7 +445,7 @@ index 9c11ae4..4dde8e9 100644
    try {
      ensureAppFolders();
    } catch (error) {
-@@ -449,12 +464,16 @@ app.whenReady().then(async () => {
+@@ -449,12 +465,18 @@ app.whenReady().then(async () => {
    await serveDesktopSettings();
    // BitChord Connect: phones running BitChord on this network (connect/manager.ts).
    serveConnect(() => mainWindow, fromPage);
@@ -457,12 +458,14 @@ index 9c11ae4..4dde8e9 100644
    serveScrobbling(() => mainWindow, fromPage);
 +  // The AIs that make playlists, asked with the listener's own keys (ai.ts).
 +  serveAi(fromPage);
-+  // Settings, keys and add-ons, the same as on the listener's other devices (profile.ts).
-+  serveProfile(() => mainWindow, fromPage);
++  // What was listened to, for the Replay (listening.ts).
++  const listening = serveListening(() => mainWindow, fromPage);
++  // Settings, keys, add-ons and listening, the same as on the listener's other devices (profile.ts).
++  serveProfile(() => mainWindow, fromPage, listening);
  
    // The app's own folder in the user's Music directory, and its JSON config.
    ipcMain.handle('bitchord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));
-@@ -589,4 +608,5 @@ app.on('before-quit', () => {
+@@ -589,4 +611,5 @@ app.on('before-quit', () => {
    extensionStorage().flush();
    flushDesktopSettings();
    configFlush();
@@ -503,7 +506,7 @@ index 3c7fabd..d83cb27 100644
      vi.resetModules();
      const fresh = await import('./playbackStore');
 diff --git a/desktop/src/preload.ts b/desktop/src/preload.ts
-index 52adf74..9653bcb 100644
+index 52adf74..a4c9786 100644
 --- a/desktop/src/preload.ts
 +++ b/desktop/src/preload.ts
 @@ -51,6 +51,24 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
@@ -531,7 +534,7 @@ index 52adf74..9653bcb 100644
    playback: {
      get: () => ipcRenderer.invoke('bitchord-playback:get'),
      set: (state: unknown) => ipcRenderer.invoke('bitchord-playback:set', state),
-@@ -162,6 +180,21 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
+@@ -162,6 +180,41 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
        return () => ipcRenderer.removeListener('bitchord-models:event', handler);
      },
    },
@@ -548,6 +551,26 @@ index 52adf74..9653bcb 100644
 +      const handler = (_event: unknown, id: number, changes: unknown) => callback(id, changes);
 +      ipcRenderer.on('bitchord-profile:write', handler);
 +      return () => ipcRenderer.removeListener('bitchord-profile:write', handler);
++    },
++  },
++  listening: {
++    heard: (song: unknown, ms: number, play: boolean) => ipcRenderer.send('bitchord-listening:heard', song, ms, play),
++    pause: () => ipcRenderer.send('bitchord-listening:pause'),
++    summary: (period: string, length?: number) => ipcRenderer.invoke('bitchord-listening:summary', period, length),
++    genres: (on: boolean) => ipcRenderer.send('bitchord-listening:genres', on),
++    onChange: (callback: () => void) => {
++      const handler = () => callback();
++      ipcRenderer.on('bitchord-listening:changed', handler);
++      return () => ipcRenderer.removeListener('bitchord-listening:changed', handler);
++    },
++    onLookUp: (find: (name: string) => Promise<unknown>) => {
++      const handler = (_event: unknown, name: string) =>
++        void find(name).then(
++          (card) => ipcRenderer.send('bitchord-listening:card', name, card),
++          () => ipcRenderer.send('bitchord-listening:card', name, undefined),
++        );
++      ipcRenderer.on('bitchord-listening:look-up', handler);
++      return () => ipcRenderer.removeListener('bitchord-listening:look-up', handler);
 +    },
 +  },
    scrobbling: {

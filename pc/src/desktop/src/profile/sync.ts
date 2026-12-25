@@ -1,10 +1,11 @@
 import { packState, unpackState, fingerprint } from './coding';
-import { DriveError, type Code, type Drive, type DriveProblem, type Remote } from './drive';
+import { DriveError, type Code, type Drive, type DriveProblem, type Remote, type RemoteFile } from './drive';
 import { agreed, forget, mergeStates, noteChanges, plan, SCHEMA_VERSION, type Shadow, type State } from './merge';
 import { changesOf, snapshotOf, type Changes, type Holding } from './values';
 
 /**
- * The whole profile, the same on every device: settings, keys, accounts and sources. Kept in the
+ * The whole profile, the same on every device: settings, keys, accounts, sources and the listening
+ * of each. Kept in the
  * hidden folder Google Drive gives each app, on the listener's own Google account, so nobody else
  * (the app's makers included) can read it. The iPhone's ProfileSync, sharing one copy with it.
  *
@@ -64,6 +65,12 @@ export interface Host {
   read(): Promise<{ account: string | null; held: Holding } | null>;
   write(changes: Changes): Promise<void>;
   openLink(link: string): void;
+  /** The months of listening, which have files of their own in the shared copy (listening/shared.ts). */
+  listening?: {
+    sync(remote: Remote, files: RemoteFile[], device: string): Promise<{ sent: number; fetched: number }>;
+    /** Clears what belongs to the profile that [device] is leaving. */
+    leave(device: string): void;
+  };
   changed(view: ProfileView): void;
   log(level: 'I' | 'W', message: string): void;
   now(): number;
@@ -189,6 +196,7 @@ export class ProfileSync {
       let device = kept.device;
       if (kept.owner && kept.owner !== owner.id) {
         // Somebody else's profile: what came from the last one must not end up in it.
+        this.host.listening?.leave(device);
         await this.host.write({ settings: {}, credentials: Object.fromEntries(Object.keys(here.held.credentials).map((name) => [name, null])), addons: [] });
         device = newDevice();
       }
@@ -294,7 +302,8 @@ export class ProfileSync {
     const stillConnected = () => {
       if (this.kept.connection !== connection) throw new ProfileChanged();
     };
-    const states = (await this.remote.list()).filter((file) => file.properties.kind === 'state');
+    const files = await this.remote.list();
+    const states = files.filter((file) => file.properties.kind === 'state');
     stillConnected();
 
     let shared: State | null = null;
@@ -339,10 +348,12 @@ export class ProfileSync {
       const hash = states[0]?.properties.hash;
       this.seen = hash ? { hash, state: next.state } : null;
     }
-    if (brought.length || next.needsUpload) {
+
+    const months = (await this.host.listening?.sync(this.remote, files, this.kept.device)) ?? { sent: 0, fetched: 0 };
+    if (brought.length || next.needsUpload || months.sent || months.fetched) {
       const kinds = ['set', 'cred', 'src'].map((kind) => [kind, brought.filter((key) => key.startsWith(`${kind}.`)).length] as const);
       const list = kinds.filter(([, count]) => count).map(([kind, count]) => `${kind} ${count}`).join(', ');
-      this.host.log('I', `brought [${list}], sent ${next.needsUpload ? 'changes' : 'nothing'}, ${this.host.now() - began} ms`);
+      this.host.log('I', `brought [${list}], sent ${next.needsUpload ? 'changes' : 'nothing'}, months ${months.sent} up ${months.fetched} down, ${this.host.now() - began} ms`);
     }
   }
 }

@@ -74,6 +74,7 @@ try {
     ['computer', '/settings/desktop', 1200],
     ['registro', '/settings/diagnostic-log', 1200],
     ['playlist-ai', '/ai-playlist', 1200],
+    ['replay', '/replay', 1200],
     ['ai', '/settings/ai', 1200],
   ];
   for (const [name, path, ms] of walk) {

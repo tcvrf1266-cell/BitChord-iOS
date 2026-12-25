@@ -33,7 +33,7 @@ function Connect({ view: { status, hasAccount, signIn } }: { view: ProfileView }
       <p className={INTRO}>
         {status === 'reconnect'
           ? 'Google asks you to sign in again to keep this device in step. Nothing has been lost.'
-          : 'Settings, API keys, connected accounts and add-ons: every device of yours finds everything as you left it. What you change on one changes on the others too, by itself.'}
+          : 'Settings, API keys, connected accounts, add-ons and Replay: every device of yours finds everything as you left it. What you change on one changes on the others too, by itself.'}
       </p>
       <p className={INTRO}>
         It’s kept in a hidden folder of your own Google Drive, reserved for BitChord. Only you can get to it, and BitChord can’t see your other files.
@@ -93,7 +93,7 @@ function Connect({ view: { status, hasAccount, signIn } }: { view: ProfileView }
 function Connected({ view: { email, syncing, lastSync, problem } }: { view: ProfileView }) {
   return (
     <>
-      <p className={INTRO}>This device shares its settings, keys, connected accounts and add-ons with your others. There’s nothing to do.</p>
+      <p className={INTRO}>This device shares its settings, keys, connected accounts, add-ons and Replay with your others. There’s nothing to do.</p>
       <section className={settingsUi.group}>
         <div className={settingsUi.row}>
           <span className={settingsUi.rowText}>Google account</span>

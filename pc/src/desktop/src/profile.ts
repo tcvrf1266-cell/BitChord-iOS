@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { note } from './diagnostics';
 import { writeFileAtomic } from './appPaths';
 import { Drive } from './profile/drive';
-import { ProfileSync, type Kept, type ProfileView } from './profile/sync';
+import { ProfileSync, type Host, type Kept, type ProfileView } from './profile/sync';
 import { AI_KEYS, CONNECT_SECRET, type Changes, type Holding } from './profile/values';
 import { scrobblingHeld, takeScrobbling } from './scrobble';
 import { secret, setSecret } from './secrets';
@@ -85,7 +85,7 @@ async function setSpotifyCookie(value: string): Promise<void> {
 
 export const noteSpotifySignOut = () => setSecret(SPOTIFY_LEFT, '1');
 
-export function serveProfile(getWindow: () => BrowserWindow | null, fromPage: FromPage): void {
+export function serveProfile(getWindow: () => BrowserWindow | null, fromPage: FromPage, listening: Host['listening']): void {
   let report: Report | null = null;
   let written: { id: number; done: () => void } | null = null;
   let writes = 0;
@@ -148,6 +148,7 @@ export function serveProfile(getWindow: () => BrowserWindow | null, fromPage: Fr
         await writePage(changes);
       },
       openLink: openExternally,
+      listening,
       changed: (view) => send('bitchord-profile:view', view),
       log: (level, message) => note(level, 'ProfileSync', message),
       now: Date.now,

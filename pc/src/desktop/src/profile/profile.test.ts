@@ -16,8 +16,9 @@ class Folder implements Remote {
   private reach() {
     if (this.down) throw new DriveError('offline', 'no network');
   }
+  account = 'me';
   async owner() {
-    return { id: 'me', email: 'me@example.com' };
+    return { id: this.account, email: 'me@example.com' };
   }
   async list() {
     this.reach();
@@ -78,6 +79,15 @@ class Computer implements Host {
     if (addons) this.held.addons = addons;
   }
   openLink() {}
+  /** What the listening was asked, a word for each time. */
+  heard: string[] = [];
+  listening = {
+    sync: async (_remote: Remote, files: RemoteFile[], device: string) => {
+      this.heard.push(`sync ${files.length} ${device === this.kept!.device}`);
+      return { sent: 0, fetched: 0 };
+    },
+    leave: (device: string) => void this.heard.push(`leave ${device}`),
+  };
   changed = (view: ProfileView) => void (this.seen = view);
   log = (_level: string, message: string) => void this.said.push(message);
   now = () => (clock.ms += 1_000);
@@ -102,6 +112,23 @@ describe('the shared copy', () => {
     expect(() => unpackState(bytes.subarray(0, bytes.length / 2))).toThrow();
     expect(() => unpackState(Buffer.alloc(40, 7))).toThrow();
     expect(() => unpackState(pack('{"version":1}').bytes)).toThrow();
+  });
+});
+
+describe('the listening', () => {
+  it('goes with every sync, and is told when the profile becomes another’s', async () => {
+    const folder = new Folder();
+    const computer = new Computer(folder);
+    await computer.sync.connect();
+    await computer.sync.sync();
+    expect(computer.heard).toEqual(['sync 0 true', 'sync 1 true']);
+    const { device } = computer.kept!;
+    await computer.sync.connect();
+    expect(computer.heard).toHaveLength(3);
+    folder.account = 'somebody else';
+    await computer.sync.connect();
+    expect(computer.heard.slice(3)).toEqual([`leave ${device}`, 'sync 1 true']);
+    expect(computer.kept!.device).not.toBe(device);
   });
 });
 

@@ -21,6 +21,7 @@ describe('the page’s half of the profile', () => {
       shuffle_enabled: true,
       disable_spotify_canvas: true,
       lyrics_offset_ms: 300,
+      replay_genres: false,
       ai_playlist_song_count: 40,
       ai_playlist_model_groq: 'llama',
     };

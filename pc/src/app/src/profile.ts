@@ -8,6 +8,7 @@ import { desktop, type ProfileChanges, type ProfileView } from '@/desktop';
 import { ytAuthQueryKey, ytAuthSnapshot } from '@/extension/useYtAuth';
 import { queryClient } from '@/lib/queryClient';
 import { useLyricsSettings } from '@/lyrics/settings';
+import { useReplaySettings } from '@/playback/listening';
 import { QUALITY_STEPS, useQuality, type QualityStep } from '@/playback/quality';
 import { CROSSFADE_CHOICES, isRemote, usePlayer, type RepeatMode } from '@/state/player';
 import { useUi, type ThemePreference } from '@/state/ui';
@@ -46,6 +47,7 @@ export function heldSettings(): Record<string, string | number | boolean> {
     direct_source_stream: addons.directSourceStream,
     prioritize_syllable_sync: lyrics.preferSyllables,
     lyrics_offset_ms: lyrics.offsetMs,
+    replay_genres: useReplaySettings.getState().genres,
     animated_canvas: useAppleSettings.getState().motion,
     disable_spotify_canvas: !useSpotifySettings.getState().canvas,
     ai_playlist_provider: ai.preferred,
@@ -96,6 +98,7 @@ export function takeSettings(settings: ProfileChanges['settings']): void {
   on('prioritize_syllable_sync', useLyricsSettings.getState().setPreferSyllables);
   const offset = has('lyrics_offset_ms', 'number');
   if (offset !== undefined) useLyricsSettings.getState().setOffsetMs(offset);
+  on('replay_genres', useReplaySettings.getState().setGenres);
   on('animated_canvas', useAppleSettings.getState().setMotion);
   on('disable_spotify_canvas', (off) => useSpotifySettings.getState().setCanvas(!off));
 
@@ -172,7 +175,7 @@ export function startProfile(): (() => void) | undefined {
         if (addons) takeAddons(addons);
         report(id);
       }),
-      ...[usePlayer, useQuality, useUi, useAddons, useLyricsSettings, useAppleSettings, useSpotifySettings, useAi].map((store) => store.subscribe(look)),
+      ...[usePlayer, useQuality, useUi, useAddons, useLyricsSettings, useAppleSettings, useSpotifySettings, useAi, useReplaySettings].map((store) => store.subscribe(look)),
       queryClient.getQueryCache().subscribe((event) => {
         if (event.type === 'updated' && event.query.queryHash === JSON.stringify(ytAuthQueryKey)) look();
       }),

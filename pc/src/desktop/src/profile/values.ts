@@ -74,7 +74,7 @@ export const SETTINGS: ReadonlyMap<string, SettingType> = new Map<string, Settin
   ...ofType(
     'bool',
     `direct_source_stream smart_fade_enabled autoplay shuffle_enabled prefer_music_only show_nerd_stats
-     animated_canvas disable_spotify_canvas prioritize_syllable_sync
+     animated_canvas disable_spotify_canvas prioritize_syllable_sync replay_genres
      lastfm_scrobble_enabled lastfm_now_playing lastfm_primary_artist_only listenbrainz_enabled listenbrainz_primary_artist_only
      ai_playlist_auto_retry ai_playlist_fast_answers ai_playlist_use_taste ai_playlist_by_minutes`,
   ),

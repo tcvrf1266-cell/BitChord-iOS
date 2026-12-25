@@ -146,7 +146,7 @@ function Order({ prompt, onPrompt, onCreate, again }: { prompt: string; onPrompt
       <section className={`${settingsUi.group} mt-6`}>
         <Toggle
           label="Use my listening"
-          detail={`Sends ${shortName(active)} the songs and artists you played lately and some of your liked songs, so the playlist fits your taste. Nothing else about your account is sent.`}
+          detail={`Sends ${shortName(active)} your most played artists, genres and songs, what you played lately and some of your liked songs, so the playlist fits your taste. Nothing else about your account is sent.`}
           checked={settings.useTaste}
           onChange={(useTaste) => changeAi({ useTaste })}
         />

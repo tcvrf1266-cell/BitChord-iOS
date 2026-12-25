@@ -106,6 +106,10 @@ export interface Answer {
 
 /** What the listener plays, sent along only when they allow it: names and nothing else. */
 export interface Taste {
+  /** From the Replay: every device's listening, of all time. */
+  topArtists: string[];
+  topGenres: string[];
+  topSongs: string[];
   recentArtists: string[];
   recentSongs: string[];
   likedSongs: string[];
@@ -113,6 +117,9 @@ export interface Taste {
 
 export const tasteText = (taste: Taste): string =>
   [
+    ['Most played artists', taste.topArtists] as const,
+    ['Favourite genres', taste.topGenres] as const,
+    ['Most played songs', taste.topSongs] as const,
     ['Artists played most lately', taste.recentArtists] as const,
     ['Songs played lately', taste.recentSongs] as const,
     ['Liked songs', taste.likedSongs] as const,

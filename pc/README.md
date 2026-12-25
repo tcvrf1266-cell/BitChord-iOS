@@ -48,6 +48,14 @@ when to sync (`sync.ts`); `profile.ts` beside it says where each value lives in 
 `SETTINGS` and in `heldSettings`/`takeSettings`. The feature shows only in builds made with
 `BITCHORD_GOOGLE_CLIENT_ID` and `BITCHORD_GOOGLE_CLIENT_SECRET`.
 
+## Replay
+
+What was listened to is counted in the page (`app/src/playback/listening.ts`: the time that sounded,
+half a song is a play) and summed by month in the main process (`desktop/src/listening/`), in the
+files the iPhone and the television write. Each device shares only its own months, through the
+profile sync, and the charts add them up when they are read. `artists.ts` looks up the artists'
+pictures (YouTube Music) and genres (MusicBrainz, which can be turned off).
+
 ## Build
 
 ```bash

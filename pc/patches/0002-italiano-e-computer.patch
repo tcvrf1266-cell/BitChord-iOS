@@ -688,7 +688,7 @@ index 2eb0fea..fac26e0 100644
            browseId: browse.browseId,
            ...(typeof browse.params === 'string' ? { params: browse.params } : {}),
 diff --git a/app/src/desktop.ts b/app/src/desktop.ts
-index c534702..94e435b 100644
+index c534702..d538ab4 100644
 --- a/app/src/desktop.ts
 +++ b/app/src/desktop.ts
 @@ -18,6 +18,8 @@ export interface DesktopSettings {
@@ -725,7 +725,7 @@ index c534702..94e435b 100644
    playback?: {
      get(): Promise<SavedPlayback | null>;
      set(state: SavedPlayback): Promise<SavedPlayback | null>;
-@@ -266,6 +286,15 @@ interface DesktopApi {
+@@ -266,6 +286,28 @@ interface DesktopApi {
      remove(): Promise<ModelsSnapshot | null>;
      onChange(callback: (snapshot: ModelsSnapshot) => void): () => void;
    };
@@ -738,10 +738,23 @@ index c534702..94e435b 100644
 +    onView(callback: (view: ProfileView) => void): () => void;
 +    onWrite(callback: (id: number, changes: ProfileChanges) => void): () => void;
 +  };
++  /** What was listened to, for the Replay (desktop/src/listening.ts). */
++  listening?: {
++    /** [ms] more of [song] have sounded; [play] once a listen, when it has earned it. */
++    heard(song: HeardSong, ms: number, play: boolean): void;
++    pause(): void;
++    /** The first [length] of each chart, five unless said. */
++    summary(period: ReplayPeriod, length?: number): Promise<ReplaySummary | null>;
++    /** Whether MusicBrainz may be asked for an artist's genres. */
++    genres(on: boolean): void;
++    /** Another device's listening arrived, or an artist's picture. */
++    onChange(callback: () => void): () => void;
++    onLookUp(find: (name: string) => Promise<{ image: string | null; browseId: string | null }>): () => void;
++  };
    /** Last.fm, ListenBrainz and Resonance scrobbling (desktop/src/scrobble.ts). */
    scrobbling?: {
      snapshot(): Promise<ScrobbleSnapshot | null>;
-@@ -307,6 +336,26 @@ interface DesktopApi {
+@@ -307,6 +349,69 @@ interface DesktopApi {
  
  export type ScrobbleService = 'lastfm' | 'listenbrainz' | 'resonance';
  
@@ -765,6 +778,49 @@ index c534702..94e435b 100644
 +    | { state: 'refused'; declined: boolean };
 +}
 +
++export interface HeardSong {
++  id: string;
++  title: string;
++  /** The whole credit, as shown. */
++  artist: string;
++  artistId: string | null;
++  album: string | null;
++  albumId: string | null;
++  art: string | null;
++}
++
++export type ReplayPeriod = 'week' | 'month' | 'year' | 'always';
++
++interface Listening {
++  ms: number;
++  plays: number;
++}
++
++export interface ReplayEntry extends Listening {
++  title: string;
++  subtitle: string | null;
++  art: string | null;
++  browseId: string | null;
++}
++
++/** The charts of one period, on every device of the listener's (desktop/src/listening/summary.ts). */
++export interface ReplaySummary {
++  period: ReplayPeriod;
++  totalMs: number;
++  totalPlays: number;
++  songs: (HeardSong & Listening)[];
++  artists: ReplayEntry[];
++  albums: ReplayEntry[];
++  genres: ReplayEntry[];
++  distinctSongs: number;
++  distinctArtists: number;
++  distinctAlbums: number;
++  peakHour: number | null;
++  busiestDay: string | null;
++  busiestDayMs: number;
++  since: string | null;
++}
++
  export interface ScrobbleTrack {
    title: string;
    artist: string;
@@ -786,14 +842,15 @@ index b37010a..a18856b 100644
  
  createRoot(document.getElementById('root')!).render(
 diff --git a/app/src/pageRegistry.tsx b/app/src/pageRegistry.tsx
-index ec53c0d..2902324 100644
+index ec53c0d..2c1f6c3 100644
 --- a/app/src/pageRegistry.tsx
 +++ b/app/src/pageRegistry.tsx
-@@ -42,6 +42,10 @@ export const pages: PageRoute[] = [
+@@ -42,6 +42,11 @@ export const pages: PageRoute[] = [
    { path: '/settings/content', load: () => import('@/pages/ContentSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/appearance', load: () => import('@/pages/AppearanceSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/desktop', load: () => import('@/pages/DesktopSettingsPage'), skeleton: <PlainSkeleton /> },
 +  { path: '/ai-playlist', load: () => import('@/pages/AiPlaylistPage'), skeleton: <PlainSkeleton /> },
++  { path: '/replay', load: () => import('@/pages/ReplayPage'), skeleton: <PlainSkeleton /> },
 +  { path: '/settings/profile', load: () => import('@/pages/ProfilePage'), skeleton: <PlainSkeleton /> },
 +  { path: '/settings/ai', load: () => import('@/pages/AiSettingsPage'), skeleton: <PlainSkeleton /> },
 +  { path: '/settings/diagnostic-log', load: () => import('@/pages/DiagnosticLogPage'), skeleton: <PlainSkeleton /> },
@@ -826,6 +883,45 @@ index 85bdaa8..77dc465 100644
    if (match) {
      const count = Number(match[1]);
      return `${count} ${count === 1 ? 'song' : 'songs'}`;
+diff --git a/app/src/pages/ContentSettingsPage.tsx b/app/src/pages/ContentSettingsPage.tsx
+index b0a509b..baf0e0c 100644
+--- a/app/src/pages/ContentSettingsPage.tsx
++++ b/app/src/pages/ContentSettingsPage.tsx
+@@ -1,13 +1,16 @@
+-import { Music } from 'lucide-react';
++import { ChartNoAxesColumn, Music } from 'lucide-react';
+ import { PageHeader } from '@/components/PageHeader';
++import { desktop } from '@/desktop';
++import { useReplaySettings } from '@/playback/listening';
+ import { usePlayer } from '@/state/player';
+ import { Toggle } from './IntegrationSettings';
+ import { settingsUi } from './settingsStyles';
+ 
+-/** Content preference: music-only playback. */
++/** Content preference: music-only playback, and the Replay's genres. */
+ export default function ContentSettingsPage() {
+   const preferMusicOnly = usePlayer((s) => s.preferMusicOnly);
+   const setPreferMusicOnly = usePlayer.getState().setPreferMusicOnly;
++  const { genres, setGenres } = useReplaySettings();
+ 
+   return (
+     <div className={settingsUi.centered}>
+@@ -21,6 +24,15 @@ export default function ContentSettingsPage() {
+             checked={preferMusicOnly}
+             onChange={setPreferMusicOnly}
+           />
++          {desktop?.listening && (
++            <Toggle
++              label="Genres in Replay"
++              detail="Asks MusicBrainz for the genres of the artists you listen to. Only the artist’s name is sent."
++              icon={<ChartNoAxesColumn size={18} />}
++              checked={genres}
++              onChange={setGenres}
++            />
++          )}
+         </section>
+       </div>
+     </div>
 diff --git a/app/src/pages/DownloadsPage.tsx b/app/src/pages/DownloadsPage.tsx
 index 8d0cb9f..8afa819 100644
 --- a/app/src/pages/DownloadsPage.tsx
@@ -1176,10 +1272,18 @@ index 469b19c..74d5a83 100644
  }
  
 diff --git a/app/src/shell/AppShell.tsx b/app/src/shell/AppShell.tsx
-index 7c96ce4..2e81892 100644
+index 7c96ce4..cdb9369 100644
 --- a/app/src/shell/AppShell.tsx
 +++ b/app/src/shell/AppShell.tsx
-@@ -13,6 +13,7 @@ import { useExtension } from '@/extension/useExtension';
+@@ -4,6 +4,7 @@ import { startPartySync } from '@/party/partySync';
+ import { startConnect } from '@/connect/session';
+ import { useDiscordPresence } from '@/playback/discordPresence';
+ import { startHistoryReporting } from '@/playback/historyReporting';
++import { startListening } from '@/playback/listening';
+ import { startLivePresence } from '@/playback/livePresence';
+ import { startScrobbling } from '@/playback/scrobbling';
+ import { Outlet, useNavigate } from 'react-router';
+@@ -13,6 +14,7 @@ import { useExtension } from '@/extension/useExtension';
  import { isMobileBrowser } from '@/lib/platform';
  import { useUi } from '@/state/ui';
  import { startConfigSync } from '@/desktopConfigSync';
@@ -1187,7 +1291,13 @@ index 7c96ce4..2e81892 100644
  import { useDesktopPlaybackSync } from '@/desktopPlaybackSync';
  import { useKeyboardShortcuts } from './useKeyboardShortcuts';
  import { Banner, bannerButtonClass } from './Banner';
-@@ -62,6 +63,7 @@ export function AppShell() {
+@@ -58,10 +60,13 @@ export function AppShell() {
+   useEffect(() => startHistoryReporting(), []);
+   // Desktop app: Last.fm, ListenBrainz and Resonance (Settings › Account & Integrations › Scrobbling).
+   useEffect(() => startScrobbling(), []);
++  // Desktop app: what was listened to, for the Replay.
++  useEffect(() => startListening(), []);
+   // Counts this tab in the "listening now" figure beside the phone and PC apps.
    useEffect(() => startLivePresence(), []);
    // Desktop app: mirror settings into the user's Music folder config file.
    useEffect(() => startConfigSync(), []);
@@ -1195,7 +1305,7 @@ index 7c96ce4..2e81892 100644
    // Desktop app: BitChord Connect, phones running BitChord on this network.
    useEffect(() => startConnect(), []);
    // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
-@@ -139,7 +141,9 @@ export function AppShell() {
+@@ -139,7 +144,9 @@ export function AppShell() {
        {/* Frameless window drag region for the desktop app. */}
        {config.desktop && (
          <div
@@ -1229,16 +1339,16 @@ index 483445e..3d6791b 100644
      const next = state?.nextKey ?? nextInQueue;
      text = `Automix · this song: ${label(videoId, true)} · next: ${next ? label(next, false) : 'none'}`;
 diff --git a/app/src/shell/Sidebar.tsx b/app/src/shell/Sidebar.tsx
-index fb1debd..32bab13 100644
+index fb1debd..0fe5897 100644
 --- a/app/src/shell/Sidebar.tsx
 +++ b/app/src/shell/Sidebar.tsx
 @@ -1,4 +1,4 @@
 -import { ArrowUpRight, CircleArrowDown, ListMusic, Settings } from 'lucide-react';
-+import { ArrowUpRight, CircleArrowDown, ListMusic, Settings, Sparkles } from 'lucide-react';
++import { ArrowUpRight, ChartNoAxesColumn, CircleArrowDown, ListMusic, Settings, Sparkles } from 'lucide-react';
  import type { CSSProperties, MouseEvent } from 'react';
  import { MdOutlineExtension } from 'react-icons/md';
  import { useLocation, useNavigate } from 'react-router';
-@@ -59,6 +59,11 @@ const LIBRARY_ICONS: Record<Exclude<LibrarySection, 'playlists'>, NavItem['Icon'
+@@ -59,6 +59,15 @@ const LIBRARY_ICONS: Record<Exclude<LibrarySection, 'playlists'>, NavItem['Icon'
    'made-for-you': MadeForYouIcon,
  };
  
@@ -1247,22 +1357,27 @@ index fb1debd..32bab13 100644
 +  ? [{ to: '/ai-playlist', label: 'AI playlist', Icon: ({ className }) => <span className={className}><Sparkles size={19} strokeWidth={1.8} /></span> }]
 +  : [];
 +
++const REPLAY: NavItem[] = desktop?.listening
++  ? [{ to: '/replay', label: 'Replay', Icon: ({ className }) => <span className={className}><ChartNoAxesColumn size={19} strokeWidth={1.8} /></span> }]
++  : [];
++
  const LIBRARY: NavItem[] = [
    ...(Object.keys(LIBRARY_ICONS) as (keyof typeof LIBRARY_ICONS)[]).map((section) => ({
      to: `/library/${section}`,
-@@ -66,9 +71,10 @@ const LIBRARY: NavItem[] = [
+@@ -66,9 +75,11 @@ const LIBRARY: NavItem[] = [
      Icon: LIBRARY_ICONS[section],
    })),
    { to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon },
++  ...REPLAY,
 +  ...AI_PLAYLIST,
  ];
  
 -const DOWNLOADS_ONLY: NavItem[] = [{ to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon }];
-+const DOWNLOADS_ONLY: NavItem[] = [{ to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon }, ...AI_PLAYLIST];
++const DOWNLOADS_ONLY: NavItem[] = [{ to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon }, ...REPLAY, ...AI_PLAYLIST];
  
  // A sidebar row; NavLink sets aria-current on the page's own row.
  const item =
-@@ -257,7 +263,7 @@ export function Sidebar() {
+@@ -257,7 +268,7 @@ export function Sidebar() {
            <PrefetchLink
              to="/home"
              state={{ restoreScroll: true }}
@@ -1271,6 +1386,28 @@ index fb1debd..32bab13 100644
              aria-label="BitChord, Home"
              onClick={(e) => {
                if (location.pathname === '/home') {
+diff --git a/app/src/shell/nowPlayingLinks.ts b/app/src/shell/nowPlayingLinks.ts
+index 082a84f..dbdaaa8 100644
+--- a/app/src/shell/nowPlayingLinks.ts
++++ b/app/src/shell/nowPlayingLinks.ts
+@@ -5,7 +5,7 @@ import { isExactArtistMatch, normalizedArtistName } from '@/lib/artistCredits';
+ import { queryClient } from '@/lib/queryClient';
+ 
+ /** The track's own watch-queue entry, asked for once per track. */
+-function trackLinks(videoId: string) {
++export function trackLinks(videoId: string) {
+   return queryClient
+     .fetchQuery({ queryKey: ['music', 'track-links', videoId], queryFn: () => fetchTrackLinks(videoId), staleTime: Infinity })
+     .catch(() => null);
+@@ -41,7 +41,7 @@ export async function albumPageFor(videoId: string, album: AlbumRef | null, fall
+  */
+ export async function artistPageFor(videoId: string, credit: ArtistRef): Promise<string> {
+   if (credit.id) return artistHref(credit.id)!;
+-  const linked = await trackLinks(videoId);
++  const linked = videoId.startsWith('src:') ? null : await trackLinks(videoId);
+   const stated = linked?.artists.find((a) => a.id && isExactArtistMatch(a.name, credit.name));
+   if (stated) return artistHref(stated.id)!;
+   const found = await queryClient
 diff --git a/app/src/state/player.ts b/app/src/state/player.ts
 index 10bfb24..4cf0949 100644
 --- a/app/src/state/player.ts
