@@ -5,6 +5,8 @@ on:
   push:
     paths:
       - '.github/workflows/mac.yml'
+      - 'App/**'
+      - 'BitChordKit/**'
 
 concurrency:
   group: mac-${{ github.ref }}
