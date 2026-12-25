@@ -2486,7 +2486,7 @@ index 975955b..eb4002b 100644
              gridItems(TopPickMood.entries, key = { it.name }) { mood ->
                  MoodTile(mood, onClick, Modifier.fillMaxWidth())
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index 5d86fd8..ff75b15 100644
+index abec87b..95f10c7 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -267,6 +267,16 @@ android {
@@ -2693,10 +2693,10 @@ index c584bed..02120c8 100644
                  title = tr("Choose a Look"),
 diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/remote/FocusRing.kt b/tv/src/main/java/com/music/bitchord/ui/tv/remote/FocusRing.kt
 new file mode 100644
-index 0000000..e830540
+index 0000000..1bb6ab0
 --- /dev/null
 +++ b/tv/src/main/java/com/music/bitchord/ui/tv/remote/FocusRing.kt
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,124 @@
 +package com.music.bitchord.ui.tv.remote
 +
 +import android.annotation.SuppressLint
@@ -2721,16 +2721,29 @@ index 0000000..e830540
 + */
 +internal object FocusRing {
 +    private val followed = WeakHashMap<View, Boolean>()
++    private const val LOOK_MS = 80L
 +
 +    /** Follows [root], and every window opened over it: the player and some menus have their own. */
 +    fun follow(root: View, shown: () -> Boolean) {
 +        if (followed.put(root, true) != null) return
 +        val ring = Ring(root)
 +        root.overlay.add(ring)
-+        root.viewTreeObserver.addOnPreDrawListener {
-+            ring.moveTo(if (shown()) focusedRect(root) else null)
-+            true
++        val move = { ring.moveTo(if (shown()) focusedRect(root) else null) }
++        root.viewTreeObserver.addOnPreDrawListener { move(); true }
++        // Some rows draw nothing new when they take the focus, and then no frame comes to move it.
++        val look = object : Runnable {
++            override fun run() {
++                if (root.isAttachedToWindow) move()
++                root.postDelayed(this, LOOK_MS)
++            }
 +        }
++        root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
++            override fun onViewAttachedToWindow(v: View) = Unit
++            override fun onViewDetachedFromWindow(v: View) {
++                root.removeCallbacks(look)
++            }
++        })
++        root.postDelayed(look, LOOK_MS)
 +        root.viewTreeObserver.addOnWindowFocusChangeListener { focused ->
 +            if (!focused) {
 +                val scan = Runnable { windows().forEach { if (it !== root) follow(it, shown) } }

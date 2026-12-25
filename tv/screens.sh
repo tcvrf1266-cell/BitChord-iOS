@@ -42,7 +42,7 @@ for t in esplora radio libreria cerca; do
 done; part sezioni
 
 # A real search: typed, sent, walked and opened.
-fresh; back; key $steps DPAD_CENTER; sleep 3; down; shot cerca-fonti; up; ok; adb shell input text queen; shot cerca-scritto 4
+fresh; back; key $steps DPAD_CENTER; sleep 3; down; key DPAD_RIGHT; shot cerca-fonti; up; ok; adb shell input text queen; shot cerca-scritto 4
 down; shot cerca-suggerimenti; up; ok; key ENTER; shot cerca-risultati 8; down; shot cerca-risultati-giu; down; down; shot cerca-risultati-giu-2
 adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; shot cerca-menu 2; back; ok; shot cerca-aperto 5; back; shot cerca-indietro 2; part ricerca
 
