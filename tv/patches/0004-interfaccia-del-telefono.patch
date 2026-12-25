@@ -5113,6 +5113,53 @@ index 4844623..baa0ed7 100644
      /**
       * Replaces [deviceId]'s copy of [month] with [bytes] (a month as
       * [BucketMath.canonicalBytes] wrote it) and records [md5] against it.
+diff --git a/app/src/main/java/com/music/bitchord/download/Downloads.kt b/app/src/main/java/com/music/bitchord/download/Downloads.kt
+index c902c4c..1fd29f6 100644
+--- a/app/src/main/java/com/music/bitchord/download/Downloads.kt
++++ b/app/src/main/java/com/music/bitchord/download/Downloads.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.download
+ 
++import com.music.bitchord.R
+ import android.os.SystemClock
+ import android.content.Context
+ import android.content.Intent
+@@ -359,7 +360,7 @@ object Downloads {
+                 pendingJobs.remove(id)
+                 persistPendingLocked()
+             }
+-            fail(id, "Downloads can't start right now")
++            fail(id, words(R.string.download_cannot_start, "Downloads can't start right now"))
+         }
+     }
+ 
+@@ -1147,7 +1148,7 @@ object Downloads {
+             scheduleRecovery(context.applicationContext)
+             Log.d(TAG, "kept ${recoverable.size} interrupted download(s) for recovery")
+         }
+-        abandoned.forEach { fail(it, "Download stopped — tap to retry") }
++        abandoned.forEach { fail(it, words(R.string.download_stopped, "Download stopped — tap to retry")) }
+     }
+ 
+     /**
+@@ -1795,12 +1796,15 @@ object Downloads {
+      * `Unsupported MIME type audio/webm` at least sends someone looking in the
+      * right direction.
+      */
+-    private fun Exception.friendly(): String = storageFailureMessage(this) ?: when {
++    private fun Exception.friendly(): String = storageFailureMessage(this)?.let { words(R.string.download_no_space, it) } ?: when {
+         (this is IllegalStateException || this is IllegalArgumentException) &&
+             !message.isNullOrBlank() -> message!!
+-        else -> "Download failed — check your connection"
++        else -> words(R.string.download_failed_connection, "Download failed — check your connection")
+     }
+ 
++    /** In the app's language; [english] until the app has handed over its context. */
++    private fun words(id: Int, english: String): String = appContext?.getString(id) ?: english
++
+     /**
+      * How long the source lookup may hold a download up before it goes to
+      * YouTube regardless.
 diff --git a/app/src/main/java/com/music/bitchord/playback/AudioCache.kt b/app/src/main/java/com/music/bitchord/playback/AudioCache.kt
 index b262660..ca2c05c 100644
 --- a/app/src/main/java/com/music/bitchord/playback/AudioCache.kt
@@ -5680,6 +5727,19 @@ index 6e2580c..231150d 100644
          stringResource(R.string.addon_blocked_watch, addon)
      } else {
          stringResource(
+diff --git a/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt b/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt
+index 87bd13e..95bdc8e 100644
+--- a/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt
++++ b/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt
+@@ -3396,7 +3396,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+             Downloads.recordIdOf(browseId) != null ->
+                 nonEmpty(downloadedPlaylist(browseId)) { text(R.string.downloaded_playlist_empty) }
+             browseId == "local:downloads" ->
+-                nonEmpty(Downloads.getDownloadedSongs(context)) { "No downloaded tracks" }
++                nonEmpty(Downloads.getDownloadedSongs(context)) { text(R.string.downloads_none) }
+             browseId == CACHE_FOLDER_BROWSE_ID -> cachedSongsState()
+             browseId == "local:all" -> if (!LocalMediaRepository.hasStoragePermission(context)) {
+                 UiState.Error(text(R.string.storage_required_read))
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt b/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt
 index 61e23ae..36f718f 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt
@@ -7765,7 +7825,7 @@ index eb876c7..7a9a8b4 100644
              .padding(contentPadding),
      ) {
 diff --git a/app/src/main/res/values-it/strings.xml b/app/src/main/res/values-it/strings.xml
-index 7031ca0..56235b5 100644
+index 7031ca0..0d6b8a5 100644
 --- a/app/src/main/res/values-it/strings.xml
 +++ b/app/src/main/res/values-it/strings.xml
 @@ -247,8 +247,8 @@
@@ -8128,7 +8188,7 @@ index 7031ca0..56235b5 100644
      <string name="download_addon_left_out_title">Download senza %1$s</string>
      <string name="download_addon_not_allowed">%1$s non consente i download, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
      <string name="download_addon_needs_lossless_output">%1$s fornisce musica solo con cuffie cablate, USB o di classe LDAC collegate. I download lo saltano finché non ne colleghi una, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
-@@ -1718,4 +1722,135 @@
+@@ -1718,4 +1722,140 @@
      <string name="connect_footer">Funziona sulla stessa rete Wi-Fi o Ethernet, sull’hotspot di questo telefono e tramite tethering USB. Un PC associato si riconnette da solo, anche dopo un riavvio o un cambio di indirizzo IP.</string>
      <string name="connect_download_pc">Scarica BitChord per PC</string>
      <string name="connect_download_pc_subtitle">L’app desktop, gratis su GitHub</string>
@@ -8263,9 +8323,14 @@ index 7031ca0..56235b5 100644
 +    <string name="ai_then_stop">Se non riesce a rispondere, la richiesta si ferma (Riprova automatica è disattivata).</string>
 +    <string name="ai_try_failed">%1$s → provo il successivo</string>
 +    <string name="ai_playlist_saved">«%1$s» salvata nella tua libreria</string>
++    <string name="download_cannot_start">I download non possono partire in questo momento</string>
++    <string name="download_stopped">Download interrotto. Selezionalo per riprovare</string>
++    <string name="download_no_space">Lo spazio libero non basta per finire questo download</string>
++    <string name="download_failed_connection">Download non riuscito. Controlla la connessione</string>
++    <string name="downloads_none">Nessun brano scaricato</string>
  </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index 167b1a4..5ca0c8b 100644
+index 167b1a4..abc4b3a 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -34,8 +34,8 @@
@@ -8299,7 +8364,7 @@ index 167b1a4..5ca0c8b 100644
      <string name="jiosaavn_mismatch_warning">May match the wrong version of a song. Enable at your own risk.</string>
      <string name="enable_jiosaavn">Enable JioSaavn?</string>
      <string name="enable_anyway">Enable anyway</string>
-@@ -1655,4 +1659,135 @@
+@@ -1655,4 +1659,140 @@
      <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
      <string name="connect_download_pc">Download BitChord for PC</string>
      <string name="connect_download_pc_subtitle">The desktop app, free on GitHub</string>
@@ -8434,6 +8499,11 @@ index 167b1a4..5ca0c8b 100644
 +    <string name="ai_then_stop">If it can\'t answer, the request stops (Automatic retry is off).</string>
 +    <string name="ai_try_failed">%1$s → trying the next one</string>
 +    <string name="ai_playlist_saved">Saved \'%1$s\' to your library</string>
++    <string name="download_cannot_start">Downloads can\'t start right now</string>
++    <string name="download_stopped">Download stopped. Select it to retry</string>
++    <string name="download_no_space">Not enough free storage to finish this download</string>
++    <string name="download_failed_connection">Download failed. Check your connection</string>
++    <string name="downloads_none">No downloaded tracks</string>
  </resources>
 diff --git a/app/src/main/res/xml/backup_rules.xml b/app/src/main/res/xml/backup_rules.xml
 index bf2d29c..f653c9e 100644
@@ -8799,7 +8869,7 @@ index 0000000..9b7dece
 +    }
 +}
 diff --git a/sharedUi/src/commonMain/composeResources/values-it/strings.xml b/sharedUi/src/commonMain/composeResources/values-it/strings.xml
-index b57c69c..474dbb3 100644
+index b57c69c..425c885 100644
 --- a/sharedUi/src/commonMain/composeResources/values-it/strings.xml
 +++ b/sharedUi/src/commonMain/composeResources/values-it/strings.xml
 @@ -3,9 +3,9 @@
@@ -8944,7 +9014,7 @@ index b57c69c..474dbb3 100644
      <string name="library_view_list">Vista elenco</string>
      <string name="library_view_grid">Vista griglia</string>
      <string name="library_sort_recents">Recenti</string>
-@@ -237,4 +239,102 @@
+@@ -237,4 +239,106 @@
          <item quantity="one">%1$d elemento</item>
          <item quantity="other">%1$d elementi</item>
      </plurals>
@@ -9046,9 +9116,13 @@ index b57c69c..474dbb3 100644
 +    <string name="mix_view_bars">%1$d battute</string>
 +    <string name="mix_view_seconds">%1$d s</string>
 +    <string name="this_tv">Questa TV</string>
++    <string name="search_all">Tutto</string>
++    <string name="songs">Brani</string>
++    <string name="videos">Video</string>
++    <string name="top_result">Risultato principale</string>
  </resources>
 diff --git a/sharedUi/src/commonMain/composeResources/values/strings.xml b/sharedUi/src/commonMain/composeResources/values/strings.xml
-index 7e20a29..13cbe58 100644
+index 7e20a29..c419ee7 100644
 --- a/sharedUi/src/commonMain/composeResources/values/strings.xml
 +++ b/sharedUi/src/commonMain/composeResources/values/strings.xml
 @@ -235,6 +235,8 @@
@@ -9060,11 +9134,15 @@ index 7e20a29..13cbe58 100644
      <string name="sign_in_with_google">Sign in with Google</string>
      <string name="top_picks_for_you">Top Picks for You</string>
      <string name="top_pick_made_for_you">Made for You</string>
-@@ -334,4 +336,5 @@
+@@ -334,4 +336,9 @@
          <item quantity="one">%1$d item</item>
          <item quantity="other">%1$d items</item>
      </plurals>
 +    <string name="this_tv">This TV</string>
++    <string name="search_all">All</string>
++    <string name="songs">Songs</string>
++    <string name="videos">Videos</string>
++    <string name="top_result">Top result</string>
  </resources>
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt
 index 601d109..2e3051a 100644
@@ -10227,18 +10305,28 @@ index ef07ed2..9be9968 100644
          ) {
              if (title != null) {
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SearchScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SearchScreen.kt
-index 7a6c2de..59fe279 100644
+index 7a6c2de..e261dda 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SearchScreen.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SearchScreen.kt
-@@ -7,6 +7,7 @@ import com.music.bitchord.ui.components.SwipeToQueueBox
+@@ -7,6 +7,8 @@ import com.music.bitchord.ui.components.SwipeToQueueBox
  import com.music.bitchord.ui.components.contextClick
  import androidx.compose.ui.unit.Dp
  import com.music.bitchord.sharedui.resources.*
 +import com.music.bitchord.ui.remote.remoteList
++import org.jetbrains.compose.resources.StringResource
  import org.jetbrains.compose.resources.stringResource
  import androidx.compose.animation.AnimatedVisibility
  import androidx.compose.animation.expandVertically
-@@ -260,7 +261,7 @@ fun SearchScreen(
+@@ -250,7 +252,7 @@ fun SearchScreen(
+             // the app has one look for "pick one of these".
+             if (results != null && !suggesting && !searchingLibrary && !searchingAddons) {
+                 PillSegmentedControl(
+-                    options = SearchFilter.entries.map { it.label },
++                    options = SearchFilter.entries.map { stringResource(it.title) },
+                     selectedIndex = filter.ordinal,
+                     onSelect = { onFilterChange(SearchFilter.entries[it]) },
+                     modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 6.dp),
+@@ -260,7 +262,7 @@ fun SearchScreen(
  
          LazyColumn(
              state = listState,
@@ -10247,6 +10335,63 @@ index 7a6c2de..59fe279 100644
              contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
          ) {
              when {
+@@ -348,9 +350,9 @@ fun SearchScreen(
+                     }
+                     searchSections(results.data, filter).forEach { section ->
+                         section.title?.let { title ->
+-                            item(key = "search-section:$title") {
++                            item(key = "search-section:${title.key}") {
+                                 Text(
+-                                    text = title,
++                                    text = stringResource(title),
+                                     modifier = Modifier.padding(
+                                         start = PAGE_GUTTER,
+                                         end = PAGE_GUTTER,
+@@ -413,17 +415,29 @@ fun SearchScreen(
+     }
+ }
+ 
+-private data class SearchSection(val title: String?, val rows: List<SearchResult>)
++/** The filter's name on screen; its [SearchFilter.label] is only ever English. */
++private val SearchFilter.title: StringResource
++    get() = when (this) {
++        SearchFilter.ALL -> Res.string.search_all
++        SearchFilter.SONGS -> Res.string.songs
++        SearchFilter.VIDEOS -> Res.string.videos
++        SearchFilter.ALBUMS -> Res.string.albums
++        SearchFilter.ARTISTS -> Res.string.artists
++        SearchFilter.PLAYLISTS -> Res.string.playlists
++        SearchFilter.LIBRARY -> Res.string.library
++    }
++
++private data class SearchSection(val title: StringResource?, val rows: List<SearchResult>)
+ 
+ /** The unfiltered page is useful only when its mixed result types are readable at a glance. */
+ private fun searchSections(rows: List<SearchResult>, filter: SearchFilter): List<SearchSection> {
+     if (filter != SearchFilter.ALL) return listOf(SearchSection(null, rows))
+     return listOf(
+-        SearchSection("Songs", rows.filterIsInstance<SearchResult.Track>()),
+-        SearchSection("Artists", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ARTIST }),
+-        SearchSection("Albums", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ALBUM }),
+-        SearchSection("Playlists", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.PLAYLIST }),
+-        SearchSection("More", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.OTHER }),
++        SearchSection(Res.string.songs, rows.filterIsInstance<SearchResult.Track>()),
++        SearchSection(Res.string.artists, rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ARTIST }),
++        SearchSection(Res.string.albums, rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ALBUM }),
++        SearchSection(Res.string.playlists, rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.PLAYLIST }),
++        SearchSection(Res.string.more, rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.OTHER }),
+     ).filter { it.rows.isNotEmpty() }
+ }
+ 
+@@ -526,7 +540,7 @@ private fun TopResultCard(
+             .contextClick(onLongPress),
+     ) {
+         Text(
+-            text = "Top result",
++            text = stringResource(Res.string.top_result),
+             style = MaterialTheme.typography.labelLarge,
+             color = MaterialTheme.colorScheme.onSurface,
+         )
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SpotifyStyleLibraryPage.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SpotifyStyleLibraryPage.kt
 index d2abbb9..ec6b2cc 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SpotifyStyleLibraryPage.kt
@@ -10319,7 +10464,7 @@ index 975955b..e688b51 100644
              }
          }
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index 8880f38..4738417 100644
+index 004ac86..927b5a5 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,7 +88,7 @@ android {
@@ -10329,8 +10474,8 @@ index 8880f38..4738417 100644
 -        minSdk = 26
 +        minSdk = 28
          targetSdk = 36
-         versionCode = 4809
-         versionName = "1.12.0.9"
+         versionCode = 4810
+         versionName = "1.12.0.10"
 @@ -98,6 +98,12 @@ android {
          // Last.fm credentials are supplied locally and never committed.
          buildConfigField("String", "LASTFM_API_KEY", "\"${lastfmApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")

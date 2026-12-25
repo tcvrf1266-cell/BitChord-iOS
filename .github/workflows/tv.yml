@@ -88,7 +88,7 @@ jobs:
           (yes || true) | "$tools/sdkmanager" 'emulator' 'platform-tools' '${{ matrix.image }}' > /dev/null
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$tools/avdmanager" create avd -n tv -k '${{ matrix.image }}' -d '${{ matrix.device }}'
-          echo 'hw.ramSize=3072' >> "$ANDROID_AVD_HOME/tv.avd/config.ini"
+          printf 'hw.ramSize=3072\nhw.keyboard=yes\n' >> "$ANDROID_AVD_HOME/tv.avd/config.ini"
           adb="$ANDROID_HOME/platform-tools/adb"
           # The emulator trusts the key it finds when it starts. Made before it, or the two race to
           # write one and the image answers "device unauthorized" to the end.
