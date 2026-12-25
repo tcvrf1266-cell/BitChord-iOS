@@ -10,9 +10,9 @@ shot() { sleep "${2:-1}"; adb exec-out screencap -p > "$out/$n-$1.png"; n=$((n +
 key() { for k in "$@"; do adb shell input keyevent "KEYCODE_$k"; sleep 0.7; done; }
 up() { key DPAD_UP; }; down() { key DPAD_DOWN; }; ok() { key DPAD_CENTER; }; back() { key BACK; }
 # OK kept down on the remote for a second and a half, as a thumb does: the key repeats until it is let
-# go, which `input --longpress` doesn't do.
+# go, which `input --longpress` doesn't do. Only root may write to the keyboard, so Google TV gets that.
 hold() {
-  local keys; keys=$(adb shell getevent -pl 2>/dev/null | awk '/^add device/{d=$4} /KEY_ENTER/{print d; exit}' | tr -d '\r')
+  local keys=; [ "$(adb shell id -u | tr -d '\r')" = 0 ] && keys=$(adb shell getevent -pl 2>/dev/null | awk '/^add device/{d=$4} /KEY_ENTER/{print d; exit}' | tr -d '\r')
   if [ -z "$keys" ]; then adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; return; fi
   adb shell "sendevent $keys 1 28 1; sendevent $keys 0 0 0; sleep 1.5; sendevent $keys 1 28 0; sendevent $keys 0 0 0"
 }
@@ -37,7 +37,7 @@ launch
 # Past the first set-up.
 shot benvenuto 15; down; down; shot benvenuto-giu; ok
 shot home 12
-down; down; down; down; shot home-album; key DPAD_RIGHT
+down; down; down; key DPAD_RIGHT; shot home-album
 hold; shot menu-tenuto-premuto 2
 down; down; shot menu-giu; back; shot menu-chiuso; ok; shot album 7; down; shot album-giu; down; down; shot album-giu-2; back; shot album-indietro 2; part home
 
@@ -47,6 +47,9 @@ for t in esplora radio libreria cerca; do
   fresh; back; steps="$steps DPAD_RIGHT"; [ "$t" = esplora ] && shot barra
   key $steps DPAD_CENTER; shot "$t" 6; up; shot "$t-su"; down; shot "$t-giu"; ok; shot "$t-ok" 5; back; shot "$t-indietro" 2
 done; part sezioni
+
+# A mood opened from the middle of the tiles: back finds that tile again.
+fresh; back; key DPAD_RIGHT DPAD_CENTER; sleep 5; down; down; down; key DPAD_RIGHT DPAD_RIGHT; shot umore-scelto; ok; shot umore 5; back; shot umore-indietro 3; part umore
 
 # A real search: typed, sent, walked and opened.
 fresh; back; key $steps DPAD_CENTER; sleep 3; down; key DPAD_RIGHT; shot cerca-fonti; up; ok; adb shell input text queen; shot cerca-scritto 4
