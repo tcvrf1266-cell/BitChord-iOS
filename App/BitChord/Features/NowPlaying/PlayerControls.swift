@@ -1,4 +1,5 @@
 import BitChordCore
+import Connect
 import MediaPlayer
 import PlaybackPolicy
 import SwiftUI
@@ -400,6 +401,23 @@ struct PlayerVolumeRow: View {
             PlayerSystemVolumeSlider(onDraggingChange: onDraggingChange)
                 .frame(height: 32)
             Image(systemName: "speaker.wave.3.fill")
+        }
+        .font(.footnote)
+        .foregroundStyle(.white.opacity(0.5))
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// The same row for another device's volume, which BitChord sets itself.
+struct PlayerRemoteVolumeRow: View {
+    let speaker: ConnectSpeaker
+    var onDraggingChange: (Bool) -> Void = { _ in }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "speaker.fill").accessibilityHidden(true)
+            ConnectVolumeSlider(speaker: speaker, onDraggingChange: onDraggingChange)
+            Image(systemName: "speaker.wave.3.fill").accessibilityHidden(true)
         }
         .font(.footnote)
         .foregroundStyle(.white.opacity(0.5))

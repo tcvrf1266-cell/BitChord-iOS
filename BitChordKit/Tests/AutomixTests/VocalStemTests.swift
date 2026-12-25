@@ -80,6 +80,8 @@ final class VocalStemTests: XCTestCase {
     /// The shipped model on a synthetic line over a drum kit, at 48 kHz so the resampling both ways
     /// is exercised: the stem is the song's length, follows the voice and leaves most of the kit.
     func testTheShippedModelSeparatesAVoiceFromADrumKit() throws {
+        // The model in a debug build on a CI Mac: over a minute, and correctness is what is tested.
+        executionTimeAllowance = 180
         let rate = 48_000.0
         let seconds = 30.0
         var voice = [Float](repeating: 0, count: Int(seconds * rate))

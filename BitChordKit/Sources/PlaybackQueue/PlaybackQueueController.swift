@@ -74,6 +74,14 @@ public final class PlaybackQueueController {
     private let lastPlayed: LastPlayedStore?
     private let partyStash: PartyPersonalQueueStash?
     private let autoplayLoader: AutoplayLoader?
+    /// Set while another device controls this one and keeps the queue topped up itself: two AutoPlays
+    /// on one queue would each add their own. The user's setting is untouched.
+    @ObservationIgnored public var isAutoplayHeldElsewhere = false {
+        didSet {
+            guard oldValue != isAutoplayHeldElsewhere else { return }
+            if isAutoplayHeldElsewhere { cancelAutoplayLoad() } else { loadAutoplayForCurrentTrack() }
+        }
+    }
 
     // Test seams.
     @ObservationIgnored var shuffler: QueueShuffle.Shuffler = QueueShuffle.randomShuffler
@@ -84,6 +92,8 @@ public final class PlaybackQueueController {
     /// Index in the live queue that entry zero of the persisted window stands for.
     @ObservationIgnored private var persistedQueueStart = 0
     @ObservationIgnored private var playheadMs: Int64 = 0
+    /// The last playhead reported, for a player with nothing open yet.
+    public var playheadPositionMs: Int64 { playheadMs }
     @ObservationIgnored private var isPlaying = false
     /// The last track finished with nothing after it. Tracks appended now play on by themselves.
     @ObservationIgnored private var queueEnded = false
@@ -1095,7 +1105,7 @@ public final class PlaybackQueueController {
     /// AutoPlay's preconditions: on, not under repeat-all, and — in a party — this device is the
     /// elected supplier.
     private func autoplayWanted() -> Bool {
-        guard isAutoplayEnabled, state.repeatMode != .all else { return false }
+        guard !isAutoplayHeldElsewhere, isAutoplayEnabled, state.repeatMode != .all else { return false }
         if party.inParty { return isElectedSupplier(party) }
         return true
     }

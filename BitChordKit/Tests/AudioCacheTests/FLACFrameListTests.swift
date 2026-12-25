@@ -62,7 +62,7 @@ final class FLACFrameListTests: XCTestCase {
 
     func testACachedFLACOpensExactlyTimedOnceItIsWhole() async throws {
         let data = try flac(seconds: 20)
-        let source = MemoryAudioSource(data, mimeType: "audio/flac")
+        let source = MemoryAudioSource(data, mimeType: "audio/flac", rangeBytes: 16 * 1_024)
         let cache = try makeCache()
         let key = AudioCacheKey.source("addon", track: "listed")
         let plain = cache.makeAsset(for: key, source: source)

@@ -11,7 +11,7 @@ BitChord for iOS is a music player that runs entirely on your device. This page 
 
 ## What the profile sync stores in that folder
 
-What you need to find the app the same on your other devices: its settings, the API keys and connected accounts you entered in it (for example Spotify and Discord), your music sources, pinned and hidden items, and your listening statistics (Replay).
+What you need to find the app the same on your other devices: its settings, the API keys and connected accounts you entered in it (for example Spotify and Discord), your music sources, pinned and hidden items, your listening statistics (Replay), and a random key by which your own devices recognise each other when one plays for another.
 
 ## Who can read it
 
@@ -22,6 +22,10 @@ BitChord's use of information received from Google APIs adheres to the [Google A
 ## Other services
 
 Services you connect or turn on yourself (lyrics, scrobbling, Discord, Spotify, music sources, AI playlists, Listen Together) are contacted by your device to do what you asked. Your Google Drive data is not passed to them; the key or sign-in you entered for a service is used only with that service.
+
+## Your other devices
+
+"Play on your other devices" is off until you turn it on. While it is on, BitChord announces this device on your local network (a name and a random identifier) and looks for your others. What they say to each other, such as the songs and the volume, is encrypted and stays on that network. A television or a computer gets your music sources, with the personal keys in their addresses, only if you say so for that device or it belongs to your own BitChord profile.
 
 ## Stopping and deleting
 
@@ -46,7 +50,7 @@ BitChord per iOS è un lettore musicale che funziona interamente sul tuo disposi
 
 ## Cosa salva la sincronizzazione in quella cartella
 
-Ciò che serve per ritrovare l'app uguale sugli altri tuoi dispositivi: le impostazioni, le chiavi API e gli account collegati che hai inserito (per esempio Spotify e Discord), le sorgenti musicali, gli elementi fissati e nascosti, e le statistiche d'ascolto (Replay).
+Ciò che serve per ritrovare l'app uguale sugli altri tuoi dispositivi: le impostazioni, le chiavi API e gli account collegati che hai inserito (per esempio Spotify e Discord), le sorgenti musicali, gli elementi fissati e nascosti, le statistiche d'ascolto (Replay) e una chiave casuale con cui i tuoi dispositivi si riconoscono quando uno suona per un altro.
 
 ## Chi può leggerlo
 
@@ -57,6 +61,10 @@ L'uso che BitChord fa delle informazioni ricevute dalle API di Google rispetta l
 ## Altri servizi
 
 I servizi che colleghi o attivi tu (testi, scrobbling, Discord, Spotify, sorgenti musicali, playlist con IA, Ascolta insieme) vengono contattati dal tuo dispositivo per fare ciò che hai chiesto. I dati su Google Drive non vengono passati a loro; la chiave o l'accesso inserito per un servizio viene usato solo con quel servizio.
+
+## I tuoi altri dispositivi
+
+«Riproduci sugli altri dispositivi» è spento finché non lo attivi. Quando è attivo, BitChord annuncia questo dispositivo sulla tua rete locale (un nome e un identificativo casuale) e cerca gli altri. Ciò che si dicono, come i brani e il volume, è cifrato e resta su quella rete. Una TV o un computer riceve le tue fonti musicali, con le chiavi personali contenute nei loro indirizzi, solo se lo permetti per quel dispositivo o se fa parte del tuo stesso profilo BitChord.
 
 ## Interrompere ed eliminare
 
