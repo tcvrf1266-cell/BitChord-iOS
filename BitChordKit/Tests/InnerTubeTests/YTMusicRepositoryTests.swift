@@ -170,6 +170,15 @@ final class YTMusicRepositoryTests: XCTestCase {
         XCTAssertEqual(rows, page.rows)
     }
 
+    func testASpokenRequestSearchesTheSongsAndReadsTheirCounts() async throws {
+        try stub.on("search", fixture: "search_songs.json")
+        let matches = try await repository.songMatches(query: "daft punk")
+        XCTAssertEqual(InnerTubeStub.bodyField("params", of: try XCTUnwrap(stub.requests(to: "search").first)), SearchFilter.songs.params)
+        XCTAssertEqual(matches.first?.plays, 1_200_000_000)
+        let rows = try await repository.search(query: "daft punk", filter: .songs)
+        XCTAssertEqual(matches.map { SearchResult.track($0.song) }, rows, "the songs the Songs tab lists")
+    }
+
     func testSearchContinuationPages() async throws {
         try stub.on("search", fixture: "search_songs_continuation.json")
         let page = try await repository.searchContinuation(token: "NEXT", filter: .songs)

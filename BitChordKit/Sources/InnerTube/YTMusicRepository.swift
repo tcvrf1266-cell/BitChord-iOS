@@ -221,6 +221,13 @@ public final class YTMusicRepository: Sendable {
         }
     }
 
+    /// The songs that match a spoken request, best first, with how often each was played.
+    public func songMatches(query: String) async throws -> [SongMatch] {
+        try await call("search:\(SearchFilter.songs.rawValue)") {
+            InnerTubeParser.parseSongMatches(try await self.client.search(query, params: SearchFilter.songs.params))
+        }
+    }
+
     /// The next page of a search, only when the result list needs it.
     public func searchContinuation(token: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
         try await call("search:continuation") {
