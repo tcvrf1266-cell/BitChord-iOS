@@ -555,6 +555,45 @@ index cf1df44..a627ddd 100644
          ) {
              Column(Modifier.padding(vertical = 8.dp), content = content)
          }
+diff --git a/app/src/main/java/com/music/bitchord/connect/LanConnect.kt b/app/src/main/java/com/music/bitchord/connect/LanConnect.kt
+index bf9a03b..06692ce 100644
+--- a/app/src/main/java/com/music/bitchord/connect/LanConnect.kt
++++ b/app/src/main/java/com/music/bitchord/connect/LanConnect.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.connect
+ 
++import com.music.bitchord.data.isTelevision
+ import android.content.ComponentName
+ import android.content.Context
+ import android.media.AudioManager
+@@ -779,7 +780,7 @@ object LanConnect {
+             is Addons -> {
+                 updatePeer(from) { it.copy(addons = message.addons) }
+                 // A phone has its own sources screen, where the listener adds them one by one.
+-                if (isTelevision() && _peers.value.firstOrNull { it.id == from }?.givesSources == true) {
++                if (app.isTelevision() && _peers.value.firstOrNull { it.id == from }?.givesSources == true) {
+                     sharedSources?.received(from, message.addons)
+                 }
+             }
+@@ -1079,17 +1080,11 @@ object LanConnect {
+     // ---- Helpers -------------------------------------------------------------------------
+ 
+     private fun form(): String = when {
+-        isTelevision() -> "tv"
++        app.isTelevision() -> "tv"
+         app.resources.configuration.smallestScreenWidthDp >= 600 -> "tablet"
+         else -> "phone"
+     }
+ 
+-    private fun isTelevision(): Boolean {
+-        val uiMode = app.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+-        return uiMode?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+-            app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
+-    }
+-
+     private fun decode(text: String): ConnectMessage? =
+         runCatching { ConnectProtocol.json.decodeFromString(ConnectMessage.serializer(), text) }
+             .onFailure { Log.d(TAG, "unreadable frame: ${it.message}") }
 diff --git a/app/src/main/java/com/music/bitchord/connect/SharedSources.kt b/app/src/main/java/com/music/bitchord/connect/SharedSources.kt
 index ef6d184..d585c83 100644
 --- a/app/src/main/java/com/music/bitchord/connect/SharedSources.kt
@@ -580,6 +619,25 @@ index ef6d184..d585c83 100644
          var complete = true
          val given = LinkedHashSet<String>()
          for (addon in addons.filter { it.kind == "addon" && it.url.isNotBlank() }) {
+diff --git a/app/src/main/java/com/music/bitchord/data/Television.kt b/app/src/main/java/com/music/bitchord/data/Television.kt
+new file mode 100644
+index 0000000..b1a2e60
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/data/Television.kt
+@@ -0,0 +1,13 @@
++package com.music.bitchord.data
++
++import android.app.UiModeManager
++import android.content.Context
++import android.content.pm.PackageManager
++import android.content.res.Configuration
++
++/** Whether this is a television or a box plugged into one. */
++fun Context.isTelevision(): Boolean {
++    val uiMode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
++    return uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
++        packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
++}
 diff --git a/app/src/main/java/com/music/bitchord/data/ai/AiPlaylistBuilder.kt b/app/src/main/java/com/music/bitchord/data/ai/AiPlaylistBuilder.kt
 new file mode 100644
 index 0000000..f51259a
@@ -4273,10 +4331,17 @@ index 0000000..76deeee
 +    }
 +}
 diff --git a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
-index 53f1189..1738434 100644
+index 53f1189..1ab4c5e 100644
 --- a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
 +++ b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
-@@ -50,11 +50,11 @@ import kotlinx.serialization.json.Json
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.data.settings
+ 
++import com.music.bitchord.data.isTelevision
+ import com.music.bitchord.data.model.HomeLayout
+ import com.music.bitchord.data.webdav.update
+ import com.music.bitchord.ui.components.VideoThumbnails
+@@ -50,11 +51,11 @@ import kotlinx.serialization.json.Json
   */
  fun AudioQuality.permits(kind: SourceKind): Boolean = when (this) {
      AudioQuality.LOSSLESS -> true
@@ -4293,7 +4358,7 @@ index 53f1189..1738434 100644
      AudioQuality.MEDIUM, AudioQuality.LOW -> kind == SourceKind.YOUTUBE
  }
  
-@@ -1230,6 +1230,7 @@ object AppSettings {
+@@ -1230,6 +1231,7 @@ object AppSettings {
      private fun putSecret(key: String, value: String) = authStore.setSettingSecret(key, value)
  
      private fun readAll() {
@@ -4301,7 +4366,21 @@ index 53f1189..1738434 100644
          proxyEnabled.value = prefs.getBoolean(KEY_PROXY_ENABLED, false)
          proxyProtocol.value = runCatching {
              ProxyProtocol.valueOf(prefs.getString(KEY_PROXY_PROTOCOL, null).orEmpty())
-@@ -1876,6 +1877,12 @@ object AppSettings {
+@@ -1552,9 +1554,12 @@ object AppSettings {
+      */
+     private fun watchConnection(context: Context) {
+         val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
++        // A television has one quality setting, whatever its network calls
++        // itself: Settings doesn't show the mobile data one there.
++        val television = context.isTelevision()
+         val refresh = {
+             meteredConnection.value = runCatching {
+-                if (manager.activeNetwork == null) null else manager.isActiveNetworkMetered
++                if (manager.activeNetwork == null) null else manager.isActiveNetworkMetered && !television
+             }.getOrNull()
+         }
+         refresh()
+@@ -1876,6 +1881,12 @@ object AppSettings {
          editor.apply()
      }
  
@@ -4314,7 +4393,7 @@ index 53f1189..1738434 100644
      fun setOnboardingComplete() {
          onboardingComplete.value = true
          prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETE, true).apply()
-@@ -2778,6 +2785,29 @@ object AppSettings {
+@@ -2778,6 +2789,29 @@ object AppSettings {
          reload()
      }
  
@@ -7382,7 +7461,7 @@ index 0000000..375d7ad
 +    color = MaterialTheme.colorScheme.onSurfaceVariant,
 +)
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
-index 34cb7cc..0f27b7e 100644
+index 34cb7cc..998ed46 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 @@ -1,7 +1,10 @@
@@ -7417,6 +7496,15 @@ index 34cb7cc..0f27b7e 100644
      onLyricsSources: () -> Unit,
      /** Opens the Home order and visibility editor. */
      onCustomizeHome: () -> Unit,
+@@ -462,7 +468,7 @@ fun SettingsScreen(
+     val search = SettingsSearch(if (section == null) searchQuery else "", inPage = section != null)
+     val searching = section == null && searchQuery.isNotBlank()
+     fun shows(category: SettingsCategory) = section == category || searching
+-    val watchAvailable = remember { WatchInstaller.available(context) }
++    val watchAvailable = remember { !RemoteControl.active && WatchInstaller.available(context) }
+ 
+     // What is left after a keystroke is a different list, and the offset the
+     // last one was scrolled to means nothing in it.
 @@ -483,6 +489,7 @@ fun SettingsScreen(
      Column(
          modifier = modifier
@@ -7436,6 +7524,33 @@ index 34cb7cc..0f27b7e 100644
                  // Sits with the account rather than with Playback: a party is up to
                  // five signed-in people, and being signed in is the whole of what
                  // the row needs before it will do anything.
+@@ -588,7 +599,7 @@ fun SettingsScreen(
+                     )
+                 }
+                 val onMobileDataTitle = stringResource(R.string.on_mobile_data)
+-                row(onMobileDataTitle, "cellular", "streaming quality") {
++                if (!RemoteControl.active) row(onMobileDataTitle, "cellular", "streaming quality") {
+                     SettingsRow(
+                         icon = SfIcons.SignalCellularAlt,
+                         title = onMobileDataTitle,
+@@ -666,7 +677,7 @@ fun SettingsScreen(
+             // of its own — same treatment as Play animated cover over
+             // cellular gets under Animated cover art.
+             val downloadWifiOnlyTitle = stringResource(R.string.download_wifi_only)
+-            row(downloadWifiOnlyTitle, "wi-fi", "cellular", divided = false) {
++            if (!RemoteControl.active) row(downloadWifiOnlyTitle, "wi-fi", "cellular", divided = false) {
+                 SettingsSubRow(
+                     title = downloadWifiOnlyTitle,
+                     checked = wifiOnlyDownloads,
+@@ -1078,7 +1089,7 @@ fun SettingsScreen(
+                 )
+             }
+             val hapticFeedbackTitle = stringResource(R.string.haptic_feedback)
+-            row(hapticFeedbackTitle, "haptic", "vibration", "feedback", "touch", "watch") {
++            if (!RemoteControl.active) row(hapticFeedbackTitle, "haptic", "vibration", "feedback", "touch", "watch") {
+                 SettingsRow(
+                     icon = SfIcons.SmartButton,
+                     title = hapticFeedbackTitle,
 @@ -1363,7 +1374,8 @@ fun SettingsScreen(
                  )
              }
@@ -7446,6 +7561,24 @@ index 34cb7cc..0f27b7e 100644
                  SettingsRow(
                      icon = SfIcons.AutoAwesome,
                      title = liquidGlassTitle,
+@@ -1526,7 +1538,7 @@ fun SettingsScreen(
+             // is off. Defaults to off: a clip loops for as long as its track
+             // plays, so on cellular this is not a one-time video cost but
+             // that cost repeated on every loop — see AppSettings.canvasOverCellular.
+-            if (animatedCanvas) {
++            if (animatedCanvas && !RemoteControl.active) {
+                 val coverCellularTitle = stringResource(R.string.animated_cover_cellular)
+                 row(coverCellularTitle, "canvas", "cellular", divided = false) {
+                     SettingsSubRow(
+@@ -1674,7 +1686,7 @@ fun SettingsScreen(
+             }
+         }
+ 
+-        if (shows(SettingsCategory.LOCK_SCREEN)) SearchableSettingsGroup(
++        if (SettingsCategory.LOCK_SCREEN.offered && shows(SettingsCategory.LOCK_SCREEN)) SearchableSettingsGroup(
+             search,
+             header = stringResource(R.string.lock_screen),
+             footer = stringResource(R.string.lock_screen_footer),
 @@ -2086,9 +2098,15 @@ fun SettingsScreen(
                      onClick = { confirmImport = true },
                  )
@@ -7465,6 +7598,33 @@ index 34cb7cc..0f27b7e 100644
              }
          }
  
+@@ -2096,7 +2114,7 @@ fun SettingsScreen(
+         // which sits four rows above it and says the same thing in fewer words.
+         if (shows(SettingsCategory.MISCELLANEOUS)) SearchableSettingsGroup(search, header = stringResource(R.string.miscellaneous)) {
+             val playNextOnSwipeTitle = stringResource(R.string.play_next_on_swipe)
+-            row(playNextOnSwipeTitle, "swipe", "queue") {
++            if (!RemoteControl.active) row(playNextOnSwipeTitle, "swipe", "queue") {
+                 SettingsRow(
+                     icon = SfIcons.PlaylistPlay,
+                     title = playNextOnSwipeTitle,
+@@ -2205,7 +2223,7 @@ fun SettingsScreen(
+                 )
+             }
+             val hideStatusBarTitle = stringResource(R.string.hide_status_bar_in_player)
+-            row(hideStatusBarTitle, "status bar", "immersive", "fullscreen", "player") {
++            if (!RemoteControl.active) row(hideStatusBarTitle, "status bar", "immersive", "fullscreen", "player") {
+                 SettingsRow(
+                     icon = SfIcons.WebAssetOff,
+                     title = hideStatusBarTitle,
+@@ -2295,7 +2313,7 @@ fun SettingsScreen(
+                 )
+             }
+             val appIconTitle = stringResource(R.string.app_icon)
+-            row(appIconTitle, "icon", "launcher", "logo") {
++            if (!RemoteControl.active) row(appIconTitle, "icon", "launcher", "logo") {
+                 var selectedIcon by remember { mutableStateOf(AppIcon.current(context)) }
+                 SettingsRow(icon = SfIcons.Apps, title = appIconTitle)
+                 Row(
 @@ -2355,6 +2373,10 @@ fun SettingsScreen(
                      }
                  }
@@ -7485,7 +7645,27 @@ index 34cb7cc..0f27b7e 100644
                  )
              },
              confirmButton = {
-@@ -3499,7 +3521,16 @@ fun SettingsChoicePage(
+@@ -3440,6 +3462,10 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
+             MISCELLANEOUS -> SfIcons.Miscellaneous
+             LANGUAGE -> SfIcons.Language
+         }
++
++    /** A television has no lock screen, so its page isn't offered there. */
++    val offered: Boolean
++        get() = this != LOCK_SCREEN || !RemoteControl.active
+ }
+ 
+ /** The settings whose options are a page of their own — see [SettingsChoicePage]. */
+@@ -3456,7 +3482,7 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
+ @Composable
+ private fun SettingsCategoryList(onOpen: (SettingsCategory) -> Unit) {
+     SettingsGroup {
+-        SettingsCategory.entries.forEachIndexed { index, category ->
++        SettingsCategory.entries.filter { it.offered }.forEachIndexed { index, category ->
+             if (index > 0) RowDivider()
+             SettingsRow(
+                 icon = category.icon,
+@@ -3499,7 +3525,16 @@ fun SettingsChoicePage(
                      options = AudioQuality.entries.reversed(),
                      selected = if (wifi) wifiQuality else cellularQuality,
                      label = { it.localizedLabel() },
@@ -8438,7 +8618,7 @@ index fb34d95..b0a1a94 100644
      private const val KEPT_PLAYERS = 3
  }
 diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnertubeParser.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnertubeParser.kt
-index 5616c62..a425c80 100644
+index 5616c62..4e1130b 100644
 --- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnertubeParser.kt
 +++ b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnertubeParser.kt
 @@ -218,7 +218,7 @@ object InnertubeParser {
@@ -8508,7 +8688,7 @@ index 5616c62..a425c80 100644
      private val DURATION = Regex("""\d+:\d{2}""")
      /** One unit of an episode's runtime — "2 hr", "43 min", "10 sec". */
 -    private val RUNTIME_PART = Regex("""(\d+)\s*(hours?|hr|min|sec)""", RegexOption.IGNORE_CASE)
-+    private val RUNTIME_PART = Regex("""(\d+)\s*(hours?|hr|h|ore|ora|min|sec)""", RegexOption.IGNORE_CASE)
++    private val RUNTIME_PART = Regex("""(\d+)[\s\u00A0]*(hours?|hr|h|ore|ora|min\w*|sec\w*|s)\b""", RegexOption.IGNORE_CASE)
      private val YEAR = Regex("""\d{4}""")
      /**
       * A counted quantity rather than a name — "12.4M plays", "13 songs",
@@ -8518,7 +8698,7 @@ index 5616c62..a425c80 100644
      private val TALLY = Regex(
 -        """[\d.,]+\s*[KMB]?\s+(plays|views|likes|songs|tracks|subscribers|""" +
 -            """hours?|minutes?|seconds?)\b.*""",
-+        """[\d.,]+\s*(?:[KMB]|Mln|Mrd)?\s+(?:di\s+)?(plays|views|likes|songs|tracks|subscribers|""" +
++        """[\d.,]+[\s\u00A0]*(?:[KMB]|Mln|Mrd)?[\s\u00A0]+(?:di[\s\u00A0]+)?(plays|views|likes|songs|tracks|subscribers|""" +
 +            """hours?|minutes?|seconds?|riproduzion[ei]|visualizzazion[ei]|mi piace|bran[oi]|tracc(?:e|ia)|""" +
 +            """iscritt[oi]|ascoltator[ei]|or[ae]|minut[oi]|second[oi])\b.*""",
          RegexOption.IGNORE_CASE,
@@ -8565,7 +8745,7 @@ index e34473e..a9e99c0 100644
  }
 diff --git a/shared/src/jvmTest/kotlin/com/music/bitchord/data/innertube/ItalianRowsTest.kt b/shared/src/jvmTest/kotlin/com/music/bitchord/data/innertube/ItalianRowsTest.kt
 new file mode 100644
-index 0000000..f63a92e
+index 0000000..9b7dece
 --- /dev/null
 +++ b/shared/src/jvmTest/kotlin/com/music/bitchord/data/innertube/ItalianRowsTest.kt
 @@ -0,0 +1,49 @@
@@ -8594,8 +8774,8 @@ index 0000000..f63a92e
 +    @Test
 +    fun theArtistIsReadPastTheItalianWords() {
 +        assertEquals("The Kolors" to "3:28", artistOf("Brano", "The Kolors", "3:28"))
-+        assertEquals("The Kolors" to null, artistOf("Video", "The Kolors", "4,2 Mln di visualizzazioni"))
-+        assertEquals("The Kolors" to "3:28", artistOf("311 Mln riproduzioni", "The Kolors", "3:28"))
++        assertEquals("The Kolors" to null, artistOf("Video", "The Kolors", "4,2\u00A0Mln di visualizzazioni"))
++        assertEquals("The Kolors" to "3:28", artistOf("311\u00A0Mln riproduzioni", "The Kolors", "3:28"))
 +        assertEquals("50 Cent" to null, artistOf("Brano", "50 Cent"))
 +    }
 +
@@ -10139,7 +10319,7 @@ index 975955b..e688b51 100644
              }
          }
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index 9963b06..828e233 100644
+index 8dfcc27..0458f10 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,7 +88,7 @@ android {
@@ -10149,8 +10329,8 @@ index 9963b06..828e233 100644
 -        minSdk = 26
 +        minSdk = 28
          targetSdk = 36
-         versionCode = 4807
-         versionName = "1.12.0.7"
+         versionCode = 4808
+         versionName = "1.12.0.8"
 @@ -98,6 +98,12 @@ android {
          // Last.fm credentials are supplied locally and never committed.
          buildConfigField("String", "LASTFM_API_KEY", "\"${lastfmApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
@@ -10562,10 +10742,10 @@ index 0000000..1bb6ab0
 +}
 diff --git a/tv/src/plus/res/values-it/strings.xml b/tv/src/plus/res/values-it/strings.xml
 new file mode 100644
-index 0000000..4a428d7
+index 0000000..0e260fd
 --- /dev/null
 +++ b/tv/src/plus/res/values-it/strings.xml
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,15 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- What the phone's texts say wrongly on a TV. These take the place of the ones in app/. -->
 +<resources>
@@ -10579,13 +10759,14 @@ index 0000000..4a428d7
 +    <string name="connect_how_to_pair">Su iPhone, iPad o computer scegli questa TV come dispositivo che suona, poi controlla che il codice sia lo stesso.</string>
 +    <string name="connect_footer">Funziona sulla stessa rete Wi-Fi o Ethernet. Un dispositivo associato si ricollega da solo, anche dopo un riavvio.</string>
 +    <string name="connect_download_pc">Scarica BitChord per PC</string>
++    <string name="on_wifi">Qualità dello streaming</string>
 +</resources>
 diff --git a/tv/src/plus/res/values/strings.xml b/tv/src/plus/res/values/strings.xml
 new file mode 100644
-index 0000000..fea57c7
+index 0000000..9610183
 --- /dev/null
 +++ b/tv/src/plus/res/values/strings.xml
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,14 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- What the phone's texts say wrongly on a TV. These take the place of the ones in app/. -->
 +<resources>
@@ -10598,6 +10779,7 @@ index 0000000..fea57c7
 +    <string name="connect_how_to_pair">On the iPhone, iPad or computer, choose this TV as the device that plays, then check that both show the same code.</string>
 +    <string name="connect_footer">Works on the same Wi-Fi or Ethernet network. A paired device reconnects by itself, even after a restart.</string>
 +    <string name="connect_download_pc">Get BitChord for PC</string>
++    <string name="on_wifi">Streaming quality</string>
 +</resources>
 diff --git a/tv/src/test/java/com/music/bitchord/data/ai/AiPlaylistTest.kt b/tv/src/test/java/com/music/bitchord/data/ai/AiPlaylistTest.kt
 new file mode 100644
