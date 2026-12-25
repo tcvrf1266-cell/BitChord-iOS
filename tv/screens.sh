@@ -9,7 +9,15 @@ n=10
 shot() { sleep "${2:-1}"; adb exec-out screencap -p > "$out/$n-$1.png"; n=$((n + 1)); }
 key() { for k in "$@"; do adb shell input keyevent "KEYCODE_$k"; sleep 0.7; done; }
 up() { key DPAD_UP; }; down() { key DPAD_DOWN; }; ok() { key DPAD_CENTER; }; back() { key BACK; }
-hold() { adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; }
+# Before Android 11 `input --longpress` lets go at once, which is a plain press; there the emulator's
+# own keyboard holds the key down, as a finger on the remote does.
+hold() {
+  if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ]; then
+    adb shell input keyevent --longpress KEYCODE_DPAD_CENTER
+  else
+    adb emu event send EV_KEY:KEY_ENTER:1; sleep 1.2; adb emu event send EV_KEY:KEY_ENTER:0
+  fi
+}
 booted() { until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && adb shell pm path android >/dev/null 2>&1; do sleep 3; done; }
 launch() { adb shell monkey -p "$id" -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1; }
 # Each part starts from Home with the app just opened, so one part can't lead the next astray.
