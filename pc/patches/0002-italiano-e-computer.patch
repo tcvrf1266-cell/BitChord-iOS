@@ -1806,19 +1806,29 @@ index fb1debd..3f156cd 100644
              aria-label="BitChord, Home"
              onClick={(e) => {
                if (location.pathname === '/home') {
+diff --git a/app/src/shell/audioPipeline.test.ts b/app/src/shell/audioPipeline.test.ts
+index d44812e..0e2b69f 100644
+--- a/app/src/shell/audioPipeline.test.ts
++++ b/app/src/shell/audioPipeline.test.ts
+@@ -58,6 +58,14 @@ describe('format helpers', () => {
+ });
+ 
+ describe('buildAudioPipeline', () => {
++  it('says how much loudness normalisation turns a song down', () => {
++    const loudness = (loudnessGainDb: number | null) =>
++      buildAudioPipeline(makeInput({ loudnessGainDb })).stages[3]!.rows.find((r) => r.label === 'Loudness')?.value;
++    expect(loudness(-10.4)).toBe('-10.4 dB');
++    expect(loudness(2)).toBe('+2.0 dB');
++    expect(loudness(null)).toBe('Off');
++  });
++
+   it('reports lossy YouTube playback honestly', () => {
+     const model = buildAudioPipeline(makeInput());
+     expect(model.subtitle).toBe('Opus · 48.0 kHz');
 diff --git a/app/src/shell/audioPipeline.ts b/app/src/shell/audioPipeline.ts
-index 8c4ce17..fa52443 100644
+index 8c4ce17..674e001 100644
 --- a/app/src/shell/audioPipeline.ts
 +++ b/app/src/shell/audioPipeline.ts
-@@ -22,7 +22,7 @@ export interface AudioPipelineModel {
- }
- 
- export interface AudioPipelineInput {
--  nowPlaying: Pick<NowPlaying, 'title' | 'stream' | 'format' | 'loudnessDb'> | null;
-+  nowPlaying: Pick<NowPlaying, 'title' | 'stream' | 'format'> | null;
-   upgrading: boolean;
-   runtime: AudioPipelineRuntime;
-   volume: number;
 @@ -31,6 +31,10 @@ export interface AudioPipelineInput {
    automix: boolean;
    automixBars: number;
