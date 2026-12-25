@@ -1,8 +1,9 @@
 name: TV
 
 # Builds our TV app (tv/README.md) and opens it in two emulators: a Google TV, and Android 9,
-# which is what Fire OS 7 is made from. The APK people install is signed and published by hand;
-# this one carries a throwaway key.
+# which is what Fire OS 7 is made from. These builds carry a throwaway key. When both walks pass and
+# the version is a new one, `publish` signs the APK again with our key and puts it on the `tv`
+# release, where the TVs download it and look for updates.
 on:
   push:
     paths:
@@ -41,10 +42,16 @@ jobs:
           ./gradlew :tv:testPlusDebugUnitTest --tests '*TvItalianTest' --tests '*RemoteFocusTest' :tv:assemblePlusRelease -x lintVitalPlusRelease --build-cache --console=plain
           mkdir "$RUNNER_TEMP/apk"
           cp tv/build/outputs/apk/plus/release/*x86_64*.apk "$RUNNER_TEMP/apk/app.apk"
+          cp tv/build/outputs/apk/plus/release/*universal*.apk "$RUNNER_TEMP/BitChordPlusTV-unsigned.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apk-emulator
           path: ${{ runner.temp }}/apk/app.apk
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-universal
+          path: ${{ runner.temp }}/BitChordPlusTV-unsigned.apk
           retention-days: 3
 
   screens:
@@ -95,3 +102,25 @@ jobs:
           name: screens-${{ matrix.name }}
           path: ${{ runner.temp }}/screens
           retention-days: 7
+
+  # The key is in the repository's secrets, and only this job, which builds nothing, can read it.
+  publish:
+    needs: screens
+    if: github.ref == 'refs/heads/claude/project-thread-lsvf86'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk-universal
+          path: apk
+      - name: Sign and publish
+        env:
+          TV_KEYSTORE: ${{ secrets.TV_KEYSTORE }}
+          TV_KEYSTORE_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
+        run: tv/publish.sh apk/BitChordPlusTV-unsigned.apk

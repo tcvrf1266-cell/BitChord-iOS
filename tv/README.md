@@ -15,6 +15,7 @@ OK held down for a menu). Only the first set-up and the sign-in are the TV's own
 | `patches/*.patch` | Our changes, applied in name order |
 | `prepare.sh` | Fetches that commit and applies the patches: the complete source of our app |
 | `screens.sh` | Opens the app in an emulator and takes pictures of the main screens |
+| `publish.sh` | Signs the APK with our key and adds it to the `tv` release |
 
 ## Build
 
@@ -26,6 +27,12 @@ CI=1 ./gradlew :tv:testPlusDebugUnitTest :tv:assemblePlusRelease
 
 It needs JDK 21 and an Android SDK with `platforms;android-37.0`. Without `keystore.properties` the
 APK is signed with the debug key and can't update an installed copy.
+
+## Publish
+
+The TV workflow does it by itself: raise `versionCode` and `versionName` in `patches/0001` and push.
+It needs the secrets `TV_KEYSTORE` (the keystore in base64) and `TV_KEYSTORE_PASSWORD`; without them
+it builds and tests, and publishes nothing.
 
 ## A new official version
 
