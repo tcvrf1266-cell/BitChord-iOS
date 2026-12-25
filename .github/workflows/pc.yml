@@ -46,6 +46,9 @@ jobs:
         env:
           # The server of Listen Together: the listener can write their own in the app's settings.
           VITE_PARTY_SERVER_URL: ${{ secrets.VITE_PARTY_SERVER_URL || vars.VITE_PARTY_SERVER_URL || 'https://party.example.com' }}
+          # Google's client for the profile sync, the television's. Without it the feature doesn't show.
+          BITCHORD_GOOGLE_CLIENT_ID: ${{ secrets.TV_GOOGLE_CLIENT_ID }}
+          BITCHORD_GOOGLE_CLIENT_SECRET: ${{ secrets.TV_GOOGLE_CLIENT_SECRET }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
           pnpm --filter @bitchord/desktop build:app

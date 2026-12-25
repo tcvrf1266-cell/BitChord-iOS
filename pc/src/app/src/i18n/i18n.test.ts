@@ -16,6 +16,10 @@ describe('the Italian words', () => {
     }
   });
 
+  it('have none that the code uses as a name: translated, a state would no longer match itself', () => {
+    expect(Object.keys(words).filter((english) => /^[a-z][a-z-]*$/.test(english))).toEqual([]);
+  });
+
   it('follow the system, one or many', () => {
     globalThis.BITCHORD_LANGUAGE = 'it-IT';
     expect(t('Removed {0} downloaded song{1}', 1, '')).toBe('Rimosso 1 brano scaricato');

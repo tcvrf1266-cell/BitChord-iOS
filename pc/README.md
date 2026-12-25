@@ -39,6 +39,15 @@ the listener's own free key. The page never sees a key again once it is saved: `
 seals it with Windows, and `ai.ts` beside it makes the requests, to those three addresses only.
 `src/app/src/ai/` chooses the model, reads the answer as it is written and looks each song up.
 
+## Profile sync
+
+The iPhone's and the television's, on the same hidden Google Drive folder. `src/desktop/src/profile/`
+holds the rules (`merge.ts`), the spelling of each value (`values.ts`), Google Drive (`drive.ts`) and
+when to sync (`sync.ts`); `profile.ts` beside it says where each value lives in this app, and
+`src/app/src/profile.ts` does the same for the page. A new setting that the phones have too goes in
+`SETTINGS` and in `heldSettings`/`takeSettings`. The feature shows only in builds made with
+`BITCHORD_GOOGLE_CLIENT_ID` and `BITCHORD_GOOGLE_CLIENT_SECRET`.
+
 ## Build
 
 ```bash

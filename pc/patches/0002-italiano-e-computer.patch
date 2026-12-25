@@ -337,7 +337,7 @@ index 36f92a7..823ab03 100644
  
  /** Forgets completed lookups so an explicit retry asks the addons again. */
 diff --git a/app/src/addons/store.ts b/app/src/addons/store.ts
-index ad0d05d..f91f957 100644
+index ad0d05d..9bd4214 100644
 --- a/app/src/addons/store.ts
 +++ b/app/src/addons/store.ts
 @@ -3,6 +3,7 @@ import { config } from '@/config';
@@ -348,7 +348,24 @@ index ad0d05d..f91f957 100644
  import { displayNameOf, isPlayable, parseManifest, qualityOptions, type AddonManifest, type AddonQualityOption } from './models';
  
  /**
-@@ -108,9 +109,40 @@ export function clientFor(source: AddonConfig): AddonClient {
+@@ -37,6 +38,8 @@ const SETTINGS_KEY = 'bitchord:addons';
+ 
+ interface AddonsState {
+   loaded: boolean;
++  /** Whether the list on disk was there to read, or has been written since: an empty one without this may be a lost one. */
++  listRead: boolean;
+   sources: AddonConfig[];
+   /** Play a YouTube Music track from an addon when one has it, before trying YouTube. */
+   playFromAddons: boolean;
+@@ -84,6 +87,7 @@ export const useAddons = create<AddonsState>()((set, get) => {
+   };
+   return {
+     loaded: !config.desktop,
++    listRead: false,
+     sources: [],
+     ...loadSettings(),
+     setPlayFromAddons: (playFromAddons) => save({ playFromAddons }),
+@@ -108,9 +112,40 @@ export function clientFor(source: AddonConfig): AddonClient {
    return client;
  }
  
@@ -391,7 +408,36 @@ index ad0d05d..f91f957 100644
  }
  
  export function addonById(id: string): AddonConfig | null {
-@@ -201,8 +233,11 @@ export const addonsEditor = {
+@@ -164,7 +199,7 @@ export function ensureAddonsLoaded(): Promise<void> {
+             ]
+           : [];
+       });
+-      useAddons.setState({ sources, loaded: true });
++      useAddons.setState({ sources, loaded: true, listRead: Array.isArray(answer.sources) });
+     } catch (error) {
+       trackLog.w(`addons: couldn’t read the saved list: ${String(error)}`);
+       useAddons.setState({ loaded: true });
+@@ -175,7 +210,7 @@ export function ensureAddonsLoaded(): Promise<void> {
+ 
+ function publish(next: AddonConfig[]): void {
+   const previous = useAddons.getState().sources;
+-  useAddons.setState({ sources: next });
++  useAddons.setState({ sources: next, listRead: true });
+   // A removed addon's answers describe a server that's no longer selected.
+   for (const old of previous) {
+     if (!next.some((s) => s.id === old.id)) {
+@@ -189,6 +224,10 @@ function publish(next: AddonConfig[]): void {
+ }
+ 
+ export const addonsEditor = {
++  /** The whole list at once, as the profile sync brings it. */
++  replaceAll(sources: AddonConfig[]) {
++    publish(sources);
++  },
+   add(source: AddonConfig) {
+     publish([...useAddons.getState().sources, source]);
+   },
+@@ -201,8 +240,11 @@ export const addonsEditor = {
    setEnabled(id: string, enabled: boolean) {
      publish(useAddons.getState().sources.map((s) => (s.id === id ? { ...s, enabled } : s)));
    },
@@ -404,7 +450,7 @@ index ad0d05d..f91f957 100644
    },
    /** Moves [id] one place up (-1) or down (+1): the order they're asked in. */
    move(id: string, by: -1 | 1) {
-@@ -299,16 +334,8 @@ export async function identifyAddon(raw: string, existing?: AddonConfig): Promis
+@@ -299,16 +341,8 @@ export async function identifyAddon(raw: string, existing?: AddonConfig): Promis
   * token and two tokens differing in case are two credentials.
   */
  export function duplicateOf(raw: string, exceptId?: string): AddonConfig | null {
@@ -642,7 +688,7 @@ index 2eb0fea..fac26e0 100644
            browseId: browse.browseId,
            ...(typeof browse.params === 'string' ? { params: browse.params } : {}),
 diff --git a/app/src/desktop.ts b/app/src/desktop.ts
-index c534702..395e802 100644
+index c534702..94e435b 100644
 --- a/app/src/desktop.ts
 +++ b/app/src/desktop.ts
 @@ -18,6 +18,8 @@ export interface DesktopSettings {
@@ -679,6 +725,49 @@ index c534702..395e802 100644
    playback?: {
      get(): Promise<SavedPlayback | null>;
      set(state: SavedPlayback): Promise<SavedPlayback | null>;
+@@ -266,6 +286,15 @@ interface DesktopApi {
+     remove(): Promise<ModelsSnapshot | null>;
+     onChange(callback: (snapshot: ModelsSnapshot) => void): () => void;
+   };
++  /** Settings, keys and add-ons, the same as on the listener's other devices (desktop/src/profile.ts). */
++  profile?: {
++    view(): Promise<ProfileView | null>;
++    do(what: 'sign-in' | 'cancel' | 'sync' | 'disconnect'): void;
++    /** What the page holds; [answering] the write it has just done. */
++    report(content: ProfileChanges & { account: string | null; addonsRead: boolean }, answering?: number): void;
++    onView(callback: (view: ProfileView) => void): () => void;
++    onWrite(callback: (id: number, changes: ProfileChanges) => void): () => void;
++  };
+   /** Last.fm, ListenBrainz and Resonance scrobbling (desktop/src/scrobble.ts). */
+   scrobbling?: {
+     snapshot(): Promise<ScrobbleSnapshot | null>;
+@@ -307,6 +336,26 @@ interface DesktopApi {
+ 
+ export type ScrobbleService = 'lastfm' | 'listenbrainz' | 'resonance';
+ 
++export interface ProfileChanges {
++  settings: Record<string, string | number | boolean>;
++  /** The whole list, in its order; null when it doesn't change. */
++  addons: { label: string; baseUrl: string; enabled: boolean; pickedQuality: string | null }[] | null;
++}
++
++/** Where the profile sync stands (desktop/src/profile/sync.ts). */
++export interface ProfileView {
++  status: 'unavailable' | 'off' | 'connected' | 'reconnect';
++  hasAccount: boolean;
++  email: string | null;
++  syncing: boolean;
++  lastSync: number | null;
++  problem: 'offline' | 'storage-full' | 'newer-version' | 'refused' | null;
++  signIn:
++    | { state: 'idle' | 'asking' | 'joining' }
++    | { state: 'code'; code: string; link: string }
++    | { state: 'refused'; declined: boolean };
++}
++
+ export interface ScrobbleTrack {
+   title: string;
+   artist: string;
 diff --git a/app/src/main.tsx b/app/src/main.tsx
 index b37010a..a18856b 100644
 --- a/app/src/main.tsx
@@ -697,14 +786,15 @@ index b37010a..a18856b 100644
  
  createRoot(document.getElementById('root')!).render(
 diff --git a/app/src/pageRegistry.tsx b/app/src/pageRegistry.tsx
-index ec53c0d..e879dc3 100644
+index ec53c0d..2902324 100644
 --- a/app/src/pageRegistry.tsx
 +++ b/app/src/pageRegistry.tsx
-@@ -42,6 +42,9 @@ export const pages: PageRoute[] = [
+@@ -42,6 +42,10 @@ export const pages: PageRoute[] = [
    { path: '/settings/content', load: () => import('@/pages/ContentSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/appearance', load: () => import('@/pages/AppearanceSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/desktop', load: () => import('@/pages/DesktopSettingsPage'), skeleton: <PlainSkeleton /> },
 +  { path: '/ai-playlist', load: () => import('@/pages/AiPlaylistPage'), skeleton: <PlainSkeleton /> },
++  { path: '/settings/profile', load: () => import('@/pages/ProfilePage'), skeleton: <PlainSkeleton /> },
 +  { path: '/settings/ai', load: () => import('@/pages/AiSettingsPage'), skeleton: <PlainSkeleton /> },
 +  { path: '/settings/diagnostic-log', load: () => import('@/pages/DiagnosticLogPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/addons', load: () => import('@/pages/AddonsPage'), skeleton: <PlainSkeleton /> },
@@ -1086,10 +1176,26 @@ index 469b19c..74d5a83 100644
  }
  
 diff --git a/app/src/shell/AppShell.tsx b/app/src/shell/AppShell.tsx
-index 7c96ce4..cb9c556 100644
+index 7c96ce4..2e81892 100644
 --- a/app/src/shell/AppShell.tsx
 +++ b/app/src/shell/AppShell.tsx
-@@ -139,7 +139,9 @@ export function AppShell() {
+@@ -13,6 +13,7 @@ import { useExtension } from '@/extension/useExtension';
+ import { isMobileBrowser } from '@/lib/platform';
+ import { useUi } from '@/state/ui';
+ import { startConfigSync } from '@/desktopConfigSync';
++import { startProfile } from '@/profile';
+ import { useDesktopPlaybackSync } from '@/desktopPlaybackSync';
+ import { useKeyboardShortcuts } from './useKeyboardShortcuts';
+ import { Banner, bannerButtonClass } from './Banner';
+@@ -62,6 +63,7 @@ export function AppShell() {
+   useEffect(() => startLivePresence(), []);
+   // Desktop app: mirror settings into the user's Music folder config file.
+   useEffect(() => startConfigSync(), []);
++  useEffect(() => startProfile(), []);
+   // Desktop app: BitChord Connect, phones running BitChord on this network.
+   useEffect(() => startConnect(), []);
+   // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
+@@ -139,7 +141,9 @@ export function AppShell() {
        {/* Frameless window drag region for the desktop app. */}
        {config.desktop && (
          <div
@@ -1100,6 +1206,28 @@ index 7c96ce4..cb9c556 100644
            style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
          />
        )}
+diff --git a/app/src/shell/NerdStats.tsx b/app/src/shell/NerdStats.tsx
+index 483445e..3d6791b 100644
+--- a/app/src/shell/NerdStats.tsx
++++ b/app/src/shell/NerdStats.tsx
+@@ -81,7 +81,7 @@ function AutomixLine({ videoId }: { videoId: string }) {
+   else {
+     // This song is read where it will be mixed out (its ending's grid), the next where it comes in (its opening's).
+     const label = (id: string | null, outgoing: boolean) => {
+-      if (!id || !analyzer) return 'waiting';
++      if (!id || !analyzer) return 'waiting…';
+       const a = analyzer.get(id);
+       if (a) {
+         const g = outgoing && a.tailGrid !== undefined ? a.tailGrid : a.bpm ? { bpm: a.bpm, gridConfidence: a.gridConfidence } : null;
+@@ -93,7 +93,7 @@ function AutomixLine({ videoId }: { videoId: string }) {
+       }
+       const status = analyzer.statusOf(id);
+       if (status === 'skipped') return 'addon track: not analysed, crossfades';
+-      return status === 'analyzing' ? 'analysing…' : status === 'error' ? 'failed' : 'waiting';
++      return status === 'analyzing' ? 'analysing…' : status === 'error' ? 'not analysed' : 'waiting…';
+     };
+     const next = state?.nextKey ?? nextInQueue;
+     text = `Automix · this song: ${label(videoId, true)} · next: ${next ? label(next, false) : 'none'}`;
 diff --git a/app/src/shell/Sidebar.tsx b/app/src/shell/Sidebar.tsx
 index fb1debd..32bab13 100644
 --- a/app/src/shell/Sidebar.tsx
