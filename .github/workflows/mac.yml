@@ -20,11 +20,15 @@ permissions:
   contents: read
 
 jobs:
-  compile:
+  app:
     # The Apple Silicon ones are seldom free. This one has no graphics card, so mac/look.sh leaves
     # out the screens that need one.
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 120
+    outputs:
+      new: ${{ steps.version.outputs.new }}
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Cache ONNX Runtime
@@ -63,19 +67,10 @@ jobs:
             ${{ runner.temp }}/mac.log
           retention-days: 7
 
-  package:
-    needs: compile
-    if: github.ref == 'refs/heads/claude/project-thread-lsvf86'
-    runs-on: macos-15-intel
-    timeout-minutes: 90
-    outputs:
-      new: ${{ steps.version.outputs.new }}
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # On the same machine, because GitHub may take hours to give a second one.
       - name: Is this version out already?
         id: version
+        if: github.ref == 'refs/heads/claude/project-thread-lsvf86'
         run: |
           name="BitChordPlusMac-$(cat mac/version).dmg"
           if gh release view mac --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "$name"; then
@@ -83,23 +78,13 @@ jobs:
           else
             echo "new=yes" >> "$GITHUB_OUTPUT"
           fi
-      - name: Cache ONNX Runtime
-        if: steps.version.outputs.new
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            Vendor/onnxruntime/objectivec
-            Vendor/onnxruntime/onnxruntime.xcframework
-          key: onnxruntime-${{ hashFiles('scripts/vendor-onnxruntime.sh') }}
-      - if: steps.version.outputs.new
-        run: scripts/vendor-onnxruntime.sh
       - name: Compile for both processors
         if: steps.version.outputs.new
         run: mac/build.sh Release "arm64 x86_64" "$RUNNER_TEMP"
       - name: Package it and open it
         if: steps.version.outputs.new
         run: |
-          mkdir -p "$RUNNER_TEMP/image" "$RUNNER_TEMP/pictures"
+          mkdir -p "$RUNNER_TEMP/image" "$RUNNER_TEMP/plus"
           image=$(mac/package.sh .derived-mac/Build/Products/Release-maccatalyst/BitChord.app "$RUNNER_TEMP/image")
           ls -la "$image"
           # As a listener does: out of the image, into Applications.
@@ -107,7 +92,7 @@ jobs:
           ditto "$RUNNER_TEMP/volume/BitChord Plus.app" "/Applications/BitChord Plus.app"
           hdiutil detach -quiet "$RUNNER_TEMP/volume"
           open "/Applications/BitChord Plus.app" --args -AppleLanguages '(it)' -AppleLocale it_IT
-          sleep 25; screencapture -x "$RUNNER_TEMP/pictures/plus.png"
+          sleep 25; screencapture -x "$RUNNER_TEMP/plus/plus.png"
           pgrep -x BitChord
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.version.outputs.new
@@ -115,13 +100,13 @@ jobs:
           name: mac-package
           path: |
             ${{ runner.temp }}/image
-            ${{ runner.temp }}/pictures
+            ${{ runner.temp }}/plus
             ${{ runner.temp }}/errors.txt
           retention-days: 7
 
   publish:
-    needs: package
-    if: needs.package.outputs.new
+    needs: app
+    if: needs.app.outputs.new
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
