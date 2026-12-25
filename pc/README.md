@@ -32,6 +32,13 @@ The app then speaks the system's language, and asks YouTube Music for its conten
 Downloads; "Mark a problem here" is in the menu of the song that is playing. `src/desktop/src/diagnosticLog.ts`
 writes it, `diagnostics.ts` beside it and `src/app/src/playback/diagnostics.ts` say what goes in.
 
+## AI playlists
+
+The iPhone's and the television's, with the same prompts and services (Gemini, Groq, OpenRouter) and
+the listener's own free key. The page never sees a key again once it is saved: `src/desktop/src/secrets.ts`
+seals it with Windows, and `ai.ts` beside it makes the requests, to those three addresses only.
+`src/app/src/ai/` chooses the model, reads the answer as it is written and looks each song up.
+
 ## Build
 
 ```bash

@@ -12,13 +12,13 @@ index 22c383c..c032055 100644
      <!-- DM Sans is the app's typeface (docs/apple-music-dom.md, "Font"). -->
      <link rel="preconnect" href="https://fonts.googleapis.com" />
 diff --git a/app/src/pages/SettingsPage.tsx b/app/src/pages/SettingsPage.tsx
-index 4459c9e..c373309 100644
+index 4459c9e..f12a6a9 100644
 --- a/app/src/pages/SettingsPage.tsx
 +++ b/app/src/pages/SettingsPage.tsx
 @@ -1,8 +1,9 @@
  import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 -import { ChevronRight, Download, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
-+import { ChevronRight, Download, FileText, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
++import { ChevronRight, Download, FileText, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, Sparkles, User, Users, Video, X } from 'lucide-react';
  import { ensureAddonsLoaded, useAddons } from '@/addons/store';
  import { config } from '@/config';
  import { desktop } from '@/desktop';
@@ -36,7 +36,7 @@ index 4459c9e..c373309 100644
    { label: 'Developer', href: desktop || config.desktop ? DESKTOP_DEVELOPER_HREF : DEVELOPER_HREF },
    { label: 'Discord', href: 'https://discord.gg/pDdKfrdHY6' },
    { label: 'Website', href: 'https://bitchord.kushagrasingh.in/' },
-@@ -77,16 +79,18 @@ export default function SettingsPage() {
+@@ -77,16 +79,20 @@ export default function SettingsPage() {
    const [notesOpen, setNotesOpen] = useState(false);
    const [query, setQuery] = useState('');
    const q = query.trim().toLowerCase();
@@ -46,20 +46,25 @@ index 4459c9e..c373309 100644
    const listenTogetherMatch = match('Listen Together');
    const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
    const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
++  const aiMatch = !!desktop?.ai && (match('AI for playlists') || match('Gemini') || match('OpenRouter'));
 +  const logMatch = config.desktop && match('Diagnostic log');
    const playbackMatch =
      match('Playback') || (config.desktop && (match('Bit-Perfect') || match('Bit Perfect') || match('DAC') || match('WASAPI')));
    const generalMatch =
      addonsMatch ||
      desktopMatch ||
++    aiMatch ||
 +    logMatch ||
      playbackMatch ||
      ['Downloads', 'Content Preference', 'Appearance'].some((title) => match(title));
    const connectMatch = config.desktop && match('Connect to Phone');
-@@ -157,6 +161,9 @@ export default function SettingsPage() {
+@@ -157,6 +163,12 @@ export default function SettingsPage() {
              {desktopMatch && (
                <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />
              )}
++            {aiMatch && (
++              <LinkRow to="/settings/ai" icon={<Sparkles size={20} />} title="AI for playlists" value="Gemini, Groq, OpenRouter" />
++            )}
 +            {logMatch && (
 +              <LinkRow to="/settings/diagnostic-log" icon={<FileText size={20} />} title="Diagnostic log" value="Helps find bugs" />
 +            )}
@@ -159,7 +164,7 @@ index c365dd8..8be3232 100644
    maintainer: Kushagra Singh
    synopsis: Music player for YouTube Music
 diff --git a/desktop/package.json b/desktop/package.json
-index 11aa54e..52d2ddf 100644
+index 11aa54e..e2e2555 100644
 --- a/desktop/package.json
 +++ b/desktop/package.json
 @@ -1,8 +1,9 @@
@@ -169,7 +174,7 @@ index 11aa54e..52d2ddf 100644
    "private": true,
 -  "version": "1.12.0",
 -  "description": "BitChord for Windows, macOS and Linux",
-+  "version": "1.12.2",
++  "version": "1.12.3",
 +  "description": "BitChord Plus for Windows and macOS",
    "author": "Kushagra Singh",
    "homepage": "https://bitchord.in",
@@ -302,7 +307,7 @@ index 230b651..ed15ba8 100644
      vcHead.writeUInt32LE(vendor.byteLength, 0);
      vendor.copy(vcHead, 4);
 diff --git a/desktop/src/main.ts b/desktop/src/main.ts
-index 9c11ae4..3ca3253 100644
+index 9c11ae4..dbdfe16 100644
 --- a/desktop/src/main.ts
 +++ b/desktop/src/main.ts
 @@ -1,4 +1,6 @@
@@ -313,20 +318,21 @@ index 9c11ae4..3ca3253 100644
  import { chromeUserAgent, EXTENSION_ORIGIN, extensionStorage, setTabsHost } from './browserShim';
  
  import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
-@@ -13,10 +15,11 @@ import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
+@@ -13,10 +15,12 @@ import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
  import { installRules } from '../../extension/lib/rules';
  import { installEngine, type RequestContext } from './dnr';
  import { releaseMemoryWhileHidden } from './memory';
 -import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
 +import { attachTrayWindow, closeToTray, desktopSettings, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
  import { setUpThumbar, type ThumbarController } from './thumbar';
++import { serveAi } from './ai';
  import { ensureAppFolders } from './appPaths';
  import { detectDesktopLogHeading } from './deviceInfo';
 +import { sayGoodbye, serveDiagnostics, setDiagnosticLog, setUpDiagnostics, watchWindow } from './diagnostics';
  import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
  import { configFlush, configGet, configSet } from './configStore';
  import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
-@@ -104,6 +107,9 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
+@@ -104,6 +108,9 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
  // minutes. Measured: 273 MB → 123 MB in the page's process.
  app.commandLine.appendSwitch('js-flags', '--expose-gc');
  
@@ -336,7 +342,7 @@ index 9c11ae4..3ca3253 100644
  if (!app.requestSingleInstanceLock()) app.quit();
  
  let mainWindow: BrowserWindow | null = null;
-@@ -315,7 +321,7 @@ function createMainWindow(): void {
+@@ -315,7 +322,7 @@ function createMainWindow(): void {
      height: 820,
      minWidth: 760,
      minHeight: 560,
@@ -345,7 +351,7 @@ index 9c11ae4..3ca3253 100644
      show: false,
      backgroundColor: '#000000',
      autoHideMenuBar: true,
-@@ -340,6 +346,7 @@ function createMainWindow(): void {
+@@ -340,6 +347,7 @@ function createMainWindow(): void {
    mainWindow.once('ready-to-show', () => mainWindow?.show());
    thumbar?.attach(mainWindow);
    attachTrayWindow(mainWindow);
@@ -353,7 +359,7 @@ index 9c11ae4..3ca3253 100644
  
    // Tell the page when the window enters or leaves OS full screen, so the
    // full-screen player can show or hide its own toggle accordingly.
-@@ -404,9 +411,12 @@ async function serveDesktopSettings(): Promise<void> {
+@@ -404,9 +412,12 @@ async function serveDesktopSettings(): Promise<void> {
    const update = await setUpTray(() => mainWindow, createMainWindow);
    const deviceHeading = detectDesktopLogHeading(app.getVersion());
    ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? settingsNow() : null));
@@ -369,7 +375,7 @@ index 9c11ae4..3ca3253 100644
    ipcMain.handle('bitchord-desktop:device-heading', (event) => (fromPage(event) ? deviceHeading : null));
  }
  
-@@ -433,6 +443,8 @@ function serveDownloadedCovers(): void {
+@@ -433,6 +444,8 @@ function serveDownloadedCovers(): void {
  }
  
  app.whenReady().then(async () => {
@@ -378,7 +384,7 @@ index 9c11ae4..3ca3253 100644
    try {
      ensureAppFolders();
    } catch (error) {
-@@ -449,7 +461,7 @@ app.whenReady().then(async () => {
+@@ -449,12 +462,14 @@ app.whenReady().then(async () => {
    await serveDesktopSettings();
    // BitChord Connect: phones running BitChord on this network (connect/manager.ts).
    serveConnect(() => mainWindow, fromPage);
@@ -387,7 +393,14 @@ index 9c11ae4..3ca3253 100644
    serveUpdates(() => mainWindow, fromPage);
    // Automix's and Karaoke's models, from the BitChord (Android) release on first use (models.ts).
    serveModels(() => mainWindow, fromPage);
-@@ -589,4 +601,5 @@ app.on('before-quit', () => {
+   // Last.fm, ListenBrainz and Resonance scrobbling, with its queue on disk (scrobble.ts).
+   serveScrobbling(() => mainWindow, fromPage);
++  // The AIs that make playlists, asked with the listener's own keys (ai.ts).
++  serveAi(fromPage);
+ 
+   // The app's own folder in the user's Music directory, and its JSON config.
+   ipcMain.handle('bitchord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));
+@@ -589,4 +604,5 @@ app.on('before-quit', () => {
    extensionStorage().flush();
    flushDesktopSettings();
    configFlush();
@@ -428,13 +441,25 @@ index 3c7fabd..d83cb27 100644
      vi.resetModules();
      const fresh = await import('./playbackStore');
 diff --git a/desktop/src/preload.ts b/desktop/src/preload.ts
-index 52adf74..94abb19 100644
+index 52adf74..b8be2fb 100644
 --- a/desktop/src/preload.ts
 +++ b/desktop/src/preload.ts
-@@ -51,6 +51,12 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
+@@ -51,6 +51,24 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
      get: () => ipcRenderer.invoke('bitchord-config:get'),
      set: (patch: unknown) => ipcRenderer.invoke('bitchord-config:set', patch),
    },
++  ai: {
++    keys: () => ipcRenderer.invoke('bitchord-ai:keys'),
++    setKey: (service: string, key: string | null) => ipcRenderer.invoke('bitchord-ai:set-key', service, key),
++    open: (id: string, service: string, path: string, body: string | null, key: string | null) =>
++      ipcRenderer.invoke('bitchord-ai:open', id, service, path, body, key),
++    close: (id: string) => ipcRenderer.send('bitchord-ai:close', id),
++    onPiece: (callback: (id: string, text: string | null, failed: boolean) => void) => {
++      const handler = (_event: unknown, id: string, text: string | null, failed: boolean) => callback(id, text, failed);
++      ipcRenderer.on('bitchord-ai:piece', handler);
++      return () => ipcRenderer.removeListener('bitchord-ai:piece', handler);
++    },
++  },
 +  diagnostics: {
 +    line: (level: string, category: string, track: string | null, message: string) =>
 +      ipcRenderer.send('bitchord-diagnostics:line', level, category, track, message),

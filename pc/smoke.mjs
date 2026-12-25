@@ -73,6 +73,8 @@ try {
     ['aspetto', '/settings/appearance', 1200],
     ['computer', '/settings/desktop', 1200],
     ['registro', '/settings/diagnostic-log', 1200],
+    ['playlist-ai', '/ai-playlist', 1200],
+    ['ai', '/settings/ai', 1200],
   ];
   for (const [name, path, ms] of walk) {
     await read(`history.pushState({}, '', ${JSON.stringify(path)}), dispatchEvent(new PopStateEvent('popstate')), 0`);
