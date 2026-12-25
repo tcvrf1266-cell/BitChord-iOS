@@ -4,6 +4,7 @@ name: Mac
 # step. A version in mac/version that isn't on the `mac` release yet is then built for both kinds of
 # processor and published there.
 on:
+  workflow_dispatch:
   push:
     paths:
       - '.github/workflows/mac.yml'
