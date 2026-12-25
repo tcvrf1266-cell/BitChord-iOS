@@ -20,7 +20,7 @@ start; sleep 25; shot avvio; alive avvio
 "$tool" key 19 cmd; sleep 6; shot esplora                       # cmd-2
 "$tool" click 903 94; sleep 5; shot clic-radio                  # the tab in the middle of the title bar
 "$tool" key 18 cmd; sleep 3; shot home                          # cmd-1
-"$tool" key 3 cmd; sleep 2; "$tool" type "lucio dalla"; sleep 1; "$tool" key 36; sleep 8; shot cerca   # cmd-F
+"$tool" key 3 cmd; sleep 2; "$tool" type "lucio dalla"; sleep 1; "$tool" key 36; sleep 8; shot cerca; sleep 6; shot cerca-dopo   # cmd-F
 "$tool" right 900 460; sleep 2; shot tasto-destro
 "$tool" key 53; sleep 2; shot esc-chiude                        # Esc
 "$tool" click 900 460; sleep 14; shot brano; alive brano        # the song under it

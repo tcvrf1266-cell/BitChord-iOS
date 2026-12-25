@@ -73,7 +73,7 @@ enum MacMenu {
     static func build(_ builder: any UIMenuBuilder) {
         // The system's menus that have nothing to do here. Find would also answer the shortcut of
         // the app's own search, and hiding the toolbar would hide the tabs.
-        for menu in [UIMenu.Identifier.format, .find, .document, .openRecent, .spelling, .substitutions, .transformations, .speech, .toolbar] {
+        for menu in [UIMenu.Identifier.format, .find, .document, .openRecent, .spelling, .substitutions, .transformations, .speech, .toolbar, .sidebar, .newScene] {
             builder.remove(menu: menu)
         }
         // Nor windows gathered in one, which add two items to the View menu.
@@ -163,26 +163,15 @@ final class MacTabsController: UIViewController, NSToolbarDelegate {
 
     private var tabs: [AppTab] = []
     private var selected: AppTab?
+    private var isReady = false
     private var pages: [AppTab: UIHostingController<AnyView>] = [:]
     private weak var group: NSToolbarItemGroup?
 
     func show(_ tab: AppTab, of shown: [AppTab], page: (AppTab) -> AnyView) {
         for (tab, controller) in pages { controller.rootView = page(tab) }
-        if tab != selected || pages[tab] == nil {
-            if let selected, let old = pages[selected] {
-                old.willMove(toParent: nil)
-                old.view.removeFromSuperview()
-                old.removeFromParent()
-            }
-            let new = pages[tab] ?? UIHostingController(rootView: page(tab))
-            pages[tab] = new
-            selected = tab
-            addChild(new)
-            new.view.frame = view.bounds
-            new.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            view.addSubview(new.view)
-            new.didMove(toParent: self)
-        }
+        if pages[tab] == nil { pages[tab] = UIHostingController(rootView: page(tab)) }
+        selected = tab
+        place()
         if shown != tabs {
             tabs = shown
             for tab in pages.keys where tab != selected && !shown.contains(tab) { pages[tab] = nil }
@@ -194,6 +183,28 @@ final class MacTabsController: UIViewController, NSToolbarDelegate {
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         installToolbar()
+        guard !isReady else { return }
+        // A page laid out before the title bar has the tabs' height opens scrolled by the difference.
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(50))
+            self?.isReady = true
+            self?.place()
+        }
+    }
+
+    /// Puts the chosen page on screen in place of the one before.
+    private func place() {
+        guard isReady, let selected, let new = pages[selected], new.parent == nil else { return }
+        for old in children {
+            old.willMove(toParent: nil)
+            old.view.removeFromSuperview()
+            old.removeFromParent()
+        }
+        addChild(new)
+        new.view.frame = view.bounds
+        new.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(new.view)
+        new.didMove(toParent: self)
     }
 
     private func installToolbar() {
@@ -246,7 +257,7 @@ struct MacWindow: UIViewRepresentable {
 
 /// Holds the keyboard whenever no field or web page has it, so the space bar plays and pauses
 /// without ever being taken from what is being typed.
-final class MacWindowView: UIView, UIGestureRecognizerDelegate {
+final class MacWindowView: UIView, UIGestureRecognizerDelegate, UIContextMenuInteractionDelegate {
     var style: UIUserInterfaceStyle = .unspecified {
         didSet { if style != oldValue { dress() } }
     }
@@ -258,6 +269,8 @@ final class MacWindowView: UIView, UIGestureRecognizerDelegate {
         click.delegate = self
         return click
     }()
+
+    private lazy var rightClick = UIContextMenuInteraction(delegate: self)
 
     override var canBecomeFirstResponder: Bool { true }
 
@@ -271,6 +284,7 @@ final class MacWindowView: UIView, UIGestureRecognizerDelegate {
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
         click.view?.removeGestureRecognizer(click)
+        rightClick.view?.removeInteraction(rightClick)
         guard let window else { return }
         dress()
         window.windowScene?.sizeRestrictions?.minimumSize = CGSize(width: 480, height: 620)
@@ -281,6 +295,7 @@ final class MacWindowView: UIView, UIGestureRecognizerDelegate {
         }
         // A web page that closes says nothing; the next click anywhere gives the keyboard back.
         window.addGestureRecognizer(click)
+        window.addInteraction(rightClick)
         takeKeyboardSoon()
     }
 
@@ -301,6 +316,12 @@ final class MacWindowView: UIView, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+    /// The app's own menus open in place of the system's.
+    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+        if let window { SecondaryClickArea.click(at: location, in: window) }
+        return nil
+    }
 
     @objc private func takeKeyboardSoon() {
         Task { @MainActor [weak self] in
@@ -353,31 +374,37 @@ extension View {
     }
 }
 
-/// Takes the right mouse button and lets everything else through.
+/// Marks the place of a long press for the window's right button (MacWindowView), without taking
+/// any click itself: SwiftUI never handed the right one to a view laid over a row.
 private struct SecondaryClick: UIViewRepresentable {
     let action: () -> Void
 
-    func makeUIView(context: Context) -> Catcher { Catcher() }
-    func updateUIView(_ view: Catcher, context: Context) { view.action = action }
+    func makeUIView(context: Context) -> SecondaryClickArea { SecondaryClickArea() }
+    func updateUIView(_ view: SecondaryClickArea, context: Context) { view.action = action }
+}
 
-    final class Catcher: UIView {
-        var action: () -> Void = {}
+final class SecondaryClickArea: UIView {
+    private static let all = NSHashTable<SecondaryClickArea>.weakObjects()
+    fileprivate var action: () -> Void = {}
 
-        init() {
-            super.init(frame: .zero)
-            let click = UITapGestureRecognizer(target: self, action: #selector(clicked))
-            click.buttonMaskRequired = .secondary
-            addGestureRecognizer(click)
-        }
+    init() {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        Self.all.add(self)
+    }
 
-        @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError() }
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
 
-        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-            event?.buttonMask.contains(.secondary) == true && super.point(inside: point, with: event)
-        }
-
-        @objc private func clicked() { action() }
+    /// Does what holding the smallest thing under `point` does, unless something covers it.
+    static func click(at point: CGPoint, in window: UIWindow) {
+        var top = window.rootViewController
+        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+        guard let page = top?.view else { return }
+        all.allObjects
+            .filter { $0.window === window && $0.isDescendant(of: page) && $0.bounds.contains($0.convert(point, from: window)) }
+            .min { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }?
+            .action()
     }
 }
 

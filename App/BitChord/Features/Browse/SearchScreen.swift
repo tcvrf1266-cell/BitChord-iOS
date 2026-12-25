@@ -42,6 +42,10 @@ struct SearchScreen: View {
                     content
                         .padding(.bottom, 16)
                 }
+                #if targetEnvironment(macCatalyst)
+                // There the list could stay scrolled past its top, with a blank band over the rows.
+                .id(search.scrollResetTrigger)
+                #endif
                 // Android keeps the keyboard up while the list under it changes (recent searches
                 // give way to completions as you type); it never drops on a scroll or a content
                 // swap, so neither does this.
