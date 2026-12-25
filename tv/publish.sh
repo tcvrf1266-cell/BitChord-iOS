@@ -13,9 +13,14 @@ if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep
 fi
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 (umask 077; printf %s "$TV_KEYSTORE" | base64 -d > "$work/key")
-"$tools/apksigner" sign --ks "$work/key" --ks-pass env:TV_KEYSTORE_PASSWORD --out "$work/$name" "$apk"
+# The first two versions had another key. `signing-lineage` is that key's word for this one: with it
+# they update without being uninstalled. Only Android 9 and later can read it, so the APK starts there.
+"$tools/apksigner" sign --ks "$work/key" --ks-pass env:TV_KEYSTORE_PASSWORD \
+  --lineage "$here/signing-lineage" --rotation-min-sdk-version 28 --min-sdk-version 28 \
+  --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true \
+  --out "$work/$name" "$apk"
 # The wrong key would make an APK that no TV accepts as an update.
-"$tools/apksigner" verify --print-certs "$work/$name" | grep -q "$signer"
+"$tools/apksigner" verify --min-sdk-version 28 --print-certs "$work/$name" | grep -q "$signer"
 gh release view "$tag" >/dev/null 2>&1 ||
   gh release create "$tag" --latest=false --target "$GITHUB_SHA" --title "BitChord Plus TV" --notes-file "$here/release-notes.md"
 old=$(gh release view "$tag" --json assets --jq '.assets[].name' | grep '^BitChordPlusTV-v' || true)

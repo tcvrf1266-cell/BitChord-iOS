@@ -271,17 +271,29 @@ index d052ae3..dd972b3 100644
          mediaItem?.mediaId?.let { id ->
              resolveLocalBitrate(id, mediaItem)
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt b/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt
-index 61e23ae..fe16382 100644
+index 61e23ae..36f718f 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,7 @@
  package com.music.bitchord.ui.components
  
 +import com.music.bitchord.ui.remote.remoteLayer
++import com.music.bitchord.ui.remote.remoteSafe
  import com.music.bitchord.R
  import com.music.bitchord.data.scrobbling.ResonanceManager
  
-@@ -1063,7 +1064,8 @@ internal fun AlertScaffold(
+@@ -832,7 +834,9 @@ fun ConfirmationAlert(
+         AlertRule()
+         AlertAction(label = confirmLabel, emphasised = true, onClick = onConfirm)
+         AlertRule()
+-        AlertAction(label = stringResource(R.string.cancel), emphasised = false, onClick = onDismiss)
++        Box(Modifier.remoteSafe()) {
++            AlertAction(label = stringResource(R.string.cancel), emphasised = false, onClick = onDismiss)
++        }
+     }
+ }
+ 
+@@ -1063,7 +1067,8 @@ internal fun AlertScaffold(
                      indication = null,
                      interactionSource = remember { MutableInteractionSource() },
                      onClick = {},
@@ -2158,10 +2170,10 @@ index 0000000..147d0bc
 +    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
 new file mode 100644
-index 0000000..5966f62
+index 0000000..d8ccc67
 --- /dev/null
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
-@@ -0,0 +1,365 @@
+@@ -0,0 +1,377 @@
 +package com.music.bitchord.ui.remote
 +
 +import androidx.compose.foundation.ExperimentalFoundationApi
@@ -2215,6 +2227,9 @@ index 0000000..5966f62
 +
 +    /** What a page is opened for, such as an album's Play: see [remoteFirst]. */
 +    internal val first = FocusRequester()
++
++    /** What an alert starts on instead of its first button: see [remoteSafe]. */
++    internal val safe = FocusRequester()
 +
 +    /** OK is down. A long press opens a menu, which must not take the rest of that press as its own. */
 +    internal var okHeld = false
@@ -2376,7 +2391,9 @@ index 0000000..5966f62
 +            repeat(20) {
 +                withFrameNanos { }
 +                if (entered) return@LaunchedEffect
-+                runCatching { layer.requestFocus() }
++                if (!runCatching { RemoteControl.safe.requestFocus() }.getOrDefault(false)) {
++                    runCatching { layer.requestFocus() }
++                }
 +            }
 +        } else if (entered) {
 +            entered = false
@@ -2397,6 +2414,13 @@ index 0000000..5966f62
 +        .focusProperties { onExit = { if (open) cancelFocusChange() } }
 +        .focusGroup()
 +}
++
++/**
++ * The way out of an alert. The remote starts on it: an alert can open by itself, and an OK meant for
++ * the page under it must not say yes.
++ */
++fun Modifier.remoteSafe(): Modifier =
++    if (RemoteControl.active) focusRequester(RemoteControl.safe) else this
 +
 +/** The current scroll rule, or the one that clears the floating bars when a remote drives the app. */
 +@OptIn(ExperimentalFoundationApi::class)
@@ -2730,9 +2754,18 @@ index 975955b..e688b51 100644
              }
          }
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index 6c8a60a..157bb08 100644
+index 9d2636f..8851b53 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
+@@ -88,7 +88,7 @@ android {
+         applicationId = "com.music.bitchord.tv"
+         // 26 keeps reach wide; real-time blur (RenderEffect) kicks in on API 31+,
+         // Haze falls back to a translucent scrim below that.
+-        minSdk = 26
++        minSdk = 28
+         targetSdk = 36
+         versionCode = 4804
+         versionName = "1.12.0.4"
 @@ -267,6 +267,16 @@ android {
              // so a test of that layer fails on the logging rather than on the
              // logic it was written to check.
@@ -3170,10 +3203,10 @@ index 0000000..fea57c7
 +</resources>
 diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
 new file mode 100644
-index 0000000..30e6991
+index 0000000..8dae529
 --- /dev/null
 +++ b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-@@ -0,0 +1,293 @@
+@@ -0,0 +1,311 @@
 +package com.music.bitchord.ui.remote
 +
 +import android.app.Application
@@ -3237,6 +3270,7 @@ index 0000000..30e6991
 +    private var focused = ""
 +    private var page by mutableStateOf("home")
 +    private var menu by mutableStateOf(false)
++    private var alert by mutableStateOf(false)
 +    private var chosen = ""
 +    private lateinit var window: View
 +    private val canvas = Canvas(Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888))
@@ -3252,6 +3286,7 @@ index 0000000..30e6991
 +        arrowsGoFromTheBarsIntoThePage()
 +        goingBackFindsTheCoverAgain()
 +        holdingOkOpensTheMenuAndNothingElse()
++        anAlertStartsOnItsWayOut()
 +        aPageOpenedFromTheTopBarTakesTheRemote()
 +        choosingATabStaysOnTheTab()
 +        downFromTheSearchFieldGoesToThePage()
@@ -3298,6 +3333,16 @@ index 0000000..30e6991
 +        assertEquals("menu1", press(DOWN))
 +        press(OK)
 +        assertEquals("menu1", chosen)
++        settle()
++        assertEquals("home9.2", focused)
++    }
++
++    private fun anAlertStartsOnItsWayOut() {
++        alert = true
++        settle(500)
++        assertEquals("cancel", focused)
++        assertEquals("accept", press(UP))
++        alert = false
 +        settle()
 +        assertEquals("home9.2", focused)
 +    }
@@ -3398,6 +3443,12 @@ index 0000000..30e6991
 +                        Box(Modifier.stop("tab$n").remoteCurrentTab(n == 0).size(100.dp, 50.dp).then(open))
 +                    }
 +                }
++            }
++        }
++        if (alert) {
++            Column(Modifier.remoteLayer()) {
++                Box(Modifier.stop("accept").clickable {}.size(200.dp, 40.dp))
++                Box(Modifier.remoteSafe()) { Box(Modifier.stop("cancel").clickable {}.size(200.dp, 40.dp)) }
 +            }
 +        }
 +        if (menu) {
