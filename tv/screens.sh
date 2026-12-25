@@ -10,15 +10,6 @@ shot() { sleep "${2:-1}"; adb exec-out screencap -p > "$out/$n-$1.png"; n=$((n +
 key() { for k in "$@"; do adb shell input keyevent "KEYCODE_$k"; sleep 0.7; done; }
 up() { key DPAD_UP; }; down() { key DPAD_DOWN; }; ok() { key DPAD_CENTER; }; back() { key BACK; }
 hold() { adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; }
-# OK kept down for a second and a half, as a thumb does: the key repeats until it is let go. Only root
-# may write to the keyboard, so Google TV doesn't get this one. The picture is taken while it is down.
-thumb() {
-  local keys; [ "$(adb shell id -u | tr -d '\r')" = 0 ] || return
-  keys=$(adb shell getevent -pl 2>/dev/null | awk '/^add device/{d=$4} /KEY_ENTER/{print d; exit}' | tr -d '\r')
-  adb shell "getevent -pl $keys" > "$out/keyboard.txt" 2>&1
-  adb shell "sendevent $keys 1 28 1; sendevent $keys 0 0 0"; shot "$1-giu" 1.5
-  adb shell "sendevent $keys 1 28 0; sendevent $keys 0 0 0"; shot "$1-lasciato" 2
-}
 booted() { until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && adb shell pm path android >/dev/null 2>&1; do sleep 3; done; }
 launch() { adb shell monkey -p "$id" -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1; }
 # Each part starts from Home with the app just opened, so one part can't lead the next astray.
@@ -34,7 +25,11 @@ if adb root 2>&1 | grep -qv 'cannot run as root'; then
 fi
 sleep 15
 adb install -r "$apk" || exit 1
-adb shell cmd locale set-app-locales "$id" --user 0 --locales it-IT 2>/dev/null
+for try in 1 2 3 4 5; do
+  adb shell cmd locale set-app-locales "$id" --user 0 --locales it-IT 2>/dev/null
+  adb shell "getprop persist.sys.locale; cmd locale get-app-locales $id --user 0 2>/dev/null" | tee "$out/language.txt" | grep -q it && break
+  sleep 5
+done; echo "language: $(tr -d '\r' < "$out/language.txt" | tr '\n' ' ')"
 adb logcat -c
 launch
 # Past the first set-up.
@@ -54,11 +49,8 @@ done; part sezioni
 # A mood opened from the middle of the tiles: back finds that tile again.
 fresh; back; key DPAD_RIGHT DPAD_CENTER; sleep 5; up; down; key DPAD_RIGHT DPAD_RIGHT; shot umore-scelto; ok; shot umore 5; back; shot umore-indietro 3; part umore
 
-# The same menu, with the key really held.
-fresh; down; down; down; key DPAD_RIGHT; thumb menu-pollice; back; part pollice
-
 # AI playlists, from the card in the Library to the page of the keys.
-fresh; back; key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 5; up; shot libreria-inizio; down; down; key DPAD_RIGHT; shot libreria-ai; ok; shot ai 3; ok; shot ai-chiavi 3; ok; shot ai-chiave 2; down; down; shot ai-collega; back; back; shot ai-indietro 2; part ai
+fresh; back; key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 5; up; shot libreria-inizio; down; down; shot libreria-playlist; key DPAD_RIGHT; shot libreria-ai; ok; shot ai 3; ok; shot ai-chiavi 3; ok; shot ai-chiave 2; down; down; shot ai-collega; back; back; shot ai-indietro 2; part ai
 
 # A real search: typed, sent, walked and opened.
 fresh; back; key $steps DPAD_CENTER; sleep 3; down; key DPAD_RIGHT; shot cerca-fonti; up; ok; adb shell input text queen; shot cerca-scritto 4
@@ -72,7 +64,7 @@ for i in 1 2 3; do down; down; down; down; down; shot "impostazioni-$i"; done; u
 
 # The diagnostic log, and its page, found by searching. Switched off, it deletes the log: taken first.
 adb shell "cat /sdcard/Android/data/$id/files/log/bitchord*.log" > "$out/bitchord.log" 2>&1; tail -5 "$out/bitchord.log" | cut -c1-300
-fresh; up; ok; sleep 4; ok; adb shell input text registro; sleep 2; key ENTER; down; shot registro-cercato; ok; shot registro 4; ok; shot registro-spento 2; ok; shot registro-riacceso 2; part registro
+fresh; up; ok; sleep 4; ok; adb shell input text diagnostic; sleep 2; key ENTER; down; shot registro-cercato; ok; shot registro 4; ok; shot registro-spento 2; ok; shot registro-riacceso 2; part registro
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
 adb shell pidof "$id" && echo "still running" || echo "NOT RUNNING"
 adb logcat -d > "$out/logcat.txt"
