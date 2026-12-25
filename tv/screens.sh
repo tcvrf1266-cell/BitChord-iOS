@@ -9,13 +9,13 @@ n=10
 shot() { sleep "${2:-1}"; adb exec-out screencap -p > "$out/$n-$1.png"; n=$((n + 1)); }
 key() { for k in "$@"; do adb shell input keyevent "KEYCODE_$k"; sleep 0.7; done; }
 up() { key DPAD_UP; }; down() { key DPAD_DOWN; }; ok() { key DPAD_CENTER; }; back() { key BACK; }
-# Before Android 11 `input --longpress` lets go at once, which is a plain press; there the emulator's
-# own keyboard holds the key down, as a finger on the remote does.
+# Before Android 11 `input --longpress` lets go at once, which is a plain press; there the key is held
+# on the emulator's own keyboard, as a finger on the remote does. That takes root.
 hold() {
-  if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ]; then
-    adb shell input keyevent --longpress KEYCODE_DPAD_CENTER
+  if [ -n "${keyboard:-}" ]; then
+    adb shell "sendevent $keyboard 1 28 1; sendevent $keyboard 0 0 0; sleep 1.2; sendevent $keyboard 1 28 0; sendevent $keyboard 0 0 0"
   else
-    adb emu event send EV_KEY:KEY_ENTER:1; sleep 1.2; adb emu event send EV_KEY:KEY_ENTER:0
+    adb shell input keyevent --longpress KEYCODE_DPAD_CENTER
   fi
 }
 booted() { until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && adb shell pm path android >/dev/null 2>&1; do sleep 3; done; }
@@ -26,10 +26,13 @@ part() { echo "$1: $(adb shell dumpsys window | grep -m1 mCurrentFocus | tr -d '
 
 booted
 # Older images take the language as root; those that refuse root (Google TV) take it per app, below.
-if adb root 2>&1 | grep -qv 'cannot run as root'; then
-  sleep 3; adb wait-for-device
+adb root 2>&1 | grep -v 'cannot run as root'; sleep 3; adb wait-for-device
+if [ "$(adb shell id -u | tr -d '\r')" = 0 ]; then
   adb shell "setprop persist.sys.locale it-IT; setprop sys.boot_completed 0; stop; start"; sleep 5
   booted
+  [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ] ||
+    keyboard=$(adb shell getevent -pl | tr -d '\r' | awk '/^add device/ {d = $NF} /KEY_ENTER/ {print d; exit}')
+  echo "keyboard: ${keyboard:-none}"
 fi
 sleep 15
 adb install -r "$apk" || exit 1
