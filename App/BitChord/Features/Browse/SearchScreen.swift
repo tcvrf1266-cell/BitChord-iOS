@@ -27,15 +27,9 @@ struct SearchScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 0) {
-                SearchField(text: queryBinding, focus: $fieldFocused) { search.submit() }
-                    .padding(.horizontal, BrowseMetrics.gutter)
-                    .padding(.bottom, 4)
-                if search.showsFilters {
-                    SearchFilterPills(filter: search.filter) { search.onFilterChange($0) }
-                }
-            }
-            .padding(.top, 4)
+            #if !targetEnvironment(macCatalyst)
+            header
+            #endif
             ScrollViewReader { proxy in
                 ScrollView {
                     Color.clear.frame(height: 0).id(Self.topAnchor)
@@ -43,8 +37,9 @@ struct SearchScreen: View {
                         .padding(.bottom, 16)
                 }
                 #if targetEnvironment(macCatalyst)
-                // There the list could stay scrolled past its top, with a blank band over the rows.
-                .id(search.scrollResetTrigger)
+                // Over the list there, not above it: UIKit made room for the title bar in the list
+                // even though it began further down, and left a blank band over the rows.
+                .safeAreaInset(edge: .top, spacing: 0) { header.background(.bar) }
                 #endif
                 // Android keeps the keyboard up while the list under it changes (recent searches
                 // give way to completions as you type); it never drops on a scroll or a content
@@ -116,6 +111,19 @@ struct SearchScreen: View {
     }
 
     // MARK: - Content
+
+    /// The field and, over results, the filters.
+    private var header: some View {
+        VStack(spacing: 0) {
+            SearchField(text: queryBinding, focus: $fieldFocused) { search.submit() }
+                .padding(.horizontal, BrowseMetrics.gutter)
+                .padding(.bottom, 4)
+            if search.showsFilters {
+                SearchFilterPills(filter: search.filter) { search.onFilterChange($0) }
+            }
+        }
+        .padding(.top, 4)
+    }
 
     @ViewBuilder
     private var content: some View {
