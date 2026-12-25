@@ -189,9 +189,6 @@ enum PlaylistBatchNotice {
 }
 
 enum DetailText {
-    /// Subtitle words that name what a page *is* rather than who made it.
-    static let kindWords: Set<String> = ["album", "single", "ep", "playlist", "artist", "podcast", "episode", "song", "video"]
-
     /// "3:45" or "1:02:33" as seconds; 0 for anything that isn't a duration.
     static func seconds(_ text: String?) -> Int {
         guard let text else { return 0 }
@@ -216,7 +213,8 @@ enum DetailText {
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
         let year = parts.last { $0.count == 4 && $0.allSatisfy(\.isNumber) }
-        let kind = parts.first { kindWords.contains($0.lowercased()) }
+        // On a release only a release word: "Film" may be the artist beside "Album".
+        let kind = parts.first { type == .album && RowKind(word: $0)?.isRelease == true } ?? parts.first { RowKind(word: $0) != nil }
         let credit = parts.filter { $0 != year && $0 != kind }.joined(separator: ", ")
         let meta = [kind ?? label(of: type), year, trackCount > 0 ? L10n.trackCountPlural(trackCount) : nil, playtime]
             .compactMap { $0 }

@@ -105,6 +105,13 @@ final class DetailPageLogicTests: XCTestCase {
                                            playtime: "41 min")
         XCTAssertEqual(timed.meta, "ALBUM • 2001 • 2 TRACKS • 41 MIN")
 
+        // An Italian single says so in Italian, after the artist's own line.
+        let italian = DetailText.headerLines(subtitle: "The Kolors • Singolo • 2023", type: .album, trackCount: 0)
+        XCTAssertEqual(italian.credit, "The Kolors")
+        XCTAssertEqual(italian.meta, "SINGOLO • 2023")
+        let named = DetailText.headerLines(subtitle: "Film • Album • 2023", type: .album, trackCount: 0)
+        XCTAssertEqual(named.credit, "Film")
+
         let bare = DetailText.headerLines(subtitle: "Travis Scott", type: .playlist, trackCount: 0)
         XCTAssertEqual(bare.credit, "Travis Scott")
         XCTAssertEqual(bare.meta, L10n.playlist.uppercased(with: LanguageBundle.locale))
