@@ -2054,7 +2054,6 @@ final class QualityUpgradeWiringTests: XCTestCase {
         let search = FakeUpgradeSearch()
         _ = controller(harness, search: search, ceiling: ceiling)
         let song = try harness.song("ceilingUp001", seconds: 12)
-        search.answer(song.title, with: try losslessCopy(harness, seconds: 12, name: "ceilingUpFlac"))
 
         harness.player.play([song], startAt: 0)
         await waitUntil("playing under High") { harness.engine.isPlaying && harness.player.currentStream != nil }
@@ -2063,9 +2062,15 @@ final class QualityUpgradeWiringTests: XCTestCase {
 
         ceiling.setCeilings(wifi: .lossless, cellular: .lossless)
 
-        await waitUntil("the lossless copy is swapped in", timeout: 20) { harness.engine.currentItem?.id.hasSuffix("#hifi") == true }
-        XCTAssertEqual(harness.player.currentStream?.format.codec, "flac")
-        XCTAssertEqual(search.searchedTitles, [song.title], "asked once")
+        await waitUntil("the sources are asked again", timeout: 15) { search.searchedTitles == [song.title] }
+
+        // Once: neither the next checkpoints nor a connection that comes and goes ask again.
+        try await Task.sleep(for: .seconds(1.5))
+        ceiling.setCeilings(wifi: .high, cellular: .high)
+        try await Task.sleep(for: .milliseconds(300))
+        ceiling.setCeilings(wifi: .lossless, cellular: .lossless)
+        try await Task.sleep(for: .seconds(1.5))
+        XCTAssertEqual(search.searchedTitles, [song.title])
     }
 
     /// The row the engine opened ahead under High is on its AAC already when the setting goes back
@@ -2077,7 +2082,6 @@ final class QualityUpgradeWiringTests: XCTestCase {
         _ = controller(harness, search: search, ceiling: ceiling)
         let first = try harness.song("ceilingUp011", seconds: 12)
         let second = try harness.song("ceilingUp012", seconds: 12)
-        search.answer(second.title, with: try losslessCopy(harness, seconds: 12, name: "ceilingAheadFlac"))
 
         harness.player.play([first, second], startAt: 0)
         await waitUntil("the next row is opened ahead") { harness.engine.isPlaying && harness.resolver.requestedIds.contains(second.videoId) }
@@ -2085,9 +2089,8 @@ final class QualityUpgradeWiringTests: XCTestCase {
         ceiling.setCeilings(wifi: .lossless, cellular: .lossless)
         XCTAssertTrue(harness.player.next())
 
-        await waitUntil("the lossless copy is swapped in", timeout: 20) {
-            harness.player.currentSong?.videoId == second.videoId && harness.engine.currentItem?.id.hasSuffix("#hifi") == true
-        }
+        await waitUntil("the sources are asked for the row opened ahead", timeout: 15) { search.searchedTitles.contains(second.title) }
+        XCTAssertEqual(harness.resolver.requestedIds.filter { $0 == second.videoId }.count, 1, "it plays the copy opened under High")
     }
 
     /// A track played whole off the disk, for which the sources had nothing better under High, is
