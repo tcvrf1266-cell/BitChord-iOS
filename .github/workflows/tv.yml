@@ -89,10 +89,13 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$tools/avdmanager" create avd -n tv -k '${{ matrix.image }}' -d '${{ matrix.device }}'
           echo 'hw.ramSize=3072' >> "$ANDROID_AVD_HOME/tv.avd/config.ini"
+          adb="$ANDROID_HOME/platform-tools/adb"
+          # The emulator trusts the key it finds when it starts. Made before it, or the two race to
+          # write one and the image answers "device unauthorized" to the end.
+          "$adb" start-server
           nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          adb="$ANDROID_HOME/platform-tools/adb"
           # Asked again each time: the connection drops once while the image starts.
           for _ in $(seq 1 120); do
             [ "$(timeout 10 "$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && exit 0
