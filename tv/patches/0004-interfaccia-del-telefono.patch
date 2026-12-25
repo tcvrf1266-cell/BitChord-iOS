@@ -1,5 +1,5 @@
 diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
-index cf1df44..3d15558 100644
+index cf1df44..1748a9a 100644
 --- a/app/src/main/java/com/music/bitchord/MainActivity.kt
 +++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
 @@ -1,5 +1,15 @@
@@ -35,6 +35,15 @@ index cf1df44..3d15558 100644
                  ) {
                  // The window's width, measured rather than asked for.
                  //
+@@ -628,7 +639,7 @@ private fun BitChordApp(
+     // The Top Picks and mood artwork loop forever; nobody sees it with the
+     // app in the background or Now Playing pulled up over the page.
+     val appForeground = com.music.bitchord.ui.rememberIsForeground()
+-    val artworkMotion = appForeground && !showNowPlaying
++    val artworkMotion = appForeground && !showNowPlaying && !RemoteControl.lowPower
+     // Top Picks turns over each hour; coming back to the app after a
+     // turn-over is an open too.
+     LaunchedEffect(appForeground) {
 @@ -3106,6 +3117,15 @@ private fun BitChordApp(
          // drawn over a page, then the alerts drawn over everything. Each sheet
          // and dialog further down registers its own handler as it opens, and
@@ -67,7 +76,29 @@ index cf1df44..3d15558 100644
                              .hazeSource(hazeState)
                              .then(
                                  if (glassActive) {
-@@ -4203,7 +4225,7 @@ private fun BitChordApp(
+@@ -4063,17 +4085,18 @@ private fun BitChordApp(
+                         // A pushed page keeps its saved state — a scroll position,
+                         // a search typed into Settings — for as long as it is on
+                         // the stack, so coming back to it finds it as it was left.
+-                        // Tabs keep theirs hoisted above, as they always have.
++                        // Tabs keep theirs hoisted above, as they always have; but
++                        // with a remote each row has to find its own item again.
+                         //
+                         // The playing bars hold still with the player up, the app in
+                         // the background, or this page on its way out: each frame of
+                         // them redraws the page under the glass, for nobody.
+                         val barsMotion = artworkMotion && transition.targetState == EnterExitState.Visible
+                         CompositionLocalProvider(LocalPlayingBarsMotion provides barsMotion) {
+-                            if (destination is AppDestination.Tab) {
++                            if (destination is AppDestination.Tab && !RemoteControl.active) {
+                                 pageContent()
+                             } else {
+-                                pageKeysSeen += key
++                                if (destination !is AppDestination.Tab) pageKeysSeen += key
+                                 pageStates.SaveableStateProvider(key, pageContent)
+                             }
+                         }
+@@ -4203,7 +4226,7 @@ private fun BitChordApp(
                              route != null || detail != null || selectedMoodGenre != null -> goBack
                              else -> null
                          },
@@ -76,7 +107,7 @@ index cf1df44..3d15558 100644
                          // Only on the Search tab itself, not on anything pushed over it.
                          accessory = if (
                              selectedTab == TAB_SEARCH && route == null && detail == null && selectedMoodGenre == null
-@@ -4216,7 +4238,7 @@ private fun BitChordApp(
+@@ -4216,7 +4239,7 @@ private fun BitChordApp(
                                  LaunchedEffect(searchFocusRequested) {
                                      if (searchFocusRequested) {
                                          searchFieldFocus.requestFocus()
@@ -85,7 +116,7 @@ index cf1df44..3d15558 100644
                                          searchFocusRequested = false
                                      }
                                  }
-@@ -4539,6 +4561,7 @@ private fun BitChordApp(
+@@ -4539,6 +4562,7 @@ private fun BitChordApp(
                      val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
                      if (glassActive) Column(
                          modifier = Modifier
@@ -93,7 +124,7 @@ index cf1df44..3d15558 100644
                              .align(Alignment.BottomCenter)
                              .widthIn(max = FLOATING_BAR_MAX_WIDTH)
                              .fillMaxWidth()
-@@ -4578,6 +4601,7 @@ private fun BitChordApp(
+@@ -4578,6 +4602,7 @@ private fun BitChordApp(
                          )
                      } else Column(
                          modifier = Modifier
@@ -101,7 +132,7 @@ index cf1df44..3d15558 100644
                              .align(Alignment.BottomCenter)
                              // Capped and centred rather than run to the page's edges
                              // — see [FLOATING_BAR_MAX_WIDTH]. It sits on the Column
-@@ -4612,7 +4636,7 @@ private fun BitChordApp(
+@@ -4612,7 +4637,7 @@ private fun BitChordApp(
                                  onBlockedControl = showHostOnlyNotice,
                                  dock = activeDock,
                                  pull = playerSheetMotion.takeIf { !reducePlayerMotion },
@@ -110,7 +141,7 @@ index cf1df44..3d15558 100644
                                  autoMixArtwork = miniArtwork,
                              )
                              Spacer(Modifier.height(8.dp))
-@@ -5882,6 +5906,13 @@ private fun BitChordApp(
+@@ -5882,6 +5907,13 @@ private fun BitChordApp(
  
          // ---- Google sign-in (full screen WebView) ----
          webSession?.let { mode ->
@@ -124,7 +155,7 @@ index cf1df44..3d15558 100644
              BackHandler { webSession = null }
              // Raised by "Use this channel", read by the browser as "take the
              // session from the page as it now stands". A counter rather than a
-@@ -6649,7 +6680,8 @@ private fun FrostedMenuPanel(
+@@ -6649,7 +6681,8 @@ private fun FrostedMenuPanel(
                          )
                      },
                  )
@@ -134,6 +165,23 @@ index cf1df44..3d15558 100644
          ) {
              Column(Modifier.padding(vertical = 8.dp), content = content)
          }
+diff --git a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
+index 53f1189..a628230 100644
+--- a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
++++ b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
+@@ -1876,6 +1876,12 @@ object AppSettings {
+         editor.apply()
+     }
+ 
++    /** Starts a slow TV with less blur and animation, where nobody has chosen otherwise. */
++    fun suitWeakTv() {
++        if (!prefs.contains(KEY_REDUCE_ANIMATION) && !highPerformanceMode.value) setReduceAnimation(true)
++        if (!prefs.contains(KEY_REDUCE_BLUR) && !highPerformanceMode.value) setReduceDynamicBlur(true)
++    }
++
+     fun setOnboardingComplete() {
+         onboardingComplete.value = true
+         prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETE, true).apply()
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt b/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt
 index 61e23ae..fe16382 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/AccountAlerts.kt
@@ -561,17 +609,18 @@ index 9baa2bf..ac2399c 100644
              .padding(contentPadding),
      ) {
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt
-index 590eb9a..dc791bc 100644
+index 590eb9a..01c7afb 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,7 @@
  package com.music.bitchord.ui.screens
  
 +import com.music.bitchord.ui.remote.remoteField
++import com.music.bitchord.ui.remote.remoteFirst
  import com.music.bitchord.ui.components.trackArtSize
  import android.os.Build
  import com.music.bitchord.R
-@@ -121,6 +122,7 @@ import coil3.compose.AsyncImagePainter
+@@ -121,6 +123,7 @@ import coil3.compose.AsyncImagePainter
  import coil3.request.ImageRequest
  import coil3.request.transformations
  import androidx.compose.runtime.mutableIntStateOf
@@ -579,7 +628,7 @@ index 590eb9a..dc791bc 100644
  import kotlinx.coroutines.delay
  import androidx.compose.ui.layout.layout
  import androidx.compose.ui.unit.Constraints
-@@ -588,7 +590,7 @@ fun DetailScreen(
+@@ -588,7 +591,7 @@ fun DetailScreen(
                      reorder(palette)
                  } else LazyColumn(
                      state = listState,
@@ -588,7 +637,7 @@ index 590eb9a..dc791bc 100644
                      // The artist photo runs edge-to-edge up under the glass bar;
                      // a release header clears the bar itself, see [ReleaseHeader].
                      contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
-@@ -746,6 +748,7 @@ fun DetailScreen(
+@@ -746,6 +749,7 @@ fun DetailScreen(
                              val columnWidth = trackColumnWidth(maxWidth)
                              val topSongsState = rememberLazyListState()
                              LazyRow(
@@ -596,7 +645,7 @@ index 590eb9a..dc791bc 100644
                                  state = topSongsState,
                                  contentPadding = PaddingValues(horizontal = ARTIST_CONTENT_GUTTER),
                                  horizontalArrangement = Arrangement.spacedBy(12.dp),
-@@ -867,6 +870,7 @@ fun DetailScreen(
+@@ -867,6 +871,7 @@ fun DetailScreen(
                      )
                      val carouselState = rememberLazyListState()
                      LazyRow(
@@ -604,7 +653,25 @@ index 590eb9a..dc791bc 100644
                          state = carouselState,
                          contentPadding = PaddingValues(horizontal = ARTIST_CONTENT_GUTTER),
                          horizontalArrangement = Arrangement.spacedBy(14.dp),
-@@ -1265,7 +1269,7 @@ private fun DetailSearchField(
+@@ -1129,7 +1134,7 @@ private fun ReleaseHeader(
+                         onClick = onPlay,
+                         filled = true,
+                         size = RELEASE_SIDE_BUTTON,
+-                        modifier = Modifier.weight(1f),
++                        modifier = Modifier.weight(1f).remoteFirst(),
+                     )
+                     ActionPill(
+                         icon = BitChordIcons.Shuffle,
+@@ -1164,7 +1169,7 @@ private fun ReleaseHeader(
+                     onClick = onPlay,
+                     filled = true,
+                     size = RELEASE_SIDE_BUTTON,
+-                    modifier = Modifier.weight(1f),
++                    modifier = Modifier.weight(1f).remoteFirst(),
+                 )
+                 if (library != null) {
+                     CircleIconButton(
+@@ -1265,7 +1270,7 @@ private fun DetailSearchField(
                  cursorBrush = SolidColor(palette.accent),
                  modifier = Modifier
                      .fillMaxWidth()
@@ -613,7 +680,15 @@ index 590eb9a..dc791bc 100644
              )
          }
          Box(
-@@ -2442,6 +2446,7 @@ private fun ArtistShelfGridPage(
+@@ -1744,6 +1749,7 @@ private fun PlayCircle(
+     Box(
+         modifier = Modifier
+             .size(size)
++            .remoteFirst()
+             .clip(CircleShape)
+             .clickable {
+                 haptics.play(Haptic.Resume)
+@@ -2442,6 +2448,7 @@ private fun ArtistShelfGridPage(
              horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
              verticalArrangement = Arrangement.spacedBy(20.dp),
              modifier = Modifier
@@ -1253,6 +1328,37 @@ index 7031ca0..31403c1 100644
      <string name="opened_file">File aperto</string>
      <string name="folders">Cartelle</string>
      <string name="folder">Cartella</string>
+diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnerTubeXResolver.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnerTubeXResolver.kt
+index fb34d95..b0a1a94 100644
+--- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnerTubeXResolver.kt
++++ b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnerTubeXResolver.kt
+@@ -75,6 +75,10 @@ object InnerTubeXResolver {
+     @Volatile
+     var debugLogging: Boolean = false
+ 
++    /** How long after launch to warm up. A slow TV is still drawing its first page at two seconds. */
++    @Volatile
++    var warmDelayMs: Long = 2_000L
++
+     private var prefs: ConfigStore? = null
+     private var poTokens: TokenProvider? = null
+     private var playerDir: File? = null
+@@ -92,7 +96,7 @@ object InnerTubeXResolver {
+         playerDir = File(filesDir, "innertubex_players").apply { mkdirs() }
+         scope.launch {
+             cipherService.setPreprocessedPlayerCache(::readPlayer, ::writePlayer)
+-            warm(WARM_DELAY_MS)
++            warm(warmDelayMs)
+         }
+     }
+ 
+@@ -554,6 +558,5 @@ object InnerTubeXResolver {
+     private const val SIGNED_IN_PAUSE_MS = 30 * 60 * 1000L
+     private const val MAX_REMEMBERED = 64
+     /** Off the cold-start path; the first tap on a track is rarely sooner. */
+-    private const val WARM_DELAY_MS = 2_000L
+     private const val KEPT_PLAYERS = 3
+ }
 diff --git a/sharedUi/src/commonMain/composeResources/values-it/strings.xml b/sharedUi/src/commonMain/composeResources/values-it/strings.xml
 index b57c69c..91e5f51 100644
 --- a/sharedUi/src/commonMain/composeResources/values-it/strings.xml
@@ -1484,17 +1590,30 @@ index 7e20a29..422ba5f 100644
 +    <string name="this_tv">This TV</string>
  </resources>
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt
-index 601d109..7bd938f 100644
+index 601d109..a6c7fcb 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt
-@@ -1,5 +1,6 @@
+@@ -1,7 +1,9 @@
  package com.music.bitchord.ui.components
  
 +import com.music.bitchord.ui.remote.remoteField
  import androidx.compose.ui.layout.ContentScale
  import com.music.bitchord.ui.LocalPullToRefreshEnabled
++import com.music.bitchord.ui.remote.RemoteControl
  import com.music.bitchord.ui.AppUiHost
-@@ -1004,7 +1005,7 @@ fun PillTextField(
+ import com.music.bitchord.ui.AppUi
+ import com.music.bitchord.sharedui.resources.*
+@@ -824,7 +826,8 @@ fun PullToRefresh(
+     modifier: Modifier = Modifier,
+     content: @Composable () -> Unit,
+ ) {
+-    if (!LocalPullToRefreshEnabled.current) {
++    // Nor has a remote: the arrows' own scrolling would pull the puck out and leave it there.
++    if (!LocalPullToRefreshEnabled.current || RemoteControl.active) {
+         Box(modifier.fillMaxSize()) { content() }
+         return
+     }
+@@ -1004,7 +1007,7 @@ fun PillTextField(
              visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
              keyboardOptions = keyboardOptions,
              keyboardActions = keyboardActions,
@@ -1951,10 +2070,10 @@ index 0000000..147d0bc
 +    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
 new file mode 100644
-index 0000000..ddd41a0
+index 0000000..5966f62
 --- /dev/null
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
-@@ -0,0 +1,331 @@
+@@ -0,0 +1,365 @@
 +package com.music.bitchord.ui.remote
 +
 +import androidx.compose.foundation.ExperimentalFoundationApi
@@ -1970,6 +2089,7 @@ index 0000000..ddd41a0
 +import androidx.compose.runtime.getValue
 +import androidx.compose.runtime.mutableStateOf
 +import androidx.compose.runtime.remember
++import androidx.compose.runtime.saveable.rememberSaveable
 +import androidx.compose.runtime.setValue
 +import androidx.compose.runtime.snapshots.Snapshot
 +import androidx.compose.runtime.withFrameNanos
@@ -2004,6 +2124,12 @@ index 0000000..ddd41a0
 +    /** The whole screen; in it the pages, and the tab of the page on screen in the bar under them. */
 +    val screen = FocusRequester()
 +    internal val lists = mutableSetOf<FocusRequester>()
++
++    /** What a page is opened for, such as an album's Play: see [remoteFirst]. */
++    internal val first = FocusRequester()
++
++    /** OK is down. A long press opens a menu, which must not take the rest of that press as its own. */
++    internal var okHeld = false
 +    val page = FocusRequester()
 +    val tab = FocusRequester()
 +    var pageFocused by mutableStateOf(false)
@@ -2011,12 +2137,16 @@ index 0000000..ddd41a0
 +
 +    /** The pages wait behind the first set-up or the sign-in, and must not take the remote. */
 +    var covered by mutableStateOf(false)
++
++    /** A TV too slow for pictures that move by themselves: they are drawn still. */
++    var lowPower by mutableStateOf(false)
 +}
 +
 +/** The pages and their bars, under every menu and alert. They get their focus back when one closes. */
 +fun Modifier.remoteScreen(): Modifier =
 +    if (RemoteControl.active) {
 +        onPreviewKeyEvent {
++            if (it.key in OK) RemoteControl.okHeld = it.type == KeyEventType.KeyDown
 +            // OK can replace the page, and a list that goes away with the focus in it isn't asked
 +            // to remember its item first.
 +            if (it.type == KeyEventType.KeyDown && it.key in OK) {
@@ -2086,9 +2216,24 @@ index 0000000..ddd41a0
 +        .focusGroup()
 +}
 +
-+/** To the row the page was left on, or to its first one. */
++/** To the row the page was left on, or to what it was opened for, or to its first row. */
 +private fun toPage(): Boolean =
-+    runCatching { RemoteControl.page.restoreFocusedChild() || RemoteControl.page.requestFocus(FocusDirection.Down) }.getOrDefault(false)
++    runCatching { RemoteControl.page.restoreFocusedChild() }.getOrDefault(false) ||
++        runCatching { RemoteControl.first.requestFocus() }.getOrDefault(false) ||
++        runCatching { RemoteControl.page.requestFocus(FocusDirection.Down) }.getOrDefault(false)
++
++/**
++ * What a page is opened for: the remote starts here and not on the first button above it. Only the
++ * first time, as coming back to the page goes to the row it was left on.
++ */
++@Composable
++fun Modifier.remoteFirst(): Modifier {
++    if (!RemoteControl.active) return this
++    var met by rememberSaveable { mutableStateOf(false) }
++    val opening = remember { !met }
++    return onFocusChanged { if (it.isFocused) met = true }
++        .then(if (opening) Modifier.focusRequester(RemoteControl.first) else Modifier)
++}
 +
 +/** Puts the remote on a page as it opens. Choosing a tab leaves it on the tab. */
 +@Composable
@@ -2134,8 +2279,10 @@ index 0000000..ddd41a0
 +    if (!RemoteControl.active) return this
 +    val layer = remember { FocusRequester() }
 +    var entered by remember { mutableStateOf(false) }
++    var pressedBefore by remember { mutableStateOf(false) }
 +    LaunchedEffect(open) {
 +        if (open) {
++            pressedBefore = RemoteControl.okHeld
 +            runCatching { RemoteControl.screen.saveFocusedChild() }
 +            // Its rows are laid out a frame or two after the layer is.
 +            repeat(20) {
@@ -2151,7 +2298,13 @@ index 0000000..ddd41a0
 +    DisposableEffect(Unit) {
 +        onDispose { if (entered) runCatching { RemoteControl.screen.restoreFocusedChild() } }
 +    }
-+    return focusRequester(layer)
++    return onPreviewKeyEvent {
++        if (it.key !in OK) return@onPreviewKeyEvent false
++        RemoteControl.okHeld = it.type == KeyEventType.KeyDown
++        val old = pressedBefore
++        if (!RemoteControl.okHeld) pressedBefore = false
++        old
++    }.focusRequester(layer)
 +        .onFocusChanged { if (it.hasFocus) entered = true }
 +        .focusProperties { onExit = { if (open) cancelFocusChange() } }
 +        .focusGroup()
@@ -2486,7 +2639,7 @@ index 975955b..eb4002b 100644
              gridItems(TopPickMood.entries, key = { it.name }) { mood ->
                  MoodTile(mood, onClick, Modifier.fillMaxWidth())
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index abec87b..95f10c7 100644
+index 6c8a60a..157bb08 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -267,6 +267,16 @@ android {
@@ -2545,12 +2698,29 @@ index cdf6dab..a28d96f 100644
  
          <service
              android:name=".playback.PlaybackService"
+diff --git a/tv/src/main/baseline-prof.txt b/tv/src/main/baseline-prof.txt
+new file mode 100644
+index 0000000..7455bf1
+--- /dev/null
++++ b/tv/src/main/baseline-prof.txt
+@@ -0,0 +1,11 @@
++# The phone app's own list isn't read by this module, so without this one every TV starts our code
++# interpreted. The interface libraries are added whole: their own lists cover a phone's first
++# screens, and on a Fire TV what they leave out was half of the start.
++HSPLcom/music/bitchord/**->**(**)**
++Lcom/music/bitchord/**;
++HSPLandroidx/compose/**->**(**)**
++Landroidx/compose/**;
++HSPLandroidx/collection/**->**(**)**
++HSPLkotlinx/coroutines/**->**(**)**
++HSPLcoil3/**->**(**)**
++HSPLdev/chrisbanes/haze/**->**(**)**
 diff --git a/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt b/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt
 new file mode 100644
-index 0000000..2035a9d
+index 0000000..7543f5b
 --- /dev/null
 +++ b/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,112 @@
 +package com.music.bitchord
 +
 +import android.content.ComponentName
@@ -2571,6 +2741,7 @@ index 0000000..2035a9d
 +import com.music.bitchord.ui.MainViewModel
 +import com.music.bitchord.ui.remote.RemoteControl
 +import com.music.bitchord.ui.theme.BitChordTheme
++import com.music.bitchord.ui.tv.DeviceType
 +import com.music.bitchord.ui.tv.dialogs.TvAccountDialog
 +import com.music.bitchord.ui.tv.onboarding.TvSetupScreen
 +import com.music.bitchord.ui.tv.remote.FocusRing
@@ -2592,6 +2763,8 @@ index 0000000..2035a9d
 +        RemoteControl.active = true
 +        RemoteControl.openSignIn = { signIn(true) }
 +        if (!AppSettings.onboardingComplete.value) AppSettings.setOnboardingComplete()
++        RemoteControl.lowPower = DeviceType.isWeak(this)
++        if (RemoteControl.lowPower) AppSettings.suitWeakTv()
 +        super.onCreate(savedInstanceState)
 +        settingUp = TvSettings.tvSetupVersionCompleted.value == 0
 +        pages = findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
@@ -2660,6 +2833,50 @@ index 0000000..2035a9d
 +        super.onDestroy()
 +    }
 +}
+diff --git a/tv/src/main/java/com/music/bitchord/data/TvStartup.kt b/tv/src/main/java/com/music/bitchord/data/TvStartup.kt
+index dda5411..7864fa4 100644
+--- a/tv/src/main/java/com/music/bitchord/data/TvStartup.kt
++++ b/tv/src/main/java/com/music/bitchord/data/TvStartup.kt
+@@ -2,6 +2,7 @@ package com.music.bitchord.data
+ 
+ import android.content.Context
+ import androidx.startup.Initializer
++import com.music.bitchord.data.innertube.InnerTubeXResolver
+ import com.music.bitchord.data.settings.TvSettings
+ import com.music.bitchord.ui.player.CanvasPlaybackLimits
+ import com.music.bitchord.ui.tv.DeviceType
+@@ -17,6 +18,7 @@ class TvStartup : Initializer<Unit> {
+         TvUsbMusic.install()
+         // A looping canvas clip at 24 fps is plenty behind the player and spares the TV GPU.
+         if (DeviceType.isTv(context)) CanvasPlaybackLimits.maxFrameRate = 24
++        if (DeviceType.isWeak(context)) InnerTubeXResolver.warmDelayMs = 12_000L
+     }
+ 
+     override fun dependencies(): List<Class<out Initializer<*>>> = emptyList()
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/DeviceType.kt b/tv/src/main/java/com/music/bitchord/ui/tv/DeviceType.kt
+index d4391e7..c47d80e 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/DeviceType.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/DeviceType.kt
+@@ -46,6 +46,19 @@ object DeviceType {
+         return am.isLowRamDevice
+     }
+ 
++    /**
++     * Returns true for a TV stick or an older TV, which the phone's moving pictures and glass keep
++     * busy even standing still. A Fire TV with 2 GB doesn't call itself low-RAM.
++     */
++    fun isWeak(context: Context): Boolean {
++        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
++        val memory = ActivityManager.MemoryInfo().also(am::getMemoryInfo)
++        return am.isLowRamDevice || memory.totalMem < WEAK_BELOW_BYTES
++    }
++
++    /** The system keeps part of the memory for itself, so a 2 GB device reports less. */
++    private const val WEAK_BELOW_BYTES = 2_200_000_000L
++
+     /**
+      * Returns true if the device has a working microphone hardware feature.
+      */
 diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/onboarding/TvSetupScreen.kt b/tv/src/main/java/com/music/bitchord/ui/tv/onboarding/TvSetupScreen.kt
 index c584bed..02120c8 100644
 --- a/tv/src/main/java/com/music/bitchord/ui/tv/onboarding/TvSetupScreen.kt
@@ -2862,10 +3079,10 @@ index 0000000..fea57c7
 +</resources>
 diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
 new file mode 100644
-index 0000000..5fc4daf
+index 0000000..30e6991
 --- /dev/null
 +++ b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-@@ -0,0 +1,251 @@
+@@ -0,0 +1,293 @@
 +package com.music.bitchord.ui.remote
 +
 +import android.app.Application
@@ -2877,6 +3094,7 @@ index 0000000..5fc4daf
 +import androidx.activity.compose.setContent
 +import androidx.compose.animation.AnimatedContent
 +import androidx.compose.foundation.clickable
++import androidx.compose.foundation.combinedClickable
 +import androidx.compose.foundation.layout.Box
 +import androidx.compose.foundation.layout.Column
 +import androidx.compose.foundation.layout.Row
@@ -2927,6 +3145,8 @@ index 0000000..5fc4daf
 +class RemoteFocusTest {
 +    private var focused = ""
 +    private var page by mutableStateOf("home")
++    private var menu by mutableStateOf(false)
++    private var chosen = ""
 +    private lateinit var window: View
 +    private val canvas = Canvas(Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888))
 +
@@ -2940,6 +3160,7 @@ index 0000000..5fc4daf
 +        settle()
 +        arrowsGoFromTheBarsIntoThePage()
 +        goingBackFindsTheCoverAgain()
++        holdingOkOpensTheMenuAndNothingElse()
 +        aPageOpenedFromTheTopBarTakesTheRemote()
 +        choosingATabStaysOnTheTab()
 +        downFromTheSearchFieldGoesToThePage()
@@ -2965,9 +3186,27 @@ index 0000000..5fc4daf
 +        assertEquals("home9.2", press(RIGHT))
 +        press(OK)
 +        settle()
-+        assertEquals("album0.0", focused)
++        assertEquals("play", focused)
 +        press(DOWN)
++        assertEquals("album0.0", focused)
 +        page = "home"
++        settle()
++        assertEquals("home9.2", focused)
++    }
++
++    /** The key goes on repeating while the menu opens under it, as a real remote's does. */
++    private fun holdingOkOpensTheMenuAndNothingElse() {
++        repeat(20) { count ->
++            window.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, OK, count))
++            settle(50)
++        }
++        assertEquals("menu0", focused)
++        window.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, OK))
++        settle(200)
++        assertEquals("", chosen)
++        assertEquals("menu1", press(DOWN))
++        press(OK)
++        assertEquals("menu1", chosen)
 +        settle()
 +        assertEquals("home9.2", focused)
 +    }
@@ -3070,6 +3309,17 @@ index 0000000..5fc4daf
 +                }
 +            }
 +        }
++        if (menu) {
++            Column(Modifier.remoteLayer()) {
++                repeat(3) { n ->
++                    val choose = Modifier.clickable {
++                        chosen = "menu$n"
++                        menu = false
++                    }
++                    Box(Modifier.stop("menu$n").then(choose).size(200.dp, 40.dp))
++                }
++            }
++        }
 +    }
 +
 +    @Composable
@@ -3100,10 +3350,19 @@ index 0000000..5fc4daf
 +    private fun Shelves(name: String, state: LazyListState) {
 +        LazyColumn(Modifier.remoteList().fillMaxSize(), state) {
 +            item { Spacer(Modifier.height(100.dp)) }
++            if (name == "album") {
++                item {
++                    Row {
++                        Box(Modifier.stop("shuffle").clickable {}.size(60.dp))
++                        Box(Modifier.stop("play").remoteFirst().clickable {}.size(60.dp))
++                    }
++                }
++            }
 +            items(20) { shelf ->
 +                LazyRow(Modifier.remoteList()) {
 +                    items(9) { n ->
-+                        Box(Modifier.stop("$name$shelf.$n").clickable { page = "album" }.size(300.dp, 60.dp))
++                        val open = Modifier.combinedClickable(onLongClick = { menu = true }) { page = "album" }
++                        Box(Modifier.stop("$name$shelf.$n").then(open).size(300.dp, 60.dp))
 +                    }
 +                }
 +            }

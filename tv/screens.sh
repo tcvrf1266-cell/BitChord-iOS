@@ -9,6 +9,13 @@ n=10
 shot() { sleep "${2:-1}"; adb exec-out screencap -p > "$out/$n-$1.png"; n=$((n + 1)); }
 key() { for k in "$@"; do adb shell input keyevent "KEYCODE_$k"; sleep 0.7; done; }
 up() { key DPAD_UP; }; down() { key DPAD_DOWN; }; ok() { key DPAD_CENTER; }; back() { key BACK; }
+# OK kept down on the remote for a second and a half, as a thumb does: the key repeats until it is let
+# go, which `input --longpress` doesn't do.
+hold() {
+  local keys; keys=$(adb shell getevent -pl 2>/dev/null | awk '/^add device/{d=$4} /KEY_ENTER/{print d; exit}' | tr -d '\r')
+  if [ -z "$keys" ]; then adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; return; fi
+  adb shell "sendevent $keys 1 28 1; sendevent $keys 0 0 0; sleep 1.5; sendevent $keys 1 28 0; sendevent $keys 0 0 0"
+}
 booted() { until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && adb shell pm path android >/dev/null 2>&1; do sleep 3; done; }
 launch() { adb shell monkey -p "$id" -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1; }
 # Each part starts from Home with the app just opened, so one part can't lead the next astray.
@@ -31,7 +38,7 @@ launch
 shot benvenuto 15; down; down; shot benvenuto-giu; ok
 shot home 12
 down; down; down; down; shot home-album; key DPAD_RIGHT
-adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; shot menu-tenuto-premuto 2
+hold; shot menu-tenuto-premuto 2
 down; down; shot menu-giu; back; shot menu-chiuso; ok; shot album 7; down; shot album-giu; down; down; shot album-giu-2; back; shot album-indietro 2; part home
 
 # Back leads from any page to Home, as on the phone, so every tab starts from a fresh Home.
@@ -44,7 +51,7 @@ done; part sezioni
 # A real search: typed, sent, walked and opened.
 fresh; back; key $steps DPAD_CENTER; sleep 3; down; key DPAD_RIGHT; shot cerca-fonti; up; ok; adb shell input text queen; shot cerca-scritto 4
 down; shot cerca-suggerimenti; up; ok; key ENTER; shot cerca-risultati 8; down; shot cerca-risultati-giu; down; down; shot cerca-risultati-giu-2
-adb shell input keyevent --longpress KEYCODE_DPAD_CENTER; shot cerca-menu 2; back; ok; shot cerca-aperto 5; back; shot cerca-indietro 2; part ricerca
+hold; shot cerca-menu 2; back; ok; shot cerca-aperto 5; back; shot cerca-indietro 2; part ricerca
 
 fresh; back; up; shot mini-lettore; ok; shot lettore 4; down; shot lettore-volume; down; shot lettore-coda; ok; shot lettore-coda-aperta 2; part lettore
 
