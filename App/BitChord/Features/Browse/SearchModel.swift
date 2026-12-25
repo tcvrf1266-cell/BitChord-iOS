@@ -26,7 +26,8 @@ final class SearchModel {
     private(set) var loadingMore = false
     /// The typed text first, then YouTube's completions; non-empty only while the field is mid-edit.
     private(set) var suggestions: [String] = []
-    /// Live media rows under the completions while typing.
+    /// Media rows under the completions while typing: the ones YouTube Music suggests for the
+    /// half-typed text, then what searching for it finds.
     private(set) var typeahead: [SearchResult] = []
     /// Bumped for every new request, so the list returns to the top.
     private(set) var scrollResetTrigger = 0
@@ -43,7 +44,7 @@ final class SearchModel {
     @ObservationIgnored private var newestRequestId = 0
     @ObservationIgnored private var session: Session?
     @ObservationIgnored private var cache = SearchCache(capacity: SearchModel.cacheEntries)
-    @ObservationIgnored private var suggestTask: Task<Void, Never>?
+    @ObservationIgnored private var suggestTask: Task<[SearchResult], Never>?
     @ObservationIgnored private var typeaheadTask: Task<Void, Never>?
     @ObservationIgnored private let suggestDelay: Duration
     @ObservationIgnored private let typeaheadDelay: Duration
@@ -272,14 +273,17 @@ final class SearchModel {
         guard let catalog else { return }
         let suggestDelay = self.suggestDelay
         let typeaheadDelay = self.typeaheadDelay
-        suggestTask = Task {
+        let suggesting = Task { () -> [SearchResult] in
             try? await Task.sleep(for: suggestDelay)
-            guard !Task.isCancelled, stillWanted(input) else { return }
+            guard !Task.isCancelled, stillWanted(input) else { return [] }
             // A failure is left on the floor: the typed text is a working first row regardless.
             guard let fetched = try? await catalog.searchSuggestions(input: input),
-                  !Task.isCancelled, stillWanted(input) else { return }
-            suggestions = [input] + fetched.filter { $0.caseInsensitiveCompare(input) != .orderedSame }
+                  !Task.isCancelled, stillWanted(input) else { return [] }
+            suggestions = [input] + fetched.queries.filter { $0.caseInsensitiveCompare(input) != .orderedSame }
+            if !fetched.rows.isEmpty { typeahead = Self.quickRows(suggested: fetched.rows, found: []) }
+            return fetched.rows
         }
+        suggestTask = suggesting
         typeaheadTask = Task {
             try? await Task.sleep(for: typeaheadDelay)
             guard !Task.isCancelled else { return }
@@ -288,12 +292,15 @@ final class SearchModel {
                 return
             }
             let page = try? await catalog.searchTypeahead(input: input)
+            // The suggested rows go first, so these wait for them rather than being pushed down
+            // under a finger. Nothing shows before the completions do anyway.
+            let suggested = await suggesting.value
             guard !Task.isCancelled else { return }
-            guard query == input else {
+            guard stillWanted(input) else {
                 typeahead = []
                 return
             }
-            typeahead = Array((page?.rows ?? []).prefix(Self.typeaheadMaxResults))
+            typeahead = Self.quickRows(suggested: suggested, found: page?.rows ?? [])
         }
     }
 
@@ -313,6 +320,21 @@ final class SearchModel {
         guard !first.isEmpty else { return second }
         var seen = Set<String>()
         return (first + second).filter { seen.insert(identity($0)).inserted }
+    }
+
+    /// The rows shown while typing: YouTube Music's suggested ones, then the search's, each once and
+    /// a video only when its song isn't there too.
+    static func quickRows(suggested: [SearchResult], found: [SearchResult]) -> [SearchResult] {
+        func name(_ song: Song) -> String {
+            "\(song.title)\n\(song.artist)".folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        }
+        let rows = merged(suggested, found)
+        let songs = Set(rows.compactMap(\.song).filter { !$0.isVideo }.map(name))
+        let kept = rows.filter { row in
+            guard let song = row.song, song.isVideo else { return true }
+            return !songs.contains(name(song))
+        }
+        return Array(kept.prefix(typeaheadMaxResults))
     }
 
     /// The filters whose rows a song on the device can answer.

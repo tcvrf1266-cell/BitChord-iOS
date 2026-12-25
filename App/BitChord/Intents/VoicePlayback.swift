@@ -23,8 +23,11 @@ enum VoicePlayback {
             player.play()
             return .resumed
         }
-        if let top = await search(query).first {
-            TrackLog.d("Voice", "request '\(query)': playing '\(top.title)' by \(top.artist)", about: top.videoId)
+        let found = await search(query)
+        if let top = found.first {
+            // The runners-up tell a misheard title from a search that ranked the wrong song first.
+            let others = found.dropFirst().prefix(3).map { "'\($0.title)' by \($0.artist)" }.joined(separator: ", ")
+            TrackLog.d("Voice", "request '\(query)': playing '\(top.title)' by \(top.artist), first of \(found.count) songs\(others.isEmpty ? "" : "; next \(others)")", about: top.videoId)
             player.playSong(top, source: QueueSource(title: L10n.search, type: .search))
             return .playing
         }

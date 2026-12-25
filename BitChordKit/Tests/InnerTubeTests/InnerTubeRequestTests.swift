@@ -118,6 +118,16 @@ final class InnerTubeRequestTests: XCTestCase {
         XCTAssertEqual(InnerTubeClient.searchRegion(for: "zh"), "US")
     }
 
+    /// The Videos tab's youtube.com search is ranked like the rest.
+    func testAYouTubeVideoSearchIsRankedForTheListenersOwnCountry() async throws {
+        stub.stub.register(host: "www.youtube.com", path: "/youtubei/v1/search", response: .json("{}"))
+        _ = try await stub.makeClient(language: "it").searchYouTubeVideos("tu")
+        let request = try XCTUnwrap(stub.stub.requests(toPath: "/youtubei/v1/search").first)
+        let context = InnerTubeStub.body(of: request).o("context").o("client")
+        XCTAssertEqual(context.s("hl"), "it")
+        XCTAssertNil(context.s("gl"))
+    }
+
     func testTypeaheadSearchNeverCarriesTheSession() async throws {
         stub.on("search", "{}")
         stub.stub.register(host: "music.youtube.com", path: "/", response: .text(try Fixtures.text("signed_in/music_shell_signed_in.html")))
@@ -131,7 +141,8 @@ final class InnerTubeRequestTests: XCTestCase {
         }
         let body = InnerTubeStub.body(of: request)
         XCTAssertNil(body.o("context").o("user").s("onBehalfOfUser"))
-        XCTAssertEqual(body.o("context").o("client").s("hl"), "en", "anonymous lookups are asked in English, as on Android")
+        XCTAssertEqual(body.o("context").o("client").s("hl"), "de", "the language ranks the results, so it is the listener's, as when the search is submitted")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Accept-Language"), InnerTubeLocale.acceptLanguage(for: "de"))
         XCTAssertEqual(body.s("query"), "perf")
         XCTAssertTrue(stub.stub.requests(toPath: "/").isEmpty, "an anonymous request has no reason to read the session's shell")
     }
