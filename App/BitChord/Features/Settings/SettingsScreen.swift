@@ -196,6 +196,7 @@ struct SettingsScreen: View {
                            pureBlack: settings.pureBlack,
                            karaokeModel: settings.karaokeSeparation || app.karaokeModel.state != .notInstalled,
                            profileSync: app.profileSync.status != .unavailable,
+                           connectDevices: settings.connectDevices,
                            settingsSync: app.profileSync.status != .connected)
     }
 
@@ -230,6 +231,13 @@ struct SettingsScreen: View {
                         badge: party.inParty && party.members.count > 1 ? "\(party.members.count)" : nil) {
                 router.open(.listenTogether)
             }
+
+        case .connectDevices:
+            SettingsToggleRow(symbol: "tv.and.hifispeaker.fill", title: L10n.connectDevices,
+                              subtitle: L10n.connectDevicesSubtitle, isOn: $settings.connectDevices)
+        case .connectDeviceList:
+            SettingsRow(title: L10n.connectDeviceList, subtitle: L10n.connectDeviceListSubtitle,
+                        value: app.connect.hub.speaker.peer?.name) { router.present(.connectDevices) }
 
         case .source:
             SettingsRow(symbol: "puzzlepiece.extension.fill", title: L10n.source, subtitle: L10n.sourcesSubtitle) {
@@ -824,7 +832,7 @@ private struct SettingsColophon: View {
 
     private static var text: AttributedString {
         let links: [(String, String)] = [
-            ("GitHub", "https://github.com/kushagrasinghx/BitChord"),
+            ("GitHub", "https://github.com/TeamBitChord/BitChord"),
             ("Developer", "https://github.com/kushagrasinghx"),
             ("Discord", "https://discord.gg/pDdKfrdHY6"),
             ("Website", "https://bitchord.kushagrasingh.in/"),

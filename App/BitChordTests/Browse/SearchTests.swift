@@ -143,6 +143,41 @@ final class SearchTests: XCTestCase {
         await waitUntil("results") { search.results?.value != nil }
     }
 
+    /// YouTube Music's own guesses at the half-typed text lead; the search fills in under them.
+    func testSuggestedSongsLeadTheQuickResults() async throws {
+        let catalog = ScriptedCatalog()
+        catalog.suggestionsAnswer = { _ in ["bad guy"] }
+        catalog.suggestedRowsAnswer = { _ in [track("guy"), track("shared")] }
+        catalog.typeaheadAnswer = { _ in .init(rows: [track("half"), track("shared"), track("other")], continuation: nil) }
+        let search = model(catalog)
+        search.onQueryChange("bad g")
+        await waitUntil("both") { search.typeahead.count == 4 }
+        XCTAssertEqual(search.typeahead, [track("guy"), track("shared"), track("half"), track("other")])
+    }
+
+    func testSuggestedSongsShowWhenTheSearchFails() async throws {
+        let catalog = ScriptedCatalog()
+        catalog.suggestionsAnswer = { _ in ["bad guy"] }
+        catalog.suggestedRowsAnswer = { _ in [track("guy")] }
+        catalog.typeaheadAnswer = { _ in throw URLError(.timedOut) }
+        let search = model(catalog)
+        search.onQueryChange("bad g")
+        await waitUntil("the search was asked") { catalog.calls.contains("typeahead:bad g") }
+        await waitUntil("quick results") { search.showsTypeahead }
+        XCTAssertEqual(search.typeahead, [track("guy")])
+    }
+
+    func testAVideoShowsInTheQuickResultsOnlyWithoutItsSong() {
+        func result(_ id: String, _ title: String, video: Bool) -> SearchResult {
+            .track(Song(videoId: id, title: title, artist: "Tiziano Ferro", isVideo: video))
+        }
+        let video = result("v", "Sere Nere", video: true)
+        let song = result("s", "Sere nere", video: false)
+        let upload = result("u", "Uncatalogued", video: true)
+        XCTAssertEqual(SearchModel.quickRows(suggested: [video, upload], found: [song]), [upload, song])
+        XCTAssertEqual(SearchModel.quickRows(suggested: [], found: [video]), [video])
+    }
+
     func testCompletionsForTextThatWasTypedPastAreDropped() async throws {
         let catalog = ScriptedCatalog()
         catalog.suggestionsAnswer = { input in

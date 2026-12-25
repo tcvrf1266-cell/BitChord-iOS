@@ -78,6 +78,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(s.localMusicViewType, .list)
         XCTAssertEqual(s.downloadedMusicViewType, .list)
         XCTAssertEqual(s.homeRecentsViewType, .list)
+        XCTAssertEqual(s.libraryViewType, .grid)
         XCTAssertEqual(s.librarySort, .default)
         XCTAssertTrue(s.detailSongSorts.isEmpty)
         XCTAssertTrue(s.pinnedPlaylists.isEmpty)
@@ -174,6 +175,7 @@ final class AppSettingsTests: XCTestCase {
         s.localMusicViewType = .grid
         s.downloadedMusicViewType = .grid
         s.homeRecentsViewType = .grid
+        s.libraryViewType = .list
         s.librarySort = .titleAsc
         s.setDetailSongSort(.dateAddedDesc, for: "VLPL1")
         s.togglePinnedPlaylist("VLPL1")
@@ -269,6 +271,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(r.localMusicViewType, .grid)
         XCTAssertEqual(r.downloadedMusicViewType, .grid)
         XCTAssertEqual(r.homeRecentsViewType, .grid)
+        XCTAssertEqual(r.libraryViewType, .list)
         XCTAssertEqual(r.librarySort, .titleAsc)
         XCTAssertEqual(r.detailSongSort(for: "VLPL1"), .dateAddedDesc)
         XCTAssertEqual(r.detailSongSort(for: "never-touched"), .default)

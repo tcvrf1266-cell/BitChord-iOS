@@ -181,8 +181,11 @@ final class YTMusicRepositoryTests: XCTestCase {
     func testSuggestions() async throws {
         try stub.on("music/get_search_suggestions", fixture: "search_suggestions.json")
         let suggestions = try await repository.searchSuggestions(input: "daft p")
-        XCTAssertEqual(suggestions.first, "daft punk")
-        XCTAssertEqual(suggestions.count, 6)
+        XCTAssertEqual(suggestions.queries.first, "daft punk")
+        XCTAssertEqual(suggestions.queries.count, 6)
+        XCTAssertEqual(suggestions.rows.first?.browseItem?.title, "Daft Punk", "the rows listed beside the completions")
+        XCTAssertEqual(suggestions.rows.compactMap(\.trackSong).map(\.title).first, "Instant Crush (feat. Julian Casablancas)")
+        XCTAssertEqual(suggestions.rows.compactMap(\.trackSong).first?.artist, "Daft Punk, Julian Casablancas")
     }
 
     func testTypeaheadIsAMusicOnlyAnonymousSearch() async throws {
@@ -196,6 +199,20 @@ final class YTMusicRepositoryTests: XCTestCase {
         XCTAssertEqual(InnerTubeStub.bodyField("query", of: request), "daft punk")
         XCTAssertNil(InnerTubeStub.bodyField("params", of: request), "a plain search, with no filter")
         XCTAssertNil(request.value(forHTTPHeaderField: "Cookie"))
+    }
+
+    /// An upload with no catalogue release is findable while typing when YouTube Music leads with it.
+    func testTypeaheadKeepsAVideoOnlyWhereItLeads() async throws {
+        func row(_ id: String, _ kind: String) -> String {
+            #"{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"\#(id)"},"flexColumns":["#
+                + #"{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"\#(id)"}]}}},"#
+                + #"{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"\#(kind)"},{"text":" • "},{"text":"Someone"}]}}}]}}"#
+        }
+        let card = #"{"musicCardShelfRenderer":{"onTap":{"watchEndpoint":{"videoId":"lead"}},"title":{"runs":[{"text":"Diss"}]},"#
+            + #""subtitle":{"runs":[{"text":"Video"},{"text":" • "},{"text":"Someone"},{"text":" • "},{"text":"3:00"}]}}}"#
+        stub.on("search", "{\"contents\":[\(card),\(row("other", "Video")),\(row("song", "Song"))]}")
+        let page = try await repository.searchTypeahead(input: "diss")
+        XCTAssertEqual(page.rows.compactMap(\.trackSong).map(\.videoId), ["lead", "song"])
     }
 
     // MARK: - Pages

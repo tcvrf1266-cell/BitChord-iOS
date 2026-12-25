@@ -23,7 +23,7 @@ protocol BrowseCatalog: Sendable {
     /// The search screen's pages: the All page keeps its music videos, for their own section.
     func searchScreenPage(query: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage
     func searchScreenContinuation(token: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage
-    func searchSuggestions(input: String) async throws -> [String]
+    func searchSuggestions(input: String) async throws -> InnerTubeParser.SearchSuggestions
     func searchTypeahead(input: String) async throws -> InnerTubeParser.SearchPage
 }
 

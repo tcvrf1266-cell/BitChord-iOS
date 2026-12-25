@@ -326,6 +326,8 @@ struct SheetDestination: View {
             ListeningQuiz()
         case .profileSync:
             ProfileSyncSheet()
+        case .connectDevices:
+            ConnectDevicesSheet()
         case .partyInvite:
             NavigationStack { ListenTogetherScreen() }
         }

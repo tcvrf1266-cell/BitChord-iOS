@@ -227,6 +227,48 @@ extension AudioPlayerEngine {
         }
     }
 
+    /// The deck ran out of audio in the middle of `entry`. Usually the bytes are on their way and it
+    /// goes on by itself. But AVFoundation doesn't ask again for a range it was refused: it stands
+    /// still with nothing asked for, even once all of the file is on disk (4.5 s, until the listener
+    /// moved the playhead, log of 2026-12-24). A player seen twice running with no read open and its
+    /// clock where it stopped is given the next bytes and a new asset.
+    func watchStall(_ entry: DeckEntry, on deck: PlaybackDeck) {
+        guard entry === deck.current, entry.asset.url.scheme == AudioStreamCache.urlScheme else { return }
+        stallWatch?.cancel()
+        let at = deck.position
+        stallWatch = Task { [weak self, weak entry, weak deck] in
+            var idle = 0
+            while idle < 2 {
+                try? await Task.sleep(for: Self.stallPoll)
+                guard let self, let entry, let deck, self.isStuck(entry, on: deck, at: at) else { return }
+                idle = AudioStreamCache.isReading(entry.asset) ? 0 : idle + 1
+            }
+            guard let entry, let known = entry.lengthBeyondEnd(at: at) else { return }
+            do {
+                try await AudioStreamCache.fetchAhead(of: entry.asset, at: at, of: known, ahead: PlaybackDeck.fetchAhead, stallLimit: PlaybackDeck.stallLimit)
+            } catch {
+                if !Task.isCancelled {
+                    PlaybackLog.warning("\(entry.item.id): stopped at \(String(format: "%.1f", at))s and the rest isn't coming", about: entry.item.trackID, error: error)
+                }
+                return
+            }
+            let bytes = await AudioStreamCache.bytesOnDisk(of: entry.asset)
+            guard let self, let deck, self.isStuck(entry, on: deck, at: at), !self.gainedNothing(entry, at: at, bytes: bytes) else { return }
+            PlaybackLog.warning("\(entry.item.id): the player stopped at \(String(format: "%.1f", at))s with [\(entry.loadedDescription)] loaded and asks for nothing more; "
+                + "opening it again there", about: entry.item.trackID)
+            self.reopen(entry.item, at: at, bytes: bytes)
+        }
+    }
+
+    /// Whether `deck` still sits where it ran out, with the listener wanting music.
+    private func isStuck(_ entry: DeckEntry, on deck: PlaybackDeck, at: TimeInterval) -> Bool {
+        guard !Task.isCancelled, deck === active, entry === deck.current else { return false }
+        return playWhenReady && !isLoadingItem && !deck.isHeldForBytes && abs(deck.position - at) < 0.25
+    }
+
+    /// How often a stalled player is looked at.
+    private static let stallPoll: Duration = .milliseconds(500)
+
     /// Whether `entry` was already reopened about here, with these same bytes on disk.
     private func gainedNothing(_ entry: DeckEntry, at: TimeInterval, bytes: Int64) -> Bool {
         guard let last = shortEnd, last.itemID == entry.item.id else { return false }

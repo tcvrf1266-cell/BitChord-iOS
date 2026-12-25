@@ -73,8 +73,15 @@ struct MiniPlayer: View {
                     }
                 }
                 HStack(spacing: 5) {
-                    MiniPlayerQualityMark()
-                    Text(song.artist)
+                    if let peer = player.remote?.peer {
+                        Image(systemName: "tv.and.hifispeaker.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.tint)
+                            .accessibilityLabel(L10n.connectPlayingOn(peer.name))
+                    } else {
+                        MiniPlayerQualityMark()
+                    }
+                    Text(player.remote?.peer.map { "\($0.name) · \(song.artist)" } ?? song.artist)
                         .font(AppTheme.Typeface.bodySmall)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

@@ -36,9 +36,14 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
     /// Reading the header a fragmented MP4 is shown with (see ``ProgressiveMP4View``): started by the
     /// first request, and what it says holds for every request this loader answers.
     private var progressive: Task<ProgressiveMP4View?, Never>?
+    private let givenView: ProgressiveMP4View?
 
-    init(key: AudioCacheKey, source: (any AudioRangeDataSource)?, store: AudioCacheStore, retryDelays: [Duration] = []) {
+    /// - Parameter view: a header already made to show the file with, instead of whatever the file's
+    ///   own opening calls for.
+    init(key: AudioCacheKey, source: (any AudioRangeDataSource)?, store: AudioCacheStore, retryDelays: [Duration] = [],
+         view: ProgressiveMP4View? = nil) {
         self.key = key
+        givenView = view
         self.source = source
         self.store = store
         self.retryDelays = retryDelays
@@ -67,6 +72,9 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
         let task = lock.withLock { tasks.removeValue(forKey: ObjectIdentifier(loadingRequest)) }
         task?.cancel()
     }
+
+    /// Whether AVFoundation is waiting on any of the file's bytes.
+    var isReading: Bool { lock.withLock { !openReads.isEmpty } }
 
     /// What's on disk and what the player is still waiting on: an end reported with a read open
     /// means AVFoundation didn't wait for it, as no read here ever finishes short.
@@ -122,6 +130,7 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
                 throw AudioCacheError.contentChanged(key: key, expected: view.fileLength, actual: info.contentLength)
             }
             shown.contentLength = view.length
+            shown.contentType = AudioContentType.mpeg4Audio
         }
         request.answer(shown, entireLengthAvailable: fullyCached)
         guard var range = request.dataRange(length: shown.contentLength) else { return }
@@ -161,8 +170,12 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
     private static let maxFragments = 500
     /// How long an opening waits for them. The file opens without them, only much later.
     private static let viewDeadline: Duration = .seconds(12)
+    /// How long after a try that failed at once the headers are asked for again. A file served without
+    /// them after one refused range stood still ten seconds in (log of 2026-12-24).
+    private static let viewRetryDelay: Duration = .milliseconds(300)
 
     private func progressiveView(_ info: AudioContentInfo) async -> ProgressiveMP4View? {
+        if let givenView { return givenView }
         guard info.contentType == AudioContentType.mpeg4Audio else { return nil }
         // A copy put together from segments (it alone knows its length ahead of its bytes) has no
         // index, and may have less than one read's worth to give yet: nothing to wait for.
@@ -181,7 +194,7 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
     /// The header to show a fragmented file with, its `moof`s fetched side by side; nil for any
     /// other file, and for one whose fragments can't be had, which AVFoundation then reads as it is.
     private static func makeProgressiveView(of key: AudioCacheKey, length: Int64, from source: (any AudioRangeDataSource)?,
-                                            in store: AudioCacheStore) async -> ProgressiveMP4View? {
+                                            in store: AudioCacheStore, isRetry: Bool = false) async -> ProgressiveMP4View? {
         let started = ContinuousClock.now
         do {
             let opening = try await bytes(of: key, 0..<min(length, indexBytes), from: source, in: store)
@@ -224,8 +237,11 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
             return view
         } catch {
             guard !Task.isCancelled, !AudioCacheStore.isCancellation(error) else { return nil }
-            TrackLog.d(AudioCacheStore.category, "\(key): its fragments' headers didn't come (\(error.localizedDescription)) after \(started.duration(to: .now)); served as it is", about: key.trackID)
-            return nil
+            // What came is on disk, so a second try asks only for the rest.
+            let again = !isRetry && source != nil && started.duration(to: .now) < viewDeadline / 2
+            TrackLog.d(AudioCacheStore.category, "\(key): its fragments' headers didn't come (\(error.localizedDescription)) after \(started.duration(to: .now)); \(again ? "asking again" : "served as it is")", about: key.trackID)
+            guard again, (try? await Task.sleep(for: viewRetryDelay)) != nil else { return nil }
+            return await makeProgressiveView(of: key, length: length, from: source, in: store, isRetry: true)
         }
     }
 

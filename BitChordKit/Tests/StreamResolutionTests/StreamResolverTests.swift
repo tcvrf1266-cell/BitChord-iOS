@@ -38,6 +38,16 @@ final class StreamResolverTests: XCTestCase {
         XCTAssertTrue(youtube.server.requests.isEmpty)
     }
 
+    /// The picture is served as `video/mp4`: taken for a refusal, no music video ever showed one.
+    func testAMusicVideosPictureIsFound() async throws {
+        let youtube = FakeYouTube()
+        youtube.media("VISIONOS", .audio(bytes: 64 * 1024, type: "video/mp4"))
+        let found = await youtube.resolver().resolveVideo(video, maxHeight: 720)
+        let picture = try XCTUnwrap(found)
+        XCTAssertEqual(picture.profileId, "visionos")
+        XCTAssertTrue(picture.mimeType.hasPrefix("video/mp4"), picture.mimeType)
+    }
+
     // MARK: Probe gating
 
     /// A URL that 403s past the first megabyte (ANDROID_VR today) is never handed out.

@@ -42,7 +42,7 @@ struct SettingsSearch {
 /// Downloads screen).
 enum SettingsRowID: String, CaseIterable, Hashable {
     // No header: the account and the party.
-    case account, listenTogether
+    case account, listenTogether, connectDevices, connectDeviceList
     // Audio quality
     case source, onWifi, onMobileData, adaptiveQuality, dolbyAtmos, directSourceStream
     // Downloads
@@ -106,6 +106,8 @@ struct SettingsVisibility: Hashable {
     var karaokeModel = false
     /// The whole profile in Google Drive, in builds that can connect to it.
     var profileSync = false
+    /// The list of other devices only means something while they are looked for.
+    var connectDevices = false
     /// The settings-only sync steps aside while the whole profile is shared.
     var settingsSync = true
 }
@@ -204,7 +206,12 @@ enum SettingsCatalog {
                 // typing even though none is named on the row.
                 row(.account, L10n.accountIntegrations, "scrobbling", "last.fm", "listenbrainz"),
                 row(.listenTogether, L10n.listenTogether, "jam", "party", "sync", "friends"),
-            ]),
+                row(.connectDevices, L10n.connectDevices, "connect", "tv", "device", "remote", "ipad", "pc", "computer", "speaker", "airplay",
+                    "dispositivi", "telecomando", "televisione", "casse"),
+            ] + (v.connectDevices ? [
+                row(.connectDeviceList, L10n.connectDeviceList, "connect", "tv", "pair", "code", "device", "name",
+                    "abbina", "codice", "dispositivi", "nome", sub: true),
+            ] : [])),
             SettingsGroupSpec(id: "audioQuality", header: L10n.audioQuality, rows: [
                 row(.source, L10n.source, L10n.sourcesSubtitle, "addon", "lossless"),
                 row(.onWifi, L10n.onWifi, "wi-fi", "streaming quality"),

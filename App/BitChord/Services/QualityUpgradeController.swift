@@ -257,9 +257,16 @@ final class QualityUpgradeController {
         let target = QualityUpgrade.Target(song: song)
         // The lookup that lost the race is waited on rather than repeated: its answer is the copy
         // that would have played had it been quicker. A press still searches afresh.
-        let inFlight = search?.lookupStillRunning(for: song.videoId)
+        var inFlight = search?.lookupStillRunning(for: song.videoId)
+        // Unless the setting was raised meanwhile: that lookup asked for less than is wanted now,
+        // and the source serving this copy hasn't been asked for a better one.
+        let outgrown = upgrade.isOutgrown(stream, for: song.videoId)
+        if outgrown {
+            inFlight?.cancel()
+            inFlight = nil
+        }
         guard upgrade.settledForLess(song.videoId, target: target, inFlight: inFlight, playing: stream.format,
-                                     servedBy: stream.sourceConfigId) else { return }
+                                     servedBy: outgrown ? nil : stream.sourceConfigId) else { return }
         start(for: song, playing: stream.format, generation: 1)
     }
 
@@ -296,6 +303,14 @@ final class QualityUpgradeController {
         // copy again, and the shelved one is proved back in rather than searched for.
         let returning = player.sources.renditionTag(for: song) == nil && !isPinned(song.videoId)
             && upgrade.shelved(song.videoId) != nil
+        if !returning, let stream = outgrownStream(of: song) {
+            // The copy met a lower setting than the one in force now, so nothing marked it: the
+            // sources are asked again, the one serving it included.
+            guard upgrade.settledForLess(song.videoId, target: QualityUpgrade.Target(song: song), playing: stream.format) else { return }
+            Self.log("'\(song.title)' plays the \(stream.format.summary) asked for under a lower quality setting; asking the sources again", song)
+            start(for: song, playing: stream.format, generation: generation(for: song))
+            return
+        }
         let alreadyPending = returning || upgrade.isPending(song.videoId)
         if !alreadyPending {
             // Only a YouTube-origin stream row served from the cache is a candidate (Android: a
@@ -315,6 +330,19 @@ final class QualityUpgradeController {
         }
         start(for: song, playing: alreadyPending ? player.currentStream?.format : nil,
               generation: generation(for: song), adoptCached: !alreadyPending)
+    }
+
+    /// The stream `song`, the playing row, was given for less than is asked for now
+    /// (``QualityUpgrade/isOutgrown(_:for:)``): resolved, swapped in or opened ahead under High, say,
+    /// before the listener went back to Lossless. Nil for a row that has nothing to gain, or that
+    /// only its own source can serve. A row off the disk has no stream: its verdict reopens by itself.
+    private func outgrownStream(of song: Song) -> ResolvedStream? {
+        guard let player, let stream = player.currentStream, upgrade.isOutgrown(stream, for: song.videoId),
+              !song.isVideo, !isPinned(song.videoId),
+              SourceRegistry.parseTrackKey(song.videoId) == nil,
+              PlaybackSourceFactory.localFileURL(of: song) == nil,
+              player.sources.savedFile(song) == nil else { return nil }
+        return stream
     }
 
     private func generation(for song: Song) -> Int {
@@ -393,7 +421,9 @@ final class QualityUpgradeController {
             return .searching
         }
         let target = QualityUpgrade.Target(song: song)
-        guard !song.isVideo, upgrade.settledForLess(song.videoId, target: target, playing: playing?.format, servedBy: playing?.sourceConfigId) else {
+        let outgrown = playing.map { upgrade.isOutgrown($0, for: song.videoId) } ?? false
+        guard !song.isVideo, upgrade.settledForLess(song.videoId, target: target, playing: playing?.format,
+                                                          servedBy: outgrown ? nil : playing?.sourceConfigId) else {
             return .nothingToSearch
         }
         start(for: song, playing: playing?.format, generation: generation(for: song), afresh: true)
@@ -402,8 +432,9 @@ final class QualityUpgradeController {
 
     // MARK: The ceiling
 
-    /// Follows the ceiling in force (Settings, or the connection it is read on) and lets go of what a
-    /// lowered one no longer pays for (Android's settings observer calling `onCeilingLowered`).
+    /// Follows the ceiling in force (Settings, or the connection it is read on): lets go of what a
+    /// lowered one no longer pays for (Android's settings observer calling `onCeilingLowered`), and
+    /// asks the sources again for the playing track once a raised one pays for more.
     func follow(_ ceiling: PlaybackQualityCeiling) {
         // The connection through its provider's own updates: observing `effectiveQuality` sees a
         // change of network only when the provider is itself observable.
@@ -430,14 +461,45 @@ final class QualityUpgradeController {
     }
 
     /// Acts on a reading of the ceiling that lost a source kind the last one paid for, or lossless
-    /// (High keeps the addons, for their smaller copy). Both
-    /// watches can report the same change; the second finds nothing lost.
+    /// (High keeps the addons, for their smaller copy), and on one that gained either. Both
+    /// watches can report the same change; the second finds nothing changed.
     private func ceilingRead(_ quality: AudioQuality) {
-        defer { ceilingInForce = quality }
-        guard let previous = ceilingInForce,
-              (previous == .lossless && quality != .lossless)
-                || SourceKind.allCases.contains(where: { previous.permits($0) && !quality.permits($0) }) else { return }
-        ceilingLowered(to: quality)
+        let previous = ceilingInForce
+        ceilingInForce = quality
+        guard let previous, previous != quality else { return }
+        TrackLog.d("PlaybackPolicy", "quality step now \(quality.rawValue) (was \(previous.rawValue))", about: player?.currentSong?.videoId)
+        let now = StreamRequest.playback(quality), before = StreamRequest.playback(previous)
+        if before.asksMore(than: now) {
+            ceilingLowered(to: quality)
+        } else if now.asksMore(than: before) {
+            ceilingRaised()
+        }
+    }
+
+    /// The listener went back up to Lossless (or left mobile data for Wi-Fi): the playing track's
+    /// second look starts over under the new ceiling, one still running with the old request
+    /// included. A swap that has landed, and a lossless copy in hand, carry on.
+    private func ceilingRaised() {
+        guard let player else { return }
+        var swapped = false
+        if case .upgraded? = status?.phase, status?.videoId == jobVideoId { swapped = true }
+        if !swapped, candidate?.format.isLossless != true { dropLook() }
+        upgrade.onCeilingRaised()
+        // A copy kept for the replay under the old ceiling no longer holds this play back.
+        if let song = player.currentSong, upgrade.shelved(song.videoId) == nil { heldForReplay = nil }
+        lookForBetterCopy()
+    }
+
+    /// Stops the look that is running, its badge with it, leaving the question open.
+    private func dropLook() {
+        guard job != nil, let id = jobVideoId else { return }
+        // Holding a copy, the copy is let go and its race ended.
+        if candidate != nil { nerdStats.onLosslessRaceEnd(id) }
+        job?.cancel()
+        job = nil
+        jobVideoId = nil
+        candidate = nil
+        if status?.videoId == id, status?.isUpgrading == true { status = nil }
     }
 
     /// Android `onCeilingLowered`, for the upgrade's part. Android leaves an audition running and
@@ -450,16 +512,9 @@ final class QualityUpgradeController {
         TrackLog.d("PlaybackPolicy", "quality ceiling now \(quality); letting go of upgrades it no longer pays for", about: playing)
         var swapped = false
         if case .upgraded? = status?.phase, status?.videoId == jobVideoId { swapped = true }
-        if job != nil, let id = jobVideoId, !(candidate.map(upgrade.permitsForPlayback) ?? swapped) {
-            // Still searching, it asked sources the ceiling may no longer pay for: it is asked again
-            // below, under the new one. Holding a copy, the copy is let go and its race ended.
-            if candidate != nil { nerdStats.onLosslessRaceEnd(id) }
-            job?.cancel()
-            job = nil
-            jobVideoId = nil
-            candidate = nil
-            if status?.videoId == id, status?.isUpgrading == true { status = nil }
-        }
+        // Still searching, it asked sources the ceiling may no longer pay for: it is asked again
+        // below, under the new one.
+        if !(candidate.map(upgrade.permitsForPlayback) ?? swapped) { dropLook() }
         upgrade.onCeilingLowered(keep: Set([playing].compactMap { $0 }), permitted: upgrade.permitsForPlayback)
         lookForBetterCopy()
     }
