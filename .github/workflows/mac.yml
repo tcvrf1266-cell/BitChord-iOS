@@ -128,7 +128,7 @@ jobs:
   # GitHub gives up after a quarter of an hour without a free Mac: asks again, for three hours.
   again:
     needs: app
-    if: always() && needs.app.result == 'cancelled' && inputs.left != '0'
+    if: always() && needs.app.result == 'cancelled' && (inputs.left || '11') != '0'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
