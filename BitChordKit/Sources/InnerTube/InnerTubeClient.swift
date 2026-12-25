@@ -535,8 +535,8 @@ public actor InnerTubeClient {
     /// must stay anonymous.
     func postMusicAnonymous(_ endpoint: String, body extras: InnerTubeJSONObject, isSearch: Bool = false) async throws -> InnerTubeJSON {
         let clientVersion = webRemixVersion
-        // In the listener's language, as the confirmed search asks. Android asks these in English for
-        // the US, and YouTube ranks by both: asked that way from Italy "tu" led with a Punjabi song,
+        // In the listener's language, as the confirmed search asks. These used to be asked in English
+        // for the US, and YouTube ranks by both: that way, from Italy, "tu" led with a Punjabi song,
         // in Italian with Umberto Tozzi's.
         let language = languageProvider()
         let region = isSearch ? Self.searchRegion(for: language) : Self.region

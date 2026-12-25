@@ -150,7 +150,7 @@ public enum InnerTubeParser {
     }
 
     /// Both sections of a `music/get_search_suggestions` response: the completions, and the entity
-    /// rows (present signed in, and for most terms signed out). Android ignores the rows.
+    /// rows (present signed in, and for most terms signed out).
     static func parseSearchSuggestionPage(_ response: InnerTubeJSON) -> SearchSuggestions {
         SearchSuggestions(
             queries: parseSearchSuggestions(response),
