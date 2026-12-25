@@ -425,6 +425,27 @@ struct PlayerRemoteVolumeRow: View {
     }
 }
 
+#if targetEnvironment(macCatalyst)
+/// A Mac's app has a volume of its own beside the system's (``MacVolume``).
+struct PlayerSystemVolumeSlider: View {
+    var onDraggingChange: (Bool) -> Void = { _ in }
+    private let volume = MacVolume.shared
+
+    var body: some View {
+        PlayerThinSlider(value: volume.level) { level in
+            onDraggingChange(true)
+            volume.set(level)
+        } onEnd: {
+            onDraggingChange(false)
+        } onCancel: {
+            onDraggingChange(false)
+        }
+        .accessibilityElement()
+        .accessibilityValue(volume.level.formatted(.percent.precision(.fractionLength(0))))
+        .accessibilityAdjustableAction { volume.step($0 == .increment ? 1 : -1) }
+    }
+}
+#else
 struct PlayerSystemVolumeSlider: UIViewRepresentable {
     /// A finger landed on the bar (true) or let go of it (false).
     var onDraggingChange: (Bool) -> Void = { _ in }
@@ -499,6 +520,7 @@ final class CentredVolumeView: MPVolumeView {
         rect.offsetBy(dx: 0, dy: bounds.midY - rect.midY)
     }
 }
+#endif
 
 // MARK: - Round glyphs
 

@@ -273,13 +273,15 @@ public final class ConnectHub {
     /// Connects to every known device in reach that has no session yet.
     private func dialKnown() {
         guard isRunning else { return }
-        let own = identity().id
+        let me = identity(), own = me.id
         for device in nearby.values where sessions[device.id] == nil && dialling[device.id] == nil && !strangers.contains(device.id) {
             guard store.record(device.id)?.key != nil || accountSecret() != nil else { continue }
             if let retry = retries[device.id], now() < retry.due { continue }
             // Two iPhones each see the other: the one with the smaller id dials, the other only if it
-            // hasn't heard from it soon.
-            if device.platform == "ios", device.id < own, retries[device.id] == nil {
+            // hasn't heard from it soon. A Mac running this same app leaves it to the iPhone, which
+            // takes it for a computer and dials at once.
+            let isTheirs = device.platform == me.platform ? device.id < own : device.platform == "ios" && me.platform == "macos"
+            if isTheirs, retries[device.id] == nil {
                 retries[device.id] = (0, now() + 3)
                 continue
             }

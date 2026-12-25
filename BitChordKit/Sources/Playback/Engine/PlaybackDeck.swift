@@ -288,7 +288,7 @@ final class PlaybackDeck: TransitionDeck {
             }
         }
         player.insert(entry.playerItem, after: nil)
-        player.volume = storedVolume * sleepGain
+        player.volume = storedVolume * sleepGain * outputGain
         updateActionAtItemEnd()
         if wantsToPlay { startPlayer() }
     }
@@ -436,7 +436,7 @@ final class PlaybackDeck: TransitionDeck {
             // The queue player refused (the item failed while waiting): put it in by hand.
             player.removeAllItems()
             player.insert(next.playerItem, after: nil)
-            player.volume = storedVolume * sleepGain
+            player.volume = storedVolume * sleepGain * outputGain
         }
         updateActionAtItemEnd()
         if wantsToPlay { startPlayer() }
@@ -522,7 +522,7 @@ final class PlaybackDeck: TransitionDeck {
         get { storedVolume }
         set {
             storedVolume = newValue
-            player.volume = newValue * sleepGain
+            player.volume = newValue * sleepGain * outputGain
         }
     }
 
@@ -530,7 +530,12 @@ final class PlaybackDeck: TransitionDeck {
     /// from ``volume`` so a crossfade during the fade-out still reads and sets its own gains, and the
     /// fade is undone by setting this back to 1 rather than by remembering what the volume was.
     var sleepGain: Float = 1 {
-        didSet { player.volume = storedVolume * sleepGain }
+        didSet { player.volume = storedVolume * sleepGain * outputGain }
+    }
+
+    /// The listener's own volume where the app has one (``AudioPlayerEngine/outputGain``).
+    var outputGain: Float = 1 {
+        didSet { player.volume = storedVolume * sleepGain * outputGain }
     }
 
     /// A change on a deck that is sounding goes through `playImmediately(atRate:)`, not `rate =`.

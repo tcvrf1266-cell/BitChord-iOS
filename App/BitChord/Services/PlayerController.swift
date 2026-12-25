@@ -1548,6 +1548,7 @@ extension PlayerController: ConnectLocalPlayer {
             hasEnded: engine.hasEnded,
             positionMs: Int64(engine.position * 1_000),
             durationMs: Int64(engine.duration * 1_000),
+            volume: ownVolume,
             rate: Double(engine.rate)
         )
     }
@@ -1555,8 +1556,14 @@ extension PlayerController: ConnectLocalPlayer {
     func connectPlay() { play() }
     func connectPause() { pause() }
     func connectSeek(toMs positionMs: Int64) { seek(to: TimeInterval(positionMs) / 1_000) }
+    #if targetEnvironment(macCatalyst)
+    private var ownVolume: Double { MacVolume.shared.level }
+    func connectSetVolume(_ level: Double) { MacVolume.shared.set(level) }
+    #else
+    private var ownVolume: Double { 1 }
     /// iOS leaves the volume to the listener's own buttons.
     func connectSetVolume(_ level: Double) {}
+    #endif
 
     func connectStop() {
         pause()

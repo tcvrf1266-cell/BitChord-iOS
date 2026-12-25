@@ -56,5 +56,9 @@ struct AppShell: View {
                 model.scenePhaseChanged(phase)
             }
             .task { model.start() }
+            #if targetEnvironment(macCatalyst)
+            .background(MacWindow(theme: model.settings.themeMode))
+            .onAppear { MacVolume.shared.apply() }
+            #endif
     }
 }

@@ -11,6 +11,10 @@ struct BitChordApp: App {
         WindowGroup {
             RootView()
         }
+        #if targetEnvironment(macCatalyst)
+        .defaultSize(width: 1180, height: 800)
+        .commands { MacCommands() }
+        #endif
     }
 }
 
