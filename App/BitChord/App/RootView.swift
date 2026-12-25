@@ -59,6 +59,7 @@ struct AppShell: View {
             #if targetEnvironment(macCatalyst)
             .background(MacWindow(theme: model.settings.themeMode))
             .onAppear { MacVolume.shared.apply() }
+            .task { await MacUpdate.watch() }
             #endif
     }
 }

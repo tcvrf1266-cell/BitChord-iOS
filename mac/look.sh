@@ -32,8 +32,11 @@ start; sleep 25; shot avvio; alive avvio
 open "$app"; sleep 5; shot riaperta
 osascript -e 'tell application "System Events" to tell process "BitChord" to click menu bar item 5 of menu bar 1' 2>&1 | tail -1; sleep 2; shot menu
 "$tool" key 53; stop
+# Without a graphics card these two end in Metal's own assertion ("Target device architecture is nil").
+if system_profiler SPDisplaysDataType | grep -q Metal; then
 start -accountOpen library -accountDemo; sleep 15; shot libreria; alive libreria; stop
 start -socialDemo replay; sleep 8; open bitchord://replay; sleep 8; shot replay; alive replay; stop
+fi
 
 sleep 15 # crash reports are written a little after
 cp ~/Library/Logs/DiagnosticReports/*.ips "$out/" 2>/dev/null

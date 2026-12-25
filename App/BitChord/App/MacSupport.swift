@@ -252,6 +252,59 @@ final class MacVolume {
     func apply() { AppModel.current?.player.engine.outputGain = Float(level * level) }
 }
 
+// MARK: - Updates
+
+/// Looks once a day for a newer version on the `mac` release and offers its download. Installing it
+/// is the usual drag into Applications: an app without Apple's paid signature can't replace itself.
+enum MacUpdate {
+    private struct Release: Decodable {
+        struct Asset: Decodable {
+            let name: String
+            let browser_download_url: URL
+        }
+        let assets: [Asset]
+    }
+
+    private static let page = URL(string: "https://api.github.com/repos/tcvrf1266-cell/BitChord-iOS/releases/tags/mac")!
+    private static let offeredKey = "mac_update_offered"
+
+    @MainActor static func watch() async {
+        // Not in a build that isn't the one published (mac/package.sh).
+        guard Bundle.main.bundleIdentifier == "com.music.bitchord.mac.plus" else { return }
+        // After what the first page needs.
+        try? await Task.sleep(for: .seconds(15))
+        while !Task.isCancelled {
+            await look()
+            try? await Task.sleep(for: .seconds(24 * 3600))
+        }
+    }
+
+    @MainActor private static func look() async {
+        let own = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        guard let (data, _) = try? await BitChordHTTP.session.data(from: page),
+              let release = try? JSONDecoder().decode(Release.self, from: data),
+              let (version, address) = newest(release.assets.map { ($0.name, $0.browser_download_url) }, than: own),
+              UserDefaults.standard.string(forKey: offeredKey) != version
+        else { return }
+        let alert = UIAlertController(title: L10n.updateAvailable(version), message: L10n.updateAvailableBody(version), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L10n.later, style: .cancel) { _ in UserDefaults.standard.set(version, forKey: offeredKey) })
+        alert.addAction(UIAlertAction(title: L10n.download, style: .default) { _ in UIApplication.shared.open(address) })
+        var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        top?.present(alert, animated: true)
+    }
+
+    /// The version in "BitChordPlusMac-1.11.2.dmg" and its address, when it is newer than `own`.
+    static func newest(_ files: [(name: String, url: URL)], than own: String) -> (version: String, url: URL)? {
+        files.compactMap { file -> (version: String, url: URL)? in
+            guard file.name.hasPrefix("BitChordPlusMac-"), file.name.hasSuffix(".dmg") else { return nil }
+            return (String(file.name.dropFirst("BitChordPlusMac-".count).dropLast(".dmg".count)), file.url)
+        }
+        .filter { $0.version.compare(own, options: .numeric) == .orderedDescending }
+        .max { $0.version.compare($1.version, options: .numeric) == .orderedAscending }
+    }
+}
+
 // MARK: - The computer
 
 enum MacHardware {

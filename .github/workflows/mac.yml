@@ -1,6 +1,8 @@
 name: Mac
 
-# Trial: the iPhone and iPad app on the Mac (Mac Catalyst), compiled and opened. Not part of any release.
+# The iPhone and iPad app on the Mac (Mac Catalyst): compiled, opened and used with pictures of each
+# step. A version in mac/version that isn't on the `mac` release yet is then built for both kinds of
+# processor and published there.
 on:
   push:
     paths:
@@ -18,9 +20,9 @@ permissions:
 
 jobs:
   compile:
-    # An Apple Silicon one: the Intel machines have no graphics card, and drawing some screens there
-    # ends in Metal's own assertion.
-    runs-on: macos-15
+    # The Apple Silicon ones are seldom free. This one has no graphics card, so mac/look.sh leaves
+    # out the screens that need one.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,26 +35,7 @@ jobs:
           key: onnxruntime-${{ hashFiles('scripts/vendor-onnxruntime.sh') }}
       - run: scripts/vendor-onnxruntime.sh
       - name: Compile
-        run: |
-          XCODE=$(ls -d /Applications/Xcode_*.app | sed -nE 's#.*/Xcode_([0-9.]+)\.app$#\1#p' | sort -V | tail -1)
-          export DEVELOPER_DIR="/Applications/Xcode_${XCODE}.app/Contents/Developer"
-          defaults write com.apple.dt.Xcode IDESkipPackagePluginFingerprintValidatation -bool YES
-          defaults write com.apple.dt.Xcode IDESkipMacroFingerprintValidation -bool YES
-          defaults write com.apple.dt.Xcode IDEBuildingContinueBuildingAfterErrors -bool YES
-          # Xcode offers the Mac only to targets that say so themselves.
-          sed -i '' 's/TARGETED_DEVICE_FAMILY = "1,2";/&SUPPORTS_MACCATALYST = YES;/' App/BitChord.xcodeproj/project.pbxproj
-          xcodebuild build -workspace BitChord.xcworkspace -scheme BitChord -configuration Debug \
-            -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath .derived-mac \
-            -skipPackagePluginValidation -skipMacroValidation \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            COMPILER_INDEX_STORE_ENABLE=NO ENABLE_TESTABILITY=NO \
-            SUPPORTS_MACCATALYST=YES DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER=NO \
-            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
-            DEBUG_INFORMATION_FORMAT=dwarf GCC_GENERATE_DEBUGGING_SYMBOLS=NO > "$RUNNER_TEMP/mac.log" 2>&1 || failed=1
-          # Every error once, with the file it is in, and what they are about.
-          grep -E ': (fatal )?error:|^(ld|error|clang): ?' "$RUNNER_TEMP/mac.log" | sed "s#$PWD/##" | sort -u > "$RUNNER_TEMP/errors.txt" || true
-          wc -l < "$RUNNER_TEMP/errors.txt"; head -150 "$RUNNER_TEMP/errors.txt"; tail -5 "$RUNNER_TEMP/mac.log"
-          exit "${failed:-0}"
+        run: mac/build.sh Debug x86_64 "$RUNNER_TEMP"
       - name: Open it
         run: |
           APP=.derived-mac/Build/Products/Debug-maccatalyst/BitChord.app
@@ -78,3 +61,76 @@ jobs:
             ${{ runner.temp }}/errors.txt
             ${{ runner.temp }}/mac.log
           retention-days: 7
+
+  package:
+    needs: compile
+    if: github.ref == 'refs/heads/claude/project-thread-lsvf86'
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    outputs:
+      new: ${{ steps.version.outputs.new }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Is this version out already?
+        id: version
+        run: |
+          name="BitChordPlusMac-$(cat mac/version).dmg"
+          if gh release view mac --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "$name"; then
+            echo "::notice::$name is already published."
+          else
+            echo "new=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Cache ONNX Runtime
+        if: steps.version.outputs.new
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            Vendor/onnxruntime/objectivec
+            Vendor/onnxruntime/onnxruntime.xcframework
+          key: onnxruntime-${{ hashFiles('scripts/vendor-onnxruntime.sh') }}
+      - if: steps.version.outputs.new
+        run: scripts/vendor-onnxruntime.sh
+      - name: Compile for both processors
+        if: steps.version.outputs.new
+        run: mac/build.sh Release "arm64 x86_64" "$RUNNER_TEMP"
+      - name: Package it and open it
+        if: steps.version.outputs.new
+        run: |
+          mkdir -p "$RUNNER_TEMP/image" "$RUNNER_TEMP/pictures"
+          image=$(mac/package.sh .derived-mac/Build/Products/Release-maccatalyst/BitChord.app "$RUNNER_TEMP/image")
+          ls -la "$image"
+          # As a listener does: out of the image, into Applications.
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/volume" "$image"
+          ditto "$RUNNER_TEMP/volume/BitChord Plus.app" "/Applications/BitChord Plus.app"
+          hdiutil detach -quiet "$RUNNER_TEMP/volume"
+          open "/Applications/BitChord Plus.app" --args -AppleLanguages '(it)' -AppleLocale it_IT
+          sleep 25; screencapture -x "$RUNNER_TEMP/pictures/plus.png"
+          pgrep -x BitChord
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.version.outputs.new
+        with:
+          name: mac-package
+          path: |
+            ${{ runner.temp }}/image
+            ${{ runner.temp }}/pictures
+            ${{ runner.temp }}/errors.txt
+          retention-days: 7
+
+  publish:
+    needs: package
+    if: needs.package.outputs.new
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-package
+          path: package
+      - run: mac/publish.sh package/image/BitChordPlusMac-*.dmg
