@@ -25,6 +25,13 @@ The app then speaks the system's language, and asks YouTube Music for its conten
 - `"song|songs"` translates a pair the screen itself chooses from.
 - `"jsx:of"` translates a common word only where it is text on the screen.
 
+## Diagnostic log
+
+`Music\BitChord Plus\log\bitchord.log`, in the format and words of the iPhone's and the television's, so
+`scripts/analyze-log.py` reads all three. Settings › Diagnostic log turns it off or saves a copy in
+Downloads; "Mark a problem here" is in the menu of the song that is playing. `src/desktop/src/diagnosticLog.ts`
+writes it, `diagnostics.ts` beside it and `src/app/src/playback/diagnostics.ts` say what goes in.
+
 ## Build
 
 ```bash

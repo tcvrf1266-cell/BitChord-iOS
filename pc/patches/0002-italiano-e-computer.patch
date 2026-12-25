@@ -1,3 +1,428 @@
+diff --git a/app/src/addons/client.ts b/app/src/addons/client.ts
+index 93c565d..74b7061 100644
+--- a/app/src/addons/client.ts
++++ b/app/src/addons/client.ts
+@@ -1,5 +1,6 @@
+ import { BridgeCallError } from '@bitchord/shared/bridge';
+ import { getBridge } from '@/extension/bridge';
++import type { AddonTier } from '@/playback/quality';
+ import { trackLog } from '@/playback/trackLog';
+ import { parseManifest, parseSearch, parseStream, isPlayable, QUALITY_KEY, type AddonManifest, type AddonStream, type AddonTrack } from './models';
+ 
+@@ -35,6 +36,17 @@ const STREAM_TTL_MS = 5 * 60_000;
+ const MAX_RETRIES = 2;
+ const BACKOFF_BASE_MS = 500;
+ const BACKOFF_CAP_MS = 8000;
++/** The longest a call waits out a 429 before the addon rests instead. */
++const MAX_CALL_WAIT_MS = 8000;
++/** A rest's shortest and longest length; it doubles with each one in a row. */
++export const REST_BASE_MS = 30_000;
++export const REST_CAP_MS = 5 * 60_000;
++const MAX_REST_STRIKES = 4;
++const RATE_LIMITED = 'This addon is rate limiting BitChord';
++const SERVER_DOWN = 'This addon’s server is unreachable for now';
++/** A gateway or CDN saying the server behind it can't be reached. */
++const ORIGIN_DOWN = new Set([502, 504, 520, 521, 522, 523, 524, 530]);
++const HIGH_WORDS = ['high', '320', '256', 'aac', 'mp3'];
+ /** The main process gives an addon 45 s; this waits a little longer for its answer. */
+ const CALL_TIMEOUT_MS = 50_000;
+ /** An ordinary word, so a working addon usually answers with rows (AddonClient.PROBE_QUERY). */
+@@ -119,6 +131,14 @@ class SharedCalls<T> {
+   }
+ }
+ 
++/** How long a 429 asks to be left alone, as seconds or an HTTP date; null when it doesn't say. */
++function retryAfterMs(header: string | undefined): number | null {
++  if (!header?.trim()) return null;
++  const seconds = Number(header);
++  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - Date.now();
++  return Number.isFinite(ms) && ms >= 0 ? ms : null;
++}
++
+ const keyOf = (...parts: string[]) => parts.map((p) => `${p.length}:${p}`).join('|');
+ 
+ export class AddonClient {
+@@ -130,6 +150,15 @@ export class AddonClient {
+   private quietUntil = 0;
+   /** Learned from the manifest or a `401 WWW-Authenticate: BitChord`; until then nothing is sent. */
+   private authRequired = false;
++  /**
++   * Until when this addon is left alone altogether: calls fail at once instead
++   * of waiting, so another account on the same server answers. Entered after a
++   * long `Retry-After`, a third refusal in a row, or a server unreachable twice running.
++   */
++  private restUntil = 0;
++  private restReason = RATE_LIMITED;
++  private restStrikes = 0;
++  private downStrikes = 0;
+ 
+   /** [pickedQuality]: the `quality` value chosen for this addon, or null for its first option. */
+   constructor(
+@@ -139,6 +168,19 @@ export class AddonClient {
+     this.baseUrl = normalizeBase(rawBaseUrl);
+   }
+ 
++  get isResting(): boolean {
++    return this.restUntil > Date.now();
++  }
++
++  /** Starts a rest of [statedMs], or of [REST_BASE_MS] doubled with each one in a row. */
++  private rest(reason: string, statedMs: number | null): void {
++    this.restStrikes = Math.min(this.restStrikes + 1, MAX_REST_STRIKES);
++    const pause = Math.min(REST_CAP_MS, Math.max(REST_BASE_MS, statedMs ?? REST_BASE_MS << (this.restStrikes - 1)));
++    this.restReason = reason;
++    this.restUntil = Math.max(this.restUntil, Date.now() + pause);
++    trackLog.w(`addon ${redact(this.baseUrl)}: ${reason}; left alone for ${Math.round(pause / 1000)} s`);
++  }
++
+   /** What the addon says it is, or a failure saying why it can't be used. */
+   manifest(): Promise<AddonManifest> {
+     return this.manifests.get(this.baseUrl, async () => {
+@@ -167,10 +209,10 @@ export class AddonClient {
+   }
+ 
+   /** Tracks the addon holds for [query]; [title] and [artist] go along apart so it can tell them from `q`. */
+-  async search(query: string, title = '', artist = ''): Promise<AddonTrack[]> {
++  async search(query: string, title = '', artist = '', tier: AddonTier = 'LOSSLESS'): Promise<AddonTrack[]> {
+     const q = query.trim();
+     if (!q) return [];
+-    const params = await this.settingsFor(false);
++    const params = await this.settingsFor(false, tier);
+     if (title.trim()) params.title = title.trim();
+     if (artist.trim()) params.artist = artist.trim();
+     return this.searches.get(keyOf(q, JSON.stringify(params)), async () => {
+@@ -180,8 +222,8 @@ export class AddonClient {
+   }
+ 
+   /** A playable URL for one of the addon's own ids. [stereoOnly]: a stereo row picked by hand. */
+-  async stream(trackId: string, stereoOnly = false): Promise<AddonStream> {
+-    const params = await this.settingsFor(stereoOnly);
++  async stream(trackId: string, stereoOnly = false, tier: AddonTier = 'LOSSLESS'): Promise<AddonStream> {
++    const params = await this.settingsFor(stereoOnly || tier !== 'LOSSLESS', tier);
+     return this.streams.get(keyOf(trackId, JSON.stringify(params)), async () =>
+       parseStream(await this.fetchJson(endpoint(this.baseUrl, ['stream', trackId], params))),
+     );
+@@ -190,20 +232,22 @@ export class AddonClient {
+   /**
+    * The query parameters every request carries (AddonClient.settingsFor): the
+    * addon's declared defaults first, then `quality` set to the listener's pick
+-   * from the addon's own list, else its first option. Desktop always asks for
+-   * the best: there is no metered connection to budget for. The manifest is
++   * from the addon's own list, else its first option. High asks for the option
++   * that says it is the compressed one, whatever the pick. The manifest is
+    * read best-effort, so an addon whose manifest is briefly down still searches.
+    */
+-  private async settingsFor(stereoOnly: boolean): Promise<Record<string, string>> {
++  private async settingsFor(stereoOnly: boolean, tier: AddonTier): Promise<Record<string, string>> {
+     const manifest = await this.manifest().catch(() => null);
+     const declared = manifest?.settings ?? [];
+     const params: Record<string, string> = {};
+     for (const setting of declared) if (setting.key && setting.defaultValue !== null) params[setting.key] = setting.defaultValue;
+     const options = declared.find((s) => s.key === QUALITY_KEY)?.options.map((o) => o.value) ?? [];
+-    const chosen = !manifest
++    const chosen = tier === 'HIGH'
++      ? (options.find((o) => HIGH_WORDS.some((word) => o.toLowerCase().includes(word))) ?? options[0] ?? null)
++      : !manifest
+       ? this.pickedQuality
+       : ((this.pickedQuality && options.includes(this.pickedQuality) ? this.pickedQuality : null) ?? options[0] ?? null);
+-    params[QUALITY_KEY] = chosen ?? 'LOSSLESS';
++    params[QUALITY_KEY] = chosen ?? tier;
+     if (stereoOnly) {
+       const atmos = declared.find((s) => s.key === ATMOS_KEY);
+       if (!atmos) delete params[ATMOS_KEY];
+@@ -217,6 +261,7 @@ export class AddonClient {
+     const bridge = getBridge();
+     if (!bridge) throw new AddonUnavailable('Addons need the BitChord desktop app');
+     for (let attempt = 0; ; attempt++) {
++      if (this.isResting) throw new AddonUnavailable(this.restReason);
+       const wait = this.quietUntil - Date.now();
+       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+       let response;
+@@ -232,6 +277,8 @@ export class AddonClient {
+       if (response.authed) this.authRequired = true;
+       const { status } = response;
+       if (status >= 200 && status < 300) {
++        this.restStrikes = 0;
++        this.downStrikes = 0;
+         if (!response.body.trim()) throw new AddonRejected('Empty response');
+         try {
+           return JSON.parse(response.body) as unknown;
+@@ -241,11 +288,18 @@ export class AddonClient {
+       }
+       if (status === 404) throw new AddonNotFound();
+       // A 5xx is a bad minute, worth asking again next track; a 4xx won't change by retrying.
+-      if (status >= 500) throw new AddonUnavailable(`HTTP ${status}`);
++      if (status >= 500) {
++        // Every call fails the same way for minutes, each adding a wait to a lookup.
++        if (ORIGIN_DOWN.has(status) && ++this.downStrikes >= 2) this.rest(SERVER_DOWN, null);
++        throw new AddonUnavailable(`HTTP ${status}`);
++      }
+       if (status !== 429) throw new AddonRejected(`HTTP ${status}`);
+-      if (attempt >= MAX_RETRIES) throw new AddonUnavailable('This addon is rate limiting BitChord');
+-      const stated = Number(response.headers['retry-after']) * 1000;
+-      const backoff = Math.min(BACKOFF_CAP_MS, Math.max(BACKOFF_BASE_MS, Number.isFinite(stated) && stated > 0 ? stated : BACKOFF_BASE_MS << attempt));
++      const stated = retryAfterMs(response.headers['retry-after']);
++      if (attempt >= MAX_RETRIES || (stated ?? 0) > MAX_CALL_WAIT_MS) {
++        this.rest(RATE_LIMITED, stated);
++        throw new AddonUnavailable(RATE_LIMITED);
++      }
++      const backoff = Math.min(BACKOFF_CAP_MS, Math.max(BACKOFF_BASE_MS, stated ?? BACKOFF_BASE_MS << attempt));
+       this.quietUntil = Date.now() + backoff;
+     }
+   }
+@@ -273,6 +327,9 @@ export class AddonClient {
+     this.searches.clear();
+     this.streams.clear();
+     this.quietUntil = 0;
++    this.restUntil = 0;
++    this.restStrikes = 0;
++    this.downStrikes = 0;
+     this.authRequired = false;
+   }
+ }
+diff --git a/app/src/addons/downloadPermission.test.ts b/app/src/addons/downloadPermission.test.ts
+index 8727e22..9f89cf0 100644
+--- a/app/src/addons/downloadPermission.test.ts
++++ b/app/src/addons/downloadPermission.test.ts
+@@ -18,6 +18,7 @@ vi.mock('./store', () => ({
+   ensureAddonsLoaded: async () => {},
+   useAddons: { getState: () => ({ playFromAddons: true }) },
+   activeAddons: () => [source],
++  answeringFor: () => source,
+   addonById: (id: string) => (id === source.id ? source : null),
+   addonName: (s: AddonConfig) => s.label,
+   clientFor: () => ({ manifest, search, clearCompletedTrackCalls: () => {} }),
+diff --git a/app/src/addons/resolve.ts b/app/src/addons/resolve.ts
+index 36f92a7..823ab03 100644
+--- a/app/src/addons/resolve.ts
++++ b/app/src/addons/resolve.ts
+@@ -1,9 +1,10 @@
+ import { queries, ranked, sharesArtist, withinSeconds, type MatchTarget } from '@/data/match/trackMatcher';
++import { addonTier, withinBudget, type AddonTier } from '@/playback/quality';
+ import { trackLog } from '@/playback/trackLog';
+ import { AddonNotFound } from './client';
+ import { formatOf, isBetter, isLossless, qualityTier, statesNothingLossy, summary, unplayable, type StreamFormat } from './format';
+ import type { AddonStream, AddonTrack } from './models';
+-import { activeAddons, addonById, addonName, clientFor, ensureAddonsLoaded, lengthSlackSec, recordPolicy, useAddons, type AddonConfig } from './store';
++import { activeAddons, addonName, answeringFor, clientFor, ensureAddonsLoaded, lengthSlackSec, recordPolicy, useAddons, type AddonConfig } from './store';
+ 
+ /**
+  * From a queued track to an addon's copy of it (SourceResolver.kt). The
+@@ -102,7 +103,7 @@ function openable(source: AddonConfig, trackId: string, answer: AddonStream, url
+ }
+ 
+ /** The stream for one of [source]'s own ids: `/stream`, else the search row's own URL (AddonSource.stream). */
+-async function streamOf(source: AddonConfig, trackId: string, stereoOnly = false): Promise<ResolvedAddonStream | null> {
++async function streamOf(source: AddonConfig, trackId: string, tier: AddonTier, stereoOnly = false): Promise<ResolvedAddonStream | null> {
+   const name = addonName(source);
+   const client = clientFor(source);
+   const fromRow = () => {
+@@ -113,7 +114,7 @@ async function streamOf(source: AddonConfig, trackId: string, stereoOnly = false
+   };
+   let answer: AddonStream;
+   try {
+-    answer = await client.stream(trackId, stereoOnly);
++    answer = await client.stream(trackId, stereoOnly, tier);
+   } catch (error) {
+     if (!(error instanceof AddonNotFound)) trackLog.w(`${name}: stream failed for ${trackId}: ${describe(error)}`);
+     return fromRow();
+@@ -176,8 +177,8 @@ async function downloadPermitted(source: AddonConfig): Promise<boolean> {
+ async function matchAndStream(
+   source: AddonConfig,
+   target: MatchTarget,
+-  signal?: AbortSignal,
+-  opts: { forDownload?: boolean; requireLossless?: boolean } = {},
++  signal: AbortSignal | undefined,
++  opts: { tier: AddonTier; forDownload?: boolean; requireLossless?: boolean },
+ ): Promise<ResolvedAddonStream | null> {
+   const client = clientFor(source);
+   const name = addonName(source);
+@@ -187,7 +188,7 @@ async function matchAndStream(
+     if (signal?.aborted) return null;
+     let found: AddonTrack[];
+     try {
+-      found = await client.search(query, target.title, target.artist ?? '');
++      found = await client.search(query, target.title, target.artist ?? '', opts.tier);
+     } catch (error) {
+       trackLog.w(`${name}: search failed: ${describe(error)}`);
+       return null;
+@@ -211,12 +212,16 @@ async function matchAndStream(
+     let floor: ResolvedAddonStream | null = null;
+     for (const match of preferred(matches, target, strict ? Math.max(SAME_RECORDING_SEC, slack) : SAME_RECORDING_SEC).slice(0, STREAM_ATTEMPTS)) {
+       if (signal?.aborted) return null;
+-      const stream = await streamOf(source, match.id);
++      const stream = await streamOf(source, match.id, opts.tier);
+       if (!stream) continue;
+       if (opts.forDownload && stream.transport && !DOWNLOADABLE_SEGMENTED_CODECS.has(stream.format.codec ?? '')) continue;
+       const served = stream.format;
+       if (opts.requireLossless && isLossless(served) !== true) continue;
+-      if (isLossless(served) === true || statesNothingLossy(served)) {
++      if (!withinBudget(served, opts.tier)) {
++        trackLog.d(`${name} offered ${summary(served)} for '${match.title}'; more than this quality asks for`);
++        continue;
++      }
++      if (opts.tier === 'HIGH' || isLossless(served) === true || statesNothingLossy(served)) {
+         trackLog.d(`${name} matched '${match.title}' by '${match.artist}' (${match.durationSec ?? '?'}s) → ${summary(served)}`);
+         return stream;
+       }
+@@ -246,15 +251,35 @@ export async function addonStreamFor(
+   }: { exclude?: string | null; forDownload?: boolean; requireLossless?: boolean } = {},
+ ): Promise<ResolvedAddonStream | null> {
+   await ensureAddonsLoaded();
+-  if (!useAddons.getState().playFromAddons || !target.title.trim() || target.isVideo) return null;
+-  let sources = activeAddons().filter((source) => source.id !== exclude);
++  // What a saved file is worth is the download quality's question, not this one's.
++  const tier = forDownload ? 'LOSSLESS' : addonTier();
++  if (!tier || !useAddons.getState().playFromAddons || !target.title.trim() || target.isVideo) return null;
++  const asked = new Set<string>();
++  // An account that ran out while it was being asked: the other one on its server takes its turn at once.
++  for (;;) {
++    const sources = activeAddons().filter((source) => source.id !== exclude && !asked.has(source.id));
++    if (!sources.length || signal?.aborted) return null;
++    sources.forEach((source) => asked.add(source.id));
++    const found = await firstOf(sources, target, { tier, forDownload, requireLossless }, signal);
++    if (found) return found;
++  }
++}
++
++/** [addonStreamFor], of these addons. */
++async function firstOf(
++  addons: AddonConfig[],
++  target: MatchTarget,
++  opts: { tier: AddonTier; forDownload: boolean; requireLossless: boolean },
++  signal?: AbortSignal,
++): Promise<ResolvedAddonStream | null> {
++  let sources = addons;
+   // An addon that does not allow downloads is never asked for a copy to save.
+-  if (forDownload && sources.length) {
++  if (opts.forDownload) {
+     const allowed = await Promise.all(sources.map((source) => downloadPermitted(source)));
+     sources = sources.filter((_, i) => allowed[i]);
+   }
+   if (!sources.length) return null;
+-  const runs = sources.map((source) => matchAndStream(source, target, signal, { forDownload, requireLossless }).catch(() => null));
++  const runs = sources.map((source) => matchAndStream(source, target, signal, opts).catch(() => null));
+   const answers: (ResolvedAddonStream | null | undefined)[] = sources.map(() => undefined);
+   return new Promise((resolve) => {
+     const settle = () => {
+@@ -281,13 +306,14 @@ export async function addonStreamFor(
+ export async function streamForKey(key: string, opts: { fresh?: boolean; forDownload?: boolean } = {}): Promise<ResolvedAddonStream | null> {
+   await ensureAddonsLoaded();
+   const parsed = parseTrackKey(key);
+-  const source = parsed && addonById(parsed.configId);
++  const source = parsed && answeringFor(parsed.configId);
+   if (!parsed || !source) return null;
+   if (opts.forDownload && !(await downloadPermitted(source))) throw new Error(`${addonName(source)} does not allow downloads`);
+   if (opts.fresh) clientFor(source).clearCompletedTrackCalls();
+   // A stereo row picked by hand stays stereo: no Atmos hint to swap it for the immersive sibling.
+   const row = rows.get(key);
+-  return streamOf(source, parsed.trackId, !row?.isDolbyAtmos);
++  // Only the addon has this row, so below High it is asked for its smaller copy rather than not at all.
++  return streamOf(source, parsed.trackId, opts.forDownload ? 'LOSSLESS' : (addonTier() ?? 'HIGH'), !row?.isDolbyAtmos);
+ }
+ 
+ /** Rows for the Addons search: every enabled addon at once, each addon's rows in its own order. */
+@@ -318,10 +344,11 @@ export async function searchAddons(query: string): Promise<{ key: string; row: A
+  */
+ export async function warmAddonSearch(target: MatchTarget): Promise<void> {
+   await ensureAddonsLoaded();
+-  if (!useAddons.getState().playFromAddons) return;
++  const tier = addonTier();
++  if (!tier || !useAddons.getState().playFromAddons) return;
+   const query = queries(target)[0];
+   if (!query) return;
+-  for (const source of activeAddons()) void clientFor(source).search(query, target.title, target.artist ?? '').catch(() => {});
++  for (const source of activeAddons()) void clientFor(source).search(query, target.title, target.artist ?? '', tier).catch(() => {});
+ }
+ 
+ /** Forgets completed lookups so an explicit retry asks the addons again. */
+diff --git a/app/src/addons/store.ts b/app/src/addons/store.ts
+index ad0d05d..f91f957 100644
+--- a/app/src/addons/store.ts
++++ b/app/src/addons/store.ts
+@@ -3,6 +3,7 @@ import { config } from '@/config';
+ import { getBridge } from '@/extension/bridge';
+ import { trackLog } from '@/playback/trackLog';
+ import { AddonClient, AddonNotFound, AddonRejected, AddonUnavailable, endpoint, manifestUrl, normalizeBase, redact } from './client';
++import { accountGroup, accountTurns, canonicalAddress } from './turns';
+ import { displayNameOf, isPlayable, parseManifest, qualityOptions, type AddonManifest, type AddonQualityOption } from './models';
+ 
+ /**
+@@ -108,9 +109,40 @@ export function clientFor(source: AddonConfig): AddonClient {
+   return client;
+ }
+ 
+-/** The enabled addons, in the order they're asked. */
++const enabledAddons = () => useAddons.getState().sources.filter((s) => s.enabled && s.baseUrl);
++
++/** The account that last answered on each server with more than one, for the log. */
++let loggedTurns = '';
++
++/** The enabled addons, in the order they're asked: one account per server, see [accountTurns]. */
+ export function activeAddons(): AddonConfig[] {
+-  return useAddons.getState().sources.filter((s) => s.enabled && s.baseUrl);
++  const enabled = enabledAddons();
++  const slots = enabled.map((source) => ({ id: source.id, baseUrl: source.baseUrl, resting: clientFor(source).isResting, source }));
++  const active = accountTurns(slots).map((slot) => slot.source);
++  const turns = active
++    .filter((a) => enabled.some((b) => b.id !== a.id && accountGroup(b.baseUrl) === accountGroup(a.baseUrl)))
++    .map((a) => {
++      const accounts = slots.filter((s) => accountGroup(s.baseUrl) === accountGroup(a.baseUrl));
++      return `${addonName(a)}: account ${accounts.findIndex((s) => s.id === a.id) + 1} of ${accounts.length} answers, ${accounts.filter((s) => s.resting).length} resting`;
++    })
++    .join('; ');
++  if (turns !== loggedTurns) {
++    loggedTurns = turns;
++    if (turns) trackLog.i(turns);
++  }
++  return active;
++}
++
++/**
++ * The addon that answers for a track queued from [id]: itself, or the account
++ * whose turn it is on the same server, which knows the track by the same id.
++ */
++export function answeringFor(id: string): AddonConfig | null {
++  const source = addonById(id);
++  if (!source?.enabled) return source;
++  const active = activeAddons();
++  const group = accountGroup(source.baseUrl);
++  return active.find((a) => a.id === id) ?? active.find((a) => !!group && accountGroup(a.baseUrl) === group) ?? source;
+ }
+ 
+ export function addonById(id: string): AddonConfig | null {
+@@ -201,8 +233,11 @@ export const addonsEditor = {
+   setEnabled(id: string, enabled: boolean) {
+     publish(useAddons.getState().sources.map((s) => (s.id === id ? { ...s, enabled } : s)));
+   },
++  /** Every account on the same server gets it: they take turns, and the quality shouldn't change with whichever answers. */
+   setPickedQuality(id: string, picked: string | null) {
+-    publish(useAddons.getState().sources.map((s) => (s.id === id ? { ...s, pickedQuality: picked } : s)));
++    const group = accountGroup(addonById(id)?.baseUrl ?? '');
++    const same = (s: AddonConfig) => s.id === id || (!!group && accountGroup(s.baseUrl) === group);
++    publish(useAddons.getState().sources.map((s) => (same(s) ? { ...s, pickedQuality: picked } : s)));
+   },
+   /** Moves [id] one place up (-1) or down (+1): the order they're asked in. */
+   move(id: string, by: -1 | 1) {
+@@ -299,16 +334,8 @@ export async function identifyAddon(raw: string, existing?: AddonConfig): Promis
+  * token and two tokens differing in case are two credentials.
+  */
+ export function duplicateOf(raw: string, exceptId?: string): AddonConfig | null {
+-  const canonical = (value: string) => {
+-    try {
+-      const u = new URL(normalizeBase(value));
+-      return `${u.protocol}//${u.host.toLowerCase()}${u.pathname.replace(/\/+$/, '')}${u.search}`;
+-    } catch {
+-      return value.trim();
+-    }
+-  };
+-  const wanted = canonical(raw);
+-  return useAddons.getState().sources.find((s) => s.id !== exceptId && canonical(s.baseUrl) === wanted) ?? null;
++  const wanted = canonicalAddress(raw);
++  return useAddons.getState().sources.find((s) => s.id !== exceptId && canonicalAddress(s.baseUrl) === wanted) ?? null;
+ }
+ 
+ /**
 diff --git a/app/src/components/BackButton.tsx b/app/src/components/BackButton.tsx
 index 67796f6..7bbe10d 100644
 --- a/app/src/components/BackButton.tsx
@@ -41,8 +466,72 @@ index 4c8f065..4c5bd1b 100644
            value={value}
            placeholder="Artists, Songs, Lyrics, and More"
            aria-label="Search"
+diff --git a/app/src/components/music/TrackMenu.tsx b/app/src/components/music/TrackMenu.tsx
+index 8deac82..fff2d83 100644
+--- a/app/src/components/music/TrackMenu.tsx
++++ b/app/src/components/music/TrackMenu.tsx
+@@ -1,5 +1,5 @@
+ import { useQuery } from '@tanstack/react-query';
+-import { AlertCircle, ChevronLeft, ChevronRight, Minus, MoreHorizontal, Plus } from 'lucide-react';
++import { AlertCircle, ChevronLeft, ChevronRight, Flag, Minus, MoreHorizontal, Plus } from 'lucide-react';
+ import { useCallback, useEffect, useRef, useState } from 'react';
+ import { useNavigate } from 'react-router';
+ import {
+@@ -51,7 +51,7 @@ import type { Track } from '@/data/music/types';
+ import { ensureAddonsLoaded, useAddons } from '@/addons/store';
+ import { useUpgrades } from '@/addons/upgrade';
+ import { config } from '@/config';
+-import { getDesktopLogHeading } from '@/desktop';
++import { desktop, getDesktopLogHeading } from '@/desktop';
+ import { useParty } from '@/party/listenTogether';
+ import {
+   cancelDownload,
+@@ -83,6 +83,7 @@ import {
+   startSleepTimer,
+   useSleepTimer,
+ } from '@/playback/sleepTimer';
++import { markProblem } from '@/playback/diagnostics';
+ import { useTrackLog } from '@/playback/trackLog';
+ import { useVersionSwitch, versionsOf } from '@/playback/versionSwitch';
+ import { PillLoader } from '@/components/PillLoader';
+@@ -91,7 +92,7 @@ import { ArtistChoices } from './ArtistChoices';
+ import { describeStream } from '@/shell/NerdStats';
+ import { albumPageFor, artistPageFor } from '@/shell/nowPlayingLinks';
+ import { openSongInfo } from '@/shell/SongInfoDialog';
+-import { convertVersion, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
++import { convertVersion, getPlayhead, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
+ import { copyText, toast } from '@/state/toast';
+ import { useUi } from '@/state/ui';
+ 
+@@ -539,6 +540,14 @@ function copyLog(track: Track) {
+   void copyText(text, `Copied ${lineCount} log line${lineCount === 1 ? '' : 's'}`);
+ }
+ 
++/** The phone's and the television's "the problem is here", for the diagnostic log. */
++function markHere() {
++  const { nowPlaying } = usePlayer.getState();
++  if (!nowPlaying) return;
++  markProblem(nowPlaying, getPlayhead()?.sec ?? 0);
++  toast('Marked in the diagnostic log');
++}
++
+ /** Android-parity Download row: stays open to show live progress ring + %, flips to Downloaded, then auto-collapses. */
+ function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void }) {
+   const downloading = useDownloads((s) => s.active[track.videoId]);
+@@ -816,6 +825,11 @@ function TrackMenuItems({
+           <MenuItem icon={<CopyLogIcon size={17} />} onSelect={() => (onClose(), copyLog(track))}>
+             Copy log
+           </MenuItem>
++          {desktop?.diagnostics && (
++            <MenuItem icon={<Flag size={17} />} onSelect={() => (onClose(), markHere())}>
++              Mark a problem here
++            </MenuItem>
++          )}
+         </>
+       )}
+     </>
 diff --git a/app/src/data/music/mappers.ts b/app/src/data/music/mappers.ts
-index 009ef1a..01c6e0c 100644
+index 009ef1a..f3d51ed 100644
 --- a/app/src/data/music/mappers.ts
 +++ b/app/src/data/music/mappers.ts
 @@ -263,7 +263,7 @@ export function mapTrack(node: unknown): Track | null {
@@ -63,7 +552,36 @@ index 009ef1a..01c6e0c 100644
      if (typeof o.feedbackToken === 'string') {
        anyToken ??= o.feedbackToken;
        if (history) labelled ??= o.feedbackToken;
-@@ -538,7 +538,7 @@ export function mapSearch(search: { contents?: readonly unknown[] | null }): Sea
+@@ -383,8 +383,14 @@ export function mapShelves(sections: readonly unknown[] | undefined): Shelf[] {
+ 
+ // ---- Pages ---------------------------------------------------------------------
+ 
++/** The shelves and tiles YouTube adds in winter. BitChord Plus has nothing seasonal of its own. */
++const SEASONAL = /\b(christmas|xmas|holidays|natale|natalizi\w*)\b/i;
++
++const mapHomeShelves = (sections: readonly unknown[] | undefined) =>
++  mapShelves(sections).filter((shelf) => !SEASONAL.test(shelf.title));
++
+ export function mapHome(feed: Pick<YTMusic.HomeFeed, 'sections'>): Shelf[] {
+-  return mapShelves(feed.sections);
++  return mapHomeShelves(feed.sections);
+ }
+ 
+ export interface HomePageResult {
+@@ -408,10 +414,10 @@ export function mapHomeResponse(response: unknown): HomePageResult {
+ 
+   const resolve = (raw: unknown, memo: Map<string, unknown[]> | undefined, continuation: unknown): HomePageResult => {
+     const token = typeof continuation === 'string' && continuation ? continuation : null;
+-    const shelves = mapShelves(Array.isArray(raw) ? raw : []);
++    const shelves = mapHomeShelves(Array.isArray(raw) ? raw : []);
+     if (shelves.length || !memo) return { shelves, continuation: token };
+     const fallback = [...(memo.get('MusicCarouselShelf') ?? []), ...(memo.get('MusicShelf') ?? [])];
+-    return { shelves: fallback.length ? mapShelves(fallback) : [], continuation: token };
++    return { shelves: fallback.length ? mapHomeShelves(fallback) : [], continuation: token };
+   };
+ 
+   if (r?.continuation_contents) {
+@@ -538,7 +544,7 @@ export function mapSearch(search: { contents?: readonly unknown[] | null }): Sea
        const id = link?.browseId ?? videoId;
        if (id) {
          const subtitle = text(card.subtitle);
@@ -72,13 +590,12 @@ index 009ef1a..01c6e0c 100644
          // Only a song or video card is read again: one the subtitle bills as an
          // artist, album or playlist keeps that kind, even with a watch endpoint.
          const classified = videoId && (base === 'song' || base === 'video')
-@@ -634,8 +634,11 @@ export function mapCategories(raw: unknown): CategoryGroup[] {
+@@ -634,8 +640,10 @@ export function mapCategories(raw: unknown): CategoryGroup[] {
            | undefined;
          const browse = button?.clickCommand?.browseEndpoint;
          if (!button || !browse?.browseId) continue;
 +        const title = button.buttonText?.runs?.map((r) => r.text).join('') ?? '';
-+        // YouTube adds this one in winter; BitChord Plus has nothing seasonal.
-+        if (/^(christmas|natale|natalizi[ao]?)$/i.test(title)) continue;
++        if (SEASONAL.test(title)) continue;
          categories.push({
 -          title: button.buttonText?.runs?.map((r) => r.text).join('') ?? '',
 +          title,
@@ -98,6 +615,62 @@ index 2eb0fea..fac26e0 100644
          return {
            browseId: browse.browseId,
            ...(typeof browse.params === 'string' ? { params: browse.params } : {}),
+diff --git a/app/src/desktop.ts b/app/src/desktop.ts
+index c534702..c2429b7 100644
+--- a/app/src/desktop.ts
++++ b/app/src/desktop.ts
+@@ -18,6 +18,8 @@ export interface DesktopSettings {
+   bitPerfectDeviceId?: string | null;
+   /** When auto-selecting, only engage exclusive mode if an external DAC / speaker / headphone is active. */
+   bitPerfectAutoExternalOnly?: boolean;
++  /** Whether a diagnostic log is kept in the app's folder (an older shell may lack it). */
++  diagnosticLog?: boolean;
+ }
+ 
+ /** Bit-Perfect is Windows-only (WASAPI Exclusive). */
+@@ -224,6 +226,13 @@ interface DesktopApi {
+     get(): Promise<Record<string, unknown>>;
+     set(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+   };
++  /** The diagnostic log (desktop/src/diagnostics.ts). */
++  diagnostics?: {
++    line(level: 'D' | 'I' | 'W' | 'E', category: string, track: string | null, message: string): void;
++    playing(on: boolean): void;
++    /** Saves a copy in Downloads and shows it there; its path, or null when it couldn't. */
++    handOver(): Promise<string | null>;
++  };
+   playback?: {
+     get(): Promise<SavedPlayback | null>;
+     set(state: SavedPlayback): Promise<SavedPlayback | null>;
+diff --git a/app/src/main.tsx b/app/src/main.tsx
+index b37010a..a18856b 100644
+--- a/app/src/main.tsx
++++ b/app/src/main.tsx
+@@ -3,9 +3,12 @@ import { StrictMode } from 'react';
+ import { createRoot } from 'react-dom/client';
+ import { createBrowserRouter, RouterProvider } from 'react-router';
+ import { queryClient } from '@/lib/queryClient';
++import { watchPage } from '@/playback/diagnostics';
+ import { routes } from '@/routes';
+ import '@/styles/global.css';
+ 
++watchPage();
++
+ const router = createBrowserRouter(routes);
+ 
+ createRoot(document.getElementById('root')!).render(
+diff --git a/app/src/pageRegistry.tsx b/app/src/pageRegistry.tsx
+index ec53c0d..912cfbb 100644
+--- a/app/src/pageRegistry.tsx
++++ b/app/src/pageRegistry.tsx
+@@ -42,6 +42,7 @@ export const pages: PageRoute[] = [
+   { path: '/settings/content', load: () => import('@/pages/ContentSettingsPage'), skeleton: <PlainSkeleton /> },
+   { path: '/settings/appearance', load: () => import('@/pages/AppearanceSettingsPage'), skeleton: <PlainSkeleton /> },
+   { path: '/settings/desktop', load: () => import('@/pages/DesktopSettingsPage'), skeleton: <PlainSkeleton /> },
++  { path: '/settings/diagnostic-log', load: () => import('@/pages/DiagnosticLogPage'), skeleton: <PlainSkeleton /> },
+   { path: '/settings/addons', load: () => import('@/pages/AddonsPage'), skeleton: <PlainSkeleton /> },
+   { path: '/settings/discord', load: () => import('@/pages/DiscordSettingsPage'), skeleton: <PlainSkeleton /> },
+   { path: '/settings/scrobbling', load: () => import('@/pages/ScrobblingSettingsPage'), skeleton: <PlainSkeleton /> },
 diff --git a/app/src/pages/ArtistPage.tsx b/app/src/pages/ArtistPage.tsx
 index 85bdaa8..77dc465 100644
 --- a/app/src/pages/ArtistPage.tsx
@@ -145,6 +718,71 @@ index 257c092..010a524 100644
              icon={<Sparkles size={18} />}
              checked={downloadAnimatedArt}
              onChange={(on) => setDownloadSettings({ downloadAnimatedArt: on })}
+diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
+index f373a9d..f0ef089 100644
+--- a/app/src/pages/PlaybackSettingsPage.tsx
++++ b/app/src/pages/PlaybackSettingsPage.tsx
+@@ -1,4 +1,4 @@
+-import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
++import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, Music4, RefreshCw, Speaker } from 'lucide-react';
+ import { useEffect, useMemo } from 'react';
+ import { PageHeader } from '@/components/PageHeader';
+ import { Select } from '@/components/Select';
+@@ -14,6 +14,7 @@ import {
+   useExclusiveSupported,
+   useSetDesktopSettings,
+ } from '@/desktop';
++import { QUALITY_STEPS, useQuality, type QualityStep } from '@/playback/quality';
+ import { useParty } from '@/party/listenTogether';
+ import { AUTOMIX_BARS } from '@/playback/automix/choices';
+ import { useTurnOnAutomix } from '@/shell/AutomixWarning';
+@@ -24,6 +25,14 @@ import { Toggle } from './IntegrationSettings';
+ import { KaraokeToggle, ModelsRow } from './ModelSettings';
+ import { settingsUi } from './settingsStyles';
+ 
++const QUALITY_LABEL: Record<QualityStep, string> = { LOSSLESS: 'Lossless', HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low' };
++const QUALITY_DETAIL: Record<QualityStep, string> = {
++  LOSSLESS: 'FLAC from your addons, from CD quality up to 24-bit/192 kHz. About 450 MB an hour, 1 GB or more in Hi-Res.',
++  HIGH: 'Compressed at 256 to 320 kbps, from your addons. About 115 to 145 MB an hour.',
++  MEDIUM: 'YouTube Music only, usually about 130 kbps. About 60 MB an hour.',
++  LOW: 'YouTube Music at its smallest, about 64 kbps. About 30 MB an hour.',
++};
++
+ const AUTO_EXTERNAL_VALUE = '__auto__';
+ 
+ function formatRateKhz(hz: number): string {
+@@ -40,6 +49,7 @@ export default function PlaybackSettingsPage() {
+   const automixBars = usePlayer((s) => s.automixBars);
+   const automixSameAlbum = usePlayer((s) => s.automixSameAlbum);
+   const showNerdStats = usePlayer((s) => s.showNerdStats);
++  const quality = useQuality((s) => s.step);
+   const syncSong = usePlayer((s) => s.syncSong);
+   const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setAutomixSameAlbum, setShowNerdStats, setSyncSong } = usePlayer.getState();
+   const automixWarning = useTurnOnAutomix();
+@@ -126,6 +136,23 @@ export default function PlaybackSettingsPage() {
+     <div className={settingsUi.centered}>
+       <PageHeader title="Playback" back fallback="/settings" />
+       <div className={settingsUi.body}>
++        <section className={settingsUi.group}>
++          <label className={settingsUi.controlRow}>
++            <span className={settingsUi.rowIcon} aria-hidden="true">
++              <Music4 size={18} />
++            </span>
++            <span className={settingsUi.rowText}>
++              <span>Audio Quality</span>
++              <span className={settingsUi.rowDetail}>{QUALITY_DETAIL[quality]}</span>
++            </span>
++            <Select
++              label="Audio Quality"
++              value={quality}
++              options={QUALITY_STEPS.map((step) => ({ value: step, label: QUALITY_LABEL[step] }))}
++              onChange={useQuality.getState().setStep}
++            />
++          </label>
++        </section>
+         <section className={settingsUi.group}>
+           <Toggle
+             label="AutoPlay"
 diff --git a/app/src/pages/SettingsPage.test.tsx b/app/src/pages/SettingsPage.test.tsx
 index 518efde..2da1a1c 100644
 --- a/app/src/pages/SettingsPage.test.tsx
@@ -160,11 +798,81 @@ index 518efde..2da1a1c 100644
      expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/TeamBitChord/BitChord-PC');
  
      const devLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'Developer')!;
+diff --git a/app/src/playback/trackLog.ts b/app/src/playback/trackLog.ts
+index 2b0482f..68885e4 100644
+--- a/app/src/playback/trackLog.ts
++++ b/app/src/playback/trackLog.ts
+@@ -1,9 +1,11 @@
+ import { create } from 'zustand';
++import { desktop } from '@/desktop';
+ 
+ /**
+  * The web counterpart of the app's TrackLog: every step of resolving and
+  * playing a track, tagged with the track it's about, for the debug panel
+- * (prompt §5.2). Kept in memory only, capped.
++ * (prompt §5.2). Kept in memory, capped; the desktop app also writes it to
++ * the diagnostic log, where each line has a category (desktop/src/diagnostics.ts).
+  */
+ export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+ 
+@@ -31,11 +33,15 @@ export const useTrackLog = create<TrackLogState>()((set) => ({
+ 
+ let nextId = 0;
+ 
+-function push(level: LogLevel, message: string, about: string | null) {
++const LETTER = { debug: 'D', info: 'I', warn: 'W', error: 'E' } as const;
++
++function push(level: LogLevel, message: string, about: string | null, category = 'Track') {
+   const line: LogLine = { id: nextId++, t: performance.now(), level, about, message };
+   useTrackLog.setState((s) => ({
+     lines: s.lines.length >= MAX_LINES ? [...s.lines.slice(-MAX_LINES + 1), line] : [...s.lines, line],
+   }));
++  // YouTube's own visitor id also passes for something a line is about: not for a file that is handed over.
++  desktop?.diagnostics?.line(LETTER[level], category, about && about.length <= 64 ? about : null, message);
+   const tag = about ? `[${about}] ` : '';
+   const out = level === 'error' ? console.error : level === 'warn' ? console.warn : console.debug;
+   out(`BitChord ${tag}${message}`);
+@@ -48,6 +54,10 @@ export const trackLog = {
+   e: (message: string, about: string | null = null) => push('error', message, about),
+ };
+ 
++/** A line under one of the diagnostic log's own headings: Glitch, Mark, Playback, Health, Network. */
++export const logTo = (category: string, level: LogLevel, message: string, about: string | null = null) =>
++  push(level, message, about, category);
++
+ /** Runs [block], logging how long it took whatever the outcome (StreamResolver's `timed`). */
+ export async function timed<T>(label: string, about: string | null, block: () => Promise<T>): Promise<T> {
+   const start = performance.now();
 diff --git a/app/src/playback/youtube/engine.ts b/app/src/playback/youtube/engine.ts
-index 31617b1..f68438f 100644
+index 31617b1..de0ef1f 100644
 --- a/app/src/playback/youtube/engine.ts
 +++ b/app/src/playback/youtube/engine.ts
-@@ -480,7 +480,7 @@ export class YouTubeEngine {
+@@ -9,6 +9,7 @@ import { botguard } from './botguard';
+ import { config } from '@/config';
+ import { desktop } from '@/desktop';
+ import { ytAuthSnapshot } from '@/extension/useYtAuth';
++import { addonTier, qualityStep, youtubeMaxKbps } from '@/playback/quality';
+ import {
+   clearExclusiveFallbackReason,
+   isEligibleAddonStreamForExclusive,
+@@ -19,7 +20,7 @@ import {
+   setActiveExclusivePlayhead,
+   startExclusiveForAddon,
+ } from '@/playback/exclusiveTransport';
+-import { isLossless, summary } from '@/addons/format';
++import { isLossless, summary, type StreamFormat } from '@/addons/format';
+ import { mimeTypeFor, MEDIA_SCHEME, proxied } from '@/addons/media';
+ import { addonStreamFor, clearAddonLookups, isAddonKey, streamForKey, type ResolvedAddonStream } from '@/addons/resolve';
+ import { activeAddons, ensureAddonsLoaded, lengthSlackSec, useAddons } from '@/addons/store';
+@@ -219,6 +220,7 @@ export class YouTubeEngine {
+   private proxyMedia = false;
+   /** The addon stream playing, for recovering from its failure. */
+   private addonPlaying: { key: string; meta: TrackMeta | null; retried: boolean } | null = null;
++  private addonFormat: StreamFormat | null = null;
+   /** A YouTube Music track playing YouTube's own copy: what a second look searches with, and the bitrate it has to beat. */
+   private onYouTube: { videoId: string; meta: TrackMeta; kbps: number | null } | null = null;
+   /** A local downloaded audio file is attached directly to this.audio (Shaka detached). */
+@@ -480,7 +482,7 @@ export class YouTubeEngine {
              trackLog.w(`local file playback failed (${describe(error)}); falling back to stream`, videoId);
            }
          } else if (videoId.startsWith('disk:')) {
@@ -173,6 +881,93 @@ index 31617b1..f68438f 100644
          }
        }
  
+@@ -886,6 +888,7 @@ export class YouTubeEngine {
+       this.direct = null;
+       this.onYouTube = null;
+       this.addonPlaying = { key, meta, retried: false };
++      this.addonFormat = stream.format;
+ 
+       const nativeState = exclusive.state;
+       const durationSec = meta?.durationSec ?? stream.durationSec ?? Math.round(nativeState.durationSec || 0);
+@@ -1041,6 +1044,43 @@ export class YouTubeEngine {
+     return swapped;
+   }
+ 
++  /**
++   * The Audio quality setting changed while a song plays. YouTube's own copy
++   * changes size in place, and a raised step has the addons looked at again;
++   * an addon's copy that is now more than the setting asks for gives way to
++   * YouTube's, from where High looks for the addon's smaller one.
++   *
++   * @returns what YouTube's copy plays at from now on; null when that isn't what changed.
++   */
++  qualityChanged(): { format: string; stream: StreamStats } | null {
++    if (this.loading || this.reverting) return null;
++    const tier = addonTier();
++    const playing = this.addonPlaying;
++    if (playing && !isAddonKey(playing.key)) {
++      const lossless = this.addonFormat && isLossless(this.addonFormat) === true;
++      // A step back up from the smaller copy looks for the big one; what already fits stays.
++      const fits = tier !== null && (tier === 'LOSSLESS' ? lossless : !lossless);
++      if (fits) return null;
++      trackLog.i(`quality step now ${qualityStep()}; loading the song again`, playing.key);
++      const { key, meta } = playing;
++      this.load(key, { startSec: this.currentTimeSec(), autoplay: !this.isPaused(), meta, allowExclusive: this.allowExclusive })
++        .then((track) => this.onRecovered(track))
++        .catch((failure: unknown) => {
++          if (failure instanceof SupersededError) return;
++          void this.stop();
++          this.onFatal(key, describe(failure), failure instanceof UnplayableError);
++        });
++      return null;
++    }
++    const on = this.onYouTube;
++    if (!on || !this.player) return null;
++    trackLog.i(`quality step now ${qualityStep()}`, on.videoId);
++    const { label, stats } = this.selectAudio(this.player);
++    on.kbps = stats.bitrateKbps;
++    if (tier && !isPinned(on.videoId)) void this.secondLook(on.videoId, on.meta, on.kbps, null, false);
++    return { format: label, stream: { ...stats, mode: this.adapter ? 'SABR' : 'direct' } };
++  }
++
+   /**
+    * "Revert to original": the playing substitute back to YouTube's own
+    * upload, where it is, and kept there (no lookup or second look) until the
+@@ -1099,6 +1139,7 @@ export class YouTubeEngine {
+     this.proxyMedia = true;
+     this.onYouTube = null;
+     this.addonPlaying = { key, meta, retried: this.addonPlaying?.key === key ? this.addonPlaying.retried : false };
++    this.addonFormat = resolved.format;
+     // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
+     this.audio.muted = !autoplay;
+ 
+@@ -1517,8 +1558,13 @@ export class YouTubeEngine {
+     });
+   }
+ 
+-  /** Picks Opus 251 (else AAC 140): the preferred codec's highest bitrate, avoiding DRC renditions. */
++  /**
++   * Picks Opus 251 (else AAC 140): the preferred codec's highest bitrate the
++   * Audio quality setting allows (its lowest, when none is that small), avoiding DRC renditions.
++   */
+   private selectAudio(player: shaka.Player): { label: string; stats: Omit<StreamStats, 'mode'> } {
++    const max = youtubeMaxKbps();
++    const kbps = (t: shaka.extern.Track) => (t.audioBandwidth ?? t.bandwidth) / 1000;
+     const tracks = player.getVariantTracks().filter((t) => !/drc/i.test(t.originalAudioId ?? ''));
+     const statsOf = (t: shaka.extern.Track) => ({
+       codec: codecName(t.audioCodec),
+@@ -1528,9 +1574,8 @@ export class YouTubeEngine {
+       channels: t.channelsCount,
+     });
+     for (const codec of this.preferredCodecs) {
+-      const best = tracks
+-        .filter((t) => t.audioCodec?.startsWith(codec))
+-        .sort((a, b) => (b.audioBandwidth ?? b.bandwidth) - (a.audioBandwidth ?? a.bandwidth))[0];
++      const sizes = tracks.filter((t) => t.audioCodec?.startsWith(codec)).sort((a, b) => kbps(b) - kbps(a));
++      const best = max === null ? sizes[0] : (sizes.find((t) => kbps(t) <= max) ?? sizes.at(-1));
+       if (best) {
+         if (!best.active) player.selectVariantTrack(best, true);
+         const itag = (best.originalAudioId ?? '').split('-')[0];
 diff --git a/app/src/playback/youtube/innertube.ts b/app/src/playback/youtube/innertube.ts
 index e5a4464..d498826 100644
 --- a/app/src/playback/youtube/innertube.ts
@@ -191,6 +986,24 @@ index e5a4464..d498826 100644
      });
      const client = yt.session.context.client;
      trackLog.i(
+diff --git a/app/src/playback/youtube/premium.ts b/app/src/playback/youtube/premium.ts
+index 535689a..52b7289 100644
+--- a/app/src/playback/youtube/premium.ts
++++ b/app/src/playback/youtube/premium.ts
+@@ -1,5 +1,6 @@
+ import { create } from 'zustand';
+ import { ytAuthSnapshot } from '@/extension/useYtAuth';
++import { youtubeMaxKbps } from '@/playback/quality';
+ 
+ /**
+  * AppSettings.youtubePremiumAudio: the listener's word that their YouTube
+@@ -29,5 +30,5 @@ export const useYoutubePremium = create<PremiumState>()((set) => ({
+ 
+ /** Whether a YouTube resolve should start signed in for Premium's Opus: the setting is on and there's a session to use. */
+ export function premiumRouteActive(): boolean {
+-  return useYoutubePremium.getState().enabled && ytAuthSnapshot().signedIn;
++  return useYoutubePremium.getState().enabled && youtubeMaxKbps() === null && ytAuthSnapshot().signedIn;
+ }
 diff --git a/app/src/playback/youtube/resolver.ts b/app/src/playback/youtube/resolver.ts
 index 469b19c..74d5a83 100644
 --- a/app/src/playback/youtube/resolver.ts
@@ -248,6 +1061,50 @@ index fb1debd..e195a76 100644
              aria-label="BitChord, Home"
              onClick={(e) => {
                if (location.pathname === '/home') {
+diff --git a/app/src/state/player.ts b/app/src/state/player.ts
+index 10bfb24..4cf0949 100644
+--- a/app/src/state/player.ts
++++ b/app/src/state/player.ts
+@@ -31,6 +31,8 @@ import { equalPowerCrossfade } from '@/playback/equalPowerFade';
+ import { hasLocalDownload } from '@/playback/downloadedStore';
+ import { useKaraoke } from '@/playback/karaoke/store';
+ import { AUTOMIX_MODELS, ensureModels } from '@/playback/models';
++import { watchElement } from '@/playback/diagnostics';
++import { useQuality } from '@/playback/quality';
+ import { trackLog } from '@/playback/trackLog';
+ import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
+ import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
+@@ -2452,6 +2454,9 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
+ function bindElement(deck: Deck, n: number) {
+   const element = deck.audio;
+   const inFront = () => active === n;
++  watchElement(element, n, () =>
++    inFront() && !deck.engine.isExclusiveActive() ? (usePlayer.getState().nowPlaying?.videoId ?? '-') : null,
++  );
+   const set = (status: PlayerStatus) => {
+     if (!inFront() || remote() || deck.engine.isExclusiveActive()) return;
+     if (prefetching && !prefetching.startPlay) return;
+@@ -2834,6 +2839,20 @@ export async function prefetchRestoredTrack(): Promise<void> {
+   }
+ }
+ 
++// The Audio quality setting: the song in front follows it at once, and the one
++// waiting behind it is loaded again.
++useQuality.subscribe((state, before) => {
++  if (state.step === before.step) return;
++  trackLog.i(`quality step now ${state.step} (was ${before.step})`);
++  cancelNextPrefetch(true);
++  syncNextPrefetch();
++  const now = decks?.[active]?.engine.qualityChanged();
++  const { nowPlaying } = usePlayer.getState();
++  if (now && nowPlaying?.stream) {
++    usePlayer.setState({ nowPlaying: { ...nowPlaying, format: now.format, stream: { ...nowPlaying.stream, ...now.stream } } });
++  }
++});
++
+ // Automix's models are fetched when it is switched on, or at launch if it already is (the
+ // phone's AutomixModels.install); until they are here songs crossfade at their ends.
+ usePlayer.subscribe((state, before) => {
 diff --git a/app/vite.config.ts b/app/vite.config.ts
 index 08698e0..62ac48d 100644
 --- a/app/vite.config.ts

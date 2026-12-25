@@ -2,7 +2,8 @@
 //   node pc/smoke.mjs <pictures folder> <program> [arguments…]
 // Fails when the window doesn't open, a page stays empty or the page throws.
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const [out, program, ...rest] = process.argv.slice(2);
@@ -71,6 +72,7 @@ try {
     ['contenuti', '/settings/content', 1200],
     ['aspetto', '/settings/appearance', 1200],
     ['computer', '/settings/desktop', 1200],
+    ['registro', '/settings/diagnostic-log', 1200],
   ];
   for (const [name, path, ms] of walk) {
     await read(`history.pushState({}, '', ${JSON.stringify(path)}), dispatchEvent(new PopStateEvent('popstate')), 0`);
@@ -88,6 +90,12 @@ try {
   problems.push(String(error));
 }
 writeFileSync(join(out, 'output.txt'), output);
+try {
+  await wait(700);
+  copyFileSync(join(homedir(), 'Music', 'BitChord Plus', 'log', 'bitchord.log'), join(out, 'bitchord.log'));
+} catch (error) {
+  problems.push(`no diagnostic log: ${error}`);
+}
 app.kill();
 if (problems.length) {
   console.error(problems.join('\n'));

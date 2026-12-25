@@ -16,7 +16,7 @@ const NOT_WORDS = new Set(['className', 'key', 'id', 'kind', 'type', 'code', 'hr
 /** Files whose words are read by programs: a lyrics format, YouTube's sign-off. */
 const NOT_SCREENS = /[\\/](lyrics[\\/]ttml|playback[\\/]youtube[\\/]botguard)\.ts$/;
 /** Calls whose text goes to a log, a file or another program. */
-const NOT_SHOWN = new Set(['log', 'warn', 'info', 'error', 'debug', 'setRequestHeader', 'querySelector', 'has', 'startsWith', 'endsWith', 'indexOf', 'test', 'match', 'replace', 'replaceAll', 'split', 'join']);
+const NOT_SHOWN = new Set(['log', 'logTo', 'warn', 'info', 'error', 'debug', 'setRequestHeader', 'querySelector', 'has', 'startsWith', 'endsWith', 'indexOf', 'test', 'match', 'replace', 'replaceAll', 'split', 'join']);
 
 /** A JSX text as React shows it: lines trimmed and joined, inner spaces kept. */
 function shownText(raw) {

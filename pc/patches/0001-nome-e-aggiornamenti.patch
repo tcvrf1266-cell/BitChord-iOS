@@ -12,10 +12,21 @@ index 22c383c..c032055 100644
      <!-- DM Sans is the app's typeface (docs/apple-music-dom.md, "Font"). -->
      <link rel="preconnect" href="https://fonts.googleapis.com" />
 diff --git a/app/src/pages/SettingsPage.tsx b/app/src/pages/SettingsPage.tsx
-index 4459c9e..a7bb771 100644
+index 4459c9e..c373309 100644
 --- a/app/src/pages/SettingsPage.tsx
 +++ b/app/src/pages/SettingsPage.tsx
-@@ -63,7 +63,8 @@ const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tra
+@@ -1,8 +1,9 @@
+ import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
+-import { ChevronRight, Download, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
++import { ChevronRight, Download, FileText, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
+ import { ensureAddonsLoaded, useAddons } from '@/addons/store';
+ import { config } from '@/config';
+ import { desktop } from '@/desktop';
++import { t } from '@/i18n/t';
+ import { PageHeader } from '@/components/PageHeader';
+ import { PrefetchLink } from '@/components/PrefetchLink';
+ import { useParty } from '@/party/useParty';
+@@ -63,7 +64,8 @@ const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tra
  const DEVELOPER_HREF = 'https://github.com/kushagrasinghx';
  const DESKTOP_DEVELOPER_HREF = 'https://github.com/TeamBitChord/BitChord-PC/graphs/contributors';
  const COLOPHON_LINKS = [
@@ -25,6 +36,36 @@ index 4459c9e..a7bb771 100644
    { label: 'Developer', href: desktop || config.desktop ? DESKTOP_DEVELOPER_HREF : DEVELOPER_HREF },
    { label: 'Discord', href: 'https://discord.gg/pDdKfrdHY6' },
    { label: 'Website', href: 'https://bitchord.kushagrasingh.in/' },
+@@ -77,16 +79,18 @@ export default function SettingsPage() {
+   const [notesOpen, setNotesOpen] = useState(false);
+   const [query, setQuery] = useState('');
+   const q = query.trim().toLowerCase();
+-  const match = (title: string) => !q || title.toLowerCase().includes(q);
++  const match = (title: string) => !q || title.toLowerCase().includes(q) || t(title).toLowerCase().includes(q);
+   const accountMatch = match('Accounts') || match('Account & Integrations');
+   const listenTogetherMatch = match('Listen Together');
+   const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
+   const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
++  const logMatch = config.desktop && match('Diagnostic log');
+   const playbackMatch =
+     match('Playback') || (config.desktop && (match('Bit-Perfect') || match('Bit Perfect') || match('DAC') || match('WASAPI')));
+   const generalMatch =
+     addonsMatch ||
+     desktopMatch ||
++    logMatch ||
+     playbackMatch ||
+     ['Downloads', 'Content Preference', 'Appearance'].some((title) => match(title));
+   const connectMatch = config.desktop && match('Connect to Phone');
+@@ -157,6 +161,9 @@ export default function SettingsPage() {
+             {desktopMatch && (
+               <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />
+             )}
++            {logMatch && (
++              <LinkRow to="/settings/diagnostic-log" icon={<FileText size={20} />} title="Diagnostic log" value="Helps find bugs" />
++            )}
+           </Card>
+         )}
+ 
 diff --git a/desktop/build/installer.nsh b/desktop/build/installer.nsh
 deleted file mode 100644
 index 0b13e11..0000000
@@ -118,7 +159,7 @@ index c365dd8..8be3232 100644
    maintainer: Kushagra Singh
    synopsis: Music player for YouTube Music
 diff --git a/desktop/package.json b/desktop/package.json
-index 11aa54e..97ed683 100644
+index 11aa54e..52d2ddf 100644
 --- a/desktop/package.json
 +++ b/desktop/package.json
 @@ -1,8 +1,9 @@
@@ -128,7 +169,7 @@ index 11aa54e..97ed683 100644
    "private": true,
 -  "version": "1.12.0",
 -  "description": "BitChord for Windows, macOS and Linux",
-+  "version": "1.12.1",
++  "version": "1.12.2",
 +  "description": "BitChord Plus for Windows and macOS",
    "author": "Kushagra Singh",
    "homepage": "https://bitchord.in",
@@ -261,7 +302,7 @@ index 230b651..ed15ba8 100644
      vcHead.writeUInt32LE(vendor.byteLength, 0);
      vendor.copy(vcHead, 4);
 diff --git a/desktop/src/main.ts b/desktop/src/main.ts
-index 9c11ae4..8da5d33 100644
+index 9c11ae4..3ca3253 100644
 --- a/desktop/src/main.ts
 +++ b/desktop/src/main.ts
 @@ -1,4 +1,6 @@
@@ -272,7 +313,20 @@ index 9c11ae4..8da5d33 100644
  import { chromeUserAgent, EXTENSION_ORIGIN, extensionStorage, setTabsHost } from './browserShim';
  
  import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
-@@ -104,6 +106,9 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
+@@ -13,10 +15,11 @@ import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
+ import { installRules } from '../../extension/lib/rules';
+ import { installEngine, type RequestContext } from './dnr';
+ import { releaseMemoryWhileHidden } from './memory';
+-import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
++import { attachTrayWindow, closeToTray, desktopSettings, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
+ import { setUpThumbar, type ThumbarController } from './thumbar';
+ import { ensureAppFolders } from './appPaths';
+ import { detectDesktopLogHeading } from './deviceInfo';
++import { sayGoodbye, serveDiagnostics, setDiagnosticLog, setUpDiagnostics, watchWindow } from './diagnostics';
+ import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
+ import { configFlush, configGet, configSet } from './configStore';
+ import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
+@@ -104,6 +107,9 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
  // minutes. Measured: 273 MB → 123 MB in the page's process.
  app.commandLine.appendSwitch('js-flags', '--expose-gc');
  
@@ -282,7 +336,7 @@ index 9c11ae4..8da5d33 100644
  if (!app.requestSingleInstanceLock()) app.quit();
  
  let mainWindow: BrowserWindow | null = null;
-@@ -315,7 +320,7 @@ function createMainWindow(): void {
+@@ -315,7 +321,7 @@ function createMainWindow(): void {
      height: 820,
      minWidth: 760,
      minHeight: 560,
@@ -291,7 +345,40 @@ index 9c11ae4..8da5d33 100644
      show: false,
      backgroundColor: '#000000',
      autoHideMenuBar: true,
-@@ -449,7 +454,7 @@ app.whenReady().then(async () => {
+@@ -340,6 +346,7 @@ function createMainWindow(): void {
+   mainWindow.once('ready-to-show', () => mainWindow?.show());
+   thumbar?.attach(mainWindow);
+   attachTrayWindow(mainWindow);
++  watchWindow(mainWindow);
+ 
+   // Tell the page when the window enters or leaves OS full screen, so the
+   // full-screen player can show or hide its own toggle accordingly.
+@@ -404,9 +411,12 @@ async function serveDesktopSettings(): Promise<void> {
+   const update = await setUpTray(() => mainWindow, createMainWindow);
+   const deviceHeading = detectDesktopLogHeading(app.getVersion());
+   ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? settingsNow() : null));
+-  ipcMain.handle('bitchord-desktop:set-settings', (event, change: unknown) =>
+-    fromPage(event) && change && typeof change === 'object' ? update(change) : null,
+-  );
++  ipcMain.handle('bitchord-desktop:set-settings', async (event, change: unknown) => {
++    if (!fromPage(event) || !change || typeof change !== 'object') return null;
++    const settings = await update(change);
++    if ('diagnosticLog' in change) await setDiagnosticLog(settings.diagnosticLog);
++    return settings;
++  });
+   ipcMain.handle('bitchord-desktop:device-heading', (event) => (fromPage(event) ? deviceHeading : null));
+ }
+ 
+@@ -433,6 +443,8 @@ function serveDownloadedCovers(): void {
+ }
+ 
+ app.whenReady().then(async () => {
++  setUpDiagnostics((await desktopSettings()).diagnosticLog);
++  serveDiagnostics(fromPage);
+   try {
+     ensureAppFolders();
+   } catch (error) {
+@@ -449,7 +461,7 @@ app.whenReady().then(async () => {
    await serveDesktopSettings();
    // BitChord Connect: phones running BitChord on this network (connect/manager.ts).
    serveConnect(() => mainWindow, fromPage);
@@ -300,6 +387,12 @@ index 9c11ae4..8da5d33 100644
    serveUpdates(() => mainWindow, fromPage);
    // Automix's and Karaoke's models, from the BitChord (Android) release on first use (models.ts).
    serveModels(() => mainWindow, fromPage);
+@@ -589,4 +601,5 @@ app.on('before-quit', () => {
+   extensionStorage().flush();
+   flushDesktopSettings();
+   configFlush();
++  sayGoodbye();
+ });
 diff --git a/desktop/src/playbackStore.test.ts b/desktop/src/playbackStore.test.ts
 index 3c7fabd..d83cb27 100644
 --- a/desktop/src/playbackStore.test.ts
@@ -334,6 +427,23 @@ index 3c7fabd..d83cb27 100644
  
      vi.resetModules();
      const fresh = await import('./playbackStore');
+diff --git a/desktop/src/preload.ts b/desktop/src/preload.ts
+index 52adf74..94abb19 100644
+--- a/desktop/src/preload.ts
++++ b/desktop/src/preload.ts
+@@ -51,6 +51,12 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
+     get: () => ipcRenderer.invoke('bitchord-config:get'),
+     set: (patch: unknown) => ipcRenderer.invoke('bitchord-config:set', patch),
+   },
++  diagnostics: {
++    line: (level: string, category: string, track: string | null, message: string) =>
++      ipcRenderer.send('bitchord-diagnostics:line', level, category, track, message),
++    playing: (on: boolean) => ipcRenderer.send('bitchord-diagnostics:playing', on),
++    handOver: () => ipcRenderer.invoke('bitchord-diagnostics:hand-over'),
++  },
+   playback: {
+     get: () => ipcRenderer.invoke('bitchord-playback:get'),
+     set: (state: unknown) => ipcRenderer.invoke('bitchord-playback:set', state),
 diff --git a/desktop/src/tray.test.ts b/desktop/src/tray.test.ts
 index 33997ee..5f6564e 100644
 --- a/desktop/src/tray.test.ts
@@ -348,10 +458,27 @@ index 33997ee..5f6564e 100644
      expect(
        formatTrayTooltip({
 diff --git a/desktop/src/tray.ts b/desktop/src/tray.ts
-index 660bb17..78761fa 100644
+index 660bb17..3cced2a 100644
 --- a/desktop/src/tray.ts
 +++ b/desktop/src/tray.ts
-@@ -210,7 +210,7 @@ export function sameTrayState(a: TrayPlaybackState, b: TrayPlaybackState): boole
+@@ -26,6 +26,8 @@ export interface DesktopSettings {
+   bitPerfectAudio: boolean;
+   bitPerfectDeviceId: string | null;
+   bitPerfectAutoExternalOnly: boolean;
++  /** Whether a diagnostic log is kept (diagnostics.ts). */
++  diagnosticLog: boolean;
+ }
+ 
+ export type TrayRepeatMode = 'off' | 'all' | 'one';
+@@ -82,6 +84,7 @@ const DEFAULTS: DesktopSettings = {
+   bitPerfectAudio: false,
+   bitPerfectDeviceId: null,
+   bitPerfectAutoExternalOnly: true,
++  diagnosticLog: true,
+ };
+ const TRAY_POPUP_WIDTH = 268;
+ const TRAY_POPUP_DEFAULT_HEIGHT = 290;
+@@ -210,7 +213,7 @@ export function sameTrayState(a: TrayPlaybackState, b: TrayPlaybackState): boole
  }
  
  export function formatTrayTooltip(state: TrayPlaybackState): string {
@@ -360,6 +487,14 @@ index 660bb17..78761fa 100644
    const summary = state.artist ? `${state.title} — ${state.artist}` : state.title;
    return `${truncateText(summary, 96)} • BitChord`;
  }
+@@ -568,6 +571,7 @@ export async function setUpTray(
+     current = {
+       ...current,
+       ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }),
++      ...(typeof change.diagnosticLog === 'boolean' && { diagnosticLog: change.diagnosticLog }),
+       ...(typeof change.bitPerfectAudio === 'boolean' && { bitPerfectAudio: change.bitPerfectAudio }),
+       ...(typeof change.bitPerfectAutoExternalOnly === 'boolean' && {
+         bitPerfectAutoExternalOnly: change.bitPerfectAutoExternalOnly,
 diff --git a/desktop/src/updateRelease.test.ts b/desktop/src/updateRelease.test.ts
 index a8f8f5c..9934f61 100644
 --- a/desktop/src/updateRelease.test.ts
