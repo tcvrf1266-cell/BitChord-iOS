@@ -1,6 +1,6 @@
 name: Mac
 
-# Trial: does the iPhone and iPad app compile for the Mac (Mac Catalyst)? Not part of any release.
+# Trial: the iPhone and iPad app on the Mac (Mac Catalyst), compiled and opened. Not part of any release.
 on:
   push:
     paths:
@@ -44,12 +44,45 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             COMPILER_INDEX_STORE_ENABLE=NO ENABLE_TESTABILITY=NO \
             SUPPORTS_MACCATALYST=YES DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER=NO \
-            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO \
             DEBUG_INFORMATION_FORMAT=dwarf GCC_GENERATE_DEBUGGING_SYMBOLS=NO > "$RUNNER_TEMP/mac.log" 2>&1 || failed=1
           # Every error once, with the file it is in, and what they are about.
           grep -E ': (fatal )?error:|^(ld|error|clang): ?' "$RUNNER_TEMP/mac.log" | sed "s#$PWD/##" | sort -u > "$RUNNER_TEMP/errors.txt" || true
           wc -l < "$RUNNER_TEMP/errors.txt"; head -150 "$RUNNER_TEMP/errors.txt"; tail -5 "$RUNNER_TEMP/mac.log"
           exit "${failed:-0}"
+      - name: Open it
+        run: |
+          APP=.derived-mac/Build/Products/Debug-maccatalyst/BitChord.app
+          OUT="$RUNNER_TEMP/pictures"; mkdir -p "$OUT"
+          # An extension only runs when it is signed by a team.
+          rm -rf "$APP/Contents/PlugIns"
+          find "$APP/Contents" \( -name '*.dylib' -o -name '*.framework' \) -prune -exec codesign --force --sign - {} \;
+          codesign --force --sign - --entitlements App/Config/BitChordMac.entitlements "$APP"
+          codesign -d --entitlements - "$APP" 2>&1 | tail -20
+          du -sh "$APP"; plutil -p "$APP/Contents/Info.plist" | grep -E 'Minimum|Identifier|Version'
+          show() { # name, seconds, arguments
+            local name=$1 wait=$2; shift 2
+            "$APP/Contents/MacOS/BitChord" -AppleLanguages '(it)' -AppleLocale it_IT "$@" > "$OUT/$name.txt" 2>&1 &
+            local pid=$!
+            sleep "$wait"
+            screencapture -x "$OUT/$name.png"
+            if kill -0 $pid 2>/dev/null; then ps -o rss=,%cpu= -p $pid | sed "s/^/$name: running, /"; kill $pid; else echo "$name: gone"; fi
+            wait $pid 2>/dev/null || true
+          }
+          show avvio 30
+          show esplora 20 -browseOpen explore
+          show cerca 20 -browseOpen search:lucio+dalla
+          show account 15 -accountOpen account
+          show libreria 15 -accountOpen library -accountDemo
+          cp ~/Library/Logs/DiagnosticReports/BitChord* "$OUT/" 2>/dev/null || true
+          find ~/Library/Containers/com.music.bitchord/Data -maxdepth 4 -not -path '*/Caches/*' | head -60 || true
+          find ~/Library/Containers/com.music.bitchord/Data -name '*.log' -exec cp {} "$OUT/" \; || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mac-pictures
+          path: ${{ runner.temp }}/pictures
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
