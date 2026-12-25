@@ -15,9 +15,6 @@ struct MacCommands: Commands {
     var body: some Commands {
         // One window: every window would show the same page of the same player.
         CommandGroup(replacing: .newItem) {}
-        CommandGroup(replacing: .textFormatting) {}
-        // Its Find has the shortcut the app's own search answers.
-        CommandGroup(replacing: .textEditing) {}
         CommandGroup(replacing: .help) {}
         CommandGroup(replacing: .appSettings) {
             item(L10n.settings + "…", ",") { app in
@@ -55,6 +52,14 @@ struct MacCommands: Commands {
         }
     }
 
+    /// Takes out the system's menus that have nothing to do here. Find would also answer the
+    /// shortcut of the app's own search.
+    @MainActor static func trim(_ builder: any UIMenuBuilder) {
+        for menu in [UIMenu.Identifier.format, .find, .document, .openRecent, .spelling, .substitutions, .transformations, .speech] {
+            builder.remove(menu: menu)
+        }
+    }
+
     private func item(_ title: String, _ key: KeyEquivalent, _ action: @escaping @MainActor (AppModel) -> Void) -> some View {
         Button(title) {
             if let app = AppModel.current { action(app) }
@@ -86,7 +91,7 @@ struct MacWindow: UIViewRepresentable {
 /// without ever being taken from what is being typed.
 final class MacWindowView: UIView, UIGestureRecognizerDelegate {
     var style: UIUserInterfaceStyle = .unspecified {
-        didSet { window?.overrideUserInterfaceStyle = style }
+        didSet { if style != oldValue { dress() } }
     }
 
     private var observers: [any NSObjectProtocol] = []
@@ -110,8 +115,7 @@ final class MacWindowView: UIView, UIGestureRecognizerDelegate {
         observers = []
         click.view?.removeGestureRecognizer(click)
         guard let window else { return }
-        // The title bar follows the window's style, not the one SwiftUI gives its content.
-        window.overrideUserInterfaceStyle = style
+        dress()
         window.windowScene?.titlebar?.titleVisibility = .hidden
         window.windowScene?.sizeRestrictions?.minimumSize = CGSize(width: 480, height: 620)
         for name in [UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification, UIWindow.didBecomeKeyNotification] {
@@ -122,6 +126,22 @@ final class MacWindowView: UIView, UIGestureRecognizerDelegate {
         // A web page that closes says nothing; the next click anywhere gives the keyboard back.
         window.addGestureRecognizer(click)
         takeKeyboardSoon()
+    }
+
+    /// Gives the title bar, the menus and the system's dialogs the app's own light or dark: they
+    /// belong to AppKit, which only knows the Mac's.
+    private func dress() {
+        window?.overrideUserInterfaceStyle = style
+        guard let app = (NSClassFromString("NSApplication") as? NSObject.Type)?.value(forKey: "sharedApplication") as? NSObject else { return }
+        let name: String? = switch style {
+        case .light: "NSAppearanceNameAqua"
+        case .dark: "NSAppearanceNameDarkAqua"
+        default: nil
+        }
+        let appearance = name.flatMap {
+            (NSClassFromString("NSAppearance") as? NSObject.Type)?.perform(NSSelectorFromString("appearanceNamed:"), with: $0)?.takeUnretainedValue()
+        }
+        app.setValue(appearance, forKey: "appearance")
     }
 
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }

@@ -5,28 +5,29 @@ import Foundation
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 
-func press(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
-    for down in [true, false] {
-        let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
-        event?.flags = flags
-        event?.post(tap: .cghidEventTap)
-        usleep(40_000)
-    }
+func post(_ code: CGKeyCode, _ down: Bool, _ flags: CGEventFlags, _ text: UniChar? = nil) {
+    let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+    if var text { event?.keyboardSetUnicodeString(stringLength: 1, unicodeString: &text) }
+    event?.flags = flags
+    event?.post(tap: .cghidEventTap)
+    usleep(40_000)
+}
+
+/// With the command key really going down and up: left to the flags alone it stays pressed for
+/// whatever comes after, and a space then opens Spotlight.
+func press(_ code: CGKeyCode, command: Bool) {
+    if command { post(55, true, .maskCommand) }
+    for down in [true, false] { post(code, down, command ? .maskCommand : []) }
+    if command { post(55, false, []) }
 }
 
 switch arguments.first {
 case "key":
-    press(CGKeyCode(arguments[1])!, arguments.contains("cmd") ? .maskCommand : [])
+    press(CGKeyCode(arguments[1])!, command: arguments.contains("cmd"))
 case "type":
     for character in arguments[1].utf16 {
-        for down in [true, false] {
-            // The space bar's own code: what is tested is who gets it.
-            let event = CGEvent(keyboardEventSource: nil, virtualKey: character == 32 ? 49 : 0, keyDown: down)
-            var unit = character
-            event?.keyboardSetUnicodeString(stringLength: 1, unicodeString: &unit)
-            event?.post(tap: .cghidEventTap)
-            usleep(30_000)
-        }
+        // The space bar's own code: what is tested is who gets it.
+        for down in [true, false] { post(character == 32 ? 49 : 0, down, [], character) }
     }
 case "click", "right":
     let point = CGPoint(x: Double(arguments[1])!, y: Double(arguments[2])!)
