@@ -9745,10 +9745,10 @@ index 0000000..147d0bc
 +    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
 new file mode 100644
-index 0000000..71b08b1
+index 0000000..e828473
 --- /dev/null
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
-@@ -0,0 +1,464 @@
+@@ -0,0 +1,483 @@
 +package com.music.bitchord.ui.remote
 +
 +import androidx.compose.foundation.ExperimentalFoundationApi
@@ -9778,8 +9778,10 @@ index 0000000..71b08b1
 +import androidx.compose.ui.focus.focusRestorer
 +import androidx.compose.ui.focus.onFocusChanged
 +import androidx.compose.ui.input.key.Key
++import androidx.compose.ui.input.key.KeyEvent
 +import androidx.compose.ui.input.key.KeyEventType
 +import androidx.compose.ui.input.key.key
++import androidx.compose.ui.input.key.onKeyEvent
 +import androidx.compose.ui.input.key.onPreviewKeyEvent
 +import androidx.compose.ui.input.key.type
 +import androidx.compose.ui.platform.LocalDensity
@@ -9811,6 +9813,9 @@ index 0000000..71b08b1
 +    /** OK is down. A long press opens a menu, which must not take the rest of that press as its own. */
 +    internal var okHeld = false
 +
++    /** The OK going down is the same one repeating, as a held key does. */
++    internal var okRepeats = false
++
 +    /**
 +     * The OK being let go was held as long as a long press, by the remote's own clock. A slow TV can
 +     * be so busy that it gets the press and its end together, and would take a hold for a click.
@@ -9839,19 +9844,33 @@ index 0000000..71b08b1
 +    if (RemoteControl.active) {
 +        onPreviewKeyEvent {
 +            if (it.type == KeyEventType.KeyDown) RemoteControl.keys++
-+            if (it.key in OK) RemoteControl.okHeld = it.type == KeyEventType.KeyDown
++            noteOk(it)
 +            // OK can replace the page, and a list that goes away with the focus in it isn't asked
 +            // to remember its item first.
 +            if (it.type == KeyEventType.KeyDown && it.key in OK) {
 +                RemoteControl.lists.forEach { list -> runCatching { list.saveFocusedChild() } }
 +            }
 +            false
-+        }.remembers(RemoteControl.screen)
++        }.keepsWhileHeld().remembers(RemoteControl.screen)
 +    } else {
 +        this
 +    }
 +
 +private val OK = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
++
++private fun noteOk(event: KeyEvent) {
++    if (event.key !in OK) return
++    val down = event.type == KeyEventType.KeyDown
++    RemoteControl.okRepeats = down && RemoteControl.okHeld
++    RemoteControl.okHeld = down
++}
++
++/**
++ * Compose takes an OK that nobody wanted for a step into what is focused. The repeats of a held one
++ * are just that: they would move a row's focus to its ⋮, and the menu the hold is for never opened.
++ */
++private fun Modifier.keepsWhileHeld(): Modifier =
++    onKeyEvent { it.key in OK && it.type == KeyEventType.KeyDown && RemoteControl.okRepeats }
 +
 +/**
 + * The pages, without the bars that float over them. Up and down lead to the bars; past the last
@@ -10067,11 +10086,11 @@ index 0000000..71b08b1
 +    }
 +    return onPreviewKeyEvent {
 +        if (it.key !in OK) return@onPreviewKeyEvent false
-+        RemoteControl.okHeld = it.type == KeyEventType.KeyDown
++        noteOk(it)
 +        val old = pressedBefore
 +        if (!RemoteControl.okHeld) pressedBefore = false
 +        old
-+    }.focusRequester(layer)
++    }.keepsWhileHeld().focusRequester(layer)
 +        .onFocusChanged { if (it.hasFocus) entered = true }
 +        .focusProperties { onExit = { if (open) cancelFocusChange() } }
 +        .focusGroup()
@@ -10540,7 +10559,7 @@ index 975955b..e688b51 100644
              }
          }
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index 9300ab9..fce133b 100644
+index d728cc5..fe46c0d 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,7 +88,7 @@ android {
@@ -10550,8 +10569,8 @@ index 9300ab9..fce133b 100644
 -        minSdk = 26
 +        minSdk = 28
          targetSdk = 36
-         versionCode = 4811
-         versionName = "1.12.0.11"
+         versionCode = 4812
+         versionName = "1.12.0.12"
 @@ -98,6 +98,12 @@ android {
          // Last.fm credentials are supplied locally and never committed.
          buildConfigField("String", "LASTFM_API_KEY", "\"${lastfmApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
@@ -14505,10 +14524,10 @@ index 0000000..4de44ac
 +}
 diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
 new file mode 100644
-index 0000000..acabcc2
+index 0000000..c9e55f0
 --- /dev/null
 +++ b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-@@ -0,0 +1,577 @@
+@@ -0,0 +1,621 @@
 +package com.music.bitchord.ui.remote
 +
 +import android.app.Application
@@ -14572,6 +14591,7 @@ index 0000000..acabcc2
 +import com.music.bitchord.ui.components.HeldItem
 +import com.music.bitchord.ui.components.LongPressOrigin
 +import com.music.bitchord.ui.components.MessageState
++import com.music.bitchord.ui.components.SongRow
 +import com.music.bitchord.ui.components.longPressMenuClickable
 +import com.music.bitchord.ui.tv.remote.timed
 +import com.music.bitchord.ui.AndroidAppUiHost
@@ -14635,6 +14655,30 @@ index 0000000..acabcc2
 +        anAiPlaylistIsAskedForLookedAtAndKept(activity)
 +        theLibraryLeadsToTheAiCard(activity)
 +        retryLeadsToWhatItLoaded(activity)
++        holdingOkOnASongStaysOnTheSong()
++    }
++
++    /**
++     * A song has a ⋮ inside it, and Compose takes an OK nobody wants for a step into what is focused.
++     * The repeats of a hold went there, and when a busy TV heard its end early nothing happened at all.
++     */
++    private fun holdingOkOnASongStaysOnTheSong() {
++        page = "songs"
++        settle()
++        RemoteControl.page.requestFocus()
++        settle(100)
++        assertEquals("song1", press(DOWN))
++        KeyEvent(1000, 1000, KeyEvent.ACTION_DOWN, OK, 0).timed { window.dispatchKeyEvent(it) }
++        settle(100)
++        KeyEvent(1000, 1500, KeyEvent.ACTION_DOWN, OK, 1).timed { window.dispatchKeyEvent(it) }
++        assertEquals("song1", focused)
++        KeyEvent(1000, 1900, KeyEvent.ACTION_UP, OK, 0).timed { window.dispatchKeyEvent(it) }
++        settle(800)
++        assertEquals("menu0", focused)
++        menu = false
++        settle()
++        assertEquals("song1", focused)
++        chosen = ""
 +    }
 +
 +    private fun arrowsGoFromTheBarsIntoThePage() {
@@ -14929,6 +14973,7 @@ index 0000000..acabcc2
 +                            }
 +                        }
 +                        "library" -> Library(lists.getOrPut(page) { LazyListState() })
++                        "songs" -> Songs(lists.getOrPut(page) { LazyListState() })
 +                        "tiles" -> Tiles(lists.getOrPut(page) { LazyListState() })
 +                        else -> Shelves(page, lists.getOrPut(page) { LazyListState() })
 +                    }
@@ -15034,6 +15079,24 @@ index 0000000..acabcc2
 +            links = listOf("Downloads", "Local").map { LibraryLink(ShelfItem(it, "", null, null, null), BitChordIcons.Plus) },
 +            deviceItems = emptyList(),
 +        )
++    }
++
++    @Composable
++    private fun Songs(state: LazyListState) {
++        LazyColumn(Modifier.remoteList().fillMaxSize(), state) {
++            item { Spacer(Modifier.height(100.dp)) }
++            items(5) { n ->
++                SongRow(
++                    song = Song(videoId = "v$n", title = "Song $n", artist = "", thumbnailUrl = null),
++                    onClick = { chosen = "song$n" },
++                    modifier = Modifier.stop("song$n"),
++                    onLongPress = {
++                        held = LongPressOrigin.consume()
++                        menu = true
++                    },
++                )
++            }
++        }
 +    }
 +
 +    /** Rows that are laid out whole, like Explore's. */
