@@ -2551,6 +2551,24 @@ index 10bfb24..3694b43 100644
  // Automix's models are fetched when it is switched on, or at launch if it already is (the
  // phone's AutomixModels.install); until they are here songs crossfade at their ends.
  usePlayer.subscribe((state, before) => {
+diff --git a/app/src/styles/global.css b/app/src/styles/global.css
+index 9c073ab..f1aa996 100644
+--- a/app/src/styles/global.css
++++ b/app/src/styles/global.css
+@@ -507,6 +507,13 @@
+   }
+ }
+ 
++/* A story card's clock (replay/ReplayStories.tsx). */
++@keyframes replay-fill {
++  from {
++    transform: scaleX(0);
++  }
++}
++
+ /*
+  * The phone's lyric typeface (SF Pro Display, app/src/main/res/font), cut to
+  * Latin, Greek and Cyrillic. Other scripts fall through to DM Sans and the
 diff --git a/app/vite.config.ts b/app/vite.config.ts
 index 08698e0..62ac48d 100644
 --- a/app/vite.config.ts

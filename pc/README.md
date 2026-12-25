@@ -56,6 +56,10 @@ files the iPhone and the television write. Each device shares only its own month
 profile sync, and the charts add them up when they are read. `artists.ts` looks up the artists'
 pictures (YouTube Music) and genres (MusicBrainz, which can be turned off).
 
+`app/src/replay/` is the Replay as a run of cards: `story.ts` says what each card holds, `poster.ts`
+draws it on a 1080 × 1920 canvas at the iPhone's coordinates, and `ReplayStories.tsx` shows that same
+picture on the screen, copies it and saves it.
+
 ## Explore and Radio
 
 Explore puts YouTube Music's charts, new releases and moods on one page. Radio is the account's

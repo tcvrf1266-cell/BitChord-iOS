@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChartNoAxesColumn } from 'lucide-react';
+import { ChartNoAxesColumn, Image, Play } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { PageHeader } from '@/components/PageHeader';
@@ -9,7 +9,11 @@ import { playList } from '@/components/music/play';
 import { EmptyState } from '@/components/music/States';
 import type { Track } from '@/data/music/types';
 import { desktop, type HeardSong, type ReplayEntry, type ReplayPeriod, type ReplaySummary } from '@/desktop';
+import { useYtAuth } from '@/extension/useYtAuth';
 import { useReplaySettings } from '@/playback/listening';
+import { ReplayStories } from '@/replay/ReplayStories';
+import type { StoryPage } from '@/replay/story';
+import { day, grouped, hour, monthName, periodName, plays, time } from '@/replay/words';
 import { artistPageFor } from '@/shell/nowPlayingLinks';
 
 /** What the listener has played, on this computer and on every device of their profile. */
@@ -29,6 +33,7 @@ export default function ReplayPage() {
           detail={period === 'always' ? 'Listen a little more, and BitChord turns it into your Replay.' : 'Nothing in this period yet: try a longer one.'}
         />
       )}
+      {data && data.songs.length > 0 && <Stories summary={data} />}
       {data && data.songs.length > 0 && <Charts summary={data} />}
       {!data && !isPending && <EmptyState title="Couldn’t read your Replay" />}
     </>
@@ -80,11 +85,44 @@ function PeriodTabs({ period, onChange }: { period: ReplayPeriod; onChange: (per
   );
 }
 
+/** The Replay as a run of cards, with its songs playing, and as a picture to share. */
+function Stories({ summary }: { summary: ReplaySummary }) {
+  const [open, setOpen] = useState<{ summary: ReplaySummary; start: StoryPage } | null>(null);
+  const auth = useYtAuth();
+  // The charts keep counting: the cards stay on the ones they were opened with.
+  const show = (start: StoryPage) => setOpen({ summary, start });
+  const look = 'flex items-center gap-2 rounded-pill px-4 py-2 type-callout-emphasized transition-[background-color,opacity] duration-150';
+  return (
+    <div className="mx-(--body-gutter) mb-7 flex flex-wrap gap-3">
+      <button
+        type="button"
+        className={`${look} bg-key text-white hover:opacity-90`}
+        onClick={() => {
+          playList(summary.songs.map(toTrack), 0, SOURCE);
+          show('intro');
+        }}
+      >
+        <Play size={14} fill="currentColor" aria-hidden="true" />
+        Play your Replay
+      </button>
+      <button type="button" className={`${look} bg-quinary hover:bg-quaternary`} onClick={() => show('everything')}>
+        <Image size={15} aria-hidden="true" />
+        Share as a picture
+      </button>
+      {open && (
+        <ReplayStories summary={open.summary} period={open.summary.period} start={open.start} holder={auth.state === 'ready' ? (auth.auth.active?.name ?? null) : null} onClose={() => setOpen(null)} />
+      )}
+    </div>
+  );
+}
+
+const SOURCE = { source: { title: 'Replay', type: 'other' } } as const;
+
 function Charts({ summary }: { summary: ReplaySummary }) {
   const navigate = useNavigate();
   const genresOn = useReplaySettings((s) => s.genres);
   const { songs, artists, albums, genres } = summary;
-  const play = (index: number) => playList(songs.map(toTrack), index, { source: { title: 'Replay', type: 'other' } });
+  const play = (index: number) => playList(songs.map(toTrack), index, SOURCE);
   // Few rows know their page: the name does for the others.
   const openArtist = ({ browseId, title }: ReplayEntry) =>
     void artistPageFor('src:', { name: title, id: browseId }).then((href) => navigate(href));
@@ -245,8 +283,6 @@ function Count({ label, value }: { label: string; value: number }) {
   );
 }
 
-// ---- Words ------------------------------------------------------------------------------
-
 const toTrack = (song: HeardSong): Track => ({
   videoId: song.id,
   title: song.title,
@@ -258,28 +294,3 @@ const toTrack = (song: HeardSong): Track => ({
   index: null,
   plays: null,
 });
-
-const grouped = (value: number) => Math.floor(value).toLocaleString();
-
-/** Minutes, then hours, then minutes again: past a day they are read as an amount. */
-function time(ms: number): string {
-  const minutes = Math.floor(ms / 60_000);
-  if (minutes < 60) return `${minutes} min`;
-  if (minutes < 1_440) return `${Math.floor(minutes / 60)} hr ${minutes % 60} min`;
-  return `${grouped(minutes)} min`;
-}
-
-const plays = (count: number) => (count === 1 ? '1 play' : `${count} plays`);
-
-const hour = (at: number) => new Date(2026, 0, 1, at).toLocaleTimeString(undefined, { hour: 'numeric' });
-
-const dated = (iso: string) => new Date(`${iso}T12:00:00`);
-const day = (iso: string) => dated(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
-const monthName = (month: string) => dated(`${month}-01`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-
-function periodName(period: ReplayPeriod): string {
-  const now = new Date();
-  if (period === 'week') return 'This week';
-  if (period === 'month') return now.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-  return period === 'year' ? String(now.getFullYear()) : 'All time';
-}
