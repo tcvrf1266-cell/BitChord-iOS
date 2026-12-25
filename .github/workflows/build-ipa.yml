@@ -27,6 +27,10 @@ on:
         description: Ignore the build cache and compile everything
         type: boolean
         default: false
+      tries:
+        description: "How many times to queue again while GitHub has no Mac for it (it gives up on a job after 15 minutes)"
+        required: false
+        default: "1"
 
 permissions:
   # Publishing the IPAs as the test-build prerelease (release mode).
@@ -204,3 +208,35 @@ jobs:
           gh release upload "$TAG" build/BitChord-full.ipa build/BitChord-lite.ipa build/source.json --clobber
           echo "Source: $BASE/source.json"
           echo "IPA: $BASE/BitChord-full.ipa"
+
+  # As in tests.yml: a build no Mac took ends by itself after 15 minutes. With `tries` left it is
+  # queued again: only then, never after a failure of its own or a cancellation.
+  again:
+    name: Queue again
+    needs: [build]
+    if: always() && inputs.tries > 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      - name: Queue again if no Mac took it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIES: ${{ inputs.tries }}
+          MODE: ${{ inputs.mode }}
+          RUNNER_LABEL: ${{ inputs.runner }}
+          CLEAN: ${{ inputs.clean }}
+        run: |
+          REPO="repos/$GITHUB_REPOSITORY"
+          WAITED=no
+          for id in $(gh api "$REPO/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[] | select(.conclusion == "cancelled" or .conclusion == "failure") | .id'); do
+            if gh api "$REPO/check-runs/$id/annotations" --jq '.[].message' | grep -q "not acquired by Runner"; then WAITED=yes; fi
+          done
+          echo "no Mac took it: $WAITED, tries left: $((TRIES - 1))"
+          if [ "$WAITED" = yes ]; then
+            gh api -X POST "$REPO/actions/workflows/build-ipa.yml/dispatches" -f "ref=$GITHUB_REF_NAME" \
+              -f "inputs[mode]=$MODE" -f "inputs[runner]=$RUNNER_LABEL" -f "inputs[clean]=$CLEAN" \
+              -f "inputs[tries]=$((TRIES - 1))"
+          fi

@@ -252,7 +252,7 @@ enum TopPicksBuilder {
                 // Each release shelf is newest first, so only its lead card is a candidate.
                 guard let item = shelf.items.first, item.browseId?.hasPrefix("MPRE") == true else { continue }
                 candidates.append(Candidate(rank: rank, artist: entry.0.name, item: item, year: yearOf(item.subtitle),
-                                            single: item.subtitle.lowercased().contains("single")))
+                                            single: item.subtitle.components(separatedBy: " • ").contains { RowKind(word: $0) == .single }))
             }
         }
         // Newest year first; within a year a single wins, then the higher-ranked artist.
