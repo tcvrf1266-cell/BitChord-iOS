@@ -1,0 +1,94 @@
+name: PC
+
+# Builds our app for Windows (pc/README.md), installs it on GitHub's own Windows, opens every page
+# with pictures, and puts the installer on the `pc` release, where the app looks for its updates.
+on:
+  push:
+    paths:
+      - 'pc/**'
+      - '.github/workflows/pc.yml'
+
+concurrency:
+  group: pc-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Prepare the source
+        run: |
+          pc/prepare.sh "$RUNNER_TEMP/src"
+          cp pc/smoke.mjs "$RUNNER_TEMP/smoke.mjs"
+      - name: Install what it needs
+        working-directory: ${{ runner.temp }}/src
+        run: |
+          node --version
+          npm install --global pnpm@12.11.2
+          pnpm install --frozen-lockfile
+          # The Bit-Perfect engine links against Node's own library.
+          npx --yes node-gyp install
+      - name: Check
+        working-directory: ${{ runner.temp }}/src
+        run: |
+          pnpm --filter @bitchord/app --filter @bitchord/desktop typecheck
+          pnpm --filter @bitchord/app --filter @bitchord/desktop test
+      - name: Build
+        working-directory: ${{ runner.temp }}/src
+        env:
+          # The server of Listen Together: the listener can write their own in the app's settings.
+          VITE_PARTY_SERVER_URL: ${{ secrets.VITE_PARTY_SERVER_URL || vars.VITE_PARTY_SERVER_URL || 'https://party.example.com' }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          pnpm --filter @bitchord/desktop build:app
+          test -f desktop/out/wasapi_exclusive.node
+          cd desktop
+          pnpm exec electron-builder --win --publish never
+          ls -la release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: ${{ runner.temp }}/src/desktop/release/*.exe
+          if-no-files-found: error
+      - name: Install it and open every page
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem "$env:RUNNER_TEMP/src/desktop/release/BitChordPlusPC-*.exe").FullName
+          Start-Process -Wait $setup -ArgumentList '/S'
+          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'BitChord Plus.exe' | Select-Object -First 1
+          if (-not $app) { throw 'not installed' }
+          Write-Host $app.FullName ("{0:N0} MB" -f ((Get-ChildItem $app.DirectoryName -Recurse | Measure-Object Length -Sum).Sum / 1MB))
+          node "$env:RUNNER_TEMP/smoke.mjs" pictures $app.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # What it leaves behind when it is removed.
+          Start-Process -Wait (Get-ChildItem $app.DirectoryName -Filter 'Uninstall*.exe').FullName -ArgumentList '/S'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures
+          path: pictures
+
+  publish:
+    needs: windows
+    if: github.ref == 'refs/heads/claude/project-thread-lsvf86'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+          path: installer
+      - run: pc/publish.sh installer/BitChordPlusPC-*.exe

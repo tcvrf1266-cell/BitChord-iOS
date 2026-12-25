@@ -1,0 +1,218 @@
+diff --git a/app/src/components/BackButton.tsx b/app/src/components/BackButton.tsx
+index 67796f6..7bbe10d 100644
+--- a/app/src/components/BackButton.tsx
++++ b/app/src/components/BackButton.tsx
+@@ -2,7 +2,7 @@ import { ChevronLeft } from 'lucide-react';
+ import { useNavigate } from 'react-router';
+ 
+ const base =
+-  'inline-grid size-9 flex-none place-items-center rounded-full transition-[background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-key';
++  '[-webkit-app-region:no-drag] inline-grid size-9 flex-none place-items-center rounded-full transition-[background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-key';
+ 
+ const variants = {
+   // On the page: the same quiet grey circle as the artwork actions.
+diff --git a/app/src/components/music/SearchField.tsx b/app/src/components/music/SearchField.tsx
+index 4c8f065..4c5bd1b 100644
+--- a/app/src/components/music/SearchField.tsx
++++ b/app/src/components/music/SearchField.tsx
+@@ -1,6 +1,7 @@
+ import { Search, X } from 'lucide-react';
+ import { useCallback, useEffect, useId, useRef, useState } from 'react';
+ import { useNavigate } from 'react-router';
++import { desktop } from '@/desktop';
+ import { useSuggestions } from '@/data/music/queries';
+ import type { MusicItem } from '@/data/music/types';
+ import { Artwork } from './Artwork';
+@@ -58,7 +59,7 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch:
+   };
+ 
+   return (
+-    <div className="relative w-[min(492px,100%)]">
++    <div className="relative w-[min(492px,100%)] [-webkit-app-region:no-drag]">
+       <form
+         className="relative flex items-center"
+         role="search"
+@@ -72,6 +73,8 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch:
+           ref={input}
+           className="h-[38px] w-full rounded-pill border border-search-border bg-page pt-1.5 pr-[30px] pb-[5px] pl-7 type-body text-primary placeholder:text-tertiary [&::-webkit-search-cancel-button]:hidden"
+           type="search"
++          // On a computer the keyboard is always there: opening Search is enough to type.
++          autoFocus={Boolean(desktop) && !initial}
+           value={value}
+           placeholder="Artists, Songs, Lyrics, and More"
+           aria-label="Search"
+diff --git a/app/src/data/music/mappers.ts b/app/src/data/music/mappers.ts
+index 009ef1a..01c6e0c 100644
+--- a/app/src/data/music/mappers.ts
++++ b/app/src/data/music/mappers.ts
+@@ -263,7 +263,7 @@ export function mapTrack(node: unknown): Track | null {
+   const index = Number.parseInt(text(n.index), 10);
+   const plays = n.flex_columns
+     ?.map((c) => text(c.title))
+-    .find((t) => /\b(plays|views)$/i.test(t));
++    .find((t) => /\b(plays|views|riproduzioni|riproduzione|visualizzazioni|visualizzazione)$/i.test(t));
+   const statedArtists = artistsOf(n.artists ?? n.authors);
+   return {
+     videoId: n.id,
+@@ -308,7 +308,7 @@ function menuActions(menu: unknown): Pick<Track, 'removal' | 'historyToken'> {
+         }
+       }
+     }
+-    const history = underHistory || /history/i.test(label(o));
++    const history = underHistory || /history|cronologia/i.test(label(o));
+     if (typeof o.feedbackToken === 'string') {
+       anyToken ??= o.feedbackToken;
+       if (history) labelled ??= o.feedbackToken;
+@@ -538,7 +538,7 @@ export function mapSearch(search: { contents?: readonly unknown[] | null }): Sea
+       const id = link?.browseId ?? videoId;
+       if (id) {
+         const subtitle = text(card.subtitle);
+-        const base = kindOf(/^Artist/i.test(subtitle) ? 'artist' : /^Album|^Single|^EP/i.test(subtitle) ? 'album' : /^Playlist/i.test(subtitle) ? 'playlist' : videoId ? (/^Video/i.test(subtitle) ? 'video' : 'song') : undefined, id);
++        const base = kindOf(/^Artist/i.test(subtitle) ? 'artist' : /^Album|^Single|^Singolo|^EP/i.test(subtitle) ? 'album' : /^Playlist/i.test(subtitle) ? 'playlist' : videoId ? (/^Video/i.test(subtitle) ? 'video' : 'song') : undefined, id);
+         // Only a song or video card is read again: one the subtitle bills as an
+         // artist, album or playlist keeps that kind, even with a watch endpoint.
+         const classified = videoId && (base === 'song' || base === 'video')
+@@ -634,8 +634,11 @@ export function mapCategories(raw: unknown): CategoryGroup[] {
+           | undefined;
+         const browse = button?.clickCommand?.browseEndpoint;
+         if (!button || !browse?.browseId) continue;
++        const title = button.buttonText?.runs?.map((r) => r.text).join('') ?? '';
++        // YouTube adds this one in winter; BitChord Plus has nothing seasonal.
++        if (/^(christmas|natale|natalizi[ao]?)$/i.test(title)) continue;
+         categories.push({
+-          title: button.buttonText?.runs?.map((r) => r.text).join('') ?? '',
++          title,
+           color: argbToCss(button.solid?.leftStripeColor ?? 0xff444444),
+           link: { browseId: browse.browseId, params: browse.params ?? null },
+         });
+diff --git a/app/src/data/music/songInfo.ts b/app/src/data/music/songInfo.ts
+index 2eb0fea..fac26e0 100644
+--- a/app/src/data/music/songInfo.ts
++++ b/app/src/data/music/songInfo.ts
+@@ -258,7 +258,7 @@ function findCreditsBrowseEndpoint(root: unknown, videoId: string): { browseId:
+     }
+     for (const nav of items) {
+       const browse = (nav.navigationEndpoint as Raw | undefined)?.browseEndpoint as Raw | undefined;
+-      if (browse && /credit/i.test(nodeText(nav)) && typeof browse.browseId === 'string') {
++      if (browse && /credit|riconosciment/i.test(nodeText(nav)) && typeof browse.browseId === 'string') {
+         return {
+           browseId: browse.browseId,
+           ...(typeof browse.params === 'string' ? { params: browse.params } : {}),
+diff --git a/app/src/pages/ArtistPage.tsx b/app/src/pages/ArtistPage.tsx
+index 85bdaa8..77dc465 100644
+--- a/app/src/pages/ArtistPage.tsx
++++ b/app/src/pages/ArtistPage.tsx
+@@ -140,7 +140,7 @@ function pickLatestRelease(shelves: Shelf[]): MusicItem | null {
+ }
+ 
+ function extractSongCount(meta: string | undefined, trackCount: number | undefined): string | null {
+-  const match = meta?.match(/\b(\d+)\s+songs?\b/i);
++  const match = meta?.match(/\b(\d+)\s+(?:songs?|bran[io])\b/i);
+   if (match) {
+     const count = Number(match[1]);
+     return `${count} ${count === 1 ? 'song' : 'songs'}`;
+diff --git a/app/src/playback/youtube/innertube.ts b/app/src/playback/youtube/innertube.ts
+index e5a4464..d498826 100644
+--- a/app/src/playback/youtube/innertube.ts
++++ b/app/src/playback/youtube/innertube.ts
+@@ -1,3 +1,4 @@
++import { speaksItalian } from '@/i18n/t';
+ import type { Innertube, Types } from 'youtubei.js/web';
+ import { getBridge } from '@/extension/bridge';
+ import { ensureYtAuth, identityOf, noteMusicIdentity } from '@/extension/useYtAuth';
+@@ -205,6 +206,8 @@ async function create(fetch: typeof globalThis.fetch = simpleRequestFetch): Prom
+       cache: new UniversalCache(true),
+       fetch,
+       retrieve_player: true,
++      // Titles, shelves and results as a listener from here gets them.
++      lang: speaksItalian() ? 'it' : 'en',
+     });
+     const client = yt.session.context.client;
+     trackLog.i(
+diff --git a/app/src/playback/youtube/resolver.ts b/app/src/playback/youtube/resolver.ts
+index 469b19c..74d5a83 100644
+--- a/app/src/playback/youtube/resolver.ts
++++ b/app/src/playback/youtube/resolver.ts
+@@ -181,7 +181,7 @@ export async function playerRequest(
+ }
+ 
+ /** Why a playability status is a verdict on the track rather than on the client, or null if it isn't. */
+-const AGE_GATE = /confirm your age|age-restricted|inappropriate for some users|sign in to confirm/;
++const AGE_GATE = /confirm your age|age-restricted|inappropriate for some users|sign in to confirm|limiti di età|conferma la tua età|non appropriato/;
+ 
+ function permanentReason(status: string | undefined, reason: string | undefined, signedIn: boolean): string | null {
+   const text = (reason ?? '').toLowerCase();
+@@ -190,11 +190,11 @@ function permanentReason(status: string | undefined, reason: string | undefined,
+       ? 'YouTube won’t serve this age-restricted track to this account. Check the account’s age is verified on YouTube.'
+       : 'This track is age-restricted. Sign in to YouTube Music in this browser to play it.';
+   }
+-  if (/country|region/.test(text)) return 'This track isn’t available in your country';
+-  if (/private/.test(text)) return 'This track is private';
+-  if (/terminated/.test(text)) return 'The channel behind this track was terminated';
++  if (/country|region|paese/.test(text)) return 'This track isn’t available in your country';
++  if (/private|privato/.test(text)) return 'This track is private';
++  if (/terminated|chiuso|chiusura/.test(text)) return 'The channel behind this track was terminated';
+   if (/premium/.test(text)) return 'This track needs YouTube Music Premium';
+-  if (status === 'ERROR' && /removed|no longer available|does not exist/.test(text)) return 'This track was removed from YouTube';
++  if (status === 'ERROR' && /removed|no longer available|does not exist|rimosso|non è più disponibile|non esiste/.test(text)) return 'This track was removed from YouTube';
+   return null;
+ }
+ 
+diff --git a/app/src/shell/AppShell.tsx b/app/src/shell/AppShell.tsx
+index 7c96ce4..cb9c556 100644
+--- a/app/src/shell/AppShell.tsx
++++ b/app/src/shell/AppShell.tsx
+@@ -139,7 +139,9 @@ export function AppShell() {
+       {/* Frameless window drag region for the desktop app. */}
+       {config.desktop && (
+         <div
+-          className="fixed inset-x-0 top-0 z-(--z-web-chrome) h-8"
++          // The system moves the window by this strip; the page itself must still get the
++          // clicks on what lies under it (the search field), which `no-drag` cuts out of it.
++          className="pointer-events-none fixed inset-x-0 top-0 z-(--z-web-chrome) h-8"
+           style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+         />
+       )}
+diff --git a/app/src/shell/Sidebar.tsx b/app/src/shell/Sidebar.tsx
+index fb1debd..e195a76 100644
+--- a/app/src/shell/Sidebar.tsx
++++ b/app/src/shell/Sidebar.tsx
+@@ -257,7 +257,7 @@ export function Sidebar() {
+           <PrefetchLink
+             to="/home"
+             state={{ restoreScroll: true }}
+-            className="inline-flex items-center gap-2 rounded-[6px]"
++            className="inline-flex items-center gap-2 rounded-[6px] [-webkit-app-region:no-drag]"
+             aria-label="BitChord, Home"
+             onClick={(e) => {
+               if (location.pathname === '/home') {
+diff --git a/app/vite.config.ts b/app/vite.config.ts
+index 08698e0..62ac48d 100644
+--- a/app/vite.config.ts
++++ b/app/vite.config.ts
+@@ -3,6 +3,7 @@ import { fileURLToPath, URL } from 'node:url';
+ import tailwindcss from '@tailwindcss/vite';
+ import react from '@vitejs/plugin-react';
+ import { defineConfig, loadEnv } from 'vite';
++import { italian } from './i18n-plugin.mjs';
+ 
+ // The development extension's id, pinned by its manifest `key`
+ // (extension/dev-key/). Read at build time so the page can message it.
+@@ -27,7 +28,7 @@ function requirePartyServer(mode: string): void {
+ export default defineConfig(({ command, mode }) => {
+   if (command === 'build') requirePartyServer(mode);
+   return {
+-    plugins: [react(), tailwindcss()],
++    plugins: [italian(), react(), tailwindcss()],
+     define: {
+       DEV_EXTENSION_ID: JSON.stringify(devExtensionId()),
+     },
+@@ -37,7 +38,7 @@ export default defineConfig(({ command, mode }) => {
+     // AutoMix's analysis worker (playback/automix): essentia.js's 2021-era
+     // Emscripten glue breaks under dep pre-bundling, and the worker is a module.
+     optimizeDeps: { exclude: ['essentia.js'] },
+-    worker: { format: 'es' },
++    worker: { format: 'es', plugins: () => [italian()] },
+     server: {
+       // The extension's externally_connectable and DNR rules name this origin
+       // exactly, so the port must not drift to 5174 when 5173 is busy.

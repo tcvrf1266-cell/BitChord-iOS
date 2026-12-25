@@ -1,0 +1,97 @@
+// Opens the built app as a person would and walks its pages, with pictures.
+//   node pc/smoke.mjs <pictures folder> <program> [arguments…]
+// Fails when the window doesn't open, a page stays empty or the page throws.
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const [out, program, ...rest] = process.argv.slice(2);
+const PORT = 9333;
+mkdirSync(out, { recursive: true });
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+const started = Date.now();
+const app = spawn(program, [...rest, `--remote-debugging-port=${PORT}`, '--lang=it'], { stdio: ['ignore', 'pipe', 'pipe'] });
+let output = '';
+for (const stream of [app.stdout, app.stderr]) stream.on('data', (data) => (output += data));
+let gone = null;
+app.on('exit', (code) => (gone = code ?? 'signal'));
+
+const problems = [];
+try {
+  let target;
+  while (!target) {
+    if (gone !== null) throw new Error(`the app closed by itself (${gone})`);
+    if (Date.now() - started > 60_000) throw new Error('no window after 60 s');
+    await wait(200);
+    const pages = await fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.json()).catch(() => []);
+    target = pages.find((page) => page.type === 'page' && page.url.startsWith('app://'));
+  }
+  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((open, fail) => ((socket.onopen = open), (socket.onerror = fail)));
+  const waiting = new Map();
+  let last = 0;
+  const send = (method, params = {}) =>
+    new Promise((done, fail) => {
+      waiting.set(++last, [done, fail]);
+      socket.send(JSON.stringify({ id: last, method, params }));
+    });
+  socket.onmessage = ({ data }) => {
+    const message = JSON.parse(data);
+    if (message.id) {
+      const [done, fail] = waiting.get(message.id);
+      message.error ? fail(new Error(message.error.message)) : done(message.result);
+    } else if (message.method === 'Runtime.exceptionThrown') {
+      const { text, exception } = message.params.exceptionDetails;
+      problems.push(`${text} ${exception?.description ?? ''}`);
+    }
+  };
+  const read = async (expression) => (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result.value;
+  await send('Runtime.enable');
+
+  while (!(await read(`!!document.querySelector('nav a')`))) {
+    if (Date.now() - started > 90_000) throw new Error('the page never drew');
+    await wait(100);
+  }
+  console.log(`menu on screen after ${Date.now() - started} ms, language ${await read('navigator.language')}`);
+
+  const walk = [
+    ['home', '/home', 9000],
+    ['cerca', '/search', 5000],
+    ['risultati', '/search?q=Lucio%20Dalla', 6000],
+    ['novita', '/new', 5000],
+    ['download', '/downloads', 1500],
+    ['impostazioni', '/settings', 1200],
+    ['account', '/settings/account', 1500],
+    ['ascoltare-insieme', '/settings/listen-together', 1200],
+    ['altri-dispositivi', '/settings/connect', 1200],
+    ['addon', '/settings/addons', 1200],
+    ['impostazioni-download', '/settings/downloads', 1200],
+    ['riproduzione', '/settings/playback', 1200],
+    ['contenuti', '/settings/content', 1200],
+    ['aspetto', '/settings/appearance', 1200],
+    ['computer', '/settings/desktop', 1200],
+  ];
+  for (const [name, path, ms] of walk) {
+    await read(`history.pushState({}, '', ${JSON.stringify(path)}), dispatchEvent(new PopStateEvent('popstate')), 0`);
+    await wait(ms);
+    const text = await read(`document.querySelector('main')?.innerText ?? ''`);
+    writeFileSync(join(out, `${name}.txt`), text);
+    if (text.trim().length < 3) problems.push(`${path} is empty`);
+    if (/Pagina non trovata/.test(text)) problems.push(`${path} is not a page`);
+    const picture = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
+    writeFileSync(join(out, `${name}.jpg`), Buffer.from(picture.data, 'base64'));
+  }
+  console.log(`page memory ${Math.round((await read('performance.memory.usedJSHeapSize')) / 1e6)} MB`);
+  if (gone !== null) problems.push(`the app closed by itself (${gone})`);
+} catch (error) {
+  problems.push(String(error));
+}
+writeFileSync(join(out, 'output.txt'), output);
+app.kill();
+if (problems.length) {
+  console.error(problems.join('\n'));
+  process.exit(1);
+}
+console.log('every page opened');
+process.exit(0);

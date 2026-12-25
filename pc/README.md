@@ -1,0 +1,42 @@
+# BitChord Plus for the computer
+
+Our version of BitChord for Windows 11 and 10. It is the official desktop app
+([TeamBitChord/BitChord-PC](https://github.com/TeamBitChord/BitChord-PC), GPL-3.0) with the changes in
+`patches/` and `src/` on top. It has its own app id (`com.music.bitchord.pc.plus`), folders and
+updates, so it installs beside the official app and never touches it.
+
+| Path | What it is |
+| --- | --- |
+| `upstream.txt` | The official commit the patches apply to |
+| `patches/*.patch` | Our changes to its files, applied in name order |
+| `src/` | The files of our own, copied over it |
+| `prepare.sh` | Fetches that commit and puts the two on top: the complete source of our app |
+| `smoke.mjs` | Opens the built app, walks its pages and takes pictures |
+| `publish.sh` | Adds the installer to the `pc` release |
+
+## Italian
+
+Upstream writes its English texts straight into the screens. `src/app/i18n-plugin.mjs` wraps them in
+a call to `t` while the app is being built, wherever `src/app/src/i18n/it.json` translates them, so a new
+official version costs no conflicts: a text that changed just stays English until `it.json` has it.
+The app then speaks the system's language, and asks YouTube Music for its content in it too.
+
+- `"{0}"` stands for a value, `"one||many"` gives two forms chosen by the first number.
+- `"song|songs"` translates a pair the screen itself chooses from.
+- `"jsx:of"` translates a common word only where it is text on the screen.
+
+## Build
+
+```bash
+pc/prepare.sh /tmp/bitchord-pc
+cd /tmp/bitchord-pc
+npx pnpm@12.11.2 install --frozen-lockfile
+npx pnpm@12.11.2 --filter @bitchord/app --filter @bitchord/desktop test
+VITE_PARTY_SERVER_URL=https://… npx pnpm@12.11.2 --filter @bitchord/desktop build:app
+```
+
+It needs Node 22. The PC workflow makes the Windows installer, installs it, opens every page and
+publishes it. To publish a new one, raise `version` in `patches/0001` (`desktop/package.json`).
+
+The installer is not signed: Windows shows "Windows ha protetto il PC" once, and
+*Ulteriori informazioni*, then *Esegui comunque* opens it.

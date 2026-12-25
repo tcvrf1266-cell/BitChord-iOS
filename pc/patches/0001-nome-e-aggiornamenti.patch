@@ -1,0 +1,510 @@
+diff --git a/app/index.html b/app/index.html
+index 22c383c..c032055 100644
+--- a/app/index.html
++++ b/app/index.html
+@@ -18,7 +18,7 @@
+     <meta name="color-scheme" content="light dark" />
+     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1f1f1f" />
+     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+-    <title>BitChord</title>
++    <title>BitChord Plus</title>
+     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+     <!-- DM Sans is the app's typeface (docs/apple-music-dom.md, "Font"). -->
+     <link rel="preconnect" href="https://fonts.googleapis.com" />
+diff --git a/app/src/pages/SettingsPage.tsx b/app/src/pages/SettingsPage.tsx
+index 4459c9e..a7bb771 100644
+--- a/app/src/pages/SettingsPage.tsx
++++ b/app/src/pages/SettingsPage.tsx
+@@ -63,7 +63,8 @@ const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tra
+ const DEVELOPER_HREF = 'https://github.com/kushagrasinghx';
+ const DESKTOP_DEVELOPER_HREF = 'https://github.com/TeamBitChord/BitChord-PC/graphs/contributors';
+ const COLOPHON_LINKS = [
+-  { label: 'GitHub', href: 'https://github.com/TeamBitChord/BitChord-PC' },
++  { label: 'GitHub', href: 'https://github.com/tcvrf1266-cell/BitChord-iOS' },
++  { label: 'BitChord-PC', href: 'https://github.com/TeamBitChord/BitChord-PC' },
+   { label: 'Developer', href: desktop || config.desktop ? DESKTOP_DEVELOPER_HREF : DEVELOPER_HREF },
+   { label: 'Discord', href: 'https://discord.gg/pDdKfrdHY6' },
+   { label: 'Website', href: 'https://bitchord.kushagrasingh.in/' },
+diff --git a/desktop/build/installer.nsh b/desktop/build/installer.nsh
+deleted file mode 100644
+index 0b13e11..0000000
+--- a/desktop/build/installer.nsh
++++ /dev/null
+@@ -1,51 +0,0 @@
+-; electron-builder's NSIS hooks (it includes build/installer.nsh by default).
+-;
+-; This app succeeds the Compose desktop app (desktopApp, 1.7 to 1.8.x, removed
+-; in e4dd63d8), so installing it replaces that one, as an update would. The old
+-; app was an MSI with a fixed upgrade code (desktopApp/build.gradle.kts,
+-; upgradeUuid), so Windows Installer lists every installed version of it
+-; exactly; nothing else matches. Left in place it would stay in Apps and the
+-; Start menu next to this one.
+-;
+-; It's removed once the user has chosen to install, before this app's files and
+-; shortcuts are written. If Windows asks for permission to remove it and that's
+-; declined, the old app stays and this install carries on.
+-
+-!define OLD_DESKTOP_UPGRADE_CODE "{8F3C1D24-6A2B-4F5E-9C17-2B8D54E0A913}"
+-
+-!macro removeOldDesktopApp
+-  Push $0
+-  Push $1
+-  Push $2
+-  StrCpy $2 ""
+-  ${Do}
+-    ; Index 0 each time: the list shrinks as each version is removed.
+-    System::Call 'msi::MsiEnumRelatedProductsW(w "${OLD_DESKTOP_UPGRADE_CODE}", i 0, i 0, w .r0) i .r1'
+-    ; None left, or the same product again: its removal failed or was declined.
+-    ${If} $1 != 0
+-    ${OrIf} $0 == $2
+-      ${Break}
+-    ${EndIf}
+-    StrCpy $2 $0
+-    DetailPrint "Removing the previous BitChord desktop app ($0)"
+-    ${If} ${Silent}
+-      ExecWait '"$SYSDIR\msiexec.exe" /x $0 /qn /norestart'
+-    ${Else}
+-      ExecWait '"$SYSDIR\msiexec.exe" /x $0 /passive /norestart'
+-    ${EndIf}
+-  ${Loop}
+-  Pop $2
+-  Pop $1
+-  Pop $0
+-!macroend
+-
+-; A section declared here comes before electron-builder's own "install" section, so it
+-; runs once the user has chosen to install and before any file is written. That
+-; order matters if this app is installed into the old app's folder
+-; (%LOCALAPPDATA%\BitChord): the old uninstall deletes that whole folder.
+-!ifndef BUILD_UNINSTALLER
+-  !include LogicLib.nsh
+-  Section "-removeOldDesktopApp"
+-    !insertmacro removeOldDesktopApp
+-  SectionEnd
+-!endif
+diff --git a/desktop/electron-builder.yml b/desktop/electron-builder.yml
+index c365dd8..8be3232 100644
+--- a/desktop/electron-builder.yml
++++ b/desktop/electron-builder.yml
+@@ -1,8 +1,10 @@
+ # BitChord desktop: Windows (NSIS installer), macOS (DMG, Apple silicon and
+ # Intel) and Linux (AppImage and .deb). Built in CI by
+ # .github/workflows/desktop.yml, one runner per OS.
+-appId: in.bitchord.desktop
+-productName: BitChord
++# BitChord Plus has a name, an id and folders of its own, so it installs beside
++# the official BitChord and neither touches the other.
++appId: com.music.bitchord.pc.plus
++productName: BitChord Plus
+ copyright: Copyright © Kushagra Singh
+ directories:
+   output: release
+@@ -19,7 +21,7 @@ asar: true
+ asarUnpack:
+   - out/*.node
+ npmRebuild: false
+-artifactName: ${productName}-${version}-${os}-${arch}.${ext}
++artifactName: BitChordPlusPC-${version}-${os}-${arch}.${ext}
+ 
+ win:
+   target:
+@@ -48,7 +50,7 @@ mac:
+ 
+ linux:
+   # The package name (@bitchord/desktop) can't name a file; Linux programs are lowercase.
+-  executableName: bitchord
++  executableName: bitchord-plus
+   category: AudioVideo;Audio;Player
+   maintainer: Kushagra Singh
+   synopsis: Music player for YouTube Music
+diff --git a/desktop/package.json b/desktop/package.json
+index 11aa54e..97ed683 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,8 +1,9 @@
+ {
+   "name": "@bitchord/desktop",
++  "productName": "BitChord Plus",
+   "private": true,
+-  "version": "1.12.0",
+-  "description": "BitChord for Windows, macOS and Linux",
++  "version": "1.12.1",
++  "description": "BitChord Plus for Windows and macOS",
+   "author": "Kushagra Singh",
+   "homepage": "https://bitchord.in",
+   "main": "out/main.cjs",
+diff --git a/desktop/scripts/build.mjs b/desktop/scripts/build.mjs
+index ba3352e..53a28e1 100644
+--- a/desktop/scripts/build.mjs
++++ b/desktop/scripts/build.mjs
+@@ -5,10 +5,11 @@
+ //   node scripts/build.mjs              main + preload only
+ //   node scripts/build.mjs --with-app   the site too (needs VITE_PARTY_SERVER_URL, as app's build does)
+ 
+-import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
++import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+ import { createRequire } from 'node:module';
+ import { fileURLToPath, pathToFileURL } from 'node:url';
+ import { build } from 'esbuild';
++import { italianForEsbuild, italianPage } from '../../app/i18n-plugin.mjs';
+ import { buildNativeAudio } from './build-native.mjs';
+ 
+ const root = fileURLToPath(new URL('..', import.meta.url));
+@@ -49,6 +50,7 @@ const common = {
+   sourcemap: true,
+   external: ['electron'],
+   logLevel: 'info',
++  plugins: [italianForEsbuild()],
+   define: {
+     __BRIDGE_VERSION__: JSON.stringify(extensionPackage.version),
+     // The extension's lib code, as its Chromium build compiles it.
+@@ -88,7 +90,7 @@ await build({
+   format: 'cjs',
+ });
+ 
+-cpSync(`${root}src/tray.html`, `${root}out/tray.html`);
++writeFileSync(`${root}out/tray.html`, italianPage(readFileSync(`${root}src/tray.html`, 'utf8')));
+ 
+ buildNativeAudio();
+ 
+diff --git a/desktop/src/appPaths.ts b/desktop/src/appPaths.ts
+index 317e429..f87723d 100644
+--- a/desktop/src/appPaths.ts
++++ b/desktop/src/appPaths.ts
+@@ -7,7 +7,7 @@ export const DEV = process.argv.includes('--dev');
+ 
+ /** The app's own folder in the user's Music directory. */
+ export function appRoot(): string {
+-  return join(app.getPath('music'), DEV ? 'BitChord-Dev' : 'BitChord');
++  return join(app.getPath('music'), DEV ? 'BitChord-Dev' : 'BitChord Plus');
+ }
+ 
+ /** The subfolders created inside it on first run. */
+diff --git a/desktop/src/configStore.test.ts b/desktop/src/configStore.test.ts
+index 8a495ff..71dd995 100644
+--- a/desktop/src/configStore.test.ts
++++ b/desktop/src/configStore.test.ts
+@@ -46,7 +46,7 @@ describe('configStore', () => {
+     configSet({ theme: 'dark', volume: 0.8 });
+     configFlush();
+ 
+-    const disk = JSON.parse(readFileSync(join(musicDir, 'BitChord', 'config', 'settings.json'), 'utf8'));
++    const disk = JSON.parse(readFileSync(join(musicDir, 'BitChord Plus', 'config', 'settings.json'), 'utf8'));
+     expect(disk).toEqual({ theme: 'dark', volume: 0.8 });
+     expect(configGet()).toEqual({ theme: 'dark', volume: 0.8 });
+   });
+@@ -81,9 +81,9 @@ describe('configStore', () => {
+   });
+ 
+   it('prefers the newer config file when both primary and fallback exist', async () => {
+-    const primaryFile = join(musicDir, 'BitChord', 'config', 'settings.json');
++    const primaryFile = join(musicDir, 'BitChord Plus', 'config', 'settings.json');
+     const fallbackFile = join(userDataDir, 'config', 'settings.json');
+-    mkdirSync(join(musicDir, 'BitChord', 'config'), { recursive: true });
++    mkdirSync(join(musicDir, 'BitChord Plus', 'config'), { recursive: true });
+     mkdirSync(join(userDataDir, 'config'), { recursive: true });
+     writeFileSync(primaryFile, JSON.stringify({ theme: 'dark' }));
+     writeFileSync(fallbackFile, JSON.stringify({ theme: 'light' }));
+diff --git a/desktop/src/downloads.test.ts b/desktop/src/downloads.test.ts
+index 230b651..ed15ba8 100644
+--- a/desktop/src/downloads.test.ts
++++ b/desktop/src/downloads.test.ts
+@@ -36,34 +36,34 @@ describe('desktop downloads storage', () => {
+     expect(APP_SUBFOLDERS).toContain('lyrics');
+     expect(APP_SUBFOLDERS).not.toContain('downloads');
+     const root = ensureAppFolders();
+-    expect(root).toBe(join(musicRoot, 'BitChord'));
++    expect(root).toBe(join(musicRoot, 'BitChord Plus'));
+   });
+ 
+   it('saves songs into BitChord/songs and numbers duplicate names', async () => {
+     const first = await saveDownload('Artist - Title?', 'm4a', new Uint8Array([1, 2, 3]));
+     const second = await saveDownload('Artist - Title?', 'm4a', new Uint8Array([4, 5, 6]));
+-    expect(first).toBe(join(musicRoot, 'BitChord', 'songs', 'Artist - Title-.m4a'));
+-    expect(second).toBe(join(musicRoot, 'BitChord', 'songs', 'Artist - Title- (2).m4a'));
++    expect(first).toBe(join(musicRoot, 'BitChord Plus', 'songs', 'Artist - Title-.m4a'));
++    expect(second).toBe(join(musicRoot, 'BitChord Plus', 'songs', 'Artist - Title- (2).m4a'));
+     expect(cleanFileName('COM1')).toBe('Track');
+   });
+ 
+   it('saves TTML and LRC lyrics into BitChord/lyrics and reveals both folders', async () => {
+     const lrcPath = await saveLyrics('Artist - Song', 'lrc', '[00:01.00]Hello');
+     const ttmlPath = await saveLyrics('Artist - Two', 'ttml', '<tt><body><div><p>Hi</p></div></body></tt>');
+-    expect(lrcPath).toBe(join(musicRoot, 'BitChord', 'lyrics', 'Artist - Song.lrc'));
+-    expect(ttmlPath).toBe(join(musicRoot, 'BitChord', 'lyrics', 'Artist - Two.ttml'));
++    expect(lrcPath).toBe(join(musicRoot, 'BitChord Plus', 'lyrics', 'Artist - Song.lrc'));
++    expect(ttmlPath).toBe(join(musicRoot, 'BitChord Plus', 'lyrics', 'Artist - Two.ttml'));
+     expect(readFileSync(lrcPath!, 'utf8')).toBe('[00:01.00]Hello');
+ 
+     expect(revealDownload(ttmlPath)).toBe(true);
+     expect(mockShowItemInFolder).toHaveBeenCalledWith(ttmlPath);
+ 
+     expect(revealDownload(null)).toBe(false);
+-    expect(mockOpenPath).toHaveBeenCalledWith(join(musicRoot, 'BitChord', 'songs'));
++    expect(mockOpenPath).toHaveBeenCalledWith(join(musicRoot, 'BitChord Plus', 'songs'));
+ 
+     const songPath = await saveDownload('Track A', 'flac', new Uint8Array([0x66, 0x4c, 0x61, 0x43]));
+     const sidecarPath = await saveLyrics('Track A', 'ttml', '<tt/>');
+     const motionPath = await saveAnimatedArt('Track A', 'mp4', new Uint8Array([0x00, 0x00, 0x00, 0x18]));
+-    expect(motionPath).toBe(join(musicRoot, 'BitChord', 'thumbnails', 'Track A.mp4'));
++    expect(motionPath).toBe(join(musicRoot, 'BitChord Plus', 'thumbnails', 'Track A.mp4'));
+     expect(revealDownload(motionPath)).toBe(true);
+ 
+     const listed = await listDownloads();
+@@ -91,7 +91,7 @@ describe('desktop downloads storage', () => {
+       text.copy(item, 4);
+       return item;
+     });
+-    const vendor = Buffer.from('BitChord', 'utf8');
++    const vendor = Buffer.from('BitChord Plus', 'utf8');
+     const vcHead = Buffer.alloc(8 + vendor.byteLength);
+     vcHead.writeUInt32LE(vendor.byteLength, 0);
+     vendor.copy(vcHead, 4);
+diff --git a/desktop/src/main.ts b/desktop/src/main.ts
+index 9c11ae4..8da5d33 100644
+--- a/desktop/src/main.ts
++++ b/desktop/src/main.ts
+@@ -1,4 +1,6 @@
+-// First: the `browser` global the extension's lib code expects.
++// The system's language, for the texts of the menus (app/src/i18n/t.ts).
++import './language';
++// The `browser` global the extension's lib code expects.
+ import { chromeUserAgent, EXTENSION_ORIGIN, extensionStorage, setTabsHost } from './browserShim';
+ 
+ import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
+@@ -104,6 +106,9 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
+ // minutes. Measured: 273 MB → 123 MB in the page's process.
+ app.commandLine.appendSwitch('js-flags', '--expose-gc');
+ 
++// The name Windows shows beside the media keys, the notifications and the taskbar.
++if (process.platform === 'win32') app.setAppUserModelId('com.music.bitchord.pc.plus');
++
+ if (!app.requestSingleInstanceLock()) app.quit();
+ 
+ let mainWindow: BrowserWindow | null = null;
+@@ -315,7 +320,7 @@ function createMainWindow(): void {
+     height: 820,
+     minWidth: 760,
+     minHeight: 560,
+-    title: 'BitChord',
++    title: 'BitChord Plus',
+     show: false,
+     backgroundColor: '#000000',
+     autoHideMenuBar: true,
+@@ -449,7 +454,7 @@ app.whenReady().then(async () => {
+   await serveDesktopSettings();
+   // BitChord Connect: phones running BitChord on this network (connect/manager.ts).
+   serveConnect(() => mainWindow, fromPage);
+-  // Software updates from TeamBitChord/BitChord-PC's releases (updates.ts).
++  // Software updates from BitChord Plus's releases (updates.ts).
+   serveUpdates(() => mainWindow, fromPage);
+   // Automix's and Karaoke's models, from the BitChord (Android) release on first use (models.ts).
+   serveModels(() => mainWindow, fromPage);
+diff --git a/desktop/src/playbackStore.test.ts b/desktop/src/playbackStore.test.ts
+index 3c7fabd..d83cb27 100644
+--- a/desktop/src/playbackStore.test.ts
++++ b/desktop/src/playbackStore.test.ts
+@@ -45,7 +45,7 @@ describe('playbackStore', () => {
+ 
+     playbackFlush();
+ 
+-    const file = join(musicDir, 'BitChord', 'config', 'playback.json');
++    const file = join(musicDir, 'BitChord Plus', 'config', 'playback.json');
+     const disk = JSON.parse(readFileSync(file, 'utf8'));
+     expect(disk.track.videoId).toBe('dQw4w9WgXcQ');
+     expect(disk.positionSec).toBe(74.5);
+@@ -77,7 +77,7 @@ describe('playbackStore', () => {
+       savedAt: 1700000001000,
+     });
+ 
+-    const file = join(musicDir, 'BitChord', 'config', 'playback.json');
++    const file = join(musicDir, 'BitChord Plus', 'config', 'playback.json');
+     const disk = JSON.parse(readFileSync(file, 'utf8'));
+     expect(disk.accountId).toBe('0:own');
+     expect(disk.positionSec).toBe(42);
+@@ -86,9 +86,9 @@ describe('playbackStore', () => {
+   it('falls back to userData/config/playback.json when Music/BitChord/config cannot be created', async () => {
+     const { writeFileSync } = await import('node:fs');
+     const { mkdirSync } = await import('node:fs');
+-    mkdirSync(join(musicDir, 'BitChord'), { recursive: true });
++    mkdirSync(join(musicDir, 'BitChord Plus'), { recursive: true });
+     // Block Music/BitChord/config with a file so primary write fails.
+-    writeFileSync(join(musicDir, 'BitChord', 'config'), 'blocked');
++    writeFileSync(join(musicDir, 'BitChord Plus', 'config'), 'blocked');
+ 
+     vi.resetModules();
+     const fresh = await import('./playbackStore');
+diff --git a/desktop/src/tray.test.ts b/desktop/src/tray.test.ts
+index 33997ee..5f6564e 100644
+--- a/desktop/src/tray.test.ts
++++ b/desktop/src/tray.test.ts
+@@ -135,7 +135,7 @@ describe('tray', () => {
+         artist: null,
+         artworkUrl: null,
+       }),
+-    ).toBe('BitChord');
++    ).toBe('BitChord Plus');
+ 
+     expect(
+       formatTrayTooltip({
+diff --git a/desktop/src/tray.ts b/desktop/src/tray.ts
+index 660bb17..78761fa 100644
+--- a/desktop/src/tray.ts
++++ b/desktop/src/tray.ts
+@@ -210,7 +210,7 @@ export function sameTrayState(a: TrayPlaybackState, b: TrayPlaybackState): boole
+ }
+ 
+ export function formatTrayTooltip(state: TrayPlaybackState): string {
+-  if (!state.hasTrack || !state.title) return 'BitChord';
++  if (!state.hasTrack || !state.title) return 'BitChord Plus';
+   const summary = state.artist ? `${state.title} — ${state.artist}` : state.title;
+   return `${truncateText(summary, 96)} • BitChord`;
+ }
+diff --git a/desktop/src/updateRelease.test.ts b/desktop/src/updateRelease.test.ts
+index a8f8f5c..9934f61 100644
+--- a/desktop/src/updateRelease.test.ts
++++ b/desktop/src/updateRelease.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, it } from 'vitest';
+-import { LATEST_RELEASE_API, isNewer, pickAsset, readRelease, tagNamesVersion } from './updateRelease';
++import { isNewer, ownRelease, pickAsset, readRelease, tagNamesVersion } from './updateRelease';
+ 
+ const asset = (name: string, extra: Record<string, unknown> = {}) => ({
+   name,
+@@ -30,8 +30,15 @@ const release = (extra: Record<string, unknown> = {}) => ({
+ });
+ 
+ describe('updateRelease', () => {
+-  it('reads releases from the BitChord-PC repository only', () => {
+-    expect(LATEST_RELEASE_API).toBe('https://api.github.com/repos/TeamBitChord/BitChord-PC/releases/latest');
++  it('reads its version from the installers of the release tagged pc', () => {
++    // While a new version is being published, the old installers are still there.
++    const own = release({ tag_name: 'pc', assets: [asset('BitChordPlusPC-1.12.9-win-x64.exe'), asset('BitChordPlusPC-1.12.10-win-x64.exe')] });
++    const update = readRelease(ownRelease(own), '1.12.9', 'nsis', 'x64');
++    expect(update?.version).toBe('1.12.10');
++    expect(update?.asset?.name).toBe('BitChordPlusPC-1.12.10-win-x64.exe');
++    expect(readRelease(ownRelease(own), '1.12.10', 'nsis', 'x64')).toBeNull();
++    expect(ownRelease(release())).toBeNull();
++    expect(ownRelease({ message: 'Not Found' })).toBeNull();
+   });
+ 
+   it('compares versions numerically, padding missing parts', () => {
+diff --git a/desktop/src/updateRelease.ts b/desktop/src/updateRelease.ts
+index 773821c..255cf73 100644
+--- a/desktop/src/updateRelease.ts
++++ b/desktop/src/updateRelease.ts
+@@ -4,14 +4,14 @@
+  * of its installers this machine takes. updates.ts does the fetching,
+  * downloading and installing.
+  *
+- * Releases come from this repository only (TeamBitChord/BitChord-PC): the
+- * Android app's releases in kushagrasinghx/BitChord carry their own
+- * version numbers and never a desktop installer to update to.
++ * Releases come from BitChord Plus's own repository, which holds the iPhone's
++ * and the TV's too: this app's is always the one tagged `pc`, and its
++ * installers' names say its version (`ownRelease`).
+  */
+ 
+-export const UPDATE_REPO = 'TeamBitChord/BitChord-PC';
+-export const LATEST_RELEASE_API = `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`;
+-export const RELEASES_PAGE = `https://github.com/${UPDATE_REPO}/releases/latest`;
++export const UPDATE_REPO = 'tcvrf1266-cell/BitChord-iOS';
++export const RELEASE_API = `https://api.github.com/repos/${UPDATE_REPO}/releases/tags/pc`;
++export const RELEASES_PAGE = `https://github.com/${UPDATE_REPO}/releases/tag/pc`;
+ 
+ /** The installer this machine takes from a release. */
+ export interface UpdateAsset {
+@@ -104,6 +104,21 @@ export function pickAsset(assets: unknown, kind: InstallKind, arch: string): Upd
+   return null;
+ }
+ 
++/**
++ * [release], the one tagged `pc`, with its installers' version in place of
++ * that tag, and only that version's installers. Null when it has none.
++ */
++export function ownRelease(release: unknown): Record<string, unknown> | null {
++  const raw = release as Record<string, unknown> | null;
++  if (!raw || !Array.isArray(raw.assets)) return null;
++  const names = raw.assets.map((asset: { name?: unknown } | null) => String(asset?.name));
++  const newest = names
++    .flatMap((name) => /^BitChordPlusPC-(\d+(?:\.\d+)+)-/.exec(name)?.[1] ?? [])
++    .reduce<string | null>((best, one) => (best === null || isNewer(one, best) ? one : best), null);
++  if (newest === null) return null;
++  return { ...raw, tag_name: newest, assets: raw.assets.filter((_, i) => names[i]!.startsWith(`BitChordPlusPC-${newest}-`)) };
++}
++
+ /**
+  * The numeric version a release tag names: 'v1.11', 'BitChord v1.11' and
+  * '1.11.0' all give [1, 11] / [1, 11, 0]. Null when the tag names no number.
+diff --git a/desktop/src/updates.ts b/desktop/src/updates.ts
+index 008d329..c184e98 100644
+--- a/desktop/src/updates.ts
++++ b/desktop/src/updates.ts
+@@ -6,11 +6,11 @@ import { chmod, copyFile, rename, rm } from 'node:fs/promises';
+ import { once } from 'node:events';
+ import { join } from 'node:path';
+ import { openExternally } from './windows';
+-import { LATEST_RELEASE_API, RELEASES_PAGE, readRelease, tagNamesVersion, UPDATE_REPO, type AvailableUpdate, type InstallKind } from './updateRelease';
++import { ownRelease, RELEASE_API, RELEASES_PAGE, readRelease, tagNamesVersion, type AvailableUpdate, type InstallKind } from './updateRelease';
+ 
+ /**
+  * Software updates, as the Android app does them (AppUpdateChecker): the
+- * latest release of TeamBitChord/BitChord-PC is checked shortly after launch
++ * latest BitChord Plus release is checked shortly after launch
+  * and every few hours while the app stays open, and the page asks the user
+  * (app/src/shell/UpdateDialog.tsx). The installer for this machine is
+  * downloaded into the app's own folder, checked against the size and SHA-256
+@@ -74,21 +74,13 @@ async function versionNotes(): Promise<VersionNotes | null> {
+   const version = app.getVersion();
+   if (notesCache && notesCache.version === version && Date.now() - notesCache.at < NOTES_TTL_MS) return notesCache.value;
+   try {
+-    // The release tag is not the app version exactly (v1.11 for 1.11.0), so the
+-    // releases are matched by their numbers.
+-    const response = await net.fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases?per_page=30`, {
++    const response = await net.fetch(RELEASE_API, {
+       headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+       cache: 'no-store',
+     });
+     if (!response.ok) return null;
+-    const releases = (await response.json()) as unknown;
+-    if (!Array.isArray(releases)) return null;
+-    const release = releases.find(
+-      (raw): raw is Record<string, unknown> =>
+-        !!raw && typeof raw === 'object' && typeof (raw as Record<string, unknown>).tag_name === 'string' &&
+-        tagNamesVersion((raw as Record<string, unknown>).tag_name as string, version),
+-    );
+-    if (!release) return null;
++    const release = ownRelease(await response.json());
++    if (typeof release?.tag_name !== 'string' || !tagNamesVersion(release.tag_name, version)) return null;
+     const value: VersionNotes = {
+       version,
+       notes: typeof release.body === 'string' && release.body.trim() ? release.body : null,
+@@ -111,13 +103,13 @@ function setDownload(next: UpdateDownload): void {
+ export function checkForUpdate(): Promise<void> {
+   checking ??= (async () => {
+     try {
+-      const response = await net.fetch(LATEST_RELEASE_API, {
++      const response = await net.fetch(RELEASE_API, {
+         headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+         cache: 'no-store',
+       });
+       // 404: the repository has no release yet.
+       if (!response.ok) return;
+-      const next = readRelease(await response.json(), app.getVersion(), installKind, process.arch);
++      const next = readRelease(ownRelease(await response.json()), app.getVersion(), installKind, process.arch);
+       if (next?.version === available?.version && next?.asset?.url === available?.asset?.url) return;
+       // A newer release than the one being downloaded, or none at all any more.
+       if (download.state !== 'idle') cancelDownload();
+diff --git a/desktop/src/windows.ts b/desktop/src/windows.ts
+index b80b610..324eb7f 100644
+--- a/desktop/src/windows.ts
++++ b/desktop/src/windows.ts
+@@ -78,7 +78,7 @@ export function openBrowserWindow(url: string, parent?: BrowserWindow | null): B
+   const win = new BrowserWindow({
+     width: 520,
+     height: 760,
+-    title: 'BitChord',
++    title: 'BitChord Plus',
+     autoHideMenuBar: true,
+     ...(parent && !parent.isDestroyed() ? { parent } : {}),
+     webPreferences: {
