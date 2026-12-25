@@ -3,7 +3,7 @@
 #   TV_KEYSTORE=<the keystore in base64> TV_KEYSTORE_PASSWORD=... tv/publish.sh <apk>
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-apk=$1; tag=tv; signer=576b835d45a47c9438bd3e72cad95d1f4497e17d649c265af6e1c413e3cedda6
+apk=$1; tag=tv; signer=4f1ce155f1ec20393d91246a564dc424cec37d8be7e3dafce022161da2ee3951
 [ -n "${TV_KEYSTORE:-}" ] || { echo "::notice::No signing key in the secrets: nothing published."; exit 0; }
 tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 version=$("$tools/aapt2" dump badging "$apk" | sed -nE "s/^package:.* versionName='([^']+)'.*/\1/p")
@@ -12,8 +12,8 @@ if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep
   echo "::notice::$name is already published."; exit 0
 fi
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
-(umask 077; printf %s "$TV_KEYSTORE" | base64 -d > "$work/key.jks")
-"$tools/apksigner" sign --ks "$work/key.jks" --ks-pass env:TV_KEYSTORE_PASSWORD --out "$work/$name" "$apk"
+(umask 077; printf %s "$TV_KEYSTORE" | base64 -d > "$work/key")
+"$tools/apksigner" sign --ks "$work/key" --ks-pass env:TV_KEYSTORE_PASSWORD --out "$work/$name" "$apk"
 # The wrong key would make an APK that no TV accepts as an update.
 "$tools/apksigner" verify --print-certs "$work/$name" | grep -q "$signer"
 gh release view "$tag" >/dev/null 2>&1 ||

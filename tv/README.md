@@ -32,7 +32,8 @@ APK is signed with the debug key and can't update an installed copy.
 
 The TV workflow does it by itself: raise `versionCode` and `versionName` in `patches/0001` and push.
 It needs the secrets `TV_KEYSTORE` (the keystore in base64) and `TV_KEYSTORE_PASSWORD`; without them
-it builds and tests, and publishes nothing.
+it builds and tests, and publishes nothing. `publish.sh` names the certificate it expects: the
+key itself is only in those secrets and in its owner's own copy.
 
 ## A new official version
 
