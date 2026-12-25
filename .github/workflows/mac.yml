@@ -5,6 +5,10 @@ name: Mac
 # processor and published there.
 on:
   workflow_dispatch:
+    inputs:
+      left:
+        description: How many more times to ask when GitHub has no Mac free
+        default: '11'
   push:
     paths:
       - '.github/workflows/mac.yml'
@@ -120,3 +124,24 @@ jobs:
           name: mac-package
           path: package
       - run: mac/publish.sh package/image/BitChordPlusMac-*.dmg
+
+  # GitHub gives up after a quarter of an hour without a free Mac: asks again, for three hours.
+  again:
+    needs: app
+    if: always() && needs.app.result == 'cancelled' && inputs.left != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LEFT: ${{ inputs.left || '11' }}
+    steps:
+      - run: |
+          # Only when no machine ever took the job, not when someone stopped it.
+          waited=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '
+            .jobs[] | select(.name == "app" and (.runner_name // "") == "")
+            | (.completed_at | fromdate) - (.started_at | fromdate) | select(. > 840)')
+          [ -n "$waited" ] || exit 0
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/mac.yml/dispatches" \
+            -f ref="$GITHUB_REF_NAME" -f "inputs[left]=$((LEFT - 1))"
