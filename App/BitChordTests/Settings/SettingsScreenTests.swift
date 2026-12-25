@@ -34,7 +34,7 @@ final class SettingsSearchTests: XCTestCase {
         let groups = SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(""))
         XCTAssertEqual(groups.map(\.id), ["account", "audioQuality", "downloads", "playback", "appearance",
                                           "storage", "yourData", "miscellaneous", "language", "advanced"])
-        XCTAssertEqual(groups.first?.rows.map(\.id), [.account, .listenTogether])
+        XCTAssertEqual(groups.first?.rows.map(\.id), [.account, .listenTogether, .connectDevices])
         XCTAssertEqual(groups[1].rows.map(\.id), [.source, .onWifi, .onMobileData, .adaptiveQuality, .dolbyAtmos, .directSourceStream])
         XCTAssertEqual(groups[3].rows.last?.id, .equalizer)
         XCTAssertEqual(groups[5].rows.map(\.id), [.songCacheLimit, .clearSongCache, .clearImageCache])
@@ -81,6 +81,19 @@ final class SettingsSearchTests: XCTestCase {
         let info = try XCTUnwrap(SettingsRowID.profileSync.info)
         XCTAssertNotNil(info.details)
         XCTAssertNotNil(info.tip)
+    }
+
+    func testTheListOfOtherDevicesFollowsItsSwitchAndBothHaveTheirExplanation() throws {
+        XCTAssertFalse(makeSettingsTestSettings().connectDevices, "nothing looks at the network until it is asked to")
+        XCTAssertFalse(ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(""))).contains(.connectDeviceList))
+        let shown = ids(SettingsCatalog.groups(visibility: SettingsVisibility(connectDevices: true), search: SettingsSearch("")))
+        let at = try XCTUnwrap(shown.firstIndex(of: .connectDeviceList))
+        XCTAssertEqual(shown[at - 1], .connectDevices)
+        for row in [SettingsRowID.connectDevices, .connectDeviceList] {
+            let info = try XCTUnwrap(row.info, row.rawValue)
+            XCTAssertNotNil(info.details, row.rawValue)
+            XCTAssertNotNil(info.tip, row.rawValue)
+        }
     }
 
     func testLyricsRowsFollowSyncedLyrics() {

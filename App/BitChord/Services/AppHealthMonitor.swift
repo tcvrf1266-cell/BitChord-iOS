@@ -78,7 +78,7 @@ final class AppHealthMonitor {
 
     private func beat() {
         let onScreen = UIApplication.shared.applicationState == .active
-        let playing = AppModel.current?.player.isPlaying ?? false
+        let playing = AppModel.current?.player.engine.isPlaying ?? false
         guard onScreen || playing else { return }
         TrackLog.d(Self.category, Self.snapshot(), about: nil)
         TrackLog.i(Self.category, Self.tallies(network: AppModel.current?.network.status), about: nil)

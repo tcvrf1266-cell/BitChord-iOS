@@ -3809,4 +3809,98 @@ enum L10n {
     static var addonQualityInfoMore: String { tr("addon_quality_info_more") }
     /// Leave it on Automatic. To use less mobile data, set On mobile data to High instead.
     static var addonQualityInfoTip: String { tr("addon_quality_info_tip") }
+    /// Play on your other devices
+    static var connectDevices: String { tr("connect_devices") }
+    /// Pick your TV, computer or iPad as the one that plays, and control it from here
+    static var connectDevicesSubtitle: String { tr("connect_devices_subtitle") }
+    /// Your devices
+    static var connectDeviceList: String { tr("connect_device_list") }
+    /// Which one plays, pairing and this device's name
+    static var connectDeviceListSubtitle: String { tr("connect_device_list_subtitle") }
+    /// Choose which of your devices plays the music, and use this one as the remote. The device you pick plays by itself, with BitChord open on it: nothing goes through AirPlay.
+    static var connectIntro: String { tr("connect_intro") }
+    /// Devices find each other on your own Wi-Fi. Those with the same BitChord profile connect by themselves, the others are paired once with a code.
+    static var connectPrivacy: String { tr("connect_privacy") }
+    /// Turn on
+    static var connectTurnOn: String { tr("connect_turn_on") }
+    /// This device
+    static var connectThisDevice: String { tr("connect_this_device") }
+    /// Other devices
+    static var connectOtherDevices: String { tr("connect_other_devices") }
+    /// Name shown on the others
+    static var connectName: String { tr("connect_name") }
+    /// The music plays here
+    static var connectPlayingHere: String { tr("connect_playing_here") }
+    /// Tap to play here
+    static var connectTapForHere: String { tr("connect_tap_for_here") }
+    /// Plays your music
+    static var connectPlayingThere: String { tr("connect_playing_there") }
+    /// Playing %1$@
+    static func connectPlays(_ a1: String) -> String { String(format: tr("connect_plays"), locale: LanguageBundle.locale, a1) }
+    /// Ready
+    static var connectReady: String { tr("connect_ready") }
+    /// Connecting…
+    static var connectConnecting: String { tr("connect_connecting") }
+    /// Reconnecting…
+    static var connectReconnecting: String { tr("connect_reconnecting") }
+    /// Tap to pair
+    static var connectNew: String { tr("connect_new") }
+    /// Not found on this Wi-Fi
+    static var connectAway: String { tr("connect_away") }
+    /// Looking for devices…
+    static var connectLooking: String { tr("connect_looking") }
+    /// Open BitChord on the other device, turn this option on there too, and check that both are on the same Wi-Fi.
+    static var connectNoneHint: String { tr("connect_none_hint") }
+    /// BitChord isn't allowed to use the local network, so it can't find your devices. Turn on Local Network in the iOS settings.
+    static var connectDenied: String { tr("connect_denied") }
+    /// Open iOS settings
+    static var connectOpenSettings: String { tr("connect_open_settings") }
+    /// Check that %1$@ shows the same code, then accept there.
+    static func connectCodeWaiting(_ a1: String) -> String { String(format: tr("connect_code_waiting"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ wants to connect. Accept only if it shows this same code.
+    static func connectCodeAsked(_ a1: String) -> String { String(format: tr("connect_code_asked"), locale: LanguageBundle.locale, a1) }
+    /// Accept
+    static var connectAccept: String { tr("connect_accept") }
+    /// Decline
+    static var connectDecline: String { tr("connect_decline") }
+    /// Can %1$@ use your sources?
+    static func connectSourcesTitle(_ a1: String) -> String { String(format: tr("connect_sources_title"), locale: LanguageBundle.locale, a1) }
+    /// It then finds the best copy of each song by itself, at full quality, with the add-ons you use here. …
+    static var connectSourcesText: String { tr("connect_sources_text") }
+    /// Use my sources
+    static var connectSourcesYes: String { tr("connect_sources_yes") }
+    /// Not on this one
+    static var connectSourcesNo: String { tr("connect_sources_no") }
+    /// Can use my sources
+    static var connectSourcesToggle: String { tr("connect_sources_toggle") }
+    /// Forget this device
+    static var connectForget: String { tr("connect_forget") }
+    /// %1$@ will need a new code to connect again.
+    static func connectForgetText(_ a1: String) -> String { String(format: tr("connect_forget_text"), locale: LanguageBundle.locale, a1) }
+    /// Playing on %1$@
+    static func connectPlayingOn(_ a1: String) -> String { String(format: tr("connect_playing_on"), locale: LanguageBundle.locale, a1) }
+    /// Volume of %1$@
+    static func connectVolume(_ a1: String) -> String { String(format: tr("connect_volume"), locale: LanguageBundle.locale, a1) }
+    /// During a Listen Together party everyone hears their own device.
+    static var connectParty: String { tr("connect_party") }
+    /// The sleep timer can't stop %1$@: bring the music back here to use it
+    static func connectNoSleepTimer(_ a1: String) -> String { String(format: tr("connect_no_sleep_timer"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ declined
+    static func connectDeclined(_ a1: String) -> String { String(format: tr("connect_declined"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ is already pairing with another device
+    static func connectBusy(_ a1: String) -> String { String(format: tr("connect_busy"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ didn't answer
+    static func connectNoAnswer(_ a1: String) -> String { String(format: tr("connect_no_answer"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ needs a newer version of BitChord
+    static func connectVersion(_ a1: String) -> String { String(format: tr("connect_version"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ can't be reached. Check that BitChord is open there
+    static func connectUnreachable(_ a1: String) -> String { String(format: tr("connect_unreachable"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ can't play these songs
+    static func connectCannotPlay(_ a1: String) -> String { String(format: tr("connect_cannot_play"), locale: LanguageBundle.locale, a1) }
+    /// Lost the connection with %1$@. The music is paused here
+    static func connectLost(_ a1: String) -> String { String(format: tr("connect_lost"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ now plays on this device
+    static func connectPlayingHereNow(_ a1: String) -> String { String(format: tr("connect_playing_here_now"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ can't play on %2$@ and was skipped
+    static func connectPassedOver(_ a1: String, _ a2: String) -> String { String(format: tr("connect_passed_over"), locale: LanguageBundle.locale, a1, a2) }
 }

@@ -20,6 +20,7 @@ import PackageDescription
 //   Sources           data/sources/*, data/jiosaavn/*
 //   NetworkLibrary    data/smb/*, data/webdav/*, data/remote/*
 //   ListenTogether    data/listentogether/*, playback/PartySync.kt
+//   Connect           connect/* (BitChord Connect: other devices as the speaker, or as the remote)
 //   Integrations      data/scrobbling/*, data/discord/*
 //   Replay            data/stats/*, ui/replay/ReplayModel.kt
 //   Canvas            data/canvas/*
@@ -49,6 +50,7 @@ let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("Sources", [core]),
     ("NetworkLibrary", [core, .product(name: "AMSMB2", package: "AMSMB2")]),
     ("ListenTogether", [core]),
+    ("Connect", [core, "PlaybackQueue"]),
     ("Integrations", [core]),
     ("Replay", [core]),
     ("Canvas", [core]),

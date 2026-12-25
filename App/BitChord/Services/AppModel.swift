@@ -254,6 +254,10 @@ final class AppModel {
         account: { [accounts] in accounts.isSignedIn ? accounts.activeAccountId : nil }
     )
 
+    /// The listener's other devices as the speaker, and this one as theirs (BitChord Connect).
+    /// Nothing touches the network until the setting is on.
+    @ObservationIgnored private(set) lazy var connect = DeviceConnect(app: self)
+
     /// Play-history pings, so plays show in the account's YouTube Music history.
     @ObservationIgnored private(set) lazy var historyTracker: PlaybackHistoryTracker = {
         let resolver = streamResolver
@@ -372,8 +376,9 @@ final class AppModel {
         player = PlayerController(engine: engine, queue: queue, settings: settings, sources: sources, likeState: likeState, processors: processors)
         sources.isPlaying = { [weak player = self.player] videoId in player?.currentSong?.videoId == videoId }
         // A couple of seconds of sound: the track playing has its start before anything ahead is looked up.
-        sources.isSounding = { [weak player = self.player, weak engine = self.engine] in
-            player.map { $0.isPlaying && $0.position >= 2 && engine?.trackNeedingLink == nil } ?? true
+        // This device's own sound, whatever another one plays for it.
+        sources.isSounding = { [weak engine = self.engine] in
+            engine.map { $0.isPlaying && $0.position >= 2 && $0.trackNeedingLink == nil } ?? true
         }
         // Its bytes come first too, for as long as it has only seconds of them.
         let trackNeedingLink: @Sendable () async -> String? = { [weak engine = self.engine] in
@@ -595,6 +600,7 @@ final class AppModel {
         })
         profileSync.start(isInForeground: { [weak self] in self?.isInForeground ?? false })
         listenTogether.start()
+        if launch.integratesWithSystem { connect.start() }
         // Keep the audio output route snapshot fresh even while Now Playing is closed (e.g. Discord status).
         outputRouteTask?.cancel()
         outputRouteTask = AudioOutputStatus.shared.followAudioSession()
@@ -715,6 +721,7 @@ final class AppModel {
         AIPlaylistAccounts.shared.reload()
         searchHistory.reload()
         if keys.contains("def." + LanguageBundle.overrideKey) { languageRevision += 1 }
+        if keys.contains(ProfileValues.credentialPrefix + DeviceConnect.secretName) { connect.secretChanged() }
         if keys.contains("cred.spotify_spdc_token") {
             let tokens = spotifyTokens
             Task { await tokens.reset() }
@@ -739,7 +746,10 @@ final class AppModel {
                 let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.prefix(4).map(\.portType.rawValue)
                 TrackLog.i("Activation", "bundle=\(Bundle.main.bundleIdentifier ?? "?") top=\(top) np=\(nowPlayingSet) route=\(outputs)")
             }
-            if started { syncAccount(force: false) }
+            if started {
+                syncAccount(force: false)
+                connect.foreground()
+            }
         }
         if phase == .background {
             // Held open until the list is on disk: the process may be suspended a moment from now.

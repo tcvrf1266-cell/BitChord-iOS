@@ -1,5 +1,6 @@
 import AppIntents
 import BitChordCore
+import Connect
 import Foundation
 
 /// The listener's "it happened just now": one line in the diagnostic log at the moment a problem is
@@ -23,7 +24,7 @@ enum ProblemMarker {
         let player = model?.player
         var parts = ["MARK #\(count) from \(origin)"]
         if let player, let song = player.currentSong {
-            parts.append("'\(song.title)' at \(String(format: "%.1f", player.position))s, \(player.isPlaying ? "playing" : "paused")")
+            parts.append("'\(song.title)' at \(String(format: "%.1f", player.position))s, \(player.isPlaying ? "playing" : "paused")\(player.remote?.peer.map { " on \($0.name)" } ?? "")")
         } else {
             parts.append("nothing playing")
         }
