@@ -77,6 +77,14 @@ off the formats because each client answers against a different level (-14 or -7
 turned up only as far as the volume leaves room, so nothing needs a limiter. `speed.ts` is the
 iPhone's 0.5× to 2×; Automix rests while it isn't 1×, Karaoke and Listen Together play at 1×.
 
+
+## Skip silence
+
+`src/app/src/playback/skipSilence/`, off until asked for, with the iPhone's levels: a second below
+-30 dBFS is a gap. Where it ends isn't known while a song streams, so `skipper.ts` runs through it
+four times as fast and unheard, then goes back to just before the sound. `gate.ts` listens beside
+the deck in an audio worklet. It stands back near a crossfade or an Automix blend.
+
 ## Build
 
 ```bash

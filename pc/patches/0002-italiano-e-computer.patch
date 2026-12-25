@@ -1394,26 +1394,27 @@ index 257c092..010a524 100644
              checked={downloadAnimatedArt}
              onChange={(on) => setDownloadSettings({ downloadAnimatedArt: on })}
 diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
-index f373a9d..0a5e7e0 100644
+index f373a9d..0c52972 100644
 --- a/app/src/pages/PlaybackSettingsPage.tsx
 +++ b/app/src/pages/PlaybackSettingsPage.tsx
 @@ -1,4 +1,4 @@
 -import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
-+import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, Music4, RefreshCw, SlidersHorizontal, Speaker, Volume2 } from 'lucide-react';
++import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, Music4, RefreshCw, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
  import { useEffect, useMemo } from 'react';
  import { PageHeader } from '@/components/PageHeader';
  import { Select } from '@/components/Select';
-@@ -14,6 +14,9 @@ import {
+@@ -14,6 +14,10 @@ import {
    useExclusiveSupported,
    useSetDesktopSettings,
  } from '@/desktop';
 +import { useLoudness } from '@/playback/loudness';
++import { useSkipSilence } from '@/playback/skipSilence/store';
 +import { useSpeed } from '@/playback/speed';
 +import { QUALITY_STEPS, useQuality, type QualityStep } from '@/playback/quality';
  import { useParty } from '@/party/listenTogether';
  import { AUTOMIX_BARS } from '@/playback/automix/choices';
  import { useTurnOnAutomix } from '@/shell/AutomixWarning';
-@@ -21,9 +24,19 @@ import { BitPerfectMark } from '@/shell/QualityBadge';
+@@ -21,9 +25,19 @@ import { BitPerfectMark } from '@/shell/QualityBadge';
  import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
  import { useKaraoke } from '@/playback/karaoke/store';
  import { Toggle } from './IntegrationSettings';
@@ -1433,7 +1434,7 @@ index f373a9d..0a5e7e0 100644
  const AUTO_EXTERNAL_VALUE = '__auto__';
  
  function formatRateKhz(hz: number): string {
-@@ -40,10 +53,14 @@ export default function PlaybackSettingsPage() {
+@@ -40,10 +54,15 @@ export default function PlaybackSettingsPage() {
    const automixBars = usePlayer((s) => s.automixBars);
    const automixSameAlbum = usePlayer((s) => s.automixSameAlbum);
    const showNerdStats = usePlayer((s) => s.showNerdStats);
@@ -1443,12 +1444,13 @@ index f373a9d..0a5e7e0 100644
    const automixWarning = useTurnOnAutomix();
    const karaokeOn = useKaraoke((s) => s.on);
 +  const loudness = useLoudness((s) => s.on);
++  const skipSilence = useSkipSilence((s) => s.on);
 +  const speed = useSpeed((s) => s.speed);
 +  const equalizerOn = useEqualizer((s) => s.enabled);
  
    const settings = useDesktopSettings();
    const set = useSetDesktopSettings();
-@@ -127,6 +144,32 @@ export default function PlaybackSettingsPage() {
+@@ -127,6 +146,40 @@ export default function PlaybackSettingsPage() {
        <PageHeader title="Playback" back fallback="/settings" />
        <div className={settingsUi.body}>
          <section className={settingsUi.group}>
@@ -1478,10 +1480,18 @@ index f373a9d..0a5e7e0 100644
 +            disabled={mixerBypassed}
 +            onChange={useLoudness.getState().setOn}
 +          />
++          <Toggle
++            label="Skip silence"
++            detail={mixerBypassed ? 'Unavailable while Bit-Perfect DAC output is active' : 'Trim gaps longer than a second'}
++            icon={<VolumeX size={18} />}
++            checked={skipSilence}
++            disabled={mixerBypassed}
++            onChange={useSkipSilence.getState().setOn}
++          />
            <Toggle
              label="AutoPlay"
              detail="When the queue ends, keep playing similar music."
-@@ -163,6 +206,8 @@ export default function PlaybackSettingsPage() {
+@@ -163,6 +216,8 @@ export default function PlaybackSettingsPage() {
              detail={
                karaokeOn && automix
                  ? 'Stopped while Karaoke is on.'
@@ -2232,16 +2242,19 @@ index 082a84f..dbdaaa8 100644
    if (stated) return artistHref(stated.id)!;
    const found = await queryClient
 diff --git a/app/src/state/player.ts b/app/src/state/player.ts
-index 10bfb24..5ce5c2c 100644
+index 10bfb24..3694b43 100644
 --- a/app/src/state/player.ts
 +++ b/app/src/state/player.ts
-@@ -30,7 +30,13 @@ import { toast } from '@/state/toast';
+@@ -30,7 +30,16 @@ import { toast } from '@/state/toast';
  import { equalPowerCrossfade } from '@/playback/equalPowerFade';
  import { hasLocalDownload } from '@/playback/downloadedStore';
  import { useKaraoke } from '@/playback/karaoke/store';
 +import type { EqualizerSession } from '@/playback/equalizer/session';
++import type { SkipSilenceSession } from '@/playback/skipSilence/session';
 +import { useEqualizer } from '@/playback/equalizer/store';
 +import { loudnessFactor, useLoudness } from '@/playback/loudness';
++import { createSkipper, type Skipper } from '@/playback/skipSilence/skipper';
++import { useSkipSilence } from '@/playback/skipSilence/store';
  import { AUTOMIX_MODELS, ensureModels } from '@/playback/models';
 +import { watchElement } from '@/playback/diagnostics';
 +import { useQuality } from '@/playback/quality';
@@ -2249,25 +2262,41 @@ index 10bfb24..5ce5c2c 100644
  import { trackLog } from '@/playback/trackLog';
  import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
  import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
-@@ -206,6 +212,8 @@ interface Deck {
+@@ -206,6 +215,11 @@ interface Deck {
    audio: HTMLAudioElement;
    /** The crossfade's share of the volume, 0–1. */
    gain: number;
 +  /** Loudness normalisation's factor, as last applied (playback/loudness.ts). */
 +  trim: number;
++  /** "Skip silence" is running this deck through a gap, unheard. */
++  hushed: boolean;
++  skipper: Skipper;
  }
  
  let decks: Deck[] | null = null;
-@@ -375,7 +383,7 @@ function getDecks(): Promise<Deck[]> {
+@@ -375,7 +389,20 @@ function getDecks(): Promise<Deck[]> {
        // is fetched with CORS (prompt §6, the Web Audio caveat).
        audio.crossOrigin = 'anonymous';
        const engine = new YouTubeEngine(audio);
 -      const deck: Deck = { engine, audio, gain: 1 };
-+      const deck: Deck = { engine, audio, gain: 1, trim: 1 };
++      const deck: Deck = {
++        engine,
++        audio,
++        gain: 1,
++        trim: 1,
++        hushed: false,
++        skipper: createSkipper({
++          audio,
++          allowed: () => maySkipSilence(deck),
++          speed,
++          mute: (on) => hush(deck, on),
++          log: (text) => trackLog.i(text, engine.videoId),
++        }),
++      };
        engine.onFatal = (videoId, message) => {
          if (decks?.[active] !== deck) return;
          trackLog.e(`stopped: ${message}`, videoId);
-@@ -458,18 +466,45 @@ function applyVolumes() {
+@@ -458,18 +485,45 @@ function applyVolumes() {
    }
    exclusiveMuteHold = false;
    const level = (muted ? 0 : Math.min(1, Math.max(0, volume))) * sleepGain;
@@ -2279,7 +2308,7 @@ index 10bfb24..5ce5c2c 100644
      (decks ?? []).forEach((deck, n) => {
        deck.audio.volume = 1;
 -      graph!.decks[n]!.fader.gain.setTargetAtTime(deck.gain, now, 0.015);
-+      graph!.decks[n]!.fader.gain.setTargetAtTime(deck.gain * deck.trim, now, 0.015);
++      graph!.decks[n]!.fader.gain.setTargetAtTime(deck.hushed ? 0 : deck.gain * deck.trim, now, 0.015);
      });
      return;
    }
@@ -2316,7 +2345,7 @@ index 10bfb24..5ce5c2c 100644
  
  // ---- AutoMix (playback/automix): the two decks routed through Web Audio, mixed like a DJ ----
  
-@@ -493,6 +528,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
+@@ -493,6 +547,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
            if (partyHooks?.inParty()) return null;
            // Nor under Karaoke: the cut runs on the front deck only (the setting stays as it is).
            if (useKaraoke.getState().on) return null;
@@ -2325,7 +2354,7 @@ index 10bfb24..5ce5c2c 100644
            const { queue, index, status } = usePlayer.getState();
            const entry = queue[index];
            return entry && status === 'playing' ? queued(entry) : null;
-@@ -626,6 +663,59 @@ useKaraoke.subscribe((state, before) => {
+@@ -626,6 +682,99 @@ useKaraoke.subscribe((state, before) => {
    });
  });
  
@@ -2369,13 +2398,53 @@ index 10bfb24..5ce5c2c 100644
 +}
 +useEqualizer.subscribe(syncEqualizer);
 +
++let skipSilence: SkipSilenceSession | null = null;
++
++/** "Skip silence" listens to the decks in the same graph, built for it if nothing else has. */
++function syncSkipSilence() {
++  if (!useSkipSilence.getState().on) return skipSilence?.sync(false);
++  if (usePlayer.getState().status !== 'playing' || decks?.[active]?.engine.isExclusiveActive()) return;
++  void Promise.all([ensureAutomix(), import('@/playback/skipSilence/session')]).then(([g, { createSkipSilence }]) => {
++    if (!g || !decks) return;
++    void g.ctx.resume();
++    skipSilence ??= createSkipSilence(
++      g.ctx,
++      decks.map(({ audio, skipper }, n) => ({ audio, skipper, output: g.decks[n]!.eq.output })),
++    );
++    skipSilence.sync(useSkipSilence.getState().on);
++  });
++}
++useSkipSilence.subscribe(syncSkipSilence);
++
++/** How near its end a song is left alone, for the blend or the crossfade that may be coming. */
++const MIX_ROOM_SEC = 45;
++
++/** Whether a silence in the deck in front may be skipped now. */
++function maySkipSilence(deck: Deck): boolean {
++  const { automix, crossfadeSec } = usePlayer.getState();
++  if (decks?.[active] !== deck || fade || graph?.dj.mixing || mixLoaded || remote()) return false;
++  if (inParty() || useKaraoke.getState().on || deck.engine.isExclusiveActive()) return false;
++  const left = deck.audio.duration - deck.audio.currentTime;
++  return automix ? left > MIX_ROOM_SEC : crossfadeSec === 0 || left > crossfadeSec + 5;
++}
++
++function hush(deck: Deck, on: boolean) {
++  if (!on && deck.audio.seeking) {
++    deck.audio.addEventListener('seeked', () => hush(deck, deck.skipper.skipping), { once: true });
++    return;
++  }
++  deck.hushed = on;
++  applyVolumes();
++}
++
 +/** The speed in force: Listen Together keeps everyone at the same one, and Karaoke's cut follows the song at its own. */
 +const speed = () => (inParty() || useKaraoke.getState().on ? 1 : useSpeed.getState().speed);
 +
 +function applySpeed() {
-+  for (const { audio } of decks ?? []) {
++  for (const { audio, skipper } of decks ?? []) {
 +    // The default too: an element goes back to it with every song it loads.
 +    audio.defaultPlaybackRate = speed();
++    if (skipper.skipping) continue;
 +    if (audio.playbackRate !== speed()) audio.playbackRate = speed();
 +  }
 +  updatePositionState();
@@ -2385,7 +2454,7 @@ index 10bfb24..5ce5c2c 100644
  /** syncAutomix held the mix back until something plays. */
  let automixDeferred = false;
  
-@@ -642,8 +732,9 @@ function syncAutomix() {
+@@ -642,8 +791,9 @@ function syncAutomix() {
    // A party never mixes, as on the phone (CrossfadeController.mixingHeld): every
    // member would start the next track at a moment of their own. Nor does Karaoke, whose
    // cut runs on the front deck only.
@@ -2396,7 +2465,7 @@ index 10bfb24..5ce5c2c 100644
      return;
    }
    // A live AudioContext opened while nothing plays (a startup restore) would open the output device early,
-@@ -655,7 +746,7 @@ function syncAutomix() {
+@@ -655,7 +805,7 @@ function syncAutomix() {
    }
    void ensureAutomix().then((g) => {
      const current = usePlayer.getState();
@@ -2405,7 +2474,15 @@ index 10bfb24..5ce5c2c 100644
      void g.ctx.resume();
      g.dj.transitionBars = current.automixBars;
      g.dj.mixSameAlbum = current.automixSameAlbum;
-@@ -2300,7 +2391,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
+@@ -1198,6 +1348,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+     cancelCrossfade();
+     const limit = front.engine.durationSec();
+     const clamped = Math.max(0, limit > 0 ? Math.min(seconds, limit) : seconds);
++    front.skipper.stop();
+     front.engine.seekControl(clamped);
+     graph?.dj.noteSeek(clamped);
+     updatePositionState();
+@@ -2300,7 +2451,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
      streamInfo: `${track.format} via ${track.client}`,
      stream: { ...track.stream, client: track.client },
      format: track.format,
@@ -2414,7 +2491,7 @@ index 10bfb24..5ce5c2c 100644
    };
    usePlayer.setState({ nowPlaying, error: null });
    updateMediaSession(nowPlaying);
-@@ -2452,13 +2543,27 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
+@@ -2452,13 +2603,29 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
  function bindElement(deck: Deck, n: number) {
    const element = deck.audio;
    const inFront = () => active === n;
@@ -2430,6 +2507,7 @@ index 10bfb24..5ce5c2c 100644
 +    if (status === 'playing') {
 +      syncAutomix();
 +      syncEqualizer();
++      syncSkipSilence();
 +    }
    };
 +  // A new song has a level of its own.
@@ -2439,11 +2517,20 @@ index 10bfb24..5ce5c2c 100644
 +    if (speed() !== 1) applySpeed();
 +  });
 +  element.addEventListener('play', () => restGraph(true));
++  for (const gone of ['pause', 'ended', 'emptied']) element.addEventListener(gone, () => deck.skipper.stop());
 +  for (const stop of ['pause', 'ended', 'emptied']) element.addEventListener(stop, () => restGraph(false));
    element.addEventListener('playing', () => {
      set('playing');
      if (inFront() && !remote() && automixDeferred) syncAutomix();
-@@ -2834,6 +2939,20 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2472,6 +2639,7 @@ function bindElement(deck: Deck, n: number) {
+     handleFrontEnded();
+   });
+   element.addEventListener('timeupdate', () => {
++    if (deck.skipper.skipping && !maySkipSilence(deck)) deck.skipper.stop();
+     if (!inFront()) return;
+     maybeCrossfade();
+     ensureAutoplay();
+@@ -2834,6 +3002,20 @@ export async function prefetchRestoredTrack(): Promise<void> {
    }
  }
  

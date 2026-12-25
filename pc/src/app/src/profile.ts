@@ -10,6 +10,7 @@ import { queryClient } from '@/lib/queryClient';
 import { useLyricsSettings } from '@/lyrics/settings';
 import { useReplaySettings } from '@/playback/listening';
 import { QUALITY_STEPS, useQuality, type QualityStep } from '@/playback/quality';
+import { useSkipSilence } from '@/playback/skipSilence/store';
 import { CROSSFADE_CHOICES, isRemote, usePlayer, type RepeatMode } from '@/state/player';
 import { useUi, type ThemePreference } from '@/state/ui';
 
@@ -37,6 +38,7 @@ export function heldSettings(): Record<string, string | number | boolean> {
     audio_quality_wifi: useQuality.getState().step,
     theme_mode: useUi.getState().theme.toUpperCase(),
     crossfade_seconds: player.crossfadeSec,
+    skip_silence: useSkipSilence.getState().on,
     smart_fade_enabled: player.automix,
     autoplay: player.autoplay,
     prefer_music_only: player.preferMusicOnly,
@@ -82,6 +84,7 @@ export function takeSettings(settings: ProfileChanges['settings']): void {
   if (crossfade !== undefined) player.setCrossfade(nearestCrossfade(crossfade));
   if (usePlayer.getState().automix !== automix) player.setAutomix(automix);
 
+  on('skip_silence', useSkipSilence.getState().setOn, useSkipSilence.getState().on);
   on('autoplay', player.setAutoplay, player.autoplay);
   on('prefer_music_only', player.setPreferMusicOnly, player.preferMusicOnly);
   on('show_nerd_stats', player.setShowNerdStats);
