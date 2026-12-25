@@ -111,6 +111,68 @@ index 85bdaa8..77dc465 100644
    if (match) {
      const count = Number(match[1]);
      return `${count} ${count === 1 ? 'song' : 'songs'}`;
+diff --git a/app/src/pages/DownloadsPage.tsx b/app/src/pages/DownloadsPage.tsx
+index 8d0cb9f..8afa819 100644
+--- a/app/src/pages/DownloadsPage.tsx
++++ b/app/src/pages/DownloadsPage.tsx
+@@ -809,7 +809,7 @@ export default function DownloadsPage() {
+           </div>
+           <h2 className="type-title-2 text-primary">No Downloaded Songs</h2>
+           <p className="mt-1.5 max-w-[420px] type-body text-secondary">
+-            Download individual tracks from any ⋯ menu or save an entire album using Download all. Files land in Music/BitChord/songs.
++            Download individual tracks from any ⋯ menu or save an entire album using Download all. Files land in Music/BitChord Plus/songs.
+           </p>
+           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+             <button
+diff --git a/app/src/pages/DownloadsSettingsPage.tsx b/app/src/pages/DownloadsSettingsPage.tsx
+index 257c092..010a524 100644
+--- a/app/src/pages/DownloadsSettingsPage.tsx
++++ b/app/src/pages/DownloadsSettingsPage.tsx
+@@ -47,14 +47,14 @@ export default function DownloadsSettingsPage() {
+           </label>
+           <Toggle
+             label="Download Lyrics with Songs"
+-            detail="Save synced lyrics alongside downloaded songs in BitChord/lyrics and embed lyrics tags."
++            detail="Save synced lyrics alongside downloaded songs in BitChord Plus/lyrics and embed lyrics tags."
+             icon={<Quote size={18} />}
+             checked={downloadLyrics}
+             onChange={(on) => setDownloadSettings({ downloadLyrics: on })}
+           />
+           <Toggle
+             label="Download animated song art"
+-            detail="Save Apple Music or Spotify motion artwork alongside downloaded songs in BitChord/thumbnails."
++            detail="Save Apple Music or Spotify motion artwork alongside downloaded songs in BitChord Plus/thumbnails."
+             icon={<Sparkles size={18} />}
+             checked={downloadAnimatedArt}
+             onChange={(on) => setDownloadSettings({ downloadAnimatedArt: on })}
+diff --git a/app/src/pages/SettingsPage.test.tsx b/app/src/pages/SettingsPage.test.tsx
+index 518efde..2da1a1c 100644
+--- a/app/src/pages/SettingsPage.test.tsx
++++ b/app/src/pages/SettingsPage.test.tsx
+@@ -76,6 +76,10 @@ describe('SettingsPage colophon', () => {
+ 
+     const githubLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'GitHub')!;
+     act(() => githubLink.click());
++    expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/tcvrf1266-cell/BitChord-iOS');
++
++    const originalLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'BitChord-PC')!;
++    act(() => originalLink.click());
+     expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/TeamBitChord/BitChord-PC');
+ 
+     const devLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'Developer')!;
+diff --git a/app/src/playback/youtube/engine.ts b/app/src/playback/youtube/engine.ts
+index 31617b1..f68438f 100644
+--- a/app/src/playback/youtube/engine.ts
++++ b/app/src/playback/youtube/engine.ts
+@@ -480,7 +480,7 @@ export class YouTubeEngine {
+             trackLog.w(`local file playback failed (${describe(error)}); falling back to stream`, videoId);
+           }
+         } else if (videoId.startsWith('disk:')) {
+-          throw new UnplayableError('Downloaded file is missing from Music/BitChord/songs');
++          throw new UnplayableError('Downloaded file is missing from Music/BitChord Plus/songs');
+         }
+       }
+ 
 diff --git a/app/src/playback/youtube/innertube.ts b/app/src/playback/youtube/innertube.ts
 index e5a4464..d498826 100644
 --- a/app/src/playback/youtube/innertube.ts
