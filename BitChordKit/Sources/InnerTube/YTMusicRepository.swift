@@ -332,10 +332,11 @@ public final class YTMusicRepository: Sendable {
     }
 
     /// What YouTube Music would suggest completing `input` to. Unfiltered on purpose: a suggestion
-    /// is a query, and which tab it runs against is the user's to pick afterwards.
-    public func searchSuggestions(input: String) async throws -> [String] {
+    /// is a query, and which tab it runs against is the user's to pick afterwards. The songs, artists
+    /// and albums it lists beside the completions come along.
+    public func searchSuggestions(input: String) async throws -> InnerTubeParser.SearchSuggestions {
         try await call("suggest") {
-            InnerTubeParser.parseSearchSuggestions(try await self.client.searchSuggestions(input))
+            InnerTubeParser.parseSearchSuggestionPage(try await self.client.searchSuggestions(input))
         }
     }
 
@@ -343,9 +344,14 @@ public final class YTMusicRepository: Sendable {
     /// the text completions. Deliberately unauthenticated (see
     /// ``InnerTubeClient/searchTypeahead(_:)``); confirmed searches go through
     /// ``searchPage(query:filter:)`` and are recorded properly.
+    ///
+    /// Music only, except a video YouTube Music puts before everything else: an upload with no
+    /// catalogue release was otherwise findable only by submitting the search.
     public func searchTypeahead(input: String) async throws -> InnerTubeParser.SearchPage {
         try await call("typeahead") {
-            Self.deduplicated(InnerTubeParser.parseSearchPage(try await self.client.searchTypeahead(input), includeVideos: false))
+            let page = Self.deduplicated(InnerTubeParser.parseSearchPage(try await self.client.searchTypeahead(input), videos: .alongside))
+            let rows = page.rows.enumerated().filter { index, row in index == 0 || row.song?.isVideo != true }.map(\.element)
+            return InnerTubeParser.SearchPage(rows: rows, continuation: page.continuation)
         }
     }
 

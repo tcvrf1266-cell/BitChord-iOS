@@ -135,13 +135,31 @@ public enum InnerTubeParser {
         }
     }
 
-    /// The typeahead queries out of a `music/get_search_suggestions` response.
-    ///
-    /// Two sections come back. The first is what this reads: query strings, as
-    /// `searchSuggestionRenderer`. The second — present signed in, and for some terms signed out —
-    /// is entity rows for songs and artists. Those are deliberately ignored: what the field is being
-    /// filled in with is a query, and a row that navigates straight to a track instead is a
-    /// different feature with a different tap target.
+    /// What YouTube Music's own search box shows for a half-typed query.
+    public struct SearchSuggestions: Hashable, Sendable {
+        /// The completions, as query strings.
+        public var queries: [String]
+        /// The songs, artists and albums it lists under them. Best guesses at what is being typed
+        /// ("felic" → "Felicità"), where a search takes the half word for the whole title.
+        public var rows: [SearchResult]
+
+        public init(queries: [String], rows: [SearchResult] = []) {
+            self.queries = queries
+            self.rows = rows
+        }
+    }
+
+    /// Both sections of a `music/get_search_suggestions` response: the completions, and the entity
+    /// rows (present signed in, and for most terms signed out). Android ignores the rows.
+    static func parseSearchSuggestionPage(_ response: InnerTubeJSON) -> SearchSuggestions {
+        SearchSuggestions(
+            queries: parseSearchSuggestions(response),
+            rows: parseSearchPage(response, videos: .alongside).rows
+        )
+    }
+
+    /// The typeahead queries out of a `music/get_search_suggestions` response, as
+    /// `searchSuggestionRenderer`.
     ///
     /// `searchEndpoint.query` is preferred over the display text because the display text arrives
     /// split into runs purely so the typed prefix can be bold-faced, with no separator of its own to

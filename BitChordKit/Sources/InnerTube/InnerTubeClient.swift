@@ -47,6 +47,8 @@ public actor InnerTubeClient {
     private let languageProvider: @Sendable () -> String
     private let clock: @Sendable () -> Date
     private let retryBaseDelay: Duration
+    /// What ``noteSearchLocale(_:_:)`` last logged.
+    private var loggedSearchLocale: String?
 
     /// Session cookie captured by the login web view; nil = browse as guest. Set with
     /// ``setCookie(_:)``.
@@ -490,6 +492,7 @@ public actor InnerTubeClient {
         let clientVersion = webRemixVersion
         // A caller that reads YouTube's titles rather than shows them asks in one fixed language.
         let language = languageOverride ?? languageProvider()
+        if isSearch { noteSearchLocale(language, Self.searchRegion(for: language)) }
         let response = try await withRetry { () async throws -> InnerTubeJSON in
             var components = URLComponents(string: "\(Self.musicBase)/\(endpoint)")!
             components.queryItems = [URLQueryItem(name: "prettyPrint", value: "false"), URLQueryItem(name: "hl", value: language)] + query
@@ -532,14 +535,19 @@ public actor InnerTubeClient {
     /// must stay anonymous.
     func postMusicAnonymous(_ endpoint: String, body extras: InnerTubeJSONObject, isSearch: Bool = false) async throws -> InnerTubeJSON {
         let clientVersion = webRemixVersion
-        // By the listener's language, not the English this asks in.
-        let region = isSearch ? Self.searchRegion(for: languageProvider()) : Self.region
+        // In the listener's language, as the confirmed search asks. Android asks these in English,
+        // and YouTube ranks by the language too: from Italy "tu" led with Indian songs while typing
+        // and with Umberto Tozzi once submitted.
+        let language = languageProvider()
+        let region = isSearch ? Self.searchRegion(for: language) : Self.region
+        if isSearch { noteSearchLocale(language, region) }
         return try await withRetry { () async throws -> InnerTubeJSON in
             var components = URLComponents(string: "\(Self.musicBase)/\(endpoint)")!
             components.queryItems = [URLQueryItem(name: "prettyPrint", value: "false")]
             var request = URLRequest(url: components.url!)
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(InnerTubeLocale.acceptLanguage(for: language), forHTTPHeaderField: "Accept-Language")
             request.setValue(BitChordHTTP.UserAgent.chromeDesktop, forHTTPHeaderField: "User-Agent")
             request.setValue(Self.musicOrigin, forHTTPHeaderField: "X-Origin")
             request.setValue(Self.musicOrigin, forHTTPHeaderField: "Origin")
@@ -548,9 +556,18 @@ public actor InnerTubeClient {
             request.setValue(clientVersion, forHTTPHeaderField: "X-YouTube-Client-Version")
             if let visitorData { request.setValue(visitorData, forHTTPHeaderField: "X-Goog-Visitor-Id") }
             // No Cookie / Authorization headers, and no onBehalfOfUser — no account context.
-            request.httpBody = requestBody(clientVersion: clientVersion, language: "en", region: region, onBehalfOfUser: nil, extras: extras).serialized()
+            request.httpBody = requestBody(clientVersion: clientVersion, language: language, region: region, onBehalfOfUser: nil, extras: extras).serialized()
             return try Self.jsonObject(from: try await send(request, label: endpoint).0, label: endpoint)
         }
+    }
+
+    /// One log line whenever searches start being asked in another language or for another country:
+    /// both decide what YouTube ranks first.
+    private func noteSearchLocale(_ language: String, _ region: String?) {
+        let locale = "language \(language), country \(region ?? "from the connection")"
+        guard locale != loggedSearchLocale else { return }
+        loggedSearchLocale = locale
+        DebugLog.i(Self.log, "searches asked with \(locale)")
     }
 
     /// The WEB (youtube.com) client version claimed by ``searchYouTubeVideos(_:)``.
@@ -580,8 +597,8 @@ public actor InnerTubeClient {
                 "clientName": "WEB",
                 "clientVersion": .string(Self.webClientVersion),
                 "hl": .string(language),
-                "gl": .string(Self.region),
             ])
+            if let region = Self.searchRegion(for: language) { client["gl"] = .string(region) }
             if let visitorData {
                 client["visitorData"] = .string(visitorData)
                 request.setValue(visitorData, forHTTPHeaderField: "X-Goog-Visitor-Id")
