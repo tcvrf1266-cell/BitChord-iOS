@@ -17998,7 +17998,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..bd8cf8d 100644
+index f62b461..0f53db9 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,16 +88,22 @@ android {
@@ -18010,8 +18010,8 @@ index f62b461..bd8cf8d 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20012
-+        versionName = "2.0.12"
++        versionCode = 20011
++        versionName = "2.0.11"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
