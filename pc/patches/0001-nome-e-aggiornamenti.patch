@@ -279,13 +279,13 @@ index 317e429..ad60dcc 100644
  
  /** The subfolders created inside it on first run. */
 diff --git a/desktop/src/main.ts b/desktop/src/main.ts
-index 9c11ae4..da31c1c 100644
+index 9c11ae4..2823180 100644
 --- a/desktop/src/main.ts
 +++ b/desktop/src/main.ts
 @@ -1,4 +1,6 @@
 -// First: the `browser` global the extension's lib code expects.
 +// The system's language, for the texts of the menus (app/src/i18n/t.ts).
-+import './language';
++import { setLanguage } from './language';
 +// The `browser` global the extension's lib code expects.
  import { chromeUserAgent, EXTENSION_ORIGIN, extensionStorage, setTabsHost } from './browserShim';
  
@@ -331,7 +331,17 @@ index 9c11ae4..da31c1c 100644
    await forgetSession(service);
    // Nothing is left to be connected to, so "connected" goes back to its
    // default: the next sign-in is used at once, with no extra Connect step.
-@@ -340,6 +350,7 @@ function createMainWindow(): void {
+@@ -313,7 +323,8 @@ function createMainWindow(): void {
+   mainWindow = new BrowserWindow({
+     width: 1280,
+     height: 820,
+-    minWidth: 760,
++    // Narrower, the song in the player would lie under its buttons.
++    minWidth: 900,
+     minHeight: 560,
+     title: 'BitChord',
+     show: false,
+@@ -340,6 +351,7 @@ function createMainWindow(): void {
    mainWindow.once('ready-to-show', () => mainWindow?.show());
    thumbar?.attach(mainWindow);
    attachTrayWindow(mainWindow);
@@ -339,23 +349,28 @@ index 9c11ae4..da31c1c 100644
  
    // Tell the page when the window enters or leaves OS full screen, so the
    // full-screen player can show or hide its own toggle accordingly.
-@@ -404,9 +415,12 @@ async function serveDesktopSettings(): Promise<void> {
+@@ -404,9 +416,17 @@ async function serveDesktopSettings(): Promise<void> {
    const update = await setUpTray(() => mainWindow, createMainWindow);
    const deviceHeading = detectDesktopLogHeading(app.getVersion());
    ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? settingsNow() : null));
 -  ipcMain.handle('bitchord-desktop:set-settings', (event, change: unknown) =>
 -    fromPage(event) && change && typeof change === 'object' ? update(change) : null,
 -  );
++  // Asked by the page before its first text (preload.ts), so it can't be a promise.
++  ipcMain.on('bitchord-desktop:language', (event) => {
++    event.returnValue = globalThis.BITCHORD_LANGUAGE ?? '';
++  });
 +  ipcMain.handle('bitchord-desktop:set-settings', async (event, change: unknown) => {
 +    if (!fromPage(event) || !change || typeof change !== 'object') return null;
 +    const settings = await update(change);
++    if ('language' in change) setLanguage(settings.language);
 +    if ('diagnosticLog' in change) await setDiagnosticLog(settings.diagnosticLog);
 +    return settings;
 +  });
    ipcMain.handle('bitchord-desktop:device-heading', (event) => (fromPage(event) ? deviceHeading : null));
  }
  
-@@ -433,6 +447,8 @@ function serveDownloadedCovers(): void {
+@@ -433,6 +453,8 @@ function serveDownloadedCovers(): void {
  }
  
  app.whenReady().then(async () => {
@@ -364,7 +379,7 @@ index 9c11ae4..da31c1c 100644
    try {
      ensureAppFolders();
    } catch (error) {
-@@ -449,12 +465,18 @@ app.whenReady().then(async () => {
+@@ -449,12 +471,18 @@ app.whenReady().then(async () => {
    await serveDesktopSettings();
    // BitChord Connect: phones running BitChord on this network (connect/manager.ts).
    serveConnect(() => mainWindow, fromPage);
@@ -384,17 +399,25 @@ index 9c11ae4..da31c1c 100644
  
    // The app's own folder in the user's Music directory, and its JSON config.
    ipcMain.handle('bitchord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));
-@@ -589,4 +611,5 @@ app.on('before-quit', () => {
+@@ -589,4 +617,5 @@ app.on('before-quit', () => {
    extensionStorage().flush();
    flushDesktopSettings();
    configFlush();
 +  sayGoodbye();
  });
 diff --git a/desktop/src/preload.ts b/desktop/src/preload.ts
-index 52adf74..a4c9786 100644
+index 52adf74..da685fe 100644
 --- a/desktop/src/preload.ts
 +++ b/desktop/src/preload.ts
-@@ -51,6 +51,24 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
+@@ -24,6 +24,7 @@ import {
+  */
+ contextBridge.exposeInMainWorld('bitchordDesktop', {
+   platform: process.platform,
++  language: ipcRenderer.sendSync('bitchord-desktop:language') as string,
+   deviceHeading: () => ipcRenderer.invoke('bitchord-desktop:device-heading'),
+   settings: {
+     get: () => ipcRenderer.invoke('bitchord-desktop:settings'),
+@@ -51,6 +52,24 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
      get: () => ipcRenderer.invoke('bitchord-config:get'),
      set: (patch: unknown) => ipcRenderer.invoke('bitchord-config:set', patch),
    },
@@ -419,7 +442,7 @@ index 52adf74..a4c9786 100644
    playback: {
      get: () => ipcRenderer.invoke('bitchord-playback:get'),
      set: (state: unknown) => ipcRenderer.invoke('bitchord-playback:set', state),
-@@ -162,6 +180,41 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
+@@ -162,6 +181,41 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
        return () => ipcRenderer.removeListener('bitchord-models:event', handler);
      },
    },
@@ -582,31 +605,35 @@ index 485e807..38da592 100644
  
  function readTrack(raw: unknown): ScrobbleTrack | null {
 diff --git a/desktop/src/tray.ts b/desktop/src/tray.ts
-index 660bb17..a9d9ec8 100644
+index 660bb17..f94a75f 100644
 --- a/desktop/src/tray.ts
 +++ b/desktop/src/tray.ts
-@@ -26,6 +26,8 @@ export interface DesktopSettings {
+@@ -26,6 +26,10 @@ export interface DesktopSettings {
    bitPerfectAudio: boolean;
    bitPerfectDeviceId: string | null;
    bitPerfectAutoExternalOnly: boolean;
 +  /** Whether a diagnostic log is kept (diagnostics.ts). */
 +  diagnosticLog: boolean;
++  /** The language of the interface, or null for the system's (language.ts). */
++  language: 'it' | 'en' | null;
  }
  
  export type TrayRepeatMode = 'off' | 'all' | 'one';
-@@ -82,6 +84,7 @@ const DEFAULTS: DesktopSettings = {
+@@ -82,6 +86,8 @@ const DEFAULTS: DesktopSettings = {
    bitPerfectAudio: false,
    bitPerfectDeviceId: null,
    bitPerfectAutoExternalOnly: true,
 +  diagnosticLog: true,
++  language: null,
  };
  const TRAY_POPUP_WIDTH = 268;
  const TRAY_POPUP_DEFAULT_HEIGHT = 290;
-@@ -568,6 +571,7 @@ export async function setUpTray(
+@@ -568,6 +574,8 @@ export async function setUpTray(
      current = {
        ...current,
        ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }),
 +      ...(typeof change.diagnosticLog === 'boolean' && { diagnosticLog: change.diagnosticLog }),
++      ...('language' in change && { language: change.language === 'it' || change.language === 'en' ? change.language : null }),
        ...(typeof change.bitPerfectAudio === 'boolean' && { bitPerfectAudio: change.bitPerfectAudio }),
        ...(typeof change.bitPerfectAutoExternalOnly === 'boolean' && {
          bitPerfectAutoExternalOnly: change.bitPerfectAutoExternalOnly,

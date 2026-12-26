@@ -881,6 +881,24 @@ index 8deac82..6e015a0 100644
          </>
        )}
      </>
+diff --git a/app/src/config.ts b/app/src/config.ts
+index 1b5fd77..31c7954 100644
+--- a/app/src/config.ts
++++ b/app/src/config.ts
+@@ -8,8 +8,11 @@ export const config = {
+   /** The version the zips above hold, for the "update available" notice. */
+   extensionManifestUrl: import.meta.env.VITE_EXTENSION_MANIFEST_URL || '/downloads/extension.json',
+   androidAppUrl: import.meta.env.VITE_ANDROID_APP_URL || 'https://github.com/kushagrasinghx/BitChord/releases/latest',
+-  /** BitChord's Listen Together server. vite.config.ts refuses a production build without it. */
+-  partyServerUrl: import.meta.env.VITE_PARTY_SERVER_URL ?? '',
++  /**
++   * BitChord's Listen Together server. vite.config.ts refuses a production build without one, so
++   * ours without a server names one that doesn't exist: the listener then writes their own.
++   */
++  partyServerUrl: (import.meta.env.VITE_PARTY_SERVER_URL ?? '').replace('https://party.example.com', ''),
+   /**
+    * Running in the desktop app (desktop), whose preload sets this flag.
+    * The app is its own bridge there, so nothing asks for the extension.
 diff --git a/app/src/data/music/api.ts b/app/src/data/music/api.ts
 index 6f7f382..ed80235 100644
 --- a/app/src/data/music/api.ts
@@ -1061,19 +1079,21 @@ index 2eb0fea..fac26e0 100644
            browseId: browse.browseId,
            ...(typeof browse.params === 'string' ? { params: browse.params } : {}),
 diff --git a/app/src/desktop.ts b/app/src/desktop.ts
-index c534702..d538ab4 100644
+index c534702..258a253 100644
 --- a/app/src/desktop.ts
 +++ b/app/src/desktop.ts
-@@ -18,6 +18,8 @@ export interface DesktopSettings {
+@@ -18,6 +18,10 @@ export interface DesktopSettings {
    bitPerfectDeviceId?: string | null;
    /** When auto-selecting, only engage exclusive mode if an external DAC / speaker / headphone is active. */
    bitPerfectAutoExternalOnly?: boolean;
 +  /** Whether a diagnostic log is kept in the app's folder (an older shell may lack it). */
 +  diagnosticLog?: boolean;
++  /** The language of the interface, or null for the system's. It counts from the next start. */
++  language?: 'it' | 'en' | null;
  }
  
  /** Bit-Perfect is Windows-only (WASAPI Exclusive). */
-@@ -224,6 +226,24 @@ interface DesktopApi {
+@@ -224,6 +228,24 @@ interface DesktopApi {
      get(): Promise<Record<string, unknown>>;
      set(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
    };
@@ -1098,7 +1118,7 @@ index c534702..d538ab4 100644
    playback?: {
      get(): Promise<SavedPlayback | null>;
      set(state: SavedPlayback): Promise<SavedPlayback | null>;
-@@ -266,6 +286,28 @@ interface DesktopApi {
+@@ -266,6 +288,28 @@ interface DesktopApi {
      remove(): Promise<ModelsSnapshot | null>;
      onChange(callback: (snapshot: ModelsSnapshot) => void): () => void;
    };
@@ -1127,7 +1147,7 @@ index c534702..d538ab4 100644
    /** Last.fm, ListenBrainz and Resonance scrobbling (desktop/src/scrobble.ts). */
    scrobbling?: {
      snapshot(): Promise<ScrobbleSnapshot | null>;
-@@ -307,6 +349,69 @@ interface DesktopApi {
+@@ -307,6 +351,69 @@ interface DesktopApi {
  
  export type ScrobbleService = 'lastfm' | 'listenbrainz' | 'resonance';
  
@@ -1543,6 +1563,50 @@ index b0a509b..baf0e0c 100644
          </section>
        </div>
      </div>
+diff --git a/app/src/pages/DesktopSettingsPage.tsx b/app/src/pages/DesktopSettingsPage.tsx
+index a2676b0..19693ba 100644
+--- a/app/src/pages/DesktopSettingsPage.tsx
++++ b/app/src/pages/DesktopSettingsPage.tsx
+@@ -1,5 +1,6 @@
+-import { Monitor } from 'lucide-react';
++import { Languages, Monitor } from 'lucide-react';
+ import { PageHeader } from '@/components/PageHeader';
++import { Select } from '@/components/Select';
+ import { desktop, useDesktopSettings, useSetDesktopSettings } from '@/desktop';
+ import { Toggle } from './IntegrationSettings';
+ import { settingsUi } from './settingsStyles';
+@@ -8,6 +9,11 @@ import { settingsUi } from './settingsStyles';
+ export default function DesktopSettingsPage() {
+   const settings = useDesktopSettings();
+   const set = useSetDesktopSettings();
++  const languages = [
++    { value: '', label: 'System language' },
++    { value: 'it', label: 'Italiano' },
++    { value: 'en', label: 'English' },
++  ] as const;
+   const mac = desktop?.platform === 'darwin';
+ 
+   return (
+@@ -26,6 +32,19 @@ export default function DesktopSettingsPage() {
+             checked={settings.data?.closeToTray ?? true}
+             onChange={(on) => set.mutate({ closeToTray: on })}
+           />
++          <div className={`${settingsUi.row} gap-4`}>
++            <span className={settingsUi.rowIcon} aria-hidden="true"><Languages size={18} /></span>
++            <span className={settingsUi.rowText}>
++              <span>App language</span>
++              <span className={settingsUi.rowDetail}>Changing it opens BitChord again, and the music pauses.</span>
++            </span>
++            <Select
++              label="App language"
++              value={settings.data?.language ?? ''}
++              options={languages}
++              onChange={(language) => set.mutate({ language: language || null }, { onSuccess: () => location.reload() })}
++            />
++          </div>
+         </section>
+       </div>
+     </div>
 diff --git a/app/src/pages/DownloadsPage.test.tsx b/app/src/pages/DownloadsPage.test.tsx
 index dfd78ad..e9c09c8 100644
 --- a/app/src/pages/DownloadsPage.test.tsx
@@ -1678,6 +1742,30 @@ index f373a9d..0c52972 100644
                  : 'Beat-matched DJ blends between songs. Overrides Crossfade.'
              }
              icon={<AudioWaveform size={18} />}
+diff --git a/app/src/pages/SearchPage.tsx b/app/src/pages/SearchPage.tsx
+index d1a6bbe..b740df0 100644
+--- a/app/src/pages/SearchPage.tsx
++++ b/app/src/pages/SearchPage.tsx
+@@ -5,6 +5,7 @@ import { searchAddons } from '@/addons/resolve';
+ import { addonName, ensureAddonsLoaded, useAddons } from '@/addons/store';
+ import { TrackList } from '@/components/music/TrackList';
+ import { config } from '@/config';
++import { desktop } from '@/desktop';
+ import type { Track } from '@/data/music/types';
+ import { PrefetchLink } from '@/components/PrefetchLink';
+ import { Artwork } from '@/components/music/Artwork';
+@@ -253,7 +254,10 @@ export default function SearchPage() {
+         a layer behind it, not on the bar: an element with a backdrop-filter is a backdrop root, so
+         the suggestions inside it could only blur the bar itself and showed the page underneath unblurred.
+       */}
+-      <div className="sticky top-0 z-[calc(var(--z-default)+5)] flex justify-center px-(--body-gutter) py-3 before:absolute before:inset-0 before:-z-1 before:bg-header-material before:[backdrop-filter:saturate(180%)_blur(20px)]">
++      <div className="sticky top-0 z-[calc(var(--z-default)+5)] flex justify-center px-(--body-gutter) py-3 max-[1040px]:data-[window-buttons=true]:justify-start max-[1040px]:data-[window-buttons=true]:pr-36 before:absolute before:inset-0 before:-z-1 before:bg-header-material before:[backdrop-filter:saturate(180%)_blur(20px)]"
++        // In a narrow window the field would lie under its buttons.
++        data-window-buttons={config.desktop && desktop?.platform !== 'darwin'}
++      >
+         <SearchField initial={query} onSearch={(q) => setSearch(q)} />
+       </div>
+       <ScopePicker scope={scope} onChange={(next) => setSearch(query, next)} />
 diff --git a/app/src/pages/SettingsPage.test.tsx b/app/src/pages/SettingsPage.test.tsx
 index 518efde..2da1a1c 100644
 --- a/app/src/pages/SettingsPage.test.tsx
@@ -2274,6 +2362,32 @@ index 483445e..3d6791b 100644
      };
      const next = state?.nextKey ?? nextInQueue;
      text = `Automix · this song: ${label(videoId, true)} · next: ${next ? label(next, false) : 'none'}`;
+diff --git a/app/src/shell/PlayerBar.tsx b/app/src/shell/PlayerBar.tsx
+index 1058a12..702b7ef 100644
+--- a/app/src/shell/PlayerBar.tsx
++++ b/app/src/shell/PlayerBar.tsx
+@@ -156,7 +156,7 @@ export function PlayerBar() {
+   return (
+     // The side panel overlays the page; shift the pill left via transform on wide screens.
+     <div
+-      className="pointer-events-none absolute right-0 bottom-(--player-bottom-offset) left-(--web-navigation-width) z-[calc(var(--z-web-chrome)-1)] flex justify-center px-5 duration-(--duration-panel) ease-panel min-[1280px]:transition-transform min-[1280px]:will-change-transform min-[1280px]:data-[panel-open=true]:-translate-x-[calc(var(--side-panel-width)/2)] max-[1279px]:transition-[padding-inline-end] max-[1279px]:data-[panel-open=true]:pe-[calc(var(--side-panel-width)+20px)] max-sm:hidden"
++      className="pointer-events-none absolute right-0 bottom-(--player-bottom-offset) left-(--web-navigation-width) z-[calc(var(--z-web-chrome)-1)] flex justify-center px-5 duration-(--duration-panel) ease-panel min-[1280px]:transition-transform min-[1280px]:will-change-transform min-[1280px]:data-[panel-open=true]:-translate-x-[calc(var(--side-panel-width)/2)] max-[1279px]:transition-[padding-inline-end] min-[1100px]:max-[1279px]:data-[panel-open=true]:pe-[calc(var(--side-panel-width)+20px)] max-sm:hidden"
+       data-panel-open={sidePanel !== null}
+     >
+       {/* Untransformed wrapper so FullScreenPlayer always measures the resting pill bounds. */}
+diff --git a/app/src/shell/SidePanel.tsx b/app/src/shell/SidePanel.tsx
+index fb067db..de48cb5 100644
+--- a/app/src/shell/SidePanel.tsx
++++ b/app/src/shell/SidePanel.tsx
+@@ -14,7 +14,7 @@ export function SidePanel({ suppressed = false }: { suppressed?: boolean }) {
+ 
+   return (
+     <aside
+-      className="absolute inset-y-0 right-0 z-(--z-web-chrome) flex w-(--side-panel-width) animate-slide-in flex-col glass-material shadow-glass will-change-transform [contain:layout_style] max-sm:w-full"
++      className="absolute inset-y-0 right-0 z-(--z-web-chrome) flex w-(--side-panel-width) animate-slide-in flex-col glass-material shadow-glass will-change-transform [contain:layout_style] max-[1099px]:pb-[calc(var(--player-pill-height)+var(--player-bottom-offset))] max-sm:w-full"
+       aria-label={panel === 'up-next' ? 'Up Next' : 'Lyrics'}
+     >
+       {panel === 'up-next' ? (
 diff --git a/app/src/shell/Sidebar.tsx b/app/src/shell/Sidebar.tsx
 index fb1debd..3f156cd 100644
 --- a/app/src/shell/Sidebar.tsx
@@ -2343,6 +2457,19 @@ index fb1debd..3f156cd 100644
              aria-label="BitChord, Home"
              onClick={(e) => {
                if (location.pathname === '/home') {
+diff --git a/app/src/shell/UpNext.tsx b/app/src/shell/UpNext.tsx
+index 1d3c8c6..983d714 100644
+--- a/app/src/shell/UpNext.tsx
++++ b/app/src/shell/UpNext.tsx
+@@ -411,7 +411,7 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
+               <h4 className="mx-2.5 mt-[18px] mb-0.5 flex items-center gap-1.5 type-callout-emphasized">
+                 <InfinityIcon size={14} strokeWidth={2.4} /> AutoPlay
+               </h4>
+-              <p className="mx-2.5 mb-2 type-callout text-secondary">Similar music, from YouTube MusicΓÇÖs radio.</p>
++              <p className="mx-2.5 mb-2 type-callout text-secondary">Similar music, from YouTube Music’s radio.</p>
+               <ol className={list}>{rows(afterAutoplay)}</ol>
+             </>
+           )}
 diff --git a/app/src/shell/audioPipeline.test.ts b/app/src/shell/audioPipeline.test.ts
 index d44812e..0e2b69f 100644
 --- a/app/src/shell/audioPipeline.test.ts

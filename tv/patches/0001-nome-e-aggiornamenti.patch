@@ -50,8 +50,8 @@ index 0fd80cf5..5d86fd8c 100644
          targetSdk = 36
 -        versionCode = 48
 -        versionName = "1.12"
-+        versionCode = 20001
-+        versionName = "2.0.1"
++        versionCode = 20002
++        versionName = "2.0.2"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
