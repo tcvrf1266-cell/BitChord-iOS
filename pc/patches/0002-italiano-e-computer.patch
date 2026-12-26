@@ -719,6 +719,38 @@ index 07bd6b9..4f2a2b9 100644
  /** SF slider.horizontal.3 */
  export const SlidersIcon = strokeIcon('0 0 24 24', () => (
    <>
+diff --git a/app/src/components/music/AlbumActions.tsx b/app/src/components/music/AlbumActions.tsx
+index 63d712c..b6f8cb8 100644
+--- a/app/src/components/music/AlbumActions.tsx
++++ b/app/src/components/music/AlbumActions.tsx
+@@ -24,6 +24,7 @@ import {
+   useDownloads,
+   verifyDownloadedTrack,
+ } from '@/playback/download';
++import { followPlaylist, unfollowPlaylist } from '@/playback/autoDownload';
+ import { usePlayer } from '@/state/player';
+ import { copyText, toast } from '@/state/toast';
+ 
+@@ -177,6 +178,7 @@ function AlbumDownloadMenuRow({
+         trailing={<span className="type-caption-1 font-medium text-primary">Remove</span>}
+         onSelect={() => {
+           onClose();
++          unfollowPlaylist(albumId);
+           void removeAlbumDownloads(albumTitle, uniqueTracks);
+         }}
+       >
+@@ -190,7 +192,10 @@ function AlbumDownloadMenuRow({
+       icon={<DownloadIcon size={17} />}
+       description={downloadedCount > 0 ? `${remainingCount} of ${uniqueTracks.length} remaining` : null}
+       disabled={uniqueTracks.length === 0}
+-      onSelect={() => void downloadAlbum(albumId, albumTitle, uniqueTracks)}
++      onSelect={() => {
++        followPlaylist(albumId, albumTitle, uniqueTracks);
++        void downloadAlbum(albumId, albumTitle, uniqueTracks);
++      }}
+     >
+       Download all
+     </MenuItem>
 diff --git a/app/src/components/music/CategoryTiles.tsx b/app/src/components/music/CategoryTiles.tsx
 index 9557929..805d617 100644
 --- a/app/src/components/music/CategoryTiles.tsx
@@ -1159,7 +1191,7 @@ index 2eb0fea..fac26e0 100644
            browseId: browse.browseId,
            ...(typeof browse.params === 'string' ? { params: browse.params } : {}),
 diff --git a/app/src/desktop.ts b/app/src/desktop.ts
-index c534702..258a253 100644
+index c534702..08cdf21 100644
 --- a/app/src/desktop.ts
 +++ b/app/src/desktop.ts
 @@ -18,6 +18,10 @@ export interface DesktopSettings {
@@ -1198,7 +1230,7 @@ index c534702..258a253 100644
    playback?: {
      get(): Promise<SavedPlayback | null>;
      set(state: SavedPlayback): Promise<SavedPlayback | null>;
-@@ -266,6 +288,28 @@ interface DesktopApi {
+@@ -266,6 +288,37 @@ interface DesktopApi {
      remove(): Promise<ModelsSnapshot | null>;
      onChange(callback: (snapshot: ModelsSnapshot) => void): () => void;
    };
@@ -1210,6 +1242,15 @@ index c534702..258a253 100644
 +    report(content: ProfileChanges & { account: string | null; addonsRead: boolean }, answering?: number): void;
 +    onView(callback: (view: ProfileView) => void): () => void;
 +    onWrite(callback: (id: number, changes: ProfileChanges) => void): () => void;
++  };
++  /** Settings and listening in a file, the phones' own (desktop/src/backup.ts). */
++  backup?: {
++    /** Asks where to put it. Null when the listener changed their mind. */
++    save(settings: ProfileChanges['settings']): Promise<BackupResult<{ months: number }> | null>;
++    /** Asks for a file and reads it, without changing anything. */
++    open(): Promise<BackupResult<BackupFile> | null>;
++    /** Brings back the listening of the file opened last; its settings are for the page to set. */
++    restore(): Promise<BackupResult<{ settings: ProfileChanges['settings']; months: number }>>;
 +  };
 +  /** What was listened to, for the Replay (desktop/src/listening.ts). */
 +  listening?: {
@@ -1227,7 +1268,7 @@ index c534702..258a253 100644
    /** Last.fm, ListenBrainz and Resonance scrobbling (desktop/src/scrobble.ts). */
    scrobbling?: {
      snapshot(): Promise<ScrobbleSnapshot | null>;
-@@ -307,6 +351,69 @@ interface DesktopApi {
+@@ -307,6 +360,79 @@ interface DesktopApi {
  
  export type ScrobbleService = 'lastfm' | 'listenbrainz' | 'resonance';
  
@@ -1235,6 +1276,16 @@ index c534702..258a253 100644
 +  settings: Record<string, string | number | boolean>;
 +  /** The whole list, in its order; null when it doesn't change. */
 +  addons: { label: string; baseUrl: string; enabled: boolean; pickedQuality: string | null }[] | null;
++}
++
++export type BackupProblem = 'not-a-backup' | 'other-app' | 'newer' | 'failed';
++export type BackupResult<T> = ({ ok: true } & T) | { ok: false; problem: BackupProblem };
++
++/** What a backup holds, to show before taking it. */
++export interface BackupFile {
++  /** ISO 8601, or '' when the file doesn't say. */
++  exportedAt: string;
++  months: number;
 +}
 +
 +/** Where the profile sync stands (desktop/src/profile/sync.ts). */
@@ -1786,18 +1837,20 @@ index b0a509b..c34fc98 100644
      </div>
    );
 diff --git a/app/src/pages/DesktopSettingsPage.tsx b/app/src/pages/DesktopSettingsPage.tsx
-index a2676b0..19693ba 100644
+index a2676b0..12bbf61 100644
 --- a/app/src/pages/DesktopSettingsPage.tsx
 +++ b/app/src/pages/DesktopSettingsPage.tsx
-@@ -1,5 +1,6 @@
+@@ -1,6 +1,8 @@
 -import { Monitor } from 'lucide-react';
 +import { Languages, Monitor } from 'lucide-react';
  import { PageHeader } from '@/components/PageHeader';
 +import { Select } from '@/components/Select';
  import { desktop, useDesktopSettings, useSetDesktopSettings } from '@/desktop';
++import { BackupSection } from './BackupSection';
  import { Toggle } from './IntegrationSettings';
  import { settingsUi } from './settingsStyles';
-@@ -8,6 +9,11 @@ import { settingsUi } from './settingsStyles';
+ 
+@@ -8,6 +10,11 @@ import { settingsUi } from './settingsStyles';
  export default function DesktopSettingsPage() {
    const settings = useDesktopSettings();
    const set = useSetDesktopSettings();
@@ -1809,7 +1862,7 @@ index a2676b0..19693ba 100644
    const mac = desktop?.platform === 'darwin';
  
    return (
-@@ -26,6 +32,19 @@ export default function DesktopSettingsPage() {
+@@ -26,7 +33,21 @@ export default function DesktopSettingsPage() {
              checked={settings.data?.closeToTray ?? true}
              onChange={(on) => set.mutate({ closeToTray: on })}
            />
@@ -1827,8 +1880,10 @@ index a2676b0..19693ba 100644
 +            />
 +          </div>
          </section>
++        <BackupSection />
        </div>
      </div>
+   );
 diff --git a/app/src/pages/DownloadsPage.test.tsx b/app/src/pages/DownloadsPage.test.tsx
 index dfd78ad..e9c09c8 100644
 --- a/app/src/pages/DownloadsPage.test.tsx
@@ -1857,6 +1912,54 @@ index dfd78ad..e9c09c8 100644
      expect(links[dlIdx]!.href).toBe('/downloads');
  
      // Downloads stays reachable under Library even when signed out.
+diff --git a/app/src/pages/DownloadsSettingsPage.tsx b/app/src/pages/DownloadsSettingsPage.tsx
+index 257c092..3a7123b 100644
+--- a/app/src/pages/DownloadsSettingsPage.tsx
++++ b/app/src/pages/DownloadsSettingsPage.tsx
+@@ -1,6 +1,7 @@
+-import { Download, Quote, Sparkles } from 'lucide-react';
++import { CircleFadingArrowUp, Download, Heart, Quote, Sparkles } from 'lucide-react';
+ import { PageHeader } from '@/components/PageHeader';
+ import { Select } from '@/components/Select';
++import { desktop } from '@/desktop';
+ import { setDownloadSettings, useDownloadSettings, type DownloadQuality } from '@/playback/download';
+ import { Toggle } from './IntegrationSettings';
+ import { settingsUi } from './settingsStyles';
+@@ -25,6 +26,9 @@ export default function DownloadsSettingsPage() {
+   const downloadLyrics = useDownloadSettings((s) => s.downloadLyrics);
+   const downloadAnimatedArt = useDownloadSettings((s) => s.downloadAnimatedArt);
+ 
++  const likedSongs = useDownloadSettings((s) => s.likedSongs);
++  const keepPlaylists = useDownloadSettings((s) => s.keepPlaylists);
++
+   return (
+     <div className={settingsUi.centered}>
+       <PageHeader title="Downloads" back fallback="/settings" />
+@@ -60,6 +64,24 @@ export default function DownloadsSettingsPage() {
+             onChange={(on) => setDownloadSettings({ downloadAnimatedArt: on })}
+           />
+         </section>
++        {desktop?.downloads && (
++          <section className={`${settingsUi.group} mt-3`}>
++            <Toggle
++              label="Download liked songs"
++              detail="Downloads your Liked Music and every song you like from now on, on this computer."
++              icon={<Heart size={18} />}
++              checked={likedSongs}
++              onChange={(on) => setDownloadSettings({ likedSongs: on })}
++            />
++            <Toggle
++              label="Keep playlists updated"
++              detail="Checks twice a day and downloads songs newly added to your downloaded playlists."
++              icon={<CircleFadingArrowUp size={18} />}
++              checked={keepPlaylists}
++              onChange={(on) => setDownloadSettings({ keepPlaylists: on })}
++            />
++          </section>
++        )}
+       </div>
+     </div>
+   );
 diff --git a/app/src/pages/HomePage.tsx b/app/src/pages/HomePage.tsx
 index 10424f4..7ac7d3b 100644
 --- a/app/src/pages/HomePage.tsx
@@ -1902,12 +2005,12 @@ index 10424f4..7ac7d3b 100644
        <div ref={sentinel} />
        {home.isFetchingNextPage && <ShelfSkeleton kind="square" />}
 diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
-index f373a9d..6bbf622 100644
+index f373a9d..74c0560 100644
 --- a/app/src/pages/PlaybackSettingsPage.tsx
 +++ b/app/src/pages/PlaybackSettingsPage.tsx
 @@ -1,4 +1,4 @@
 -import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
-+import { AudioLines, AudioWaveform, Disc3, Gauge, ListChecks, ListMusic, MonitorSmartphone, Music4, RefreshCw, Shuffle, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
++import { AudioLines, Flame, AudioWaveform, Disc3, Gauge, ListChecks, ListMusic, MonitorSmartphone, Music4, RefreshCw, Shuffle, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
  import { useEffect, useMemo } from 'react';
  import { PageHeader } from '@/components/PageHeader';
  import { Select } from '@/components/Select';
@@ -1943,12 +2046,13 @@ index f373a9d..6bbf622 100644
  const AUTO_EXTERNAL_VALUE = '__auto__';
  
  function formatRateKhz(hz: number): string {
-@@ -35,15 +50,22 @@ function formatRateKhz(hz: number): string {
+@@ -35,15 +50,23 @@ function formatRateKhz(hz: number): string {
  /** Playback settings: autoplay, crossfade, automix, nerd stats, and experimental direct DAC output. */
  export default function PlaybackSettingsPage() {
    const autoplay = usePlayer((s) => s.autoplay);
 +  const noDuplicates = usePreferences((s) => s.noDuplicates);
 +  const shuffleWhenEmpty = usePreferences((s) => s.shuffleWhenEmpty);
++  const bestPart = usePreferences((s) => s.bestPart);
    const crossfadeSec = usePlayer((s) => s.crossfadeSec);
    const automix = usePlayer((s) => s.automix);
    const automixBars = usePlayer((s) => s.automixBars);
@@ -1966,7 +2070,7 @@ index f373a9d..6bbf622 100644
  
    const settings = useDesktopSettings();
    const set = useSetDesktopSettings();
-@@ -127,6 +149,40 @@ export default function PlaybackSettingsPage() {
+@@ -127,6 +150,40 @@ export default function PlaybackSettingsPage() {
        <PageHeader title="Playback" back fallback="/settings" />
        <div className={settingsUi.body}>
          <section className={settingsUi.group}>
@@ -2007,7 +2111,7 @@ index f373a9d..6bbf622 100644
            <Toggle
              label="AutoPlay"
              detail="When the queue ends, keep playing similar music."
-@@ -134,6 +190,20 @@ export default function PlaybackSettingsPage() {
+@@ -134,6 +191,27 @@ export default function PlaybackSettingsPage() {
              checked={autoplay}
              onChange={setAutoplay}
            />
@@ -2025,10 +2129,17 @@ index f373a9d..6bbf622 100644
 +            checked={shuffleWhenEmpty}
 +            onChange={(on) => usePreferences.getState().change({ shuffleWhenEmpty: on })}
 +          />
++          <Toggle
++            label="Best Part button"
++            detail="A button in the full-screen player that jumps to the part of the song people replay the most."
++            icon={<Flame size={18} />}
++            checked={bestPart}
++            onChange={(on) => usePreferences.getState().change({ bestPart: on })}
++          />
            <label
              className={`${settingsUi.controlRow} ${crossfadeHeld ? 'cursor-not-allowed opacity-50 hover:bg-transparent' : ''}`}
            >
-@@ -163,6 +233,8 @@ export default function PlaybackSettingsPage() {
+@@ -163,6 +241,8 @@ export default function PlaybackSettingsPage() {
              detail={
                karaokeOn && automix
                  ? 'Stopped while Karaoke is on.'
@@ -2124,6 +2235,50 @@ index 33f270e..4d25192 100644
      'after:absolute after:top-0.5 after:left-0.5 after:size-[18px] after:rounded-full after:bg-white after:shadow-[0_1px_3px_rgb(0_0_0/0.3)] after:transition-[translate] after:duration-200 checked:after:translate-x-4',
    ].join(' '),
    input: field,
+diff --git a/app/src/playback/download.test.tsx b/app/src/playback/download.test.tsx
+index 0f0900a..623222e 100644
+--- a/app/src/playback/download.test.tsx
++++ b/app/src/playback/download.test.tsx
+@@ -732,9 +732,8 @@ describe('TrackMenu download UI lifecycle', () => {
+     expect(host.textContent).toContain('Download animated song art');
+ 
+     const switches = Array.from(host.querySelectorAll('input[type="checkbox"]')) as HTMLInputElement[];
+-    expect(switches).toHaveLength(2);
+-    expect(switches[0]!.checked).toBe(true);
+-    expect(switches[1]!.checked).toBe(false);
++    // Then the two that download by themselves, off until asked for.
++    expect(switches.map((each) => each.checked)).toEqual([true, false, false, false]);
+ 
+     act(() => {
+       switches[0]!.click();
+diff --git a/app/src/playback/download.ts b/app/src/playback/download.ts
+index bd69224..fba47bf 100644
+--- a/app/src/playback/download.ts
++++ b/app/src/playback/download.ts
+@@ -58,6 +58,10 @@ export interface DownloadSettings {
+   quality: DownloadQuality;
+   downloadLyrics: boolean;
+   downloadAnimatedArt: boolean;
++  /** Every liked song, now and from now on (playback/autoDownload.ts). On this computer only: it's this disk they fill. */
++  likedSongs: boolean;
++  /** New songs of the playlists downloaded whole. */
++  keepPlaylists: boolean;
+ }
+ 
+ const PREFS_KEY = 'bitchord:downloads';
+@@ -73,9 +77,11 @@ function loadSettings(): DownloadSettings {
+       quality,
+       downloadLyrics: typeof saved.downloadLyrics === 'boolean' ? saved.downloadLyrics : true,
+       downloadAnimatedArt: typeof saved.downloadAnimatedArt === 'boolean' ? saved.downloadAnimatedArt : false,
++      likedSongs: saved.likedSongs === true,
++      keepPlaylists: saved.keepPlaylists === true,
+     };
+   } catch {
+-    return { quality: 'auto', downloadLyrics: true, downloadAnimatedArt: false };
++    return { quality: 'auto', downloadLyrics: true, downloadAnimatedArt: false, likedSongs: false, keepPlaylists: false };
+   }
+ }
+ 
 diff --git a/app/src/playback/queue/queue.test.ts b/app/src/playback/queue/queue.test.ts
 index 3f88318..127fa4c 100644
 --- a/app/src/playback/queue/queue.test.ts
@@ -2731,18 +2886,21 @@ index bf0745c..ec59e5c 100644
  
    // Refs for measuring the 5 stage icon centers and driving canvas + label activation without React re-renders.
 diff --git a/app/src/shell/FullScreenPlayer.tsx b/app/src/shell/FullScreenPlayer.tsx
-index 43bdd90..9b2f8a9 100644
+index 43bdd90..edf069d 100644
 --- a/app/src/shell/FullScreenPlayer.tsx
 +++ b/app/src/shell/FullScreenPlayer.tsx
-@@ -25,6 +25,7 @@ import { useDownloads } from '@/playback/downloadedStore';
+@@ -25,8 +25,10 @@ import { useDownloads } from '@/playback/downloadedStore';
  import { usePlayer } from '@/state/player';
  import { useUi } from '@/state/ui';
  import { desktop } from '@/desktop';
 +import { usePreferences } from '@/state/preferences';
  import { useHasVideo } from '@/state/video';
  import { useLyrics } from '@/lyrics/useLyrics';
++import { BestPartButton } from './BestPartButton';
  import { Credits, PageLink, pageLink } from './Lcd';
-@@ -357,6 +358,7 @@ export function FullScreenPlayer() {
+ import { LyricsPanel, preloadLyricFont } from './LyricsPanel';
+ import { MeshBackdrop } from './MeshBackdrop';
+@@ -357,6 +359,7 @@ export function FullScreenPlayer() {
    const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
    const fullScreenPhase = useUi((s) => s.fullScreenPhase);
    const fullScreenTheme = useUi((s) => s.fullScreenTheme);
@@ -2750,7 +2908,7 @@ index 43bdd90..9b2f8a9 100644
    const modalOpen = useUi((s) => s.modalDepth > 0);
    const panel = useUi((s) => s.fullScreenPanel);
    const setPanel = useUi((s) => s.setFullScreenPanel);
-@@ -808,13 +810,17 @@ export function FullScreenPlayer() {
+@@ -808,13 +811,17 @@ export function FullScreenPlayer() {
          onPointerDown={handleTopPullDown}
          onKeyDown={wake}
        >
@@ -2775,6 +2933,14 @@ index 43bdd90..9b2f8a9 100644
        {theater && (
          <div className="pointer-events-none absolute inset-0 animate-fade-in bg-black">
            <VideoSurface fit="contain" className="size-full" />
+@@ -980,6 +987,7 @@ export function FullScreenPlayer() {
+               </span>
+               <NerdStats />
+             </div>
++            <BestPartButton className={actionPillStyle} />
+             <FavoriteButton
+               videoId={nowPlaying.videoId}
+               className={actionPillStyle}
 diff --git a/app/src/shell/LyricsPanel.tsx b/app/src/shell/LyricsPanel.tsx
 index ed16fbd..751c2f2 100644
 --- a/app/src/shell/LyricsPanel.tsx
@@ -2924,19 +3090,20 @@ index 483445e..3d6791b 100644
      const next = state?.nextKey ?? nextInQueue;
      text = `Automix · this song: ${label(videoId, true)} · next: ${next ? label(next, false) : 'none'}`;
 diff --git a/app/src/shell/PlayerBar.tsx b/app/src/shell/PlayerBar.tsx
-index 1058a12..e7be0a5 100644
+index 1058a12..23b566e 100644
 --- a/app/src/shell/PlayerBar.tsx
 +++ b/app/src/shell/PlayerBar.tsx
-@@ -15,6 +15,8 @@ import { PillLoader } from '@/components/PillLoader';
+@@ -15,6 +15,9 @@ import { PillLoader } from '@/components/PillLoader';
  import { TrackMenu } from '@/components/music/TrackMenu';
  import { highestArtwork } from '@/lib/artwork';
  import { meshPalette } from '@/lib/meshPalette';
++import '@/playback/autoDownload';
 +import '@/playback/emptyQueue';
 +import { usePreferences } from '@/state/preferences';
  import { usePlayer } from '@/state/player';
  import { DevicesButton } from '@/connect/DevicesButton';
  import { useUi } from '@/state/ui';
-@@ -44,6 +46,7 @@ export function PlayerBar() {
+@@ -44,6 +47,7 @@ export function PlayerBar() {
    const setFullScreen = useUi((s) => s.setFullScreen);
    // While a phone plays (BitChord Connect) the store mirrors it, so this is the phone's track then.
    const hasTrack = usePlayer((s) => s.nowPlaying !== null);
@@ -2944,7 +3111,7 @@ index 1058a12..e7be0a5 100644
    const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? null);
    const artworkUrl = usePlayer((s) => s.nowPlaying?.artworkUrl ?? null);
    // The queue's entry for what's playing: the track menu needs the full track.
-@@ -156,7 +159,7 @@ export function PlayerBar() {
+@@ -156,7 +160,7 @@ export function PlayerBar() {
    return (
      // The side panel overlays the page; shift the pill left via transform on wide screens.
      <div
@@ -2953,7 +3120,7 @@ index 1058a12..e7be0a5 100644
        data-panel-open={sidePanel !== null}
      >
        {/* Untransformed wrapper so FullScreenPlayer always measures the resting pill bounds. */}
-@@ -222,7 +225,7 @@ export function PlayerBar() {
+@@ -222,7 +226,7 @@ export function PlayerBar() {
              />
            </div>
            <div
@@ -2962,7 +3129,7 @@ index 1058a12..e7be0a5 100644
              style={{
                opacity: contentHidden ? 0 : 1,
                transition: contentHidden ? 'opacity 0.08s ease-out' : 'opacity 0.2s ease-out',
-@@ -246,7 +249,7 @@ export function PlayerBar() {
+@@ -246,7 +250,7 @@ export function PlayerBar() {
              >
                <BackwardIcon size={26} pulse={prevPulse} />
              </button>

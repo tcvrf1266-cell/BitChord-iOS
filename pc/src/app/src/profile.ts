@@ -48,6 +48,7 @@ export function heldSettings(): Record<string, string | number | boolean> {
     hide_home_videos: preferences.hideHomeVideos,
     queue_no_duplicates: preferences.noDuplicates,
     shuffle_library_when_empty: preferences.shuffleWhenEmpty,
+    show_best_part: preferences.bestPart,
     accent_palette: preferences.palette,
     ...(preferences.customAccent && { custom_accent_hex: preferences.customAccent.toUpperCase() }),
     hidden_songs_v1: useHidden.getState().text,
@@ -104,6 +105,7 @@ export function takeSettings(settings: ProfileChanges['settings']): void {
   on('hide_home_videos', (hideHomeVideos) => change({ hideHomeVideos }));
   on('queue_no_duplicates', (noDuplicates) => change({ noDuplicates }));
   on('shuffle_library_when_empty', (shuffleWhenEmpty) => change({ shuffleWhenEmpty }));
+  on('show_best_part', (bestPart) => change({ bestPart }));
   const palette = has('accent_palette', 'string');
   if (isPalette(palette)) change({ palette });
   const customAccent = hexColor(has('custom_accent_hex', 'string') ?? '');

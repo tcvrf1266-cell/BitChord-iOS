@@ -44,7 +44,7 @@ function readSong(raw: unknown): Listened | null {
 }
 
 /** Answers for the page, and gives the profile sync the months to share. */
-export function serveListening(getWindow: () => BrowserWindow | null, fromPage: FromPage): NonNullable<Host['listening']> {
+export function serveListening(getWindow: () => BrowserWindow | null, fromPage: FromPage): NonNullable<Host['listening']> & { store: ListeningStore } {
   const root = join(app.getPath('userData'), 'listening');
   let genresOn = true;
   const send = (channel: string, ...content: unknown[]) => {
@@ -116,6 +116,7 @@ export function serveListening(getWindow: () => BrowserWindow | null, fromPage: 
   app.on('before-quit', () => store.flush());
 
   return {
+    store,
     sync: async (remote, files, device) => {
       const moved = await shared.sync(remote, files, device);
       if (moved.fetched) send('bitchord-listening:changed');

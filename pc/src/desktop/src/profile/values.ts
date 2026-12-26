@@ -77,7 +77,7 @@ export const SETTINGS: ReadonlyMap<string, SettingType> = new Map<string, Settin
   ...ofType('float', 'scrobble_delay_percent'),
   ...ofType(
     'bool',
-    `direct_source_stream smart_fade_enabled skip_silence autoplay pure_black pure_black_player hide_recents hide_home_videos queue_no_duplicates shuffle_library_when_empty
+    `direct_source_stream smart_fade_enabled skip_silence autoplay pure_black pure_black_player hide_recents hide_home_videos queue_no_duplicates shuffle_library_when_empty show_best_part
      shuffle_enabled prefer_music_only show_nerd_stats
      animated_canvas disable_spotify_canvas prioritize_syllable_sync replay_genres
      lastfm_scrobble_enabled lastfm_now_playing lastfm_primary_artist_only listenbrainz_enabled listenbrainz_primary_artist_only
@@ -103,6 +103,31 @@ function decode(name: string, text: string): Value | null {
   } catch {
     return null;
   }
+}
+
+/** Which device it is, or whose account: not for a file that may go to somebody else. */
+const NOT_IN_A_FILE = new Set(['lastfm_username']);
+
+/** [settings] as the phones' exported file writes them (Backup.kt, ReplayBackup.swift): each with its type. */
+export function settingsForFile(settings: Record<string, Value>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(settings).flatMap(([name, value]) => {
+      const type = SETTINGS.get(name);
+      const text = type && !NOT_IN_A_FILE.has(name) ? encode(type, value) : null;
+      return text ? [[name, JSON.parse(text) as unknown]] : [];
+    }),
+  );
+}
+
+/** The settings of such a file that this app has too. */
+export function settingsOfFile(raw: unknown): Record<string, Value> {
+  if (!raw || typeof raw !== 'object') return {};
+  return Object.fromEntries(
+    Object.entries(raw).flatMap(([name, held]) => {
+      const value = NOT_IN_A_FILE.has(name) ? null : decode(name, JSON.stringify(held));
+      return value === null ? [] : [[name, value]];
+    }),
+  );
 }
 
 const PLIST = 'bplist00';

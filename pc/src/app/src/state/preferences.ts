@@ -18,6 +18,8 @@ export interface Preferences {
   noDuplicates: boolean;
   /** Play with nothing queued shuffles the downloads, or else Liked Music. */
   shuffleWhenEmpty: boolean;
+  /** The player's button to the most replayed part of a song. */
+  bestPart: boolean;
   palette: Palette;
   /** The colour of the custom palette, "#rrggbb"; '' until one is chosen. */
   customAccent: string;
@@ -30,6 +32,7 @@ const DEFAULTS: Preferences = {
   hideHomeVideos: false,
   noDuplicates: false,
   shuffleWhenEmpty: false,
+  bestPart: true,
   palette: 'apple_music',
   customAccent: '',
 };

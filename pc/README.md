@@ -101,6 +101,21 @@ the deck in an audio worklet. It stands back near a crossfade or an Automix blen
 then answers 403 partway into songs. A new one is asked for at the start when the last is older than three hours, and
 after a refusal, at most every ten minutes.
 
+## Downloads that keep themselves up to date
+
+`playback/autoDownload.ts`: "Download liked songs" and "Keep playlists updated", as on the iPhone. The two switches belong
+to this computer (it is its disk they fill), so the profile doesn't carry them.
+
+## Best Part
+
+`playback/bestPart.ts` is a port of the phones' BestPart, with the same test cases: YouTube's "Most replayed" curve, or
+else the first chorus in the synced lyrics. `shell/BestPartButton.tsx` shows it in the full-screen player.
+
+## Export and import
+
+`desktop/src/backup.ts` writes and reads the phones' backup file (ReplayBackup.swift, Backup.kt). An import adds the months
+of listening instead of replacing them, and never counts a month twice.
+
 ## Build
 
 ```bash
