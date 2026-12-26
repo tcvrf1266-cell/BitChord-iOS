@@ -194,6 +194,13 @@ def karaoke_report(entries: list[Entry]) -> list[str]:
         cpus = [float(m.group(5)) for _, m in windows]
         lines.append(f"- {len(windows)} windows separated, {music:.0f} s of music: {ms([w * 1000 for w in walls])} each "
                      f"(realtime x{music / max(sum(walls), 0.01):.1f}), app CPU {sum(cpus) / len(cpus):.1f} s per window")
+        # Two threads until the voice is well ahead, then one (from the build after 1.11.209).
+        by_threads: dict[int, list[tuple[float, float]]] = {}
+        for _, m in find(r"^karaoke: voice ready .+ in ([\d.]+) s, app CPU ([\d.]+) s.*, threads (\d+)\)", entries, "Karaoke"):
+            by_threads.setdefault(int(m.group(3)), []).append((float(m.group(1)), float(m.group(2))))
+        for count, taken in sorted(by_threads.items()):
+            lines.append(f"  - on {count} thread{'s' if count > 1 else ''}: {len(taken)} windows, {sum(w for w, _ in taken) / len(taken):.2f} s each, "
+                         f"app CPU {sum(c for _, c in taken) / len(taken):.1f} s")
     if used:
         stem = sum(float(m.group(1)) for _, m in used)
         instant = sum(float(m.group(2)) for _, m in used)
