@@ -10,6 +10,8 @@ interface Slot {
   id: string;
   baseUrl: string;
   resting: boolean;
+  /** Its last word was a rate limit, rested since or not. */
+  atLimit?: boolean;
 }
 
 /** An addon address in the form two spellings of it share. The path keeps its case: it can hold a token. */
@@ -37,8 +39,8 @@ export function accountGroup(baseUrl: string): string | null {
 }
 
 /**
- * One account per server: the first in the listener's order that isn't
- * resting. With every one resting the first is kept: its call fails at once
+ * One account per server: the first in the listener's order that hasn't hit
+ * its limit, then one that has but may be tried again. With every one resting the first is kept: its call fails at once
  * and YouTube plays. The same address listed twice is asked once.
  */
 export function accountTurns<T extends Slot>(slots: T[]): T[] {
@@ -48,7 +50,7 @@ export function accountTurns<T extends Slot>(slots: T[]): T[] {
     return !seen.has(address) && !!seen.add(address);
   });
   const chosen = new Map<string, T>();
-  for (const slot of [...once.filter((s) => !s.resting), ...once]) {
+  for (const slot of [...once.filter((s) => !s.resting && !s.atLimit), ...once.filter((s) => !s.resting), ...once]) {
     const group = accountGroup(slot.baseUrl);
     if (group && !chosen.has(group)) chosen.set(group, slot);
   }

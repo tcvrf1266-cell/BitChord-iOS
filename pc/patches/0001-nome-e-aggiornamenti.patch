@@ -1042,7 +1042,7 @@ index c365dd8..8be3232 100644
    maintainer: Kushagra Singh
    synopsis: Music player for YouTube Music
 diff --git a/desktop/package.json b/desktop/package.json
-index 11aa54e..031c55d 100644
+index 11aa54e..e2122dc 100644
 --- a/desktop/package.json
 +++ b/desktop/package.json
 @@ -1,8 +1,9 @@
@@ -1052,7 +1052,7 @@ index 11aa54e..031c55d 100644
    "private": true,
 -  "version": "1.12.0",
 -  "description": "BitChord for Windows, macOS and Linux",
-+  "version": "1.12.10",
++  "version": "1.12.11",
 +  "description": "BitChord Plus for Windows and macOS",
    "author": "Kushagra Singh",
    "homepage": "https://bitchord.in",

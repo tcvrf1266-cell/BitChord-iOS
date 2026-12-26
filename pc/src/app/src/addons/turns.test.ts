@@ -27,6 +27,8 @@ describe('accounts on one addon server take turns', () => {
     expect(ids(accountTurns([a, b, other]))).toEqual(['a', 'other']);
     expect(ids(accountTurns([{ ...a, resting: true }, b, other]))).toEqual(['b', 'other']);
     expect(ids(accountTurns([{ ...a, resting: true }, { ...b, resting: true }]))).toEqual(['a']);
+    expect(ids(accountTurns([{ ...a, atLimit: true }, b]))).toEqual(['b']);
+    expect(ids(accountTurns([{ ...a, atLimit: true }, { ...b, resting: true, atLimit: true }]))).toEqual(['a']);
     expect(ids(accountTurns([a, slot('twin', 'https://addon.example/key1/')]))).toEqual(['a']);
   });
 });
@@ -63,6 +65,40 @@ describe('an addon that refuses', () => {
     expect(asked.length).toBe(before);
     vi.advanceTimersByTime(REST_CAP_MS + 1);
     expect(client.isResting).toBe(false);
+  });
+
+  it('counts as at its limit until the hour it stated, whatever the manifest says', async () => {
+    const client = new AddonClient('https://addon.example/key');
+    answer = { status: 429, headers: { 'retry-after': '3600' }, body: '{"error":"Daily quota reached for key"}' };
+    await expect(client.search('a')).rejects.toBeInstanceOf(AddonUnavailable);
+    await client.manifest();
+    expect(client.activity().limitEnds).toBe(Date.now() + 3_600_000);
+    vi.advanceTimersByTime(REST_CAP_MS + 1);
+    expect(client.isResting).toBe(false);
+    expect(client.isAtLimit).toBe(true);
+    vi.advanceTimersByTime(3_600_000);
+    expect(client.isAtLimit).toBe(false);
+    expect(client.activity().atLimit).toBe(false);
+  });
+
+  it('asks what is left of the day at most once a minute, and not an addon that keeps no count', async () => {
+    const client = new AddonClient('https://addon.example/key');
+    answer = { status: 200, headers: {}, body: '{"remainingToday":61.75,"dailyLimit":100,"tier":"free"}' };
+    await client.refreshAllowance();
+    await client.refreshAllowance();
+    expect(asked).toEqual(['https://addon.example/key/usage']);
+    expect(client.activity()).toMatchObject({ atLimit: false, allowance: { remainingToday: 61.75, dailyLimit: 100 } });
+    vi.advanceTimersByTime(61_000);
+    answer.body = '{"remainingToday":0,"dailyLimit":100}';
+    await client.refreshAllowance();
+    expect(client.activity().atLimit).toBe(true);
+    vi.advanceTimersByTime(2 * 86_400_000);
+    expect(client.activity().allowance).toBeNull();
+    answer = { status: 404, headers: {}, body: '' };
+    await client.refreshAllowance();
+    vi.advanceTimersByTime(61_000);
+    await client.refreshAllowance();
+    expect(asked).toHaveLength(3);
   });
 
   it('rests once its server is down twice running', async () => {

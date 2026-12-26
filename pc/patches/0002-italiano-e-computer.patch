@@ -1,5 +1,5 @@
 diff --git a/app/src/addons/client.ts b/app/src/addons/client.ts
-index 93c565d..74b7061 100644
+index 93c565d..692542d 100644
 --- a/app/src/addons/client.ts
 +++ b/app/src/addons/client.ts
 @@ -1,5 +1,6 @@
@@ -27,7 +27,7 @@ index 93c565d..74b7061 100644
  /** The main process gives an addon 45 s; this waits a little longer for its answer. */
  const CALL_TIMEOUT_MS = 50_000;
  /** An ordinary word, so a working addon usually answers with rows (AddonClient.PROBE_QUERY). */
-@@ -119,6 +131,14 @@ class SharedCalls<T> {
+@@ -119,6 +131,49 @@ class SharedCalls<T> {
    }
  }
  
@@ -39,10 +39,45 @@ index 93c565d..74b7061 100644
 +  return Number.isFinite(ms) && ms >= 0 ? ms : null;
 +}
 +
++/**
++ * How an addon has been answering. Its manifest only says it is there, and
++ * goes on answering while every search is refused for having had too many.
++ */
++export interface AddonActivity {
++  /** It refused the last request for having had too many, and hasn't taken one since. */
++  atLimit: boolean;
++  /** When the limit ends, as the addon said, or failing that when it is asked again. */
++  limitEnds: number | null;
++  /** Its server couldn't be reached twice in a row; left alone until then. */
++  downUntil: number | null;
++  /** What is left of the day's requests, for an addon that says. */
++  allowance: AddonAllowance | null;
++}
++
++/** An account's daily quota, from `/usage`: not part of the addon protocol, but Muzo's own setup page reads it. */
++export interface AddonAllowance {
++  remainingToday: number;
++  dailyLimit: number;
++}
++
++function parseAllowance(body: string): AddonAllowance | null {
++  try {
++    const { remainingToday, dailyLimit } = JSON.parse(body) as Partial<Record<keyof AddonAllowance, unknown>>;
++    if (typeof remainingToday !== 'number' || typeof dailyLimit !== 'number' || !(dailyLimit > 0)) return null;
++    return { remainingToday: Math.max(0, remainingToday), dailyLimit };
++  } catch {
++    return null;
++  }
++}
++
++const ALLOWANCE_INTERVAL_MS = 60_000;
++/** Quotas are counted by the UTC day. */
++const utcDay = (at: number) => Math.floor(at / 86_400_000);
++
  const keyOf = (...parts: string[]) => parts.map((p) => `${p.length}:${p}`).join('|');
  
  export class AddonClient {
-@@ -130,6 +150,15 @@ export class AddonClient {
+@@ -130,6 +185,29 @@ export class AddonClient {
    private quietUntil = 0;
    /** Learned from the manifest or a `401 WWW-Authenticate: BitChord`; until then nothing is sent. */
    private authRequired = false;
@@ -55,15 +90,81 @@ index 93c565d..74b7061 100644
 +  private restReason = RATE_LIMITED;
 +  private restStrikes = 0;
 +  private downStrikes = 0;
++  /**
++   * Set when a 429 sends the addon to rest, cleared by the next search or
++   * stream it answers. Outlasts the rest on purpose: an account whose daily
++   * quota is gone answers 404 to streams it holds, so asking it first again
++   * every five minutes cost those songs their FLAC while the second account
++   * had them.
++   */
++  private limited = false;
++  /** When the limit ends, as `Retry-After` put it: not capped, unlike the rest. */
++  private limitEnds: number | null = null;
++  private allowance: { at: number; value: AddonAllowance } | null = null;
++  private allowanceAskedAt = -Infinity;
++  /** False once the addon said it keeps no count. */
++  private offersUsage = true;
  
    /** [pickedQuality]: the `quality` value chosen for this addon, or null for its first option. */
    constructor(
-@@ -139,6 +168,19 @@ export class AddonClient {
+@@ -139,6 +217,71 @@ export class AddonClient {
      this.baseUrl = normalizeBase(rawBaseUrl);
    }
  
 +  get isResting(): boolean {
 +    return this.restUntil > Date.now();
++  }
++
++  /** Its last word was a rate limit that, as far as anyone said, still stands. */
++  get isAtLimit(): boolean {
++    return this.limited && (this.isResting || this.limitEnds === null || this.limitEnds > Date.now());
++  }
++
++  /** How it has been answering, without asking it anything. */
++  activity(): AddonActivity {
++    const now = Date.now();
++    const allowance = this.allowance && utcDay(this.allowance.at) === utcDay(now) ? this.allowance.value : null;
++    const rest = this.restUntil > now ? this.restUntil : null;
++    const stated = this.limitEnds !== null && this.limitEnds > now ? this.limitEnds : null;
++    if (rest !== null && this.restReason === SERVER_DOWN) return { atLimit: false, limitEnds: null, downUntil: rest, allowance };
++    if (this.limited && (rest !== null || stated !== null)) {
++      return { atLimit: true, limitEnds: Math.max(rest ?? 0, stated ?? 0), downUntil: null, allowance };
++    }
++    return { atLimit: allowance?.remainingToday === 0, limitEnds: null, downUntil: null, allowance };
++  }
++
++  /**
++   * Asks `/usage` what is left of the day, at most once a minute, and never
++   * again once the addon said it has no such thing. Apart from [fetchJson]: it
++   * is asked while searches are refused too, which is when it matters.
++   */
++  async refreshAllowance(): Promise<void> {
++    const bridge = getBridge();
++    const now = Date.now();
++    if (!bridge || !this.offersUsage || now - this.allowanceAskedAt < ALLOWANCE_INTERVAL_MS) return;
++    this.allowanceAskedAt = now;
++    try {
++      const { status, body } = await bridge.call('addon.fetch', { url: endpoint(this.baseUrl, ['usage']), auth: false }, { timeoutMs: 10_000 });
++      if (status === 429 || status >= 500) return;
++      const told = status >= 200 && status < 300 ? parseAllowance(body) : null;
++      this.offersUsage = told !== null;
++      this.allowance = told && { at: Date.now(), value: told };
++      trackLog.d(`addon ${redact(this.baseUrl)}: ${told ? `${told.remainingToday} of ${told.dailyLimit} left today` : `no daily count (HTTP ${status})`}`);
++    } catch {
++      // Says nothing about searches.
++    }
++  }
++
++  /** What the addon wrote in a refusal, for the log, without the parts of its path, which carry the key. */
++  private refusalWords(body: string): string {
++    try {
++      const { error } = JSON.parse(body) as { error?: unknown };
++      if (typeof error !== 'string') return '';
++      const parts = new URL(this.baseUrl).pathname.split('/').filter((part) => part.length > 3);
++      return `; it said: ${parts.reduce((words, part) => words.replaceAll(part, '***'), error.trim()).slice(0, 160)}`;
++    } catch {
++      return '';
++    }
 +  }
 +
 +  /** Starts a rest of [statedMs], or of [REST_BASE_MS] doubled with each one in a row. */
@@ -78,7 +179,7 @@ index 93c565d..74b7061 100644
    /** What the addon says it is, or a failure saying why it can't be used. */
    manifest(): Promise<AddonManifest> {
      return this.manifests.get(this.baseUrl, async () => {
-@@ -167,10 +209,10 @@ export class AddonClient {
+@@ -167,10 +310,10 @@ export class AddonClient {
    }
  
    /** Tracks the addon holds for [query]; [title] and [artist] go along apart so it can tell them from `q`. */
@@ -91,7 +192,7 @@ index 93c565d..74b7061 100644
      if (title.trim()) params.title = title.trim();
      if (artist.trim()) params.artist = artist.trim();
      return this.searches.get(keyOf(q, JSON.stringify(params)), async () => {
-@@ -180,8 +222,8 @@ export class AddonClient {
+@@ -180,8 +323,8 @@ export class AddonClient {
    }
  
    /** A playable URL for one of the addon's own ids. [stereoOnly]: a stereo row picked by hand. */
@@ -102,7 +203,7 @@ index 93c565d..74b7061 100644
      return this.streams.get(keyOf(trackId, JSON.stringify(params)), async () =>
        parseStream(await this.fetchJson(endpoint(this.baseUrl, ['stream', trackId], params))),
      );
-@@ -190,20 +232,22 @@ export class AddonClient {
+@@ -190,20 +333,22 @@ export class AddonClient {
    /**
     * The query parameters every request carries (AddonClient.settingsFor): the
     * addon's declared defaults first, then `quality` set to the listener's pick
@@ -130,7 +231,7 @@ index 93c565d..74b7061 100644
      if (stereoOnly) {
        const atmos = declared.find((s) => s.key === ATMOS_KEY);
        if (!atmos) delete params[ATMOS_KEY];
-@@ -217,6 +261,7 @@ export class AddonClient {
+@@ -217,6 +362,7 @@ export class AddonClient {
      const bridge = getBridge();
      if (!bridge) throw new AddonUnavailable('Addons need the BitChord desktop app');
      for (let attempt = 0; ; attempt++) {
@@ -138,18 +239,30 @@ index 93c565d..74b7061 100644
        const wait = this.quietUntil - Date.now();
        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
        let response;
-@@ -232,6 +277,8 @@ export class AddonClient {
+@@ -232,6 +378,13 @@ export class AddonClient {
        if (response.authed) this.authRequired = true;
        const { status } = response;
        if (status >= 200 && status < 300) {
-+        this.restStrikes = 0;
 +        this.downStrikes = 0;
++        // The manifest goes on answering while searches are refused: it says nothing about the limit.
++        if (url !== manifestUrl(this.baseUrl)) {
++          this.restStrikes = 0;
++          this.limited = false;
++          this.limitEnds = null;
++        }
          if (!response.body.trim()) throw new AddonRejected('Empty response');
          try {
            return JSON.parse(response.body) as unknown;
-@@ -241,11 +288,18 @@ export class AddonClient {
+@@ -239,13 +392,29 @@ export class AddonClient {
+           throw new AddonRejected('The addon didn’t answer with JSON');
+         }
        }
-       if (status === 404) throw new AddonNotFound();
+-      if (status === 404) throw new AddonNotFound();
++      if (status === 404) {
++        const words = this.refusalWords(response.body);
++        if (words) trackLog.d(`addon ${redact(this.baseUrl)}: 404${words}`);
++        throw new AddonNotFound();
++      }
        // A 5xx is a bad minute, worth asking again next track; a 4xx won't change by retrying.
 -      if (status >= 500) throw new AddonUnavailable(`HTTP ${status}`);
 +      if (status >= 500) {
@@ -163,20 +276,30 @@ index 93c565d..74b7061 100644
 -      const backoff = Math.min(BACKOFF_CAP_MS, Math.max(BACKOFF_BASE_MS, Number.isFinite(stated) && stated > 0 ? stated : BACKOFF_BASE_MS << attempt));
 +      const stated = retryAfterMs(response.headers['retry-after']);
 +      if (attempt >= MAX_RETRIES || (stated ?? 0) > MAX_CALL_WAIT_MS) {
++        this.limited = true;
++        this.limitEnds = stated === null ? null : Date.now() + stated;
 +        this.rest(RATE_LIMITED, stated);
++        trackLog.d(
++          `addon ${redact(this.baseUrl)}: Retry-After ${stated === null ? 'not stated' : `${Math.round(stated / 1000)} s`}${this.refusalWords(response.body)}`,
++        );
 +        throw new AddonUnavailable(RATE_LIMITED);
 +      }
 +      const backoff = Math.min(BACKOFF_CAP_MS, Math.max(BACKOFF_BASE_MS, stated ?? BACKOFF_BASE_MS << attempt));
        this.quietUntil = Date.now() + backoff;
      }
    }
-@@ -273,6 +327,9 @@ export class AddonClient {
+@@ -273,6 +442,14 @@ export class AddonClient {
      this.searches.clear();
      this.streams.clear();
      this.quietUntil = 0;
 +    this.restUntil = 0;
 +    this.restStrikes = 0;
 +    this.downStrikes = 0;
++    this.limited = false;
++    this.limitEnds = null;
++    this.allowance = null;
++    this.allowanceAskedAt = -Infinity;
++    this.offersUsage = true;
      this.authRequired = false;
    }
  }
@@ -337,7 +460,7 @@ index 36f92a7..823ab03 100644
  
  /** Forgets completed lookups so an explicit retry asks the addons again. */
 diff --git a/app/src/addons/store.ts b/app/src/addons/store.ts
-index ad0d05d..9bd4214 100644
+index ad0d05d..2ce5586 100644
 --- a/app/src/addons/store.ts
 +++ b/app/src/addons/store.ts
 @@ -3,6 +3,7 @@ import { config } from '@/config';
@@ -365,7 +488,7 @@ index ad0d05d..9bd4214 100644
      sources: [],
      ...loadSettings(),
      setPlayFromAddons: (playFromAddons) => save({ playFromAddons }),
-@@ -108,9 +112,40 @@ export function clientFor(source: AddonConfig): AddonClient {
+@@ -108,9 +112,43 @@ export function clientFor(source: AddonConfig): AddonClient {
    return client;
  }
  
@@ -379,7 +502,10 @@ index ad0d05d..9bd4214 100644
  export function activeAddons(): AddonConfig[] {
 -  return useAddons.getState().sources.filter((s) => s.enabled && s.baseUrl);
 +  const enabled = enabledAddons();
-+  const slots = enabled.map((source) => ({ id: source.id, baseUrl: source.baseUrl, resting: clientFor(source).isResting, source }));
++  const slots = enabled.map((source) => {
++    const { isResting: resting, isAtLimit: atLimit } = clientFor(source);
++    return { id: source.id, baseUrl: source.baseUrl, resting, atLimit, source };
++  });
 +  const active = accountTurns(slots).map((slot) => slot.source);
 +  const turns = active
 +    .filter((a) => enabled.some((b) => b.id !== a.id && accountGroup(b.baseUrl) === accountGroup(a.baseUrl)))
@@ -408,7 +534,7 @@ index ad0d05d..9bd4214 100644
  }
  
  export function addonById(id: string): AddonConfig | null {
-@@ -164,7 +199,7 @@ export function ensureAddonsLoaded(): Promise<void> {
+@@ -164,7 +202,7 @@ export function ensureAddonsLoaded(): Promise<void> {
              ]
            : [];
        });
@@ -417,7 +543,7 @@ index ad0d05d..9bd4214 100644
      } catch (error) {
        trackLog.w(`addons: couldn’t read the saved list: ${String(error)}`);
        useAddons.setState({ loaded: true });
-@@ -175,7 +210,7 @@ export function ensureAddonsLoaded(): Promise<void> {
+@@ -175,7 +213,7 @@ export function ensureAddonsLoaded(): Promise<void> {
  
  function publish(next: AddonConfig[]): void {
    const previous = useAddons.getState().sources;
@@ -426,7 +552,7 @@ index ad0d05d..9bd4214 100644
    // A removed addon's answers describe a server that's no longer selected.
    for (const old of previous) {
      if (!next.some((s) => s.id === old.id)) {
-@@ -189,6 +224,10 @@ function publish(next: AddonConfig[]): void {
+@@ -189,6 +227,10 @@ function publish(next: AddonConfig[]): void {
  }
  
  export const addonsEditor = {
@@ -437,7 +563,7 @@ index ad0d05d..9bd4214 100644
    add(source: AddonConfig) {
      publish([...useAddons.getState().sources, source]);
    },
-@@ -201,8 +240,11 @@ export const addonsEditor = {
+@@ -201,8 +243,11 @@ export const addonsEditor = {
    setEnabled(id: string, enabled: boolean) {
      publish(useAddons.getState().sources.map((s) => (s.id === id ? { ...s, enabled } : s)));
    },
@@ -450,7 +576,7 @@ index ad0d05d..9bd4214 100644
    },
    /** Moves [id] one place up (-1) or down (+1): the order they're asked in. */
    move(id: string, by: -1 | 1) {
-@@ -299,16 +341,8 @@ export async function identifyAddon(raw: string, existing?: AddonConfig): Promis
+@@ -299,16 +344,8 @@ export async function identifyAddon(raw: string, existing?: AddonConfig): Promis
   * token and two tokens differing in case are two credentials.
   */
  export function duplicateOf(raw: string, exceptId?: string): AddonConfig | null {
@@ -1219,6 +1345,92 @@ index ec53c0d..b7f3f57 100644
    { path: '/settings/addons', load: () => import('@/pages/AddonsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/discord', load: () => import('@/pages/DiscordSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/scrobbling', load: () => import('@/pages/ScrobblingSettingsPage'), skeleton: <PlainSkeleton /> },
+diff --git a/app/src/pages/AddonsPage.tsx b/app/src/pages/AddonsPage.tsx
+index b2c86a6..40356ee 100644
+--- a/app/src/pages/AddonsPage.tsx
++++ b/app/src/pages/AddonsPage.tsx
+@@ -12,6 +12,7 @@ import {
+   addonName,
+   addonsEditor,
+   checkHealth,
++  clientFor,
+   DEFAULT_LENGTH_SLACK_SEC,
+   duplicateOf,
+   ensureAddonsLoaded,
+@@ -22,6 +23,7 @@ import {
+   type AddonConfig,
+   type AddonHealth,
+ } from '@/addons/store';
++import type { AddonActivity } from '@/addons/client';
+ import { Toggle } from './IntegrationSettings';
+ import { settingsUi } from './settingsStyles';
+ 
+@@ -102,11 +104,26 @@ export default function AddonsPage() {
+           An addon is a server you host or were given a link to. BitChord asks it for songs over plain HTTP; no code is downloaded or run.
+           Addons are asked in this order, before YouTube Music.
+         </p>
++        <p className={settingsUi.footer}>
++          Some addons take only a certain number of searches a day. Past that, songs play from YouTube, in AAC, until the count
++          starts again. With a second account on the same addon, BitChord moves to it by itself.
++        </p>
+       </div>
+     </div>
+   );
+ }
+ 
++const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
++
++/**
++ * What an addon answered to the last real request, when that outranks its
++ * manifest: at its limit, or its server down. Null leaves the word to [healthLine].
++ */
++function limitLine({ atLimit, limitEnds, downUntil }: AddonActivity): string | null {
++  if (atLimit) return limitEnds ? `Request limit reached · tries again at ${clock(limitEnds)}` : 'Request limit reached';
++  return downUntil ? `Not answering · tries again at ${clock(downUntil)}` : null;
++}
++
+ function healthLine(health: AddonHealth | undefined, pending: boolean): { text: string; tone: string } {
+   if (pending || !health) return { text: 'Checking…', tone: 'text-secondary' };
+   if (health.kind === 'ok') return { text: health.detail ? `Working · ${health.detail}` : 'Working', tone: 'text-secondary' };
+@@ -122,8 +139,24 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
+     staleTime: 60_000,
+     enabled: source.enabled,
+   });
+-  const line = source.enabled ? healthLine(health.data, health.isFetching) : { text: 'Off', tone: 'text-secondary' };
+-  const dot = !source.enabled ? 'bg-tertiary' : health.data?.kind === 'ok' ? 'bg-green' : health.data?.kind === 'rejected' ? 'bg-red' : 'bg-tertiary';
++  // Read from what is known, asking nothing, so a limit reached or lifted while the page is open shows.
++  const activity = useQuery({
++    queryKey: ['addons', 'activity', source.id, source.baseUrl, source.pickedQuality],
++    queryFn: async () => {
++      await clientFor(source).refreshAllowance();
++      return clientFor(source).activity();
++    },
++    refetchInterval: 5_000,
++    enabled: source.enabled,
++  }).data;
++  const limit = source.enabled && activity && health.data?.kind !== 'rejected' ? limitLine(activity) : null;
++  const line = !source.enabled
++    ? { text: 'Off', tone: 'text-secondary' }
++    : limit
++      ? { text: limit, tone: 'text-primary' }
++      : healthLine(health.data, health.isLoading);
++  const left = source.enabled ? activity?.allowance : null;
++  const dot = !source.enabled ? 'bg-tertiary' : limit ? 'bg-[#ff9f0a]' : health.data?.kind === 'ok' ? 'bg-green' : health.data?.kind === 'rejected' ? 'bg-red' : 'bg-tertiary';
+   let host = '';
+   try {
+     host = new URL(source.baseUrl).host;
+@@ -139,6 +172,11 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
+           <span className="truncate">{addonName(source)}</span>
+           <span className={`${settingsUi.rowDetail} truncate`}>{host}</span>
+           <span className={`${settingsUi.rowDetail} ${line.tone}`}>{line.text}</span>
++          {left && (
++            <span className={settingsUi.rowDetail}>
++              {`${Math.floor(left.remainingToday)} of ${left.dailyLimit} searches left today`}
++            </span>
++          )}
+           {source.bitchordAuth === true && <span className={settingsUi.rowDetail}>Asks for BitChord verification</span>}
+         </div>
+       </div>
 diff --git a/app/src/pages/AppearanceSettingsPage.tsx b/app/src/pages/AppearanceSettingsPage.tsx
 index 4e1c340..9f42672 100644
 --- a/app/src/pages/AppearanceSettingsPage.tsx
