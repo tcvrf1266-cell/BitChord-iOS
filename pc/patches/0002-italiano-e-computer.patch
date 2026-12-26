@@ -923,6 +923,62 @@ index 9557929..805d617 100644
                style={fade}
              />
            </>
+diff --git a/app/src/components/music/MotionArtwork.tsx b/app/src/components/music/MotionArtwork.tsx
+index 88b3ad9..8c79f44 100644
+--- a/app/src/components/music/MotionArtwork.tsx
++++ b/app/src/components/music/MotionArtwork.tsx
+@@ -9,14 +9,21 @@ const isDirectVideoUrl = (value: string) =>
+ const capToElementSize = (quality: MotionQuality, tier: ConnectionTier) =>
+   quality === 'low' || (quality === 'auto' && tier === 'low');
+ 
++/** The clip's box in the screen's own pixels. */
++const shownSize = (el: HTMLElement) => {
++  const box = el.getBoundingClientRect();
++  return { width: box.width * window.devicePixelRatio, height: box.height * window.devicePixelRatio };
++};
++
+ function applyQualityPlan(
+   hls: import('hls.js').default,
+   quality: MotionQuality,
+   tier: ConnectionTier,
+   fallbackOrderedIndex: { current: number },
++  el: HTMLElement,
+ ) {
+   hls.capLevelToPlayerSize = capToElementSize(quality, tier);
+-  const plan = resolveMotionLevelPlan(hls.levels, quality, tier);
++  const plan = resolveMotionLevelPlan(hls.levels, quality, tier, shownSize(el));
+   fallbackOrderedIndex.current = plan.ordered.length - 1;
+   hls.autoLevelCapping = plan.autoLevelCapping;
+   if (plan.startLevel >= 0) hls.startLevel = plan.startLevel;
+@@ -117,7 +124,7 @@ export function MotionArtwork({
+       hlsRef.current = hls;
+       hls.on(Hls.Events.MANIFEST_PARSED, () => {
+         if (!hls || destroyed) return;
+-        applyQualityPlan(hls, qualityRef.current.quality, qualityRef.current.tier, fallbackRank);
++        applyQualityPlan(hls, qualityRef.current.quality, qualityRef.current.tier, fallbackRank, el);
+       });
+       hls.on(Hls.Events.ERROR, (_, data) => {
+         if (!hls || destroyed) return;
+@@ -158,10 +165,17 @@ export function MotionArtwork({
+ 
+   useEffect(() => {
+     const hls = hlsRef.current;
+-    if (!hls || !hls.levels.length) return;
+-    applyQualityPlan(hls, quality, tier, fallbackRank);
++    if (!hls || !hls.levels.length || !video.current) return;
++    applyQualityPlan(hls, quality, tier, fallbackRank, video.current);
+   }, [quality, tier]);
+ 
++  // A larger window asks for a larger clip, and what is on screen plays on meanwhile.
++  useEffect(() => {
++    const hls = hlsRef.current;
++    if (!hls || !hls.levels.length || !video.current || quality !== 'auto') return;
++    hls.autoLevelCapping = resolveMotionLevelPlan(hls.levels, quality, tier, shownSize(video.current)).autoLevelCapping;
++  }, [containerSize, quality, tier]);
++
+   useEffect(() => {
+     const el = video.current;
+     if (!el) return;
 diff --git a/app/src/components/music/SearchField.tsx b/app/src/components/music/SearchField.tsx
 index 4c8f065..4c5bd1b 100644
 --- a/app/src/components/music/SearchField.tsx
@@ -1274,7 +1330,7 @@ index 1b5fd77..31c7954 100644
     * Running in the desktop app (desktop), whose preload sets this flag.
     * The app is its own bridge there, so nothing asks for the extension.
 diff --git a/app/src/data/apple/motion.test.ts b/app/src/data/apple/motion.test.ts
-index b282740..e4fd875 100644
+index b282740..185e30c 100644
 --- a/app/src/data/apple/motion.test.ts
 +++ b/app/src/data/apple/motion.test.ts
 @@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
@@ -1320,11 +1376,49 @@ index b282740..e4fd875 100644
    it('re-checks an answer: the album only counts when both sides know it', () => {
      const found = { title: 'Afsos', artist: 'Anuv Jain, AP Dhillon', album: 'Afsos - Single' };
      expect(matches(found, 'Afsos', 'Anuv Jain, AP Dhillon', null)).toBe(true);
+@@ -93,6 +121,10 @@ describe('Motion artwork quality selection', () => {
+       autoLevelCapping: -1,
+       ordered: [1, 0, 2],
+     });
++    const clips = [2160, 480, 768, 1080].map((side) => ({ width: side, height: side }));
++    expect(resolveMotionLevelPlan(clips, 'auto', 'high', { width: 409, height: 409 })).toMatchObject({ startLevel: 1, autoLevelCapping: 1 });
++    expect(resolveMotionLevelPlan(clips, 'auto', 'high', { width: 818, height: 818 })).toMatchObject({ startLevel: 3, autoLevelCapping: 3 });
++    expect(resolveMotionLevelPlan(clips, 'auto', 'high', { width: 3000, height: 3000 })).toMatchObject({ startLevel: 0, autoLevelCapping: -1 });
+     expect(resolveMotionLevelPlan(levels, 'auto', 'low')).toEqual({
+       startLevel: 1,
+       lockedLevel: 1,
 diff --git a/app/src/data/apple/motion.ts b/app/src/data/apple/motion.ts
-index 8f74ec2..865f62e 100644
+index 8f74ec2..14cd949 100644
 --- a/app/src/data/apple/motion.ts
 +++ b/app/src/data/apple/motion.ts
-@@ -203,22 +203,81 @@ export function splitArtists(raw: string): string[] {
+@@ -62,12 +62,14 @@ export function rankedLevelIndices(levels: readonly MotionLevelLike[]): number[]
+  * Resolves HLS rendition selection for a requested animated artwork quality:
+  * - `high`: locks to the highest rendition and falls back downward if unavailable.
+  * - `low`: locks to the lowest rendition.
+- * - `auto`: starts at highest when connection speed is high; adapts down for slower connections.
++ * - `auto`: on a fast connection, the smallest rendition that fills `shown` (the clip's box in the
++ *   screen's own pixels), as a larger one only costs decoding; adapts down for slower connections.
+  */
+ export function resolveMotionLevelPlan(
+   levels: readonly MotionLevelLike[],
+   quality: MotionQuality,
+   tier: ConnectionTier,
++  shown?: { width: number; height: number },
+ ): { startLevel: number; lockedLevel: number; autoLevelCapping: number; ordered: number[] } {
+   const ordered = rankedLevelIndices(levels);
+   if (ordered.length === 0) {
+@@ -84,7 +86,9 @@ export function resolveMotionLevelPlan(
+     return { startLevel: low, lockedLevel: low, autoLevelCapping: low, ordered };
+   }
+   if (tier === 'high') {
+-    return { startLevel: high, lockedLevel: -1, autoLevelCapping: -1, ordered };
++    const fills = (i: number) => (levels[i]!.width ?? 0) >= shown!.width && (levels[i]!.height ?? 0) >= shown!.height;
++    const fit = shown && shown.width > 0 && shown.height > 0 ? ordered.find(fills) : undefined;
++    return { startLevel: fit ?? high, lockedLevel: -1, autoLevelCapping: fit ?? -1, ordered };
+   }
+   if (tier === 'medium') {
+     return { startLevel: mid, lockedLevel: -1, autoLevelCapping: mid, ordered };
+@@ -203,22 +207,81 @@ export function splitArtists(raw: string): string[] {
    return raw.split(ARTIST_SEPARATORS).map(normalizeForMatch).filter(Boolean);
  }
  
@@ -2208,13 +2302,14 @@ index b0e3d6f..e4a0178 100644
              context={context}
              sort={controls.sortOrder}
 diff --git a/app/src/pages/AppearanceSettingsPage.tsx b/app/src/pages/AppearanceSettingsPage.tsx
-index 4e1c340..4459ac0 100644
+index 4e1c340..2545d69 100644
 --- a/app/src/pages/AppearanceSettingsPage.tsx
 +++ b/app/src/pages/AppearanceSettingsPage.tsx
-@@ -1,7 +1,8 @@
+@@ -1,7 +1,9 @@
 -﻿import { lazy, Suspense, useEffect, useState } from 'react';
 -import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
-+﻿import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
++﻿import { useReducedMotion } from '@/data/spotify/canvas';
++import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 +import { AudioLines, ChevronRight, Gauge, Languages, Layers, Link2, Maximize2, Moon, Palette, PenTool, Quote, ShieldCheck, SwatchBook } from 'lucide-react';
  import { config } from '@/config';
  import { PageHeader } from '@/components/PageHeader';
@@ -2222,7 +2317,7 @@ index 4e1c340..4459ac0 100644
  import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
  import {
    checkSignatureHealth,
-@@ -10,10 +11,14 @@ import {
+@@ -10,10 +12,14 @@ import {
    useArtistSignatureSettings,
  } from '@/data/artistSignature';
  import { useExtension } from '@/extension/useExtension';
@@ -2237,7 +2332,7 @@ index 4e1c340..4459ac0 100644
  import { useUi, type FullScreenTheme, type ThemePreference } from '@/state/ui';
  
  const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
-@@ -24,6 +29,15 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
+@@ -24,6 +30,15 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
    { value: 'light', label: 'Light' },
  ];
  
@@ -2253,7 +2348,7 @@ index 4e1c340..4459ac0 100644
  const FULLSCREEN_THEME_OPTIONS: { value: FullScreenTheme; label: string }[] = [
    { value: 'simple', label: 'Simple' },
    { value: 'glassy', label: 'Glassy' },
-@@ -35,7 +49,35 @@ const MOTION_QUALITY_OPTIONS: { value: MotionQuality; label: string }[] = [
+@@ -35,7 +50,35 @@ const MOTION_QUALITY_OPTIONS: { value: MotionQuality; label: string }[] = [
    { value: 'low', label: 'Low' },
  ];
  
@@ -2290,7 +2385,7 @@ index 4e1c340..4459ac0 100644
    label,
    value,
    options,
-@@ -186,13 +228,18 @@ export default function AppearanceSettingsPage() {
+@@ -186,13 +229,19 @@ export default function AppearanceSettingsPage() {
    const present = extension.state === 'present';
    const [lyrics, setLyrics] = useState(false);
    const theme = useUi((s) => s.theme);
@@ -2298,6 +2393,7 @@ index 4e1c340..4459ac0 100644
    const setTheme = useUi((s) => s.setTheme);
    const fullScreenTheme = useUi((s) => s.fullScreenTheme);
    const setFullScreenTheme = useUi((s) => s.setFullScreenTheme);
++  const still = useReducedMotion();
    const motion = useAppleSettings((s) => s.motion);
    const motionQuality = useAppleSettings((s) => s.motionQuality);
    const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
@@ -2310,7 +2406,7 @@ index 4e1c340..4459ac0 100644
  
    return (
      <div className={settingsUi.centered}>
-@@ -204,6 +251,25 @@ export default function AppearanceSettingsPage() {
+@@ -204,6 +253,25 @@ export default function AppearanceSettingsPage() {
              <span className={settingsUi.rowLabel}>Theme</span>
              <SegmentedPills label="Theme" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
            </div>
@@ -2336,7 +2432,20 @@ index 4e1c340..4459ac0 100644
          </section>
  
          <section className={`${settingsUi.group} mt-3`}>
-@@ -269,6 +335,14 @@ export default function AppearanceSettingsPage() {
+@@ -213,7 +281,11 @@ export default function AppearanceSettingsPage() {
+               <span className={settingsUi.rowIcon} aria-hidden="true"><Gauge size={18} /></span>
+               <span className={settingsUi.rowText}>
+                 <span>Animated Artwork Quality</span>
+-                <span className={settingsUi.rowDetail}>Auto adjusts to your connection speed; High uses max quality with fallback.</span>
++                <span className={settingsUi.rowDetail}>
++                  {still
++                    ? 'Covers stay still because animation effects are off in Windows. Turn them on in Windows Settings, Accessibility, Visual effects.'
++                    : 'Auto adjusts to your connection speed; High uses max quality with fallback.'}
++                </span>
+               </span>
+               <SegmentedPills
+                 label="Animated Artwork Quality"
+@@ -269,6 +341,14 @@ export default function AppearanceSettingsPage() {
              checked={preferSyllables}
              onChange={setPreferSyllables}
            />
