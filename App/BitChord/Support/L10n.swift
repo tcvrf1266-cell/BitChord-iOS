@@ -3809,6 +3809,32 @@ enum L10n {
     static var addonQualityInfoMore: String { tr("addon_quality_info_more") }
     /// Leave it on Automatic. To use less mobile data, set On mobile data to High instead.
     static var addonQualityInfoTip: String { tr("addon_quality_info_tip") }
+    /// Add-on status
+    static var addonState: String { tr("addon_state") }
+    /// Working
+    static var addonStateActive: String { tr("addon_state_active") }
+    /// Request limit reached
+    static var addonStateLimited: String { tr("addon_state_limited") }
+    /// tries again at %1$s
+    static func addonStateRetry(_ a1: String) -> String { String(format: tr("addon_state_retry"), locale: LanguageBundle.locale, a1) }
+    /// Not answering
+    static var addonStateDown: String { tr("addon_state_down") }
+    /// Refuses this address
+    static var addonStateRefused: String { tr("addon_state_refused") }
+    /// %1$s of %2$s searches left today
+    static func addonStateLeft(_ a1: String, _ a2: String) -> String { String(format: tr("addon_state_left"), locale: LanguageBundle.locale, a1, a2) }
+    /// Whether this add-on can give you songs right now, or has reached its limit, or isn’t answering.
+    static var addonStateInfo: String { tr("addon_state_info") }
+    /// Some add-ons take only a certain number of searches a day. Past that they refuse the others until the count starts again, and those songs play from YouTube, in AAC. If you have a second account on the same add-on, BitChord moves to it by itself. The searches left appear only for add-ons that say how many there are, and count those made by all your devices.
+    static var addonStateInfoMore: String { tr("addon_state_info_more") }
+    /// At the limit there is nothing to do: wait for the time shown. If it says it refuses the address, copy the add-on’s address again and paste it here.
+    static var addonStateInfoTip: String { tr("addon_state_info_tip") }
+    /// %1$s is at its limit
+    static func addonLimitLine(_ a1: String) -> String { String(format: tr("addon_limit_line"), locale: LanguageBundle.locale, a1) }
+    /// %1$s is at its limit until %2$s
+    static func addonLimitLineUntil(_ a1: String, _ a2: String) -> String { String(format: tr("addon_limit_line_until"), locale: LanguageBundle.locale, a1, a2) }
+    /// Your add-ons have reached their request limit, so they can’t look for a better copy of this song right now. Their status is in Settings, under Sources.
+    static var addonLimitExplained: String { tr("addon_limit_explained") }
     /// Play on your other devices
     static var connectDevices: String { tr("connect_devices") }
     /// Pick your TV, computer or iPad as the one that plays, and control it from here

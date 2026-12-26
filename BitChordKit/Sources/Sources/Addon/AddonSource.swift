@@ -40,6 +40,16 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     /// (``SourceRegistry/accountTurns(_:)``).
     public var isResting: Bool { client.isResting }
 
+    /// Its last word was a rate limit: asked again only when no other account on its server can
+    /// answer.
+    public var isAtLimit: Bool { client.isAtLimit }
+
+    /// How it has been answering, from what is already known.
+    public var activity: AddonActivity { client.activity() }
+
+    /// Asks what is left of the day's quota, if the addon is one that says (``AddonAllowance``).
+    public func refreshAllowance() async { await client.refreshAllowance() }
+
     // MARK: Health
 
     /// Whether this addon is there and usable. The manifest answers reachable, well formed and
