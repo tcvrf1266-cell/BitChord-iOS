@@ -160967,13 +160967,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Refuses this address"
+            "value" : "This address doesn’t work"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rifiuta questo indirizzo"
+            "value" : "Questo indirizzo non funziona"
           }
         }
       }
@@ -161035,13 +161035,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "At the limit there is nothing to do: wait for the time shown. If it says it refuses the address, copy the add-on’s address again and paste it here."
+            "value" : "At the limit there is nothing to do: wait for the time shown. If it says the address doesn’t work, copy the add-on’s address again and paste it here."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Al limite non devi fare nulla: aspetta l’orario indicato. Se dice che rifiuta l’indirizzo, copia di nuovo l’indirizzo dell’add-on e incollalo qui."
+            "value" : "Al limite non devi fare nulla: aspetta l’orario indicato. Se dice che l’indirizzo non funziona, copia di nuovo l’indirizzo dell’add-on e incollalo qui."
           }
         }
       }
