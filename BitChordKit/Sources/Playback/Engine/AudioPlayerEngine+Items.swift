@@ -230,6 +230,26 @@ extension AudioPlayerEngine {
         return opened
     }
 
+    /// Has `itemID` opened afresh the next time it is needed: another copy of it would be picked now.
+    /// What a deck already holds plays on.
+    public func forgetOpened(_ itemID: String) {
+        openedAudio[itemID] = nil
+        openingAudio[itemID] = nil
+    }
+
+    /// Opens the rows after the playing one again, as they would be opened now (the quality asked for
+    /// changed). One already cued for a transition stays: it is about to be heard.
+    public func reopenUpcoming() {
+        for id in Set(openedAudio.keys).union(openingAudio.keys) where id != currentItem?.id && id != crossfade.armedIncomingID {
+            forgetOpened(id)
+        }
+        guard upcomingItem?.id != currentItem?.id, upcomingItem?.id != crossfade.armedIncomingID else { return }
+        preloadTask?.cancel()
+        preloadingItemID = nil
+        active.removeQueued()
+        refreshUpcoming()
+    }
+
     /// Keeps assets and silence maps only for items still in play.
     func pruneCaches() {
         var keep: Set<String> = []

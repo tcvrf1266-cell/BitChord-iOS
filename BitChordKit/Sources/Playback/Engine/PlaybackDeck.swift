@@ -879,6 +879,10 @@ final class PlaybackDeck: TransitionDeck {
 
     private func failed(_ entry: DeckEntry, _ error: Error) {
         guard entry === current || entry === queued else { return }
+        // Once per item: iOS 27 can report one failure twenty times within 0.4 s (log of 2026-12-26),
+        // and each was charged to the retries, so the song was given up while its first retry waited.
+        // A media-services reset is told apart from the failures and counted on its own.
+        guard !entry.hasFailed || RecoveryLedger.isMediaServicesReset(error) else { return }
         entry.hasFailed = true
         if entry === current { failure = error }
         onEvent?(self, .itemFailed(entry, error))

@@ -377,6 +377,12 @@ public final class AudioStreamCache: Sendable {
         await store.setTrackNeedingLink(track)
     }
 
+    /// Names the entry being played, asked whenever room has to be made: it is the last to go
+    /// (see ``AudioCacheEvictor/playing``).
+    public func setPlayingKey(_ key: (@Sendable () -> AudioCacheKey?)?) async {
+        await store.setPlayingKey(key)
+    }
+
     /// Nothing to read ahead for once playback stops. Resuming starts the fetch again rather than
     /// being mistaken for one already in hand.
     public func cancelPrefetch() async {

@@ -2166,6 +2166,55 @@ final class QualityUpgradeWiringTests: XCTestCase {
         await waitUntil("asked again under Lossless") { search.searchedTitles.count == 2 }
     }
 
+    /// Edoardo, 2026-12-26: "ho messo anche low ed è rimasta 128kbps". Chosen in Settings, another
+    /// quality is heard in the song playing, from where it is; the way back too.
+    func testAQualityChosenByHandChangesTheSongPlaying() async throws {
+        let ceiling = PlaybackQualityCeiling(network: FakeNetworkStatusProvider(.wifi), wifi: .lossless, cellular: .lossless)
+        let cache = try makeTestCache(in: makeTemporaryDirectory(self))
+        let youTube = FakeStreamResolver()
+        let harness = PlayerHarness(test: self, cache: cache, session: FileRangeProtocol.session(), request: { ceiling.currentRequest }, youTube: youTube)
+        harness.factory.isUnmetered = { true }
+        _ = controller(harness, search: FakeUpgradeSearch(), ceiling: ceiling)
+        let song = try harness.song("chosenLow01", seconds: 40, origin: .youtube)
+        let file = try TestAudio.tone(seconds: 40, in: harness.directory, name: "chosenLowBody")
+        let filled = await cache.fillFullyCachedYouTube(song.videoId, from: file)
+        XCTAssertTrue(filled)
+        harness.player.play([song], startAt: 0)
+        await waitUntil("playing the copy on disk") { harness.engine.isPlaying && harness.player.position > 1 }
+        XCTAssertEqual(harness.factory.playingCacheKey(for: song.videoId), .youtube(videoId: song.videoId))
+        let before = harness.player.position
+
+        harness.settings.audioQualityWifi = .low
+        ceiling.setCeilings(wifi: .low, cellular: .lossless)
+        await waitUntil("Low's copy plays", timeout: 20) { harness.engine.currentItem?.id.hasSuffix("#asked-low") == true && harness.engine.isPlaying }
+        XCTAssertEqual(harness.factory.playingCacheKey(for: song.videoId), .youtube(videoId: song.videoId, capped: true))
+        XCTAssertGreaterThan(harness.player.position, before, "from where the song was")
+        XCTAssertEqual(harness.resolver.requests.last?.request.maxKbps, 64)
+
+        harness.settings.audioQualityWifi = .lossless
+        ceiling.setCeilings(wifi: .lossless, cellular: .lossless)
+        await waitUntil("and the full copy again", timeout: 20) {
+            harness.engine.currentItem?.id.hasSuffix("#asked-lossless") == true && harness.engine.isPlaying
+        }
+        XCTAssertEqual(harness.factory.playingCacheKey(for: song.videoId), .youtube(videoId: song.videoId))
+    }
+
+    /// The connection changed, not the setting: the song plays on as it is.
+    func testAQualityReadOnAnotherConnectionLeavesTheSongPlaying() async throws {
+        let ceiling = PlaybackQualityCeiling(network: FakeNetworkStatusProvider(.wifi), wifi: .lossless, cellular: .lossless)
+        let cache = try makeTestCache(in: makeTemporaryDirectory(self))
+        let harness = harness(under: ceiling, cache: cache)
+        _ = controller(harness, search: FakeUpgradeSearch(), ceiling: ceiling)
+        let song = try harness.song("notChosen01", seconds: 14)
+        let filled = await cache.fillFullyCachedYouTube(song.videoId, from: try TestAudio.tone(seconds: 14, in: harness.directory, name: "notChosenBody"))
+        XCTAssertTrue(filled)
+        harness.player.play([song], startAt: 0)
+        await waitUntil("playing") { harness.engine.isPlaying }
+        ceiling.setCeilings(wifi: .low, cellular: .low)
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertFalse(harness.engine.currentItem?.id.contains("#") ?? true)
+    }
+
     // MARK: The proof
 
     /// A copy that promises FLAC and decodes as AAC is refused by the proof: the swap would buy a
@@ -3467,6 +3516,65 @@ final class ReadAheadWiringTests: XCTestCase {
                                             facts: StreamFactsBook(), request: { Self.queueOnly }, atmosAllowed: { true })
         factory.isPinnedToOriginal = { _ in false }
         return factory
+    }
+
+    /// Queue only, with YouTube's copy of the next track whole on disk from an earlier play: the track
+    /// waits for the sources' copy read-ahead is fetching, and falls back on the disk's once reached.
+    func testARowAheadWaitsForTheSourcesEvenWithYouTubesCopyOnDisk() async throws {
+        let (factory, cache, resolver, file) = try queueOnlyFactoryServingAFile("aheadOnDisk")
+        let songs = ["aheadDisk01", "aheadDisk02"].map { Song(videoId: $0, title: $0, artist: "A") }
+        for song in songs {
+            let filled = await cache.fillFullyCachedYouTube(song.videoId, from: file, mimeType: "audio/wav")
+            XCTAssertTrue(filled)
+        }
+        var playing: String?
+        factory.isPlaying = { $0 == playing }
+        func open(_ song: Song) throws -> Task<ResolvedStream?, Error> {
+            guard case .resolvedAsset(let open) = factory.item(for: song).source else { throw URLError(.badURL) }
+            return Task { try await open().1 }
+        }
+
+        let reached = try open(songs[1])
+        try await Task.sleep(for: .milliseconds(300))
+        playing = songs[1].videoId
+        let started = ContinuousClock.now
+        let fromDisk = try await reached.value
+        XCTAssertNil(fromDisk, "reached before they answer, it plays what is on disk")
+        XCTAssertLessThan(started.duration(to: .now), .seconds(1), "at once")
+        XCTAssertEqual(factory.playingCacheKey(for: songs[1].videoId), .youtube(videoId: songs[1].videoId))
+
+        playing = nil
+        let ahead = try open(songs[0])
+        resolver.answerSources()
+        let found = try await ahead.value
+        XCTAssertEqual(found?.origin, .addon)
+    }
+
+    /// Bytes of YouTube's copy that went from the disk are asked of YouTube: the race answered with a
+    /// FLAC, whose length failed the read and then the song (log of 2026-12-26, 'Thriller').
+    func testBytesGoneFromYouTubesCopyAreAskedOfYouTube() async throws {
+        let directory = makeTemporaryDirectory(self)
+        let cache = try makeTestCache(in: directory)
+        let file = try TestAudio.tone(seconds: 6, in: directory, name: "goneBytes")
+        let race = FakeStreamResolver(), youTube = FakeStreamResolver()
+        race.serve("goneBytes01", from: try TestAudio.tone(seconds: 7, format: .wav, in: directory, name: "goneRace"), origin: .addon)
+        youTube.serve("goneBytes01", from: file, origin: .youtube)
+        let factory = PlaybackSourceFactory(resolver: race, youTube: youTube, cache: cache, facts: StreamFactsBook(), session: FileRangeProtocol.session(),
+                                            request: { .playback(.lossless) }, atmosAllowed: { true })
+        factory.isPinnedToOriginal = { _ in false }
+        let filled = await cache.fillFullyCachedYouTube("goneBytes01", from: file)
+        XCTAssertTrue(filled)
+        guard case .resolvedAsset(let open) = factory.item(for: Song(videoId: "goneBytes01", title: "Gone", artist: "A")).source else {
+            return XCTFail("a streamed row opens an asset")
+        }
+        let asset = try await open().0
+        await cache.discardRendition(.youtube(videoId: "goneBytes01"))
+
+        let duration = try await asset.load(.duration)
+
+        XCTAssertEqual(duration.seconds, 6, accuracy: 0.2)
+        XCTAssertTrue(race.requestedIds.isEmpty)
+        XCTAssertEqual(youTube.requests.first?.request.maxKbps, nil)
     }
 
     /// A track ahead keeps a source's answer, never YouTube's stand-in taken while the sources were

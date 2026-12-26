@@ -59,8 +59,10 @@ final class VersionAlignmentService {
     let aligner: VersionAudioAligner
     private let cache: AudioStreamCache?
     private let renditions: AudioCacheRenditions?
-    /// YouTube's own copy of a video id, as a byte source for the cache.
-    private let headSource: @Sendable (String) -> (any AudioRangeDataSource)?
+    /// YouTube's own copy under a cache key, as a byte source for the cache.
+    private let headSource: @Sendable (AudioCacheKey) -> (any AudioRangeDataSource)?
+    /// The entry of YouTube's copy of a video id at the quality asked for now.
+    private let headKey: @Sendable (String) -> AudioCacheKey
     /// YouTube's stream for a video id, for when nothing is cached.
     private let remoteStream: @Sendable (String) async -> ResolvedStream?
     /// The measurement per pair, with the token its founder opened it under: a second switch to
@@ -76,13 +78,15 @@ final class VersionAlignmentService {
         aligner: VersionAudioAligner,
         cache: AudioStreamCache?,
         renditions: AudioCacheRenditions?,
-        headSource: @escaping @Sendable (String) -> (any AudioRangeDataSource)?,
+        headSource: @escaping @Sendable (AudioCacheKey) -> (any AudioRangeDataSource)?,
+        headKey: @escaping @Sendable (String) -> AudioCacheKey = { .youtube(videoId: $0) },
         remoteStream: @escaping @Sendable (String) async -> ResolvedStream?
     ) {
         self.aligner = aligner
         self.cache = cache
         self.renditions = renditions
         self.headSource = headSource
+        self.headKey = headKey
         self.remoteStream = remoteStream
     }
 
@@ -156,8 +160,9 @@ final class VersionAlignmentService {
     /// on the device, which needs nothing).
     private func head(of song: Song) async -> Bool {
         if PlaybackSourceFactory.localFileURL(of: song) != nil { return true }
-        guard let cache, let source = headSource(song.videoId) else { return false }
-        let ready = await cache.awaitAnalysisHead(for: .youtube(videoId: song.videoId), source: source, timeout: Self.headTimeout)
+        let key = headKey(song.videoId)
+        guard let cache, let source = headSource(key) else { return false }
+        let ready = await cache.awaitAnalysisHead(for: key, source: source, timeout: Self.headTimeout)
         if let renditions, let watch = URL(string: "bitchord://watch?v=\(song.videoId)") {
             _ = await renditions.refresh(trackID: AudioCacheRenditions.trackID(of: watch) ?? song.videoId)
         }

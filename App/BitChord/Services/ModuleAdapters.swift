@@ -44,9 +44,9 @@ struct YouTubeStreamResolving: StreamResolving {
             let stream = try await resolver.resolveForDownload(song.videoId, maxKbps: request.maxKbps ?? Int.max, requireM4a: true)
             return Self.resolved(stream)
         case .playback:
-            // The playback ceiling is read by the resolver itself through its configuration
-            // (`playbackCeilingKbps`), which follows the same per-network setting.
-            return Self.resolved(try await resolver.resolve(song.videoId))
+            // The request's own ceiling, not the one in force now: the URL of a copy already opened
+            // is found again after the setting changed, and has to be that same copy's.
+            return Self.resolved(try await resolver.resolve(song.videoId, maxKbps: request.maxKbps ?? Int.max))
         }
     }
 

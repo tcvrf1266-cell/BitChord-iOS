@@ -335,7 +335,7 @@ final class PlayerController {
     /// off the disk. A source's copy on disk doesn't record which source it came from.
     var sourceOnDisk: String? {
         guard remote == nil, let song = currentSong, sources.playingFromCache(for: song.videoId),
-              sources.playingCacheKey(for: song.videoId) == .youtube(videoId: song.videoId) else { return nil }
+              let key = sources.playingCacheKey(for: song.videoId), key.rendition == nil || key.isCapped else { return nil }
         return "YouTube"
     }
     /// What the decoder and access log measured (stats for nerds).
@@ -954,6 +954,8 @@ final class PlayerController {
         } else {
             sources.clearRendition(for: song)
         }
+        // The other copy's open named its own entry as the one being played.
+        sources.playingKeys.becameCurrent(sources.engineItemID(for: song), videoId: song.videoId)
         if currentStream == nil { currentStream = playing }
     }
 

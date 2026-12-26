@@ -165,6 +165,8 @@ actor AudioCacheStore {
     private var capacityReading: (at: Date, available: Int64, cacheSize: Int64)?
     private var openFiles: [AudioCacheKey] = []
     private var flushTask: Task<Void, Never>?
+    /// See ``AudioStreamCache/setPlayingKey(_:)``.
+    private var playingKey: (@Sendable () -> AudioCacheKey?)?
     /// See ``AudioStreamCache/setTrackNeedingLink(_:)``.
     private var trackNeedingLink: (@Sendable () async -> String?)?
     /// Its last answer, shared by every read that asks within a moment: each one is a main-thread look at the player.
@@ -237,6 +239,7 @@ actor AudioCacheStore {
     func applyLimitNow() async {
         await ensureLoaded()
         refreshCeiling(force: true)
+        evictor.playing = playingKey?()
         remove(evicted: evictor.applyNow())
     }
 
@@ -561,6 +564,7 @@ actor AudioCacheStore {
 
     private func touchSpans(_ entry: Entry, overlapping range: Range<Int64>) {
         let now = timestamp()
+        evictor.playing = playingKey?()
         var evicted: [AudioCacheSpan] = []
         for index in entry.spans.indices where entry.spans[index].start < range.upperBound && range.lowerBound < entry.spans[index].end {
             let old = entry.spans[index]
@@ -644,6 +648,7 @@ actor AudioCacheStore {
         fetch.keepsEntryWhenFileDiffers = background
         fetches[fetch.id] = fetch
         refreshCeiling()
+        evictor.playing = playingKey?()
         remove(evicted: evictor.startFile(length: min(Self.fragmentBytes, fetch.stopAt - position)))
         let subscription = addSubscriber(to: fetch, at: position, wantEnd: target)
         fetch.task = Task { await self.run(fetch, source: source) }
@@ -754,6 +759,7 @@ actor AudioCacheStore {
         if fetch.persist, fetch.position - fetch.fragmentStart >= Self.fragmentBytes {
             commitFragment(of: fetch)
             refreshCeiling()
+            evictor.playing = playingKey?()
             remove(evicted: evictor.startFile(length: min(Self.fragmentBytes, fetch.stopAt - fetch.position)))
         }
         return fetch.position < fetch.stopAt
@@ -798,6 +804,7 @@ actor AudioCacheStore {
         let index = entry.spans.firstIndex(where: { $0.start > span.start }) ?? entry.spans.count
         entry.spans.insert(span, at: index)
         markDirty(entry, persistNow: true)
+        evictor.playing = playingKey?()
         remove(evicted: evictor.spanAdded(span))
     }
 
@@ -805,6 +812,10 @@ actor AudioCacheStore {
 
     /// How often a read that gives way looks again.
     static let yieldPoll: Duration = .milliseconds(250)
+
+    func setPlayingKey(_ key: (@Sendable () -> AudioCacheKey?)?) {
+        playingKey = key
+    }
 
     func setTrackNeedingLink(_ track: (@Sendable () async -> String?)?) {
         trackNeedingLink = track
