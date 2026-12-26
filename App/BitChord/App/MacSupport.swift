@@ -477,11 +477,11 @@ enum MacUpdate {
         top?.present(alert, animated: true)
     }
 
-    /// The version in "BitChordPlusMac-1.11.2.dmg" and its address, when it is newer than `own`.
+    /// The version in "BitChordMac-2.0.1.dmg" and its address, when it is newer than `own`.
     static func newest(_ files: [(name: String, url: URL)], than own: String) -> (version: String, url: URL)? {
         files.compactMap { file -> (version: String, url: URL)? in
-            guard file.name.hasPrefix("BitChordPlusMac-"), file.name.hasSuffix(".dmg") else { return nil }
-            return (String(file.name.dropFirst("BitChordPlusMac-".count).dropLast(".dmg".count)), file.url)
+            guard file.name.hasPrefix("BitChordMac-"), file.name.hasSuffix(".dmg") else { return nil }
+            return (String(file.name.dropFirst("BitChordMac-".count).dropLast(".dmg".count)), file.url)
         }
         .filter { $0.version.compare(own, options: .numeric) == .orderedDescending }
         .max { $0.version.compare($1.version, options: .numeric) == .orderedAscending }

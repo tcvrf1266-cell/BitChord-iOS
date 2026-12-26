@@ -76,7 +76,7 @@ jobs:
         id: version
         if: github.ref == 'refs/heads/claude/project-thread-lsvf86'
         run: |
-          name="BitChordPlusMac-$(cat mac/version).dmg"
+          name="BitChordMac-$(cat mac/version).dmg"
           if gh release view mac --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "$name"; then
             echo "::notice::$name is already published."
           else
@@ -93,9 +93,9 @@ jobs:
           ls -la "$image"
           # As a listener does: out of the image, into Applications.
           hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/volume" "$image"
-          ditto "$RUNNER_TEMP/volume/BitChord Plus.app" "/Applications/BitChord Plus.app"
+          ditto "$RUNNER_TEMP/volume/BitChord.app" "/Applications/BitChord.app"
           hdiutil detach -quiet "$RUNNER_TEMP/volume"
-          open "/Applications/BitChord Plus.app" --args -AppleLanguages '(it)' -AppleLocale it_IT
+          open "/Applications/BitChord.app" --args -AppleLanguages '(it)' -AppleLocale it_IT
           sleep 25; screencapture -x "$RUNNER_TEMP/plus/plus.png"
           pgrep -x BitChord
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -123,7 +123,7 @@ jobs:
         with:
           name: mac-package
           path: package
-      - run: mac/publish.sh package/image/BitChordPlusMac-*.dmg
+      - run: mac/publish.sh package/image/BitChordMac-*.dmg
 
   # GitHub gives up after a quarter of an hour without a free Mac: asks again, for three hours.
   again:
