@@ -1012,18 +1012,59 @@ index 1b5fd77..31c7954 100644
     * Running in the desktop app (desktop), whose preload sets this flag.
     * The app is its own bridge there, so nothing asks for the extension.
 diff --git a/app/src/data/music/api.ts b/app/src/data/music/api.ts
-index 6f7f382..ed80235 100644
+index 6f7f382..eaec02e 100644
 --- a/app/src/data/music/api.ts
 +++ b/app/src/data/music/api.ts
-@@ -4,6 +4,7 @@ import { getInnertube, getMusicClient, getSignedInnertube } from '@/playback/you
+@@ -3,7 +3,9 @@ import type { Candidate } from '@/playback/queue/builder';
+ import { getInnertube, getMusicClient, getSignedInnertube } from '@/playback/youtube/innertube';
  import { isExactArtistMatch, normalizedArtistName } from '@/lib/artistCredits';
  import { best, queries, type MatchTarget } from '@/data/match/trackMatcher';
++import { trackLog } from '@/playback/trackLog';
  import { LIBRARY_SECTIONS, LIKED_MUSIC_PLAYLIST, type LibrarySection } from './library';
 +import type { KeyedMix } from './mixes';
  import {
    mapAlbum,
    mapArtist,
-@@ -218,6 +219,26 @@ export async function fetchLibrary(section: LibrarySection): Promise<Paged<Brows
+@@ -181,6 +183,38 @@ export async function fetchBrowse({ browseId, params }: BrowseLink): Promise<Bro
+   return mapBrowse({ header, sections }, '');
+ }
+ 
++/** A page of YouTube Music's in English, whatever the app speaks, for titles that are read rather than shown. */
++async function browseInEnglish(request: { browseId: string; params?: string }) {
++  const yt = await getMusicClient();
++  const client = yt.session.context.client;
++  const shownIn = client.hl;
++  client.hl = 'en';
++  const asked = yt.actions.execute('/browse', { ...request, client: 'YTMUSIC', parse: true });
++  // Copied while execute() was being called, as in fetchMixes.
++  client.hl = shownIn;
++  return (await asked).contents_memo;
++}
++
++async function moodCategory(params: string): Promise<Shelf[]> {
++  const { YTNodes } = await import('youtubei.js/web');
++  const memo = await browseInEnglish({ browseId: 'FEmusic_moods_and_genres_category', params });
++  const { shelves, grid } = mapBrowse({ sections: [...(memo?.getType(YTNodes.Grid) ?? []), ...(memo?.getType(YTNodes.MusicCarouselShelf) ?? [])] }, '');
++  return shelves.length || !grid.length ? shelves : [{ title: '', strapline: null, layout: 'square', items: grid, seeAll: null }];
++}
++
++/** The shelves of a mood's category, titled in English: the titles say which fit (topPicks.ts). */
++export async function fetchMoodShelves({ name, params }: { name: string; params: string }): Promise<Shelf[]> {
++  const known = await moodCategory(params).catch(() => []);
++  if (known.length) return known;
++  // The id is out of date: the category's button on the Moods page has the one of today.
++  const { YTNodes } = await import('youtubei.js/web');
++  const memo = await browseInEnglish({ browseId: 'FEmusic_moods_and_genres' });
++  const button = memo?.getType(YTNodes.MusicNavigationButton)?.find(({ button_text }) => button_text === name);
++  const found = button?.endpoint.payload?.params as string | undefined;
++  trackLog.w(`mood category ${name}: the known id failed, ${found && found !== params ? `now ${found}` : 'no other found'}`);
++  return found && found !== params ? moodCategory(found) : [];
++}
++
+ // ---- Signed in (prompt §5.3) ------------------------------------------------------
+ 
+ export type Raw = Record<string, unknown>;
+@@ -218,6 +252,26 @@ export async function fetchLibrary(section: LibrarySection): Promise<Paged<Brows
    return { data: { ...page, title }, next: token ? () => orEnd(() => libraryContinuation(token, title), emptyPage(title)) : null };
  }
  
@@ -1050,7 +1091,7 @@ index 6f7f382..ed80235 100644
  const emptyPage = (title: string): BrowsePage => ({ title, shelves: [], grid: [], tracks: [] });
  
  async function libraryContinuation(token: string, title: string): Promise<Paged<BrowsePage>> {
-@@ -327,16 +348,18 @@ export async function addToPlaylist(playlistId: string, videoId: string | string
+@@ -327,16 +381,18 @@ export async function addToPlaylist(playlistId: string, videoId: string | string
    });
  }
  
@@ -1072,6 +1113,26 @@ index 6f7f382..ed80235 100644
      videoIds,
      client: 'YTMUSIC',
    });
+@@ -387,6 +443,19 @@ export async function fetchRadio(videoId: string): Promise<Radio> {
+   };
+ }
+ 
++/**
++ * A playlist as a watch queue, its songs rather than their music videos where YouTube pairs the
++ * two (it does when signed in): the editorial playlists behind moods and mixes list mostly videos.
++ */
++export async function fetchPlaylistSongs(id: string): Promise<Track[]> {
++  const yt = await getMusicClient();
++  const { YTNodes } = await import('youtubei.js/web');
++  const playlistId = id.replace(/^VL/, '');
++  const request = { playlistId, isAudioOnly: true, enablePersistentPlaylistPanel: true, client: 'YTMUSIC' as const, parse: true as const };
++  const panel = (await yt.actions.execute('/next', request)).contents_memo?.getType(YTNodes.PlaylistPanel)[0];
++  return ((panel?.contents ?? []) as unknown as Raw[]).flatMap((raw) => panelCandidate(raw)?.track ?? []);
++}
++
+ /**
+  * A watch-queue row's cuts. A wrapper pairs the two cuts of one track (song
+  * and music video), with either as its primary.
 diff --git a/app/src/data/music/mappers.ts b/app/src/data/music/mappers.ts
 index 009ef1a..a27bd5c 100644
 --- a/app/src/data/music/mappers.ts
@@ -1742,12 +1803,12 @@ index 85bdaa8..77dc465 100644
      const count = Number(match[1]);
      return `${count} ${count === 1 ? 'song' : 'songs'}`;
 diff --git a/app/src/pages/ContentSettingsPage.tsx b/app/src/pages/ContentSettingsPage.tsx
-index b0a509b..c34fc98 100644
+index b0a509b..c00d39a 100644
 --- a/app/src/pages/ContentSettingsPage.tsx
 +++ b/app/src/pages/ContentSettingsPage.tsx
 @@ -1,13 +1,58 @@
 -import { Music } from 'lucide-react';
-+import { ChartNoAxesColumn, Clapperboard, History, Music } from 'lucide-react';
++import { ChartNoAxesColumn, Clapperboard, History, Music, Smile, Sparkles } from 'lucide-react';
 +import { Artwork } from '@/components/music/Artwork';
  import { PageHeader } from '@/components/PageHeader';
 +import { desktop } from '@/desktop';
@@ -1802,11 +1863,11 @@ index b0a509b..c34fc98 100644
    const preferMusicOnly = usePlayer((s) => s.preferMusicOnly);
    const setPreferMusicOnly = usePlayer.getState().setPreferMusicOnly;
 +  const { genres, setGenres } = useReplaySettings();
-+  const { hideRecents, hideHomeVideos, change } = usePreferences();
++  const { hideRecents, hideHomeVideos, hideTopPicks, hideHomeMoods, change } = usePreferences();
  
    return (
      <div className={settingsUi.centered}>
-@@ -21,7 +66,31 @@ export default function ContentSettingsPage() {
+@@ -21,7 +66,45 @@ export default function ContentSettingsPage() {
              checked={preferMusicOnly}
              onChange={setPreferMusicOnly}
            />
@@ -1816,6 +1877,20 @@ index b0a509b..c34fc98 100644
 +            icon={<History size={18} />}
 +            checked={hideRecents}
 +            onChange={(on) => change({ hideRecents: on })}
++          />
++          <Toggle
++            label="Hide Top Picks for You"
++            detail="The cards made from what you listen to, new every hour."
++            icon={<Sparkles size={18} />}
++            checked={hideTopPicks}
++            onChange={(on) => change({ hideTopPicks: on })}
++          />
++          <Toggle
++            label="Hide Find Your Mood"
++            detail="The seven stations for a mood."
++            icon={<Smile size={18} />}
++            checked={hideHomeMoods}
++            onChange={(on) => change({ hideHomeMoods: on })}
 +          />
 +          <Toggle
 +            label="Hide videos from Home"
@@ -1963,10 +2038,15 @@ index 257c092..3a7123b 100644
      </div>
    );
 diff --git a/app/src/pages/HomePage.tsx b/app/src/pages/HomePage.tsx
-index 10424f4..7ac7d3b 100644
+index 10424f4..1894876 100644
 --- a/app/src/pages/HomePage.tsx
 +++ b/app/src/pages/HomePage.tsx
-@@ -5,6 +5,7 @@ import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/Sta
+@@ -1,10 +1,12 @@
+ import { useEffect, useRef } from 'react';
+ import { PageHeader } from '@/components/PageHeader';
+ import { Shelves, TrackShelf } from '@/components/music/ShelfView';
++import { MoodShelf, TopPicksShelf } from '@/components/music/TopPicks';
+ import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
  import { useHome, useLibrary, useYouTubeReady } from '@/data/music/queries';
  import type { Track } from '@/data/music/types';
  import { HomeSkeleton } from '@/skeletons/PageSkeletons';
@@ -1974,7 +2054,7 @@ index 10424f4..7ac7d3b 100644
  import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
  
  const RECENT_TITLE = 'Recently Played';
-@@ -28,6 +29,8 @@ export default function HomePage() {
+@@ -28,6 +30,8 @@ export default function HomePage() {
    const { missing } = useYouTubeReady();
    const home = useHome();
    const recent = useRecentlyPlayed();
@@ -1983,7 +2063,7 @@ index 10424f4..7ac7d3b 100644
    const sentinel = useRef<HTMLDivElement>(null);
  
    // Loads the next shelves before the bottom comes into view; after a failed
-@@ -65,13 +68,18 @@ export default function HomePage() {
+@@ -65,13 +69,20 @@ export default function HomePage() {
    if (!home.data) return <HomeSkeleton />;
  
    // YouTube's feed can carry its own, older Recently Played; the history wins, as on the phone.
@@ -2003,6 +2083,8 @@ index 10424f4..7ac7d3b 100644
        <PageHeader title="Home" />
 -      {recent.length > 0 && <TrackShelf title={RECENT_TITLE} to="/library/recent" tracks={recent} source={RECENT_SOURCE} />}
 +      {recents.length > 0 && <TrackShelf title={RECENT_TITLE} to="/library/recent" tracks={recents} source={RECENT_SOURCE} />}
++      <TopPicksShelf />
++      <MoodShelf />
        <Shelves shelves={shelves} />
        <div ref={sentinel} />
        {home.isFetchingNextPage && <ShelfSkeleton kind="square" />}

@@ -46,6 +46,8 @@ export function heldSettings(): Record<string, string | number | boolean> {
     pure_black_player: preferences.pureBlackPlayer,
     hide_recents: preferences.hideRecents,
     hide_home_videos: preferences.hideHomeVideos,
+    hide_top_picks: preferences.hideTopPicks,
+    hide_home_moods: preferences.hideHomeMoods,
     queue_no_duplicates: preferences.noDuplicates,
     shuffle_library_when_empty: preferences.shuffleWhenEmpty,
     show_best_part: preferences.bestPart,
@@ -104,6 +106,8 @@ export function takeSettings(settings: ProfileChanges['settings']): void {
   on('pure_black_player', (pureBlackPlayer) => change({ pureBlackPlayer }));
   on('hide_recents', (hideRecents) => change({ hideRecents }));
   on('hide_home_videos', (hideHomeVideos) => change({ hideHomeVideos }));
+  on('hide_top_picks', (hideTopPicks) => change({ hideTopPicks }));
+  on('hide_home_moods', (hideHomeMoods) => change({ hideHomeMoods }));
   on('queue_no_duplicates', (noDuplicates) => change({ noDuplicates }));
   on('shuffle_library_when_empty', (shuffleWhenEmpty) => change({ shuffleWhenEmpty }));
   on('show_best_part', (bestPart) => change({ bestPart }));

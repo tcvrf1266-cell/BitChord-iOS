@@ -14,6 +14,9 @@ export interface Preferences {
   pureBlackPlayer: boolean;
   hideRecents: boolean;
   hideHomeVideos: boolean;
+  hideTopPicks: boolean;
+  /** Find Your Mood. */
+  hideHomeMoods: boolean;
   /** A song that is queued again moves there instead of playing twice. */
   noDuplicates: boolean;
   /** Play with nothing queued shuffles the downloads, or else Liked Music. */
@@ -32,6 +35,8 @@ const DEFAULTS: Preferences = {
   pureBlackPlayer: true,
   hideRecents: false,
   hideHomeVideos: false,
+  hideTopPicks: false,
+  hideHomeMoods: false,
   noDuplicates: false,
   shuffleWhenEmpty: false,
   bestPart: true,
