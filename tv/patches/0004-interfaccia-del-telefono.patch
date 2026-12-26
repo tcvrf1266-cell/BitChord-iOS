@@ -18509,7 +18509,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..db68364 100644
+index f62b461..8fd14fe 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,10 +88,10 @@ android {
@@ -18521,8 +18521,8 @@ index f62b461..db68364 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20013
-+        versionName = "2.0.13"
++        versionCode = 20014
++        versionName = "2.0.14"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
@@ -18762,10 +18762,10 @@ index 0000000..b796336
 +}
 diff --git a/tv/src/main/java/com/music/bitchord/data/TvCompile.kt b/tv/src/main/java/com/music/bitchord/data/TvCompile.kt
 new file mode 100644
-index 0000000..4657bbd
+index 0000000..0e29e3d
 --- /dev/null
 +++ b/tv/src/main/java/com/music/bitchord/data/TvCompile.kt
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,145 @@
 +package com.music.bitchord.data
 +
 +import android.app.job.JobInfo
@@ -18792,6 +18792,9 @@ index 0000000..4657bbd
 + * opened in 7 seconds until then and in 2 after, and the first song came out in pieces (162 gaps in
 + * 6 seconds, none once compiled). Android 10 closed this door and is quicker anyway.
 + *
++ * And once more after the first real use: the list the app brings leaves out most of its libraries,
++ * and with what the system has seen used by then it opens in 2 seconds instead of 4 or 5.
++ *
 + * It takes that TV about two minutes. A receiver is given one, and is killed for it, so this is a
 + * job: those have ten.
 + */
@@ -18803,24 +18806,36 @@ index 0000000..4657bbd
 +    @Volatile
 +    private var onScreen = false
 +
-+    private val due get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && TvSettings.compiledVersion != BuildConfig.VERSION_CODE
++    private var shownAt = 0L
++    private var usedMs = 0L
++
++    private val possible get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
++    private val due get() = possible && TvSettings.compiledVersion != BuildConfig.VERSION_CODE
++    private val dueAgain get() = possible && !due && TvSettings.usedVersion == BuildConfig.VERSION_CODE &&
++        TvSettings.learnedVersion != BuildConfig.VERSION_CODE
 +
 +    fun shown() {
 +        opened = true
 +        onScreen = true
++        shownAt = SystemClock.elapsedRealtime()
 +    }
 +
 +    /** It is work for when the app has just been left, or was never opened since its update. */
 +    fun left(context: Context) {
 +        onScreen = false
++        if (shownAt > 0) usedMs += SystemClock.elapsedRealtime() - shownAt
++        shownAt = 0
++        if (possible && usedMs >= ENOUGH_USE_MS && TvSettings.usedVersion != BuildConfig.VERSION_CODE) {
++            TvSettings.usedVersion = BuildConfig.VERSION_CODE
++        }
 +        ask(context)
 +    }
 +
 +    fun ask(context: Context) {
-+        if (!due) return
++        val wait = if (due) SETTLE_MS else if (dueAgain) AWAY_MS else return
 +        val job = JobInfo.Builder(JOB_ID, ComponentName(context, TvCompileJob::class.java))
-+            .setMinimumLatency(SETTLE_MS)
-+            .setOverrideDeadline(SETTLE_MS * 2)
++            .setMinimumLatency(wait)
++            .setOverrideDeadline(wait * 2)
 +            .build()
 +        // One already at work is left alone: asked again, it would be stopped halfway.
 +        if (running) return
@@ -18833,16 +18848,21 @@ index 0000000..4657bbd
 +
 +    /** False when now is not the time: the app being left is what asks again. */
 +    internal fun work(context: Context, done: () -> Unit): Boolean {
-+        if (!due || running || onScreen || playing(context)) return false
++        val again = dueAgain
++        if (!(due || again) || running || onScreen || playing(context)) return false
 +        running = true
 +        thread(name = "compile") {
 +            try {
 +                // The list comes with the app; without this it is put in place at the first start only.
-+                ProfileInstaller.writeProfile(context, { it.run() }, object : ProfileInstaller.DiagnosticsCallback {
-+                    override fun onDiagnosticReceived(code: Int, data: Any?) = Unit
-+                    override fun onResultReceived(code: Int, data: Any?) = Diagnostics.i("Startup", "what to compile: result $code")
-+                })
++                if (!again) {
++                    ProfileInstaller.writeProfile(context, { it.run() }, object : ProfileInstaller.DiagnosticsCallback {
++                        override fun onDiagnosticReceived(code: Int, data: Any?) = Unit
++                        override fun onResultReceived(code: Int, data: Any?) = Diagnostics.i("Startup", "what to compile: result $code")
++                    })
++                }
 +                compile(context)
++                // Asked once a version, whatever it said: a refusal would be the same the next time.
++                if (again) TvSettings.learnedVersion = BuildConfig.VERSION_CODE else TvSettings.compiledVersion = BuildConfig.VERSION_CODE
 +            } finally {
 +                running = false
 +                done()
@@ -18861,8 +18881,6 @@ index 0000000..4657bbd
 +                .redirectErrorStream(true).start()
 +                .run { inputStream.bufferedReader().readText().trim().also { waitFor() } }
 +        }.getOrElse { it.toString() }
-+        // Asked once a version, whatever it said: a refusal would be the same the next time.
-+        TvSettings.compiledVersion = BuildConfig.VERSION_CODE
 +        Diagnostics.i("Startup", "compiled now, in ${(SystemClock.elapsedRealtime() - startedAt) / 1000} s: ${answer.take(200)}")
 +    }
 +
@@ -18870,6 +18888,12 @@ index 0000000..4657bbd
 +
 +    /** After an update the TV has work of its own to finish. */
 +    private const val SETTLE_MS = 5_000L
++
++    /** Whoever left may be back in a moment, and finds the app slow while this goes on. */
++    private const val AWAY_MS = 10 * 60_000L
++
++    /** Long enough to have opened the pages and started a song. */
++    private const val ENOUGH_USE_MS = 3 * 60_000L
 +    private const val JOB_ID = 2_013_001
 +}
 +
@@ -18911,10 +18935,10 @@ index dda5411..f8a75f5 100644
  
      override fun dependencies(): List<Class<out Initializer<*>>> = emptyList()
 diff --git a/tv/src/main/java/com/music/bitchord/data/settings/TvSettings.kt b/tv/src/main/java/com/music/bitchord/data/settings/TvSettings.kt
-index 7a8a6e7..089bf8b 100644
+index 7a8a6e7..07ddaa6 100644
 --- a/tv/src/main/java/com/music/bitchord/data/settings/TvSettings.kt
 +++ b/tv/src/main/java/com/music/bitchord/data/settings/TvSettings.kt
-@@ -45,6 +45,11 @@ object TvSettings {
+@@ -45,6 +45,21 @@ object TvSettings {
      /** UI density/scale multiplier for the TV layout: 0.8 (Small) → 1.0 (Normal) → 1.2 (Large) → 1.4 (XL). */
      val tvUiScale = MutableStateFlow(1.0f)
  
@@ -18922,6 +18946,16 @@ index 7a8a6e7..089bf8b 100644
 +    var compiledVersion: Int
 +        get() = prefs.getInt("tv_compiled_version", 0)
 +        set(value) = prefs.edit().putInt("tv_compiled_version", value).apply()
++
++    /** The version that has been used enough for the system to know what in it is worth compiling. */
++    var usedVersion: Int
++        get() = prefs.getInt("tv_used_version", 0)
++        set(value) = prefs.edit().putInt("tv_used_version", value).apply()
++
++    /** The version compiled again since, with what the system learned. */
++    var learnedVersion: Int
++        get() = prefs.getInt("tv_learned_version", 0)
++        set(value) = prefs.edit().putInt("tv_learned_version", value).apply()
 +
      fun init(preferences: SharedPreferences) {
          prefs = preferences
