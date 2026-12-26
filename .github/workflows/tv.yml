@@ -25,6 +25,11 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Google's client for the profile
+        env:
+          CLIENT_ID: ${{ secrets.TV_GOOGLE_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.TV_GOOGLE_CLIENT_SECRET }}
+        run: scripts/check-google-client.sh
       - name: Prepare the source
         run: tv/prepare.sh "$RUNNER_TEMP/src"
       - name: Gradle cache
