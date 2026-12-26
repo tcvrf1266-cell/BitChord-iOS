@@ -75,6 +75,15 @@ jobs:
           $app = Get-Item "$env:LOCALAPPDATA/Programs/BitChord 2/BitChord.exe"
           if (-not $app) { throw 'not installed' }
           Write-Host $app.FullName ("{0:N0} MB" -f ((Get-ChildItem $app.DirectoryName -Recurse | Measure-Object Length -Sum).Sum / 1MB))
+          # A folder shared as a NAS shares it, with a user of its own that lasts as long as this machine.
+          $env:SHARE_USER = 'bitchordtest'
+          $env:SHARE_PASSWORD = "Aa1!$([guid]::NewGuid().ToString('N'))"
+          New-LocalUser $env:SHARE_USER -Password (ConvertTo-SecureString $env:SHARE_PASSWORD -AsPlainText -Force) | Out-Null
+          $music = "$env:RUNNER_TEMP/music/Dalla"
+          New-Item -ItemType Directory $music | Out-Null
+          Copy-Item "$env:WINDIR/Media/tada.wav" "$music/02 - Futura.wav"
+          New-SmbShare -Name BitChordMusic -Path "$env:RUNNER_TEMP/music" -ReadAccess $env:SHARE_USER | Out-Null
+          icacls "$env:RUNNER_TEMP/music" /grant "$($env:SHARE_USER):(OI)(CI)RX" /T | Out-Null
           node "$env:RUNNER_TEMP/smoke.mjs" pictures $app.FullName
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # What it leaves behind when it is removed.

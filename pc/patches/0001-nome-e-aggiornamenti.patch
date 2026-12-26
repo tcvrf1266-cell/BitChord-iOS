@@ -238,7 +238,7 @@ index c365dd8..1c9bddf 100644
  win:
    target:
 diff --git a/desktop/package.json b/desktop/package.json
-index 11aa54e..acd4b17 100644
+index 11aa54e..129c408 100644
 --- a/desktop/package.json
 +++ b/desktop/package.json
 @@ -1,8 +1,9 @@
@@ -248,7 +248,7 @@ index 11aa54e..acd4b17 100644
    "private": true,
 -  "version": "1.12.0",
 -  "description": "BitChord for Windows, macOS and Linux",
-+  "version": "2.0.12",
++  "version": "2.0.13",
 +  "description": "BitChord for Windows and macOS",
    "author": "Kushagra Singh",
    "homepage": "https://bitchord.in",
@@ -353,8 +353,30 @@ index 317e429..ad60dcc 100644
  }
  
  /** The subfolders created inside it on first run. */
+diff --git a/desktop/src/downloads.ts b/desktop/src/downloads.ts
+index d0dd6b2..fda97a0 100644
+--- a/desktop/src/downloads.ts
++++ b/desktop/src/downloads.ts
+@@ -141,7 +141,7 @@ export interface ResolvedLocalAudio {
+   sizeBytes: number;
+ }
+ 
+-const AUDIO_MIME_BY_EXT: Record<string, string> = {
++export const AUDIO_MIME_BY_EXT: Record<string, string> = {
+   '.flac': 'audio/flac',
+   '.m4a': 'audio/mp4',
+   '.mp4': 'audio/mp4',
+@@ -215,7 +215,7 @@ function parseByteRange(header: string, sizeBytes: number): { start: number; end
+ }
+ 
+ /** Serves a validated local file with HTTP 200/206 byte ranges and CORS headers. */
+-async function serveRangeRequest(
++export async function serveRangeRequest(
+   request: Request,
+   resolve: (fileName: string) => Promise<ResolvedLocalAudio | null>,
+ ): Promise<Response> {
 diff --git a/desktop/src/main.ts b/desktop/src/main.ts
-index 9c11ae4..c2510fb 100644
+index 9c11ae4..2355858 100644
 --- a/desktop/src/main.ts
 +++ b/desktop/src/main.ts
 @@ -1,4 +1,6 @@
@@ -387,17 +409,30 @@ index 9c11ae4..c2510fb 100644
  import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
  import { configFlush, configGet, configSet } from './configStore';
  import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
-@@ -38,6 +43,9 @@ import {
+@@ -38,6 +43,10 @@ import {
  import { serveConnect } from './connect/ipc';
  import { serveUpdates } from './updates';
  import { handleModelRequest, MODEL_SCHEME, serveModels } from './models';
 +import { serveBackup } from './backup';
 +import { serveListening } from './listening';
++import { handleNetworkRequest, NETWORK_SCHEME, serveNetworkMusic } from './networkMusic';
 +import { noteSpotifySignOut, serveProfile } from './profile';
  import { serveScrobbling } from './scrobble';
  
  
-@@ -104,6 +112,9 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
+@@ -80,6 +89,11 @@ protocol.registerSchemesAsPrivileged([
+     scheme: THUMB_SCHEME,
+     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+   },
++  // The listener's own server (networkMusic.ts).
++  {
++    scheme: NETWORK_SCHEME,
++    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
++  },
+   // Automix's and Karaoke's models, downloaded on first use (models.ts).
+   {
+     scheme: MODEL_SCHEME,
+@@ -104,6 +118,9 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
  // minutes. Measured: 273 MB → 123 MB in the page's process.
  app.commandLine.appendSwitch('js-flags', '--expose-gc');
  
@@ -407,7 +442,7 @@ index 9c11ae4..c2510fb 100644
  if (!app.requestSingleInstanceLock()) app.quit();
  
  let mainWindow: BrowserWindow | null = null;
-@@ -261,6 +272,7 @@ async function handleBridge(message: BridgeRequest): Promise<BridgeResponse> {
+@@ -261,6 +278,7 @@ async function handleBridge(message: BridgeRequest): Promise<BridgeResponse> {
      await forgetSession('discord');
      return response;
    }
@@ -415,7 +450,7 @@ index 9c11ae4..c2510fb 100644
    await forgetSession(service);
    // Nothing is left to be connected to, so "connected" goes back to its
    // default: the next sign-in is used at once, with no extra Connect step.
-@@ -313,7 +325,8 @@ function createMainWindow(): void {
+@@ -313,7 +331,8 @@ function createMainWindow(): void {
    mainWindow = new BrowserWindow({
      width: 1280,
      height: 820,
@@ -425,7 +460,7 @@ index 9c11ae4..c2510fb 100644
      minHeight: 560,
      title: 'BitChord',
      show: false,
-@@ -340,6 +353,7 @@ function createMainWindow(): void {
+@@ -340,6 +359,7 @@ function createMainWindow(): void {
    mainWindow.once('ready-to-show', () => mainWindow?.show());
    thumbar?.attach(mainWindow);
    attachTrayWindow(mainWindow);
@@ -433,7 +468,7 @@ index 9c11ae4..c2510fb 100644
  
    // Tell the page when the window enters or leaves OS full screen, so the
    // full-screen player can show or hide its own toggle accordingly.
-@@ -404,9 +418,17 @@ async function serveDesktopSettings(): Promise<void> {
+@@ -404,9 +424,17 @@ async function serveDesktopSettings(): Promise<void> {
    const update = await setUpTray(() => mainWindow, createMainWindow);
    const deviceHeading = detectDesktopLogHeading(app.getVersion());
    ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? settingsNow() : null));
@@ -454,7 +489,7 @@ index 9c11ae4..c2510fb 100644
    ipcMain.handle('bitchord-desktop:device-heading', (event) => (fromPage(event) ? deviceHeading : null));
  }
  
-@@ -433,6 +455,8 @@ function serveDownloadedCovers(): void {
+@@ -433,6 +461,8 @@ function serveDownloadedCovers(): void {
  }
  
  app.whenReady().then(async () => {
@@ -463,7 +498,7 @@ index 9c11ae4..c2510fb 100644
    try {
      ensureAppFolders();
    } catch (error) {
-@@ -440,6 +464,9 @@ app.whenReady().then(async () => {
+@@ -440,21 +470,35 @@ app.whenReady().then(async () => {
    }
    serveRenderer();
    serveAddonMedia(PAGE_ORIGIN);
@@ -473,7 +508,10 @@ index 9c11ae4..c2510fb 100644
    serveDownloadedCovers();
    protocol.handle(LOCAL_SCHEME, (request) => handleLocalAudioRequest(request));
    protocol.handle(THUMB_SCHEME, (request) => handleLocalThumbRequest(request));
-@@ -449,12 +476,20 @@ app.whenReady().then(async () => {
++  protocol.handle(NETWORK_SCHEME, (request) => handleNetworkRequest(request));
+   protocol.handle(MODEL_SCHEME, (request) => handleModelRequest(request));
+   installHeaderRules();
+   serveBridge();
    await serveDesktopSettings();
    // BitChord Connect: phones running BitChord on this network (connect/manager.ts).
    serveConnect(() => mainWindow, fromPage);
@@ -484,6 +522,8 @@ index 9c11ae4..c2510fb 100644
    serveModels(() => mainWindow, fromPage);
    // Last.fm, ListenBrainz and Resonance scrobbling, with its queue on disk (scrobble.ts).
    serveScrobbling(() => mainWindow, fromPage);
++  // Music on a WebDAV server or a shared folder (networkMusic.ts).
++  serveNetworkMusic(() => mainWindow, fromPage);
 +  // The AIs that make playlists, asked with the listener's own keys (ai.ts).
 +  serveAi(fromPage);
 +  // What was listened to, for the Replay (listening.ts).
@@ -495,14 +535,199 @@ index 9c11ae4..c2510fb 100644
  
    // The app's own folder in the user's Music directory, and its JSON config.
    ipcMain.handle('bitchord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));
-@@ -589,4 +624,5 @@ app.on('before-quit', () => {
+@@ -589,4 +633,5 @@ app.on('before-quit', () => {
    extensionStorage().flush();
    flushDesktopSettings();
    configFlush();
 +  sayGoodbye();
  });
+diff --git a/desktop/src/mediaTags.ts b/desktop/src/mediaTags.ts
+index 6d71d6e..afcabe9 100644
+--- a/desktop/src/mediaTags.ts
++++ b/desktop/src/mediaTags.ts
+@@ -1,4 +1,9 @@
+-import { open, type FileHandle } from 'node:fs/promises';
++import { open } from 'node:fs/promises';
++
++/** A file to read pieces of: one on the disk, or one on a server (networkMusic.ts). */
++export interface MediaReader {
++  read(into: Buffer, offset: number, length: number, position: number): Promise<{ bytesRead: number }>;
++}
+ 
+ export interface MediaFileTags {
+   title: string | null;
+@@ -16,7 +21,7 @@ export interface EmbeddedCover {
+ const MAX_METADATA_CHUNK = 16 * 1024 * 1024;
+ const EMPTY_TAGS: MediaFileTags = { title: null, artist: null, album: null, durationSec: 0, hasCover: false };
+ 
+-async function readRange(handle: FileHandle, offset: number, length: number): Promise<Buffer> {
++async function readRange(handle: MediaReader, offset: number, length: number): Promise<Buffer> {
+   const buf = Buffer.allocUnsafe(length);
+   const { bytesRead } = await handle.read(buf, 0, length, offset);
+   return buf.subarray(0, bytesRead);
+@@ -71,7 +76,7 @@ function parseFlacPicture(payload: Buffer): EmbeddedCover | null {
+   return { bytes: payload.subarray(pos, pos + dataLen), mime };
+ }
+ 
+-async function readFlac(handle: FileHandle, wantCover: boolean): Promise<{ tags: MediaFileTags; cover: EmbeddedCover | null }> {
++async function readFlac(handle: MediaReader, wantCover: boolean): Promise<{ tags: MediaFileTags; cover: EmbeddedCover | null }> {
+   const tags: MediaFileTags = { ...EMPTY_TAGS };
+   let cover: EmbeddedCover | null = null;
+   let pos = 4;
+@@ -145,7 +150,7 @@ function scanChildBoxes(buf: Buffer, start: number, end: number): BoxSpan[] {
+   return out;
+ }
+ 
+-async function findTopLevelBox(handle: FileHandle, fileSize: number, targetType: string): Promise<BoxSpan | null> {
++async function findTopLevelBox(handle: MediaReader, fileSize: number, targetType: string): Promise<BoxSpan | null> {
+   let pos = 0;
+   while (pos + 8 <= fileSize) {
+     const hdr = await readRange(handle, pos, 16);
+@@ -186,7 +191,7 @@ function parseMvhdDuration(buf: Buffer, content: number, end: number): number {
+ }
+ 
+ async function readMp4(
+-  handle: FileHandle,
++  handle: MediaReader,
+   fileSize: number,
+   wantCover: boolean,
+ ): Promise<{ tags: MediaFileTags; cover: EmbeddedCover | null }> {
+@@ -236,23 +241,113 @@ async function readMp4(
+   return { tags, cover };
+ }
+ 
++// ── MP3 (ID3v2) ───────────────────────────────────────────────────────────────
++
++const syncSafe = (buf: Buffer, at: number) => ((buf[at]! & 0x7f) << 21) | ((buf[at + 1]! & 0x7f) << 14) | ((buf[at + 2]! & 0x7f) << 7) | (buf[at + 3]! & 0x7f);
++
++/** Takes out the zeros put after each 0xFF so that a tag never looks like sound. */
++function resynced(buf: Buffer): Buffer {
++  const out = Buffer.allocUnsafe(buf.length);
++  let length = 0;
++  for (let at = 0; at < buf.length; at++) {
++    out[length++] = buf[at]!;
++    if (buf[at] === 0xff && buf[at + 1] === 0) at++;
++  }
++  return out.subarray(0, length);
++}
++
++/** The picture of an APIC frame, or of a PIC one of the oldest tags, whose format is three letters long. */
++function parseId3Picture(frame: Buffer, oldest: boolean): { cover: EmbeddedCover; front: boolean } | null {
++  const wide = frame[0] === 1 || frame[0] === 2;
++  let pos = 1;
++  let format: string;
++  if (oldest) {
++    format = frame.toString('latin1', 1, 4);
++    pos = 4;
++  } else {
++    const end = frame.indexOf(0, 1);
++    if (end < 0) return null;
++    format = frame.toString('latin1', 1, end);
++    pos = end + 1;
++  }
++  const front = frame[pos] === 3;
++  pos += 1;
++  if (wide) {
++    while (pos + 1 < frame.length && (frame[pos] || frame[pos + 1])) pos += 2;
++    pos += 2;
++  } else {
++    const end = frame.indexOf(0, pos);
++    if (end < 0) return null;
++    pos = end + 1;
++  }
++  const bytes = frame.subarray(pos);
++  if (bytes.length < 16) return null;
++  return { cover: { bytes, mime: /png/i.test(format) || bytes.readUInt32BE(0) === 0x89504e47 ? 'image/png' : 'image/jpeg' }, front };
++}
++
++async function readId3Cover(handle: MediaReader, head: Buffer): Promise<EmbeddedCover | null> {
++  const version = head[3]!;
++  const size = syncSafe(head, 6);
++  if (version < 2 || version > 4 || !size || size > MAX_METADATA_CHUNK) return null;
++  let tag = await readRange(handle, 10, size);
++  if (head[5]! & 0x80 && version < 4) tag = resynced(tag);
++  const oldest = version === 2;
++  const header = oldest ? 6 : 10;
++  let pos = head[5]! & 0x40 && !oldest ? (version === 4 ? syncSafe(tag, 0) : tag.readUInt32BE(0) + 4) : 0;
++  let found: EmbeddedCover | null = null;
++  while (pos + header <= tag.length && tag[pos]) {
++    const name = tag.toString('latin1', pos, pos + (oldest ? 3 : 4));
++    const length = oldest ? tag.readUIntBE(pos + 3, 3) : version === 4 ? syncSafe(tag, pos + 4) : tag.readUInt32BE(pos + 4);
++    if (!length || pos + header + length > tag.length) break;
++    if (name === (oldest ? 'PIC' : 'APIC')) {
++      let frame = tag.subarray(pos + header, pos + header + length);
++      if (version === 4) {
++        const flags = tag[pos + 9]!;
++        if (flags & 0x01) frame = frame.subarray(4);
++        if (flags & 0x02) frame = resynced(frame);
++      }
++      const picture = parseId3Picture(frame, oldest);
++      if (picture?.front) return picture.cover;
++      found ??= picture?.cover ?? null;
++    }
++    pos += header + length;
++  }
++  return found;
++}
++
++async function inspect(
++  handle: MediaReader,
++  size: () => Promise<number>,
++  wantCover: boolean,
++): Promise<{ tags: MediaFileTags; cover: EmbeddedCover | null }> {
++  const head = await readRange(handle, 0, 12);
++  if (head.byteLength < 10) return { tags: { ...EMPTY_TAGS }, cover: null };
++
++  if (head.subarray(0, 4).toString('ascii') === 'fLaC') {
++    return await readFlac(handle, wantCover);
++  }
++  if (head.subarray(4, 8).toString('ascii') === 'ftyp') {
++    return await readMp4(handle, await size(), wantCover);
++  }
++  if (head.subarray(0, 3).toString('ascii') === 'ID3') {
++    const cover = await readId3Cover(handle, head);
++    return { tags: { ...EMPTY_TAGS, hasCover: !!cover }, cover: wantCover ? cover : null };
++  }
++  return { tags: { ...EMPTY_TAGS }, cover: null };
++}
++
++/** The picture inside a song that [handle] reads. */
++export async function coverIn(handle: MediaReader, size: () => Promise<number>): Promise<EmbeddedCover | null> {
++  return (await inspect(handle, size, true)).cover;
++}
++
+ async function inspectFile(
+   filePath: string,
+   wantCover: boolean,
+ ): Promise<{ tags: MediaFileTags; cover: EmbeddedCover | null }> {
+   const handle = await open(filePath, 'r');
+   try {
+-    const stats = await handle.stat();
+-    const head = await readRange(handle, 0, 12);
+-    if (head.byteLength < 8) return { tags: { ...EMPTY_TAGS }, cover: null };
+-
+-    if (head.subarray(0, 4).toString('ascii') === 'fLaC') {
+-      return await readFlac(handle, wantCover);
+-    }
+-    if (head.subarray(4, 8).toString('ascii') === 'ftyp') {
+-      return await readMp4(handle, stats.size, wantCover);
+-    }
+-    return { tags: { ...EMPTY_TAGS }, cover: null };
++    return await inspect(handle, async () => (await handle.stat()).size, wantCover);
+   } catch {
+     return { tags: { ...EMPTY_TAGS }, cover: null };
+   } finally {
+@@ -265,7 +360,7 @@ export async function readMediaTags(filePath: string): Promise<MediaFileTags> {
+   return (await inspectFile(filePath, false)).tags;
+ }
+ 
+-/** Extracts the embedded front-cover image from a downloaded FLAC or M4A file. */
++/** Extracts the embedded front-cover image from a downloaded FLAC, M4A or MP3 file. */
+ export async function readEmbeddedCover(filePath: string): Promise<EmbeddedCover | null> {
+   return (await inspectFile(filePath, true)).cover;
+ }
 diff --git a/desktop/src/preload.ts b/desktop/src/preload.ts
-index 52adf74..bbbb0fb 100644
+index 52adf74..e5fb275 100644
 --- a/desktop/src/preload.ts
 +++ b/desktop/src/preload.ts
 @@ -24,6 +24,7 @@ import {
@@ -513,7 +738,26 @@ index 52adf74..bbbb0fb 100644
    deviceHeading: () => ipcRenderer.invoke('bitchord-desktop:device-heading'),
    settings: {
      get: () => ipcRenderer.invoke('bitchord-desktop:settings'),
-@@ -51,6 +52,24 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
+@@ -47,10 +48,43 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
+     remove: (path: string) => ipcRenderer.invoke('bitchord-downloads:remove', path),
+     reveal: (path: string | null) => ipcRenderer.invoke('bitchord-downloads:reveal', path),
+   },
++  network: {
++    state: () => ipcRenderer.invoke('bitchord-network:state'),
++    test: (kind: string, values: unknown) => ipcRenderer.invoke('bitchord-network:test', kind, values),
++    save: (kind: string, values: unknown) => ipcRenderer.invoke('bitchord-network:save', kind, values),
++    clear: (kind: string) => ipcRenderer.invoke('bitchord-network:clear', kind),
++    kept: (kind: string) => ipcRenderer.invoke('bitchord-network:kept', kind),
++    list: (kind: string) => ipcRenderer.invoke('bitchord-network:list', kind),
++    upload: (path: string, title: string, artist: string, onClash: string) =>
++      ipcRenderer.invoke('bitchord-network:upload', path, title, artist, onClash),
++    onState: (callback: (state: unknown) => void) => {
++      const handler = (_event: unknown, state: unknown) => callback(state);
++      ipcRenderer.on('bitchord-network:state', handler);
++      return () => ipcRenderer.removeListener('bitchord-network:state', handler);
++    },
++  },
+   config: {
      get: () => ipcRenderer.invoke('bitchord-config:get'),
      set: (patch: unknown) => ipcRenderer.invoke('bitchord-config:set', patch),
    },
@@ -538,7 +782,7 @@ index 52adf74..bbbb0fb 100644
    playback: {
      get: () => ipcRenderer.invoke('bitchord-playback:get'),
      set: (state: unknown) => ipcRenderer.invoke('bitchord-playback:set', state),
-@@ -162,6 +181,53 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
+@@ -162,6 +196,53 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
        return () => ipcRenderer.removeListener('bitchord-models:event', handler);
      },
    },

@@ -7,6 +7,7 @@ import { Drive } from './profile/drive';
 import { ProfileSync, type Host, type Kept, type ProfileView } from './profile/sync';
 import { AI_KEYS, CONNECT_SECRET, type Changes, type Holding } from './profile/values';
 import { scrobblingHeld, takeScrobbling } from './scrobble';
+import { networkHeld, takeNetwork } from './networkMusic';
 import { secret, setSecret } from './secrets';
 import { openExternally } from './windows';
 
@@ -26,7 +27,7 @@ const clientSecret = process.env.BITCHORD_GOOGLE_CLIENT_SECRET || (typeof __GOOG
 
 const TOKEN = 'google_drive_refresh_token';
 const MARK = 'profile_device';
-const SEALED = [...AI_KEYS, CONNECT_SECRET, 'lastfm_api_key', 'lastfm_secret'];
+const SEALED = [...AI_KEYS, CONNECT_SECRET, 'lastfm_api_key', 'lastfm_secret', 'webdav_password', 'smb_password'];
 const SPOTIFY = { url: 'https://open.spotify.com/', name: 'sp_dc' };
 /** Kept while the listener has signed out of Spotify here, which signs out their other devices too. */
 const SPOTIFY_LEFT = 'spotify_signed_out';
@@ -132,7 +133,7 @@ export function serveProfile(getWindow: () => BrowserWindow | null, fromPage: Fr
         return {
           account: report.account,
           held: {
-            settings: { ...report.settings, ...scrobbling.settings },
+            settings: { ...report.settings, ...scrobbling.settings, ...networkHeld() },
             credentials: { ...Object.fromEntries(sealed), ...scrobbling.credentials, ...(spotify && { spotify_spdc_token: spotify }) },
             addons: report.addons,
             // Spotify's session can also run out by itself, which signs nobody else out.
@@ -143,6 +144,7 @@ export function serveProfile(getWindow: () => BrowserWindow | null, fromPage: Fr
       write: async (changes) => {
         for (const name of SEALED) if (name in changes.credentials) setSecret(name, changes.credentials[name] ?? null);
         takeScrobbling(changes);
+        takeNetwork(changes);
         const spotify = changes.credentials.spotify_spdc_token;
         if (spotify) await setSpotifyCookie(spotify);
         await writePage(changes);

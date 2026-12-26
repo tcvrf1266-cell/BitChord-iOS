@@ -150,6 +150,16 @@ never go in there, or it drops the whole layout. What only computers have (New) 
 `state/pins.ts` is the iPhone's `home_pins_v2` (HomePins.swift), at most 20. The iPhone reads the list all or nothing, so only
 its own two shapes are ever written, and a pin this app has no page for is kept and not shown.
 
+## Music on a server of your own
+
+`desktop/src/networkMusic.ts` is the iPhone's NetworkLibrary: a WebDAV folder (`network/webdav.ts`) or a folder shared on
+the network (`network/share.ts`, only on Windows, which opens `\\server\share` by itself once it knows the password). It is set
+up in Settings > Addons and shown as a library beside Downloads (`app/src/network`, `pages/NetworkLibraryPage.tsx`).
+
+Songs have the phones' ids (`webdav:…`, `smb:…`) and play through `bitchord-net:`, which adds the password in the main process
+and reaches only the server that was set up. The address travels in the shared profile as `webdav_url`, `smb_host`…, the
+password as `cred.webdav_password` and `cred.smb_password`; neither is in an exported file.
+
 ## Export and import
 
 `desktop/src/backup.ts` writes and reads the phones' backup file (ReplayBackup.swift, Backup.kt). An import adds the months

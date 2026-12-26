@@ -51,7 +51,7 @@ export const AI_KEYS = ['gemini', 'groq', 'openrouter'].map((service) => `ai_pla
 /** This computer keeps it for BitChord Connect; it is made by the phone and never changed here. */
 export const CONNECT_SECRET = 'connect_profile_secret';
 
-const CREDENTIALS = new Set(['lastfm_session_key', 'lastfm_api_key', 'lastfm_secret', 'listenbrainz_token', 'spotify_spdc_token', CONNECT_SECRET, ...AI_KEYS]);
+const CREDENTIALS = new Set(['lastfm_session_key', 'lastfm_api_key', 'lastfm_secret', 'listenbrainz_token', 'spotify_spdc_token', 'webdav_password', 'smb_password', CONNECT_SECRET, ...AI_KEYS]);
 
 const ofType = (type: SettingType, names: string) =>
   names
@@ -67,7 +67,8 @@ export const SETTINGS: ReadonlyMap<string, SettingType> = new Map<string, Settin
   ...ofType(
     'string',
     `audio_quality_wifi theme_mode lastfm_username translation_language
-     accent_palette custom_accent_hex ai_playlist_provider ai_playlist_model_gemini ai_playlist_model_groq ai_playlist_model_openrouter`,
+     accent_palette custom_accent_hex ai_playlist_provider ai_playlist_model_gemini ai_playlist_model_groq ai_playlist_model_openrouter
+     webdav_url webdav_username smb_host smb_share smb_base_path smb_username`,
   ),
   ...ofType(
     'int',
@@ -106,7 +107,7 @@ function decode(name: string, text: string): Value | null {
 }
 
 /** Which device it is, or whose account: not for a file that may go to somebody else. */
-const NOT_IN_A_FILE = new Set(['lastfm_username']);
+const NOT_IN_A_FILE = new Set(['lastfm_username', 'webdav_url', 'webdav_username', 'smb_host', 'smb_share', 'smb_base_path', 'smb_username']);
 
 /** [settings] as the phones' exported file writes them (Backup.kt, ReplayBackup.swift): each with its type. */
 export function settingsForFile(settings: Record<string, Value>): Record<string, unknown> {
