@@ -1273,6 +1273,77 @@ index 1b5fd77..31c7954 100644
    /**
     * Running in the desktop app (desktop), whose preload sets this flag.
     * The app is its own bridge there, so nothing asks for the extension.
+diff --git a/app/src/data/apple/motion.test.ts b/app/src/data/apple/motion.test.ts
+index b282740..a1307aa 100644
+--- a/app/src/data/apple/motion.test.ts
++++ b/app/src/data/apple/motion.test.ts
+@@ -59,6 +59,15 @@ describe('Apple motion artwork matching', () => {
+     expect(albumIdOf({ relationships: { albums: { data: [{ id: 'pl.123' }] } } })).toBeNull();
+   });
+ 
++  it('takes one song under two labels for one song, and another recording for another', () => {
++    const clip = (title: string, artist: string, album: string | null) => ({ title, artist, album });
++    expect(matches(clip('Dreams (2004 Remaster)', 'Fleetwood Mac', 'Rumours (Super Deluxe)'), 'Dreams', 'Fleetwood Mac', 'Rumours')).toBe(true);
++    expect(matches(clip('Dreams', 'Fleetwood Mac', 'Rumours'), 'Dreams - 2004 Remaster', 'Fleetwood Mac', 'Rumours')).toBe(true);
++    expect(matches(clip('Easy On Me', 'Adele', '30'), 'Easy On Me', 'Adele', 'Easy On Me')).toBe(true);
++    expect(matches(clip('Dreams (Live)', 'Fleetwood Mac', 'The Dance'), 'Dreams', 'Fleetwood Mac', 'Rumours')).toBe(false);
++    expect(matches(clip('Dreams', 'Fleetwood Mac', 'The Dance'), 'Dreams', 'Fleetwood Mac', 'Rumours')).toBe(false);
++  });
++
+   it('re-checks an answer: the album only counts when both sides know it', () => {
+     const found = { title: 'Afsos', artist: 'Anuv Jain, AP Dhillon', album: 'Afsos - Single' };
+     expect(matches(found, 'Afsos', 'Anuv Jain, AP Dhillon', null)).toBe(true);
+diff --git a/app/src/data/apple/motion.ts b/app/src/data/apple/motion.ts
+index 8f74ec2..52b4210 100644
+--- a/app/src/data/apple/motion.ts
++++ b/app/src/data/apple/motion.ts
+@@ -203,9 +203,26 @@ export function splitArtists(raw: string): string[] {
+   return raw.split(ARTIST_SEPARATORS).map(normalizeForMatch).filter(Boolean);
+ }
+ 
++const SONG_NOTES = [
++  /[([][^)\]]*\bremaster(?:ed)?\b[^)\]]*[)\]]/gi,
++  /\s[-–]\s(?:\d{4}\s)?(?:digital(?:ly)?\s)?remaster(?:ed)?(?:\s\d{4})?(?:\sversion)?\s*$/gi,
++  /[([]\s*(?:feat|ft|featuring)\b[^)\]]*[)\]]/gi,
++];
++const EDITIONS = /[([][^)\]]*\b(?:deluxe|expanded|edition)\b[^)\]]*[)\]]|\s[-–]\s(?:single|ep)\s*$/gi;
++
++/** The song without what a label adds to its name: a remaster's year, who else sings on it. */
++function songName(name: string): string {
++  return normalizeForMatch(SONG_NOTES.reduce((n, note) => n.replace(note, ' '), name)) || normalizeForMatch(name);
++}
++
++/** The same for a release, whose editions share a sleeve. */
++const releaseName = (name: string): string => songName(name.replace(EDITIONS, ' '));
++
+ /**
+  * Whether a found clip belongs to what was asked (CanvasArtwork.matches): title
+  * and artists exact once folded; the album only when both sides know it.
++ * "Dreams (2004 Remaster)" and "Dreams" are one song under two labels, and a
++ * song YouTube files under its single is on Apple's album.
+  */
+ export function matches(
+   found: { title: string | null; artist: string | null; album: string | null },
+@@ -213,12 +230,17 @@ export function matches(
+   wantArtist: string,
+   wantAlbum: string | null,
+ ): boolean {
+-  const titleOk = found.title === null || !wantTitle.trim() || normalizeForMatch(found.title) === normalizeForMatch(wantTitle);
++  const titleOk = found.title === null || !wantTitle.trim() || songName(found.title) === songName(wantTitle);
+   const wanted = splitArtists(wantArtist);
+   const ours = splitArtists(found.artist ?? '');
+   const artistOk =
+     found.artist === null || !wantArtist.trim() || (wanted.length > 0 && ours.length > 0 && wanted.every((w) => ours.includes(w)));
+-  const albumOk = !found.album?.trim() || !wantAlbum?.trim() || normalizeForMatch(found.album) === normalizeForMatch(wantAlbum);
++  const albumOk =
++    !found.album?.trim() ||
++    !wantAlbum?.trim() ||
++    releaseName(found.album) === releaseName(wantAlbum) ||
++    // Asked for from the song's own single.
++    (songName(wantTitle) !== '' && songName(wantTitle) === releaseName(wantAlbum));
+   return titleOk && artistOk && albumOk;
+ }
+ 
 diff --git a/app/src/data/music/api.ts b/app/src/data/music/api.ts
 index 6f7f382..eaec02e 100644
 --- a/app/src/data/music/api.ts

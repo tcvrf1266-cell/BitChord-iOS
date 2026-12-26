@@ -7561,7 +7561,7 @@ index b4a9dad..f0abd09 100644
          val mix = if (seam != null) MixPlanner.plan(input.copy(seamReason = seam)) else natural
          val plan = MixPlanner.toTransitionPlan(mix)
 diff --git a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
-index d052ae3..ef396c8 100644
+index d052ae3..a89e72b 100644
 --- a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
 @@ -15,6 +15,7 @@ import android.widget.Toast
@@ -7612,7 +7612,15 @@ index d052ae3..ef396c8 100644
  import kotlinx.coroutines.coroutineScope
  import kotlinx.coroutines.delay
  import kotlinx.coroutines.flow.Flow
-@@ -1619,6 +1626,34 @@ class PlaybackService : MediaLibraryService() {
+@@ -1261,6 +1268,7 @@ class PlaybackService : MediaLibraryService() {
+             // The player this fired on, which is by definition the one the
+             // session is currently pointed at.
+             val exoPlayer = player ?: return
++            if (isPlaying) PlayedHere.once = true
+             // The only number that describes what a listener actually
+             // waits through. Every other timing in this app measures one
+             // leg of getting a track started — a resolve, a client walk, an
+@@ -1619,6 +1627,34 @@ class PlaybackService : MediaLibraryService() {
          }
      }
  
@@ -7647,7 +7655,7 @@ index d052ae3..ef396c8 100644
      /** Registered alongside [playbackListener], and moved with it. */
      private val formatListener = object : AnalyticsListener {
          override fun onAudioInputFormatChanged(
-@@ -1629,28 +1664,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -1629,28 +1665,7 @@ class PlaybackService : MediaLibraryService() {
              // Taken off the event's own window rather than off the player,
              // so it names the track this format arrived for even if the
              // queue has moved on again since. See [audioFormatFor].
@@ -7677,7 +7685,7 @@ index d052ae3..ef396c8 100644
              applyOutputRoute()
          }
  
-@@ -1878,12 +1892,20 @@ class PlaybackService : MediaLibraryService() {
+@@ -1878,12 +1893,20 @@ class PlaybackService : MediaLibraryService() {
                  AppSettings.audioQualityCellular,
                  AppSettings.meteredConnection,
                  AppSettings.streamCeilingOverride,
@@ -7701,7 +7709,7 @@ index d052ae3..ef396c8 100644
                  }
          }
  
-@@ -2211,11 +2233,18 @@ class PlaybackService : MediaLibraryService() {
+@@ -2211,11 +2234,18 @@ class PlaybackService : MediaLibraryService() {
          // well would not override that — OkHttpDataSource *appends* the
          // factory's agent after the request's, and the fetch would go out
          // carrying two contradictory User-Agent headers.
@@ -7721,7 +7729,7 @@ index d052ae3..ef396c8 100644
          ) { dataSpec ->
              // Wrapped rather than folded into the resolver above so the record
              // is made in one place for every branch of it, and made from what
-@@ -2445,6 +2474,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -2445,6 +2475,7 @@ class PlaybackService : MediaLibraryService() {
          // publisher reads the format off the player, so it can't go stale
          // against the track the bitrate is looked up for.
          exoPlayer.addAnalyticsListener(formatListener)
@@ -7729,7 +7737,7 @@ index d052ae3..ef396c8 100644
  
          reportProgress()
          watchDirectWindow()
-@@ -3391,12 +3421,14 @@ class PlaybackService : MediaLibraryService() {
+@@ -3391,12 +3422,14 @@ class PlaybackService : MediaLibraryService() {
          audioFormatFor = incoming.currentMediaItem?.mediaId
      }
  
@@ -7745,7 +7753,7 @@ index d052ae3..ef396c8 100644
  
          player = incoming
          spare = outgoing
-@@ -3407,6 +3439,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -3407,6 +3440,8 @@ class PlaybackService : MediaLibraryService() {
  
          incoming.addListener(playbackListener)
          incoming.addAnalyticsListener(formatListener)
@@ -7754,7 +7762,7 @@ index d052ae3..ef396c8 100644
          adoptFormatOf(incoming)
  
          switchSessionPlayer(incoming, requireNotNull(crossfade))
-@@ -3422,6 +3456,12 @@ class PlaybackService : MediaLibraryService() {
+@@ -3422,6 +3457,12 @@ class PlaybackService : MediaLibraryService() {
          swappingMediaId = null
          refreshCustomLayouts()
  
@@ -7767,7 +7775,7 @@ index d052ae3..ef396c8 100644
          onTrackBecameCurrent(
              incoming.currentMediaItem,
              previousEnded = false,
-@@ -4769,6 +4809,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -4769,6 +4810,7 @@ class PlaybackService : MediaLibraryService() {
  
          outgoing.removeListener(playbackListener)
          outgoing.removeAnalyticsListener(formatListener)
@@ -7775,7 +7783,7 @@ index d052ae3..ef396c8 100644
          // The fields move before the listeners are attached, so anything the
          // first callback reads already describes the new arrangement.
          player = incoming
-@@ -4778,6 +4819,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -4778,6 +4820,8 @@ class PlaybackService : MediaLibraryService() {
          spareFilter = heldFilter
          incoming.addListener(playbackListener)
          incoming.addAnalyticsListener(formatListener)
@@ -7784,7 +7792,7 @@ index d052ae3..ef396c8 100644
          adoptFormatOf(incoming)
  
          switchSessionPlayer(incoming, requireNotNull(crossfade))
-@@ -4938,8 +4981,6 @@ class PlaybackService : MediaLibraryService() {
+@@ -4938,8 +4982,6 @@ class PlaybackService : MediaLibraryService() {
          // The entry this track is read from now counts as played — the only
          // kind the Cached songs folder lists. See [AudioCache.Origin].
          mediaItem?.let { AudioCache.notePlayed(it.toSong(), it.localConfiguration?.uri) }
@@ -7793,7 +7801,7 @@ index d052ae3..ef396c8 100644
          scheduleForeignCachePurge()
          mediaItem?.mediaId?.let { id ->
              resolveLocalBitrate(id, mediaItem)
-@@ -5277,6 +5318,11 @@ class PlaybackService : MediaLibraryService() {
+@@ -5277,6 +5319,11 @@ class PlaybackService : MediaLibraryService() {
              // manifest-based so that individual media segments — opened through
              // separate DataSource.open calls — are cached on first read and
              // served locally thereafter, including after network loss.
@@ -7805,7 +7813,7 @@ index d052ae3..ef396c8 100644
              if (StreamContainer.manifestMimeOf(stream.url) != null) {
                  TrackLog.d(
                      "BitChord",
-@@ -5380,6 +5426,39 @@ class PlaybackService : MediaLibraryService() {
+@@ -5380,6 +5427,39 @@ class PlaybackService : MediaLibraryService() {
              exoPlayer.playbackState == Player.STATE_BUFFERING &&
              exoPlayer.currentPosition > 0
          SmartTrackBuffer.setHolding(starving)
@@ -7845,7 +7853,7 @@ index d052ae3..ef396c8 100644
      }
  
      /**
-@@ -5527,6 +5606,13 @@ class PlaybackService : MediaLibraryService() {
+@@ -5527,6 +5607,13 @@ class PlaybackService : MediaLibraryService() {
          val mediaId = item.mediaId
          val uri = item.localConfiguration?.uri
          val position = player.currentPosition.coerceAtLeast(0L)
@@ -7859,7 +7867,7 @@ index d052ae3..ef396c8 100644
          if (error.cause is ManifestSourceRequired &&
              replayAsManifest(player, item, uri, position, beforeRead = true)
          ) return
-@@ -5722,6 +5808,20 @@ class PlaybackService : MediaLibraryService() {
+@@ -5722,6 +5809,20 @@ class PlaybackService : MediaLibraryService() {
          uri: Uri?,
          position: Long,
          error: PlaybackException,
@@ -7880,7 +7888,7 @@ index d052ae3..ef396c8 100644
      ): Boolean {
          val playbackUri = uri ?: return false
          // A track the listener picked from an addon is that addon's or nothing:
-@@ -5735,8 +5835,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -5735,8 +5836,8 @@ class PlaybackService : MediaLibraryService() {
              item = item,
              playbackUri = playbackUri,
              position = position,
@@ -7891,7 +7899,7 @@ index d052ae3..ef396c8 100644
          )
      }
  
-@@ -6104,6 +6204,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -6104,6 +6205,8 @@ class PlaybackService : MediaLibraryService() {
      private fun lookForBetterCopy(player: ExoPlayer) {
          val item = player.currentMediaItem ?: return
          val mediaId = item.mediaId
@@ -7900,7 +7908,7 @@ index d052ae3..ef396c8 100644
          val uri = item.localConfiguration?.uri
          val alreadyPending = QualityUpgrade.isPending(mediaId)
          val shelved = QualityUpgrade.shelvedFor(mediaId)
-@@ -6383,7 +6485,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -6383,7 +6486,7 @@ class PlaybackService : MediaLibraryService() {
          // A search or a shelved proof can outlive the ceiling it was made
          // under — see [onCeilingLowered]. Asked again here, where it decides
          // whether the audio is cut, rather than only where it was found.
@@ -7909,7 +7917,7 @@ index d052ae3..ef396c8 100644
              TrackLog.d("BitChord", "upgrade dropped: the quality ceiling no longer allows its source", about = mediaId)
              return
          }
-@@ -6408,7 +6510,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -6408,7 +6511,7 @@ class PlaybackService : MediaLibraryService() {
          val warmedThrough = auditionUpgrade(mediaId, at, upgradedUri, stream, alreadyFilled)
              // The audition takes seconds, long enough for the ceiling to drop
              // under it; treated as a failed one, so nothing is cut.
@@ -7918,7 +7926,7 @@ index d052ae3..ef396c8 100644
          if (warmedThrough == null) {
              // Nothing was cut, so there is nothing to put back: the listener
              // keeps the stream they already had and never learns this
-@@ -6488,6 +6590,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -6488,6 +6591,8 @@ class PlaybackService : MediaLibraryService() {
              }
          }
  
@@ -7927,7 +7935,7 @@ index d052ae3..ef396c8 100644
          withContext(Dispatchers.Main) {
              val now = swapPointFor(mediaId)
              if (crossfade?.isTransitioning() == true) {
-@@ -6544,67 +6648,212 @@ class PlaybackService : MediaLibraryService() {
+@@ -6544,67 +6649,262 @@ class PlaybackService : MediaLibraryService() {
              val previousFormat = NerdStats.declaredFormat(mediaId)
              swappingMediaId = mediaId
              swapCutAt = SystemClock.elapsedRealtime()
@@ -8141,47 +8149,97 @@ index d052ae3..ef396c8 100644
 +            into.prepare()
 +            if (!until(OVERLAP_READY_MS) { into.playbackState == Player.STATE_READY }) return false
 +
-+            // Each start costs this player some time the other goes on playing, and how much
-+            // is only known once it has been paid: measured, and given as a head start to the next.
++            // How far the copy trails, once the two agree with themselves: for a while after a start
++            // a player goes on correcting where it says it is. Null when there is nothing to compare.
++            suspend fun apart(): Long? {
++                if (!until(OVERLAP_READY_MS) { out.isPlaying && into.isPlaying }) return null
++                var last = out.currentPosition - into.currentPosition
++                var steady = 0
++                val deadline = SystemClock.elapsedRealtime() + OVERLAP_SETTLE_MS
++                while (undisturbed() && steady < 2 && SystemClock.elapsedRealtime() < deadline) {
++                    delay(OVERLAP_READING_MS)
++                    val now = out.currentPosition - into.currentPosition
++                    steady = if (abs(now - last) <= OVERLAP_STEADY_MS) steady + 1 else 0
++                    last = now
++                }
++                return last
++            }
++
++            // Every start costs this player some time the other goes on playing, and never the same
++            // twice on a slow device. Once it is near it runs a little fast or slow instead, unheard,
++            // which costs nothing to begin.
 +            var lead = 0L
 +            var behind = 0L
-+            for (attempt in 1..SameSongBlend.ALIGNMENTS) {
-+                into.seekTo(index, (out.currentPosition + lead).coerceAtLeast(0L))
-+                into.play()
-+                if (!until(OVERLAP_READY_MS) { into.isPlaying }) return false
-+                delay(OVERLAP_SETTLE_MS)
-+                behind = out.currentPosition - into.currentPosition
-+                if (SameSongBlend.level(behind)) break
-+                if (attempt < SameSongBlend.ALIGNMENTS) lead = SameSongBlend.nextLead(lead, behind)
++            var tries = ""
++            suspend fun align(): Boolean {
++                var near = false
++                var nudges = true
++                val deadline = SystemClock.elapsedRealtime() + OVERLAP_ALIGN_MS
++                for (attempt in 1..SameSongBlend.ALIGNMENTS) {
++                    val before = behind
++                    val nudged = near && nudges
++                    if (nudged) {
++                        val (rate, ms) = SameSongBlend.nudge(behind)
++                        val speed = AppSettings.playbackSpeed.value
++                        into.setPlaybackSpeed(speed * rate)
++                        delay(ms)
++                        into.setPlaybackSpeed(speed)
++                    } else {
++                        into.seekTo(index, (out.currentPosition + lead).coerceAtLeast(0L))
++                        into.play()
++                    }
++                    behind = apart() ?: return false
++                    tries += " $behind"
++                    if (SameSongBlend.level(behind) || SystemClock.elapsedRealtime() > deadline) return true
++                    // A nudge that changed nothing: this output can't change its speed.
++                    if (nudged && abs(before - behind) < abs(before) / 4) nudges = false
++                    near = SameSongBlend.canNudge(behind)
++                    if (!near || !nudges) lead = SameSongBlend.nextLead(lead, behind)
++                }
++                return true
 +            }
-+            // Two copies further apart than that are heard as an echo.
-+            val together = SameSongBlend.level(behind)
 +
-+            val fadeStart = SystemClock.elapsedRealtime()
++            var restarts = 0
 +            while (true) {
-+                // Stopped, skipped or sought meanwhile: what is heard now is not this any more.
-+                if (!undisturbed() || !out.playWhenReady || !into.isPlaying ||
-+                    abs(out.currentPosition - into.currentPosition) > OVERLAP_LOST_MS
-+                ) {
-+                    return false
++                if (!align()) return false
++                // Two copies further apart than that are heard as an echo.
++                val together = SameSongBlend.level(behind)
++                val fadeStart = SystemClock.elapsedRealtime()
++                var through = false
++                while (true) {
++                    if (!undisturbed() || !out.playWhenReady) return false
++                    // Sought meanwhile: the copy has to catch up again, with the one being heard back in full.
++                    if (!into.isPlaying || abs(out.currentPosition - into.currentPosition) > OVERLAP_LOST_MS) break
++                    val progress = ((SystemClock.elapsedRealtime() - fadeStart).toFloat() / OVERLAP_FADE_MS).coerceAtMost(1f)
++                    val (inGain, outGain) = SameSongBlend.gains(progress, together)
++                    into.volume = inGain
++                    out.volume = outGain
++                    val trim = 1f / sqrt((inGain + outGain).coerceAtLeast(1f))
++                    loudnessA.setBlendTrim(trim)
++                    loudnessB.setBlendTrim(trim)
++                    if (progress >= 1f) {
++                        through = true
++                        break
++                    }
++                    delay(16)
                  }
-+                val progress = ((SystemClock.elapsedRealtime() - fadeStart).toFloat() / OVERLAP_FADE_MS).coerceAtMost(1f)
-+                val (inGain, outGain) = SameSongBlend.gains(progress, together)
-+                into.volume = inGain
-+                out.volume = outGain
-+                val trim = 1f / sqrt((inGain + outGain).coerceAtLeast(1f))
-+                loudnessA.setBlendTrim(trim)
-+                loudnessB.setBlendTrim(trim)
-+                if (progress >= 1f) break
-+                delay(16)
++                if (through) break
++                into.volume = 0f
++                out.volume = 1f
++                loudnessA.setBlendTrim(1f)
++                loudnessB.setBlendTrim(1f)
++                if (++restarts > OVERLAP_RESTARTS) return false
++                tries += " again"
++                lead = 0L
 +            }
++            val together = SameSongBlend.level(behind)
 +            // Added to or reordered since it was copied: the copy must not become the queue.
 +            if (queue.indices.any { out.getMediaItemAt(it) != queue[it] }) return false
 +            adoptPlayerForVersionSwap(outgoing = out, incoming = into, sameSong = true)
 +            landed = true
 +            TrackLog.d(
 +                "BitChord",
-+                "swap seam: 0ms, ${if (together) "blended" else "in turn"} ${SystemClock.elapsedRealtime() - startedAt}ms after it was proved, ${behind}ms apart",
++                "swap seam: 0ms, ${if (together) "blended" else "in turn"} ${SystemClock.elapsedRealtime() - startedAt}ms after it was proved, ${behind}ms apart (tries$tries)",
 +                about = target.mediaId,
 +            )
 +            return true
@@ -8197,7 +8255,7 @@ index d052ae3..ef396c8 100644
              }
          }
      }
-@@ -6743,6 +6992,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -6743,6 +7043,7 @@ class PlaybackService : MediaLibraryService() {
                          }
                          is Audition.Waiting -> {
                              waitingFor = verdict.reason
@@ -8205,7 +8263,7 @@ index d052ae3..ef396c8 100644
                              delay(UPGRADE_PROVE_STEP_MS)
                          }
                      }
-@@ -6904,6 +7154,21 @@ class PlaybackService : MediaLibraryService() {
+@@ -6904,6 +7205,21 @@ class PlaybackService : MediaLibraryService() {
          return Audition.Waiting("buffer_coverage")
      }
  
@@ -8227,7 +8285,7 @@ index d052ae3..ef396c8 100644
      /**
       * The throwaway player an upgrade is proved on.
       *
-@@ -6936,7 +7201,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -6936,7 +7252,7 @@ class PlaybackService : MediaLibraryService() {
                      /* bufferForPlaybackMs = */ START_PLAYBACK_MS,
                      /* bufferForPlaybackAfterRebufferMs = */ START_PLAYBACK_MS,
                  )
@@ -8236,7 +8294,7 @@ index d052ae3..ef396c8 100644
                  .build(),
          )
          .build()
-@@ -7936,8 +8201,9 @@ class PlaybackService : MediaLibraryService() {
+@@ -7936,8 +8252,9 @@ class PlaybackService : MediaLibraryService() {
      }
  
      /**
@@ -8248,7 +8306,7 @@ index d052ae3..ef396c8 100644
       *
       * [SourceRegistry.activeForPlayback] already keeps those sources out of
       * every resolve from here on, but a lot of playback is never resolved
-@@ -7957,23 +8223,14 @@ class PlaybackService : MediaLibraryService() {
+@@ -7957,23 +8274,14 @@ class PlaybackService : MediaLibraryService() {
       */
      private fun onCeilingLowered(ceiling: AudioQuality, lost: List<SourceKind>) {
          val exoPlayer = player ?: return
@@ -8276,7 +8334,7 @@ index d052ae3..ef396c8 100644
          cancelStaleUpgradeJob()
          cancelPrefetch()
          StreamChoice.forgetWhere(keep) { !permitted(it) }
-@@ -7983,6 +8240,46 @@ class PlaybackService : MediaLibraryService() {
+@@ -7983,6 +8291,46 @@ class PlaybackService : MediaLibraryService() {
          lookForBetterCopy(exoPlayer)
      }
  
@@ -8323,7 +8381,7 @@ index d052ae3..ef396c8 100644
      /**
       * Hands the cache the queue ahead of the one playing: [AudioCache.QUEUE_DEPTH]
       * tracks is more than it does anything with, but it decides that, not this.
-@@ -8295,7 +8592,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8295,7 +8643,7 @@ class PlaybackService : MediaLibraryService() {
          val nextIndex = exoPlayer.nextMediaItemIndex
          if (nextIndex == C.INDEX_UNSET) return
          val next = exoPlayer.getMediaItemAt(nextIndex)
@@ -8332,7 +8390,7 @@ index d052ae3..ef396c8 100644
          val duration = exoPlayer.duration
          if (duration == C.TIME_UNSET || duration <= 0L) return
          val boundary = crossfade?.plannedTransitionFor(current.mediaId) ?: duration
-@@ -8319,6 +8616,21 @@ class PlaybackService : MediaLibraryService() {
+@@ -8319,6 +8667,21 @@ class PlaybackService : MediaLibraryService() {
          AudioCache.cancel()
      }
  
@@ -8354,7 +8412,7 @@ index d052ae3..ef396c8 100644
      /**
       * Feeds played-seconds to [PlaybackTracker]. The tracker can't read the
       * player itself — ExoPlayer is confined to this thread — and a history
-@@ -8336,7 +8648,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8336,7 +8699,7 @@ class PlaybackService : MediaLibraryService() {
                  // has been silent since the last crossfade.
                  val player = this@PlaybackService.player
                  if (player != null && player.isPlaying) {
@@ -8363,7 +8421,7 @@ index d052ae3..ef396c8 100644
                      player.currentMediaItem?.mediaId?.let {
                          PlaybackTracker.onProgress(it, lastPositionSeconds)
                      }
-@@ -8490,7 +8802,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8490,7 +8853,7 @@ class PlaybackService : MediaLibraryService() {
          .setBufferDurationsMs(
              DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
              /* maxBufferMs = */ FAR_BUFFER_MS,
@@ -8372,7 +8430,7 @@ index d052ae3..ef396c8 100644
              /* bufferForPlaybackAfterRebufferMs = */ RESUME_PLAYBACK_MS,
          )
          .setTargetBufferBytes(FAR_BUFFER_BYTES)
-@@ -8552,6 +8864,15 @@ class PlaybackService : MediaLibraryService() {
+@@ -8552,6 +8915,15 @@ class PlaybackService : MediaLibraryService() {
              enableAudioTrackPlaybackParams: Boolean,
          ): AudioSink {
              val defaultSink = DefaultAudioSink.Builder(context)
@@ -8388,7 +8446,7 @@ index d052ae3..ef396c8 100644
                  .setEnableFloatOutput(enableFloatOutput)
                  // Speed handled by the AudioTrack itself on a float-capable
                  // route, rather than by Sonic. `DefaultAudioSink.configure`
-@@ -8840,6 +9161,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8840,6 +9212,7 @@ class PlaybackService : MediaLibraryService() {
          crossfade?.release()
          oldActive.removeListener(playbackListener)
          oldActive.removeAnalyticsListener(formatListener)
@@ -8396,7 +8454,7 @@ index d052ae3..ef396c8 100644
  
          configuredFloatOutput = enableFloat
          activeFilter = transitionFilterA
-@@ -8879,6 +9201,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -8879,6 +9252,8 @@ class PlaybackService : MediaLibraryService() {
          }
          newActive.addListener(playbackListener)
          newActive.addAnalyticsListener(formatListener)
@@ -8405,7 +8463,7 @@ index d052ae3..ef396c8 100644
  
          val newCrossfade = createCrossfadeController()
          crossfade = newCrossfade
-@@ -9733,7 +10057,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -9733,7 +10108,7 @@ class PlaybackService : MediaLibraryService() {
          // fires STATE_ENDED, and the tracker's own scope outlives this service,
          // so the ping still goes out after the service scope is cancelled.
          PlaybackTracker.onPlaybackFinished(
@@ -8414,7 +8472,7 @@ index d052ae3..ef396c8 100644
          )
          // Also the last chance to close out the track that was playing — a
          // swipe-away or stop never fires STATE_ENDED, so the session would
-@@ -9816,8 +10140,10 @@ class PlaybackService : MediaLibraryService() {
+@@ -9816,8 +10191,10 @@ class PlaybackService : MediaLibraryService() {
          if (StableSessionPlayer.running === sessionFacade) StableSessionPlayer.running = null
          player?.removeListener(playbackListener)
          player?.removeAnalyticsListener(formatListener)
@@ -8425,7 +8483,7 @@ index d052ae3..ef396c8 100644
          // Released too, and not conditionally: mid-crossfade it is holding a
          // decoder and an open audio track of its own, and the service going away
          // is not a reason to leave either behind.
-@@ -12344,6 +12670,16 @@ class PlaybackService : MediaLibraryService() {
+@@ -12344,6 +12721,16 @@ class PlaybackService : MediaLibraryService() {
          /** Enough to cover the decoder's own latency, not seconds of dead air. */
          const val START_PLAYBACK_MS = 500
  
@@ -8442,7 +8500,7 @@ index d052ae3..ef396c8 100644
          /** More room after a stall than at the start — see the load control. */
          const val RESUME_PLAYBACK_MS = 2_000
  
-@@ -12453,7 +12789,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -12453,7 +12840,7 @@ class PlaybackService : MediaLibraryService() {
           * this feature exists to fetch and exactly the one the old
           * cut-then-wait order threw away.
           */
@@ -8451,7 +8509,7 @@ index d052ae3..ef396c8 100644
  
          /**
           * How far past the listener an upgrade has to be buffered before it is
-@@ -12511,6 +12847,25 @@ class PlaybackService : MediaLibraryService() {
+@@ -12511,6 +12898,32 @@ class PlaybackService : MediaLibraryService() {
  
          const val AUDITION_BUFFER_BYTES = 24 * 1024 * 1024
  
@@ -8467,8 +8525,15 @@ index d052ae3..ef396c8 100644
 +        /** See [overlapSameSong]: the longest wait for the idle player to load, or to start after a seek. */
 +        const val OVERLAP_READY_MS = 6_000L
 +
-+        /** What a player just started takes to report a position worth comparing. */
-+        const val OVERLAP_SETTLE_MS = 400L
++        /** The longest a player just started is given to report a position worth comparing, and how it is told. */
++        const val OVERLAP_SETTLE_MS = 3_000L
++        /** Automix waits for this, and a song has an end. */
++        const val OVERLAP_ALIGN_MS = 12_000L
++        const val OVERLAP_READING_MS = 200L
++        const val OVERLAP_STEADY_MS = 12L
++
++        /** How many times it begins again for a listener who seeks as the two change places. */
++        const val OVERLAP_RESTARTS = 3
 +
 +        /** Further apart than this mid-fade, someone has sought. */
 +        const val OVERLAP_LOST_MS = 1_500L
@@ -8477,7 +8542,7 @@ index d052ae3..ef396c8 100644
          /**
           * The pause between releasing the audition player and swapping onto
           * what it cached. Same reason as [RECOVERY_DELAY_MS] — Media3 lets go
-@@ -12555,6 +12910,12 @@ class PlaybackService : MediaLibraryService() {
+@@ -12555,6 +12968,12 @@ class PlaybackService : MediaLibraryService() {
           */
          const val RECOVERY_DELAY_MS = 350L
  
@@ -8619,6 +8684,19 @@ index 0000000..d29f279
 +        const val AFTER_A_JUMP_MS = 1_500
 +    }
 +}
+diff --git a/app/src/main/java/com/music/bitchord/playback/PlayedHere.kt b/app/src/main/java/com/music/bitchord/playback/PlayedHere.kt
+new file mode 100644
+index 0000000..10c9996
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/playback/PlayedHere.kt
+@@ -0,0 +1,7 @@
++package com.music.bitchord.playback
++
++/** Whether anything has been heard since this process began: the TV app asks before it is compiled from what was used. */
++object PlayedHere {
++    @Volatile
++    var once = false
++}
 diff --git a/app/src/main/java/com/music/bitchord/playback/PlayerConnection.kt b/app/src/main/java/com/music/bitchord/playback/PlayerConnection.kt
 index b095632..497d68f 100644
 --- a/app/src/main/java/com/music/bitchord/playback/PlayerConnection.kt
@@ -8710,10 +8788,10 @@ index 0c2199b..b42aa17 100644
          timeline: List<Song>,
 diff --git a/app/src/main/java/com/music/bitchord/playback/SameSongBlend.kt b/app/src/main/java/com/music/bitchord/playback/SameSongBlend.kt
 new file mode 100644
-index 0000000..e7b1964
+index 0000000..574e8d5
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/playback/SameSongBlend.kt
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,38 @@
 +package com.music.bitchord.playback
 +
 +import kotlin.math.PI
@@ -8724,12 +8802,19 @@ index 0000000..e7b1964
 +/** The arithmetic of passing one song from a player to another without a gap: see `overlapSameSong`. */
 +internal object SameSongBlend {
 +    /** Starts tried before the two copies are taken to be as close as they will get. */
-+    const val ALIGNMENTS = 5
++    const val ALIGNMENTS = 6
 +    private const val LEVEL_MS = 40L
 +    private const val MAX_LEAD_MS = 3_000L
 +
 +    /** [behind]: how far the new copy trails the one being heard, below zero when it is ahead. */
 +    fun level(behind: Long): Boolean = abs(behind) <= LEVEL_MS
++
++    /** Near enough to be made up by running fast or slow, further than which a new start is quicker. */
++    fun canNudge(behind: Long): Boolean = abs(behind) <= 700L
++
++    /** How much faster, or slower, the new copy has to run to be level, and for how many milliseconds. */
++    fun nudge(behind: Long): Pair<Float, Long> =
++        if (behind > 0) 1.25f to behind * 4 else 0.8f to -behind * 5
 +
 +    /** Where to start the new copy next, from where the old one is; below zero to hold it back. */
 +    fun nextLead(lead: Long, behind: Long): Long = (lead + behind).coerceIn(-MAX_LEAD_MS, MAX_LEAD_MS)
@@ -8907,7 +8992,7 @@ index fd583be..4702711 100644
          uri.substringBefore('#').substringAfter('?', "").splitToSequence('&').any { parameter ->
              parameter == "$REOPEN_PARAMETER=dash" || parameter == "$REOPEN_PARAMETER=hls"
 diff --git a/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt b/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt
-index d031602..7c729a4 100644
+index d031602..7fefc21 100644
 --- a/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt
 @@ -50,11 +50,11 @@ object AudioDecoder {
@@ -8993,7 +9078,7 @@ index d031602..7c729a4 100644
      }
  
      /**
-@@ -158,17 +177,6 @@ object AudioDecoder {
+@@ -158,16 +177,12 @@ object AudioDecoder {
              onChunk(toMono(buffer, info, channels), info.presentationTimeUs / 1_000_000.0, rate)
          }
  
@@ -9007,11 +9092,24 @@ index d031602..7c729a4 100644
 -        }
 -        return samples
 -    }
--
++    /**
++     * Run on the decoding thread, over and over as it goes. The extractor asks for its bytes
++     * through a call back into this same thread, and Android 9 leaves the thread at the ordinary
++     * priority after each: see [TrackAnalyzer], which has it lowered again.
++     */
++    @Volatile var beforePass: (() -> Unit)? = null
+ 
      /**
       * Runs the decode loop, handing each output buffer to [onBuffer], and
-      * returns the output sample rate paired with the region's real start.
-@@ -322,8 +330,8 @@ object AudioDecoder {
+@@ -221,6 +236,7 @@ object AudioDecoder {
+                 // costs in both time and heap. `finally` still tears the codec
+                 // and extractor down.
+                 if (abort()) return null
++                beforePass?.invoke()
+                 // Every free input slot is filled, and every ready output
+                 // drained, before anything waits. Feeding one packet and then
+                 // blocking for its frame left the loop waiting on the codec's
+@@ -322,8 +338,8 @@ object AudioDecoder {
          buffer: ByteBuffer,
          info: MediaCodec.BufferInfo,
          channels: Int,
@@ -9022,7 +9120,7 @@ index d031602..7c729a4 100644
      ) {
          val safeChannels = max(1, channels)
          val shorts = buffer.duplicate().apply {
-@@ -340,8 +348,8 @@ object AudioDecoder {
+@@ -340,8 +356,8 @@ object AudioDecoder {
              leftChunk[index] = frame[0] / 32768f
              rightChunk[index] = (if (safeChannels > 1) frame[1] else frame[0]) / 32768f
          }
@@ -9034,7 +9132,7 @@ index d031602..7c729a4 100644
  
      private fun MediaFormat.intOrNull(key: String): Int? = if (containsKey(key)) getInteger(key) else null
 diff --git a/app/src/main/java/com/music/bitchord/playback/smart/TrackAnalyzer.kt b/app/src/main/java/com/music/bitchord/playback/smart/TrackAnalyzer.kt
-index fe1189a..33f3baf 100644
+index fe1189a..5fff963 100644
 --- a/app/src/main/java/com/music/bitchord/playback/smart/TrackAnalyzer.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/smart/TrackAnalyzer.kt
 @@ -36,6 +36,7 @@ import com.music.bitchord.data.YtMusicRepository
@@ -9045,7 +9143,7 @@ index fe1189a..33f3baf 100644
  import com.music.bitchord.data.settings.AppSettings
  import com.music.bitchord.data.settings.AutomixPerformanceMode
  import com.music.bitchord.data.sources.SourceResolver
-@@ -72,18 +73,64 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+@@ -72,19 +73,66 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
              java.io.File(context.filesDir, BeatTracker.RETIRED_MODEL_ASSET).delete()
              AutomixModels.path(AutomixModels.BEAT)
          },
@@ -9111,9 +9209,11 @@ index fe1189a..33f3baf 100644
 +            Diagnostics.i("Automix", if (error == null) message else "$message: $error")
 +        }
          AutomixModels.install(context)
++        AudioDecoder.beforePass = { if (Thread.currentThread().name == ANALYSIS_THREAD) yieldToPlayback() }
      }
  
-@@ -234,7 +281,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+     /**
+@@ -234,7 +282,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      private fun discardsOf(key: String): Int = discarded[key] ?: 0
  
      private val executor = Executors.newSingleThreadExecutor { runnable ->
@@ -9122,7 +9222,7 @@ index fe1189a..33f3baf 100644
              isDaemon = true
              priority = Thread.NORM_PRIORITY
          }
-@@ -410,15 +457,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+@@ -410,15 +458,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
  
          executor.execute {
              try {
@@ -9139,7 +9239,7 @@ index fe1189a..33f3baf 100644
                  // [restoreOnce] queues onto this same single-threaded executor,
                  // so a stored result for this track has landed by now if there
                  // was one — but the decision to get here was taken a tick
-@@ -433,8 +472,16 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+@@ -433,8 +473,16 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                  // task behind that one turns into this return, which drains the
                  // backlog without needing to reach into the executor's queue.
                  if (stopped) return@execute
@@ -9156,7 +9256,7 @@ index fe1189a..33f3baf 100644
                      val whole = outcome.analysis
                      if (whole != null) {
                          results[trackId] = whole
-@@ -956,7 +1003,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+@@ -956,7 +1004,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
          effectiveDuration: Double,
      ): Structural {
          val structRate = TrackFeatures.sampleRate
@@ -9165,7 +9265,7 @@ index fe1189a..33f3baf 100644
              ?: return Structural(null)
          val (pcm, _) = decoded
  
-@@ -1101,6 +1148,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+@@ -1101,6 +1149,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
              // standing in. A result assembled out of a half-finished analysis
              // is worse than none.
              if (stopped) return WholeTrack(null)
@@ -9173,7 +9273,7 @@ index fe1189a..33f3baf 100644
              region(openSource, from, to, features)?.let(regions::add)
          }
          if (stopped) return WholeTrack(null)
-@@ -1528,6 +1576,12 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+@@ -1528,6 +1577,12 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      }
  
      private companion object {
@@ -10192,10 +10292,10 @@ index cabc3c3..da4eb3a 100644
  
  /**
 diff --git a/app/src/main/java/com/music/bitchord/ui/player/AndroidAutoMixCanvas.kt b/app/src/main/java/com/music/bitchord/ui/player/AndroidAutoMixCanvas.kt
-index 0c6b32c..06d5a48 100644
+index 0c6b32c..9ce263a 100644
 --- a/app/src/main/java/com/music/bitchord/ui/player/AndroidAutoMixCanvas.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/player/AndroidAutoMixCanvas.kt
-@@ -10,18 +10,18 @@ import kotlinx.coroutines.flow.first
+@@ -10,18 +10,21 @@ import kotlinx.coroutines.flow.first
  
  /** The attached Now Playing slots share these two leases. Main only. */
  internal object NowPlayingCanvasDecoders {
@@ -10203,6 +10303,9 @@ index 0c6b32c..06d5a48 100644
 +    private val maxDecoders get() = if (CanvasPlaybackLimits.modest) 1 else 2
      /** See CanvasArtworkPlayer's DEFERRED_RELEASE_MS: release() blocks main for 40-50ms. */
      private const val DEFERRED_RELEASE_MS = 1_000L
++
++    /** A slow TV's codec takes longer to go, and release() waits for it. */
++    private const val MODEST_RELEASE_MS = 2_500L
      private val inUse = MutableStateFlow(0)
      private val mainHandler = Handler(Looper.getMainLooper())
  
@@ -10217,7 +10320,7 @@ index 0c6b32c..06d5a48 100644
          val player = runCatching { newCanvasDecoder(context) }.getOrNull() ?: return null
          inUse.value++
          return Lease(player) { inUse.value-- }
-@@ -47,7 +47,8 @@ internal object NowPlayingCanvasDecoders {
+@@ -47,10 +50,11 @@ internal object NowPlayingCanvasDecoders {
              try {
                  runCatching { player.stop() }
              } finally {
@@ -10226,8 +10329,12 @@ index 0c6b32c..06d5a48 100644
 +                if (!CanvasPlaybackLimits.modest) returnSlot()
              }
              pendingRelease = afterRelease
-             mainHandler.postDelayed(::releaseWhenIdle, DEFERRED_RELEASE_MS)
-@@ -64,6 +65,7 @@ internal object NowPlayingCanvasDecoders {
+-            mainHandler.postDelayed(::releaseWhenIdle, DEFERRED_RELEASE_MS)
++            mainHandler.postDelayed(::releaseWhenIdle, if (CanvasPlaybackLimits.modest) MODEST_RELEASE_MS else DEFERRED_RELEASE_MS)
+         }
+ 
+         private var pendingRelease: () -> Unit = {}
+@@ -64,6 +68,7 @@ internal object NowPlayingCanvasDecoders {
              }
              runCatching { player.release() }
              released = true
@@ -10257,7 +10364,7 @@ index 89dc9e6..9bb40ee 100644
          override val lyricsOffsetMs get() = AppSettings.lyricsOffsetMs
          override val lyricsSourceOrder get() = AppSettings.lyricsSourceOrder
 diff --git a/app/src/main/java/com/music/bitchord/ui/player/CanvasArtworkPlayer.kt b/app/src/main/java/com/music/bitchord/ui/player/CanvasArtworkPlayer.kt
-index 314961c..262ac2e 100644
+index 314961c..22f6ecd 100644
 --- a/app/src/main/java/com/music/bitchord/ui/player/CanvasArtworkPlayer.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/player/CanvasArtworkPlayer.kt
 @@ -59,14 +59,20 @@ import androidx.media3.common.Player
@@ -10358,7 +10465,19 @@ index 314961c..262ac2e 100644
          while (isActive) {
              delay(interval)
              val view = textureView ?: continue
-@@ -591,6 +628,7 @@ internal fun AndroidCanvasArtworkPlayer(
+@@ -581,8 +618,9 @@ internal fun AndroidCanvasArtworkPlayer(
+                         rendered = false
+                         pendingTextureFrame = null
+                         if (owned?.released == true) return true
+-                        // Going with the player — see [Teardown.orphan].
+-                        if (currentPausedForTransition || teardown.disposed) {
++                        // Going with the player — see [Teardown.orphan]. A slow TV's decoder
++                        // held the whole screen for 1.7 s here as a song changed.
++                        if (currentPausedForTransition || teardown.disposed || (nowPlaying && CanvasPlaybackLimits.modest)) {
+                             teardown.orphan = surface
+                             return false
+                         }
+@@ -591,6 +629,7 @@ internal fun AndroidCanvasArtworkPlayer(
  
                      override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
                          delegate?.onSurfaceTextureUpdated(surface)
@@ -10366,7 +10485,7 @@ index 314961c..262ac2e 100644
                          if (!confirmTextureFrame(surface) && nowPlaying && !rendered && owned?.closed != true) {
                              pendingTextureFrame = surface
                          }
-@@ -1172,9 +1210,41 @@ internal fun mimeTypeOf(url: String): String? {
+@@ -1172,9 +1211,41 @@ internal fun mimeTypeOf(url: String): String? {
      }
  }
  
@@ -10409,7 +10528,7 @@ index 314961c..262ac2e 100644
          .setMediaSourceFactory(
              DefaultMediaSourceFactory(CanvasCache.dataSourceFactory(OkHttpDataSource.Factory(Http.client))),
          )
-@@ -1184,7 +1254,13 @@ internal fun newCanvasDecoder(context: Context): ExoPlayer {
+@@ -1184,7 +1255,13 @@ internal fun newCanvasDecoder(context: Context): ExoPlayer {
          player.repeatMode = Player.REPEAT_MODE_ONE
          player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
              .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
@@ -10424,7 +10543,7 @@ index 314961c..262ac2e 100644
              .build()
          return player
      } catch (e: Exception) {
-@@ -1215,13 +1291,36 @@ private fun rememberNowPlayingDecoder(context: Context, teardown: Teardown): Now
+@@ -1215,13 +1292,36 @@ private fun rememberNowPlayingDecoder(context: Context, teardown: Teardown): Now
  /** The phone's decoder behind [CanvasArtworkPlayer] — see [PlayerHost.CanvasVideo]. */
  @Composable
  internal fun AndroidCanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) {
@@ -10463,7 +10582,7 @@ index 314961c..262ac2e 100644
      AndroidCanvasArtworkPlayer(
          canvas = spec.canvas,
          isPlaying = spec.isPlaying,
-@@ -1248,9 +1347,39 @@ private fun AndroidCanvasVideoContents(spec: CanvasVideoSpec, modifier: Modifier
+@@ -1248,9 +1348,39 @@ private fun AndroidCanvasVideoContents(spec: CanvasVideoSpec, modifier: Modifier
          onStillCaptured = spec.onStillCaptured,
          onResumed = spec.onResumed,
          nowPlaying = spec.nowPlaying,
@@ -10503,7 +10622,7 @@ index 314961c..262ac2e 100644
  /**
   * A ceiling on the frame rate canvas videos are decoded at, or null for none.
   * Left unset on the phone; the Android TV app sets it, where a looping 60 fps
-@@ -1259,4 +1388,12 @@ private fun AndroidCanvasVideoContents(spec: CanvasVideoSpec, modifier: Modifier
+@@ -1259,4 +1389,12 @@ private fun AndroidCanvasVideoContents(spec: CanvasVideoSpec, modifier: Modifier
  object CanvasPlaybackLimits {
      @Volatile
      var maxFrameRate: Int? = null
@@ -14489,12 +14608,47 @@ index adadcaf..309b772 100644
 +        assertNull(StreamLengthProbe.flacSecondsOf(SourceStream(url, format = flac)))
 +    }
  }
+diff --git a/app/src/test/java/com/music/bitchord/data/canvas/CanvasMatchTest.kt b/app/src/test/java/com/music/bitchord/data/canvas/CanvasMatchTest.kt
+new file mode 100644
+index 0000000..033726f
+--- /dev/null
++++ b/app/src/test/java/com/music/bitchord/data/canvas/CanvasMatchTest.kt
+@@ -0,0 +1,29 @@
++package com.music.bitchord.data.canvas
++
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class CanvasMatchTest {
++    private fun clip(title: String, artist: String, album: String?) =
++        CanvasArtwork("https://example.com/a.m3u8", title = title, artist = artist, album = album)
++
++    @Test
++    fun oneSongUnderTwoLabelsIsOneSong() {
++        assertTrue(clip("Dreams (2004 Remaster)", "Fleetwood Mac", "Rumours (Super Deluxe)").matches("Dreams", "Fleetwood Mac", "Rumours"))
++        assertTrue(clip("Dreams", "Fleetwood Mac", "Rumours").matches("Dreams - 2004 Remaster", "Fleetwood Mac", "Rumours (Deluxe Edition)"))
++        assertTrue(clip("Save Your Tears (feat. Someone)", "The Weeknd", null).matches("Save Your Tears", "The Weeknd", "After Hours"))
++        assertTrue(clip("Easy On Me", "Adele", "30").matches("Easy On Me", "Adele", "Easy On Me"))
++    }
++
++    @Test
++    fun anotherRecordingOrReleaseIsStillRefused() {
++        assertFalse(clip("Dreams (Live)", "Fleetwood Mac", "The Dance").matches("Dreams", "Fleetwood Mac", "Rumours"))
++        assertFalse(clip("Dreams (Remix)", "Fleetwood Mac", null).matches("Dreams", "Fleetwood Mac", null))
++        assertFalse(clip("Dreams", "Fleetwood Mac", "The Dance").matches("Dreams", "Fleetwood Mac", "Rumours"))
++        assertFalse(clip("Easy On Me", "Adele", "Easy On Me - Single").matches("Easy On Me", "Adele", "30"))
++        assertFalse(clip("Dreams", "The Cranberries", null).matches("Dreams", "Fleetwood Mac", null))
++        // Only a remark is no name to compare.
++        assertFalse(clip("(Remastered)", "A", null).matches("(feat. B)", "A", null))
++    }
++}
 diff --git a/app/src/test/java/com/music/bitchord/playback/SameSongBlendTest.kt b/app/src/test/java/com/music/bitchord/playback/SameSongBlendTest.kt
 new file mode 100644
-index 0000000..98f4b0b
+index 0000000..03dab3c
 --- /dev/null
 +++ b/app/src/test/java/com/music/bitchord/playback/SameSongBlendTest.kt
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,43 @@
 +package com.music.bitchord.playback
 +
 +import org.junit.Assert.assertEquals
@@ -14510,6 +14664,15 @@ index 0000000..98f4b0b
 +        assertEquals(180L, SameSongBlend.nextLead(500L, -320L))
 +        assertEquals(708L, SameSongBlend.nextLead(500L, 208L))
 +        assertEquals(3_000L, SameSongBlend.nextLead(2_900L, 900L))
++    }
++
++    @Test
++    fun aNudgeMakesUpExactlyWhatIsMissing() {
++        for (behind in listOf(300L, 41L, -239L, -700L)) {
++            val (rate, ms) = SameSongBlend.nudge(behind)
++            assertEquals(behind.toFloat(), (rate - 1) * ms, 0.5f)
++        }
++        assertFalse(SameSongBlend.canNudge(5_000L))
 +    }
 +
 +    @Test
@@ -15360,6 +15523,62 @@ index 40b7b8b..9ad53d1 100644
          }.also { result -> result.getOrNull()?.let { moodGenreShelfCache.putIfAbsent(key, it) } }
      }
  
+diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/canvas/CanvasArtwork.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/canvas/CanvasArtwork.kt
+index b7da17d..43723bc 100644
+--- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/canvas/CanvasArtwork.kt
++++ b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/canvas/CanvasArtwork.kt
+@@ -47,10 +47,14 @@ data class CanvasArtwork(
+      * asynchronously after the player opens, and a track queued from search
+      * may never get one, so requiring it outright would mean no canvas at all
+      * for most of a session.
++     *
++     * "Dreams (2004 Remaster)" and "Dreams" are one song under two labels, and a
++     * song YouTube files under its single is on Apple's album: neither says that
++     * the clip is somebody else's.
+      */
+     fun matches(wantTitle: String, wantArtist: String, wantAlbum: String?): Boolean {
+         val titleOk = title == null || wantTitle.isBlank() ||
+-            title.normalizeForMatch() == wantTitle.normalizeForMatch()
++            title.songName() == wantTitle.songName()
+ 
+         val titleArtists = splitArtists(wantArtist)
+         val ourArtists = splitArtists(artist.orEmpty())
+@@ -59,7 +63,9 @@ data class CanvasArtwork(
+                 titleArtists.all { want -> ourArtists.any { it == want } })
+ 
+         val albumOk = album.isNullOrBlank() || wantAlbum.isNullOrBlank() ||
+-            album.normalizeForMatch() == wantAlbum.normalizeForMatch()
++            album.releaseName() == wantAlbum.releaseName() ||
++            // Asked for from the song's own single.
++            wantTitle.songName().let { it.isNotEmpty() && it == wantAlbum.releaseName() }
+ 
+         return titleOk && artistOk && albumOk
+     }
+@@ -78,6 +84,24 @@ fun String.normalizeForMatch(): String =
+         .replace(Regex("\\s+"), " ")
+         .trim()
+ 
++/** The song without what a label adds to its name: a remaster's year, who else sings on it. */
++private fun String.songName(): String = SONG_NOTES.fold(this) { name, note -> note.replace(name, " ") }
++    .normalizeForMatch().ifEmpty { normalizeForMatch() }
++
++/** The same for a release, whose editions share a sleeve. */
++private fun String.releaseName(): String = EDITIONS.replace(this, " ").songName()
++
++private val SONG_NOTES = listOf(
++    Regex("[(\\[][^)\\]]*\\bremaster(?:ed)?\\b[^)\\]]*[)\\]]", RegexOption.IGNORE_CASE),
++    Regex("\\s[-–]\\s(?:\\d{4}\\s)?(?:digital(?:ly)?\\s)?remaster(?:ed)?(?:\\s\\d{4})?(?:\\sversion)?\\s*$", RegexOption.IGNORE_CASE),
++    Regex("[(\\[]\\s*(?:feat|ft|featuring)\\b[^)\\]]*[)\\]]", RegexOption.IGNORE_CASE),
++)
++
++private val EDITIONS = Regex(
++    "[(\\[][^)\\]]*\\b(?:deluxe|expanded|edition)\\b[^)\\]]*[)\\]]|\\s[-–]\\s(?:single|ep)\\s*$",
++    RegexOption.IGNORE_CASE,
++)
++
+ /**
+  * One credit string into its individual artists. Every service picks its own
+  * separator — commas, ampersands, "feat.", a bare "x" between collaborators —
 diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnerTubeXResolver.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnerTubeXResolver.kt
 index fb34d95..b0a1a94 100644
 --- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnerTubeXResolver.kt
@@ -18509,7 +18728,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..8fd14fe 100644
+index f62b461..9716002 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,10 +88,10 @@ android {
@@ -18521,8 +18740,8 @@ index f62b461..8fd14fe 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20014
-+        versionName = "2.0.14"
++        versionCode = 20015
++        versionName = "2.0.15"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
@@ -18762,10 +18981,10 @@ index 0000000..b796336
 +}
 diff --git a/tv/src/main/java/com/music/bitchord/data/TvCompile.kt b/tv/src/main/java/com/music/bitchord/data/TvCompile.kt
 new file mode 100644
-index 0000000..0e29e3d
+index 0000000..b906960
 --- /dev/null
 +++ b/tv/src/main/java/com/music/bitchord/data/TvCompile.kt
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,146 @@
 +package com.music.bitchord.data
 +
 +import android.app.job.JobInfo
@@ -18784,6 +19003,7 @@ index 0000000..0e29e3d
 +import com.music.bitchord.BuildConfig
 +import com.music.bitchord.data.diagnostics.Diagnostics
 +import com.music.bitchord.data.settings.TvSettings
++import com.music.bitchord.playback.PlayedHere
 +import kotlin.concurrent.thread
 +
 +/**
@@ -18825,7 +19045,7 @@ index 0000000..0e29e3d
 +        onScreen = false
 +        if (shownAt > 0) usedMs += SystemClock.elapsedRealtime() - shownAt
 +        shownAt = 0
-+        if (possible && usedMs >= ENOUGH_USE_MS && TvSettings.usedVersion != BuildConfig.VERSION_CODE) {
++        if (possible && usedMs >= ENOUGH_USE_MS && PlayedHere.once && TvSettings.usedVersion != BuildConfig.VERSION_CODE) {
 +            TvSettings.usedVersion = BuildConfig.VERSION_CODE
 +        }
 +        ask(context)
@@ -18892,7 +19112,7 @@ index 0000000..0e29e3d
 +    /** Whoever left may be back in a moment, and finds the app slow while this goes on. */
 +    private const val AWAY_MS = 10 * 60_000L
 +
-+    /** Long enough to have opened the pages and started a song. */
++    /** With a song in it, or the player's own code would be left out until the next version. */
 +    private const val ENOUGH_USE_MS = 3 * 60_000L
 +    private const val JOB_ID = 2_013_001
 +}
@@ -18912,7 +19132,7 @@ index 0000000..0e29e3d
 +    }
 +}
 diff --git a/tv/src/main/java/com/music/bitchord/data/TvStartup.kt b/tv/src/main/java/com/music/bitchord/data/TvStartup.kt
-index dda5411..f8a75f5 100644
+index dda5411..b7eb634 100644
 --- a/tv/src/main/java/com/music/bitchord/data/TvStartup.kt
 +++ b/tv/src/main/java/com/music/bitchord/data/TvStartup.kt
 @@ -2,6 +2,7 @@ package com.music.bitchord.data
@@ -18923,13 +19143,15 @@ index dda5411..f8a75f5 100644
  import com.music.bitchord.data.settings.TvSettings
  import com.music.bitchord.ui.player.CanvasPlaybackLimits
  import com.music.bitchord.ui.tv.DeviceType
-@@ -17,6 +18,10 @@ class TvStartup : Initializer<Unit> {
+@@ -17,6 +18,12 @@ class TvStartup : Initializer<Unit> {
          TvUsbMusic.install()
          // A looping canvas clip at 24 fps is plenty behind the player and spares the TV GPU.
          if (DeviceType.isTv(context)) CanvasPlaybackLimits.maxFrameRate = 24
 +        if (DeviceType.isWeak(context)) {
 +            InnerTubeXResolver.warmDelayMs = 12_000L
 +            CanvasPlaybackLimits.modest = true
++            // Many of Apple's small clips come at 30 only, and at that size it can afford them.
++            CanvasPlaybackLimits.maxFrameRate = 30
 +        }
      }
  
