@@ -1481,7 +1481,7 @@ public enum InnerTubeParser {
         static let tally = TextPattern(
             #"[\d.,]+\s*[KMB]?\s+(plays|views|likes|songs|tracks|subscribers|hours?|minutes?|seconds?)\b.*"#
                 // Italian: "311 Mln riproduzioni", "4,2 Mln di visualizzazioni".
-                + #"|[\d.,]+\s*(K|Mln|Mrd|mila)?\s+(di\s+)?(riproduzion[ei]|visualizzazion[ei]|mi piace|bran[oi]|iscritt[oi]"#
+                + #"|[\d.,]+\s*(K|Mln|Mld|Mrd|mila)?\s+(di\s+)?(riproduzion[ei]|visualizzazion[ei]|mi piace|bran[oi]|iscritt[oi]"#
                 + #"|ascoltator[ei]|or[ae]|minut[oi]|second[oi])\b.*"#
                 // How the app's other languages count views, where the count leads.
                 + #"|[\d.,]+[^\d•]{0,10}(Aufrufe|visualizaciones|vues|lectures|x ditonton|回視聴|wyświetleń|visualizações"#
