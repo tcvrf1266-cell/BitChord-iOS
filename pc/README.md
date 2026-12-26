@@ -95,6 +95,12 @@ iPhone's 0.5× to 2×; Automix rests while it isn't 1×, Karaoke and Listen Toge
 four times as fast and unheard, then goes back to just before the sound. `gate.ts` listens beside
 the deck in an audio worklet. It stands back near a crossfade or an Automix blend.
 
+## YouTube's visitor id
+
+`playback/youtube/visitor.ts`: YouTube.js keeps the anonymous visitor id for good, but an id wears out and googlevideo
+then answers 403 partway into songs. A new one is asked for at the start when the last is older than three hours, and
+after a refusal, at most every ten minutes.
+
 ## Build
 
 ```bash

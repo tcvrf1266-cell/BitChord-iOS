@@ -719,6 +719,20 @@ index 07bd6b9..4f2a2b9 100644
  /** SF slider.horizontal.3 */
  export const SlidersIcon = strokeIcon('0 0 24 24', () => (
    <>
+diff --git a/app/src/components/music/CategoryTiles.tsx b/app/src/components/music/CategoryTiles.tsx
+index 9557929..805d617 100644
+--- a/app/src/components/music/CategoryTiles.tsx
++++ b/app/src/components/music/CategoryTiles.tsx
+@@ -93,7 +93,8 @@ function CategoryTile({ category }: { category: Category }) {
+             />
+             <span
+               aria-hidden="true"
+-              className="absolute inset-x-0 bottom-0 h-3/5 bg-[linear-gradient(to_top,rgba(0,0,0,0.45),transparent)]"
++              // Dark enough that the words printed on a cover don't show through the tile's own name.
++              className="absolute inset-x-0 bottom-0 h-4/5 bg-[linear-gradient(to_top,rgba(0,0,0,0.92),rgba(0,0,0,0.8)_45%,transparent)]"
+               style={fade}
+             />
+           </>
 diff --git a/app/src/components/music/SearchField.tsx b/app/src/components/music/SearchField.tsx
 index 4c8f065..4c5bd1b 100644
 --- a/app/src/components/music/SearchField.tsx
@@ -2207,7 +2221,7 @@ index 2b0482f..68885e4 100644
  export async function timed<T>(label: string, about: string | null, block: () => Promise<T>): Promise<T> {
    const start = performance.now();
 diff --git a/app/src/playback/youtube/engine.ts b/app/src/playback/youtube/engine.ts
-index 31617b1..78c488a 100644
+index 31617b1..9b67a9e 100644
 --- a/app/src/playback/youtube/engine.ts
 +++ b/app/src/playback/youtube/engine.ts
 @@ -9,6 +9,8 @@ import { botguard } from './botguard';
@@ -2228,6 +2242,15 @@ index 31617b1..78c488a 100644
  import { mimeTypeFor, MEDIA_SCHEME, proxied } from '@/addons/media';
  import { addonStreamFor, clearAddonLookups, isAddonKey, streamForKey, type ResolvedAddonStream } from '@/addons/resolve';
  import { activeAddons, ensureAddonsLoaded, lengthSlackSec, useAddons } from '@/addons/store';
+@@ -38,7 +40,7 @@ import {
+   useUpgrades,
+   worthSwapping,
+ } from '@/addons/upgrade';
+-import { getInnertube, getSignedInnertube } from './innertube';
++import { getInnertube, getSignedInnertube, visitorRefused } from './innertube';
+ import { premiumRouteActive } from './premium';
+ import {
+   CLIENT_ATTEMPTS,
 @@ -51,6 +53,7 @@ import {
    type ResolvedPlayer,
  } from './resolver';
@@ -2416,21 +2439,81 @@ index 31617b1..78c488a 100644
        if (best) {
          if (!best.active) player.selectVariantTrack(best, true);
          const itag = (best.originalAudioId ?? '').split('-')[0];
+@@ -1581,6 +1657,8 @@ export class YouTubeEngine {
+     // Recover once per track and client; later errors from the same stream are echoes.
+     this.current = null;
+     excludeClient(current.videoId, current.client, `stream error ${error.code}`, current.signed);
++    // A client with no token of its own is refused for the visitor it speaks for.
++    if (!current.signed && !usesWebPo(current.client)) void visitorRefused();
+     const resumeAt = this.audio.currentTime;
+     const wasPlaying = !this.audio.paused;
+     this.load(current.videoId, { startSec: resumeAt, autoplay: wasPlaying })
 diff --git a/app/src/playback/youtube/innertube.ts b/app/src/playback/youtube/innertube.ts
-index e5a4464..d498826 100644
+index e5a4464..d0a0ec3 100644
 --- a/app/src/playback/youtube/innertube.ts
 +++ b/app/src/playback/youtube/innertube.ts
-@@ -1,3 +1,4 @@
+@@ -1,7 +1,9 @@
 +import { speaksItalian } from '@/i18n/t';
  import type { Innertube, Types } from 'youtubei.js/web';
  import { getBridge } from '@/extension/bridge';
  import { ensureYtAuth, identityOf, noteMusicIdentity } from '@/extension/useYtAuth';
-@@ -205,6 +206,8 @@ async function create(fetch: typeof globalThis.fetch = simpleRequestFetch): Prom
+ import { trackLog } from '../trackLog';
++import { renewVisitor, savedVisitor, visitorIsOld } from './visitor';
+ 
+ /**
+  * The page's YouTube.js instance, created on first use (YouTube.js is large,
+@@ -12,13 +14,39 @@ import { trackLog } from '../trackLog';
+ let instance: Promise<Innertube> | null = null;
+ 
+ export function getInnertube(): Promise<Innertube> {
+-  instance ??= create().catch((error: unknown) => {
+-    instance = null;
+-    throw error;
+-  });
++  instance ??= create().then(
++    (yt) => {
++      // In the background: the song being opened doesn't wait for it.
++      if (visitorIsOld()) void renewVisitor(yt, askForVisitor, 'the last one was old');
++      return yt;
++    },
++    (error: unknown) => {
++      instance = null;
++      throw error;
++    },
++  );
+   return instance;
+ }
+ 
++/** googlevideo refused a song of the anonymous instance: its next ones go out as a new visitor. */
++export async function visitorRefused(): Promise<void> {
++  if (instance) await renewVisitor(await instance, askForVisitor, 'the last one was refused');
++}
++
++/** A session of its own, straight from YouTube (sw.js_data), of which only the visitor id is kept. */
++async function askForVisitor(): Promise<string | undefined> {
++  const { Innertube } = await import('youtubei.js/web');
++  const yt = await Innertube.create({
++    fetch: simpleRequestFetch,
++    enable_session_cache: false,
++    // Its made-up session is what we don't want: no answer is better.
++    fail_fast: true,
++    retrieve_player: false,
++    retrieve_innertube_config: false,
++  });
++  return yt.session.context.client.visitorData;
++}
++
+ /**
+  * A second instance for signed-in requests (prompt §5.3). Its InnerTube calls
+  * go through the extension (`yt.fetch` with `auth`), which adds the user's
+@@ -205,6 +233,10 @@ async function create(fetch: typeof globalThis.fetch = simpleRequestFetch): Prom
        cache: new UniversalCache(true),
        fetch,
        retrieve_player: true,
 +      // Titles, shelves and results as a listener from here gets them.
 +      lang: speaksItalian() ? 'it' : 'en',
++      // The last one YouTube gave us; the session YouTube.js keeps still has its first.
++      ...(fetch === simpleRequestFetch && savedVisitor() && { visitor_data: savedVisitor()!.id }),
      });
      const client = yt.session.context.client;
      trackLog.i(
@@ -2511,6 +2594,59 @@ index 469b19c..5e4f5d2 100644
          return { videoId, client, info, yt, signed };
        }
        const reason = info.playability_status?.reason ?? (status === 'OK' ? 'no audio stream in the response' : status ?? 'no status');
+diff --git a/app/src/playback/youtube/videoDeck.ts b/app/src/playback/youtube/videoDeck.ts
+index 90a2745..9225874 100644
+--- a/app/src/playback/youtube/videoDeck.ts
++++ b/app/src/playback/youtube/videoDeck.ts
+@@ -1,6 +1,6 @@
+ import shaka from 'shaka-player/dist/shaka-player.compiled';
+ import { collectGarbage } from '@/lib/gc';
+-import { getVideoElement, qualityLabel, setVideoQuality, useVideo, type VideoQuality } from '@/state/video';
++import { getVideoElement, pictureStarted, qualityLabel, setVideoQuality, useVideo, type VideoQuality } from '@/state/video';
+ import { trackLog } from '../trackLog';
+ import type { YouTubeEngine } from './engine';
+ 
+@@ -161,7 +161,13 @@ async function refresh(): Promise<void> {
+     const active = shakaPlayer.getVariantTracks().find((t) => t.active);
+     const label = miniOnly ? `mini ${active?.height ?? '?'}p` : quality === 'auto' ? 'auto' : qualityLabel(quality);
+     trackLog.i(`video: ${active?.height ?? '?'}p ${active?.videoCodec ?? ''} (${label})`, stream.videoId);
+-    useVideo.setState({ videoId: stream.videoId, aspect: stream.aspect, heights: stream.heights, activeHeight: active?.height ?? null });
++    useVideo.setState({
++      videoId: stream.videoId,
++      started: pictureStarted(wanted!.audio),
++      aspect: stream.aspect,
++      heights: stream.heights,
++      activeHeight: active?.height ?? null,
++    });
+     sync();
+     timer ??= setInterval(sync, SYNC_EVERY_MS);
+   } catch (error) {
+@@ -170,7 +176,7 @@ async function refresh(): Promise<void> {
+     loaded = null;
+     loadedQuality = null;
+     loadedMini = null;
+-    useVideo.setState({ videoId: null });
++    useVideo.setState({ videoId: null, started: false });
+     // A height this machine can't decode shouldn't cost the picture: back to Auto, which is H.264.
+     if (!miniOnly && quality !== 'auto') {
+       trackLog.w(`video: ${qualityLabel(quality)} wouldn't play; back to Auto`, stream.videoId);
+@@ -187,7 +193,7 @@ async function unload(keepPicture = false): Promise<void> {
+   loadedQuality = null;
+   loadedMini = null;
+   if (!keepPicture) {
+-    useVideo.setState({ videoId: null, heights: [], activeHeight: null });
++    useVideo.setState({ videoId: null, started: false, heights: [], activeHeight: null });
+     if (player) {
+       await player.destroy().catch(() => {});
+       player = null;
+@@ -221,6 +227,7 @@ function sync() {
+     if (!video.paused) video.pause();
+     return;
+   }
++  if (!useVideo.getState().started && pictureStarted(audio)) useVideo.setState({ started: true });
+   const drift = video.currentTime - audio.currentTime;
+   if (Math.abs(drift) > SEEK_DRIFT_SEC || audio.paused) {
+     if (Math.abs(drift) > IGNORE_DRIFT_SEC) video.currentTime = audio.currentTime;
 diff --git a/app/src/shell/AppShell.tsx b/app/src/shell/AppShell.tsx
 index 7c96ce4..cdb9369 100644
 --- a/app/src/shell/AppShell.tsx
@@ -2788,7 +2924,7 @@ index 483445e..3d6791b 100644
      const next = state?.nextKey ?? nextInQueue;
      text = `Automix · this song: ${label(videoId, true)} · next: ${next ? label(next, false) : 'none'}`;
 diff --git a/app/src/shell/PlayerBar.tsx b/app/src/shell/PlayerBar.tsx
-index 1058a12..aa189a1 100644
+index 1058a12..e7be0a5 100644
 --- a/app/src/shell/PlayerBar.tsx
 +++ b/app/src/shell/PlayerBar.tsx
 @@ -15,6 +15,8 @@ import { PillLoader } from '@/components/PillLoader';
@@ -2817,6 +2953,15 @@ index 1058a12..aa189a1 100644
        data-panel-open={sidePanel !== null}
      >
        {/* Untransformed wrapper so FullScreenPlayer always measures the resting pill bounds. */}
+@@ -222,7 +225,7 @@ export function PlayerBar() {
+             />
+           </div>
+           <div
+-            className="relative z-1 grid size-full grid-cols-[184px_minmax(180px,427px)_minmax(57px,auto)] items-center"
++            className="relative z-1 grid size-full grid-cols-[184px_minmax(120px,427px)_minmax(max-content,auto)] items-center"
+             style={{
+               opacity: contentHidden ? 0 : 1,
+               transition: contentHidden ? 'opacity 0.08s ease-out' : 'opacity 0.2s ease-out',
 @@ -246,7 +249,7 @@ export function PlayerBar() {
              >
                <BackwardIcon size={26} pulse={prevPulse} />
@@ -3405,6 +3550,89 @@ index 10bfb24..cec2f6a 100644
  // Automix's models are fetched when it is switched on, or at launch if it already is (the
  // phone's AutomixModels.install); until they are here songs crossfade at their ends.
  usePlayer.subscribe((state, before) => {
+diff --git a/app/src/state/video.test.ts b/app/src/state/video.test.ts
+index d5dc88a..bcf2df5 100644
+--- a/app/src/state/video.test.ts
++++ b/app/src/state/video.test.ts
+@@ -1,9 +1,9 @@
+ // @vitest-environment happy-dom
+ import { afterEach, describe, expect, it } from 'vitest';
+-import { claimVideoSurface, useVideo } from './video';
++import { claimVideoSurface, hasPicture, pictureStarted, useVideo } from './video';
+ 
+ afterEach(() => {
+-  useVideo.setState({ surfaces: 0, fullSurfaces: 0, videoId: null, heights: [], activeHeight: null });
++  useVideo.setState({ surfaces: 0, fullSurfaces: 0, videoId: null, started: false, heights: [], activeHeight: null });
+ });
+ 
+ describe('video surface modes', () => {
+@@ -31,3 +31,22 @@ describe('video surface modes', () => {
+     expect(miniHost.querySelector('video')).toBeNull();
+   });
+ });
++
++describe('a music video that has not been played yet', () => {
++  it('leaves the cover on its black first frame', () => {
++    expect(pictureStarted({ paused: true, currentTime: 0 })).toBe(false);
++    expect(hasPicture({ videoId: 'a', started: false }, 'a')).toBe(false);
++  });
++
++  it('shows from the moment it plays, and stays when paused', () => {
++    expect(pictureStarted({ paused: false, currentTime: 0 })).toBe(true);
++    useVideo.setState({ started: true });
++    expect(pictureStarted({ paused: true, currentTime: 0 })).toBe(true);
++    expect(hasPicture({ videoId: 'a', started: true }, 'a')).toBe(true);
++    expect(hasPicture({ videoId: 'a', started: true }, 'b')).toBe(false);
++  });
++
++  it('shows at once when a song comes back paused halfway', () => {
++    expect(pictureStarted({ paused: true, currentTime: 60 })).toBe(true);
++  });
++});
+diff --git a/app/src/state/video.ts b/app/src/state/video.ts
+index 136d364..d8a2e96 100644
+--- a/app/src/state/video.ts
++++ b/app/src/state/video.ts
+@@ -16,6 +16,11 @@ export type VideoSurfaceMode = 'mini' | 'full';
+ interface VideoState {
+   /** The track whose picture is loaded, once its first frame is ready to show. */
+   videoId: string | null;
++  /**
++   * Whether it has moved yet. The first frame of a music video is nearly
++   * always black, so a song waiting to be played keeps its cover until then.
++   */
++  started: boolean;
+   /** Width over height, e.g. 16/9. */
+   aspect: number;
+   /** How many surfaces want the picture; with none it isn't streamed. */
+@@ -40,6 +45,7 @@ function storedQuality(): VideoQuality {
+ 
+ export const useVideo = create<VideoState>()(() => ({
+   videoId: null,
++  started: false,
+   aspect: 16 / 9,
+   surfaces: 0,
+   fullSurfaces: 0,
+@@ -55,8 +61,18 @@ export function setVideoQuality(quality: VideoQuality): void {
+   useVideo.setState({ quality });
+ }
+ 
++/** Past this, a paused picture is somewhere inside the video, not on its black first frame. */
++const FIRST_FRAMES_SEC = 2;
++
++/** Whether the picture is worth showing: playing, shown already, or stopped somewhere inside the video. */
++export function pictureStarted(audio: Pick<HTMLMediaElement, 'paused' | 'currentTime'>): boolean {
++  return useVideo.getState().started || !audio.paused || audio.currentTime > FIRST_FRAMES_SEC;
++}
++
+ /** Whether [videoId]'s picture is ready to show. */
+-export const useHasVideo = (videoId: string | null | undefined) => useVideo((s) => !!videoId && s.videoId === videoId);
++export const hasPicture = (s: Pick<VideoState, 'videoId' | 'started'>, videoId: string | null | undefined) =>
++  !!videoId && s.videoId === videoId && s.started;
++export const useHasVideo = (videoId: string | null | undefined) => useVideo((s) => hasPicture(s, videoId));
+ 
+ /** How a height is named on screen: the marketing name where there is one, the height otherwise. */
+ export function qualityLabel(height: number): string {
 diff --git a/app/src/styles/global.css b/app/src/styles/global.css
 index 9c073ab..f1aa996 100644
 --- a/app/src/styles/global.css
