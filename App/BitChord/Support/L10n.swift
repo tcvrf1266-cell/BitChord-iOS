@@ -3819,15 +3819,17 @@ enum L10n {
     static func addonStateRetry(_ a1: String) -> String { String(format: tr("addon_state_retry"), locale: LanguageBundle.locale, a1) }
     /// Not answering
     static var addonStateDown: String { tr("addon_state_down") }
+    /// Finds songs, but their files don’t open
+    static var addonStateFilesRefused: String { tr("addon_state_files_refused") }
     /// This address doesn’t work
     static var addonStateRefused: String { tr("addon_state_refused") }
-    /// %1$s of %2$s searches left today
+    /// %1$s of %2$s requests left today
     static func addonStateLeft(_ a1: String, _ a2: String) -> String { String(format: tr("addon_state_left"), locale: LanguageBundle.locale, a1, a2) }
     /// Whether this add-on can give you songs right now, or has reached its limit, or isn’t answering.
     static var addonStateInfo: String { tr("addon_state_info") }
-    /// Some add-ons take only a certain number of searches a day. Past that they refuse the others until the count starts again, and those songs play from YouTube, in AAC. If you have a second account on the same add-on, BitChord moves to it by itself. The searches left appear only for add-ons that say how many there are, and count those made by all your devices.
+    /// Some add-ons take only a certain number of requests a day, and one song can use more than one. Past that they refuse the others until the count starts again, and those songs play from YouTube, in AAC. If you have more accounts on the same add-on, BitChord moves to the next one by itself. The requests left appear only for add-ons that say how many there are, and count those made by all your devices. If an add-on finds songs but their files don’t open, the server that holds them is refusing them: those songs play from YouTube too, and BitChord goes on trying.
     static var addonStateInfoMore: String { tr("addon_state_info_more") }
-    /// At the limit there is nothing to do: wait for the time shown. If it says the address doesn’t work, copy the add-on’s address again and paste it here.
+    /// At the limit, or when files don’t open, there is nothing to do: BitChord tries again by itself. If it says the address doesn’t work, copy the add-on’s address again and paste it here.
     static var addonStateInfoTip: String { tr("addon_state_info_tip") }
     /// %1$s is at its limit
     static func addonLimitLine(_ a1: String) -> String { String(format: tr("addon_limit_line"), locale: LanguageBundle.locale, a1) }

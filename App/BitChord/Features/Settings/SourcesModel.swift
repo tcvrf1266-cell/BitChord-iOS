@@ -180,6 +180,8 @@ struct AddonState: Equatable {
         /// Until when, as far as anyone knows.
         case atLimit(Date?)
         case down(Date?)
+        /// Songs are found, but the files they lead to don't open.
+        case filesRefused
     }
     let kind: Kind
     let allowance: AddonAllowance?
@@ -194,6 +196,8 @@ struct AddonState: Equatable {
             kind = .atLimit(activity.limitEnds)
         } else if let until = activity.downUntil {
             kind = .down(until)
+        } else if activity.filesRefused {
+            kind = .filesRefused
         } else {
             switch health {
             case .unreachable: kind = .down(nil)
@@ -203,7 +207,7 @@ struct AddonState: Equatable {
         }
     }
 
-    /// "Attivo · 61 ricerche rimaste oggi su 100", "Limite di richieste raggiunto · riprova alle 01:00".
+    /// "Attivo · 61 richieste rimaste oggi su 100", "Limite di richieste raggiunto · riprova alle 01:00".
     @MainActor
     var text: String {
         var parts: [String]
@@ -212,15 +216,16 @@ struct AddonState: Equatable {
         case .refused: return L10n.addonStateRefused
         case .working: parts = [L10n.addonStateActive]
         case .atLimit(let until): parts = [L10n.addonStateLimited] + (until.map { [L10n.addonStateRetry(Self.time($0))] } ?? [])
+        case .filesRefused: parts = [L10n.addonStateFilesRefused]
         case .down(let until): parts = [L10n.addonStateDown] + (until.map { [L10n.addonStateRetry(Self.time($0))] } ?? [])
         }
-        if let allowance, kind == .working || allowance.isSpent {
+        if let allowance, kind == .working || kind == .filesRefused || allowance.isSpent {
             parts.append(L10n.addonStateLeft(Self.count(allowance.remainingToday), Self.count(allowance.dailyLimit)))
         }
         return parts.joined(separator: " · ")
     }
 
-    /// Whole searches: a quarter of one left can't be spent on much.
+    /// Whole requests: a quarter of one left can't be spent on much.
     static func count(_ value: Double) -> String {
         value.rounded(.down).formatted(.number.precision(.fractionLength(0)).locale(LanguageBundle.locale))
     }

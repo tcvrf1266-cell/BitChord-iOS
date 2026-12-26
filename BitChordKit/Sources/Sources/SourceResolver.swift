@@ -495,7 +495,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     /// a later, better rendition.
     ///
     /// With `provesFirstBytes` (a track's start, and the copy an upgrade swaps in), an answer counts
-    /// only once its server has sent audio (``firstBytesArrive(_:)``): a URL is not sound, and a
+    /// only once its server has sent audio (``soundingCopy(of:)``): a URL is not sound, and a
     /// dead one falls to the next source.
     func bestAcross(
         _ sources: [MusicSource],
@@ -531,12 +531,12 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                         // Weighed before it is proved: no request for a copy that wouldn't be taken.
                         if let found = stream, !accept(source, found) { stream = nil }
                         if provesFirstBytes, let found = stream {
-                            let sounded = await self.firstBytesArrive(found)
+                            let sounding = await self.soundingCopy(of: found)
                             try Task.checkCancellation()
                             SourcesLog.d("\(source.displayName)'s copy of '\(target.title)' "
-                                + (sounded ? "sent its first bytes" : "sent no audio; passing over it")
+                                + (sounding != nil ? "sent its first bytes" : "sent no audio; passing over it")
                                 + " at \(TrackLog.ms(since: asked))ms")
-                            if !sounded { stream = nil }
+                            stream = sounding
                         }
                         return .answer(index, stream)
                     } catch {
@@ -755,32 +755,104 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         return settleFor
     }
 
-    /// Whether `stream`'s server starts sending audio within ``firstBytesTimeout``: one small range
-    /// with the stream's own headers, read to its first byte and dropped. A lossless copy behind a
-    /// slow server (an add-on fronting another service can take seconds to its first byte) must not
-    /// win a start YouTube's copy could already have made, and one whose server refuses it, or
-    /// hasn't answered by then, is not one to start on or swap to. For a remote playlist it is the
-    /// playlist's server that answers. A file this device converted or holds has nothing to prove.
-    func firstBytesArrive(_ stream: ResolvedStream) async -> Bool {
-        guard let scheme = stream.url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return true }
-        var request = URLRequest(url: stream.url)
-        for (name, value) in stream.headers { request.setValue(value, forHTTPHeaderField: name) }
-        request.setValue("bytes=0-\(Self.firstBytesRange - 1)", forHTTPHeaderField: "Range")
+    /// `stream` once a server has started sending its audio, or nil when none did within
+    /// ``firstBytesTimeout``: one small range with the stream's own headers, read to its first byte
+    /// and dropped. A lossless copy behind a slow server (an add-on fronting another service can take
+    /// seconds to its first byte) must not win a start YouTube's copy could already have made, and one
+    /// whose server refuses it, or hasn't answered by then, is not one to start on or swap to. A
+    /// refused file is asked of the other servers its add-on listed, in the same time. For a remote
+    /// playlist it is the playlist's server that answers. A file this device converted or holds has
+    /// nothing to prove.
+    func soundingCopy(of stream: ResolvedStream) async -> ResolvedStream? {
+        guard let scheme = stream.url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return stream }
         let session = environment.session
-        let sounded = try? await withDeadline(Self.firstBytesTimeout) { @Sendable () async throws -> Bool in
-            let (bytes, response) = try await session.bytes(for: request)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return false }
-            if let total = Self.totalLength(http), Self.tooSmallToBeWhole(stream, bytes: total) {
-                let seconds = stream.durationSeconds ?? 0
-                SourcesLog.w("a \(stream.format.summary) copy of \(total / 1_048_576) MB for \(seconds / 60):"
-                    + (seconds % 60 < 10 ? "0" : "") + "\(seconds % 60) (\(total * 8 / Int64(max(seconds, 1)) / 1_000) kbps) is too small "
-                    + "to be the whole recording: most likely a 30 s preview followed by silence; passing over it")
-                return false
+        let servers = [stream.url] + (stream.mirrors ?? []).prefix(Self.mirrorAttempts)
+        var found = stream
+        found.mirrors = nil
+        do {
+            let opened = try await withDeadline(Self.firstBytesTimeout) { @Sendable () async throws -> URL? in
+                for url in servers {
+                    do {
+                        switch try await Self.firstBytes(of: stream, at: url, session: session) {
+                        case .arrived: return url
+                        case .tooShort: throw TooShort()
+                        case .refused(let why): SourcesLog.w("the \(stream.format.summary) file at \(Self.place(url)) was refused: \(why)")
+                        }
+                    } catch let error as URLError where error.code != .cancelled {
+                        SourcesLog.w("the \(stream.format.summary) file at \(Self.place(url)) couldn't be reached: \(error.localizedDescription)")
+                    }
+                }
+                return nil
             }
-            for try await _ in bytes { return true }
-            return false
+            noteFile(stream, opened: opened != nil)
+            guard let opened else { return nil }
+            found.url = opened
+            return found
+        } catch {
+            if (error as? URLError)?.code == .timedOut {
+                SourcesLog.w("the \(stream.format.summary) file at \(Self.place(stream.url)) sent nothing in \(Int(Self.firstBytesTimeout)) s")
+                noteFile(stream, opened: false)
+            }
+            return nil
         }
-        return sounded ?? false
+    }
+
+    /// Opened, but not the whole recording: no other server has a longer one, and nothing is wrong
+    /// with this one.
+    private struct TooShort: Error {}
+
+    /// Tells the add-on account that named `stream` whether its file opened: refusals one after the
+    /// other are something the listener should be able to read in Sources.
+    private func noteFile(_ stream: ResolvedStream, opened: Bool) {
+        (stream.sourceConfigId.flatMap { registry.instance($0) } as? AddonSource)?.noteFile(stream.url, opened: opened)
+    }
+
+    private enum FirstBytes: Sendable {
+        case arrived
+        case tooShort
+        case refused(String)
+    }
+
+    private static func firstBytes(of stream: ResolvedStream, at url: URL, session: URLSession) async throws -> FirstBytes {
+        var request = URLRequest(url: url)
+        for (name, value) in stream.headers { request.setValue(value, forHTTPHeaderField: name) }
+        request.setValue("bytes=0-\(firstBytesRange - 1)", forHTTPHeaderField: "Range")
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let http = response as? HTTPURLResponse else { return .refused("no HTTP answer") }
+        let type = http.value(forHTTPHeaderField: "Content-Type")?.before(";").trimmingCharacters(in: .whitespaces).lowercased() ?? "no type"
+        guard (200..<300).contains(http.statusCode) else {
+            var body = Data()
+            if type == "application/json" {
+                for try await byte in bytes {
+                    body.append(byte)
+                    if body.count >= 1_024 { break }
+                }
+            }
+            return .refused("HTTP \(http.statusCode), \(type)" + (refusalWords(in: body).map { "; it said: \($0)" } ?? ""))
+        }
+        if let total = totalLength(http), tooSmallToBeWhole(stream, bytes: total) {
+            let seconds = stream.durationSeconds ?? 0
+            SourcesLog.w("a \(stream.format.summary) copy of \(total / 1_048_576) MB for \(seconds / 60):"
+                + (seconds % 60 < 10 ? "0" : "") + "\(seconds % 60) (\(total * 8 / Int64(max(seconds, 1)) / 1_000) kbps) is too small "
+                + "to be the whole recording: most likely a 30 s preview followed by silence; passing over it")
+            return .tooShort
+        }
+        for try await _ in bytes { return .arrived }
+        return .refused("HTTP \(http.statusCode), \(type), and no bytes")
+    }
+
+    /// What a server wrote in the `error` of a refusal, without any address in it, which could carry
+    /// a signature or a key.
+    private static func refusalWords(in body: Data) -> String? {
+        struct Refusal: Decodable { let error: String }
+        guard let words = (try? JSONDecoder().decode(Refusal.self, from: body))?.error.nonBlank else { return nil }
+        return String(words.split(separator: " ").map { $0.contains("://") ? "***" : String($0) }.joined(separator: " ").prefix(120))
+    }
+
+    /// Where a file is, for the log: its host and the short words of its path. Ids, keys and
+    /// signatures are longer, and the query is left out whole.
+    static func place(_ url: URL) -> String {
+        (url.host ?? "?") + url.path.split(separator: "/").map { "/" + ($0.count <= 8 ? String($0) : "***") }.joined()
     }
 
     /// The whole file's length, from a ranged answer's `Content-Range` (`bytes 0-16383/6212098`)
@@ -939,10 +1011,12 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     /// for a slow catalogue's better answer, not for a dead one's timeouts. A lossy win that wasn't
     /// the lossless asked for gets a second pass, which finds a slower source's answer cached.
     static let upgradePatience: TimeInterval = 8
-    /// The range ``firstBytesArrive(_:)`` asks for. Only its first byte is waited for; the rest is
+    /// The range ``soundingCopy(of:)`` asks for. Only its first byte is waited for; the rest is
     /// there so a server that only answers ranges a player would ask for answers this one too.
     static let firstBytesRange = 16 * 1_024
-    /// How long ``firstBytesArrive(_:)`` waits for that first byte: the YouTube probe's budget
+    /// How many of a file's other servers are tried once the first refuses it.
+    static let mirrorAttempts = 3
+    /// How long ``soundingCopy(of:)`` waits for that first byte: the YouTube probe's budget
     /// (`StreamURLProbe.timeout`). A server slower than that to start can't keep a track playing.
     static let firstBytesTimeout: TimeInterval = 6
     /// How long a ``StreamRequest/waitsForSources`` track holds YouTube's ready stream for a ranked
