@@ -48,6 +48,12 @@ when to sync (`sync.ts`); `profile.ts` beside it says where each value lives in 
 `SETTINGS` and in `heldSettings`/`takeSettings`. The feature shows only in builds made with
 `BITCHORD_GOOGLE_CLIENT_ID` and `BITCHORD_GOOGLE_CLIENT_SECRET`.
 
+## The iPhone's own choices
+
+`src/app/src/state/preferences.ts` holds what the official app doesn't have: pure black, what Home leaves
+out, a queue without duplicates and the hidden songs. The hidden songs are kept as the iPhone writes
+them, so the profile carries one list (`values.ts` wraps it in the iPhone's property list).
+
 ## Replay
 
 What was listened to is counted in the page (`app/src/playback/listening.ts`: the time that sounded,

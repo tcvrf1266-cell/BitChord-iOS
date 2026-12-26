@@ -671,10 +671,26 @@ index f00d72d..e352086 100644
              <MenuItem
                key={String(o.value)}
 diff --git a/app/src/components/icons/MenuIcons.tsx b/app/src/components/icons/MenuIcons.tsx
-index 07bd6b9..28586de 100644
+index 07bd6b9..4f2a2b9 100644
 --- a/app/src/components/icons/MenuIcons.tsx
 +++ b/app/src/components/icons/MenuIcons.tsx
-@@ -194,6 +194,15 @@ export const SleepTimerIcon = strokeIcon('0 0 24 24', () => (
+@@ -159,6 +159,15 @@ export const HistoryIcon = strokeIcon('0 0 24 24', () => (
+   </>
+ ));
+ 
++/** SF eye.slash */
++export const HideIcon = strokeIcon('0 0 24 24', () => (
++  <>
++    <path d="M3 12s3.2-6 9-6 9 6 9 6-3.2 6-9 6-9-6-9-6z" />
++    <circle cx="12" cy="12" r="2.6" />
++    <path d="m4.5 4.5 15 15" />
++  </>
++));
++
+ /** SF square.stack */
+ export const AlbumIcon = strokeIcon('0 0 24 24', () => (
+   <>
+@@ -194,6 +203,15 @@ export const SleepTimerIcon = strokeIcon('0 0 24 24', () => (
    </>
  ));
  
@@ -721,7 +737,7 @@ index 4c8f065..4c5bd1b 100644
            placeholder="Artists, Songs, Lyrics, and More"
            aria-label="Search"
 diff --git a/app/src/components/music/TrackMenu.tsx b/app/src/components/music/TrackMenu.tsx
-index 8deac82..6e015a0 100644
+index 8deac82..c50c230 100644
 --- a/app/src/components/music/TrackMenu.tsx
 +++ b/app/src/components/music/TrackMenu.tsx
 @@ -1,5 +1,5 @@
@@ -731,7 +747,15 @@ index 8deac82..6e015a0 100644
  import { useCallback, useEffect, useRef, useState } from 'react';
  import { useNavigate } from 'react-router';
  import {
-@@ -24,6 +24,7 @@ import {
+@@ -13,6 +13,7 @@ import {
+   DownloadIcon,
+   DownloadedIcon,
+   DownloadProgressRing,
++  HideIcon,
+   HistoryIcon,
+   InfoIcon,
+   LikeFilledIcon,
+@@ -24,6 +25,7 @@ import {
    RemoveFromPlaylistIcon,
    ShareIcon,
    SleepTimerIcon,
@@ -739,7 +763,7 @@ index 8deac82..6e015a0 100644
    SlidersIcon,
    UpgradeIcon,
    VideoIcon,
-@@ -51,7 +52,7 @@ import type { Track } from '@/data/music/types';
+@@ -51,7 +53,7 @@ import type { Track } from '@/data/music/types';
  import { ensureAddonsLoaded, useAddons } from '@/addons/store';
  import { useUpgrades } from '@/addons/upgrade';
  import { config } from '@/config';
@@ -748,7 +772,7 @@ index 8deac82..6e015a0 100644
  import { useParty } from '@/party/listenTogether';
  import {
    cancelDownload,
-@@ -83,6 +84,8 @@ import {
+@@ -83,6 +85,8 @@ import {
    startSleepTimer,
    useSleepTimer,
  } from '@/playback/sleepTimer';
@@ -757,16 +781,17 @@ index 8deac82..6e015a0 100644
  import { useTrackLog } from '@/playback/trackLog';
  import { useVersionSwitch, versionsOf } from '@/playback/versionSwitch';
  import { PillLoader } from '@/components/PillLoader';
-@@ -91,7 +94,7 @@ import { ArtistChoices } from './ArtistChoices';
+@@ -91,7 +95,8 @@ import { ArtistChoices } from './ArtistChoices';
  import { describeStream } from '@/shell/NerdStats';
  import { albumPageFor, artistPageFor } from '@/shell/nowPlayingLinks';
  import { openSongInfo } from '@/shell/SongInfoDialog';
 -import { convertVersion, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
 +import { convertVersion, getPlayhead, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
++import { useHidden } from '@/state/preferences';
  import { copyText, toast } from '@/state/toast';
  import { useUi } from '@/state/ui';
  
-@@ -253,6 +256,47 @@ function SleepTimerChoices({ onBack, onDone }: { onBack: () => void; onDone: ()
+@@ -253,6 +258,47 @@ function SleepTimerChoices({ onBack, onDone }: { onBack: () => void; onDone: ()
    );
  }
  
@@ -814,7 +839,7 @@ index 8deac82..6e015a0 100644
  /** Android's LyricsOffsetSheet as a subpage of the player's three-dot menu. */
  function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
    const offsetMs = useLyricsSettings((s) => s.offsetMs);
-@@ -539,6 +583,14 @@ function copyLog(track: Track) {
+@@ -539,6 +585,14 @@ function copyLog(track: Track) {
    void copyText(text, `Copied ${lineCount} log line${lineCount === 1 ? '' : 's'}`);
  }
  
@@ -829,7 +854,7 @@ index 8deac82..6e015a0 100644
  /** Android-parity Download row: stays open to show live progress ring + %, flips to Downloaded, then auto-collapses. */
  function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void }) {
    const downloading = useDownloads((s) => s.active[track.videoId]);
-@@ -631,12 +683,13 @@ function TrackMenuItems({
+@@ -631,12 +685,13 @@ function TrackMenuItems({
    source?: QueueSource | null;
    onClose: () => void;
  }) {
@@ -844,7 +869,7 @@ index 8deac82..6e015a0 100644
    const navigate = useNavigate();
    const removeFromPlaylist = useRemoveFromPlaylist();
    const removeFromHistory = useRemoveFromHistory();
-@@ -657,6 +710,9 @@ function TrackMenuItems({
+@@ -657,6 +712,9 @@ function TrackMenuItems({
    if (view === 'playlists') {
      return <PlaylistChoices videoId={track.videoId} onDone={onClose} onBack={() => setView('main')} />;
    }
@@ -854,7 +879,35 @@ index 8deac82..6e015a0 100644
    if (view === 'sleep-timer') {
      return <SleepTimerChoices onBack={() => setView('main')} onDone={onClose} />;
    }
-@@ -808,6 +864,14 @@ function TrackMenuItems({
+@@ -674,6 +732,7 @@ function TrackMenuItems({
+   }
+ 
+   const { playNext, addToQueue, startRadio } = usePlayer.getState();
++  const hidden = useHidden.getState().ids.has(track.videoId);
+   const nowPlaying = variant === 'now-playing';
+   const isAddonTrack = isAddonKey(track.videoId);
+   const removal = !nowPlaying && signedIn && !isAddonTrack ? (track.removal ?? null) : null;
+@@ -744,6 +803,19 @@ function TrackMenuItems({
+         Add to queue
+       </MenuItem>
+       <DownloadMenuRow track={track} onClose={onClose} />
++      {!isAddonTrack && (
++        <MenuItem
++          icon={<HideIcon size={17} />}
++          onSelect={() => {
++            onClose();
++            if (hidden) useHidden.getState().unhide(track.videoId);
++            else useHidden.getState().hide(track);
++            toast(hidden ? 'Song shown again' : 'Song hidden. You can bring it back in Settings, Content Preference');
++          }}
++        >
++          {hidden ? 'Show song again' : 'Hide song'}
++        </MenuItem>
++      )}
+       {historyToken && (
+         <MenuItem
+           icon={<HistoryIcon size={17} />}
+@@ -808,6 +880,14 @@ function TrackMenuItems({
            >
              Sleep timer
            </MenuItem>
@@ -869,7 +922,7 @@ index 8deac82..6e015a0 100644
            {automix && (
              <MenuItem icon={<AutomixIcon size={17} />} onSelect={() => (onClose(), useUi.getState().setAutomixOverviewOpen(true))}>
                Automix overview
-@@ -816,6 +880,11 @@ function TrackMenuItems({
+@@ -816,6 +896,11 @@ function TrackMenuItems({
            <MenuItem icon={<CopyLogIcon size={17} />} onSelect={() => (onClose(), copyLog(track))}>
              Copy log
            </MenuItem>
@@ -1452,21 +1505,21 @@ index b2c86a6..40356ee 100644
          </div>
        </div>
 diff --git a/app/src/pages/AppearanceSettingsPage.tsx b/app/src/pages/AppearanceSettingsPage.tsx
-index 4e1c340..9f42672 100644
+index 4e1c340..700757f 100644
 --- a/app/src/pages/AppearanceSettingsPage.tsx
 +++ b/app/src/pages/AppearanceSettingsPage.tsx
 @@ -1,7 +1,8 @@
 -﻿import { lazy, Suspense, useEffect, useState } from 'react';
 -import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
 +﻿import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-+import { AudioLines, ChevronRight, Gauge, Languages, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
++import { AudioLines, ChevronRight, Gauge, Languages, Layers, Link2, Maximize2, Moon, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
  import { config } from '@/config';
  import { PageHeader } from '@/components/PageHeader';
 +import { Select } from '@/components/Select';
  import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
  import {
    checkSignatureHealth,
-@@ -11,6 +12,7 @@ import {
+@@ -11,9 +12,11 @@ import {
  } from '@/data/artistSignature';
  import { useExtension } from '@/extension/useExtension';
  import { queryClient } from '@/lib/queryClient';
@@ -1474,7 +1527,11 @@ index 4e1c340..9f42672 100644
  import { useLyricsSettings } from '@/lyrics/settings';
  import { AppleMusicToggles, LyricSourcesAccess, Toggle } from './IntegrationSettings';
  import { settingsUi } from './settingsStyles';
-@@ -35,7 +37,7 @@ const MOTION_QUALITY_OPTIONS: { value: MotionQuality; label: string }[] = [
++import { usePreferences } from '@/state/preferences';
+ import { useUi, type FullScreenTheme, type ThemePreference } from '@/state/ui';
+ 
+ const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
+@@ -35,7 +38,7 @@ const MOTION_QUALITY_OPTIONS: { value: MotionQuality; label: string }[] = [
    { value: 'low', label: 'Low' },
  ];
  
@@ -1483,7 +1540,14 @@ index 4e1c340..9f42672 100644
    label,
    value,
    options,
-@@ -192,7 +194,11 @@ export default function AppearanceSettingsPage() {
+@@ -186,13 +189,18 @@ export default function AppearanceSettingsPage() {
+   const present = extension.state === 'present';
+   const [lyrics, setLyrics] = useState(false);
+   const theme = useUi((s) => s.theme);
++  const { pureBlack, pureBlackPlayer, change } = usePreferences();
+   const setTheme = useUi((s) => s.setTheme);
+   const fullScreenTheme = useUi((s) => s.fullScreenTheme);
+   const setFullScreenTheme = useUi((s) => s.setFullScreenTheme);
    const motion = useAppleSettings((s) => s.motion);
    const motionQuality = useAppleSettings((s) => s.motionQuality);
    const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
@@ -1496,7 +1560,32 @@ index 4e1c340..9f42672 100644
  
    return (
      <div className={settingsUi.centered}>
-@@ -269,6 +275,14 @@ export default function AppearanceSettingsPage() {
+@@ -204,6 +212,24 @@ export default function AppearanceSettingsPage() {
+             <span className={settingsUi.rowLabel}>Theme</span>
+             <SegmentedPills label="Theme" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
+           </div>
++          {theme !== 'light' && (
++            <Toggle
++              label="Pure black (OLED)"
++              detail="Black instead of dark grey in the dark theme. Black pixels are off on an OLED screen."
++              icon={<Moon size={18} />}
++              checked={pureBlack}
++              onChange={(on) => change({ pureBlack: on })}
++            />
++          )}
++          {theme !== 'light' && pureBlack && (
++            <Toggle
++              label="Black full-screen player"
++              detail="Black behind the song instead of the cover’s colours."
++              icon={<Maximize2 size={18} />}
++              checked={pureBlackPlayer}
++              onChange={(on) => change({ pureBlackPlayer: on })}
++            />
++          )}
+         </section>
+ 
+         <section className={`${settingsUi.group} mt-3`}>
+@@ -269,6 +295,14 @@ export default function AppearanceSettingsPage() {
              checked={preferSyllables}
              onChange={setPreferSyllables}
            />
@@ -1525,32 +1614,88 @@ index 85bdaa8..77dc465 100644
      const count = Number(match[1]);
      return `${count} ${count === 1 ? 'song' : 'songs'}`;
 diff --git a/app/src/pages/ContentSettingsPage.tsx b/app/src/pages/ContentSettingsPage.tsx
-index b0a509b..baf0e0c 100644
+index b0a509b..c34fc98 100644
 --- a/app/src/pages/ContentSettingsPage.tsx
 +++ b/app/src/pages/ContentSettingsPage.tsx
-@@ -1,13 +1,16 @@
+@@ -1,13 +1,58 @@
 -import { Music } from 'lucide-react';
-+import { ChartNoAxesColumn, Music } from 'lucide-react';
++import { ChartNoAxesColumn, Clapperboard, History, Music } from 'lucide-react';
++import { Artwork } from '@/components/music/Artwork';
  import { PageHeader } from '@/components/PageHeader';
 +import { desktop } from '@/desktop';
 +import { useReplaySettings } from '@/playback/listening';
  import { usePlayer } from '@/state/player';
++import { useHidden, usePreferences } from '@/state/preferences';
  import { Toggle } from './IntegrationSettings';
  import { settingsUi } from './settingsStyles';
  
 -/** Content preference: music-only playback. */
-+/** Content preference: music-only playback, and the Replay's genres. */
++/** The songs hidden from a track's menu, each with a way back. */
++function HiddenSongs() {
++  const { entries, unhide, unhideAll } = useHidden();
++  return (
++    <>
++      <h2 className={settingsUi.sectionHeader}>Hidden songs</h2>
++      <section className={settingsUi.group}>
++        {entries.length === 0 && <p className={`${settingsUi.row} text-secondary`}>Nothing hidden. Open a song’s menu and choose Hide song.</p>}
++        {entries.length > 0 && (
++          <ul className="max-h-[420px] overflow-y-auto">
++            {entries.map((entry) => (
++              <li key={entry.videoId} className={`${settingsUi.row} gap-3`}>
++                <div className="w-10 flex-none">
++                  <Artwork src={entry.thumbnailUrl ?? null} displayWidth={40} radius="var(--radius-artwork-small)" />
++                </div>
++                <span className={settingsUi.rowText}>
++                  <span className="truncate">{entry.title}</span>
++                  <span className={`${settingsUi.rowDetail} truncate`}>{entry.artist}</span>
++                </span>
++                <button type="button" className={settingsUi.secondaryButton} onClick={() => unhide(entry.videoId)}>
++                  Show again
++                </button>
++              </li>
++            ))}
++          </ul>
++        )}
++      </section>
++      <p className={settingsUi.footer}>
++        Hidden songs and videos don’t appear on Home, in search, in radio or in AutoPlay. They still play when you open a playlist or album that has them.
++      </p>
++      {entries.length > 1 && (
++        <button type="button" className={`${settingsUi.secondaryButton} mx-4 mt-3`} onClick={unhideAll}>
++          Show all again
++        </button>
++      )}
++    </>
++  );
++}
++
++/** Content preference: music-only playback, what Home leaves out, the Replay's genres and the hidden songs. */
  export default function ContentSettingsPage() {
    const preferMusicOnly = usePlayer((s) => s.preferMusicOnly);
    const setPreferMusicOnly = usePlayer.getState().setPreferMusicOnly;
 +  const { genres, setGenres } = useReplaySettings();
++  const { hideRecents, hideHomeVideos, change } = usePreferences();
  
    return (
      <div className={settingsUi.centered}>
-@@ -21,6 +24,15 @@ export default function ContentSettingsPage() {
+@@ -21,7 +66,31 @@ export default function ContentSettingsPage() {
              checked={preferMusicOnly}
              onChange={setPreferMusicOnly}
            />
++          <Toggle
++            label="Hide Recently Played"
++            detail="Takes your latest songs off Home. They stay in the Library."
++            icon={<History size={18} />}
++            checked={hideRecents}
++            onChange={(on) => change({ hideRecents: on })}
++          />
++          <Toggle
++            label="Hide videos from Home"
++            detail="Shelves of only videos go too. Search, artists and playlists still show them."
++            icon={<Clapperboard size={18} />}
++            checked={hideHomeVideos}
++            onChange={(on) => change({ hideHomeVideos: on })}
++          />
 +          {desktop?.listening && (
 +            <Toggle
 +              label="Genres in Replay"
@@ -1561,8 +1706,10 @@ index b0a509b..baf0e0c 100644
 +            />
 +          )}
          </section>
++        <HiddenSongs />
        </div>
      </div>
+   );
 diff --git a/app/src/pages/DesktopSettingsPage.tsx b/app/src/pages/DesktopSettingsPage.tsx
 index a2676b0..19693ba 100644
 --- a/app/src/pages/DesktopSettingsPage.tsx
@@ -1635,17 +1782,61 @@ index dfd78ad..e9c09c8 100644
      expect(links[dlIdx]!.href).toBe('/downloads');
  
      // Downloads stays reachable under Library even when signed out.
+diff --git a/app/src/pages/HomePage.tsx b/app/src/pages/HomePage.tsx
+index 10424f4..7ac7d3b 100644
+--- a/app/src/pages/HomePage.tsx
++++ b/app/src/pages/HomePage.tsx
+@@ -5,6 +5,7 @@ import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/Sta
+ import { useHome, useLibrary, useYouTubeReady } from '@/data/music/queries';
+ import type { Track } from '@/data/music/types';
+ import { HomeSkeleton } from '@/skeletons/PageSkeletons';
++import { useHidden, usePreferences, visibleShelves } from '@/state/preferences';
+ import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
+ 
+ const RECENT_TITLE = 'Recently Played';
+@@ -28,6 +29,8 @@ export default function HomePage() {
+   const { missing } = useYouTubeReady();
+   const home = useHome();
+   const recent = useRecentlyPlayed();
++  const hidden = useHidden((s) => s.ids);
++  const { hideRecents, hideHomeVideos } = usePreferences();
+   const sentinel = useRef<HTMLDivElement>(null);
+ 
+   // Loads the next shelves before the bottom comes into view; after a failed
+@@ -65,13 +68,18 @@ export default function HomePage() {
+   if (!home.data) return <HomeSkeleton />;
+ 
+   // YouTube's feed can carry its own, older Recently Played; the history wins, as on the phone.
+-  const shelves = home.data.pages
+-    .flatMap((page) => page.data)
+-    .filter((shelf) => !(recent.length > 0 && shelf.title.trim().toLowerCase() === RECENT_TITLE.toLowerCase()));
++  const recents = hideRecents ? [] : recent.filter((track) => !hidden.has(track.videoId));
++  const shelves = visibleShelves(
++    home.data.pages
++      .flatMap((page) => page.data)
++      .filter((shelf) => !((hideRecents || recent.length > 0) && shelf.title.trim().toLowerCase() === RECENT_TITLE.toLowerCase())),
++    hidden,
++    hideHomeVideos,
++  );
+   return (
+     <>
+       <PageHeader title="Home" />
+-      {recent.length > 0 && <TrackShelf title={RECENT_TITLE} to="/library/recent" tracks={recent} source={RECENT_SOURCE} />}
++      {recents.length > 0 && <TrackShelf title={RECENT_TITLE} to="/library/recent" tracks={recents} source={RECENT_SOURCE} />}
+       <Shelves shelves={shelves} />
+       <div ref={sentinel} />
+       {home.isFetchingNextPage && <ShelfSkeleton kind="square" />}
 diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
-index f373a9d..0c52972 100644
+index f373a9d..739cd9d 100644
 --- a/app/src/pages/PlaybackSettingsPage.tsx
 +++ b/app/src/pages/PlaybackSettingsPage.tsx
 @@ -1,4 +1,4 @@
 -import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
-+import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, Music4, RefreshCw, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
++import { AudioLines, AudioWaveform, Disc3, Gauge, ListChecks, ListMusic, MonitorSmartphone, Music4, RefreshCw, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
  import { useEffect, useMemo } from 'react';
  import { PageHeader } from '@/components/PageHeader';
  import { Select } from '@/components/Select';
-@@ -14,6 +14,10 @@ import {
+@@ -14,16 +14,31 @@ import {
    useExclusiveSupported,
    useSetDesktopSettings,
  } from '@/desktop';
@@ -1656,8 +1847,9 @@ index f373a9d..0c52972 100644
  import { useParty } from '@/party/listenTogether';
  import { AUTOMIX_BARS } from '@/playback/automix/choices';
  import { useTurnOnAutomix } from '@/shell/AutomixWarning';
-@@ -21,9 +25,19 @@ import { BitPerfectMark } from '@/shell/QualityBadge';
+ import { BitPerfectMark } from '@/shell/QualityBadge';
  import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
++import { usePreferences } from '@/state/preferences';
  import { useKaraoke } from '@/playback/karaoke/store';
  import { Toggle } from './IntegrationSettings';
 +import { useEqualizer } from '@/playback/equalizer/store';
@@ -1676,7 +1868,13 @@ index f373a9d..0c52972 100644
  const AUTO_EXTERNAL_VALUE = '__auto__';
  
  function formatRateKhz(hz: number): string {
-@@ -40,10 +54,15 @@ export default function PlaybackSettingsPage() {
+@@ -35,15 +50,21 @@ function formatRateKhz(hz: number): string {
+ /** Playback settings: autoplay, crossfade, automix, nerd stats, and experimental direct DAC output. */
+ export default function PlaybackSettingsPage() {
+   const autoplay = usePlayer((s) => s.autoplay);
++  const noDuplicates = usePreferences((s) => s.noDuplicates);
+   const crossfadeSec = usePlayer((s) => s.crossfadeSec);
+   const automix = usePlayer((s) => s.automix);
    const automixBars = usePlayer((s) => s.automixBars);
    const automixSameAlbum = usePlayer((s) => s.automixSameAlbum);
    const showNerdStats = usePlayer((s) => s.showNerdStats);
@@ -1692,7 +1890,7 @@ index f373a9d..0c52972 100644
  
    const settings = useDesktopSettings();
    const set = useSetDesktopSettings();
-@@ -127,6 +146,40 @@ export default function PlaybackSettingsPage() {
+@@ -127,6 +148,40 @@ export default function PlaybackSettingsPage() {
        <PageHeader title="Playback" back fallback="/settings" />
        <div className={settingsUi.body}>
          <section className={settingsUi.group}>
@@ -1733,7 +1931,21 @@ index f373a9d..0c52972 100644
            <Toggle
              label="AutoPlay"
              detail="When the queue ends, keep playing similar music."
-@@ -163,6 +216,8 @@ export default function PlaybackSettingsPage() {
+@@ -134,6 +189,13 @@ export default function PlaybackSettingsPage() {
+             checked={autoplay}
+             onChange={setAutoplay}
+           />
++          <Toggle
++            label="No duplicates in the queue"
++            detail="A song already coming up moves to where you add it instead of playing twice."
++            icon={<ListChecks size={18} />}
++            checked={noDuplicates}
++            onChange={(on) => usePreferences.getState().change({ noDuplicates: on })}
++          />
+           <label
+             className={`${settingsUi.controlRow} ${crossfadeHeld ? 'cursor-not-allowed opacity-50 hover:bg-transparent' : ''}`}
+           >
+@@ -163,6 +225,8 @@ export default function PlaybackSettingsPage() {
              detail={
                karaokeOn && automix
                  ? 'Stopped while Karaoke is on.'
@@ -1743,7 +1955,7 @@ index f373a9d..0c52972 100644
              }
              icon={<AudioWaveform size={18} />}
 diff --git a/app/src/pages/SearchPage.tsx b/app/src/pages/SearchPage.tsx
-index d1a6bbe..b740df0 100644
+index d1a6bbe..a2eef12 100644
 --- a/app/src/pages/SearchPage.tsx
 +++ b/app/src/pages/SearchPage.tsx
 @@ -5,6 +5,7 @@ import { searchAddons } from '@/addons/resolve';
@@ -1754,7 +1966,42 @@ index d1a6bbe..b740df0 100644
  import type { Track } from '@/data/music/types';
  import { PrefetchLink } from '@/components/PrefetchLink';
  import { Artwork } from '@/components/music/Artwork';
-@@ -253,7 +254,10 @@ export default function SearchPage() {
+@@ -22,6 +23,7 @@ import { PlayingIndicator } from '@/components/music/PlayingIndicator';
+ import { SkeletonBlock, SkeletonLine } from '@/components/Skeleton';
+ import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
+ import { usePlayer } from '@/state/player';
++import { useHidden, visibleItems, visibleShelves } from '@/state/preferences';
+ 
+ const KIND_LABEL: Record<MusicItem['kind'], string> = {
+   song: 'Song',
+@@ -143,20 +145,22 @@ function ResultsSkeleton() {
+ 
+ function Results({ query }: { query: string }) {
+   const search = useSearch(query);
++  const hidden = useHidden((s) => s.ids);
+   if (search.isError) return <LoadError error={search.error} onRetry={() => void search.refetch()} />;
+   if (!search.data) return <ResultsSkeleton />;
+   const results = search.data;
+-  const shelves = shelvesFor(results);
+-  if (!results.top.length && !shelves.length) {
++  const shelves = visibleShelves(shelvesFor(results), hidden);
++  const best = visibleItems(results.top, hidden);
++  if (!best.length && !shelves.length) {
+     return <EmptyState title="No Results" detail={`Try a new search for something other than “${query}”.`} />;
+   }
+   return (
+     <>
+-      {results.top.length > 0 && (
++      {best.length > 0 && (
+         <section aria-label="Top Results">
+           <h2 className={sectionTitle}>Top Results</h2>
+           <div className={topGrid}>
+-            {results.top.map((item) => (
++            {best.map((item) => (
+               <TopResult key={item.id} item={item} />
+             ))}
+           </div>
+@@ -253,7 +257,10 @@ export default function SearchPage() {
          a layer behind it, not on the bar: an element with a backdrop-filter is a backdrop root, so
          the suggestions inside it could only blur the bar itself and showed the page underneath unblurred.
        */}
@@ -1781,6 +2028,57 @@ index 518efde..2da1a1c 100644
      expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/TeamBitChord/BitChord-PC');
  
      const devLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'Developer')!;
+diff --git a/app/src/playback/queue/queue.test.ts b/app/src/playback/queue/queue.test.ts
+index 3f88318..127fa4c 100644
+--- a/app/src/playback/queue/queue.test.ts
++++ b/app/src/playback/queue/queue.test.ts
+@@ -12,6 +12,7 @@ import {
+   shuffledUpcomingOrder,
+   upcomingUserQueueIndices,
+   userQueueInsertionIndex,
++  withoutDuplicates,
+   type QueueEntry,
+   type QueueTier,
+ } from './timeline';
+@@ -173,3 +174,15 @@ describe('QueueTimeline', () => {
+     expect(result).not.toEqual([0, 1, 2]);
+   });
+ });
++
++describe('withoutDuplicates', () => {
++  const queue = ['played', 'now', 'later', 'other'].map((id) => asEntry(track(id), 'context', null));
++  const after = (...added: string[]) => {
++    const { adding, timeline } = withoutDuplicates(added.map((id) => track(id)), queue, 1);
++    return [ids(adding), timeline.map((entry) => entry.track.videoId)];
++  };
++
++  it('moves a song that was coming up', () => expect(after('later')).toEqual([['later'], ['played', 'now', 'other']]));
++  it('doesn’t queue the playing song, nor one song twice', () => expect(after('now', 'new', 'new')).toEqual([['new'], ['played', 'now', 'later', 'other']]));
++  it('leaves what has played alone', () => expect(after('played')).toEqual([['played'], ['played', 'now', 'later', 'other']]));
++});
+diff --git a/app/src/playback/queue/timeline.ts b/app/src/playback/queue/timeline.ts
+index 2caa3b2..e05da95 100644
+--- a/app/src/playback/queue/timeline.ts
++++ b/app/src/playback/queue/timeline.ts
+@@ -83,6 +83,18 @@ export function buildOneOffQueue(
+   return [asEntry(track, 'context', source), ...upcomingUserQueue(current, currentIndex)];
+ }
+ 
++/**
++ * "No duplicates in the queue" (the iPhone's PlaybackQueueController.withoutDuplicates): the song
++ * that is playing isn't queued again, and what is added leaves its later place in the queue, so it
++ * moves instead of playing twice.
++ */
++export function withoutDuplicates(adding: readonly Track[], timeline: readonly QueueEntry[], currentIndex: number): { adding: Track[]; timeline: QueueEntry[] } {
++  const seen = new Set([timeline[currentIndex]?.track.videoId]);
++  const kept = adding.filter(({ videoId }) => !seen.has(videoId) && seen.add(videoId));
++  const moving = new Set(kept.map((track) => track.videoId));
++  return { adding: kept, timeline: timeline.filter((entry, i) => i <= currentIndex || !moving.has(entry.track.videoId)) };
++}
++
+ /**
+  * Where hand-queued tracks go: "Play Next" at the head of the user queue
+  * (straight after the current track), "Add to Queue" at its tail, ahead of
 diff --git a/app/src/playback/trackLog.ts b/app/src/playback/trackLog.ts
 index 2b0482f..68885e4 100644
 --- a/app/src/playback/trackLog.ts
@@ -2214,6 +2512,51 @@ index bf0745c..ec59e5c 100644
    );
  
    // Refs for measuring the 5 stage icon centers and driving canvas + label activation without React re-renders.
+diff --git a/app/src/shell/FullScreenPlayer.tsx b/app/src/shell/FullScreenPlayer.tsx
+index 43bdd90..9b2f8a9 100644
+--- a/app/src/shell/FullScreenPlayer.tsx
++++ b/app/src/shell/FullScreenPlayer.tsx
+@@ -25,6 +25,7 @@ import { useDownloads } from '@/playback/downloadedStore';
+ import { usePlayer } from '@/state/player';
+ import { useUi } from '@/state/ui';
+ import { desktop } from '@/desktop';
++import { usePreferences } from '@/state/preferences';
+ import { useHasVideo } from '@/state/video';
+ import { useLyrics } from '@/lyrics/useLyrics';
+ import { Credits, PageLink, pageLink } from './Lcd';
+@@ -357,6 +358,7 @@ export function FullScreenPlayer() {
+   const playing = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
+   const fullScreenPhase = useUi((s) => s.fullScreenPhase);
+   const fullScreenTheme = useUi((s) => s.fullScreenTheme);
++  const black = usePreferences((s) => s.pureBlack && s.pureBlackPlayer);
+   const modalOpen = useUi((s) => s.modalDepth > 0);
+   const panel = useUi((s) => s.fullScreenPanel);
+   const setPanel = useUi((s) => s.setFullScreenPanel);
+@@ -808,13 +810,17 @@ export function FullScreenPlayer() {
+         onPointerDown={handleTopPullDown}
+         onKeyDown={wake}
+       >
+-      <MeshBackdrop
+-        artworkUrl={nowPlaying.artworkUrl}
+-        playing={playing && !theater}
+-        active={settled && !theater}
+-        paused={isClosing}
+-        variant={fullScreenTheme}
+-      />
++      {black ? (
++        <div className="pointer-events-none absolute inset-0 bg-black" />
++      ) : (
++        <MeshBackdrop
++          artworkUrl={nowPlaying.artworkUrl}
++          playing={playing && !theater}
++          active={settled && !theater}
++          paused={isClosing}
++          variant={fullScreenTheme}
++        />
++      )}
+       {theater && (
+         <div className="pointer-events-none absolute inset-0 animate-fade-in bg-black">
+           <VideoSurface fit="contain" className="size-full" />
 diff --git a/app/src/shell/LyricsPanel.tsx b/app/src/shell/LyricsPanel.tsx
 index ed16fbd..751c2f2 100644
 --- a/app/src/shell/LyricsPanel.tsx
@@ -2559,10 +2902,28 @@ index 082a84f..dbdaaa8 100644
    if (stated) return artistHref(stated.id)!;
    const found = await queryClient
 diff --git a/app/src/state/player.ts b/app/src/state/player.ts
-index 10bfb24..3694b43 100644
+index 10bfb24..95cbb4f 100644
 --- a/app/src/state/player.ts
 +++ b/app/src/state/player.ts
-@@ -30,7 +30,16 @@ import { toast } from '@/state/toast';
+@@ -4,7 +4,8 @@ import type { Track } from '@/data/music/types';
+ import { extensionQueryKey } from '@/extension/useExtension';
+ import { artworkAtPixels } from '@/lib/artwork';
+ import { queryClient } from '@/lib/queryClient';
+-import { extendStation } from '@/playback/queue/builder';
++import { extendStation, type Candidate } from '@/playback/queue/builder';
++import { useHidden, usePreferences } from '@/state/preferences';
+ import {
+   applyJump,
+   asEntry,
+@@ -18,6 +19,7 @@ import {
+   shuffledUpcomingOrder,
+   upcomingUserQueueIndices,
+   userQueueInsertionIndex,
++  withoutDuplicates,
+   type QueueEntry,
+   type QueueSource,
+ } from '@/playback/queue/timeline';
+@@ -30,7 +32,16 @@ import { toast } from '@/state/toast';
  import { equalPowerCrossfade } from '@/playback/equalPowerFade';
  import { hasLocalDownload } from '@/playback/downloadedStore';
  import { useKaraoke } from '@/playback/karaoke/store';
@@ -2579,7 +2940,7 @@ index 10bfb24..3694b43 100644
  import { trackLog } from '@/playback/trackLog';
  import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
  import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
-@@ -206,6 +215,11 @@ interface Deck {
+@@ -206,6 +217,11 @@ interface Deck {
    audio: HTMLAudioElement;
    /** The crossfade's share of the volume, 0–1. */
    gain: number;
@@ -2591,7 +2952,7 @@ index 10bfb24..3694b43 100644
  }
  
  let decks: Deck[] | null = null;
-@@ -375,7 +389,20 @@ function getDecks(): Promise<Deck[]> {
+@@ -375,7 +391,20 @@ function getDecks(): Promise<Deck[]> {
        // is fetched with CORS (prompt §6, the Web Audio caveat).
        audio.crossOrigin = 'anonymous';
        const engine = new YouTubeEngine(audio);
@@ -2613,7 +2974,7 @@ index 10bfb24..3694b43 100644
        engine.onFatal = (videoId, message) => {
          if (decks?.[active] !== deck) return;
          trackLog.e(`stopped: ${message}`, videoId);
-@@ -458,18 +485,45 @@ function applyVolumes() {
+@@ -458,18 +487,45 @@ function applyVolumes() {
    }
    exclusiveMuteHold = false;
    const level = (muted ? 0 : Math.min(1, Math.max(0, volume))) * sleepGain;
@@ -2662,7 +3023,7 @@ index 10bfb24..3694b43 100644
  
  // ---- AutoMix (playback/automix): the two decks routed through Web Audio, mixed like a DJ ----
  
-@@ -493,6 +547,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
+@@ -493,6 +549,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
            if (partyHooks?.inParty()) return null;
            // Nor under Karaoke: the cut runs on the front deck only (the setting stays as it is).
            if (useKaraoke.getState().on) return null;
@@ -2671,7 +3032,7 @@ index 10bfb24..3694b43 100644
            const { queue, index, status } = usePlayer.getState();
            const entry = queue[index];
            return entry && status === 'playing' ? queued(entry) : null;
-@@ -626,6 +682,99 @@ useKaraoke.subscribe((state, before) => {
+@@ -626,6 +684,99 @@ useKaraoke.subscribe((state, before) => {
    });
  });
  
@@ -2771,7 +3132,7 @@ index 10bfb24..3694b43 100644
  /** syncAutomix held the mix back until something plays. */
  let automixDeferred = false;
  
-@@ -642,8 +791,9 @@ function syncAutomix() {
+@@ -642,8 +793,9 @@ function syncAutomix() {
    // A party never mixes, as on the phone (CrossfadeController.mixingHeld): every
    // member would start the next track at a moment of their own. Nor does Karaoke, whose
    // cut runs on the front deck only.
@@ -2782,7 +3143,7 @@ index 10bfb24..3694b43 100644
      return;
    }
    // A live AudioContext opened while nothing plays (a startup restore) would open the output device early,
-@@ -655,7 +805,7 @@ function syncAutomix() {
+@@ -655,7 +807,7 @@ function syncAutomix() {
    }
    void ensureAutomix().then((g) => {
      const current = usePlayer.getState();
@@ -2791,7 +3152,25 @@ index 10bfb24..3694b43 100644
      void g.ctx.resume();
      g.dj.transitionBars = current.automixBars;
      g.dj.mixSameAlbum = current.automixSameAlbum;
-@@ -1198,6 +1348,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -964,7 +1116,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+     if (activeRemote) {
+       const { fetchRadio } = await import('@/data/music/api');
+       const { candidates, seedIsVideo } = await fetchRadio(track.videoId).catch(() => ({ candidates: [], seedIsVideo: false }));
+-      const extra = extendStation([track], candidates, RADIO_LENGTH, seedIsVideo && !musicOnlyActive());
++      const extra = extendStation([track], notHidden(candidates), RADIO_LENGTH, seedIsVideo && !musicOnlyActive());
+       const stillRemote = remote();
+       if (stillRemote) {
+         stillRemote.playTracks([track, ...extra], 0);
+@@ -995,7 +1147,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+       if (myRadioToken !== radioToken || !now.radioActive || now.queue[now.index]?.track.videoId !== track.videoId) return;
+       const extra = extendStation(
+         now.queue.map((e) => e.track),
+-        candidates,
++        notHidden(candidates),
+         RADIO_LENGTH,
+         seedIsVideo && !musicOnlyActive(),
+       );
+@@ -1198,6 +1350,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
      cancelCrossfade();
      const limit = front.engine.durationSec();
      const clamped = Math.max(0, limit > 0 ? Math.min(seconds, limit) : seconds);
@@ -2799,7 +3178,32 @@ index 10bfb24..3694b43 100644
      front.engine.seekControl(clamped);
      graph?.dj.noteSeek(clamped);
      updatePositionState();
-@@ -2300,7 +2451,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
+@@ -1352,9 +1505,14 @@ function positions(queue: readonly QueueEntry[]): Map<string, number> {
+   return new Map(queue.map((e, i) => [e.entryId, i]));
+ }
+ 
++/** Radio and AutoPlay leave the hidden songs out, as on the iPhone. */
++const notHidden = (candidates: Candidate[]): Candidate[] => candidates.filter(({ track }) => !useHidden.getState().ids.has(track.videoId));
++
+ function insertUser(tracks: Track[], source: QueueSource | null, isNext: boolean) {
++  let { queue } = usePlayer.getState();
++  const { index } = usePlayer.getState();
++  if (usePreferences.getState().noDuplicates) ({ adding: tracks, timeline: queue } = withoutDuplicates(tracks, queue, index));
+   if (!tracks.length) return;
+-  const { queue, index } = usePlayer.getState();
+   const entries = tracks.map((t) => asEntry(t, 'user', source));
+   if (index < 0) {
+     usePlayer.setState({ queue: entries });
+@@ -1754,7 +1912,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
+       const current = usePlayer.getState();
+       const extra = extendStation(
+         current.queue.map((e) => e.track),
+-        candidates,
++        notHidden(candidates),
+         needed,
+         // Music-only stations stay on catalogue cuts even when a video seeded them.
+         seedIsVideo && !musicOnlyActive(),
+@@ -2300,7 +2458,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
      streamInfo: `${track.format} via ${track.client}`,
      stream: { ...track.stream, client: track.client },
      format: track.format,
@@ -2808,7 +3212,7 @@ index 10bfb24..3694b43 100644
    };
    usePlayer.setState({ nowPlaying, error: null });
    updateMediaSession(nowPlaying);
-@@ -2452,13 +2603,29 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
+@@ -2452,13 +2610,29 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
  function bindElement(deck: Deck, n: number) {
    const element = deck.audio;
    const inFront = () => active === n;
@@ -2839,7 +3243,7 @@ index 10bfb24..3694b43 100644
    element.addEventListener('playing', () => {
      set('playing');
      if (inFront() && !remote() && automixDeferred) syncAutomix();
-@@ -2472,6 +2639,7 @@ function bindElement(deck: Deck, n: number) {
+@@ -2472,6 +2646,7 @@ function bindElement(deck: Deck, n: number) {
      handleFrontEnded();
    });
    element.addEventListener('timeupdate', () => {
@@ -2847,7 +3251,7 @@ index 10bfb24..3694b43 100644
      if (!inFront()) return;
      maybeCrossfade();
      ensureAutoplay();
-@@ -2834,6 +3002,20 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2834,6 +3009,20 @@ export async function prefetchRestoredTrack(): Promise<void> {
    }
  }
  
@@ -2886,6 +3290,29 @@ index 9c073ab..f1aa996 100644
  /*
   * The phone's lyric typeface (SF Pro Display, app/src/main/res/font), cut to
   * Latin, Greek and Cyrillic. Other scripts fall through to DM Sans and the
+diff --git a/app/src/styles/tokens.css b/app/src/styles/tokens.css
+index 581b747..deced53 100644
+--- a/app/src/styles/tokens.css
++++ b/app/src/styles/tokens.css
+@@ -223,6 +223,18 @@
+     --skeleton-shimmer: #ffffff14;
+ }
+ 
++/* Pure black, for OLED screens (state/preferences.ts): the page and what lies on it; menus keep their glass. */
++:root[data-theme='dark'][data-black] {
++    --pageBG: #000000;
++    --pageBG-rgb: 0, 0, 0;
++    --systemGray6: #0d0d0f;
++    --systemHeaderMaterialSover: #000000cc;
++    --glassMaterialBackground: #16161899;
++    --opaqueShelfBG: #111111;
++    --footerBg: #111111;
++    --genericJoeColor: #1a1a1a;
++}
++
+ /* Increased contrast: drop the translucency, as Apple's _IC tokens do. */
+ @media (prefers-contrast: more) {
+   :root {
 diff --git a/app/vite.config.ts b/app/vite.config.ts
 index 08698e0..62ac48d 100644
 --- a/app/vite.config.ts

@@ -12,6 +12,7 @@ import { useReplaySettings } from '@/playback/listening';
 import { QUALITY_STEPS, useQuality, type QualityStep } from '@/playback/quality';
 import { useSkipSilence } from '@/playback/skipSilence/store';
 import { CROSSFADE_CHOICES, isRemote, usePlayer, type RepeatMode } from '@/state/player';
+import { useHidden, usePreferences } from '@/state/preferences';
 import { useUi, type ThemePreference } from '@/state/ui';
 
 /**
@@ -34,11 +35,18 @@ export function heldSettings(): Record<string, string | number | boolean> {
   const addons = useAddons.getState();
   const lyrics = useLyricsSettings.getState();
   const ai = useAi.getState().settings;
+  const preferences = usePreferences.getState();
   return {
     audio_quality_wifi: useQuality.getState().step,
     theme_mode: useUi.getState().theme.toUpperCase(),
     crossfade_seconds: player.crossfadeSec,
     skip_silence: useSkipSilence.getState().on,
+    pure_black: preferences.pureBlack,
+    pure_black_player: preferences.pureBlackPlayer,
+    hide_recents: preferences.hideRecents,
+    hide_home_videos: preferences.hideHomeVideos,
+    queue_no_duplicates: preferences.noDuplicates,
+    hidden_songs_v1: useHidden.getState().text,
     smart_fade_enabled: player.automix,
     autoplay: player.autoplay,
     prefer_music_only: player.preferMusicOnly,
@@ -85,6 +93,14 @@ export function takeSettings(settings: ProfileChanges['settings']): void {
   if (usePlayer.getState().automix !== automix) player.setAutomix(automix);
 
   on('skip_silence', useSkipSilence.getState().setOn, useSkipSilence.getState().on);
+  const { change } = usePreferences.getState();
+  on('pure_black', (pureBlack) => change({ pureBlack }));
+  on('pure_black_player', (pureBlackPlayer) => change({ pureBlackPlayer }));
+  on('hide_recents', (hideRecents) => change({ hideRecents }));
+  on('hide_home_videos', (hideHomeVideos) => change({ hideHomeVideos }));
+  on('queue_no_duplicates', (noDuplicates) => change({ noDuplicates }));
+  const hidden = has('hidden_songs_v1', 'string');
+  if (hidden !== undefined) useHidden.getState().take(hidden);
   on('autoplay', player.setAutoplay, player.autoplay);
   on('prefer_music_only', player.setPreferMusicOnly, player.preferMusicOnly);
   on('show_nerd_stats', player.setShowNerdStats);
@@ -181,7 +197,7 @@ export function startProfile(): (() => void) | undefined {
         if (addons) takeAddons(addons);
         report(id);
       }),
-      ...[usePlayer, useQuality, useUi, useAddons, useLyricsSettings, useAppleSettings, useSpotifySettings, useAi, useReplaySettings].map((store) => store.subscribe(look)),
+      ...[usePlayer, useQuality, useUi, useAddons, useLyricsSettings, useAppleSettings, useSpotifySettings, useAi, useReplaySettings, useSkipSilence, usePreferences, useHidden].map((store) => store.subscribe(look)),
       queryClient.getQueryCache().subscribe((event) => {
         if (event.type === 'updated' && event.query.queryHash === JSON.stringify(ytAuthQueryKey)) look();
       }),

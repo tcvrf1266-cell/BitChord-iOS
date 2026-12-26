@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { pack, packState, unpackState } from './coding';
 import { Drive, DriveError, type Remote, type RemoteFile } from './drive';
 import type { State } from './merge';
 import { ProfileSync, type Host, type Kept, type ProfileView } from './sync';
-import { addonKey, changesOf, snapshotOf, type Holding, type SharedAddon } from './values';
+import { addonKey, changesOf, snapshotOf, type Holding, type SharedAddon, plistOf, textOfPlist } from './values';
 
 /** The hidden folder, as a map. */
 class Folder implements Remote {
@@ -337,5 +338,29 @@ describe('signing in', () => {
     await expect(drive(403, { error: 'access_denied' }).awaitApproval(code, () => false)).rejects.toMatchObject({ problem: 'declined' });
     await expect(drive(400, { error: 'invalid_grant' }).list()).rejects.toMatchObject({ problem: 'signed-out' });
     expect(await drive(200, {}).awaitApproval(code, () => true)).toBe(false);
+  });
+});
+
+describe('the iPhone’s lists', () => {
+  // Written by Python's plistlib, byte for byte what Apple writes for a piece of data alone.
+  it('are property lists holding one piece of data', () => {
+    expect(plistOf('[]')).toBe('YnBsaXN0MDBCW10IAAAAAAAAAQEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAs=');
+    expect(plistOf('x'.repeat(20))).toBe('YnBsaXN0MDBPEBR4eHh4eHh4eHh4eHh4eHh4eHh4eAgAAAAAAAABAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAHw==');
+    const mark = (length: number) => createHash('sha256').update(Buffer.from(plistOf('y'.repeat(length)), 'base64')).digest('hex').slice(0, 16);
+    expect([200, 40_000, 70_000].map(mark)).toEqual(['21b360a93175d1be', 'd47bdf1cee1e899a', '53c0d3b688fc27a4']);
+    for (const text of ['[]', 'à'.repeat(20), 'z'.repeat(300), 'z'.repeat(70_000)]) expect(textOfPlist(plistOf(text))).toBe(text);
+    expect(textOfPlist('')).toBeNull();
+    expect(textOfPlist(Buffer.from('bplist00'.padEnd(60, 'q')).toString('base64'))).toBeNull();
+  });
+
+  it('go from one computer to the other, and never back empty', async () => {
+    const folder = new Folder();
+    const [one, two] = [new Computer(folder), new Computer(folder)];
+    one.held.settings.hidden_songs_v1 = '[{"videoId":"a"}]';
+    two.held.settings.hidden_songs_v1 = '';
+    await one.sync.connect();
+    await two.sync.connect();
+    await one.sync.sync();
+    expect([one, two].map((computer) => computer.held.settings.hidden_songs_v1)).toEqual(['[{"videoId":"a"}]', '[{"videoId":"a"}]']);
   });
 });
