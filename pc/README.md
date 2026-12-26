@@ -101,6 +101,10 @@ the deck in an audio worklet. It stands back near a crossfade or an Automix blen
 then answers 403 partway into songs. A new one is asked for at the start when the last is older than three hours, and
 after a refusal, at most every ten minutes.
 
+When YouTube takes the anonymous visitor for a bot ("sign in to confirm you're not a bot"), nothing is held against the
+song: a signed-in listener's request goes out instead, as on the TV, and goes first for the next half hour; without an
+account the app goes on as a new visitor. See `BotWallError` in `playback/youtube/resolver.ts`.
+
 ## Downloads that keep themselves up to date
 
 `playback/autoDownload.ts`: "Download liked songs" and "Keep playlists updated", as on the iPhone. The two switches belong

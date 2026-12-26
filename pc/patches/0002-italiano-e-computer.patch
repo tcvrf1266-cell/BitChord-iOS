@@ -608,6 +608,41 @@ index 67796f6..7bbe10d 100644
  
  const variants = {
    // On the page: the same quiet grey circle as the artwork actions.
+diff --git a/app/src/components/Dialog.tsx b/app/src/components/Dialog.tsx
+index 53b2aba..60217f9 100644
+--- a/app/src/components/Dialog.tsx
++++ b/app/src/components/Dialog.tsx
+@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
+  * Automix warning, removing an addon) is one; so is anything that asks for
+  * input (adding an addon). Rendered into <body>, so it can sit anywhere.
+  *
+- * Escape and a click on the scrim call [onClose]. Given [onSubmit], the card
++ * Escape and a click on the scrim call [onClose]; with [keepOpen] the scrim doesn't. Given [onSubmit], the card
+  * is a form: Enter in a field submits it, and the primary button should be
+  * `type="submit"`.
+  */
+@@ -22,9 +22,11 @@ export interface DialogProps {
+   onSubmit?: () => void;
+   /** alertdialog for a question that interrupts; dialog for a task. */
+   role?: 'dialog' | 'alertdialog';
++  /** For one that opens by itself: a click meant for the page under it isn't an answer. */
++  keepOpen?: boolean;
+ }
+ 
+-export function Dialog({ title, description, children, actions, onClose, onSubmit, role = 'dialog' }: DialogProps) {
++export function Dialog({ title, description, children, actions, onClose, onSubmit, role = 'dialog', keepOpen = false }: DialogProps) {
+   const id = useId();
+ 
+   useEffect(() => {
+@@ -58,7 +60,7 @@ export function Dialog({ title, description, children, actions, onClose, onSubmi
+   return createPortal(
+     <div
+       className="fixed inset-0 z-(--z-modal) grid animate-fade place-items-center bg-scrim"
+-      onPointerDown={(e) => e.target === e.currentTarget && onClose()}
++      onPointerDown={(e) => !keepOpen && e.target === e.currentTarget && onClose()}
+     >
+       {onSubmit ? (
+         <form
 diff --git a/app/src/components/LiquidSwitch.tsx b/app/src/components/LiquidSwitch.tsx
 index 797287f..53c759f 100644
 --- a/app/src/components/LiquidSwitch.tsx
@@ -2901,19 +2936,20 @@ index 479a331..0a8bbd8 100644
  
    let t0 = from.timeline.ctxTimeAt(mix.mixOutTrackTime, now);
 diff --git a/app/src/playback/automix/fetchAudio.test.ts b/app/src/playback/automix/fetchAudio.test.ts
-index 946772d..3bd1ada 100644
+index 946772d..9a0a6bc 100644
 --- a/app/src/playback/automix/fetchAudio.test.ts
 +++ b/app/src/playback/automix/fetchAudio.test.ts
-@@ -43,6 +43,7 @@ vi.mock('@/playback/youtube/resolver', () => {
+@@ -43,6 +43,8 @@ vi.mock('@/playback/youtube/resolver', () => {
      resolvePlayer: (...args: unknown[]) => mockResolvePlayer(...args),
      excludeClient: (...args: unknown[]) => mockExcludeClient(...args),
      playerRequest: (...args: unknown[]) => mockPlayerRequest(...args),
 +    isDemoted: () => false,
++    accountGoesFirst: () => false,
      usesWebPo: (client: string) => client === 'YTMUSIC' || client === 'WEB' || client === 'MWEB',
    };
  });
 diff --git a/app/src/playback/automix/fetchAudio.ts b/app/src/playback/automix/fetchAudio.ts
-index 2019c35..56a4de8 100644
+index 2019c35..c8cb236 100644
 --- a/app/src/playback/automix/fetchAudio.ts
 +++ b/app/src/playback/automix/fetchAudio.ts
 @@ -8,7 +8,7 @@ import { fetchManifestAudio } from '@/playback/manifestFile';
@@ -2921,10 +2957,19 @@ index 2019c35..56a4de8 100644
  import { botguard } from '@/playback/youtube/botguard';
  import { getInnertube, getSignedInnertube } from '@/playback/youtube/innertube';
 -import { excludeClient, playerRequest, resolvePlayer, UnplayableError, usesWebPo, type PlayerClientName, type ResolvedPlayer } from '@/playback/youtube/resolver';
-+import { excludeClient, isDemoted, playerRequest, resolvePlayer, UnplayableError, usesWebPo, type PlayerClientName, type ResolvedPlayer } from '@/playback/youtube/resolver';
++import { accountGoesFirst, excludeClient, isDemoted, playerRequest, resolvePlayer, UnplayableError, usesWebPo, type PlayerClientName, type ResolvedPlayer } from '@/playback/youtube/resolver';
  
  /**
   * A picture wider than this is a music video; a square one is YouTube's art
+@@ -123,7 +123,7 @@ async function resolveDirectOrSabr(
+ ): Promise<DirectSource | { kind: 'sabr'; fallbacks: ResolvedPlayer[] }> {
+   const sabrFallbacks: ResolvedPlayer[] = [];
+   const attempts: { signed: boolean; skip: Set<PlayerClientName> }[] =
+-    premium && ytAuthSnapshot().signedIn
++    (premium && ytAuthSnapshot().signedIn) || accountGoesFirst()
+       ? [
+           { signed: true, skip: new Set(skipSigned) },
+           { signed: false, skip: new Set(skipUnsigned) },
 @@ -146,6 +146,7 @@ async function resolveDirectOrSabr(
          break;
        }
@@ -3125,6 +3170,19 @@ index 25a1092..8fdd454 100644
    if (!desktop?.downloads) return null;
    const savedPath = useDownloads.getState().downloaded[videoId];
    if (!savedPath) return null;
+diff --git a/app/src/playback/localPlayback.test.ts b/app/src/playback/localPlayback.test.ts
+index 2f63e74..6a3787e 100644
+--- a/app/src/playback/localPlayback.test.ts
++++ b/app/src/playback/localPlayback.test.ts
+@@ -92,6 +92,8 @@ vi.mock('./youtube/innertube', () => ({
+ vi.mock('./youtube/resolver', () => ({
+   CLIENT_ATTEMPTS: 1,
+   usesWebPo: () => false,
++  accountGoesFirst: () => false,
++  BotWallError: class extends Error {},
+   excludeClient: vi.fn(),
+   playerRequest: vi.fn(),
+   resolvePlayer: (...args: unknown[]) => mockResolvePlayer(...args),
 diff --git a/app/src/playback/queue/queue.test.ts b/app/src/playback/queue/queue.test.ts
 index 3f88318..127fa4c 100644
 --- a/app/src/playback/queue/queue.test.ts
@@ -3311,8 +3369,95 @@ index 9117251..c5781f3 100644
          shaka.net.NetworkingEngine.unregisterScheme('http');
          shaka.net.NetworkingEngine.unregisterScheme('https');
          shaka.net.NetworkingEngine.registerScheme(
+diff --git a/app/src/playback/youtube/engine.coldStart.test.ts b/app/src/playback/youtube/engine.coldStart.test.ts
+index 04cd0ff..ed12938 100644
+--- a/app/src/playback/youtube/engine.coldStart.test.ts
++++ b/app/src/playback/youtube/engine.coldStart.test.ts
+@@ -11,6 +11,9 @@ const botguardInitMock = vi.fn(async () => {});
+ const sameRecordingMock = vi.fn(() => true);
+ const worthSwappingMock = vi.fn(() => true);
+ 
++const visitorRefusedMock = vi.fn(async () => false);
++let signedInFlag = false;
++
+ const refuseUpgradesMock = vi.fn();
+ 
+ let directSourceStreamFlag = true;
+@@ -115,8 +118,11 @@ vi.mock('@/playback/exclusiveTransport', () => ({
+ vi.mock('./innertube', () => ({
+   getInnertube: () => getInnertubeMock(),
+   getSignedInnertube: () => getSignedInnertubeMock(),
++  visitorRefused: () => visitorRefusedMock(),
+ }));
+ 
++vi.mock('@/extension/useYtAuth', () => ({ ytAuthSnapshot: () => ({ signedIn: signedInFlag }) }));
++
+ vi.mock('./botguard', () => ({
+   botguard: { init: () => botguardInitMock() },
+ }));
+@@ -133,6 +139,7 @@ vi.mock('./resolver', async () => {
+   };
+ });
+ 
++import { BotWallError } from './resolver';
+ import { resetColdStartForTests, warmYouTubePlayback, YouTubeEngine, type LoadedTrack } from './engine';
+ 
+ function makeAudio() {
+@@ -201,6 +208,7 @@ const meta = {
+ describe('YouTubeEngine cold-start fast playback + background addon fusion', () => {
+   beforeEach(() => {
+     resetColdStartForTests();
++    signedInFlag = false;
+     directSourceStreamFlag = true;
+     playFromAddonsFlag = true;
+     exclusiveAudioRequestedFlag = false;
+@@ -221,6 +229,44 @@ describe('YouTubeEngine cold-start fast playback + background addon fusion', ()
+     worthSwappingMock.mockReturnValue(true);
+   });
+ 
++  describe('taken for a bot', () => {
++    const engineFor = () => {
++      const engine = new YouTubeEngine(makeAudio());
++      Object.assign(engine as unknown as Record<string, unknown>, {
++        ensurePlayer: vi.fn(async () => ({ unload: vi.fn(async () => {}) })),
++        startStream: vi.fn(async () => sampleLoaded('YTMUSIC', 'direct')),
++      });
++      return engine;
++    };
++
++    it('asks as the signed-in listener, once', async () => {
++      signedInFlag = true;
++      resolvePlayerMock.mockImplementation(async (_yt: unknown, _id: string, _skip: unknown, signed: boolean) => {
++        if (!signed) throw new BotWallError();
++        return { client: 'YTMUSIC', signed };
++      });
++      expect((await engineFor().load('song', { autoplay: true })).client).toBe('YTMUSIC');
++      expect(resolvePlayerMock.mock.calls.map((call) => call[3])).toEqual([false, true]);
++
++      resolvePlayerMock.mockClear();
++      resolvePlayerMock.mockRejectedValue(new BotWallError());
++      await expect(engineFor().load('song', { autoplay: true })).rejects.toThrow('Try again later');
++      expect(resolvePlayerMock).toHaveBeenCalledTimes(2);
++    });
++
++    it('goes on as a new visitor when nobody is signed in', async () => {
++      visitorRefusedMock.mockResolvedValueOnce(true);
++      resolvePlayerMock.mockRejectedValueOnce(new BotWallError());
++      await engineFor().load('song', { autoplay: true });
++      expect(resolvePlayerMock.mock.calls.map((call) => call[3])).toEqual([false, false]);
++
++      resolvePlayerMock.mockClear();
++      resolvePlayerMock.mockRejectedValue(new BotWallError());
++      await expect(engineFor().load('song', { autoplay: true })).rejects.toThrow('Sign in to YouTube Music');
++      expect(resolvePlayerMock).toHaveBeenCalledTimes(1);
++    });
++  });
++
+   it('starts YouTube fast on cold start even with Direct Source Stream enabled, then merges addon seamlessly', async () => {
+     let resolveAddon!: (value: typeof sampleStream | null) => void;
+     addonStreamForMock.mockImplementation(
 diff --git a/app/src/playback/youtube/engine.ts b/app/src/playback/youtube/engine.ts
-index 31617b1..43292f1 100644
+index 31617b1..80f640c 100644
 --- a/app/src/playback/youtube/engine.ts
 +++ b/app/src/playback/youtube/engine.ts
 @@ -5,10 +5,13 @@ import shaka from 'shaka-player/dist/shaka-player.compiled';
@@ -3338,7 +3483,7 @@ index 31617b1..43292f1 100644
  import { mimeTypeFor, MEDIA_SCHEME, proxied } from '@/addons/media';
  import { addonStreamFor, clearAddonLookups, isAddonKey, streamForKey, type ResolvedAddonStream } from '@/addons/resolve';
  import { activeAddons, ensureAddonsLoaded, lengthSlackSec, useAddons } from '@/addons/store';
-@@ -38,12 +41,14 @@ import {
+@@ -38,19 +41,25 @@ import {
    useUpgrades,
    worthSwapping,
  } from '@/addons/upgrade';
@@ -3354,7 +3499,9 @@ index 31617b1..43292f1 100644
    playerRequest,
    resolvePlayer,
    UnplayableError,
-@@ -51,6 +56,8 @@ import {
++  BotWallError,
++  accountGoesFirst,
+   type PlayerClientName,
    type ResolvedPlayer,
  } from './resolver';
  import { ShakaPlayerAdapter } from './ShakaPlayerAdapter';
@@ -3363,7 +3510,7 @@ index 31617b1..43292f1 100644
  
  /** What the engine knows about the track it loaded. */
  export interface LoadedTrack {
-@@ -101,6 +108,9 @@ export interface TrackMeta {
+@@ -101,6 +110,9 @@ export interface TrackMeta {
   */
  const LOOKUP_TIMEOUT_MS = 15_000;
  
@@ -3373,7 +3520,7 @@ index 31617b1..43292f1 100644
  export interface LoadOptions {
    startSec?: number;
    autoplay?: boolean;
-@@ -133,6 +143,8 @@ const targetOf = (meta: TrackMeta) => ({ title: meta.title, artist: meta.artist,
+@@ -133,6 +145,8 @@ const targetOf = (meta: TrackMeta) => ({ title: meta.title, artist: meta.artist,
  export interface VideoStream {
    videoId: string;
    manifest: string;
@@ -3382,7 +3529,7 @@ index 31617b1..43292f1 100644
    /** Width over height of the largest rendition, e.g. 16/9. */
    aspect: number;
    /** Every height the response offers, largest first: what the quality switcher lists. */
-@@ -213,12 +225,15 @@ export class YouTubeEngine {
+@@ -213,12 +227,15 @@ export class YouTubeEngine {
    private loading = false;
    private reverting = false;
    private current: { videoId: string; client: PlayerClientName; signed: boolean } | null = null;
@@ -3400,7 +3547,7 @@ index 31617b1..43292f1 100644
    /** A YouTube Music track playing YouTube's own copy: what a second look searches with, and the bitrate it has to beat. */
    private onYouTube: { videoId: string; meta: TrackMeta; kbps: number | null } | null = null;
    /** A local downloaded audio file is attached directly to this.audio (Shaka detached). */
-@@ -252,6 +267,9 @@ export class YouTubeEngine {
+@@ -252,6 +269,9 @@ export class YouTubeEngine {
    private trackAbort: AbortController | null = null;
    private preferredCodecs: string[];
  
@@ -3410,7 +3557,7 @@ index 31617b1..43292f1 100644
    /** Raised when a track can't be played at all, after every fallback. */
    onFatal: (videoId: string, message: string, permanent: boolean) => void = () => {};
    /** Raised when the engine moved a track to another client mid-playback. */
-@@ -382,6 +400,12 @@ export class YouTubeEngine {
+@@ -382,6 +402,12 @@ export class YouTubeEngine {
      // otherwise, which is Safari: unsupported, but it must not crash.
      const opus = typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported('audio/webm; codecs="opus"');
      this.preferredCodecs = opus ? ['opus', 'mp4a'] : ['mp4a'];
@@ -3423,7 +3570,7 @@ index 31617b1..43292f1 100644
    }
  
    private async ensurePlayer(): Promise<shaka.Player> {
-@@ -457,6 +481,7 @@ export class YouTubeEngine {
+@@ -457,6 +483,7 @@ export class YouTubeEngine {
    ): Promise<LoadedTrack> {
      const generation = ++this.generation;
      this.loading = true;
@@ -3431,7 +3578,7 @@ index 31617b1..43292f1 100644
      this.allowExclusive = allowExclusive;
      this.abandonTrack();
      const started = performance.now();
-@@ -474,11 +499,16 @@ export class YouTubeEngine {
+@@ -474,11 +501,16 @@ export class YouTubeEngine {
            } catch (error) {
              if (error instanceof SupersededError) throw error;
              this.clearLocalAudio();
@@ -3448,7 +3595,85 @@ index 31617b1..43292f1 100644
          } else if (videoId.startsWith('disk:')) {
            throw new UnplayableError('Downloaded file is missing from Music/BitChord/songs');
          }
-@@ -661,10 +691,25 @@ export class YouTubeEngine {
+@@ -554,10 +586,14 @@ export class YouTubeEngine {
+       // YouTube Premium audio: only a signed-in session is offered itag 774
+       // (~256 kbps Opus), so ask as the signed-in user first. If that route
+       // can't play the track, the anonymous one still can.
+-      let premiumRoute = premiumRouteActive();
+-      if (premiumRoute) {
+-        trackLog.i('YouTube Premium audio: asking signed in', videoId);
+-        // Warm anonymous session concurrently so any Premium fallback doesn't pay a second cold wait.
++      // The same when YouTube has just taken the anonymous visitor for a bot.
++      const premium = premiumRouteActive();
++      let accountRoute = premium || accountGoesFirst();
++      let askedSigned = accountRoute;
++      let askedAsNewVisitor = false;
++      if (accountRoute) {
++        trackLog.i(premium ? 'YouTube Premium audio: asking signed in' : 'asking signed in', videoId);
++        // Warm anonymous session concurrently so any fallback doesn't pay a second cold wait.
+         void getInnertube()
+           .then((anon) => {
+             this.yt ??= anon;
+@@ -568,9 +604,9 @@ export class YouTubeEngine {
+       } else {
+         yt = this.yt ??= await timed('InnerTube session', videoId, getInnertube);
+       }
+-      const leavePremiumRoute = async (why: string) => {
+-        trackLog.w(`YouTube Premium route failed (${why}); asking anonymously`, videoId);
+-        premiumRoute = false;
++      const leaveAccountRoute = async (why: string) => {
++        trackLog.w(`signed-in route failed (${why}); asking anonymously`, videoId);
++        accountRoute = false;
+         this.yt ??= await timed('InnerTube session', videoId, getInnertube);
+         yt = this.yt;
+         signed = false;
+@@ -581,17 +617,30 @@ export class YouTubeEngine {
+         try {
+           resolved = await timed('player request', videoId, () => resolvePlayer(yt, videoId, skip, signed));
+         } catch (error) {
+-          if (premiumRoute) {
+-            await leavePremiumRoute(describe(error));
++          if (accountRoute) {
++            await leaveAccountRoute(describe(error));
+             attempt = -1;
+             continue;
+           }
+           // An age gate is a verdict on the visitor, not the track: ask again
+           // as the signed-in user, through the extension (prompt §5.3).
+-          if (!(error instanceof UnplayableError && error.ageGated) || signed || !ytAuthSnapshot().signedIn) throw error;
+-          trackLog.i('age-restricted; asking again signed in', videoId);
++          // So is the wall for bots, which a new visitor id can get past too.
++          const walled = error instanceof BotWallError;
++          if (walled && !signed) {
++            const renewed = visitorRefused();
++            if (!ytAuthSnapshot().signedIn && !askedAsNewVisitor && (await renewed)) {
++              this.checkCurrent(generation);
++              askedAsNewVisitor = true;
++              skip.clear();
++              attempt = -1;
++              continue;
++            }
++          }
++          if (!(walled || (error instanceof UnplayableError && error.ageGated)) || signed || (walled && askedSigned) || !ytAuthSnapshot().signedIn) throw error;
++          trackLog.i(`${walled ? 'taken for a bot' : 'age-restricted'}; asking again signed in`, videoId);
+           yt = await timed('signed-in InnerTube session', videoId, getSignedInnertube);
+           signed = true;
++          askedSigned = true;
+           skip.clear();
+           attempt = -1;
+           continue;
+@@ -637,8 +686,8 @@ export class YouTubeEngine {
+           lastError = error;
+           skip.add(resolved.client);
+           excludeClient(videoId, resolved.client, `streaming failed: ${describe(error)}`, resolved.signed);
+-          if (premiumRoute && attempt === CLIENT_ATTEMPTS - 1) {
+-            await leavePremiumRoute(describe(error));
++          if (accountRoute && attempt === CLIENT_ATTEMPTS - 1) {
++            await leaveAccountRoute(describe(error));
+             attempt = -1;
+           }
+         }
+@@ -661,10 +710,26 @@ export class YouTubeEngine {
        }
        throw error;
      } finally {
@@ -3467,15 +3692,16 @@ index 31617b1..43292f1 100644
 +    await sleep(LOUDNESS_LOOKUP_DELAY_MS);
 +    const { on, figures } = useLoudness.getState();
 +    if (!on || figures.has(videoId) || generation !== this.generation) return;
-+    await getInnertube()
-+      .then((yt) => resolvePlayer(yt, videoId))
++    const signed = accountGoesFirst();
++    await (signed ? getSignedInnertube() : getInnertube())
++      .then((yt) => resolvePlayer(yt, videoId, undefined, signed))
 +      .catch((error: unknown) => trackLog.d(`no loudness figure: ${describe(error)}`, videoId));
 +  }
 +
    private checkCurrent(generation: number) {
      if (generation !== this.generation) throw new SupersededError('Replaced by a newer load');
    }
-@@ -834,6 +879,7 @@ export class YouTubeEngine {
+@@ -834,6 +899,7 @@ export class YouTubeEngine {
    ): Promise<LoadedTrack> {
      const generation = ++this.generation;
      this.loading = true;
@@ -3483,7 +3709,7 @@ index 31617b1..43292f1 100644
      this.allowExclusive = allowExclusive;
      this.abandonTrack();
      try {
-@@ -883,9 +929,10 @@ export class YouTubeEngine {
+@@ -883,9 +949,10 @@ export class YouTubeEngine {
        this.adapter?.dispose();
        this.adapter = null;
        this.current = null;
@@ -3495,7 +3721,7 @@ index 31617b1..43292f1 100644
  
        const nativeState = exclusive.state;
        const durationSec = meta?.durationSec ?? stream.durationSec ?? Math.round(nativeState.durationSec || 0);
-@@ -1041,6 +1088,43 @@ export class YouTubeEngine {
+@@ -1041,6 +1108,43 @@ export class YouTubeEngine {
      return swapped;
    }
  
@@ -3539,7 +3765,7 @@ index 31617b1..43292f1 100644
    /**
     * "Revert to original": the playing substitute back to YouTube's own
     * upload, where it is, and kept there (no lookup or second look) until the
-@@ -1091,7 +1175,7 @@ export class YouTubeEngine {
+@@ -1091,7 +1195,7 @@ export class YouTubeEngine {
      this.adapter?.dispose();
      this.adapter = null;
      this.current = null;
@@ -3548,7 +3774,7 @@ index 31617b1..43292f1 100644
      // The SABR adapter's dispose() unregisters Shaka's http(s) schemes; the addon's go through ours too.
      for (const scheme of ['http', 'https', MEDIA_SCHEME]) {
        shaka.net.NetworkingEngine.registerScheme(scheme, shaka.net.HttpFetchPlugin.parse, shaka.net.NetworkingEngine.PluginPriority.FALLBACK);
-@@ -1099,6 +1183,7 @@ export class YouTubeEngine {
+@@ -1099,6 +1203,7 @@ export class YouTubeEngine {
      this.proxyMedia = true;
      this.onYouTube = null;
      this.addonPlaying = { key, meta, retried: this.addonPlaying?.key === key ? this.addonPlaying.retried : false };
@@ -3556,7 +3782,7 @@ index 31617b1..43292f1 100644
      // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
      this.audio.muted = !autoplay;
  
-@@ -1344,24 +1429,29 @@ export class YouTubeEngine {
+@@ -1344,24 +1449,29 @@ export class YouTubeEngine {
      this.adapter?.dispose();
      this.adapter = null;
      this.current = { videoId, client, signed };
@@ -3592,7 +3818,7 @@ index 31617b1..43292f1 100644
  
      if (autoplay) {
        this.audio.muted = false;
-@@ -1388,7 +1478,7 @@ export class YouTubeEngine {
+@@ -1388,7 +1498,7 @@ export class YouTubeEngine {
        addon: null,
        format,
        stream: { ...selected.stats, mode },
@@ -3601,7 +3827,7 @@ index 31617b1..43292f1 100644
      };
    }
  
-@@ -1435,35 +1525,81 @@ export class YouTubeEngine {
+@@ -1435,35 +1545,81 @@ export class YouTubeEngine {
     * manifest cut down to them.
     */
    async videoStream(height: number | null = null, maxHeight: number | null = null): Promise<VideoStream | null> {
@@ -3692,7 +3918,7 @@ index 31617b1..43292f1 100644
      const streaming = info.streaming_data!;
      const sessionClient = yt.session.context.client;
      // Kira and googlevideo's example describe the session's own client here.
-@@ -1506,19 +1642,20 @@ export class YouTubeEngine {
+@@ -1506,19 +1662,20 @@ export class YouTubeEngine {
      });
  
      adapter.attach(player);
@@ -3719,7 +3945,7 @@ index 31617b1..43292f1 100644
      const tracks = player.getVariantTracks().filter((t) => !/drc/i.test(t.originalAudioId ?? ''));
      const statsOf = (t: shaka.extern.Track) => ({
        codec: codecName(t.audioCodec),
-@@ -1528,9 +1665,8 @@ export class YouTubeEngine {
+@@ -1528,9 +1685,8 @@ export class YouTubeEngine {
        channels: t.channelsCount,
      });
      for (const codec of this.preferredCodecs) {
@@ -3731,7 +3957,7 @@ index 31617b1..43292f1 100644
        if (best) {
          if (!best.active) player.selectVariantTrack(best, true);
          const itag = (best.originalAudioId ?? '').split('-')[0];
-@@ -1581,6 +1717,11 @@ export class YouTubeEngine {
+@@ -1581,6 +1737,11 @@ export class YouTubeEngine {
      // Recover once per track and client; later errors from the same stream are echoes.
      this.current = null;
      excludeClient(current.videoId, current.client, `stream error ${error.code}`, current.signed);
@@ -3743,7 +3969,7 @@ index 31617b1..43292f1 100644
      const resumeAt = this.audio.currentTime;
      const wasPlaying = !this.audio.paused;
      this.load(current.videoId, { startSec: resumeAt, autoplay: wasPlaying })
-@@ -1619,7 +1760,7 @@ export class YouTubeEngine {
+@@ -1619,7 +1780,7 @@ export class YouTubeEngine {
      this.adapter?.dispose();
      this.adapter = null;
      this.current = null;
@@ -3752,7 +3978,7 @@ index 31617b1..43292f1 100644
      this.proxyMedia = false;
      this.addonPlaying = null;
      this.onYouTube = null;
-@@ -1701,7 +1842,7 @@ export class YouTubeEngine {
+@@ -1701,7 +1862,7 @@ export class YouTubeEngine {
        author: local.meta?.track.artists.map((a) => a.name).join(', ') || meta?.artist || '',
        durationSec,
        thumbnails: artwork ? [{ url: artwork, width: 0, height: 0 }] : [],
@@ -3761,7 +3987,7 @@ index 31617b1..43292f1 100644
        addon: null,
        format,
        stream: {
-@@ -1723,7 +1864,7 @@ export class YouTubeEngine {
+@@ -1723,7 +1884,7 @@ export class YouTubeEngine {
      this.allowExclusive = true;
      this.abandonTrack();
      this.current = null;
@@ -3770,7 +3996,7 @@ index 31617b1..43292f1 100644
      this.addonPlaying = null;
      await this.clearExclusiveSessionAsync();
      this.audio.muted = false;
-@@ -1753,16 +1894,31 @@ function codecName(codec: string | null): string | null {
+@@ -1753,16 +1914,31 @@ function codecName(codec: string | null): string | null {
  }
  
  /** Whether the response carries audio URLs to fetch directly (VISIONOS does; the web clients only offer SABR). */
@@ -3811,7 +4037,7 @@ index 31617b1..43292f1 100644
  
  const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 diff --git a/app/src/playback/youtube/innertube.ts b/app/src/playback/youtube/innertube.ts
-index e5a4464..d0a0ec3 100644
+index e5a4464..6301f2a 100644
 --- a/app/src/playback/youtube/innertube.ts
 +++ b/app/src/playback/youtube/innertube.ts
 @@ -1,7 +1,9 @@
@@ -3846,9 +4072,9 @@ index e5a4464..d0a0ec3 100644
    return instance;
  }
  
-+/** googlevideo refused a song of the anonymous instance: its next ones go out as a new visitor. */
-+export async function visitorRefused(): Promise<void> {
-+  if (instance) await renewVisitor(await instance, askForVisitor, 'the last one was refused');
++/** YouTube refused the anonymous instance: it goes on as a new visitor. False when there is none to be had yet. */
++export async function visitorRefused(): Promise<boolean> {
++  return !!instance && renewVisitor(await instance, askForVisitor, 'the last one was refused');
 +}
 +
 +/** A session of its own, straight from YouTube (sw.js_data), of which only the visitor id is kept. */
@@ -3898,19 +4124,63 @@ index 535689a..52b7289 100644
 +  return useYoutubePremium.getState().enabled && youtubeMaxKbps() === null && ytAuthSnapshot().signedIn;
  }
 diff --git a/app/src/playback/youtube/resolver.ts b/app/src/playback/youtube/resolver.ts
-index 469b19c..2fb0c88 100644
+index 469b19c..6aadf30 100644
 --- a/app/src/playback/youtube/resolver.ts
 +++ b/app/src/playback/youtube/resolver.ts
-@@ -1,4 +1,5 @@
+@@ -1,4 +1,6 @@
  import type { ApiResponse, Innertube, YT } from 'youtubei.js/web';
++import { ytAuthSnapshot } from '@/extension/useYtAuth';
 +import { noteLoudness } from '../loudness';
  import { trackLog } from '../trackLog';
  import { botguard } from './botguard';
  
-@@ -114,6 +115,57 @@ export function excludeClient(videoId: string, client: PlayerClientName, why: st
+@@ -62,6 +64,23 @@ export class UnplayableError extends Error {
+   }
+ }
+ 
++/**
++ * YouTube asked the anonymous visitor to sign in and prove it isn't a bot. That is about this
++ * connection, not the track, so nothing is remembered against the track: a signed-in request,
++ * a new visitor id or an hour's quiet gets past it.
++ */
++export class BotWallError extends Error {
++  override readonly name = 'BotWallError';
++
++  constructor() {
++    super(
++      ytAuthSnapshot().signedIn
++        ? 'YouTube is refusing songs on this connection for now. Try again later.'
++        : 'YouTube wants a signed-in listener on this connection for now. Sign in to YouTube Music, or try again later.',
++    );
++  }
++}
++
+ /** A client answered OK, with a stream to play (direct URLs, a SABR URL, or both). */
+ export interface ResolvedPlayer {
+   videoId: string;
+@@ -114,6 +133,76 @@ export function excludeClient(videoId: string, client: PlayerClientName, why: st
    entries.set(client, Date.now() + EXCLUDE_MS);
  }
  
++// ---- Anonymous visitors turned away --------------------------------------------------
++
++/** How long the signed-in user goes first after the anonymous visitor was turned away. */
++export const WALL_MS = 30 * 60_000;
++let walledUntil = 0;
++
++/**
++ * Whether to ask as the signed-in user first, as the phones and the TV do: the anonymous visitor
++ * was turned away a moment ago, and asking it again for every song only keeps the wall up.
++ */
++export function accountGoesFirst(now = Date.now()): boolean {
++  return walledUntil > now && ytAuthSnapshot().signedIn;
++}
++
++function noteWall(up: boolean) {
++  if (up && walledUntil <= Date.now()) trackLog.w('YouTube takes the anonymous visitor for a bot: signed-in requests go first for half an hour');
++  walledUntil = up ? Date.now() + WALL_MS : 0;
++}
++
 +// ---- Clients refused in the middle of songs ---------------------------------------
 +
 +const REFUSED_KEY = 'bitchord:youtube:refused-mid-song';
@@ -3965,7 +4235,7 @@ index 469b19c..2fb0c88 100644
  /** Debug override (Debug page): localStorage "bitchord:debug:clients" = "YTMUSIC,WEB". */
  export const DEBUG_CLIENTS_KEY = 'bitchord:debug:clients';
  
-@@ -122,7 +174,7 @@ function clientOrder(): readonly PlayerClientName[] {
+@@ -122,7 +211,7 @@ function clientOrder(): readonly PlayerClientName[] {
      ?.split(',')
      .map((c) => c.trim())
      .filter((c): c is PlayerClientName => (CLIENT_ORDER as readonly string[]).includes(c));
@@ -3974,16 +4244,28 @@ index 469b19c..2fb0c88 100644
  }
  
  /**
-@@ -181,7 +233,7 @@ export async function playerRequest(
+@@ -146,6 +235,7 @@ export function clientsFor(videoId: string, signed = false): PlayerClientName[]
+ export function onSessionChanged() {
+   unplayable.clear();
+   excluded.clear();
++  walledUntil = 0;
  }
  
+ // ---- The player request ------------------------------------------------------
+@@ -180,8 +270,11 @@ export async function playerRequest(
+   });
+ }
+ 
++/** Also starts "sign in to confirm", as an age gate does: look for this one first. */
++const BOT_WALL = /not a bot|(essere|sei) un bot/;
++
  /** Why a playability status is a verdict on the track rather than on the client, or null if it isn't. */
 -const AGE_GATE = /confirm your age|age-restricted|inappropriate for some users|sign in to confirm/;
 +const AGE_GATE = /confirm your age|age-restricted|inappropriate for some users|sign in to confirm|limiti di età|conferma la tua età|non appropriato/;
  
  function permanentReason(status: string | undefined, reason: string | undefined, signedIn: boolean): string | null {
    const text = (reason ?? '').toLowerCase();
-@@ -190,14 +242,24 @@ function permanentReason(status: string | undefined, reason: string | undefined,
+@@ -190,14 +283,24 @@ function permanentReason(status: string | undefined, reason: string | undefined,
        ? 'YouTube won’t serve this age-restricted track to this account. Check the account’s age is verified on YouTube.'
        : 'This track is age-restricted. Sign in to YouTube Music in this browser to play it.';
    }
@@ -4012,17 +4294,45 @@ index 469b19c..2fb0c88 100644
  /**
   * Walks the clients until one answers OK. Each refusal is logged; if every
   * client refuses for a reason that is about the track, the verdict is
-@@ -231,7 +293,9 @@ export async function resolvePlayer(
+@@ -220,6 +323,7 @@ export async function resolvePlayer(
+   let lastReason = 'No YouTube client would play this track';
+   let permanent: string | null = null;
+   let ageGated = false;
++  let walled = false;
+ 
+   for (const client of candidates) {
+     const started = performance.now();
+@@ -231,11 +335,19 @@ export async function resolvePlayer(
        const streaming = info.streaming_data;
        const playable = !!streaming?.server_abr_streaming_url || !!streaming?.adaptive_formats.some((f) => f.has_audio && !f.has_video);
        if (status === 'OK' && playable) {
 -        trackLog.d(`${client}${signed ? ' (signed in)' : ''} answered OK in ${ms}ms`, videoId);
 +        const loudnessDb = loudnessOf(info);
 +        noteLoudness(videoId, loudnessDb);
++        if (!signed) noteWall(false);
 +        trackLog.d(`${client}${signed ? ' (signed in)' : ''} answered OK in ${ms}ms, loudness ${loudnessDb?.toFixed(1) ?? '?'} dB`, videoId);
          return { videoId, client, info, yt, signed };
        }
        const reason = info.playability_status?.reason ?? (status === 'OK' ? 'no audio stream in the response' : status ?? 'no status');
+       lastReason = reason;
++      if (BOT_WALL.test(reason.toLowerCase())) {
++        walled = true;
++        trackLog.w(`${client}${signed ? ' (signed in)' : ''} takes this for a bot (${ms}ms)`, videoId);
++        continue;
++      }
+       const verdict = permanentReason(status, reason, signed);
+       if (verdict) {
+         permanent = verdict;
+@@ -252,5 +364,9 @@ export async function resolvePlayer(
+     rememberUnplayable(videoId, signed, permanent, ageGated);
+     throw new UnplayableError(permanent, ageGated);
+   }
++  if (walled) {
++    if (!signed) noteWall(true);
++    throw new BotWallError();
++  }
+   throw new Error(lastReason);
+ }
 diff --git a/app/src/playback/youtube/shakaHelpers.ts b/app/src/playback/youtube/shakaHelpers.ts
 index ccac6d1..3e77607 100644
 --- a/app/src/playback/youtube/shakaHelpers.ts
@@ -4866,7 +5176,7 @@ index 4f3a53b..eb969c0 100644
    const fractionAt = (event: React.PointerEvent<HTMLElement>) => {
      const rect = event.currentTarget.getBoundingClientRect();
 diff --git a/app/src/state/player.ts b/app/src/state/player.ts
-index 10bfb24..4ea6c4b 100644
+index 10bfb24..6d1e751 100644
 --- a/app/src/state/player.ts
 +++ b/app/src/state/player.ts
 @@ -4,7 +4,8 @@ import type { Track } from '@/data/music/types';
@@ -4919,7 +5229,20 @@ index 10bfb24..4ea6c4b 100644
  }
  
  let decks: Deck[] | null = null;
-@@ -375,7 +393,20 @@ function getDecks(): Promise<Deck[]> {
+@@ -225,6 +243,12 @@ export function isRestoredPlayback(): boolean {
+ /** Background prefetch state for a restored/synced track before the user clicks Play. */
+ let prefetching: { token: number; videoId: string; startPlay: boolean; seekToSec: number | null } | null = null;
+ let prefetchedVideoId: string | null = null;
++/**
++ * A restored track that wouldn't load is left alone until Play is pressed, or this long: every
++ * sync asks for it again, which was nine refusals in the first six seconds of a start.
++ */
++const RESTORED_RETRY_MS = 10 * 60_000;
++let restoredFailed: { videoId: string; at: number } | null = null;
+ let applyingPrefetch = false;
+ 
+ /** Background read-ahead of the next upcoming track onto the spare deck while the front track plays. */
+@@ -375,7 +399,20 @@ function getDecks(): Promise<Deck[]> {
        // is fetched with CORS (prompt §6, the Web Audio caveat).
        audio.crossOrigin = 'anonymous';
        const engine = new YouTubeEngine(audio);
@@ -4941,7 +5264,7 @@ index 10bfb24..4ea6c4b 100644
        engine.onFatal = (videoId, message) => {
          if (decks?.[active] !== deck) return;
          trackLog.e(`stopped: ${message}`, videoId);
-@@ -458,18 +489,45 @@ function applyVolumes() {
+@@ -458,18 +495,45 @@ function applyVolumes() {
    }
    exclusiveMuteHold = false;
    const level = (muted ? 0 : Math.min(1, Math.max(0, volume))) * sleepGain;
@@ -4990,7 +5313,7 @@ index 10bfb24..4ea6c4b 100644
  
  // ---- AutoMix (playback/automix): the two decks routed through Web Audio, mixed like a DJ ----
  
-@@ -482,7 +540,7 @@ let mixLoaded: { videoId: string; track: LoadedTrack } | null = null;
+@@ -482,7 +546,7 @@ let mixLoaded: { videoId: string; track: LoadedTrack } | null = null;
  function ensureAutomix(): Promise<AutomixGraph | null> {
    const all = decks;
    if (!all) return Promise.resolve(null);
@@ -4999,7 +5322,7 @@ index 10bfb24..4ea6c4b 100644
      const built = createAutomixGraph(
        all.map((d) => d.audio),
        (routed) => ({
-@@ -493,6 +551,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
+@@ -493,6 +557,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
            if (partyHooks?.inParty()) return null;
            // Nor under Karaoke: the cut runs on the front deck only (the setting stays as it is).
            if (useKaraoke.getState().on) return null;
@@ -5008,7 +5331,7 @@ index 10bfb24..4ea6c4b 100644
            const { queue, index, status } = usePlayer.getState();
            const entry = queue[index];
            return entry && status === 'playing' ? queued(entry) : null;
-@@ -626,6 +686,99 @@ useKaraoke.subscribe((state, before) => {
+@@ -626,6 +692,99 @@ useKaraoke.subscribe((state, before) => {
    });
  });
  
@@ -5108,7 +5431,7 @@ index 10bfb24..4ea6c4b 100644
  /** syncAutomix held the mix back until something plays. */
  let automixDeferred = false;
  
-@@ -642,8 +795,9 @@ function syncAutomix() {
+@@ -642,8 +801,9 @@ function syncAutomix() {
    // A party never mixes, as on the phone (CrossfadeController.mixingHeld): every
    // member would start the next track at a moment of their own. Nor does Karaoke, whose
    // cut runs on the front deck only.
@@ -5119,7 +5442,7 @@ index 10bfb24..4ea6c4b 100644
      return;
    }
    // A live AudioContext opened while nothing plays (a startup restore) would open the output device early,
-@@ -655,7 +809,7 @@ function syncAutomix() {
+@@ -655,7 +815,7 @@ function syncAutomix() {
    }
    void ensureAutomix().then((g) => {
      const current = usePlayer.getState();
@@ -5128,7 +5451,7 @@ index 10bfb24..4ea6c4b 100644
      void g.ctx.resume();
      g.dj.transitionBars = current.automixBars;
      g.dj.mixSameAlbum = current.automixSameAlbum;
-@@ -860,6 +1014,12 @@ export interface RemoteHooks {
+@@ -860,6 +1020,12 @@ export interface RemoteHooks {
    shuffleForPhone(on: boolean): boolean;
  }
  
@@ -5141,7 +5464,7 @@ index 10bfb24..4ea6c4b 100644
  let remoteHooks: RemoteHooks | null = null;
  export function setRemoteHooks(hooks: RemoteHooks | null): void {
    remoteHooks = hooks;
-@@ -964,7 +1124,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -964,7 +1130,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
      if (activeRemote) {
        const { fetchRadio } = await import('@/data/music/api');
        const { candidates, seedIsVideo } = await fetchRadio(track.videoId).catch(() => ({ candidates: [], seedIsVideo: false }));
@@ -5150,7 +5473,7 @@ index 10bfb24..4ea6c4b 100644
        const stillRemote = remote();
        if (stillRemote) {
          stillRemote.playTracks([track, ...extra], 0);
-@@ -995,7 +1155,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -995,7 +1161,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
        if (myRadioToken !== radioToken || !now.radioActive || now.queue[now.index]?.track.videoId !== track.videoId) return;
        const extra = extendStation(
          now.queue.map((e) => e.track),
@@ -5159,7 +5482,7 @@ index 10bfb24..4ea6c4b 100644
          RADIO_LENGTH,
          seedIsVideo && !musicOnlyActive(),
        );
-@@ -1131,7 +1291,10 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -1131,7 +1297,10 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
      const audio = front?.audio ?? null;
      const exclusive = front?.engine.isExclusiveActive() ?? false;
      const { nowPlaying, status, index } = get();
@@ -5171,7 +5494,7 @@ index 10bfb24..4ea6c4b 100644
      if (prefetching && prefetching.videoId === nowPlaying.videoId) {
        prefetching.startPlay = !prefetching.startPlay;
        usePlayer.setState({ status: prefetching.startPlay ? 'loading' : 'paused' });
-@@ -1198,6 +1361,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -1198,6 +1367,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
      cancelCrossfade();
      const limit = front.engine.durationSec();
      const clamped = Math.max(0, limit > 0 ? Math.min(seconds, limit) : seconds);
@@ -5179,7 +5502,7 @@ index 10bfb24..4ea6c4b 100644
      front.engine.seekControl(clamped);
      graph?.dj.noteSeek(clamped);
      updatePositionState();
-@@ -1352,9 +1516,14 @@ function positions(queue: readonly QueueEntry[]): Map<string, number> {
+@@ -1352,9 +1522,14 @@ function positions(queue: readonly QueueEntry[]): Map<string, number> {
    return new Map(queue.map((e, i) => [e.entryId, i]));
  }
  
@@ -5195,7 +5518,7 @@ index 10bfb24..4ea6c4b 100644
    const entries = tracks.map((t) => asEntry(t, 'user', source));
    if (index < 0) {
      usePlayer.setState({ queue: entries });
-@@ -1736,9 +1905,9 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
+@@ -1736,9 +1911,9 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
    // Seeded from the playing track (loadAutoplayForCurrentTrack), not the queue's tail.
    const playing = queue[index]?.track;
    // An addon or disk-only track has no YouTube radio: the latest YouTube track before it seeds instead.
@@ -5207,7 +5530,7 @@ index 10bfb24..4ea6c4b 100644
      seed = queue
        .slice(0, index)
        .reverse()
-@@ -1754,7 +1923,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
+@@ -1754,7 +1929,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
        const current = usePlayer.getState();
        const extra = extendStation(
          current.queue.map((e) => e.track),
@@ -5216,7 +5539,7 @@ index 10bfb24..4ea6c4b 100644
          needed,
          // Music-only stations stay on catalogue cuts even when a video seeded them.
          seedIsVideo && !musicOnlyActive(),
-@@ -1796,8 +1965,8 @@ function ensureAutoplay() {
+@@ -1796,8 +1971,8 @@ function ensureAutoplay() {
    const { autoplay, repeat, queue, index, status } = usePlayer.getState();
    if (!autoplay || repeat !== 'off' || index < 0 || status !== 'playing' || partyHooks?.inParty()) return;
    if (index + 1 < queue.length || refilling) return;
@@ -5227,7 +5550,7 @@ index 10bfb24..4ea6c4b 100644
    const now = Date.now();
    if (now - lastEmptyRetry < EMPTY_RETRY_MS) return;
    lastEmptyRetry = now;
-@@ -1984,7 +2153,7 @@ const VERSION_FADE_MS = 1000;
+@@ -1984,7 +2159,7 @@ const VERSION_FADE_MS = 1000;
  export async function convertVersion(): Promise<void> {
    const { queue, index } = usePlayer.getState();
    const entry = queue[index];
@@ -5236,7 +5559,7 @@ index 10bfb24..4ea6c4b 100644
    const { otherVersionOf, markMissing, useVersionSwitch } = await import('@/playback/versionSwitch');
    if (useVersionSwitch.getState().switching) return;
    const stillHere = () => usePlayer.getState().queue[usePlayer.getState().index]?.entryId === entry.entryId;
-@@ -2300,7 +2469,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
+@@ -2300,7 +2475,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
      streamInfo: `${track.format} via ${track.client}`,
      stream: { ...track.stream, client: track.client },
      format: track.format,
@@ -5245,7 +5568,7 @@ index 10bfb24..4ea6c4b 100644
    };
    usePlayer.setState({ nowPlaying, error: null });
    updateMediaSession(nowPlaying);
-@@ -2452,13 +2621,29 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
+@@ -2452,13 +2627,29 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
  function bindElement(deck: Deck, n: number) {
    const element = deck.audio;
    const inFront = () => active === n;
@@ -5276,7 +5599,7 @@ index 10bfb24..4ea6c4b 100644
    element.addEventListener('playing', () => {
      set('playing');
      if (inFront() && !remote() && automixDeferred) syncAutomix();
-@@ -2472,6 +2657,7 @@ function bindElement(deck: Deck, n: number) {
+@@ -2472,6 +2663,7 @@ function bindElement(deck: Deck, n: number) {
      handleFrontEnded();
    });
    element.addEventListener('timeupdate', () => {
@@ -5284,7 +5607,7 @@ index 10bfb24..4ea6c4b 100644
      if (!inFront()) return;
      maybeCrossfade();
      ensureAutoplay();
-@@ -2492,6 +2678,22 @@ function bindElement(deck: Deck, n: number) {
+@@ -2492,6 +2684,22 @@ function bindElement(deck: Deck, n: number) {
  // ---- Media Session (prompt §5.2 step 6) ---------------------------------------------
  
  let handlersBound = false;
@@ -5307,7 +5630,7 @@ index 10bfb24..4ea6c4b 100644
  
  function updateMediaSession(track: NowPlaying | null) {
    if (!('mediaSession' in navigator)) return;
-@@ -2500,13 +2702,16 @@ function updateMediaSession(track: NowPlaying | null) {
+@@ -2500,13 +2708,16 @@ function updateMediaSession(track: NowPlaying | null) {
      session.metadata = null;
      return;
    }
@@ -5329,7 +5652,23 @@ index 10bfb24..4ea6c4b 100644
  
    if (handlersBound) return;
    handlersBound = true;
-@@ -2834,6 +3039,37 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2752,6 +2963,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
+   let entry = queue[index];
+   if (!entry || entry.track.videoId !== nowPlaying.videoId) return;
+   if (prefetchedVideoId === entry.track.videoId || prefetching?.videoId === entry.track.videoId) return;
++  if (restoredFailed?.videoId === entry.track.videoId && Date.now() - restoredFailed.at < RESTORED_RETRY_MS) return;
+ 
+   const token = ++loadToken;
+   const job = { token, videoId: entry.track.videoId, startPlay: false, seekToSec: null as number | null };
+@@ -2829,11 +3041,45 @@ export async function prefetchRestoredTrack(): Promise<void> {
+   } catch (error) {
+     if (prefetching === job) prefetching = null;
+     if (!(error instanceof Error && error.name === 'SupersededError')) {
++      restoredFailed = { videoId: entry.track.videoId, at: Date.now() };
+       trackLog.d(`prefetch skipped: ${String(error)}`, entry.track.videoId);
++      // Play was pressed meanwhile: that is a start like any other, and says so if it fails too.
++      if (job.startPlay && token === loadToken) void startAt(index, { startSec: job.seekToSec ?? startSec });
+     }
    }
  }
  

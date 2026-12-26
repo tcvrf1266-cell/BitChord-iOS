@@ -126,6 +126,7 @@ function ListeningQuiz() {
       <Dialog
         title="All set"
         description="BitChord will use the settings that suit how you listen. Each one can still be changed in Settings."
+        keepOpen
         onClose={close}
         actions={
           <>
@@ -146,6 +147,7 @@ function ListeningQuiz() {
       <Dialog
         title="Set up your sound"
         description="A few questions about how you listen, and BitChord picks the quality and the transitions that suit you. You can skip it now and take it any time from the bottom of Settings."
+        keepOpen
         onClose={close}
         actions={
           <>
@@ -167,6 +169,7 @@ function ListeningQuiz() {
     <Dialog
       title={question.title}
       description={`Question ${step} of ${QUESTIONS.length}`}
+      keepOpen
       onClose={close}
       actions={
         <>
