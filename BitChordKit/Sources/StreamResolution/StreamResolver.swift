@@ -232,7 +232,7 @@ public actor StreamResolver {
                 offered = true
                 let verdict = await probe.probe(found.url, headers: found.headers)
                 if verdict == .ok {
-                    await extractor.noteProbe(profileId: found.profileId, ok: true)
+                    await extractor.noteProbe(profileId: found.profileId, ok: true, pastBoundary: StreamURLProbe.readsPastAuthBoundary(found.url))
                     let stream = found.resolved
                     let allowed: Set<String> = requireM4a ? ["m4a"] : ["m4a", "webm"]
                     guard allowed.contains(stream.downloadExtension) else {
@@ -243,7 +243,7 @@ public actor StreamResolver {
                 // Not the embedded player: its URLs are refused for their first seconds whatever the id.
                 if verdict == .refused, !askedAgain, found.profileId != StreamClientProfile.webEmbedded.id {
                     askedAgain = true
-                    if await extractor.refreshIdentityAfterRefusal(videoId: videoId) {
+                    if await extractor.refreshIdentityAfterRefusal(of: found) {
                         TrackLog.w(Self.logCategory, "YouTube download: \(found.profileId)'s URL refused; "
                             + "asking it again with a fresh visitor id", about: videoId)
                         continue
@@ -338,12 +338,21 @@ public actor StreamResolver {
         var warmingUp: ExtractedStream?
         // The client whose refused URL was asked for again with a fresh visitor id, once a walk.
         var askedAgainWithNewIdentity: String?
+        // Whether a URL that got no answer was already tried a second time, once a walk.
+        var probedAgain = false
         // One more turn than there are clients: the ask after a fresh visitor id.
         for _ in 0..<(max(1, configuration.catalog.count) + 1) {
             switch await extractor.extract(videoId: videoId, selection: selection, skip: skip) {
             case .found(let found):
                 sawStream = true
-                let verdict = await probe.probe(found.url, headers: found.headers)
+                var verdict = await probe.probe(found.url, headers: found.headers)
+                // No answer is the connection's doing, not the client's. The one that works is worth
+                // a second try once the signal is back, before the ones that rarely do.
+                if verdict == .unreachable, !probedAgain, await extractor.canBeTheIdentity(found.profileId) {
+                    probedAgain = true
+                    TrackLog.d(Self.logCategory, "YouTube: \(found.profileId)'s URL gave no answer; trying it again", about: videoId)
+                    verdict = await probe.probe(found.url, headers: found.headers)
+                }
                 // The embedded player's URLs answer 403 for the first few seconds after they are
                 // minted, then serve the whole file (measured 2026-09-26: 403 at +2 s and +4 s, 206
                 // from +6 s). Rather than sleep through that on the play path, the walk asks the
@@ -366,14 +375,14 @@ public actor StreamResolver {
                         about: videoId)
                 }
                 if verdict == .ok {
-                    await extractor.noteProbe(profileId: found.profileId, ok: true)
+                    await extractor.noteProbe(profileId: found.profileId, ok: true, pastBoundary: StreamURLProbe.readsPastAuthBoundary(found.url))
                     streamLog.debug("resolved \(videoId, privacy: .public) via \(found.profileId, privacy: .public) itag \(found.itag) @ \(found.kbps)kbps in \(ms)ms")
                     TrackLog.d(Self.logCategory, "YouTube: \(found.profileId) itag \(found.itag) @ \(found.kbps) kbps, probed, in \(ms)ms", about: videoId)
                     return found.resolved
                 }
                 streamLog.warning("\(found.profileId, privacy: .public) minted an unusable URL for \(videoId, privacy: .public): \(String(describing: verdict), privacy: .public)")
                 if verdict == .refused, askedAgainWithNewIdentity == nil,
-                   await extractor.refreshIdentityAfterRefusal(videoId: videoId) {
+                   await extractor.refreshIdentityAfterRefusal(of: found) {
                     // Same client again, uncounted: its refusal may have been the old id's.
                     askedAgainWithNewIdentity = found.profileId
                     TrackLog.w(Self.logCategory, "YouTube: \(found.profileId)'s URL failed its probe (refused) at \(ms)ms; "
@@ -415,7 +424,7 @@ public actor StreamResolver {
             guard verdict == .ok else {
                 if verdict == .refused { continue } else { return nil }
             }
-            await extractor.noteProbe(profileId: found.profileId, ok: true)
+            await extractor.noteProbe(profileId: found.profileId, ok: true, pastBoundary: StreamURLProbe.readsPastAuthBoundary(found.url))
             let ms = Int(now().timeIntervalSince(started) * 1000)
             streamLog.debug("resolved \(videoId, privacy: .public) via \(found.profileId, privacy: .public) after its warm-up, in \(ms)ms")
             TrackLog.d(Self.logCategory, "YouTube: \(found.profileId) itag \(found.itag) @ \(found.kbps) kbps, probed, in \(ms)ms", about: videoId)

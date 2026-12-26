@@ -273,6 +273,18 @@ public final class AudioStreamCache: Sendable {
         return await loader.store.spans(of: loader.key).reduce(0) { $0 + ($1.upperBound - $1.lowerBound) }
     }
 
+    /// How many of the bytes in the first `fraction` of `asset` aren't on disk; nil for an asset this
+    /// cache didn't make, or of no known length.
+    public static func bytesMissing(of asset: AVAsset, before fraction: Double) async -> Int64? {
+        guard let loader = resourceLoader(of: asset),
+              let length = try? await loader.store.contentInfo(for: loader.key, source: nil).contentLength, length > 0 else { return nil }
+        let end = Int64((Double(length) * min(max(fraction, 0), 1)).rounded(.up))
+        let held = await loader.store.spans(of: loader.key).reduce(Int64(0)) { sum, span in
+            sum + max(0, min(span.upperBound, end) - max(span.lowerBound, 0))
+        }
+        return max(0, end - held)
+    }
+
     /// Gets the next `ahead` seconds' worth of `asset`'s bytes around `seconds` (of `length`) onto
     /// disk, whatever the player is doing. Returns at once for an asset this cache didn't make or
     /// doesn't store. Throws when the link fails, or brings nothing for `stallLimit`.

@@ -933,6 +933,55 @@ final class QualityUpgradeWiringTests: XCTestCase {
         XCTAssertEqual(harness.player.currentSong?.videoId, song.videoId)
     }
 
+    /// A copy above YouTube that goes silent for want of bytes is left for YouTube's, and taken up
+    /// again from what is already known of it: nothing is refused, nothing is searched.
+    func testACopyLeftForYouTubesIsFetchedAgainWithoutASearch() async throws {
+        let youTube = FakeStreamResolver()
+        let harness = PlayerHarness(test: self, youTube: youTube)
+        let search = FakeUpgradeSearch()
+        let upgrades = controller(harness, search: search)
+        let id = "steppedDown1"
+        let better = try losslessCopy(harness, seconds: 12, name: "steppedDownFlac")
+        harness.resolver.serve(id, from: better.url, format: better.format, origin: .addon)
+        youTube.serve(id, from: try TestAudio.tone(seconds: 12, in: harness.directory, name: "steppedDown-youtube"), origin: .youtube)
+        harness.player.play([Song(videoId: id, title: "Stepped", artist: "A", durationText: "0:12")], startAt: 0)
+        await waitUntil("playing the better copy") { harness.engine.isPlaying && harness.player.currentStream?.origin == .addon }
+        let item = try XCTUnwrap(harness.engine.currentItem)
+
+        let take = await harness.engine.quickerCopy?(item)
+        XCTAssertEqual(harness.engine.currentItem?.id, item.id, "nothing moves until the engine takes it")
+        let taken = try XCTUnwrap(take)
+        let copy = taken()
+        let lighter = try XCTUnwrap(copy)
+        harness.engine.load(lighter, startingAt: 2, playWhenReady: nil)
+
+        await waitUntil("YouTube's copy plays") {
+            harness.engine.currentItem?.id.hasSuffix("#youtube") == true && harness.engine.isPlaying && harness.player.currentStream?.origin == .youtube
+        }
+        await waitUntil("its better copy is on the way", timeout: 20) {
+            switch upgrades.status?.phase {
+            case .proving(let format), .fetching(let format, _), .aligning(let format), .deferred(let format), .upgraded(_, let format):
+                return format.codec == "flac"
+            default: return false
+            }
+        }
+        XCTAssertTrue(search.searchedTitles.isEmpty, "the copy is known already")
+        let again = await harness.engine.quickerCopy?(lighter)
+        XCTAssertNil(again, "YouTube's copy has none lighter")
+    }
+
+    func testNoCopyIsLeftForOneThatCannotBeReached() async throws {
+        let harness = PlayerHarness(test: self, youTube: FakeStreamResolver())
+        let id = "noSignal1"
+        let better = try losslessCopy(harness, seconds: 8, name: "noSignalFlac")
+        harness.resolver.serve(id, from: better.url, format: better.format, origin: .addon)
+        harness.player.play([Song(videoId: id, title: "Tunnel", artist: "A", durationText: "0:08")], startAt: 0)
+        await waitUntil("playing") { harness.engine.isPlaying }
+        let item = try XCTUnwrap(harness.engine.currentItem)
+        let take = await harness.engine.quickerCopy?(item)
+        XCTAssertNil(take)
+    }
+
     func testATrackPinnedToTheOriginalIsNeverUpgraded() async throws {
         let harness = PlayerHarness(test: self)
         let search = FakeUpgradeSearch()

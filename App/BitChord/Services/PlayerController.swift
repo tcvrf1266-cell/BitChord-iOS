@@ -276,6 +276,7 @@ final class PlayerController {
             if let self, await self.fellBackToYouTube(item, reason: reason) { return nil }
             return await sources.recoveredSource(for: item, reason: reason)
         }
+        engine.quickerCopy = { [weak self] item in await self?.quickerCopy(of: item) }
         sources.onResolved = { [weak self] itemID, stream in self?.streamResolved(itemID: itemID, stream: stream) }
         sources.onOpenedFromDisk = { [weak self] itemID in self?.openedFromDisk(itemID: itemID) }
         sources.onLoudness = { [weak self] videoId in
@@ -989,6 +990,23 @@ final class PlayerController {
         currentStream = nil
         engine.load(sources.item(for: song), startingAt: position, playWhenReady: nil)
         return true
+    }
+
+    /// The engine's ``AudioPlayerEngine/quickerCopy``: a song on a copy above YouTube that went silent
+    /// for want of bytes (a seek in a FLAC still arriving, a slow connection) goes over to YouTube's
+    /// upload at the same place, and its better copy is fetched whole and swapped back in with the
+    /// usual upgrade. Never onto a copy that can't open: with no signal the song waits where it is.
+    private func quickerCopy(of item: PlayableItem) async -> (@MainActor () -> PlayableItem?)? {
+        guard let song = currentSong, sources.engineItemID(for: song) == item.id, sources.diedAboveYouTube(item),
+              let better = sources.facts.stream(for: item.id),
+              let lighter = await sources.reachableYouTubeCopy(of: song) else { return nil }
+        return { [weak self] in
+            guard let self, let song = self.currentSong, self.sources.engineItemID(for: song) == item.id else { return nil }
+            self.sources.setRendition(PlaybackSourceFactory.steppedDownTag, stream: nil, for: song)
+            self.currentStream = nil
+            self.qualityUpgrades?.steppedDown(song, from: better, to: lighter.format)
+            return self.sources.item(for: song)
+        }
     }
 
     // MARK: - Lifecycle

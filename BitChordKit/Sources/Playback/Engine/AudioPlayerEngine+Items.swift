@@ -21,6 +21,7 @@ extension AudioPlayerEngine {
         preloadTask?.cancel()
         active.clear()
         position = start
+        awaitedSeek = nil
         isLoadingItem = true
         // Timed only when it is meant to play (a paused restore would time the listener), and a
         // retry (nil reason) keeps the original clock: first audio is measured from the tap.
@@ -37,6 +38,7 @@ extension AudioPlayerEngine {
             publishNowPlaying()
         }
         updatePlayingState()
+        watchSilentSeek(item, at: start)
         let deck = active
         loadTask = Task { [weak self] in
             guard let self else {
@@ -62,6 +64,7 @@ extension AudioPlayerEngine {
                 self.audioSession?.trackSampleRate = entry.trackFormat.sampleRate
                 #endif
                 if self.playWhenReady { deck.play() } else { deck.pause() }
+                entry.openedAt = at
                 deck.setCurrent(entry, at: at)
                 self.position = at
                 self.isLoadingItem = false
@@ -94,6 +97,7 @@ extension AudioPlayerEngine {
         var track = try await asset.loadTracks(withMediaType: .audio).first
         guard track != nil || asset.isStreamingPlaylist else { throw PlaybackSourceError.noAudioTrack }
         var isPrecise = asset.isStreamingPlaylist
+        var readsFromTheStart = false
         if !isPrecise { isPrecise = (try? await asset.load(.providesPreciseDurationAndTiming)) == true }
         if preciselyTimed, !isPrecise, let ready = await preparedForSeek(item, asset: asset) {
             try Task.checkCancellation()
@@ -112,6 +116,7 @@ extension AudioPlayerEngine {
             asset = AudioStreamCache.preciselyTimed(asset)
             track = try await asset.loadTracks(withMediaType: .audio).first
             isPrecise = true
+            readsFromTheStart = true
             // The frame walk precise timing needs (a whole FLAC or MP3 read from its start) is done
             // here, asynchronously on the asset, before the item reaches a player. Left to the
             // player it ran inside the first synchronous calls made on it once inserted (the
@@ -141,6 +146,7 @@ extension AudioPlayerEngine {
         )
         entry.isPreciselyTimed = isPrecise
         entry.openedWithIncompleteCache = openedWithIncompleteCache
+        entry.readsFromTheStart = readsFromTheStart && openedWithIncompleteCache
         if entry.content == .dolbyAtmos {
             // Let the system render the object mix spatially (multichannel out over HDMI/AirPlay,
             // head-tracked on AirPods) rather than folding it to stereo first.
@@ -477,6 +483,9 @@ extension AudioPlayerEngine {
             guard deck === active else { return }
             updatePlayingState()
             watchStall(entry, on: deck)
+        case .heldForBytes(let entry):
+            guard deck === active, entry === deck.current else { return }
+            watchLongStall(entry, at: deck.position)
         case .bytesArrivedWhileHeld(let entry):
             bytesArrivedWhileHeld(entry, on: deck)
         }
@@ -515,6 +524,7 @@ extension AudioPlayerEngine {
     func positionTick(_ deck: PlaybackDeck) {
         guard deck === active, let entry = deck.current, entry.item.id == currentItem?.id else { return }
         position = deck.position
+        if !entry.hasMoved, abs(position - entry.openedAt) > 0.05 { entry.hasMoved = true }
         logClockStarted(on: deck)
         if let length = entry.duration, abs(length - duration) > 0.01 {
             duration = length

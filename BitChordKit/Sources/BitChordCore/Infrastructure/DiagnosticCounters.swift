@@ -53,6 +53,8 @@ public enum DiagnosticCounter {
     public static let backJump = "audio.backJump"
     /// A copy still arriving was stopped at the end of what had arrived.
     public static let holdForBytes = "audio.holdForBytes"
+    /// A song gone silent for want of bytes went over to a copy that could play.
+    public static let quickerCopy = "audio.quickerCopy"
     /// The listener marked a problem.
     public static let userMark = "user.mark"
 }

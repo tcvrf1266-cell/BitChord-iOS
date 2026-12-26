@@ -154,6 +154,9 @@ public final class HTTPAudioSource: AudioRangeDataSource, @unchecked Sendable {
 
     var requestedRanges: [Range<Int64>] { lock.withLock { requestLog } }
 
+    /// A test runs the same rules on a shorter clock. Set before the first read.
+    var silenceWatch = SilenceWatch()
+
     // MARK: AudioRangeDataSource
 
     /// Unlimited: this source bounds its own requests (see the type's documentation), so the cache
@@ -246,6 +249,8 @@ public final class HTTPAudioSource: AudioRangeDataSource, @unchecked Sendable {
         private var chunk: Chunk?
         private var events: AsyncThrowingStream<Event, Error>.Iterator?
         private var emptyInARow = 0
+        /// Requests let go of for saying nothing, since a byte last arrived.
+        private var silentInARow = 0
         /// The range start whose refusal was already answered with a re-mint: once per range, not
         /// forever.
         private var reMintedAt: Int64?
@@ -277,7 +282,19 @@ public final class HTTPAudioSource: AudioRangeDataSource, @unchecked Sendable {
                     try await open()
                     continue
                 }
-                let event = try await iterator.next()
+                let event: Event?
+                do {
+                    event = try await iterator.next()
+                } catch let silence as SilentRequest {
+                    let host = chunk?.url.host() ?? "stream"
+                    closeChunk()
+                    silentInARow += 1
+                    TrackLog.w(HTTPAudioSource.category, "\(host) said nothing for \(silence.seconds) s"
+                        + (silence.crossedNetworks ? " after the network changed" : "") + "; asking again from byte \(position)")
+                    // The next request may not join the connection that went quiet.
+                    source.session.flush {}
+                    continue
+                }
                 events = iterator
                 guard let event else {
                     // The request ended; a short one is reopened for the rest on the next pass.
@@ -291,6 +308,7 @@ public final class HTTPAudioSource: AudioRangeDataSource, @unchecked Sendable {
                 case .response(let response):
                     try await handle(response)
                 case .data(let raw):
+                    silentInARow = 0
                     var piece = raw
                     if position == 0 {
                         // The file's opening is never markup: a captive portal's page, however it
@@ -329,7 +347,10 @@ public final class HTTPAudioSource: AudioRangeDataSource, @unchecked Sendable {
             request.setValue(openEnded ? "bytes=\(position)-" : "bytes=\(position)-\(chunkEnd - 1)", forHTTPHeaderField: "Range")
             source.logRequest(position..<chunkEnd)
             chunk = Chunk(url: stream.url, start: position, end: chunkEnd)
-            events = HTTPAudioSource.events(for: request, session: source.session).makeAsyncIterator()
+            // Past the last silence allowed, the session's own timeout has the word, so a server that is
+            // only slow still gets its 30 s. One that ignores ranges would send it all from byte zero.
+            let watch = silentInARow < HTTPAudioSource.maxSilences && !source.rangesAreIgnored ? source.silenceWatch : nil
+            events = HTTPAudioSource.events(for: request, session: source.session, watch: watch).makeAsyncIterator()
         }
 
         /// Dropping the iterator is what cancels an unfinished request.
@@ -525,13 +546,54 @@ public final class HTTPAudioSource: AudioRangeDataSource, @unchecked Sendable {
         case data(Data)
     }
 
+    /// How long a request may bring nothing before it is asked again, in ticks (seconds) of the
+    /// app running: a suspension is no silence of the server's.
+    struct SilenceWatch: Sendable {
+        var tick: Duration = .seconds(1)
+        /// Before the answer, which a server may take its time over.
+        var beforeAnswer = 12
+        /// Between two pieces of the body.
+        var midBody = 8
+        /// For a request from before the network changed, whose connection may have gone with it.
+        var acrossNetworks = 3
+    }
+
+    /// Thrown out of ``events(for:session:watch:)`` when a request went quiet.
+    struct SilentRequest: Error {
+        let seconds: Int
+        let crossedNetworks: Bool
+    }
+
+    /// How many quiet requests in a row are asked again before the last is left to its timeout.
+    static let maxSilences = 2
+
     /// The request's response and body as they arrive, so a range can be handed on before it has
     /// finished downloading. Ending iteration cancels the request.
     public static func events(for request: URLRequest, session: URLSession) -> AsyncThrowingStream<Event, Error> {
+        events(for: request, session: session, watch: nil)
+    }
+
+    static func events(for request: URLRequest, session: URLSession, watch: SilenceWatch?) -> AsyncThrowingStream<Event, Error> {
         AsyncThrowingStream { continuation in
             let task = session.dataTask(with: request)
-            task.delegate = EventDelegate(continuation)
-            continuation.onTermination = { _ in task.cancel() }
+            let delegate = EventDelegate(continuation)
+            task.delegate = delegate
+            let openedAt = ProcessInfo.processInfo.systemUptime
+            let watching = watch.map { watch in
+                Task.detached(priority: .utility) {
+                    while (try? await Task.sleep(for: watch.tick)) != nil {
+                        let (quiet, answered) = delegate.countTick()
+                        let crossed = BitChordHTTP.networkChangedAt.map { $0 > openedAt } ?? false
+                        guard quiet >= (crossed ? watch.acrossNetworks : answered ? watch.midBody : watch.beforeAnswer) else { continue }
+                        continuation.finish(throwing: SilentRequest(seconds: quiet, crossedNetworks: crossed))
+                        return
+                    }
+                }
+            }
+            continuation.onTermination = { _ in
+                watching?.cancel()
+                task.cancel()
+            }
             task.resume()
         }
     }
@@ -539,8 +601,27 @@ public final class HTTPAudioSource: AudioRangeDataSource, @unchecked Sendable {
     private final class EventDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         let continuation: AsyncThrowingStream<Event, Error>.Continuation
 
+        private let lock = NSLock()
+        /// Ticks since anything arrived, and whether the answer has.
+        private var quiet = 0
+        private var answered = false
+
         init(_ continuation: AsyncThrowingStream<Event, Error>.Continuation) {
             self.continuation = continuation
+        }
+
+        func countTick() -> (quiet: Int, answered: Bool) {
+            lock.withLock {
+                quiet += 1
+                return (quiet, answered)
+            }
+        }
+
+        private func arrived() {
+            lock.withLock {
+                quiet = 0
+                answered = true
+            }
         }
 
         func urlSession(
@@ -554,11 +635,13 @@ public final class HTTPAudioSource: AudioRangeDataSource, @unchecked Sendable {
                 completionHandler(.cancel)
                 return
             }
+            arrived()
             continuation.yield(.response(http))
             completionHandler(.allow)
         }
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            arrived()
             continuation.yield(.data(data))
         }
 

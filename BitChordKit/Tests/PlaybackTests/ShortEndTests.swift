@@ -8,15 +8,17 @@ import XCTest
 @MainActor
 final class ShortEndTests: EngineTestCase {
     /// A file's bytes, withheld from `gate` on until `openGate()`: a segment still on its way.
-    private final class GatedSource: AudioRangeDataSource, @unchecked Sendable {
+    final class GatedSource: AudioRangeDataSource, @unchecked Sendable {
         let data: Data
         let knownDuration: TimeInterval?
+        let mimeType: String
         private let lock = NSLock()
         private var gate: Int64
         private var failure: Error?
 
-        init(data: Data, gate: Int, knownDuration: TimeInterval?) {
+        init(data: Data, gate: Int, knownDuration: TimeInterval?, mimeType: String = "audio/mp4") {
             self.data = data
+            self.mimeType = mimeType
             self.gate = Int64(gate)
             self.knownDuration = knownDuration
         }
@@ -27,7 +29,7 @@ final class ShortEndTests: EngineTestCase {
         func fail(with error: Error) { lock.withLock { failure = error } }
 
         func contentInfo() async throws -> AudioContentInfo {
-            AudioContentInfo(contentLength: Int64(data.count), mimeType: "audio/mp4")
+            AudioContentInfo(contentLength: Int64(data.count), mimeType: mimeType)
         }
 
         func read(_ range: Range<Int64>) async throws -> Data {

@@ -16,6 +16,8 @@ struct ExtractedStream: Sendable, Equatable {
     var profileId: String
     var headers: [String: String]
     var expiresAt: Date?
+    /// The visitor id in hand when it was asked for: whether a refusal can be the present id's.
+    var visitorId: String?
 
     var resolved: ResolvedYouTubeStream {
         ResolvedYouTubeStream(
@@ -61,13 +63,23 @@ actor InnerTubeStreamExtractor {
     /// Refusal reasons already written to the log. See `refusalReason`.
     private var loggedRefusals: Set<String> = []
 
-    /// When a refused URL last cost the visitor id its place; see `refreshIdentityAfterRefusal`.
-    private var lastIdentityRefresh: Date?
+    /// When refused URLs cost the visitor id its place lately; see `refreshIdentityAfterRefusal`.
+    private var identityRefreshes: [Date] = []
+    /// The replacement under way, for another song refused meanwhile.
+    private var identityRefresh: Task<String?, Never>?
+    /// Clients that served a URL past googlevideo's auth boundary in this run: the ones whose
+    /// refusal can mean something else than "this client is always refused".
+    private var proven: Set<String> = []
 
     static let excludeDuration: TimeInterval = 10 * 60
-    /// How seldom a refused URL may replace the visitor id: a network googlevideo refuses whatever
-    /// the id costs one fresh id per this long, not one per track.
-    static let identityRefreshInterval: TimeInterval = 10 * 60
+    /// How long after a refused URL replaced the visitor id another one may: this, then twice as
+    /// long each time, up to ``identityRefreshMaxInterval``. A network googlevideo refuses whatever
+    /// the id doesn't cost one id per track, and a fresh id that is itself refused (log of
+    /// 2026-12-25) isn't kept for ten minutes of skipped songs.
+    static let identityRefreshInterval: TimeInterval = 60
+    static let identityRefreshMaxInterval: TimeInterval = 10 * 60
+    /// Replacements longer ago than this no longer lengthen the wait.
+    static let identityRefreshMemory: TimeInterval = 30 * 60
     static let benchDuration: TimeInterval = 10 * 60
     /// Refusals in a row, across different tracks, before a client sits the walk out.
     static let benchAfterFailures = 3
@@ -105,6 +117,11 @@ actor InnerTubeStreamExtractor {
         if queue.isEmpty {
             // Everything benched: better to ask a benched client than nobody.
             queue = catalog.filter { !ruledOut.contains($0.id) }
+        } else {
+            // A benched client that is known to work is asked last, not left out: with only clients
+            // that never work left, every song failed until the bench ran out (six minutes in a car,
+            // log of 2026-12-25).
+            queue += catalog.filter { !ruledOut.contains($0.id) && isBenched($0.id) && canBeTheIdentity($0.id) }
         }
         var index = 0
         while index < queue.count {
@@ -114,6 +131,7 @@ actor InnerTubeStreamExtractor {
                 continue
             }
             let response: PlayerResponse
+            let identity = await visitorData.current
             do {
                 response = try await requestPlayer(profile, videoId: videoId, auth: authSession)
             } catch {
@@ -154,7 +172,8 @@ actor InnerTubeStreamExtractor {
                     break
                 }
                 do {
-                    let stream = try await makeStream(format, response: response, profile: profile, videoId: videoId)
+                    var stream = try await makeStream(format, response: response, profile: profile, videoId: videoId)
+                    if let identity { stream.visitorId = identity } else { stream.visitorId = await visitorData.current }
                     remember(stream)
                     return .found(stream)
                 } catch {
@@ -200,7 +219,7 @@ actor InnerTubeStreamExtractor {
         exclude(videoId: refused.videoId, profileId: refused.profileId)
         // The refusal may be the visitor id's (seen 2026-12-17: a fresh id served 3 MB into a
         // track, a used one stopped there). With a new id the client gets this track back.
-        if await refreshIdentityAfterRefusal(videoId: refused.videoId) {
+        if await refreshIdentityAfterRefusal(of: refused) {
             excluded[refused.videoId]?[refused.profileId] = nil
         }
         // A refused deciphered URL is the signal the cipher config may be stale; it has its own cooldown.
@@ -227,17 +246,31 @@ actor InnerTubeStreamExtractor {
     /// googlevideo refused a URL this extractor had just minted. Since 2026-12-16 a refusal of
     /// every client at once has been seen on the phone while the same requests from the same
     /// home connection, with no saved visitor id, were served in full: the id the URLs were minted
-    /// for is the one thing the phone kept. So the first refusal takes a fresh visitor id, at most
-    /// once per ``identityRefreshInterval``, and clears the benches, which judged the old id.
-    /// - Returns: whether a different id is now in hand, so the caller can ask the same client
-    ///   once more.
-    func refreshIdentityAfterRefusal(videoId: String) async -> Bool {
-        let current = now()
-        if let last = lastIdentityRefresh, current.timeIntervalSince(last) < Self.identityRefreshInterval { return false }
-        lastIdentityRefresh = current
+    /// for is the one thing the phone kept. So a refusal takes a fresh visitor id, no more often
+    /// than ``identityRefreshInterval`` allows, and clears the benches, which judged the old id.
+    ///
+    /// Only the refusal of a client that otherwise works says anything about the id. On 2026-12-25 a
+    /// spot with no coverage sent the walk past the working client to one that is always refused;
+    /// that cost a good id, and the one that replaced it was refused everywhere.
+    /// - Returns: whether a different id than `refused`'s is now in hand, so the caller can ask the
+    ///   same client once more.
+    func refreshIdentityAfterRefusal(of refused: ExtractedStream) async -> Bool {
+        guard canBeTheIdentity(refused.profileId) else { return false }
+        let videoId = refused.videoId
+        if let identityRefresh { _ = await identityRefresh.value }
         let before = await visitorData.current
+        // Replaced since that URL was asked for (by another song's walk, say): the new id hasn't
+        // been refused yet.
+        if let old = refused.visitorId, let before, before != old { return true }
+        let current = now()
+        identityRefreshes.removeAll { current.timeIntervalSince($0) >= Self.identityRefreshMemory }
+        if let last = identityRefreshes.last, current.timeIntervalSince(last) < identityRefreshWait { return false }
+        identityRefreshes.append(current)
         let described = await visitorData.summary
-        let after = await visitorData.visitorData(refresh: true)
+        let refresh = Task { [visitorData] in await visitorData.visitorData(refresh: true) }
+        identityRefresh = refresh
+        let after = await refresh.value
+        identityRefresh = nil
         guard let after, after != before else {
             TrackLog.w(StreamResolver.logCategory, "YouTube: URL refused; no fresh visitor id to be had (kept: \(described))",
                        about: videoId)
@@ -248,6 +281,17 @@ actor InnerTubeStreamExtractor {
         TrackLog.w(StreamResolver.logCategory, "YouTube: URL refused; visitor id replaced (old one: \(described)), "
             + "benches cleared", about: videoId)
         return true
+    }
+
+    /// The wait after the last replacement: doubled by each one still remembered.
+    private var identityRefreshWait: TimeInterval {
+        min(Self.identityRefreshMaxInterval, Self.identityRefreshInterval * pow(2, Double(max(0, identityRefreshes.count - 1))))
+    }
+
+    /// Whether a refusal of `profileId` can be the visitor id's doing: the catalog's first choice,
+    /// or a client seen to serve in this run.
+    func canBeTheIdentity(_ profileId: String) -> Bool {
+        profileId == catalog.first?.id || proven.contains(profileId)
     }
 
     /// A new cookie or visitor means a new hearing for every client.
@@ -262,8 +306,12 @@ actor InnerTubeStreamExtractor {
     /// in a row sits the walk out for ten minutes, so a whole-catalog regression (ANDROID_VR's
     /// one-minute URLs, today) costs three tracks a wasted request each rather than every track.
     /// One success clears the count.
-    func noteProbe(profileId: String, ok: Bool) {
+    ///
+    /// `pastBoundary`: whether the probe read past the point where some clients' URLs stop being
+    /// authorised (a short song's doesn't, and passes for a client that serves nothing else).
+    func noteProbe(profileId: String, ok: Bool, pastBoundary: Bool = false) {
         if ok {
+            if pastBoundary { proven.insert(profileId) }
             consecutiveProbeFailures[profileId] = nil
             benchedUntil[profileId] = nil
             return
