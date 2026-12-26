@@ -119,4 +119,38 @@ final class KaraokeVoiceStateTests: XCTestCase {
         XCTAssertFalse(pace.tookTooLong(7, window: 6, reserve: 59), "a minute in reserve")
         XCTAssertTrue(pace.tookTooLong(7, window: 6, reserve: 8))
     }
+
+    func testOneThreadDoesOnceTheVoiceIsWellAhead() {
+        var pace = KaraokePace(quality: .high)
+        XCTAssertEqual(pace.chooseThreads(reserve: 0, strained: false), 2)
+        XCTAssertFalse(pace.tookTooLong(2.4, window: 6, reserve: 26))
+        XCTAssertEqual(pace.chooseThreads(reserve: 26, strained: false), 2)
+        XCTAssertEqual(pace.chooseThreads(reserve: 31, strained: false), 1)
+        XCTAssertFalse(pace.tookTooLong(3.2, window: 6, reserve: 25))
+        XCTAssertEqual(pace.expected, 2.4, "what a seek would take")
+        XCTAssertEqual(pace.chooseThreads(reserve: 13, strained: false), 1, "not back and forth")
+        XCTAssertEqual(pace.chooseThreads(reserve: 0, strained: false), 2, "a seek")
+        XCTAssertEqual(pace.expected, 4, "the model opens anew")
+    }
+
+    func testAWarmPhoneGoesToOneThreadSooner() {
+        var pace = KaraokePace(quality: .high)
+        XCTAssertEqual(pace.chooseThreads(reserve: 10, strained: true), 2)
+        XCTAssertEqual(pace.chooseThreads(reserve: 16, strained: true), 1)
+    }
+
+    /// Where one thread is slower than the music, the reserve is not spent on finding out twice,
+    /// and the high-quality model stays.
+    func testOneThreadThatCantKeepUpIsNotTriedAgain() {
+        var pace = KaraokePace(quality: .high)
+        XCTAssertEqual(pace.chooseThreads(reserve: 40, strained: false), 1)
+        XCTAssertFalse(pace.tookTooLong(6.5, window: 6, reserve: 3))
+        XCTAssertEqual(pace.chooseThreads(reserve: 40, strained: true), 2)
+        XCTAssertEqual(pace.chooseThreads(reserve: 80, strained: true), 2)
+    }
+
+    func testTheBundledModelKeepsTwoThreads() {
+        var pace = KaraokePace(quality: .fast)
+        XCTAssertEqual(pace.chooseThreads(reserve: 80, strained: true), 2)
+    }
 }

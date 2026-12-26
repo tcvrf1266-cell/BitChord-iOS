@@ -1,5 +1,6 @@
 import AutomixAnalyzer
 import Foundation
+import os
 
 /// The karaoke slider's "Rapido" engine: the song's voice as audio, from open-unmix's vocals target
 /// (MIT weights, already bundled for Automix: ``VocalTracker``).
@@ -145,21 +146,30 @@ public final class KaraokeSeparator: @unchecked Sendable {
     public let quality: Quality
     private let fast: VocalTracker?
     private let high: HighQualityVoice?
+    private let threadCount: OSAllocatedUnfairLock<Int>
+
+    /// How many threads the model runs on. A change opens its session anew on the next call.
+    public var threads: Int {
+        get { threadCount.withLock { $0 } }
+        set { threadCount.withLock { $0 = max(1, newValue) } }
+    }
 
     /// The bundled model.
     public init(threads: Int = 2) {
-        let count = max(1, threads)
+        let count = OSAllocatedUnfairLock(initialState: max(1, threads))
+        threadCount = count
         quality = .fast
-        fast = VocalTracker(threads: { count })
+        fast = VocalTracker(threads: { count.withLock { $0 } })
         high = nil
     }
 
     /// The downloaded model at `modelURL`.
     public init(highQualityModel modelURL: URL, threads: Int = 2) {
-        let count = max(1, threads)
+        let count = OSAllocatedUnfairLock(initialState: max(1, threads))
+        threadCount = count
         quality = .high
         fast = nil
-        high = HighQualityVoice(modelURL: modelURL, threads: { count })
+        high = HighQualityVoice(modelURL: modelURL, threads: { count.withLock { $0 } })
     }
 
     /// Whether the model and its runtime are there.
