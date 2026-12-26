@@ -40,7 +40,7 @@ index 9f46bbd..60546a8 100644
          // startup path: a save interrupted by process death, or a re-download
          // whose directory moved, leaves the whole package — segments, lyrics
 diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
-index cf1df44..b63876e 100644
+index cf1df44..9523e0d 100644
 --- a/app/src/main/java/com/music/bitchord/MainActivity.kt
 +++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
 @@ -1,5 +1,17 @@
@@ -440,6 +440,15 @@ index cf1df44..b63876e 100644
              openBrowseMenu(
                  BrowseTarget(
                      browseId = id,
+@@ -2793,7 +2828,7 @@ private fun BitChordApp(
+                     // a transition would otherwise be scaled by the
+                     // previous song's length.
+                     val duration = player.duration
+-                    if (duration > 0) {
++                    if (duration > 0 && !player.isCurrentMediaItemLive) {
+                         player.seekTo(
+                             (fraction * duration).toLong()
+                                 .coerceIn(0L, (duration - SEEK_END_GUARD_MS).coerceAtLeast(0L)),
 @@ -3106,6 +3141,16 @@ private fun BitChordApp(
          // drawn over a page, then the alerts drawn over everything. Each sheet
          // and dialog further down registers its own handler as it opens, and
@@ -5425,6 +5434,36 @@ index 0000000..fd89272
 +        }
 +    }
 +}
+diff --git a/app/src/main/java/com/music/bitchord/data/remote/RemoteSong.kt b/app/src/main/java/com/music/bitchord/data/remote/RemoteSong.kt
+index 0e215fd..d2f5bc6 100644
+--- a/app/src/main/java/com/music/bitchord/data/remote/RemoteSong.kt
++++ b/app/src/main/java/com/music/bitchord/data/remote/RemoteSong.kt
+@@ -10,13 +10,21 @@ import com.music.bitchord.data.model.Song
+  */
+ object RemoteSong {
+ 
+-    fun splitArtistTitle(base: String): Pair<String?, String?> =
+-        if (" - " in base) {
+-            val parts = base.split(" - ", limit = 2)
++    /**
++     * A number in front ("03 - Title", "03. Artist - Title") is the song's place on
++     * the album and nobody's name. Three digits at most, so 1999 can still sing.
++     */
++    private val PLACE = Regex("""^\d{1,3}(?:\.\s*|\s+-\s+)(?=\S)""")
++
++    fun splitArtistTitle(base: String): Pair<String?, String?> {
++        val named = base.trim().replaceFirst(PLACE, "")
++        return if (" - " in named) {
++            val parts = named.split(" - ", limit = 2)
+             parts[0].trim().takeIf { it.isNotBlank() } to parts[1].trim().takeIf { it.isNotBlank() }
+         } else {
+-            null to base
++            null to named
+         }
++    }
+ 
+     fun build(
+         videoId: String,
 diff --git a/app/src/main/java/com/music/bitchord/data/settings/AdaptiveQuality.kt b/app/src/main/java/com/music/bitchord/data/settings/AdaptiveQuality.kt
 new file mode 100644
 index 0000000..c7f4067
@@ -6219,7 +6258,7 @@ index b66579b..0fa89fe 100644
      private const val KEY_JIOSAAVN_OPT_IN_V1 = "jiosaavn_opt_in_v1"
      private const val PREFIX = "src:"
 diff --git a/app/src/main/java/com/music/bitchord/data/sources/SourceResolver.kt b/app/src/main/java/com/music/bitchord/data/sources/SourceResolver.kt
-index ab329ef..ba4b909 100644
+index ab329ef..7a997bd 100644
 --- a/app/src/main/java/com/music/bitchord/data/sources/SourceResolver.kt
 +++ b/app/src/main/java/com/music/bitchord/data/sources/SourceResolver.kt
 @@ -49,8 +49,8 @@ object SourceResolver {
@@ -6394,6 +6433,116 @@ index ab329ef..ba4b909 100644
      ): SourceStream? {
          var matchOn = target
          for (query in TrackMatcher.queries(target)) {
+@@ -1267,6 +1317,7 @@ object SourceResolver {
+             // song; a runtime that agrees this closely is one recording, and
+             // nothing else is worth cutting a listener's audio for — or filing
+             // on their device under the name of the track they asked for.
++            var unmeasured = emptyList<Song>()
+             if (strict) {
+                 val (sameLength, otherLength) = matches.partition {
+                     TrackMatcher.withinSeconds(it, matchOn, driftSec)
+@@ -1283,6 +1334,14 @@ object SourceResolver {
+                     )
+                 }
+                 matches = sameLength
++                // An addon that names the song and not its length: the file itself can say it.
++                if (sameLength.isEmpty()) {
++                    unmeasured = otherLength.filter { TrackMatcher.secondsOf(it.durationText) == null }.take(MEASURED_ROWS)
++                }
++            }
++            if (unmeasured.isNotEmpty()) {
++                streamBest(source, unmeasured, matchOn, request, measuredWithinSec = driftSec)?.let { return it }
++                continue
+             }
+             if (matches.isEmpty()) continue
+             return streamBest(
+@@ -1407,6 +1466,8 @@ object SourceResolver {
+         sameLengthSec: Int = SAME_RECORDING_SEC,
+         compareRows: Boolean = false,
+         checkFileLength: Boolean = false,
++        /** For rows that state no length: only a file that says it lasts as long as [target], give or take this. */
++        measuredWithinSec: Int? = null,
+     ): SourceStream? {
+         val wantsLossless = request is StreamRequest.Lossless
+         val ordered = preferred(matches, target, wantsLossless, sameLengthSec)
+@@ -1423,8 +1484,17 @@ object SourceResolver {
+             // The row this URL came from knows how long the recording is; the
+             // URL itself doesn't. Carried along so a caller swapping this into
+             // a track already playing can check it — see [SourceStream.durationSec].
++            val measured = if (measuredWithinSec == null) null else StreamLengthProbe.flacSecondsOf(opened)
++            if (measuredWithinSec != null && !sameRecordingAs(measured, target.durationSec, measuredWithinSec)) {
++                TrackLog.d(
++                    TAG,
++                    "${source.displayName}: '${match.title}' states no length and its file " +
++                        (measured?.let { "lasts ${it}s, not ${target.durationSec}s" } ?: "doesn't say it (${opened.format.summary})"),
++                )
++                continue
++            }
+             val stream = opened.copy(
+-                durationSec = TrackMatcher.secondsOf(match.durationText),
++                durationSec = measured ?: TrackMatcher.secondsOf(match.durationText),
+                 sourceConfigId = source.configId,
+             )
+             // Dropped outright, not kept as a floor: a clip is not a lesser
+@@ -1590,6 +1660,9 @@ object SourceResolver {
+      */
+     private const val STREAM_ATTEMPTS = 3
+ 
++    /** Rows with no stated length whose files are opened to read it: the best two, a request each. */
++    private const val MEASURED_ROWS = 2
++
+     /**
+      * How far a stand-in's runtime may sit from the recording asked for, for
+      * the strict matches that are not a mid-song swap — a download, the
+diff --git a/app/src/main/java/com/music/bitchord/data/sources/StreamLengthProbe.kt b/app/src/main/java/com/music/bitchord/data/sources/StreamLengthProbe.kt
+index 96b2874..a14533b 100644
+--- a/app/src/main/java/com/music/bitchord/data/sources/StreamLengthProbe.kt
++++ b/app/src/main/java/com/music/bitchord/data/sources/StreamLengthProbe.kt
+@@ -1,6 +1,7 @@
+ package com.music.bitchord.data.sources
+ 
+ import com.music.bitchord.data.Http
++import com.music.bitchord.playback.StreamContainer
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.withContext
+ import okhttp3.OkHttpClient
+@@ -57,6 +58,36 @@ internal object StreamLengthProbe {
+         }
+     }
+ 
++    /** How long a FLAC lasts by its own header, its first 42 bytes; null for any other file, or one that doesn't say. */
++    suspend fun flacSecondsOf(stream: SourceStream): Int? = withContext(Dispatchers.IO) {
++        if (stream.format.isLossless != true || StreamContainer.isManifest(stream.url)) return@withContext null
++        try {
++            val request = Request.Builder()
++                .url(stream.url)
++                .apply { stream.headers.forEach { (name, value) -> header(name, value) } }
++                .header("Range", "bytes=0-${FLAC_HEADER_BYTES - 1}")
++                .get()
++                .build()
++            client.newCall(request).execute().use { response ->
++                val source = response.takeIf { it.isSuccessful }?.body?.source() ?: return@use null
++                if (source.request(FLAC_HEADER_BYTES.toLong())) flacSeconds(source.readByteArray(FLAC_HEADER_BYTES.toLong())) else null
++            }
++        } catch (e: Exception) {
++            null
++        }
++    }
++
++    /** The length in a FLAC's opening bytes: its marker, then STREAMINFO with the sample rate and the number of samples. */
++    internal fun flacSeconds(head: ByteArray): Int? {
++        if (head.size < FLAC_HEADER_BYTES || String(head, 0, 4, Charsets.ISO_8859_1) != "fLaC" || head[4].toInt() and 0x7F != 0) return null
++        fun at(i: Int) = head[i].toLong() and 0xFF
++        val rate = at(18) shl 12 or (at(19) shl 4) or (at(20) shr 4)
++        val samples = at(21) and 0x0F shl 32 or (at(22) shl 24) or (at(23) shl 16) or (at(24) shl 8) or at(25)
++        return if (rate > 0 && samples > 0) (samples / rate).toInt() else null
++    }
++
++    private const val FLAC_HEADER_BYTES = 42
++
+     /**
+      * Whether [bytes] of [format] is too small to hold [expectedSec] of audio,
+      * give or take [slackSec].
 diff --git a/app/src/main/java/com/music/bitchord/data/sources/addon/AddonActivity.kt b/app/src/main/java/com/music/bitchord/data/sources/addon/AddonActivity.kt
 new file mode 100644
 index 0000000..feab035
@@ -6915,6 +7064,28 @@ index 4844623..baa0ed7 100644
      /**
       * Replaces [deviceId]'s copy of [month] with [bytes] (a month as
       * [BucketMath.canonicalBytes] wrote it) and records [md5] against it.
+diff --git a/app/src/main/java/com/music/bitchord/data/webdav/WebDavRepository.kt b/app/src/main/java/com/music/bitchord/data/webdav/WebDavRepository.kt
+index de5b88f..5c626d2 100644
+--- a/app/src/main/java/com/music/bitchord/data/webdav/WebDavRepository.kt
++++ b/app/src/main/java/com/music/bitchord/data/webdav/WebDavRepository.kt
+@@ -65,14 +65,10 @@ object WebDavRepository {
+         "${uri.host.orEmpty()}${uri.path.orEmpty().trimEnd('/').substringBeforeLast('/', "")}"
+     }.getOrDefault(fileUrl.substringBeforeLast('/'))
+ 
+-    private fun splitTitle(base: String): Pair<String?, String?> {
+-        return if (" - " in base) {
+-            val parts = base.split(" - ", limit = 2)
+-            parts[0].trim().takeIf { it.isNotBlank() } to parts[1].trim().takeIf { it.isNotBlank() }
+-        } else {
+-            null to base.trim().takeIf { it.isNotBlank() }
++    private fun splitTitle(base: String): Pair<String?, String?> =
++        com.music.bitchord.data.remote.RemoteSong.splitArtistTitle(base).let { (artist, title) ->
++            artist to title?.takeIf { it.isNotBlank() }
+         }
+-    }
+ 
+     internal fun parentFolderName(fileUrl: String): String? = runCatching {
+         val path = java.net.URI(fileUrl).path.orEmpty().trimEnd('/')
 diff --git a/app/src/main/java/com/music/bitchord/download/Downloads.kt b/app/src/main/java/com/music/bitchord/download/Downloads.kt
 index c902c4c..1fd29f6 100644
 --- a/app/src/main/java/com/music/bitchord/download/Downloads.kt
@@ -6963,7 +7134,7 @@ index c902c4c..1fd29f6 100644
       * How long the source lookup may hold a download up before it goes to
       * YouTube regardless.
 diff --git a/app/src/main/java/com/music/bitchord/playback/AudioCache.kt b/app/src/main/java/com/music/bitchord/playback/AudioCache.kt
-index b262660..ca2c05c 100644
+index b262660..00309e1 100644
 --- a/app/src/main/java/com/music/bitchord/playback/AudioCache.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/AudioCache.kt
 @@ -31,6 +31,7 @@ import com.music.bitchord.data.sources.SourceKind
@@ -7032,7 +7203,35 @@ index b262660..ca2c05c 100644
      /**
       * Wraps [upstream] so everything played is written to disk on the way
       * through, and anything already there is served without a request.
-@@ -1904,7 +1928,7 @@ object AudioCache {
+@@ -1208,7 +1232,7 @@ object AudioCache {
+ 
+             override fun open(dataSpec: DataSpec): Long {
+                 val scheme = dataSpec.uri.scheme
+-                activeDs = if (scheme == "file" || scheme == "content") {
++                activeDs = if (scheme == "file" || scheme == "content" || isLive(dataSpec.uri)) {
+                     upstreamDs
+                 } else {
+                     settleDirectEntry(dataSpec.uri)
+@@ -1228,6 +1252,18 @@ object AudioCache {
+         }
+     }
+ 
++    /**
++     * A live broadcast is never kept: its playlist is asked for again every few seconds for what
++     * has been added since, and the copy on disk has nothing to add, so the sound ended where the
++     * first answer did.
++     */
++    private fun isLive(uri: Uri): Boolean =
++        if (uri.scheme == "bitchord") {
++            uri.getQueryParameter("v")?.let(StreamContainer::isServingLive) == true
++        } else {
++            StreamContainer.isLive(uri.toString())
++        }
++
+     /**
+      * Direct Source Stream's half of [heldByYouTube]: a track whose entry holds
+      * YouTube's Opus from an earlier play — one made before the setting was
+@@ -1904,7 +1940,7 @@ object AudioCache {
          val opus = Uri.parse(AutomixAnalysisSource.opusUri(videoId))
          val renditions = renditionsOf(watch)
          val sameSource = renditions
@@ -7184,7 +7383,7 @@ index 6f33023..038909c 100644
  
      return Result.success(extra.map {
 diff --git a/app/src/main/java/com/music/bitchord/playback/CrossfadeController.kt b/app/src/main/java/com/music/bitchord/playback/CrossfadeController.kt
-index b4a9dad..7165839 100644
+index b4a9dad..f0abd09 100644
 --- a/app/src/main/java/com/music/bitchord/playback/CrossfadeController.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/CrossfadeController.kt
 @@ -489,6 +489,9 @@ class CrossfadeController(
@@ -7197,7 +7396,26 @@ index b4a9dad..7165839 100644
      /**
       * Where the listener last seeked to, as (media id, seconds): a seek that
       * leaves too little of the song, or lands just before its mix, joins
-@@ -1121,7 +1124,7 @@ class CrossfadeController(
+@@ -936,6 +939,7 @@ class CrossfadeController(
+         // duration until play: the runtime the item was queued with stands in,
+         // then the analysed one.
+         val item = player.currentMediaItem ?: return
++        if (player.isCurrentMediaItemLive) return
+         val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0L }
+             ?: queuedDurationMs(item).takeIf { it > 0L }
+             ?: (analysisFor(item).duration * 1000).roundToLong().takeIf { it > 0L }
+@@ -998,7 +1002,9 @@ class CrossfadeController(
+         // Nothing to transition *into*, so any analysis state left over from the
+         // previous pair is stale — the last track of a queue should not still be
+         // claiming both songs are measured.
+-        if (!player.hasNextMediaItem()) {
++        // A live broadcast has no end to blend out of: its length is that of the hour behind it
++        // that can still be heard, and it plays at the very end of that.
++        if (!player.hasNextMediaItem() || player.isCurrentMediaItemLive) {
+             AppSettings.smartTransitionWindow.value = null
+             return
+         }
+@@ -1121,7 +1127,7 @@ class CrossfadeController(
              earliestOutSec = currentSec + PLAN_LEAD_SEC,
              maxBars = AUTOMIX_MAX_BARS,
          )
@@ -7207,10 +7425,26 @@ index b4a9dad..7165839 100644
          val mix = if (seam != null) MixPlanner.plan(input.copy(seamReason = seam)) else natural
          val plan = MixPlanner.toTransitionPlan(mix)
 diff --git a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
-index d052ae3..5ceef0b 100644
+index d052ae3..959633c 100644
 --- a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
-@@ -129,12 +129,14 @@ import com.music.bitchord.data.sources.SourceRegistry
+@@ -15,6 +15,7 @@ import android.widget.Toast
+ import android.os.Bundle
+ import android.os.Handler
+ import android.os.SystemClock
++import com.music.bitchord.data.isTelevision
+ import com.music.bitchord.data.TelemetryProvenance
+ import kotlinx.coroutines.sync.Mutex
+ import kotlinx.coroutines.sync.withLock
+@@ -52,6 +53,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
+ import androidx.media3.exoplayer.audio.AudioRendererEventListener
+ import androidx.media3.exoplayer.audio.AudioSink
+ import androidx.media3.exoplayer.audio.DefaultAudioSink
++import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
+ import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
+ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+ import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
+@@ -129,12 +131,14 @@ import com.music.bitchord.data.sources.SourceRegistry
  import com.music.bitchord.download.Downloads
  import java.util.concurrent.ConcurrentHashMap
  import java.util.concurrent.CopyOnWriteArraySet
@@ -7225,7 +7459,7 @@ index d052ae3..5ceef0b 100644
  import com.music.bitchord.data.discord.DiscordRPC
  import com.music.bitchord.data.discord.discordAudioQualityLine
  import com.music.bitchord.data.innertube.PlaybackTracker
-@@ -153,6 +155,7 @@ import com.music.bitchord.data.scrobbling.ScrobbleRetry
+@@ -153,6 +157,7 @@ import com.music.bitchord.data.scrobbling.ScrobbleRetry
  import com.music.bitchord.data.scrobbling.ScrobbleManager
  import com.music.bitchord.data.settings.AppSettings
  import com.music.bitchord.data.settings.AudioQuality
@@ -7233,7 +7467,7 @@ index d052ae3..5ceef0b 100644
  import com.music.bitchord.data.settings.BitPerfectMode
  import com.music.bitchord.data.settings.permits
  import com.music.bitchord.data.settings.EqualizerMode
-@@ -1619,6 +1622,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -1619,6 +1624,8 @@ class PlaybackService : MediaLibraryService() {
          }
      }
  
@@ -7242,7 +7476,7 @@ index d052ae3..5ceef0b 100644
      /** Registered alongside [playbackListener], and moved with it. */
      private val formatListener = object : AnalyticsListener {
          override fun onAudioInputFormatChanged(
-@@ -1878,12 +1883,20 @@ class PlaybackService : MediaLibraryService() {
+@@ -1878,12 +1885,20 @@ class PlaybackService : MediaLibraryService() {
                  AppSettings.audioQualityCellular,
                  AppSettings.meteredConnection,
                  AppSettings.streamCeilingOverride,
@@ -7266,7 +7500,7 @@ index d052ae3..5ceef0b 100644
                  }
          }
  
-@@ -2211,11 +2224,18 @@ class PlaybackService : MediaLibraryService() {
+@@ -2211,11 +2226,18 @@ class PlaybackService : MediaLibraryService() {
          // well would not override that — OkHttpDataSource *appends* the
          // factory's agent after the request's, and the fetch would go out
          // carrying two contradictory User-Agent headers.
@@ -7286,7 +7520,7 @@ index d052ae3..5ceef0b 100644
          ) { dataSpec ->
              // Wrapped rather than folded into the resolver above so the record
              // is made in one place for every branch of it, and made from what
-@@ -2445,6 +2465,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -2445,6 +2467,7 @@ class PlaybackService : MediaLibraryService() {
          // publisher reads the format off the player, so it can't go stale
          // against the track the bitrate is looked up for.
          exoPlayer.addAnalyticsListener(formatListener)
@@ -7294,7 +7528,7 @@ index d052ae3..5ceef0b 100644
  
          reportProgress()
          watchDirectWindow()
-@@ -3397,6 +3418,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -3397,6 +3420,7 @@ class PlaybackService : MediaLibraryService() {
  
          outgoing.removeListener(playbackListener)
          outgoing.removeAnalyticsListener(formatListener)
@@ -7302,7 +7536,7 @@ index d052ae3..5ceef0b 100644
  
          player = incoming
          spare = outgoing
-@@ -3407,6 +3429,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -3407,6 +3431,8 @@ class PlaybackService : MediaLibraryService() {
  
          incoming.addListener(playbackListener)
          incoming.addAnalyticsListener(formatListener)
@@ -7311,7 +7545,7 @@ index d052ae3..5ceef0b 100644
          adoptFormatOf(incoming)
  
          switchSessionPlayer(incoming, requireNotNull(crossfade))
-@@ -4769,6 +4793,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -4769,6 +4795,7 @@ class PlaybackService : MediaLibraryService() {
  
          outgoing.removeListener(playbackListener)
          outgoing.removeAnalyticsListener(formatListener)
@@ -7319,7 +7553,7 @@ index d052ae3..5ceef0b 100644
          // The fields move before the listeners are attached, so anything the
          // first callback reads already describes the new arrangement.
          player = incoming
-@@ -4778,6 +4803,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -4778,6 +4805,8 @@ class PlaybackService : MediaLibraryService() {
          spareFilter = heldFilter
          incoming.addListener(playbackListener)
          incoming.addAnalyticsListener(formatListener)
@@ -7328,7 +7562,7 @@ index d052ae3..5ceef0b 100644
          adoptFormatOf(incoming)
  
          switchSessionPlayer(incoming, requireNotNull(crossfade))
-@@ -4938,8 +4965,6 @@ class PlaybackService : MediaLibraryService() {
+@@ -4938,8 +4967,6 @@ class PlaybackService : MediaLibraryService() {
          // The entry this track is read from now counts as played — the only
          // kind the Cached songs folder lists. See [AudioCache.Origin].
          mediaItem?.let { AudioCache.notePlayed(it.toSong(), it.localConfiguration?.uri) }
@@ -7337,7 +7571,19 @@ index d052ae3..5ceef0b 100644
          scheduleForeignCachePurge()
          mediaItem?.mediaId?.let { id ->
              resolveLocalBitrate(id, mediaItem)
-@@ -5380,6 +5405,39 @@ class PlaybackService : MediaLibraryService() {
+@@ -5277,6 +5304,11 @@ class PlaybackService : MediaLibraryService() {
+             // manifest-based so that individual media segments — opened through
+             // separate DataSource.open calls — are cached on first read and
+             // served locally thereafter, including after network loss.
++            // A broadcast has no end, so keeping what has been heard of it would only fill the disk.
++            if (StreamContainer.isLive(stream.url)) {
++                smartBufferFailed += mediaId
++                return@launch
++            }
+             if (StreamContainer.manifestMimeOf(stream.url) != null) {
+                 TrackLog.d(
+                     "BitChord",
+@@ -5380,6 +5412,39 @@ class PlaybackService : MediaLibraryService() {
              exoPlayer.playbackState == Player.STATE_BUFFERING &&
              exoPlayer.currentPosition > 0
          SmartTrackBuffer.setHolding(starving)
@@ -7377,7 +7623,21 @@ index d052ae3..5ceef0b 100644
      }
  
      /**
-@@ -5722,6 +5780,20 @@ class PlaybackService : MediaLibraryService() {
+@@ -5527,6 +5592,13 @@ class PlaybackService : MediaLibraryService() {
+         val mediaId = item.mediaId
+         val uri = item.localConfiguration?.uri
+         val position = player.currentPosition.coerceAtLeast(0L)
++        // Paused for longer than a broadcast can be gone back in: it goes on from what is on now.
++        if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
++            TrackLog.d("BitChord", "the broadcast went on without us; catching up", about = mediaId)
++            player.seekToDefaultPosition()
++            player.prepare()
++            return
++        }
+         if (error.cause is ManifestSourceRequired &&
+             replayAsManifest(player, item, uri, position, beforeRead = true)
+         ) return
+@@ -5722,6 +5794,20 @@ class PlaybackService : MediaLibraryService() {
          uri: Uri?,
          position: Long,
          error: PlaybackException,
@@ -7398,7 +7658,7 @@ index d052ae3..5ceef0b 100644
      ): Boolean {
          val playbackUri = uri ?: return false
          // A track the listener picked from an addon is that addon's or nothing:
-@@ -5735,8 +5807,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -5735,8 +5821,8 @@ class PlaybackService : MediaLibraryService() {
              item = item,
              playbackUri = playbackUri,
              position = position,
@@ -7409,7 +7669,16 @@ index d052ae3..5ceef0b 100644
          )
      }
  
-@@ -6383,7 +6455,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -6104,6 +6190,8 @@ class PlaybackService : MediaLibraryService() {
+     private fun lookForBetterCopy(player: ExoPlayer) {
+         val item = player.currentMediaItem ?: return
+         val mediaId = item.mediaId
++        // Nothing else is the broadcast that is on.
++        if (player.isCurrentMediaItemLive) return
+         val uri = item.localConfiguration?.uri
+         val alreadyPending = QualityUpgrade.isPending(mediaId)
+         val shelved = QualityUpgrade.shelvedFor(mediaId)
+@@ -6383,7 +6471,7 @@ class PlaybackService : MediaLibraryService() {
          // A search or a shelved proof can outlive the ceiling it was made
          // under — see [onCeilingLowered]. Asked again here, where it decides
          // whether the audio is cut, rather than only where it was found.
@@ -7418,7 +7687,7 @@ index d052ae3..5ceef0b 100644
              TrackLog.d("BitChord", "upgrade dropped: the quality ceiling no longer allows its source", about = mediaId)
              return
          }
-@@ -6408,7 +6480,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -6408,7 +6496,7 @@ class PlaybackService : MediaLibraryService() {
          val warmedThrough = auditionUpgrade(mediaId, at, upgradedUri, stream, alreadyFilled)
              // The audition takes seconds, long enough for the ceiling to drop
              // under it; treated as a failed one, so nothing is cut.
@@ -7427,7 +7696,7 @@ index d052ae3..5ceef0b 100644
          if (warmedThrough == null) {
              // Nothing was cut, so there is nothing to put back: the listener
              // keeps the stream they already had and never learns this
-@@ -7936,8 +8008,9 @@ class PlaybackService : MediaLibraryService() {
+@@ -7936,8 +8024,9 @@ class PlaybackService : MediaLibraryService() {
      }
  
      /**
@@ -7439,7 +7708,7 @@ index d052ae3..5ceef0b 100644
       *
       * [SourceRegistry.activeForPlayback] already keeps those sources out of
       * every resolve from here on, but a lot of playback is never resolved
-@@ -7957,23 +8030,14 @@ class PlaybackService : MediaLibraryService() {
+@@ -7957,23 +8046,14 @@ class PlaybackService : MediaLibraryService() {
       */
      private fun onCeilingLowered(ceiling: AudioQuality, lost: List<SourceKind>) {
          val exoPlayer = player ?: return
@@ -7467,7 +7736,7 @@ index d052ae3..5ceef0b 100644
          cancelStaleUpgradeJob()
          cancelPrefetch()
          StreamChoice.forgetWhere(keep) { !permitted(it) }
-@@ -7983,6 +8047,46 @@ class PlaybackService : MediaLibraryService() {
+@@ -7983,6 +8063,46 @@ class PlaybackService : MediaLibraryService() {
          lookForBetterCopy(exoPlayer)
      }
  
@@ -7514,7 +7783,41 @@ index d052ae3..5ceef0b 100644
      /**
       * Hands the cache the queue ahead of the one playing: [AudioCache.QUEUE_DEPTH]
       * tracks is more than it does anything with, but it decides that, not this.
-@@ -8840,6 +8944,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8295,7 +8415,7 @@ class PlaybackService : MediaLibraryService() {
+         val nextIndex = exoPlayer.nextMediaItemIndex
+         if (nextIndex == C.INDEX_UNSET) return
+         val next = exoPlayer.getMediaItemAt(nextIndex)
+-        if (MusicOnlyPlayback.wants(next)) return
++        if (MusicOnlyPlayback.wants(next) || exoPlayer.isCurrentMediaItemLive) return
+         val duration = exoPlayer.duration
+         if (duration == C.TIME_UNSET || duration <= 0L) return
+         val boundary = crossfade?.plannedTransitionFor(current.mediaId) ?: duration
+@@ -8490,7 +8610,7 @@ class PlaybackService : MediaLibraryService() {
+         .setBufferDurationsMs(
+             DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+             /* maxBufferMs = */ FAR_BUFFER_MS,
+-            /* bufferForPlaybackMs = */ START_PLAYBACK_MS,
++            /* bufferForPlaybackMs = */ if (isTelevision()) TV_START_PLAYBACK_MS else START_PLAYBACK_MS,
+             /* bufferForPlaybackAfterRebufferMs = */ RESUME_PLAYBACK_MS,
+         )
+         .setTargetBufferBytes(FAR_BUFFER_BYTES)
+@@ -8552,6 +8672,15 @@ class PlaybackService : MediaLibraryService() {
+             enableAudioTrackPlaybackParams: Boolean,
+         ): AudioSink {
+             val defaultSink = DefaultAudioSink.Builder(context)
++                .apply {
++                    if (context.isTelevision()) {
++                        setAudioTrackBufferSizeProvider(
++                            DefaultAudioTrackBufferSizeProvider.Builder()
++                                .setMinPcmBufferDurationUs(TV_OUTPUT_BUFFER_US)
++                                .build(),
++                        )
++                    }
++                }
+                 .setEnableFloatOutput(enableFloatOutput)
+                 // Speed handled by the AudioTrack itself on a float-capable
+                 // route, rather than by Sonic. `DefaultAudioSink.configure`
+@@ -8840,6 +8969,7 @@ class PlaybackService : MediaLibraryService() {
          crossfade?.release()
          oldActive.removeListener(playbackListener)
          oldActive.removeAnalyticsListener(formatListener)
@@ -7522,7 +7825,7 @@ index d052ae3..5ceef0b 100644
  
          configuredFloatOutput = enableFloat
          activeFilter = transitionFilterA
-@@ -8879,6 +8984,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -8879,6 +9009,8 @@ class PlaybackService : MediaLibraryService() {
          }
          newActive.addListener(playbackListener)
          newActive.addAnalyticsListener(formatListener)
@@ -7531,7 +7834,7 @@ index d052ae3..5ceef0b 100644
  
          val newCrossfade = createCrossfadeController()
          crossfade = newCrossfade
-@@ -9816,8 +9923,10 @@ class PlaybackService : MediaLibraryService() {
+@@ -9816,8 +9948,10 @@ class PlaybackService : MediaLibraryService() {
          if (StableSessionPlayer.running === sessionFacade) StableSessionPlayer.running = null
          player?.removeListener(playbackListener)
          player?.removeAnalyticsListener(formatListener)
@@ -7542,7 +7845,24 @@ index d052ae3..5ceef0b 100644
          // Released too, and not conditionally: mid-crossfade it is holding a
          // decoder and an open audio track of its own, and the service going away
          // is not a reason to leave either behind.
-@@ -12555,6 +12664,12 @@ class PlaybackService : MediaLibraryService() {
+@@ -12344,6 +12478,16 @@ class PlaybackService : MediaLibraryService() {
+         /** Enough to cover the decoder's own latency, not seconds of dead air. */
+         const val START_PLAYBACK_MS = 500
+ 
++        /**
++         * On a television a lossless song that began with half a second in hand could run out
++         * at once and then wait for [RESUME_PLAYBACK_MS]: a stop right after the first note.
++         * What is already on disk fills this at once, so only a cold start takes longer.
++         */
++        const val TV_START_PLAYBACK_MS = 1_500
++
++        /** The least a television's audio output holds: its slow cores can be late by more than Media3's 250 ms. */
++        const val TV_OUTPUT_BUFFER_US = 500_000
++
+         /** More room after a stall than at the start — see the load control. */
+         const val RESUME_PLAYBACK_MS = 2_000
+ 
+@@ -12555,6 +12699,12 @@ class PlaybackService : MediaLibraryService() {
           */
          const val RECOVERY_DELAY_MS = 350L
  
@@ -7684,6 +8004,38 @@ index 0000000..d29f279
 +        const val AFTER_A_JUMP_MS = 1_500
 +    }
 +}
+diff --git a/app/src/main/java/com/music/bitchord/playback/PlayerConnection.kt b/app/src/main/java/com/music/bitchord/playback/PlayerConnection.kt
+index b095632..497d68f 100644
+--- a/app/src/main/java/com/music/bitchord/playback/PlayerConnection.kt
++++ b/app/src/main/java/com/music/bitchord/playback/PlayerConnection.kt
+@@ -496,7 +496,7 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
+             state = state.copy(
+                 song = item?.toSong(),
+                 isPlaying = playing,
+-                durationMs = player.duration.coerceAtLeast(0L),
++                durationMs = player.shownDurationMs(),
+                 error = error,
+                 isLoading = player.playbackState == Player.STATE_BUFFERING,
+                 repeatMode = player.repeatMode,
+@@ -601,7 +601,7 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
+             // a steadied position, and this estimate drifted from the song with it.
+             val live = StableSessionPlayer.running?.currentPosition ?: controller.currentPosition
+             position.report(live.coerceAtLeast(0L), isPlaying = controller.isPlaying)
+-            val duration = controller.duration.coerceAtLeast(0L)
++            val duration = controller.shownDurationMs()
+             if (duration != state.durationMs) state = state.copy(durationMs = duration)
+             delay(500)
+         }
+@@ -609,6 +609,9 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
+     return state
+ }
+ 
++/** The song's length, 0 until it is known, or [LIVE_DURATION_MS]: a broadcast's is only the stretch that can be gone back in. */
++private fun Player.shownDurationMs(): Long = if (isCurrentMediaItemLive) LIVE_DURATION_MS else duration.coerceAtLeast(0L)
++
+ /**
+  * The inverse of [toMediaItem], as far as a MediaItem can carry a [Song].
+  *
 diff --git a/app/src/main/java/com/music/bitchord/playback/QualityUpgrade.kt b/app/src/main/java/com/music/bitchord/playback/QualityUpgrade.kt
 index 5311747..6d53d60 100644
 --- a/app/src/main/java/com/music/bitchord/playback/QualityUpgrade.kt
@@ -7868,6 +8220,40 @@ index 84f96af..031f9f2 100644
      /** Whether [videoId] has been settled on YouTube's own copy; false when nothing has been chosen. */
      fun isYouTube(videoId: String): Boolean = chosen[videoId]?.substituted == false
  
+diff --git a/app/src/main/java/com/music/bitchord/playback/StreamContainer.kt b/app/src/main/java/com/music/bitchord/playback/StreamContainer.kt
+index fd583be..4702711 100644
+--- a/app/src/main/java/com/music/bitchord/playback/StreamContainer.kt
++++ b/app/src/main/java/com/music/bitchord/playback/StreamContainer.kt
+@@ -1,6 +1,7 @@
+ package com.music.bitchord.playback
+ 
+ import androidx.media3.common.MimeTypes
++import com.music.bitchord.data.innertube.StreamResolver
+ import java.util.concurrent.ConcurrentHashMap
+ import java.util.Locale
+ 
+@@ -167,6 +168,21 @@ object StreamContainer {
+      */
+     fun manifestServing(mediaId: String): String? = serving[mediaId]?.let(::manifestMimeOf)
+ 
++    /**
++     * Whether [url] is a live broadcast's playlist, or a piece of one. YouTube serves a finished
++     * track as a file, so a playlist of its own is always a broadcast's.
++     */
++    fun isLive(url: String): Boolean {
++        val address = url.substringBefore('?')
++        val host = address.substringAfter("://", "").substringBefore('/').lowercase(Locale.ROOT)
++        if (host != "googlevideo.com" && !host.endsWith(".googlevideo.com")) return false
++        return host.startsWith("manifest.") || "/source/yt_live_broadcast/" in address ||
++            StreamResolver.isLiveUrl(url)
++    }
++
++    /** Whether [mediaId] is being served a live broadcast. */
++    fun isServingLive(mediaId: String): Boolean = serving[mediaId]?.let(::isLive) == true
++
+     internal fun hasManifestReopenMarker(uri: String): Boolean =
+         uri.substringBefore('#').substringAfter('?', "").splitToSequence('&').any { parameter ->
+             parameter == "$REOPEN_PARAMETER=dash" || parameter == "$REOPEN_PARAMETER=hls"
 diff --git a/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt b/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt
 index d031602..7c729a4 100644
 --- a/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt
@@ -7996,10 +8382,59 @@ index d031602..7c729a4 100644
  
      private fun MediaFormat.intOrNull(key: String): Int? = if (containsKey(key)) getInteger(key) else null
 diff --git a/app/src/main/java/com/music/bitchord/playback/smart/TrackAnalyzer.kt b/app/src/main/java/com/music/bitchord/playback/smart/TrackAnalyzer.kt
-index fe1189a..c04eb92 100644
+index fe1189a..c11116b 100644
 --- a/app/src/main/java/com/music/bitchord/playback/smart/TrackAnalyzer.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/smart/TrackAnalyzer.kt
-@@ -956,7 +956,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+@@ -72,13 +72,27 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+             java.io.File(context.filesDir, BeatTracker.RETIRED_MODEL_ASSET).delete()
+             AutomixModels.path(AutomixModels.BEAT)
+         },
+-        inferenceThreads = { AppSettings.automixPerformanceMode.value.inferenceThreads },
++        inferenceThreads = ::modelThreads,
++        compact = { shortOfMemory },
+     )
+     private val vocals = VocalTracker(
+         modelPath = { AutomixModels.path(AutomixModels.VOCALS) },
+-        inferenceThreads = { AppSettings.automixPerformanceMode.value.inferenceThreads },
++        inferenceThreads = ::modelThreads,
+     )
+ 
++    /** Never more than two on a slow device, whose other cores are busy playing. */
++    private fun modelThreads(): Int = AppSettings.automixPerformanceMode.value.inferenceThreads
++        .let { if (shortOfMemory) minOf(it, 2) else it }
++
++    /** Under about 2.5 GB in all, or counted as low-memory by Android: most Fire TVs and older boxes. */
++    private val shortOfMemory: Boolean by lazy {
++        val manager = context.getSystemService(android.app.ActivityManager::class.java)
++        manager != null && (
++            manager.isLowRamDevice ||
++                android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo).totalMem < SHORT_MEMORY_BYTES
++            )
++    }
++
+     init {
+         // The shared trackers report model failures and their timings through
+         // this; with no sink they went nowhere on the phone, which is how a
+@@ -413,10 +427,14 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+                 // Efficient mode yields to decoding and playback rather than
+                 // competing for a core. Thread count remains the speed knob.
+                 Process.setThreadPriority(
+-                    if (AppSettings.automixPerformanceMode.value == AutomixPerformanceMode.EFFICIENT) {
+-                        Process.THREAD_PRIORITY_BACKGROUND
+-                    } else {
+-                        Process.THREAD_PRIORITY_DEFAULT
++                    when {
++                        AppSettings.automixPerformanceMode.value == AutomixPerformanceMode.EFFICIENT ->
++                            Process.THREAD_PRIORITY_BACKGROUND
++                        // On a slow device the decoder and the picture come first: at the
++                        // same priority as them a song's first seconds came out with gaps.
++                        // The models' own threads take this one's priority when they start.
++                        shortOfMemory -> SLOW_DEVICE_PRIORITY
++                        else -> Process.THREAD_PRIORITY_DEFAULT
+                     },
+                 )
+                 // [restoreOnce] queues onto this same single-threaded executor,
+@@ -956,7 +974,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
          effectiveDuration: Double,
      ): Structural {
          val structRate = TrackFeatures.sampleRate
@@ -8008,6 +8443,18 @@ index fe1189a..c04eb92 100644
              ?: return Structural(null)
          val (pcm, _) = decoded
  
+@@ -1528,6 +1546,11 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+     }
+ 
+     private companion object {
++        private const val SHORT_MEMORY_BYTES = 2_500_000_000L
++
++        /** Nice value half way to a background thread's 10, which Android would also keep to a core or two. */
++        private const val SLOW_DEVICE_PRIORITY = 5
++
+         const val TAG = "BitChordTrackAnalyzer"
+ 
+         /**
 diff --git a/app/src/main/java/com/music/bitchord/playback/smart/VersionAudioAligner.kt b/app/src/main/java/com/music/bitchord/playback/smart/VersionAudioAligner.kt
 index 2b18c36..34621ea 100644
 --- a/app/src/main/java/com/music/bitchord/playback/smart/VersionAudioAligner.kt
@@ -8334,7 +8781,7 @@ index d87cebd..9e50711 100644
      // this shape, and a fresh RoundedCornerShape each pass means a fresh factory
      // lambda, which the tab bar sees as a changed argument and recomposes on.
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/HeldContextMenu.kt b/app/src/main/java/com/music/bitchord/ui/components/HeldContextMenu.kt
-index 287619a..5b70e9d 100644
+index 287619a..6064a4c 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/HeldContextMenu.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/components/HeldContextMenu.kt
 @@ -1,5 +1,6 @@
@@ -8352,6 +8799,77 @@ index 287619a..5b70e9d 100644
                      // Taps between rows land on the menu, not the scrim under it.
                      .pointerInput(Unit) {}
                      // The same frosted plate the held item sits on, so the
+@@ -277,20 +279,33 @@ fun <T : Any> HeldContextMenu(
+ 
+         val menuWidth = (width - margin * 2).coerceAtMost(IosMenuWidth.roundToPx()).coerceAtLeast(0)
+         val menuMaxHeight = (bottom - top - visualH.roundToInt() - gap).coerceAtLeast(0)
++        // On a screen wider than it is tall a cover leaves room for two or three
++        // entries above or below it, and for the whole menu to its side.
++        val beside = width > height && menuMaxHeight < MENU_ROOM.roundToPx() &&
++            visualW + gap + menuWidth <= width - margin * 2
+         val menu = measurables[2].measure(
+-            Constraints(minWidth = menuWidth, maxWidth = menuWidth, maxHeight = menuMaxHeight),
++            Constraints(
++                minWidth = menuWidth,
++                maxWidth = menuWidth,
++                maxHeight = if (beside) (bottom - top).coerceAtLeast(0) else menuMaxHeight,
++            ),
+         )
+ 
+         // Where the lifted item rests. It stays where it was held whenever the
+         // menu fits beside it; the menu goes below by preference and above
+         // when the item is low on screen, and only when neither fits does the
+         // item climb to make room.
+-        val visualLeft = (itemBounds.center.x - visualW / 2f)
++        var visualLeft = (itemBounds.center.x - visualW / 2f)
+             .coerceIn(margin.toFloat(), (width - margin - visualW).coerceAtLeast(margin.toFloat()))
+         var visualTop = (itemBounds.center.y - visualH / 2f)
+             .coerceIn(top.toFloat(), (bottom - visualH).coerceAtLeast(top.toFloat()))
+         val menuBelow: Boolean
++        // To the right by preference, and to the left of an item far on the right;
++        // one in the middle with room on neither side moves over a little.
++        val toTheLeft = beside && visualLeft + visualW + gap + menuWidth > width - margin
++        if (toTheLeft) visualLeft = visualLeft.coerceAtLeast((margin + menuWidth + gap).toFloat())
+         when {
++            beside -> menuBelow = true
+             visualTop + visualH + gap + menu.height <= bottom -> menuBelow = true
+             visualTop - gap - menu.height >= top -> menuBelow = false
+             else -> {
+@@ -304,13 +319,17 @@ fun <T : Any> HeldContextMenu(
+         // The menu hangs off the item's nearer edge: its start for an item on
+         // the left of the screen, its end for one on the right — a grid's
+         // right-hand column keeps its menu under itself.
+-        val alignEnd = visualCenterX > width / 2f
+-        val menuX = (if (alignEnd) visualLeft + visualW - menuWidth else visualLeft).roundToInt()
+-            .coerceIn(margin, (width - margin - menuWidth).coerceAtLeast(margin))
+-        val menuY = if (menuBelow) {
+-            (visualTop + visualH + gap).roundToInt()
+-        } else {
+-            (visualTop - gap - menu.height).roundToInt()
++        val alignEnd = if (beside) toTheLeft else visualCenterX > width / 2f
++        val menuX = when {
++            toTheLeft -> visualLeft - gap - menuWidth
++            beside -> visualLeft + visualW + gap
++            alignEnd -> visualLeft + visualW - menuWidth
++            else -> visualLeft
++        }.roundToInt().coerceIn(margin, (width - margin - menuWidth).coerceAtLeast(margin))
++        val menuY = when {
++            beside -> visualTop.roundToInt().coerceAtMost(bottom - menu.height).coerceAtLeast(top)
++            menuBelow -> (visualTop + visualH + gap).roundToInt()
++            else -> (visualTop - gap - menu.height).roundToInt()
+         }
+ 
+         // The card is placed at its natural size and scaled about its centre,
+@@ -364,6 +383,9 @@ fun <T : Any> HeldContextMenu(
+ 
+ private val CARD_RADIUS = 20.dp
+ 
++/** What a menu of six or seven entries takes. With less than this over and under the item it goes beside it. */
++private val MENU_ROOM = 340.dp
++
+ private suspend fun PointerInputScope.swallowAll() {
+     awaitPointerEventScope {
+         while (true) {
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/HomeLayoutDialog.kt b/app/src/main/java/com/music/bitchord/ui/components/HomeLayoutDialog.kt
 index a528865..1e9eeef 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/HomeLayoutDialog.kt
@@ -8481,10 +8999,10 @@ index 6518099..c7845db 100644
  private const val VIBRANCY = 1f
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/ListeningQuiz.kt b/app/src/main/java/com/music/bitchord/ui/components/ListeningQuiz.kt
 new file mode 100644
-index 0000000..736c56d
+index 0000000..7c3c436
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/ui/components/ListeningQuiz.kt
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,220 @@
 +package com.music.bitchord.ui.components
 +
 +import androidx.activity.compose.BackHandler
@@ -8603,18 +9121,19 @@ index 0000000..736c56d
 +    if (ListeningQuiz.wanted) ListeningQuizCard { ListeningQuiz.wanted = false }
 +}
 +
-+/** Step 0 introduces it, one step a question follows, and the last closes it. Back goes back, and leaves from the first. */
++/** Step 0 introduces it, one step a question follows, and the last closes it. Back goes back, and skips it from the first. */
 +@Composable
 +internal fun ListeningQuizCard(onClose: () -> Unit) {
 +    var step by remember { mutableIntStateOf(0) }
 +    val answers = remember { mutableStateMapOf<Int, Int>() }
 +    val questions = ListeningQuiz.questions
-+    val back: () -> Unit = { if (step == 0) onClose() else step-- }
 +    val finish = { applying: Boolean ->
 +        if (applying) ListeningQuiz.apply(answers)
 +        AppSettings.setOnboardingDone()
 +        onClose()
 +    }
++    // Left from its first page it is skipped, or it would be back at every start.
++    val back: () -> Unit = { if (step == 0) finish(false) else step-- }
 +    BackHandler(onBack = back)
 +    Box(
 +        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f)).clickable(
@@ -8954,10 +9473,14 @@ index 89dc9e6..20a53a8 100644
          override val lyricsOffsetMs get() = AppSettings.lyricsOffsetMs
          override val lyricsSourceOrder get() = AppSettings.lyricsSourceOrder
 diff --git a/app/src/main/java/com/music/bitchord/ui/player/CanvasArtworkPlayer.kt b/app/src/main/java/com/music/bitchord/ui/player/CanvasArtworkPlayer.kt
-index 314961c..58dec36 100644
+index 314961c..4b7c122 100644
 --- a/app/src/main/java/com/music/bitchord/ui/player/CanvasArtworkPlayer.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/player/CanvasArtworkPlayer.kt
-@@ -62,6 +62,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
+@@ -59,9 +59,11 @@ import androidx.media3.common.Player
+ import androidx.media3.common.VideoSize
+ import androidx.media3.common.util.UnstableApi
+ import androidx.media3.datasource.okhttp.OkHttpDataSource
++import androidx.media3.exoplayer.DefaultLoadControl
  import androidx.media3.exoplayer.ExoPlayer
  import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
  import com.music.bitchord.ui.graphics.smootherStep
@@ -8965,7 +9488,7 @@ index 314961c..58dec36 100644
  import com.music.bitchord.ui.rememberIsForeground
  import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
  import com.music.bitchord.data.Http
-@@ -390,8 +391,10 @@ internal fun AndroidCanvasArtworkPlayer(
+@@ -390,8 +392,10 @@ internal fun AndroidCanvasArtworkPlayer(
      // regardless of playback state, so coming back from background always has
      // a surface ready and `onRenderedFirstFrame()` fires naturally.
      val foreground = rememberIsForeground()
@@ -8978,7 +9501,7 @@ index 314961c..58dec36 100644
          val afterTransition = gate.heldForTransition
          gate.heldForTransition = pausedForTransition
          // Held a moment longer on the way out of a transition, if asked: the
-@@ -475,11 +478,11 @@ internal fun AndroidCanvasArtworkPlayer(
+@@ -475,11 +479,11 @@ internal fun AndroidCanvasArtworkPlayer(
      // it stopping there left the two out of step.
      LaunchedEffect(
          rendered, refreshFrameEveryMs, frameCapturePx, clipAspect, contentMode, alignPortraitTop,
@@ -8992,6 +9515,49 @@ index 314961c..58dec36 100644
          while (isActive) {
              delay(interval)
              val view = textureView ?: continue
+@@ -1172,9 +1176,29 @@ internal fun mimeTypeOf(url: String): String? {
+     }
+ }
+ 
++/**
++ * How far ahead a clip is read. ExoPlayer's own allowance for a video is about
++ * 130 MB of Java heap, more than half of what a television gives the whole app,
++ * and a sleeve that loops for a few seconds from disk needs none of it.
++ */
++private const val CANVAS_BUFFER_BYTES = 12 * 1024 * 1024
++private const val CANVAS_BUFFER_MS = 10_000
++
++/**
++ * A load control that stops at [bytes] even when that is less than [aheadMs] of
++ * picture. There is no sound in these players, so running short costs a frame.
++ */
++internal fun silentVideoLoadControl(bytes: Int, aheadMs: Int): DefaultLoadControl =
++    DefaultLoadControl.Builder()
++        .setBufferDurationsMs(minOf(aheadMs, 5_000), aheadMs, 500, 1_000)
++        .setTargetBufferBytes(bytes)
++        .setPrioritizeTimeOverSizeThresholds(false)
++        .build()
++
+ /** Shared by the displayed clip and the AutoMix standby; silent and no audio focus. */
+ internal fun newCanvasDecoder(context: Context): ExoPlayer {
+     val player = ExoPlayer.Builder(context)
++        .setLoadControl(silentVideoLoadControl(CANVAS_BUFFER_BYTES, CANVAS_BUFFER_MS))
+         .setMediaSourceFactory(
+             DefaultMediaSourceFactory(CanvasCache.dataSourceFactory(OkHttpDataSource.Factory(Http.client))),
+         )
+diff --git a/app/src/main/java/com/music/bitchord/ui/player/MusicVideoPlayer.kt b/app/src/main/java/com/music/bitchord/ui/player/MusicVideoPlayer.kt
+index c473a07..fdc0b54 100644
+--- a/app/src/main/java/com/music/bitchord/ui/player/MusicVideoPlayer.kt
++++ b/app/src/main/java/com/music/bitchord/ui/player/MusicVideoPlayer.kt
+@@ -313,6 +313,8 @@ object MusicVideoEngine {
+     }
+ 
+     private fun ensurePlayer(context: Context): ExoPlayer = player ?: ExoPlayer.Builder(context)
++        // A picture only: the song's own player holds the sound (see silentVideoLoadControl).
++        .setLoadControl(silentVideoLoadControl(bytes = 32 * 1024 * 1024, aheadMs = 20_000))
+         .build()
+         .apply {
+             volume = 0f
 diff --git a/app/src/main/java/com/music/bitchord/ui/remote/RemoteBack.kt b/app/src/main/java/com/music/bitchord/ui/remote/RemoteBack.kt
 new file mode 100644
 index 0000000..a99cda4
@@ -9069,6 +9635,19 @@ index 12cb339..c6a1637 100644
          StoryFrame {
              Stage(
                  pages = pages,
+diff --git a/app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearSlides.kt b/app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearSlides.kt
+index 65f52c1..dfe89f4 100644
+--- a/app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearSlides.kt
++++ b/app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearSlides.kt
+@@ -366,6 +366,8 @@ private fun ColumnScope.Minutes(year: ReplayYear, accent: Color, confetti: List<
+         }
+     }
+     Spacer(Modifier.weight(1f))
++    // "33 minutes. That's 0 hours of music." says nothing: from two hours up only.
++    if (summary.hours < 2) return
+     val days = summary.minutes / 1_440.0
+     val amount = if (days >= 1) {
+         stringResource(R.string.replay_year_minutes_days_value, String.format(java.util.Locale.getDefault(), "%.1f", days))
 diff --git a/app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt b/app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt
 index 2cd1a1a..fb465d1 100644
 --- a/app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt
@@ -10647,7 +11226,7 @@ index 0000000..375d7ad
 +    color = MaterialTheme.colorScheme.onSurfaceVariant,
 +)
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
-index 34cb7cc..4c2a3f5 100644
+index 34cb7cc..f2da2a8 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 @@ -1,7 +1,13 @@
@@ -10680,7 +11259,15 @@ index 34cb7cc..4c2a3f5 100644
  import com.music.bitchord.data.lyrics.translationLanguageName
  import androidx.compose.material3.AlertDialog
  import androidx.compose.material3.ExperimentalMaterial3Api
-@@ -122,6 +130,7 @@ import kotlin.math.abs
+@@ -101,6 +109,7 @@ import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.staticCompositionLocalOf
+ import androidx.compose.runtime.getValue
++import androidx.compose.runtime.key
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberCoroutineScope
+@@ -122,6 +131,7 @@ import kotlin.math.abs
  import androidx.compose.ui.draw.clip
  import androidx.compose.ui.draw.scale
  import androidx.compose.ui.graphics.Color
@@ -10688,7 +11275,7 @@ index 34cb7cc..4c2a3f5 100644
  import androidx.compose.ui.graphics.painter.Painter
  import androidx.compose.ui.graphics.vector.ImageVector
  import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-@@ -171,6 +180,7 @@ import com.music.bitchord.playback.smart.AutomixModels
+@@ -171,6 +181,7 @@ import com.music.bitchord.playback.smart.AutomixModels
  import com.music.bitchord.R
  import com.music.bitchord.data.sources.DeviceCodecs
  import com.music.bitchord.data.settings.AudioQuality
@@ -10696,7 +11283,7 @@ index 34cb7cc..4c2a3f5 100644
  import com.music.bitchord.data.settings.DownloadQuality
  import com.music.bitchord.data.settings.ThemeMode
  import com.music.bitchord.data.settings.AppFont
-@@ -199,13 +209,17 @@ fun SettingsScreen(
+@@ -199,13 +210,17 @@ fun SettingsScreen(
      onSignIn: () -> Unit,
      onSignOut: () -> Unit,
      onAccountScrobbling: () -> Unit,
@@ -10715,7 +11302,7 @@ index 34cb7cc..4c2a3f5 100644
      onTranslationLanguage: () -> Unit,
      onSources: () -> Unit,
      onListenTogether: () -> Unit,
-@@ -248,6 +262,7 @@ fun SettingsScreen(
+@@ -248,6 +263,7 @@ fun SettingsScreen(
      val automixModels by AutomixModels.state.collectAsStateWithLifecycle()
      val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
      val automixSameAlbum by AppSettings.automixSameAlbum.collectAsStateWithLifecycle()
@@ -10723,7 +11310,7 @@ index 34cb7cc..4c2a3f5 100644
      val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
      val smartTrackBuffering by AppSettings.smartTrackBuffering.collectAsStateWithLifecycle()
      val sleepTimerFadeOut by AppSettings.sleepTimerFadeOut.collectAsStateWithLifecycle()
-@@ -330,6 +345,8 @@ fun SettingsScreen(
+@@ -330,6 +346,8 @@ fun SettingsScreen(
      val preferMusicOnly by AppSettings.preferMusicOnly.collectAsStateWithLifecycle()
      val squareVideoThumbnails by AppSettings.squareVideoThumbnails.collectAsStateWithLifecycle()
      val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
@@ -10732,7 +11319,7 @@ index 34cb7cc..4c2a3f5 100644
      val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
      val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
      val homeSpeedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
-@@ -462,7 +479,7 @@ fun SettingsScreen(
+@@ -462,7 +480,7 @@ fun SettingsScreen(
      val search = SettingsSearch(if (section == null) searchQuery else "", inPage = section != null)
      val searching = section == null && searchQuery.isNotBlank()
      fun shows(category: SettingsCategory) = section == category || searching
@@ -10741,7 +11328,7 @@ index 34cb7cc..4c2a3f5 100644
  
      // What is left after a keystroke is a different list, and the offset the
      // last one was scrolled to means nothing in it.
-@@ -483,6 +500,7 @@ fun SettingsScreen(
+@@ -483,6 +501,7 @@ fun SettingsScreen(
      Column(
          modifier = modifier
              .fillMaxWidth()
@@ -10749,7 +11336,7 @@ index 34cb7cc..4c2a3f5 100644
              .verticalScroll(scrollState)
              .padding(contentPadding),
      ) {
-@@ -521,6 +539,10 @@ fun SettingsScreen(
+@@ -521,6 +540,10 @@ fun SettingsScreen(
                          onClick = onAccountScrobbling,
                      )
                  }
@@ -10760,7 +11347,7 @@ index 34cb7cc..4c2a3f5 100644
                  // Sits with the account rather than with Playback: a party is up to
                  // five signed-in people, and being signed in is the whole of what
                  // the row needs before it will do anything.
-@@ -588,7 +610,7 @@ fun SettingsScreen(
+@@ -588,7 +611,7 @@ fun SettingsScreen(
                      )
                  }
                  val onMobileDataTitle = stringResource(R.string.on_mobile_data)
@@ -10769,7 +11356,7 @@ index 34cb7cc..4c2a3f5 100644
                      SettingsRow(
                          icon = SfIcons.SignalCellularAlt,
                          title = onMobileDataTitle,
-@@ -597,6 +619,23 @@ fun SettingsScreen(
+@@ -597,6 +620,23 @@ fun SettingsScreen(
                          onClick = { onOpenChoice(SettingsChoiceKind.AUDIO_QUALITY_CELLULAR) },
                      )
                  }
@@ -10793,7 +11380,7 @@ index 34cb7cc..4c2a3f5 100644
                  // Sits with the quality ceilings rather than with Playback: it
                  // decides which version of a track gets fetched, the same question
                  // the two rows above answer, and not how one is played back.
-@@ -666,7 +705,7 @@ fun SettingsScreen(
+@@ -666,7 +706,7 @@ fun SettingsScreen(
              // of its own — same treatment as Play animated cover over
              // cellular gets under Animated cover art.
              val downloadWifiOnlyTitle = stringResource(R.string.download_wifi_only)
@@ -10802,7 +11389,7 @@ index 34cb7cc..4c2a3f5 100644
                  SettingsSubRow(
                      title = downloadWifiOnlyTitle,
                      checked = wifiOnlyDownloads,
-@@ -859,8 +898,10 @@ fun SettingsScreen(
+@@ -859,8 +899,10 @@ fun SettingsScreen(
              val artTransitionTitle = stringResource(R.string.automix_art_transition)
              val miniArtTransitionTitle = stringResource(R.string.automix_mini_art_transition)
              val automixSameAlbumTitle = stringResource(R.string.automix_same_album)
@@ -10813,7 +11400,7 @@ index 34cb7cc..4c2a3f5 100644
                  automixSameAlbumTitle.takeIf { smartFade }, "album".takeIf { smartFade }, "gapless".takeIf { smartFade },
                  artTransitionTitle.takeIf { smartFade }, miniArtTransitionTitle.takeIf { smartFade },
              ) {
-@@ -890,6 +931,14 @@ fun SettingsScreen(
+@@ -890,6 +932,14 @@ fun SettingsScreen(
                              enabled = !bitPerfectReady,
                              subtitleEndPadding = 12.dp,
                          )
@@ -10828,7 +11415,7 @@ index 34cb7cc..4c2a3f5 100644
                          SettingsSubRow(
                              title = artTransitionTitle,
                              subtitle = stringResource(R.string.automix_art_transition_subtitle),
-@@ -1078,7 +1127,7 @@ fun SettingsScreen(
+@@ -1078,7 +1128,7 @@ fun SettingsScreen(
                  )
              }
              val hapticFeedbackTitle = stringResource(R.string.haptic_feedback)
@@ -10837,7 +11424,7 @@ index 34cb7cc..4c2a3f5 100644
                  SettingsRow(
                      icon = SfIcons.SmartButton,
                      title = hapticFeedbackTitle,
-@@ -1169,13 +1218,13 @@ fun SettingsScreen(
+@@ -1169,13 +1219,13 @@ fun SettingsScreen(
          }
  
          if (shows(SettingsCategory.CONTENT_PREFERENCES)) SearchableSettingsGroup(search, header = stringResource(R.string.content_preferences)) {
@@ -10856,7 +11443,7 @@ index 34cb7cc..4c2a3f5 100644
                  )
              }
              val speedDialTitle = stringResource(R.string.speed_dial)
-@@ -1222,6 +1271,10 @@ fun SettingsScreen(
+@@ -1222,6 +1272,10 @@ fun SettingsScreen(
                      onClick = { AppSettings.setHideRecents(!hideRecents) },
                  )
              }
@@ -10867,7 +11454,7 @@ index 34cb7cc..4c2a3f5 100644
              val hideHomeVideosTitle = stringResource(R.string.hide_home_videos)
              row(hideHomeVideosTitle, "video", "music video", "feed", "home") {
                  SettingsRow(
-@@ -1307,6 +1360,16 @@ fun SettingsScreen(
+@@ -1307,6 +1361,16 @@ fun SettingsScreen(
                      modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                  )
              }
@@ -10884,7 +11471,7 @@ index 34cb7cc..4c2a3f5 100644
              val fontTitle = stringResource(R.string.font)
              row(fontTitle, "typeface", "sf pro", "legacy") {
                  SettingsRow(
-@@ -1363,7 +1426,8 @@ fun SettingsScreen(
+@@ -1363,7 +1427,8 @@ fun SettingsScreen(
                  )
              }
              val liquidGlassTitle = stringResource(R.string.liquid_glass)
@@ -10894,7 +11481,7 @@ index 34cb7cc..4c2a3f5 100644
                  SettingsRow(
                      icon = SfIcons.AutoAwesome,
                      title = liquidGlassTitle,
-@@ -1488,6 +1552,16 @@ fun SettingsScreen(
+@@ -1488,6 +1553,16 @@ fun SettingsScreen(
                      modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                  )
              }
@@ -10911,7 +11498,7 @@ index 34cb7cc..4c2a3f5 100644
              val animatedCoverArtTitle = stringResource(R.string.animated_cover_art)
              // Carries the keywords of the rows that only appear once it is on,
              // so searching "spotify" with animated covers switched off turns up
-@@ -1526,7 +1600,7 @@ fun SettingsScreen(
+@@ -1526,7 +1601,7 @@ fun SettingsScreen(
              // is off. Defaults to off: a clip loops for as long as its track
              // plays, so on cellular this is not a one-time video cost but
              // that cost repeated on every loop — see AppSettings.canvasOverCellular.
@@ -10920,7 +11507,7 @@ index 34cb7cc..4c2a3f5 100644
                  val coverCellularTitle = stringResource(R.string.animated_cover_cellular)
                  row(coverCellularTitle, "canvas", "cellular", divided = false) {
                      SettingsSubRow(
-@@ -1674,7 +1748,7 @@ fun SettingsScreen(
+@@ -1674,7 +1749,7 @@ fun SettingsScreen(
              }
          }
  
@@ -10929,7 +11516,7 @@ index 34cb7cc..4c2a3f5 100644
              search,
              header = stringResource(R.string.lock_screen),
              footer = stringResource(R.string.lock_screen_footer),
-@@ -2086,9 +2160,15 @@ fun SettingsScreen(
+@@ -2086,9 +2161,15 @@ fun SettingsScreen(
                      onClick = { confirmImport = true },
                  )
              }
@@ -10948,7 +11535,7 @@ index 34cb7cc..4c2a3f5 100644
              }
          }
  
-@@ -2096,7 +2176,7 @@ fun SettingsScreen(
+@@ -2096,7 +2177,7 @@ fun SettingsScreen(
          // which sits four rows above it and says the same thing in fewer words.
          if (shows(SettingsCategory.MISCELLANEOUS)) SearchableSettingsGroup(search, header = stringResource(R.string.miscellaneous)) {
              val playNextOnSwipeTitle = stringResource(R.string.play_next_on_swipe)
@@ -10957,7 +11544,7 @@ index 34cb7cc..4c2a3f5 100644
                  SettingsRow(
                      icon = SfIcons.PlaylistPlay,
                      title = playNextOnSwipeTitle,
-@@ -2114,6 +2194,16 @@ fun SettingsScreen(
+@@ -2114,6 +2195,16 @@ fun SettingsScreen(
                      onClick = { AppSettings.setSwipeToPlayNext(!swipeToPlayNext) },
                  )
              }
@@ -10974,7 +11561,7 @@ index 34cb7cc..4c2a3f5 100644
              val dontRepeatSongsTitle = stringResource(R.string.dont_repeat_songs)
              row(dontRepeatSongsTitle, "radio", "suggestions") {
                  SettingsRow(
-@@ -2205,7 +2295,7 @@ fun SettingsScreen(
+@@ -2205,7 +2296,7 @@ fun SettingsScreen(
                  )
              }
              val hideStatusBarTitle = stringResource(R.string.hide_status_bar_in_player)
@@ -10983,7 +11570,7 @@ index 34cb7cc..4c2a3f5 100644
                  SettingsRow(
                      icon = SfIcons.WebAssetOff,
                      title = hideStatusBarTitle,
-@@ -2295,7 +2385,7 @@ fun SettingsScreen(
+@@ -2295,7 +2386,7 @@ fun SettingsScreen(
                  )
              }
              val appIconTitle = stringResource(R.string.app_icon)
@@ -10992,7 +11579,7 @@ index 34cb7cc..4c2a3f5 100644
                  var selectedIcon by remember { mutableStateOf(AppIcon.current(context)) }
                  SettingsRow(icon = SfIcons.Apps, title = appIconTitle)
                  Row(
-@@ -2355,6 +2445,10 @@ fun SettingsScreen(
+@@ -2355,6 +2446,10 @@ fun SettingsScreen(
                      }
                  }
              }
@@ -11003,7 +11590,7 @@ index 34cb7cc..4c2a3f5 100644
          }
  
          if (shows(SettingsCategory.LANGUAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
-@@ -2377,12 +2471,25 @@ fun SettingsScreen(
+@@ -2377,12 +2472,25 @@ fun SettingsScreen(
              MessageState(stringResource(R.string.settings_search_empty, searchQuery))
          }
  
@@ -11030,7 +11617,7 @@ index 34cb7cc..4c2a3f5 100644
                  val linkStyles = TextLinkStyles(
                      style = SpanStyle(
                          color = MaterialTheme.colorScheme.primary,
-@@ -2394,7 +2501,7 @@ fun SettingsScreen(
+@@ -2394,7 +2502,7 @@ fun SettingsScreen(
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx", linkStyles)) {
@@ -11039,7 +11626,7 @@ index 34cb7cc..4c2a3f5 100644
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://discord.gg/pDdKfrdHY6", linkStyles)) {
-@@ -2402,7 +2509,7 @@ fun SettingsScreen(
+@@ -2402,7 +2510,7 @@ fun SettingsScreen(
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://bitchord.kushagrasingh.in/", linkStyles)) {
@@ -11048,7 +11635,7 @@ index 34cb7cc..4c2a3f5 100644
                  }
                  append("\n~YouTube Music & Listen Together Backend")
              },
-@@ -2561,7 +2668,7 @@ fun SettingsScreen(
+@@ -2561,7 +2669,7 @@ fun SettingsScreen(
                      onValueChange = { tokenInput = it },
                      label = { Text(stringResource(R.string.api_token)) },
                      singleLine = true,
@@ -11057,7 +11644,55 @@ index 34cb7cc..4c2a3f5 100644
                  )
              },
              confirmButton = {
-@@ -3440,6 +3547,10 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
+@@ -2934,7 +3042,7 @@ private class SettingsGroupScope(
+     private val search: SettingsSearch,
+     private val header: String?,
+ ) {
+-    class Entry(val divided: Boolean, val content: @Composable () -> Unit)
++    class Entry(val title: String?, val divided: Boolean, val content: @Composable () -> Unit)
+ 
+     val entries = mutableListOf<Entry>()
+ 
+@@ -2955,7 +3063,7 @@ private class SettingsGroupScope(
+     ) {
+         // The header counts for every row beneath it: searching "playback"
+         // should turn up the playback group entire, not nothing at all.
+-        if (search.matches(header, *keywords)) entries += Entry(divided, content)
++        if (search.matches(header, *keywords)) entries += Entry(keywords.firstOrNull(), divided, content)
+     }
+ }
+ 
+@@ -2992,15 +3100,20 @@ private inline fun SearchableSettingsGroup(
+         topSpacing = if (inPageHeader) 0.dp else topSpacing,
+     ) {
+         scope.entries.forEachIndexed { index, entry ->
+-            when {
+-                index > 0 && entry.divided -> RowDivider()
+-                // An undivided row is drawn tight to the top because something
+-                // it belongs to is usually above it. Filtered down to itself it
+-                // has nothing to sit under, so it is given that room back.
+-                index == 0 && !entry.divided -> Spacer(Modifier.height(10.dp))
+-            }
+-            CompositionLocalProvider(LocalSubRowStandalone provides entry.divided) {
+-                entry.content()
++            // By name and not by place: turning Automix on takes the crossfade row above it
++            // away, and a row told apart by its place was thrown away and drawn anew, with
++            // the remote's focus still on the old one.
++            key(entry.title) {
++                when {
++                    index > 0 && entry.divided -> RowDivider()
++                    // An undivided row is drawn tight to the top because something
++                    // it belongs to is usually above it. Filtered down to itself it
++                    // has nothing to sit under, so it is given that room back.
++                    index == 0 && !entry.divided -> Spacer(Modifier.height(10.dp))
++                }
++                CompositionLocalProvider(LocalSubRowStandalone provides entry.divided) {
++                    entry.content()
++                }
+             }
+         }
+     }
+@@ -3440,6 +3553,10 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
              MISCELLANEOUS -> SfIcons.Miscellaneous
              LANGUAGE -> SfIcons.Language
          }
@@ -11068,7 +11703,7 @@ index 34cb7cc..4c2a3f5 100644
  }
  
  /** The settings whose options are a page of their own — see [SettingsChoicePage]. */
-@@ -3450,13 +3561,14 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
+@@ -3450,13 +3567,14 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
      AUTOMIX_PERFORMANCE(R.string.automix_performance),
      BIT_PERFECT(R.string.bit_perfect_output),
      FONT(R.string.font),
@@ -11084,7 +11719,7 @@ index 34cb7cc..4c2a3f5 100644
              if (index > 0) RowDivider()
              SettingsRow(
                  icon = category.icon,
-@@ -3499,7 +3611,16 @@ fun SettingsChoicePage(
+@@ -3499,7 +3617,16 @@ fun SettingsChoicePage(
                      options = AudioQuality.entries.reversed(),
                      selected = if (wifi) wifiQuality else cellularQuality,
                      label = { it.localizedLabel() },
@@ -11102,7 +11737,7 @@ index 34cb7cc..4c2a3f5 100644
                      footer = stringResource(
                          R.string.audio_quality_connection,
                          stringResource(if (wifi) R.string.wifi else R.string.mobile_data).lowercase(Locale.getDefault()),
-@@ -3569,6 +3690,23 @@ fun SettingsChoicePage(
+@@ -3569,6 +3696,23 @@ fun SettingsChoicePage(
                  }
              }
  
@@ -11126,7 +11761,7 @@ index 34cb7cc..4c2a3f5 100644
              SettingsChoiceKind.FONT -> {
                  val selected by AppSettings.appFont.collectAsStateWithLifecycle()
                  ChoiceGroup(
-@@ -3602,6 +3740,8 @@ internal fun <T> ChoiceGroup(
+@@ -3602,6 +3746,8 @@ internal fun <T> ChoiceGroup(
      enabled: (T) -> Boolean = { true },
      /** Set where the card is one of several on its page rather than the whole of it. */
      header: String? = null,
@@ -11135,7 +11770,7 @@ index 34cb7cc..4c2a3f5 100644
      onSelect: (T) -> Unit,
  ) {
      val haptics = LocalHapticFeedback.current
-@@ -3631,6 +3771,10 @@ internal fun <T> ChoiceGroup(
+@@ -3631,6 +3777,10 @@ internal fun <T> ChoiceGroup(
                      .padding(horizontal = ROW_INSET, vertical = 12.dp),
                  verticalAlignment = Alignment.CenterVertically,
              ) {
@@ -11822,7 +12457,7 @@ index 9f14d40..d61d97f 100644
  }
  
 diff --git a/app/src/main/res/values-it/strings.xml b/app/src/main/res/values-it/strings.xml
-index 7031ca0..9b63f01 100644
+index 7031ca0..651f08a 100644
 --- a/app/src/main/res/values-it/strings.xml
 +++ b/app/src/main/res/values-it/strings.xml
 @@ -127,10 +127,10 @@
@@ -11957,11 +12592,12 @@ index 7031ca0..9b63f01 100644
 +    <string name="hide_home_moods">Nascondi Trova il tuo mood</string>
      <string name="customize_home">Personalizza Home</string>
      <string name="customize_home_subtitle">Mostra, nascondi e riordina le sezioni</string>
-     <string name="home_section_top_picks">I migliori per te</string>
+-    <string name="home_section_top_picks">I migliori per te</string>
 -    <string name="square_video_thumbnails">Square video thumbnails</string>
 -    <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
 -    <string name="prefer_music_only">Replace music videos with tracks</string>
 -    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
++    <string name="home_section_top_picks">Scelti per te</string>
 +    <string name="square_video_thumbnails">Miniature quadrate dei video</string>
 +    <string name="square_video_thumbnails_subtitle">Mostra quadrati i video musicali ovunque, anche nel lettore</string>
 +    <string name="prefer_music_only">Sostituisci i video con i brani</string>
@@ -12816,6 +13452,90 @@ index 299b48f..638be11 100644
          assertTrue(AudioQuality.HIGH.permits(SourceKind.JIOSAAVN))
          assertTrue(AudioQuality.HIGH.permits(SourceKind.YOUTUBE))
      }
+diff --git a/app/src/test/java/com/music/bitchord/RemoteListingTest.kt b/app/src/test/java/com/music/bitchord/RemoteListingTest.kt
+index 0baa06e..1a551fc 100644
+--- a/app/src/test/java/com/music/bitchord/RemoteListingTest.kt
++++ b/app/src/test/java/com/music/bitchord/RemoteListingTest.kt
+@@ -2,6 +2,7 @@ package com.music.bitchord
+ 
+ import com.music.bitchord.data.model.UiState
+ import com.music.bitchord.data.remote.RemoteListing
++import com.music.bitchord.data.remote.RemoteSong
+ import org.junit.Assert.assertEquals
+ import org.junit.Test
+ 
+@@ -37,4 +38,13 @@ class RemoteListingTest {
+             RemoteListing.state(Result.failure<List<String>>(IllegalStateException("  ")), "empty"),
+         )
+     }
++
++    @Test
++    fun aNumberInFrontIsThePlaceOnTheAlbum() {
++        assertEquals("Lucio Dalla" to "Caruso", RemoteSong.splitArtistTitle("Lucio Dalla - Caruso"))
++        assertEquals(null to "Futura", RemoteSong.splitArtistTitle("03 - Futura"))
++        assertEquals("Dalla" to "Futura", RemoteSong.splitArtistTitle("03. Dalla - Futura"))
++        assertEquals(null to "99 Luftballons", RemoteSong.splitArtistTitle("99 Luftballons"))
++        assertEquals("1999" to "Remix", RemoteSong.splitArtistTitle("1999 - Remix"))
++    }
+ }
+diff --git a/app/src/test/java/com/music/bitchord/StreamContainerTest.kt b/app/src/test/java/com/music/bitchord/StreamContainerTest.kt
+index 1641e17..dd40185 100644
+--- a/app/src/test/java/com/music/bitchord/StreamContainerTest.kt
++++ b/app/src/test/java/com/music/bitchord/StreamContainerTest.kt
+@@ -110,4 +110,13 @@ class StreamContainerTest {
+         )
+     }
+ 
++
++    @Test
++    fun `a YouTube live is told from a song`() {
++        assertTrue(StreamContainer.isLive("https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1/id/x.1/playlist/index.m3u8"))
++        assertTrue(StreamContainer.isLive("https://rr1---sn-x.googlevideo.com/videoplayback/id/x.1/source/yt_live_broadcast/sq/7/file/seg.ts"))
++        assertFalse(StreamContainer.isLive("https://rr1---sn-x.googlevideo.com/videoplayback?expire=1&source=youtube&itag=251"))
++        assertFalse(StreamContainer.isLive("https://addon.example/hls/yt_live_broadcast/index.m3u8"))
++        assertFalse(StreamContainer.isLive("bitchord://watch?v=x&manifest_reopen=hls"))
++    }
+ }
+diff --git a/app/src/test/java/com/music/bitchord/StreamLengthProbeTest.kt b/app/src/test/java/com/music/bitchord/StreamLengthProbeTest.kt
+index adadcaf..309b772 100644
+--- a/app/src/test/java/com/music/bitchord/StreamLengthProbeTest.kt
++++ b/app/src/test/java/com/music/bitchord/StreamLengthProbeTest.kt
+@@ -78,4 +78,35 @@ class StreamLengthProbeTest {
+         server.enqueue(MockResponse().setResponseCode(403))
+         assertNull(StreamLengthProbe.bytesOf(SourceStream(server.url("/a.mp3").toString())))
+     }
++
++    /** A FLAC's first 42 bytes: marker, then STREAMINFO with the rate in 20 bits and the samples in 36. */
++    private fun flacHead(rate: Int, samples: Long) = ByteArray(42).also { head ->
++        "fLaC".toByteArray().copyInto(head)
++        head[7] = 34
++        head[18] = (rate shr 12).toByte()
++        head[19] = (rate shr 4).toByte()
++        head[20] = ((rate and 0xF shl 4) or 0x02).toByte()
++        head[21] = (0x70 or (samples shr 32).toInt()).toByte()
++        for (i in 0..3) head[22 + i] = (samples shr (24 - 8 * i)).toByte()
++    }
++
++    @Test
++    fun `a FLAC says how long it is in its first bytes`() {
++        assertEquals(358, StreamLengthProbe.flacSeconds(flacHead(44_100, 358L * 44_100)))
++        assertEquals(30_000, StreamLengthProbe.flacSeconds(flacHead(192_000, 30_000L * 192_000)))
++        assertNull(StreamLengthProbe.flacSeconds(flacHead(44_100, 0)))
++        assertNull(StreamLengthProbe.flacSeconds(ByteArray(42)))
++        assertNull(StreamLengthProbe.flacSeconds(ByteArray(10)))
++    }
++
++    @Test
++    fun `the length is read from the file, and only from a FLAC`() = runBlocking {
++        server.enqueue(MockResponse().setResponseCode(206).setBody(okio.Buffer().write(flacHead(48_000, 200L * 48_000))))
++        val url = server.url("/a.flac").toString()
++        assertEquals(200, StreamLengthProbe.flacSecondsOf(SourceStream(url, format = flac)))
++        assertEquals("bytes=0-41", server.takeRequest().getHeader("Range"))
++        assertNull(StreamLengthProbe.flacSecondsOf(SourceStream(url, format = mp3)))
++        server.enqueue(MockResponse().setResponseCode(206).setBody("x".repeat(42)))
++        assertNull(StreamLengthProbe.flacSecondsOf(SourceStream(url, format = flac)))
++    }
+ }
 diff --git a/shared/src/commonMain/kotlin/com/music/bitchord/data/model/HomeLayout.kt b/shared/src/commonMain/kotlin/com/music/bitchord/data/model/HomeLayout.kt
 index 0fba2f2..869effa 100644
 --- a/shared/src/commonMain/kotlin/com/music/bitchord/data/model/HomeLayout.kt
@@ -13791,6 +14511,66 @@ index 8715043..c8da37f 100644
      /**
       * Finds the insertion index for user-queued tracks.
       *
+diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/smart/BeatTracker.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/smart/BeatTracker.kt
+index 8a207da..02316a3 100644
+--- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/smart/BeatTracker.kt
++++ b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/smart/BeatTracker.kt
+@@ -58,6 +58,13 @@ class BeatTracker(
+     private val modelPath: () -> String,
+     /** How many threads inference may use; the beat and downbeat pass is the expensive one. */
+     private val inferenceThreads: () -> Int,
++    /**
++     * Whether this device is short of memory: the model is then fed [COMPACT_CHUNK_FRAMES] at a
++     * time, with a wider margin thrown away at the seams. Attention's working memory grows with
++     * the square of the chunk, so a 22 s window takes about half of it at its peak, for beats
++     * that agree with the whole window's on 94 in 100.
++     */
++    private val compact: () -> Boolean = { false },
+ ) {
+ 
+     /** A tracked grid on the analysed audio's own timeline, in seconds. */
+@@ -186,13 +193,16 @@ class BeatTracker(
+         val environment = OrtEnvironment.getEnvironment()
+         val mels = spectrogram.mels
+         val name = session.inputNames.first()
+-        val stride = CHUNK_FRAMES - 2 * BORDER_FRAMES
++        val small = compact()
++        val chunkFrames = if (small) COMPACT_CHUNK_FRAMES else CHUNK_FRAMES
++        val border = if (small) COMPACT_BORDER_FRAMES else BORDER_FRAMES
++        val stride = chunkFrames - 2 * border
+ 
+         var start = 0
+         while (start < spectrogram.frames) {
+-            val length = min(CHUNK_FRAMES, spectrogram.frames - start)
++            val length = min(chunkFrames, spectrogram.frames - start)
+             // A chunk shorter than the border padding carries no usable centre.
+-            if (length <= 2 * BORDER_FRAMES && start > 0) break
++            if (length <= 2 * border && start > 0) break
+ 
+             val chunk = spectrogram.values.copyOfRange(start * mels, (start + length) * mels)
+             val shape = longArrayOf(1, length.toLong(), mels.toLong())
+@@ -202,8 +212,8 @@ class BeatTracker(
+                     val beat = (outputs.get(0).value as Array<FloatArray>)[0]
+                     val downbeat = (outputs.get(1).value as Array<FloatArray>)[0]
+ 
+-                    val keepFrom = if (start == 0) 0 else BORDER_FRAMES
+-                    val keepTo = if (start + length >= spectrogram.frames) length else length - BORDER_FRAMES
++                    val keepFrom = if (start == 0) 0 else border
++                    val keepTo = if (start + length >= spectrogram.frames) length else length - border
+                     for (index in keepFrom until keepTo) {
+                         val target = start + index
+                         if (target >= beatLogits.size) break
+@@ -245,6 +255,10 @@ class BeatTracker(
+         const val CHUNK_FRAMES = 1500
+         const val BORDER_FRAMES = 6
+ 
++        /** The same for a device short of memory: 12.4 s at a time, a second dropped at each seam. */
++        const val COMPACT_CHUNK_FRAMES = 620
++        const val COMPACT_BORDER_FRAMES = 50
++
+         /**
+          * Window length that costs exactly one inference. A window longer than this splits into
+          * two chunks that mostly overlap, paying twice for barely more audio.
 diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/smart/Downsampler.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/smart/Downsampler.kt
 new file mode 100644
 index 0000000..563432c
@@ -14199,7 +14979,7 @@ index 0000000..f0a99a3
 +    }
 +}
 diff --git a/sharedUi/src/commonMain/composeResources/values-it/strings.xml b/sharedUi/src/commonMain/composeResources/values-it/strings.xml
-index b57c69c..425c885 100644
+index b57c69c..174860d 100644
 --- a/sharedUi/src/commonMain/composeResources/values-it/strings.xml
 +++ b/sharedUi/src/commonMain/composeResources/values-it/strings.xml
 @@ -3,9 +3,9 @@
@@ -14344,10 +15124,11 @@ index b57c69c..425c885 100644
      <string name="library_view_list">Vista elenco</string>
      <string name="library_view_grid">Vista griglia</string>
      <string name="library_sort_recents">Recenti</string>
-@@ -237,4 +239,106 @@
+@@ -237,4 +239,107 @@
          <item quantity="one">%1$d elemento</item>
          <item quantity="other">%1$d elementi</item>
      </plurals>
++    <string name="on_air">In diretta</string>
 +    <string name="best_part">Parte migliore</string>
 +    <string name="best_part_description">Salta alla parte migliore</string>
 +    <string name="watch_output">Orologio</string>
@@ -14452,10 +15233,18 @@ index b57c69c..425c885 100644
 +    <string name="top_result">Risultato principale</string>
  </resources>
 diff --git a/sharedUi/src/commonMain/composeResources/values/strings.xml b/sharedUi/src/commonMain/composeResources/values/strings.xml
-index 7e20a29..c419ee7 100644
+index 7e20a29..e5ed6e5 100644
 --- a/sharedUi/src/commonMain/composeResources/values/strings.xml
 +++ b/sharedUi/src/commonMain/composeResources/values/strings.xml
-@@ -235,6 +235,8 @@
+@@ -8,6 +8,7 @@
+     <string name="audio_pipeline">Audio Pipeline</string>
+     <string name="automix_analysis_status">Automix · this song: %1$s · next: %2$s</string>
+     <string name="automix_not_supported_video">Automix not supported on video songs</string>
++    <string name="on_air">On air</string>
+     <string name="best_part">Best Part</string>
+     <string name="best_part_description">Skip to the best part</string>
+     <string name="automix_stopped_in_party">Automix: stopped in listen together</string>
+@@ -235,6 +236,8 @@
      <string name="member_since">Member since</string>
      <string name="import_spotify">Import Spotify</string>
      <string name="import_spotify_subtitle">From a playlist link</string>
@@ -14464,7 +15253,7 @@ index 7e20a29..c419ee7 100644
      <string name="sign_in_with_google">Sign in with Google</string>
      <string name="top_picks_for_you">Top Picks for You</string>
      <string name="top_pick_made_for_you">Made for You</string>
-@@ -334,4 +336,9 @@
+@@ -334,4 +337,9 @@
          <item quantity="one">%1$d item</item>
          <item quantity="other">%1$d items</item>
      </plurals>
@@ -14474,6 +15263,20 @@ index 7e20a29..c419ee7 100644
 +    <string name="videos">Videos</string>
 +    <string name="top_result">Top result</string>
  </resources>
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/playback/PlaybackPosition.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/playback/PlaybackPosition.kt
+index ea9a8dc..c96e0ef 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/playback/PlaybackPosition.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/playback/PlaybackPosition.kt
+@@ -8,6 +8,9 @@ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.setValue
+ import androidx.compose.runtime.snapshots.Snapshot
+ 
++/** What stands for the length of a live broadcast, which has none. Below 0, so whatever asks for a length takes it as unknown. */
++const val LIVE_DURATION_MS = -1L
++
+ /**
+  * The playhead, deliberately kept out of [PlayerState].
+  *
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt
 index 601d109..4a5f1bb 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt
@@ -15050,7 +15853,7 @@ index 30acbc4..86283cd 100644
                              onPrevious = onPrevious,
                              onPlayPause = onPlayPause,
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerControls.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerControls.kt
-index ea36d50..1ac7cbd 100644
+index ea36d50..7b101fd 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerControls.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerControls.kt
 @@ -1,5 +1,6 @@
@@ -15060,7 +15863,15 @@ index ea36d50..1ac7cbd 100644
  import androidx.compose.animation.core.FastOutSlowInEasing
  import androidx.compose.ui.graphics.graphicsLayer
  import androidx.compose.ui.graphics.CompositingStrategy
-@@ -131,6 +132,8 @@ import androidx.compose.ui.unit.Dp
+@@ -24,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.produceState
+ import androidx.compose.animation.AnimatedVisibility
+ 
++import com.music.bitchord.playback.LIVE_DURATION_MS
+ import org.jetbrains.compose.resources.DrawableResource
+ import androidx.compose.animation.animateContentSize
+ import androidx.compose.animation.Crossfade
+@@ -131,6 +133,8 @@ import androidx.compose.ui.unit.Dp
  import androidx.compose.ui.unit.IntOffset
  import androidx.compose.ui.unit.LayoutDirection
  import androidx.compose.ui.unit.dp
@@ -15069,7 +15880,7 @@ index ea36d50..1ac7cbd 100644
  import androidx.compose.ui.unit.sp
  import com.music.bitchord.ui.components.LINE_FADE
  import com.music.bitchord.ui.graphics.fadingEdges
-@@ -177,7 +180,7 @@ internal fun playbackOriginText(song: Song, playedBy: String?): String =
+@@ -177,7 +181,7 @@ internal fun playbackOriginText(song: Song, playedBy: String?): String =
          stringResource(Res.string.playing_radio, it)
      } ?: stringResource(
          Res.string.playing_from,
@@ -15078,7 +15889,7 @@ index ea36d50..1ac7cbd 100644
      )
  
  /**
-@@ -263,6 +266,8 @@ internal fun PlayerScrubber(
+@@ -263,6 +267,8 @@ internal fun PlayerScrubber(
              activeColor = ink?.active ?: Color.White.copy(alpha = 0.92f),
              inactiveColor = ink?.inactive ?: Color.White.copy(alpha = 0.26f),
              markerColor = ink?.marker ?: Color.White.copy(alpha = 0.5f),
@@ -15087,7 +15898,24 @@ index ea36d50..1ac7cbd 100644
          )
          Box(
              modifier = Modifier
-@@ -699,26 +704,28 @@ internal fun TransportRow(
+@@ -282,12 +288,14 @@ internal fun PlayerScrubber(
+                 horizontalArrangement = Arrangement.SpaceBetween,
+             ) {
+                 Text(
+-                    text = formatTime((shown * durationMs).toLong()),
++                    text = if (durationMs == LIVE_DURATION_MS) stringResource(Res.string.on_air) else formatTime((shown * durationMs).toLong()),
+                     style = MaterialTheme.typography.labelMedium,
+                     color = timeColor,
+                 )
+                 Text(
+-                    text = if (showTotalDuration && totalDuration != null) {
++                    text = if (durationMs == LIVE_DURATION_MS) {
++                        ""
++                    } else if (showTotalDuration && totalDuration != null) {
+                         formatTime(totalDuration)
+                     } else {
+                         "-" + formatTime(durationMs - (shown * durationMs).toLong())
+@@ -699,26 +707,28 @@ internal fun TransportRow(
              skipMotion = previousMotion,
              skipPrevious = true,
          )
@@ -15134,7 +15962,7 @@ index ea36d50..1ac7cbd 100644
          }
          TransportGlyph(
              icon = Res.drawable.ic_player_next,
-@@ -2484,6 +2491,12 @@ private fun ShimmerText(
+@@ -2484,6 +2494,12 @@ private fun ShimmerText(
      ),
      baseAlpha: Float = 0.55f,
  ) {
@@ -16652,7 +17480,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..afeb2a1 100644
+index f62b461..9d0e202 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,16 +88,22 @@ android {
@@ -16664,8 +17492,8 @@ index f62b461..afeb2a1 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20009
-+        versionName = "2.0.9"
++        versionCode = 20010
++        versionName = "2.0.10"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
@@ -20444,10 +21272,10 @@ index 0000000..9efcbda
 +}
 diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
 new file mode 100644
-index 0000000..ca13c3d
+index 0000000..7e37b2b
 --- /dev/null
 +++ b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-@@ -0,0 +1,862 @@
+@@ -0,0 +1,928 @@
 +package com.music.bitchord.ui.remote
 +
 +import android.app.Application
@@ -20532,6 +21360,8 @@ index 0000000..ca13c3d
 +import com.music.bitchord.ui.screens.HomeScreen
 +import com.music.bitchord.ui.screens.LibraryLink
 +import com.music.bitchord.ui.screens.LibraryScreen
++import com.music.bitchord.ui.screens.SettingsCategory
++import com.music.bitchord.ui.screens.SettingsScreen
 +import com.music.bitchord.ui.screens.TabLayoutScreen
 +import com.music.bitchord.ui.screens.rememberHomeRows
 +import com.music.bitchord.ui.screens.rememberPinnedShelf
@@ -20606,6 +21436,7 @@ index 0000000..ca13c3d
 +        aTabMovesUnderItsArrow(activity)
 +        aPinTakenOffHomeLeavesTheRemoteOnTheShelf(activity)
 +        ShadowChoreographer.setPaused(false)
++        turningAutomixOnStaysOnAutomix(activity)
 +        theQuizStartsOnSkipAndGoesByAnswers(activity)
 +        holdingOkOnASongStaysOnTheSong()
 +    }
@@ -20837,6 +21668,7 @@ index 0000000..ca13c3d
 +            window.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, OK))
 +            settle(200)
 +            assertEquals("Open artist", texts(activity))
++            assertEquals("the whole menu fits beside the cover", emptyList<String>(), hidden())
 +            assertEquals("Remove from Home", press(DOWN).let { texts(activity) })
 +            press(OK)
 +            settle(2500)
@@ -20847,10 +21679,32 @@ index 0000000..ca13c3d
 +        pinned = null
 +    }
 +
++    /** On, it takes the crossfade row above it away. */
++    private fun turningAutomixOnStaysOnAutomix(activity: ComponentActivity) {
++        page = "playback"
++        settle()
++        intoThePage()
++        for (n in 1..40) if (texts(activity) != "Automix") press(DOWN)
++        for (on in listOf(true, false)) {
++            assertEquals("Automix", texts(activity))
++            press(OK)
++            settle(500)
++            assertEquals(on, AppSettings.smartFadeEnabled.value)
++            assertEquals("Automix", texts(activity))
++        }
++    }
++
 +    private fun theQuizStartsOnSkipAndGoesByAnswers(activity: ComponentActivity) {
 +        quiz = true
 +        settle()
 +        assertEquals("Skip", texts(activity))
++        // Back is a no to it as well, or it would be there again at the next start.
++        activity.onBackPressedDispatcher.onBackPressed()
++        settle()
++        assertEquals(false, quiz)
++        assertEquals(true, AppSettings.onboardingDone.value)
++        quiz = true
++        settle()
 +        press(UP)
 +        val seen = List(4) {
 +            press(OK)
@@ -20858,7 +21712,7 @@ index 0000000..ca13c3d
 +            texts(activity)
 +        }
 +        assertEquals(listOf("The TV itself", "Blended, like a DJ", "Just the songs", "Start listening"), seen)
-+        assertEquals(false, AppSettings.smartFadeEnabled.value || AppSettings.onboardingDone.value)
++        assertEquals(false, AppSettings.smartFadeEnabled.value)
 +        press(OK)
 +        settle()
 +        assertEquals(false, quiz)
@@ -20877,6 +21731,15 @@ index 0000000..ca13c3d
 +        }.firstOrNull()
 +            ?: return focused.ifEmpty { if (SemanticsProperties.EditableText in node.config) "field" else "? ${node.boundsInRoot}" }
 +        return names.entries.firstOrNull { activity.getString(it.value) == said }?.key ?: said
++    }
++
++    /** The entries of the menu that are cut off by its edge. */
++    private fun hidden(): List<String> {
++        fun SemanticsNode.all(): List<SemanticsNode> = listOf(this) + children.flatMap { it.all() }
++        val nodes = window.compose()!!.semanticsOwner.rootSemanticsNode.all()
++        val open = nodes.indexOfFirst { n -> n.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Open artist" } == true }
++        return nodes.drop(open).filter { it.boundsInRoot.height < it.size.height - 1 }
++            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
 +    }
 +
 +    private val names = R.string::class.java.fields.filter { it.name.startsWith("ai_") }.associate { it.name to it.getInt(null) }
@@ -21069,6 +21932,7 @@ index 0000000..ca13c3d
 +                                Box(Modifier.stop("loaded").clickable {}.size(120.dp, 30.dp))
 +                            }
 +                        }
++                        "playback" -> Playback()
 +                        "layout" -> TabLayoutScreen(UiState.Loading, PaddingValues(top = 80.dp, bottom = 200.dp))
 +                        "pins" -> HomeScreen(
 +                            state = UiState.Success(listOf(HomeShelf("Songs", List(9) { ShelfItem("Song ${it + 1}", "", null, "s$it", null) }))),
@@ -21178,6 +22042,36 @@ index 0000000..ca13c3d
 +            repeat(20) { n -> Box(Modifier.stop("settings$n").clickable {}.fillMaxWidth().height(60.dp)) }
 +        }
 +    }
++
++    /** The real one. */
++    @Composable
++    private fun Playback() = SettingsScreen(
++        windowWidth = 960.dp,
++        signedIn = false,
++        account = null,
++        onSignIn = {},
++        onSignOut = {},
++        onAccountScrobbling = {},
++        onAiPlaylists = {},
++        onHiddenSongs = {},
++        onEqualizer = {},
++        onOpenReplay = {},
++        onDriveBackup = {},
++        onDiagnosticLog = {},
++        onLyricsSources = {},
++        onTabLayout = {},
++        onTranslationLanguage = {},
++        onSources = {},
++        onListenTogether = {},
++        onWearOs = {},
++        onSpotifyCanvasAuth = {},
++        onAppLanguage = {},
++        onEditSignatureApi = {},
++        onConfirmBitPerfect = {},
++        onConfirmFixedVolume = {},
++        contentPadding = PaddingValues(top = 80.dp, bottom = 200.dp),
++        section = SettingsCategory.PLAYBACK,
++    )
 +
 +    /** Its field is in the bar above, and with nothing typed the list under its sources is empty. */
 +    @Composable
