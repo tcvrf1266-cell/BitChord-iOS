@@ -344,5 +344,14 @@ final class SourceRegistryTests: XCTestCase {
         var bothResting = firstResting
         bothResting[1].resting = true
         XCTAssertEqual(SourceRegistry.accountTurns(bothResting), ["one", "yt"], "with every account resting the first is kept")
+
+        // Rested since, but its last word was a limit: an exhausted account says it doesn't hold
+        // songs it does, so the second keeps answering until it hits its own.
+        var firstAtLimit = fresh
+        firstAtLimit[0].atLimit = true
+        XCTAssertEqual(SourceRegistry.accountTurns(firstAtLimit), ["two", "yt"])
+        firstAtLimit[1].atLimit = true
+        firstAtLimit[1].resting = true
+        XCTAssertEqual(SourceRegistry.accountTurns(firstAtLimit), ["one", "yt"], "tried again once the other is resting")
     }
 }

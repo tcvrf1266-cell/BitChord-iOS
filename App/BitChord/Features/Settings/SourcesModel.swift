@@ -17,6 +17,9 @@ final class SourcesModel {
     /// The qualities each addon lets the listener choose between, as its manifest last said.
     private(set) var qualityOptions: [String: [AddonQualityOption]] = [:]
 
+    /// How each addon has been answering, as last read (``readActivity()``).
+    private(set) var activity: [String: AddonActivity] = [:]
+
     init(registry: SourceRegistry) {
         self.registry = registry
     }
@@ -38,6 +41,32 @@ final class SourcesModel {
             guard let addon = registry.instance(config.id) as? AddonSource, let options = await addon.qualityOptions() else { continue }
             qualityOptions[config.id] = options
         }
+        readActivity()
+    }
+
+    /// Asks the addons that keep a daily count what is left of it. Costs none of it.
+    func refreshAllowances() async {
+        for config in registry.configs where config.kind == .addon && config.enabled {
+            await (registry.instance(config.id) as? AddonSource)?.refreshAllowance()
+        }
+        readActivity()
+    }
+
+    /// Takes what the addons are already known to be doing: no request, so the screen can keep up
+    /// with a limit reached or lifted while it is open.
+    func readActivity() {
+        var now: [String: AddonActivity] = [:]
+        for config in registry.configs where config.kind == .addon {
+            now[config.id] = (registry.instance(config.id) as? AddonSource)?.activity
+        }
+        if now != activity { activity = now }
+    }
+
+    /// What an addon's state line says; nil for a source without one, and for an addon that is off
+    /// or not set up, whose row already says so.
+    func addonState(_ config: SourceConfig) -> AddonState? {
+        guard config.kind == .addon, config.enabled, config.isComplete else { return nil }
+        return AddonState(health: health[config.id], activity: activity[config.id] ?? AddonActivity())
     }
 
     /// What the quality line of an addon's row says: the listener's pick by the addon's own name
@@ -81,7 +110,9 @@ final class SourcesModel {
         if Self.skippedByQuality(config, ceiling: ceiling) {
             return L10n.sourceSkippedByQuality(metered ? L10n.mobileData : L10n.wifi, ceiling.settingsLabel)
         }
-        let status = Self.statusLine(config, health: health[config.id])
+        // At its limit the addon's manifest can go unanswered too: the state line says what is wrong.
+        let known: SourceHealth? = activity[config.id]?.atLimit == true && !isRejected(config) ? .ok(detail: nil) : health[config.id]
+        let status = Self.statusLine(config, health: known)
         if let first = Self.accountAhead(of: config, in: addons) {
             return L10n.sourceSpareAccount(first.displayName) + " · " + status
         }
@@ -139,6 +170,63 @@ final class SourcesModel {
         var ids = addons.map(\.id)
         ids.move(fromOffsets: source, toOffset: destination)
         registry.reorderAddons(ids)
+    }
+}
+
+/// What an addon is doing right now, in the words of its row's state line.
+struct AddonState: Equatable {
+    enum Kind: Equatable {
+        case checking, working, refused
+        /// Until when, as far as anyone knows.
+        case atLimit(Date?)
+        case down(Date?)
+    }
+    let kind: Kind
+    let allowance: AddonAllowance?
+
+    init(health: SourceHealth?, activity: AddonActivity) {
+        allowance = activity.allowance
+        // What it answered to the last real request outranks the manifest, which goes on answering
+        // while every search is refused.
+        if case .rejected = health {
+            kind = .refused
+        } else if activity.atLimit {
+            kind = .atLimit(activity.limitEnds)
+        } else if let until = activity.downUntil {
+            kind = .down(until)
+        } else {
+            switch health {
+            case .unreachable: kind = .down(nil)
+            case nil: kind = .checking
+            default: kind = .working
+            }
+        }
+    }
+
+    /// "Attivo · 61 ricerche rimaste oggi su 100", "Limite di richieste raggiunto · riprova alle 01:00".
+    @MainActor
+    var text: String {
+        var parts: [String]
+        switch kind {
+        case .checking: return L10n.checking
+        case .refused: return L10n.addonStateRefused
+        case .working: parts = [L10n.addonStateActive]
+        case .atLimit(let until): parts = [L10n.addonStateLimited] + (until.map { [L10n.addonStateRetry(Self.time($0))] } ?? [])
+        case .down(let until): parts = [L10n.addonStateDown] + (until.map { [L10n.addonStateRetry(Self.time($0))] } ?? [])
+        }
+        if let allowance, kind == .working || allowance.isSpent {
+            parts.append(L10n.addonStateLeft(Self.count(allowance.remainingToday), Self.count(allowance.dailyLimit)))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Whole searches: a quarter of one left can't be spent on much.
+    static func count(_ value: Double) -> String {
+        value.rounded(.down).formatted(.number.precision(.fractionLength(0)).locale(LanguageBundle.locale))
+    }
+
+    static func time(_ date: Date) -> String {
+        date.formatted(.dateTime.hour().minute().locale(LanguageBundle.locale))
     }
 }
 

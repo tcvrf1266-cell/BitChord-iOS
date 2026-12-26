@@ -56,6 +56,17 @@ final class AddonClient: @unchecked Sendable {
     private var cooldownStrikes = 0
     /// Why the addon is being left alone: what a call refused during the cooldown reports.
     private var cooldownReason = AddonClient.rateLimited
+    /// Set when a 429 sends the addon into a cooldown, cleared by the next search or stream it
+    /// answers. Outlasts the cooldown on purpose: an account whose daily quota is gone answers 404
+    /// to streams it holds, so asking it first again every five minutes cost those songs their FLAC
+    /// while the second account had them (log 2026-12-26). See ``SourceRegistry/accountTurns(_:)``.
+    private var atLimit = false
+    /// When the limit ends, as `Retry-After` put it: not capped, unlike the cooldown.
+    private var statedLimitEnd: Date?
+    /// The day's quota as `/usage` last told it, and when; `offersUsage` false once it said it has none.
+    private var allowance: (at: Date, value: AddonAllowance)?
+    private var allowanceAskedAt: Date = .distantPast
+    private var offersUsage = true
     /// Origin-down answers in a row (see `originDown`); the second sends the addon into a cooldown.
     private var downStrikes = 0
     /// The derived request parameters, per tier, with when they were derived. See `settings(for:)`.
@@ -347,12 +358,24 @@ final class AddonClient: @unchecked Sendable {
             usage.record(host: host, call: callName, outcome: .of(status: status))
             switch status {
             case 200..<300:
-                quietLock.withLock { cooldownStrikes = 0; downStrikes = 0 }
+                quietLock.withLock {
+                    downStrikes = 0
+                    // The manifest goes on answering while searches are refused: it says nothing
+                    // about the limit.
+                    if callName != Self.manifestCall {
+                        cooldownStrikes = 0
+                        atLimit = false
+                        statedLimitEnd = nil
+                    }
+                }
                 guard let text = String(data: data, encoding: .utf8), text.nonBlank != nil else {
                     throw AddonError.rejected("Empty response")
                 }
                 return data
             case 404:
+                if let words = refusalWords(in: data) {
+                    SourcesLog.d("  · addon \(host) said of its 404 to /\(callName): \(words)")
+                }
                 throw AddonError.notFound
             // A 5xx is a bad minute and will be tried again next track; a 4xx is the app asking for
             // something it will never be given. The Sources screen renders the two differently.
@@ -391,15 +414,31 @@ final class AddonClient: @unchecked Sendable {
                         let pause = Self.cooldown(stated: stated, strikes: cooldownStrikes)
                         cooldownUntil = max(cooldownUntil, Date().addingTimeInterval(pause))
                         cooldownReason = Self.rateLimited
+                        atLimit = true
+                        statedLimitEnd = stated.map { Date().addingTimeInterval($0) }
                         return pause
                     }
-                    SourcesLog.d("addon \(URL(string: baseUrl)?.host ?? "?") is rate limiting; left alone for \(Int(pause)) s")
+                    SourcesLog.d("addon \(URL(string: baseUrl)?.host ?? "?") is rate limiting; left alone for \(Int(pause)) s"
+                        + " (Retry-After \(stated.map { "\(Int(min($0, 1e9))) s" } ?? "not stated")"
+                        + (refusalWords(in: data).map { "; it said: \($0)" } ?? "") + ")")
                     throw AddonError.unavailable(Self.rateLimited)
                 }
             default:
                 throw AddonError.rejected("HTTP \(status)")
             }
         }
+    }
+
+    /// The `error` an addon wrote in a refusal, for the log: whether a 404 means "not held" or an
+    /// account that has run out is something only its own words say. Cut short, and with this
+    /// addon's path, which carries the listener's key, taken out.
+    private func refusalWords(in data: Data) -> String? {
+        struct Refusal: Decodable { let error: String }
+        guard data.count < 4_096, var words = (try? JSONDecoder().decode(Refusal.self, from: data))?.error.nonBlank else { return nil }
+        for part in URL(string: baseUrl)?.path.split(separator: "/") ?? [] where part.count > 3 {
+            words = words.replacingOccurrences(of: part, with: "***")
+        }
+        return String(words.prefix(160))
     }
 
     /// Seconds to wait after a 429, from the header when it sent one.
@@ -429,6 +468,73 @@ final class AddonClient: @unchecked Sendable {
     /// In a cooldown after a rate limit (or a run of server errors): calls fail at once until it ends.
     var isResting: Bool { quietLock.withLock { cooldownUntil > Date() } }
 
+    /// Its last word was a rate limit that, as far as anyone said, still stands.
+    var isAtLimit: Bool { quietLock.withLock { limitStands(Date()) } }
+
+    /// Call with `quietLock` held.
+    private func limitStands(_ now: Date) -> Bool {
+        atLimit && (statedLimitEnd.map { $0 > now } ?? true || cooldownUntil > now)
+    }
+
+    /// How it has been answering, without asking it anything.
+    func activity(now: Date = Date()) -> AddonActivity {
+        quietLock.withLock {
+            var activity = AddonActivity()
+            if let allowance, AddonUsageLedger.dayKey(allowance.at) == AddonUsageLedger.dayKey(now) {
+                activity.allowance = allowance.value
+            }
+            let resting = cooldownUntil > now
+            if resting, cooldownReason == Self.serverDown {
+                activity.downUntil = cooldownUntil
+            } else if atLimit, resting || statedLimitEnd.map({ $0 > now }) ?? false {
+                activity.atLimit = true
+                activity.limitEnds = [statedLimitEnd, resting ? cooldownUntil : nil].compactMap { $0 }.max()
+            } else if activity.allowance?.isSpent == true {
+                activity.atLimit = true
+            }
+            return activity
+        }
+    }
+
+    // MARK: Allowance
+
+    /// Asks `/usage` what is left of the day, at most once a minute, and never again (until the
+    /// source is edited) once the addon said it has no such thing. Outside ``body(_:trace:)``: it is
+    /// asked while searches are refused too, which is when it matters, and its own failure says
+    /// nothing about searches.
+    func refreshAllowance() async {
+        let due = quietLock.withLock { () -> Bool in
+            guard offersUsage, Date().timeIntervalSince(allowanceAskedAt) >= Self.allowanceInterval else { return false }
+            allowanceAskedAt = Date()
+            return true
+        }
+        guard due, let url = endpoint([Self.usageCall], []) else { return }
+        var request = URLRequest(url: url)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(BitChordHTTP.UserAgent.addon, forHTTPHeaderField: "User-Agent")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = Self.allowanceTimeout
+        let host = url.host ?? "?"
+        do {
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+            usage.record(host: host, call: Self.usageCall, outcome: .of(status: status))
+            if status == 429 || status >= 500 { return }
+            guard (200..<300).contains(status), let told = try? JSONDecoder().decode(AddonAllowance.self, from: data) else {
+                quietLock.withLock { offersUsage = false; allowance = nil }
+                SourcesLog.d("addon \(host) doesn't say what is left of the day (HTTP \(status))")
+                return
+            }
+            quietLock.withLock { allowance = (Date(), told) }
+            SourcesLog.d("addon \(host) has \(told.remainingToday) of \(told.dailyLimit) left today")
+        } catch {
+            let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
+            usage.record(host: host, call: Self.usageCall, outcome: cancelled ? .cancelled : .failed)
+            // The screen closed before the answer: the next opening may ask at once.
+            if cancelled { quietLock.withLock { allowanceAskedAt = .distantPast } }
+        }
+    }
+
     // MARK: Lifecycle
 
     /// Everything held about this addon, dropped: reached when the source is edited or removed.
@@ -442,6 +548,11 @@ final class AddonClient: @unchecked Sendable {
             cooldownStrikes = 0
             downStrikes = 0
             cooldownReason = Self.rateLimited
+            atLimit = false
+            statedLimitEnd = nil
+            allowance = nil
+            allowanceAskedAt = .distantPast
+            offersUsage = true
             settingsMemo = [:]
         }
     }
@@ -504,6 +615,10 @@ final class AddonClient: @unchecked Sendable {
     private static let backoffCap: TimeInterval = 8
     private static let cooldownBase: TimeInterval = 30
     private static let cooldownCap: TimeInterval = 5 * 60
+    private static let manifestCall = "manifest"
+    private static let usageCall = "usage"
+    private static let allowanceInterval: TimeInterval = 60
+    private static let allowanceTimeout: TimeInterval = 8
     static let rateLimited = "This addon is rate limiting BitChord"
     static let serverDown = "This addon's server is unreachable for now"
     /// Statuses that mean the addon's own server can't be reached, not that the request was bad.

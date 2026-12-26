@@ -182,15 +182,29 @@ jobs:
           XCTESTRUN=$(find .derived-ci/Build/Products -maxdepth 1 -name 'BitChord_BitChord_*.xctestrun' | head -1)
           FILTER=()
           for test in $ONLY; do FILTER+=("-only-testing:$test"); done
-          # shellcheck disable=SC2068 # an empty filter must expand to nothing
-          xcodebuild test-without-building -xctestrun "$XCTESTRUN" ${FILTER[@]} \
-            -destination "id=$SIM_UDID" \
-            -resultBundlePath "$RUNNER_TEMP/BitChord.xcresult" \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
-            -maximum-test-execution-time-allowance 180 \
-            -retry-tests-on-failure -test-iterations 2 \
-            -collect-test-diagnostics never \
-            | xcbeautify --is-ci --renderer github-actions
+          run_tests() {
+            # shellcheck disable=SC2068 # an empty filter must expand to nothing
+            xcodebuild test-without-building -xctestrun "$XCTESTRUN" ${FILTER[@]} \
+              -destination "platform=iOS Simulator,id=$SIM_UDID" -destination-timeout 180 \
+              -resultBundlePath "$RUNNER_TEMP/BitChord.xcresult" \
+              -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
+              -maximum-test-execution-time-allowance 180 \
+              -retry-tests-on-failure -test-iterations 2 \
+              -collect-test-diagnostics never \
+              | xcbeautify --is-ci --renderer github-actions
+          }
+          STATUS=0
+          run_tests || STATUS=$?
+          # 70: a slow Mac hadn't listed its simulators yet, and no test has run (runs 51700813193
+          # and 51868184772). Asked again once the service answers; a failed test exits with 65.
+          if [ "$STATUS" = 70 ]; then
+            xcrun simctl list devices booted
+            xcrun simctl bootstatus "$SIM_UDID" -b > /dev/null
+            rm -rf "$RUNNER_TEMP/BitChord.xcresult"
+            STATUS=0
+            run_tests || STATUS=$?
+          fi
+          exit "$STATUS"
 
       # Kept for focused runs too: that is where the pictures a test takes are looked at.
       - name: Upload test results

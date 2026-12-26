@@ -97,11 +97,33 @@ struct AudioQualitySheet: View {
             }
         }
         .padding(.vertical, 4)
-        if let upgrade = PlayerQuality.upgradeLine(player: player) {
+        // Why this song isn't in a better copy, when it is the add-ons that can't be asked.
+        let limit = couldBeBetter(snapshot) ? PlayerQuality.addonLimitLine(app: app) : nil
+        if let upgrade = PlayerQuality.upgradeLine(player: player, app: app), upgrade.text != limit {
             Label(upgrade.text, systemImage: upgrade.working ? "arrow.up.circle" : "info.circle")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
+        if let limit {
+            HStack(spacing: 12) {
+                Image(systemName: "hourglass")
+                    .foregroundStyle(.orange)
+                    .frame(width: 32)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(limit).font(.body.weight(.semibold))
+                    Text(L10n.addonLimitExplained).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Whether an add-on could have more to give than what is playing: a compressed copy under
+    /// Lossless, or YouTube's own under High. A video, and what plays elsewhere, never.
+    private func couldBeBetter(_ snapshot: NerdStats.Snapshot?) -> Bool {
+        guard let snapshot, !NerdStats.isLosslessMime(snapshot.mimeType), !snapshot.isDolbyAtmos,
+              player.currentSong?.isVideo == false else { return false }
+        return app.qualityCeiling.effectiveQuality == .lossless || player.currentStream?.origin == .youtube
     }
 
     // MARK: Hi-Res check
