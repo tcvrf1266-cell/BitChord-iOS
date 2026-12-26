@@ -40,7 +40,7 @@ index 9f46bbd..60546a8 100644
          // startup path: a save interrupted by process death, or a re-download
          // whose directory moved, leaves the whole package — segments, lyrics
 diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
-index cf1df44..49eb1ab 100644
+index cf1df44..ef5ad5b 100644
 --- a/app/src/main/java/com/music/bitchord/MainActivity.kt
 +++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
 @@ -1,5 +1,17 @@
@@ -69,15 +69,19 @@ index cf1df44..49eb1ab 100644
  import androidx.compose.foundation.shape.CircleShape
  import androidx.compose.foundation.isSystemInDarkTheme
  import androidx.compose.foundation.gestures.animateScrollBy
-@@ -148,6 +159,7 @@ import com.music.bitchord.data.model.HomeLayout
- import com.music.bitchord.data.model.HomeSectionPref
+@@ -144,10 +155,9 @@ import com.music.bitchord.data.NerdStats
+ import com.music.bitchord.data.TrackLog
+ import com.music.bitchord.data.innertube.InnertubeParser
+ import com.music.bitchord.data.model.BrowseType
+-import com.music.bitchord.data.model.HomeLayout
+-import com.music.bitchord.data.model.HomeSectionPref
  import com.music.bitchord.data.model.HomeShelf
  import com.music.bitchord.data.model.LikeStatus
 +import com.music.bitchord.data.model.PlaylistPrivacy
  import com.music.bitchord.data.model.PlaybackSourceType
  import com.music.bitchord.data.model.SearchFilter
  import com.music.bitchord.data.model.SearchResult
-@@ -158,6 +170,9 @@ import com.music.bitchord.data.model.isUnresolvedSpotify
+@@ -158,6 +168,9 @@ import com.music.bitchord.data.model.isUnresolvedSpotify
  import com.music.bitchord.data.model.openableArtists
  import com.music.bitchord.data.model.UiState
  import com.music.bitchord.data.model.withoutVideos
@@ -87,7 +91,7 @@ index cf1df44..49eb1ab 100644
  import com.music.bitchord.data.model.UserPlaylist
  import com.music.bitchord.data.model.EntityType
  import com.music.bitchord.data.model.SearchHistoryEntity
-@@ -180,11 +195,20 @@ import com.music.bitchord.ui.components.handleDacVolumeKey
+@@ -180,11 +193,26 @@ import com.music.bitchord.ui.components.handleDacVolumeKey
  import com.music.bitchord.ui.components.VolumeHud
  import com.music.bitchord.ui.navigation.AppDestination
  import com.music.bitchord.ui.navigation.AppRoute
@@ -102,13 +106,19 @@ index cf1df44..49eb1ab 100644
 +import com.music.bitchord.ui.screens.ProfileSyncScreen
 +import com.music.bitchord.ui.screens.AiPlaylistAccountsScreen
 +import com.music.bitchord.ui.screens.HiddenSongsScreen
++import com.music.bitchord.ui.screens.LeaveHiddenTab
++import com.music.bitchord.ui.screens.TabLayoutScreen
++import com.music.bitchord.ui.screens.arranged
++import com.music.bitchord.ui.screens.rememberHomeRows
++import com.music.bitchord.ui.screens.rememberTabLayout
++import com.music.bitchord.ui.components.ListeningQuizHost
 +import com.music.bitchord.ui.screens.AiPlaylistActions
 +import com.music.bitchord.ui.screens.AiPlaylistScreen
 +import com.music.bitchord.ui.screens.DiagnosticLogScreen
  import com.music.bitchord.ui.screens.DriveDevicesScreen
  import com.music.bitchord.ui.screens.DriveBackupAlerts
  import com.music.bitchord.ui.screens.DriveBackupAlertsHost
-@@ -220,7 +244,6 @@ import com.music.bitchord.playback.QueueBuilder
+@@ -220,7 +248,6 @@ import com.music.bitchord.playback.QueueBuilder
  import com.music.bitchord.playback.QueueCoordinator
  import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
  import com.music.bitchord.playback.QueueShuffle
@@ -116,7 +126,7 @@ index cf1df44..49eb1ab 100644
  import com.music.bitchord.ui.screens.isSpeedDialSource
  import com.music.bitchord.playback.QueueSource
  import com.music.bitchord.playback.cast.CastController
-@@ -277,6 +300,7 @@ import androidx.media3.session.MediaController
+@@ -277,6 +304,7 @@ import androidx.media3.session.MediaController
  import com.music.bitchord.playback.QualityUpgrade
  import com.music.bitchord.playback.rememberMediaController
  import com.music.bitchord.playback.rememberPlayerState
@@ -124,7 +134,15 @@ index cf1df44..49eb1ab 100644
  import com.music.bitchord.playback.setQueueDragActive
  import com.music.bitchord.ui.MainViewModel
  import com.music.bitchord.ui.SearchSource
-@@ -395,6 +419,7 @@ import com.music.bitchord.ui.replay.ReplayShareSheet
+@@ -320,7 +348,6 @@ import com.music.bitchord.ui.components.topBarContentPadding
+ import com.music.bitchord.ui.components.topBarHeight
+ import com.music.bitchord.ui.components.AppLanguageDialog
+ import com.music.bitchord.ui.components.TranslationLanguageDialog
+-import com.music.bitchord.ui.components.HomeLayoutDialog
+ import com.music.bitchord.ui.components.LyricsSourcesDialog
+ import com.music.bitchord.ui.components.ServerEditorHost
+ import com.music.bitchord.ui.components.UpdateAvailableDialog
+@@ -395,6 +422,7 @@ import com.music.bitchord.ui.replay.ReplayShareSheet
  import com.music.bitchord.ui.replay.ReplayStories
  import com.music.bitchord.ui.replay.ReplayStoryPage
  import com.music.bitchord.ui.replay.rememberReplayState
@@ -132,7 +150,7 @@ index cf1df44..49eb1ab 100644
  import com.music.bitchord.ui.theme.BitChordTheme
  import com.music.bitchord.ui.theme.rememberArtworkPalette
  import com.music.bitchord.data.canvas.AppleArtistArtRepository
-@@ -453,7 +478,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
+@@ -453,7 +481,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
      if (continuation == null) songs else emptyList()
  
  
@@ -141,7 +159,7 @@ index cf1df44..49eb1ab 100644
      override fun onCreate(savedInstanceState: Bundle?) {
          super.onCreate(savedInstanceState)
          enableEdgeToEdge()
-@@ -479,7 +504,10 @@ class MainActivity : AppCompatActivity() {
+@@ -479,7 +507,10 @@ class MainActivity : AppCompatActivity() {
                  ThemeMode.LIGHT -> false
                  ThemeMode.DARK -> true
              }
@@ -153,7 +171,7 @@ index cf1df44..49eb1ab 100644
                  // The glass surfaces sample this layer, and a layer records only
                  // what is drawn into it — which, for BitChord, is a page that
                  // paints no background of its own. Everywhere a page is not
-@@ -501,6 +529,7 @@ class MainActivity : AppCompatActivity() {
+@@ -501,6 +532,7 @@ class MainActivity : AppCompatActivity() {
                      LocalOverscrollFactory provides iosOverscrollFactory,
                      LocalLiquidGlassEnabled provides liquidGlassEnabled,
                      LocalAppBackdrop provides appBackdrop,
@@ -161,7 +179,15 @@ index cf1df44..49eb1ab 100644
                  ) {
                  // The window's width, measured rather than asked for.
                  //
-@@ -628,7 +657,7 @@ private fun BitChordApp(
+@@ -615,6 +647,7 @@ private fun BitChordApp(
+     LaunchedEffect(selectedTab) {
+         if (selectedTab == TAB_EXPLORE) viewModel.onExploreShown()
+     }
++    LeaveHiddenTab(selectedTab) { selectedTab = TAB_HOME }
+     /**
+      * Whether the player's sheet is up. The player is always a full-screen
+      * take-over raised over the page, on every window size — the library
+@@ -628,7 +661,7 @@ private fun BitChordApp(
      // The Top Picks and mood artwork loop forever; nobody sees it with the
      // app in the background or Now Playing pulled up over the page.
      val appForeground = com.music.bitchord.ui.rememberIsForeground()
@@ -170,9 +196,20 @@ index cf1df44..49eb1ab 100644
      // Top Picks turns over each hour; coming back to the app after a
      // turn-over is an open too.
      LaunchedEffect(appForeground) {
-@@ -921,13 +950,15 @@ private fun BitChordApp(
+@@ -730,7 +763,6 @@ private fun BitChordApp(
+     var editingSignatureApi by remember { mutableStateOf(false) }
+     var librarySortMenuOpen by remember { mutableStateOf(false) }
+     var showLyricsSources by remember { mutableStateOf(false) }
+-    var showHomeLayoutEditor by remember { mutableStateOf(false) }
+     var showAppLanguage by remember { mutableStateOf(false) }
+     var showTranslationLanguage by remember { mutableStateOf(false) }
+     var showAccountSelector by remember { mutableStateOf(false) }
+@@ -919,15 +951,17 @@ private fun BitChordApp(
+     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
+     val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
      val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
-     val homeLayout by AppSettings.homeLayout.collectAsStateWithLifecycle()
+-    val homeLayout by AppSettings.homeLayout.collectAsStateWithLifecycle()
++    val homeLayout = rememberHomeRows()
      // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
 -    val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
 +    val hiddenSongs by AppSettings.hiddenSongs.collectAsStateWithLifecycle()
@@ -189,7 +226,7 @@ index cf1df44..49eb1ab 100644
          } else {
              homeState
          }
-@@ -943,9 +974,13 @@ private fun BitChordApp(
+@@ -943,9 +977,13 @@ private fun BitChordApp(
      val homeChipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
      val homeChipLoadingMore by viewModel.homeChipLoadingMore.collectAsStateWithLifecycle()
      // A chip's feed goes through the same video filter as the whole one.
@@ -205,7 +242,7 @@ index cf1df44..49eb1ab 100644
      }
      val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
      val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
-@@ -973,7 +1008,10 @@ private fun BitChordApp(
+@@ -973,7 +1011,10 @@ private fun BitChordApp(
          }
      }
      val query by viewModel.query.collectAsStateWithLifecycle()
@@ -217,7 +254,7 @@ index cf1df44..49eb1ab 100644
      val exploreState by viewModel.explore.collectAsStateWithLifecycle()
      val mixesState by viewModel.mixes.collectAsStateWithLifecycle()
      val selectedMoodGenre by viewModel.selectedMoodGenre.collectAsStateWithLifecycle()
-@@ -1304,15 +1342,15 @@ private fun BitChordApp(
+@@ -1304,15 +1345,15 @@ private fun BitChordApp(
          }
      }
  
@@ -240,7 +277,7 @@ index cf1df44..49eb1ab 100644
      val currentListState = when (selectedTab) {
          TAB_HOME -> homeListState
          TAB_EXPLORE -> if (selectedMoodGenre == null) exploreListState else moodGenreListState
-@@ -1726,6 +1764,27 @@ private fun BitChordApp(
+@@ -1726,6 +1767,27 @@ private fun BitChordApp(
          }
      }
  
@@ -268,7 +305,7 @@ index cf1df44..49eb1ab 100644
      /**
       * A song picked on its own — off a home card or a search hit — starts a
       * station rather than queueing the list it was shown in. Searching
-@@ -1893,58 +1952,6 @@ private fun BitChordApp(
+@@ -1893,58 +1955,6 @@ private fun BitChordApp(
              title,
          )
      }
@@ -327,7 +364,7 @@ index cf1df44..49eb1ab 100644
      val addToQueue: (Song) -> Unit = { song ->
          scope.launch {
              if (refusedByHost()) return@launch
-@@ -1959,8 +1966,16 @@ private fun BitChordApp(
+@@ -1959,8 +1969,16 @@ private fun BitChordApp(
                      }
                  }
                  val current = it.currentMediaItem?.toSong()
@@ -346,7 +383,7 @@ index cf1df44..49eb1ab 100644
                  val at = QueueCoordinator.findUserQueueInsertionIndex(
                      timeline = timeline,
                      currentIndex = it.currentMediaItemIndex,
-@@ -1989,8 +2004,16 @@ private fun BitChordApp(
+@@ -1989,8 +2007,16 @@ private fun BitChordApp(
                      }
                  }
                  val current = it.currentMediaItem?.toSong()
@@ -365,7 +402,7 @@ index cf1df44..49eb1ab 100644
                  val at = QueueCoordinator.findUserQueueInsertionIndex(
                      timeline = timeline,
                      currentIndex = it.currentMediaItemIndex,
-@@ -2096,7 +2119,7 @@ private fun BitChordApp(
+@@ -2096,7 +2122,7 @@ private fun BitChordApp(
                      // never gets round to it.
                      play(songs, 0)
                  } else {
@@ -374,7 +411,7 @@ index cf1df44..49eb1ab 100644
                          val upcoming = (c.mediaItemCount - (c.currentMediaItemIndex + 1)).coerceAtLeast(0)
                          val slotsLeft = (25 - upcoming).coerceAtLeast(0)
                          if (slotsLeft <= 0) {
-@@ -2107,8 +2130,16 @@ private fun BitChordApp(
+@@ -2107,8 +2133,16 @@ private fun BitChordApp(
                      } else {
                          songs
                      }
@@ -393,7 +430,7 @@ index cf1df44..49eb1ab 100644
                      val at = QueueCoordinator.findUserQueueInsertionIndex(
                          timeline = timeline,
                          currentIndex = c.currentMediaItemIndex,
-@@ -3106,6 +3137,16 @@ private fun BitChordApp(
+@@ -3106,6 +3140,16 @@ private fun BitChordApp(
          // drawn over a page, then the alerts drawn over everything. Each sheet
          // and dialog further down registers its own handler as it opens, and
          // so outranks all of these while it is up.
@@ -410,7 +447,7 @@ index cf1df44..49eb1ab 100644
          BackHandler(enabled = canGoBack, onBack = goBack)
          // Replay's stories and its share sheet are drawn over everything, and
          // unwind in the order they were opened. Only while there is a summary
-@@ -3140,6 +3181,7 @@ private fun BitChordApp(
+@@ -3140,6 +3184,7 @@ private fun BitChordApp(
              Row(
                  Modifier
                      .fillMaxSize()
@@ -418,7 +455,7 @@ index cf1df44..49eb1ab 100644
                      .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
              ) {
                  Box(Modifier.weight(1f).fillMaxHeight()) {
-@@ -3188,6 +3230,7 @@ private fun BitChordApp(
+@@ -3188,6 +3233,7 @@ private fun BitChordApp(
                              }
                          },
                          modifier = Modifier
@@ -426,7 +463,7 @@ index cf1df44..49eb1ab 100644
                              .hazeSource(hazeState)
                              .then(
                                  if (glassActive) {
-@@ -3372,6 +3415,27 @@ private fun BitChordApp(
+@@ -3372,6 +3418,29 @@ private fun BitChordApp(
                                  WearOsScreen(contentPadding = listPadding)
                              } else if (pageRoute == AppRoute.Connect) {
                                  com.music.bitchord.ui.screens.ConnectScreen(contentPadding = listPadding)
@@ -436,6 +473,8 @@ index cf1df44..49eb1ab 100644
 +                                DiagnosticLogScreen(contentPadding = listPadding)
 +                            } else if (pageRoute == AppRoute.HiddenSongs) {
 +                                HiddenSongsScreen(contentPadding = listPadding)
++                            } else if (pageRoute == AppRoute.TabLayout) {
++                                TabLayoutScreen(home = homeState, contentPadding = listPadding)
 +                            } else if (pageRoute == AppRoute.AiPlaylistAccounts) {
 +                                AiPlaylistAccountsScreen(contentPadding = listPadding)
 +                            } else if (pageRoute == AppRoute.AiPlaylist) {
@@ -454,7 +493,7 @@ index cf1df44..49eb1ab 100644
                              } else if (pageRoute == AppRoute.DriveBackup) {
                                  DriveBackupScreen(
                                      contentPadding = listPadding,
-@@ -3406,7 +3470,10 @@ private fun BitChordApp(
+@@ -3406,7 +3475,10 @@ private fun BitChordApp(
                                  EqualizerScreen(
                                      contentPadding = listPadding,
                                      onOpenPresets = { navigator.push(AppRoute.EqualizerPresets) },
@@ -465,7 +504,7 @@ index cf1df44..49eb1ab 100644
                              } else if (pageRoute == AppRoute.EqualizerPresets) {
                                  EqualizerPresetPage(
                                      onChosen = { navigator.pop() },
-@@ -3435,12 +3502,15 @@ private fun BitChordApp(
+@@ -3435,14 +3507,17 @@ private fun BitChordApp(
                                      },
                                      onSignOut = { viewModel.signOut() },
                                      onAccountScrobbling = { navigator.push(AppRoute.AccountScrobbling) },
@@ -479,9 +518,12 @@ index cf1df44..49eb1ab 100644
                                      onDriveBackup = { navigator.push(AppRoute.DriveBackup) },
 +                                    onDiagnosticLog = { navigator.push(AppRoute.DiagnosticLog) },
                                      onLyricsSources = { showLyricsSources = true },
-                                     onCustomizeHome = { showHomeLayoutEditor = true },
+-                                    onCustomizeHome = { showHomeLayoutEditor = true },
++                                    onTabLayout = { navigator.push(AppRoute.TabLayout) },
                                      onTranslationLanguage = { showTranslationLanguage = true },
-@@ -3758,7 +3828,6 @@ private fun BitChordApp(
+                                     onSources = { navigator.push(AppRoute.Sources) },
+                                     onListenTogether = { navigator.push(AppRoute.ListenTogether) },
+@@ -3758,7 +3833,6 @@ private fun BitChordApp(
                                      artworkMotion = artworkMotion,
                                      replayYear = replayYearBadge,
                                      homeLayout = homeLayout,
@@ -489,7 +531,7 @@ index cf1df44..49eb1ab 100644
                                      onTopPickLongPress = { pick ->
                                          pick.browseId?.let { browseId ->
                                              onShelfLongPress(
-@@ -3773,49 +3842,56 @@ private fun BitChordApp(
+@@ -3773,49 +3847,56 @@ private fun BitChordApp(
                                          }
                                      },
                                  )
@@ -573,7 +615,7 @@ index cf1df44..49eb1ab 100644
 +                                        )
 +                                    } ?: underTheMood.SaveableStateProvider(TAB_EXPLORE) {
 +                                        ExploreScreen(
-+                                            state = exploreState,
++                                            state = exploreState.arranged(),
 +                                            listState = exploreListState,
 +                                            onCategoryClick = viewModel::openMoodGenre,
 +                                            onRetry = viewModel::loadExplore,
@@ -587,7 +629,7 @@ index cf1df44..49eb1ab 100644
                                  TAB_SEARCH -> SearchScreen(
                                      query = query,
                                      onQueryChange = viewModel::onQueryChange,
-@@ -3906,7 +3982,7 @@ private fun BitChordApp(
+@@ -3906,7 +3987,7 @@ private fun BitChordApp(
                                      },
                                      history = searchHistory,
                                      suggestions = searchSuggestions,
@@ -596,7 +638,15 @@ index cf1df44..49eb1ab 100644
                                      onSubmit = viewModel::submitSearch,
                                      // Suggestions land in search history via searchFor → recordSearch.
                                      // History items (onHistoryClick) navigate/play without re-logging.
-@@ -4036,6 +4112,7 @@ private fun BitChordApp(
+@@ -4027,6 +4108,7 @@ private fun BitChordApp(
+                                 else -> LibraryScreen(
+                                     signedIn = signedIn,
+                                     state = libraryState,
++                                    blocks = rememberTabLayout().libraryBlocks,
+                                     listState = libraryListState,
+                                     onShelfItemClick = onLibraryItemClick,
+                                     // Every shelf here has a menu behind it now — the account's
+@@ -4036,6 +4118,7 @@ private fun BitChordApp(
                                      onShelfItemLongPress = onBrowseLongPress,
                                      onNewPlaylist = { creatingPlaylist = true },
                                      onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
@@ -604,7 +654,7 @@ index cf1df44..49eb1ab 100644
                                      onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
                                      replay = {
                                          LibraryReplayEntry(
-@@ -4063,17 +4140,18 @@ private fun BitChordApp(
+@@ -4063,17 +4146,18 @@ private fun BitChordApp(
                          // A pushed page keeps its saved state — a scroll position,
                          // a search typed into Settings — for as long as it is on
                          // the stack, so coming back to it finds it as it was left.
@@ -626,7 +676,7 @@ index cf1df44..49eb1ab 100644
                                  pageStates.SaveableStateProvider(key, pageContent)
                              }
                          }
-@@ -4158,13 +4236,19 @@ private fun BitChordApp(
+@@ -4158,13 +4242,20 @@ private fun BitChordApp(
                              AppRoute.ListenTogether -> stringResource(R.string.listen_together)
                              AppRoute.WearOs -> stringResource(R.string.wear_os_page_title)
                              AppRoute.Connect -> stringResource(R.string.connect_to_pc)
@@ -637,6 +687,7 @@ index cf1df44..49eb1ab 100644
 +                            AppRoute.AiPlaylist -> stringResource(R.string.ai_playlist_title)
 +                            AppRoute.AiPlaylistAccounts -> stringResource(R.string.ai_accounts_title)
 +                            AppRoute.HiddenSongs -> stringResource(R.string.hidden_songs)
++                            AppRoute.TabLayout -> stringResource(R.string.layout_title)
                              AppRoute.DriveDevices -> stringResource(R.string.drive_devices_title)
                              AppRoute.Equalizer -> stringResource(R.string.equalizer)
                              AppRoute.Settings -> stringResource(R.string.settings)
@@ -647,7 +698,7 @@ index cf1df44..49eb1ab 100644
                              AppRoute.Replay -> stringResource(R.string.replay)
                              null -> when {
                                  detail != null && detailActiveShelf != null -> detailActiveShelf?.title.orEmpty()
-@@ -4203,7 +4287,7 @@ private fun BitChordApp(
+@@ -4203,7 +4294,7 @@ private fun BitChordApp(
                              route != null || detail != null || selectedMoodGenre != null -> goBack
                              else -> null
                          },
@@ -656,7 +707,7 @@ index cf1df44..49eb1ab 100644
                          // Only on the Search tab itself, not on anything pushed over it.
                          accessory = if (
                              selectedTab == TAB_SEARCH && route == null && detail == null && selectedMoodGenre == null
-@@ -4216,7 +4300,7 @@ private fun BitChordApp(
+@@ -4216,7 +4307,7 @@ private fun BitChordApp(
                                  LaunchedEffect(searchFocusRequested) {
                                      if (searchFocusRequested) {
                                          searchFieldFocus.requestFocus()
@@ -665,7 +716,7 @@ index cf1df44..49eb1ab 100644
                                          searchFocusRequested = false
                                      }
                                  }
-@@ -4440,7 +4524,7 @@ private fun BitChordApp(
+@@ -4440,7 +4531,7 @@ private fun BitChordApp(
                                  // Left of the account photo, on an artist page: iOS's
                                  // share glyph, sending the artist's channel link — the
                                  // one YouTube Music itself shares for an artist.
@@ -674,7 +725,7 @@ index cf1df44..49eb1ab 100644
                                      detailActiveShelf == null && detail.browseId.startsWith("UC")
                                  ) {
                                      IconButton(
-@@ -4539,6 +4623,7 @@ private fun BitChordApp(
+@@ -4539,6 +4630,7 @@ private fun BitChordApp(
                      val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
                      if (glassActive) Column(
                          modifier = Modifier
@@ -682,7 +733,7 @@ index cf1df44..49eb1ab 100644
                              .align(Alignment.BottomCenter)
                              .widthIn(max = FLOATING_BAR_MAX_WIDTH)
                              .fillMaxWidth()
-@@ -4578,6 +4663,7 @@ private fun BitChordApp(
+@@ -4578,6 +4670,7 @@ private fun BitChordApp(
                          )
                      } else Column(
                          modifier = Modifier
@@ -690,7 +741,7 @@ index cf1df44..49eb1ab 100644
                              .align(Alignment.BottomCenter)
                              // Capped and centred rather than run to the page's edges
                              // — see [FLOATING_BAR_MAX_WIDTH]. It sits on the Column
-@@ -4612,7 +4698,7 @@ private fun BitChordApp(
+@@ -4612,7 +4705,7 @@ private fun BitChordApp(
                                  onBlockedControl = showHostOnlyNotice,
                                  dock = activeDock,
                                  pull = playerSheetMotion.takeIf { !reducePlayerMotion },
@@ -699,7 +750,15 @@ index cf1df44..49eb1ab 100644
                                  autoMixArtwork = miniArtwork,
                              )
                              Spacer(Modifier.height(8.dp))
-@@ -4844,6 +4930,13 @@ private fun BitChordApp(
+@@ -4631,6 +4724,7 @@ private fun BitChordApp(
+         }
+ 
+         val playerRaised = showNowPlaying && playerSong != null
++        ListeningQuizHost(signedIn, idle = selectedTab == TAB_HOME && route == null && topDetail == null && !showNowPlaying)
+ 
+         // ---- The page's still, for a menu hung over it ----
+         // Taken as a ⋮ or ⋯ menu opens over a page, let go once it has played
+@@ -4844,6 +4938,13 @@ private fun BitChordApp(
                  likeStatus = likeStatusOf(song),
                  onPlayNext = { playNext(song); songActions = null },
                  onAddToQueue = { addToQueue(song); songActions = null },
@@ -713,7 +772,7 @@ index cf1df44..49eb1ab 100644
                  onStartRadio = { startRadio(song); songActions = null },
                  // Stays open: the row it replaces itself with is the
                  // progress, and closing the sheet would hide the only
-@@ -5024,8 +5117,18 @@ private fun BitChordApp(
+@@ -5024,8 +5125,18 @@ private fun BitChordApp(
                  // this row to build a link from — SongActionsMenu already
                  // drops it for a local file via `isOffline`, this catches
                  // the rest.
@@ -734,7 +793,7 @@ index cf1df44..49eb1ab 100644
                      {
                          songActions = null
                          scope.launch {
-@@ -5538,23 +5641,7 @@ private fun BitChordApp(
+@@ -5538,23 +5649,7 @@ private fun BitChordApp(
                  hazeState = hazeState,
                  signedIn = signedIn,
                  onImported = { title, privacy, songs ->
@@ -759,7 +818,7 @@ index cf1df44..49eb1ab 100644
                  },
                  onDismiss = { showSpotifyImportDialog = false },
              )
-@@ -5700,7 +5787,7 @@ private fun BitChordApp(
+@@ -5700,7 +5795,7 @@ private fun BitChordApp(
                  // channel link, not a release, and nobody asked for it)
                  // and off anything with no real browse id behind it.
                  onShare = target.browseId
@@ -768,7 +827,7 @@ index cf1df44..49eb1ab 100644
                      ?.let { id ->
                          {
                              val url = if (target.type == BrowseType.PLAYLIST) {
-@@ -5882,6 +5969,13 @@ private fun BitChordApp(
+@@ -5882,6 +5977,13 @@ private fun BitChordApp(
  
          // ---- Google sign-in (full screen WebView) ----
          webSession?.let { mode ->
@@ -782,7 +841,24 @@ index cf1df44..49eb1ab 100644
              BackHandler { webSession = null }
              // Raised by "Use this channel", read by the browser as "take the
              // session from the page as it now stands". A counter rather than a
-@@ -6387,7 +6481,7 @@ private fun BitChordApp(
+@@ -5987,16 +6089,6 @@ private fun BitChordApp(
+             )
+         }
+ 
+-        if (showHomeLayoutEditor) {
+-            HomeLayoutEditorHost(
+-                state = visibleHomeState,
+-                includeTopPicks = !hideTopPicks,
+-                includeMoods = !hideHomeMoods,
+-                hazeState = hazeState,
+-                onDismiss = { showHomeLayoutEditor = false },
+-            )
+-        }
+-
+         if (songSortMenuOpen) {
+             BackHandler { songSortMenuOpen = false }
+             FrostedSortMenu(
+@@ -6387,7 +6479,7 @@ private fun BitChordApp(
                      // Off the stored config, not the one this list opened with:
                      // a probe may have refreshed it since.
                      SourceRegistry.config(config.id)?.let {
@@ -791,7 +867,7 @@ index cf1df44..49eb1ab 100644
                      }
                      choosingSourceQuality = null
                  },
-@@ -6649,7 +6743,8 @@ private fun FrostedMenuPanel(
+@@ -6649,7 +6741,8 @@ private fun FrostedMenuPanel(
                          )
                      },
                  )
@@ -801,6 +877,97 @@ index cf1df44..49eb1ab 100644
          ) {
              Column(Modifier.padding(vertical = 8.dp), content = content)
          }
+@@ -7017,13 +7110,6 @@ private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
+     )
+ }
+ 
+-/**
+- * [HomeLayoutDialog] with the rows it edits, worked out only while it is open.
+- *
+- * Its own composable rather than inline in [BitChordApp], which sits at the
+- * JVM's 64 KB method-size limit: every remembered key and string resource read
+- * there costs bytecode in that one method.
+- */
+ /**
+  * The stream ceiling addon rows in search are dimmed against. Collected rather
+  * than read once, so they re-dim the moment the quality setting, the connection
+@@ -7037,76 +7123,3 @@ private fun collectAddonCeiling() = AppSettings.ceilingFor(
+     metered = AppSettings.meteredConnection.collectAsStateWithLifecycle().value,
+     override = AppSettings.streamCeilingOverride.collectAsStateWithLifecycle().value,
+ )
+-
+-@Composable
+-private fun HomeLayoutEditorHost(
+-    state: UiState<List<HomeShelf>>,
+-    includeTopPicks: Boolean,
+-    includeMoods: Boolean,
+-    hazeState: HazeState,
+-    onDismiss: () -> Unit,
+-) {
+-    // Titles here are only ever seen in the editor, so they use the app's
+-    // language even when YouTube names a shelf in another.
+-    val topPicksTitle = stringResource(R.string.home_section_top_picks)
+-    val moodsTitle = stringResource(R.string.find_your_mood)
+-    val recentsTitle = stringResource(R.string.shelf_recents)
+-    val speedDialTitle = stringResource(R.string.speed_dial)
+-    // Read here rather than passed in, to keep [BitChordApp] under its size limit.
+-    val speedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
+-    val sections = remember(state, includeTopPicks, includeMoods, speedDial, topPicksTitle, moodsTitle, recentsTitle, speedDialTitle) {
+-        homeSectionsFor(
+-            state = state,
+-            topPicksTitle = topPicksTitle,
+-            moodsTitle = moodsTitle,
+-            recentsTitle = recentsTitle,
+-            includeTopPicks = includeTopPicks,
+-            includeMoods = includeMoods,
+-            speedDialTitle = speedDialTitle.takeIf { speedDial },
+-        )
+-    }
+-    BackHandler(onBack = onDismiss)
+-    HomeLayoutDialog(sections = sections, hazeState = hazeState, onDismiss = onDismiss)
+-}
+-
+-/**
+- * The Home rows as the feed would draw them, for [HomeLayoutDialog].
+- *
+- * Held outside the composition because [BitChordApp] is already at the JVM's
+- * method-size limit; the editor only ever needs the keys and readable titles,
+- * not the row contents.
+- */
+-private fun homeSectionsFor(
+-    state: UiState<List<HomeShelf>>,
+-    topPicksTitle: String,
+-    moodsTitle: String,
+-    recentsTitle: String,
+-    includeTopPicks: Boolean,
+-    includeMoods: Boolean,
+-    /**
+-     * Speed dial's title while it is switched on, else null. Its shelf is then
+-     * listed under that name, as Home shows it, rather than YouTube's.
+-     */
+-    speedDialTitle: String? = null,
+-): List<HomeSectionPref> = buildList {
+-    if (includeTopPicks) add(HomeSectionPref(HomeLayout.TOP_PICKS, topPicksTitle))
+-    val shelves = (state as? UiState.Success)?.data.orEmpty()
+-    val speedDialShelf = speedDialTitle?.let {
+-        shelves.firstOrNull { shelf -> isSpeedDialSource(shelf.title) && shelf.items.isNotEmpty() }
+-    }
+-    shelves.forEachIndexed { index, shelf ->
+-        val key = HomeLayout.keyForShelf(shelf.title, YtMusicRepository.RECENT_TITLE)
+-        val title = when {
+-            key == HomeLayout.RECENTS -> recentsTitle
+-            shelf === speedDialShelf -> speedDialTitle
+-            else -> shelf.title
+-        }
+-        add(HomeSectionPref(key, title))
+-        if (index == 0 && includeMoods) {
+-            add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
+-        }
+-    }
+-    if (shelves.isEmpty() && includeMoods) {
+-        add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
+-    }
+-}.distinctBy { it.key }
 diff --git a/app/src/main/java/com/music/bitchord/connect/LanConnect.kt b/app/src/main/java/com/music/bitchord/connect/LanConnect.kt
 index bf9a03b..65480d7 100644
 --- a/app/src/main/java/com/music/bitchord/connect/LanConnect.kt
@@ -1208,6 +1375,124 @@ index 0000000..0360848
 +        is SearchResult.TopTrack -> row.song.videoId in hidden
 +        is SearchResult.Track -> row.song.videoId in hidden
 +        is SearchResult.Browse -> false
++    }
++}
+diff --git a/app/src/main/java/com/music/bitchord/data/TabLayout.kt b/app/src/main/java/com/music/bitchord/data/TabLayout.kt
+new file mode 100644
+index 0000000..c10a44a
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/data/TabLayout.kt
+@@ -0,0 +1,112 @@
++package com.music.bitchord.data
++
++import com.music.bitchord.data.model.MoodGenreSection
++import com.music.bitchord.data.model.HomeLayout
++import com.music.bitchord.data.model.HomeSectionPref
++import com.music.bitchord.data.settings.AppSettings
++import kotlinx.serialization.Serializable
++import kotlinx.serialization.encodeToString
++import kotlinx.serialization.json.Json
++
++/**
++ * Settings → Tabs and sections: the tab bar's order and which tabs it shows, and the order and
++ * presence of the blocks on Home, Library and Explore. The iPhone's TabLayout.swift, kept in the
++ * same shape so the profile can carry one layout. A name the iPhone doesn't know must never be
++ * written in it, or it drops the whole layout; what it lists and this app lacks stays in as it is.
++ */
++@Serializable
++data class TabLayout(
++    val tabs: List<Item<Int>> = emptyList(),
++    val home: List<Item<String>> = emptyList(),
++    val library: List<Item<String>> = emptyList(),
++    val explore: List<Item<String>> = emptyList(),
++) {
++    @Serializable
++    data class Item<T>(val id: T, val visible: Boolean = true)
++
++    /** The tabs on the bar, as this app numbers them. */
++    val bar: List<Int> get() = tabs.filter { it.visible || it.id in REQUIRED }.map { TABS.getValue(it.id) }
++
++    /** [shelves], the order of the feed's own rows, under the blocks above it. */
++    fun homeRows(shelves: HomeLayout): HomeLayout = HomeLayout(
++        home.mapNotNull { HOME[it.id] }.map { HomeSectionPref(it, "") } + shelves.sections.filter { HomeLayout.isShelfKey(it.key) },
++    )
++
++    val libraryBlocks: List<String> get() = library.filter { it.visible || it.id == ACCOUNT }.map { it.id }
++
++    /** Explore's sections in the listener's order, hidden ones out; one never seen goes at the end. */
++    fun arranged(sections: List<MoodGenreSection>): List<MoodGenreSection> {
++        val rank = explore.withIndex().associate { (at, item) -> item.id to at }
++        return sections.filter { section -> explore.none { it.id == section.title && !it.visible } }
++            .sortedBy { rank[it.title] ?: Int.MAX_VALUE }
++    }
++
++    /** With the Explore sections of [titles] that were not in it. */
++    fun noting(titles: List<String>): TabLayout {
++        val fresh = titles.distinct() - explore.map { it.id }.toSet()
++        return if (fresh.isEmpty()) this else copy(explore = explore + fresh.map { Item(it) })
++    }
++
++    fun <T> move(items: List<Item<T>>, id: T, onto: T): List<Item<T>> {
++        val to = items.indexOfFirst { it.id == onto }
++        val item = items.firstOrNull { it.id == id } ?: return items
++        return if (to < 0) items else (items - item).toMutableList().apply { add(to, item) }
++    }
++
++    fun <T> show(items: List<Item<T>>, id: T, visible: Boolean): List<Item<T>> =
++        items.map { if (it.id == id) it.copy(visible = visible) else it }
++
++    companion object {
++        /** The iPhone's number for each tab, in the bar's usual order, and this app's. */
++        val TABS = linkedMapOf(0 to 0, 1 to 1, 4 to 2, 2 to 3, 3 to 4)
++
++        /** Home and Search are where the app starts and how anything is found: always on the bar. */
++        val REQUIRED = setOf(0, 3)
++
++        /** The iPhone's blocks of Home that this app has, under the feed's own rows. */
++        val HOME = linkedMapOf("recents" to HomeLayout.RECENTS, "topPicks" to HomeLayout.TOP_PICKS, "moods" to HomeLayout.FIND_YOUR_MOOD)
++
++        /** Home's feed never ends: nothing under it would ever be reached. */
++        const val FEED = "feed"
++        const val ACCOUNT = "account"
++        private val HOME_BLOCKS = listOf("replay", "pinned", "recents", "topPicks", "moods", FEED)
++        private val LIBRARY_BLOCKS = listOf("replay", "onDevice", ACCOUNT)
++
++        private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
++
++        @Volatile
++        private var read: Pair<String, TabLayout>? = null
++
++        fun of(text: String = AppSettings.tabLayout.value): TabLayout {
++            read?.let { (from, layout) -> if (from == text) return layout }
++            return runCatching { json.decodeFromString<TabLayout>(text) }.getOrDefault(TabLayout()).filled().also { read = text to it }
++        }
++
++        fun save(layout: TabLayout) {
++            // Everything put after the feed comes back above it.
++            val (feed, others) = layout.home.partition { it.id == FEED }
++            AppSettings.setTabLayout(json.encodeToString(layout.copy(home = others + feed)))
++        }
++
++        fun reset() {
++            save(TabLayout(explore = of().explore.map { it.copy(visible = true) }).filled())
++            AppSettings.resetHomeLayout()
++            AppSettings.setHideRecents(false)
++            AppSettings.setHideTopPicks(false)
++            AppSettings.setHideHomeMoods(false)
++        }
++
++        private fun TabLayout.filled() = copy(
++            tabs = completed(tabs, TABS.keys.toList()),
++            home = completed(home, HOME_BLOCKS),
++            library = completed(library, LIBRARY_BLOCKS),
++        )
++
++        /** [stored] without what it no longer knows, and with what it lacks at its usual place. */
++        private fun <T> completed(stored: List<Item<T>>, all: List<T>): List<Item<T>> {
++            val out = stored.filter { it.id in all }.distinctBy { it.id }.toMutableList()
++            all.forEachIndexed { at, id -> if (out.none { it.id == id }) out.add(minOf(at, out.size), Item(id)) }
++            return out
++        }
 +    }
 +}
 diff --git a/app/src/main/java/com/music/bitchord/data/Television.kt b/app/src/main/java/com/music/bitchord/data/Television.kt
@@ -4649,7 +4934,7 @@ index 0000000..b2ea2d2
 +}
 diff --git a/app/src/main/java/com/music/bitchord/data/profile/ProfileValues.kt b/app/src/main/java/com/music/bitchord/data/profile/ProfileValues.kt
 new file mode 100644
-index 0000000..da497c0
+index 0000000..c875bc0
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/data/profile/ProfileValues.kt
 @@ -0,0 +1,330 @@
@@ -4833,7 +5118,7 @@ index 0000000..da497c0
 +            all(
 +                "bool",
 +                """
-+                wifi_only_downloads smart_fade_enabled skip_silence sleep_timer_fade_out show_total_duration
++                onboarding_done wifi_only_downloads smart_fade_enabled skip_silence sleep_timer_fade_out show_total_duration
 +                loudness_normalization dolby_atmos direct_source_stream spatial_audio autoplay shuffle_enabled
 +                swipe_to_play_next dont_repeat_suggestions prefer_music_only smart_version_alignment show_best_part
 +                show_nerd_stats hide_volume_bar show_queue_history hide_song_status full_bleed_artwork
@@ -4849,7 +5134,7 @@ index 0000000..da497c0
 +        }
 +
 +        /** The iPhone's lists shared as they are, held here as the text inside them. */
-+        private val LISTS = setOf(AppSettings.KEY_HIDDEN_SONGS)
++        private val LISTS = setOf(AppSettings.KEY_HIDDEN_SONGS, AppSettings.KEY_TAB_LAYOUT)
 +
 +        // ---- Coding ---------------------------------------------------------
 +
@@ -5192,7 +5477,7 @@ index 0000000..c7f4067
 +    }
 +}
 diff --git a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
-index 53f1189..33ced53 100644
+index 53f1189..e1dea3d 100644
 --- a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
 +++ b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
 @@ -1,5 +1,6 @@
@@ -5240,7 +5525,7 @@ index 53f1189..33ced53 100644
      /** Keep playing similar music once the queue runs out. */
      val autoplay = MutableStateFlow(true)
  
-@@ -620,6 +628,18 @@ object AppSettings {
+@@ -620,6 +628,24 @@ object AppSettings {
      /** Home's Recents shelf. */
      val hideRecents = MutableStateFlow(false)
  
@@ -5249,6 +5534,12 @@ index 53f1189..33ced53 100644
 +
 +    /** The songs kept out of Home, search and radio, as the iPhone writes them: see HiddenSongs. */
 +    val hiddenSongs = MutableStateFlow("")
++
++    /** The tabs and the pages' sections as the listener arranged them, as the iPhone writes them: see TabLayout. */
++    val tabLayout = MutableStateFlow("")
++
++    /** The listening quiz was answered or skipped, on this device or another of the same profile. */
++    val onboardingDone = MutableStateFlow(false)
 +
 +    /**
 +     * Black behind the player instead of the cover's colours. The iPhone keeps it as two choices,
@@ -5259,7 +5550,7 @@ index 53f1189..33ced53 100644
      /** Music videos come off the Home feed, along with any shelf left with nothing else on it. */
      val hideHomeVideos = MutableStateFlow(false)
  
-@@ -1108,7 +1128,14 @@ object AppSettings {
+@@ -1108,7 +1134,14 @@ object AppSettings {
              cellular = audioQualityCellular.value,
              metered = meteredConnection.value,
              override = streamCeilingOverride.value,
@@ -5275,7 +5566,7 @@ index 53f1189..33ced53 100644
  
      /**
       * [effectiveAudioQuality] from values a caller already holds — a screen
-@@ -1230,6 +1257,7 @@ object AppSettings {
+@@ -1230,6 +1263,7 @@ object AppSettings {
      private fun putSecret(key: String, value: String) = authStore.setSettingSecret(key, value)
  
      private fun readAll() {
@@ -5283,7 +5574,7 @@ index 53f1189..33ced53 100644
          proxyEnabled.value = prefs.getBoolean(KEY_PROXY_ENABLED, false)
          proxyProtocol.value = runCatching {
              ProxyProtocol.valueOf(prefs.getString(KEY_PROXY_PROTOCOL, null).orEmpty())
-@@ -1263,6 +1291,7 @@ object AppSettings {
+@@ -1263,6 +1297,7 @@ object AppSettings {
          )
          sleepTimerFadeOut.value = prefs.getBoolean(KEY_SLEEP_TIMER_FADE_OUT, true)
          automixSameAlbum.value = prefs.getBoolean(KEY_AUTOMIX_SAME_ALBUM, false)
@@ -5291,7 +5582,7 @@ index 53f1189..33ced53 100644
          automixPerformanceMode.value = runCatching {
              AutomixPerformanceMode.valueOf(
                  prefs.getString(KEY_AUTOMIX_PERFORMANCE_MODE, null) ?: AutomixPerformanceMode.BALANCED.name,
-@@ -1311,6 +1340,8 @@ object AppSettings {
+@@ -1311,6 +1346,8 @@ object AppSettings {
          appFont.value = runCatching {
              AppFont.valueOf(prefs.getString(KEY_APP_FONT, null) ?: AppFont.DEFAULT.name)
          }.getOrDefault(AppFont.DEFAULT)
@@ -5300,18 +5591,20 @@ index 53f1189..33ced53 100644
          autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
          autoPlayOnBluetoothConnection.value = prefs.getBoolean(KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION, false)
          shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
-@@ -1344,6 +1375,10 @@ object AppSettings {
+@@ -1344,6 +1381,12 @@ object AppSettings {
          dontRepeatSuggestions.value = prefs.getBoolean(KEY_DONT_REPEAT_SUGGESTIONS, false)
          preferMusicOnly.value = prefs.getBoolean(KEY_PREFER_MUSIC_ONLY, false)
          hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
 +        queueNoDuplicates.value = prefs.getBoolean(KEY_QUEUE_NO_DUPLICATES, false)
 +        adaptiveQuality.value = prefs.getBoolean(KEY_ADAPTIVE_QUALITY, true)
 +        hiddenSongs.value = prefs.getString(KEY_HIDDEN_SONGS, null).orEmpty()
++        tabLayout.value = prefs.getString(KEY_TAB_LAYOUT, null).orEmpty()
++        onboardingDone.value = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
 +        blackPlayer.value = prefs.getBoolean(KEY_PURE_BLACK, false) && prefs.getBoolean(KEY_PURE_BLACK_PLAYER, true)
          hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
          hideTopPicks.value = prefs.getBoolean(KEY_HIDE_TOP_PICKS, false)
          homeSpeedDial.value = prefs.getBoolean(KEY_HOME_SPEED_DIAL, false)
-@@ -1552,9 +1587,12 @@ object AppSettings {
+@@ -1552,9 +1595,12 @@ object AppSettings {
       */
      private fun watchConnection(context: Context) {
          val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
@@ -5325,7 +5618,7 @@ index 53f1189..33ced53 100644
              }.getOrNull()
          }
          refresh()
-@@ -1562,7 +1600,10 @@ object AppSettings {
+@@ -1562,7 +1608,10 @@ object AppSettings {
              manager.registerDefaultNetworkCallback(
                  object : ConnectivityManager.NetworkCallback() {
                      override fun onAvailable(network: Network) = refresh()
@@ -5337,7 +5630,7 @@ index 53f1189..33ced53 100644
                      override fun onCapabilitiesChanged(
                          network: Network,
                          capabilities: NetworkCapabilities,
-@@ -1674,6 +1715,11 @@ object AppSettings {
+@@ -1674,6 +1723,11 @@ object AppSettings {
          prefs.edit().putBoolean(KEY_SLEEP_TIMER_FADE_OUT, value).apply()
      }
  
@@ -5349,7 +5642,7 @@ index 53f1189..33ced53 100644
      fun setAutomixSameAlbum(value: Boolean) {
          automixSameAlbum.value = value
          prefs.edit().putBoolean(KEY_AUTOMIX_SAME_ALBUM, value).apply()
-@@ -1774,6 +1820,18 @@ object AppSettings {
+@@ -1774,6 +1828,18 @@ object AppSettings {
          setEqualizerBands(preset.bands)
      }
  
@@ -5368,7 +5661,7 @@ index 53f1189..33ced53 100644
      private fun readEqualizerBands(): List<Float> {
          val stored = prefs.getString(KEY_EQ_BANDS, null)
              ?.split(",")
-@@ -1868,6 +1926,11 @@ object AppSettings {
+@@ -1868,6 +1934,11 @@ object AppSettings {
          prefs.edit().putString(KEY_APP_FONT, value.name).apply()
      }
  
@@ -5380,7 +5673,7 @@ index 53f1189..33ced53 100644
      fun setReduceAnimation(value: Boolean) {
          reduceAnimation.value = value
          if (value) highPerformanceMode.value = false
-@@ -1876,6 +1939,12 @@ object AppSettings {
+@@ -1876,6 +1947,12 @@ object AppSettings {
          editor.apply()
      }
  
@@ -5393,7 +5686,7 @@ index 53f1189..33ced53 100644
      fun setOnboardingComplete() {
          onboardingComplete.value = true
          prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETE, true).apply()
-@@ -1941,6 +2010,30 @@ object AppSettings {
+@@ -1941,6 +2018,40 @@ object AppSettings {
          prefs.edit().putBoolean(KEY_HIDE_RECENTS, value).apply()
      }
  
@@ -5412,6 +5705,16 @@ index 53f1189..33ced53 100644
 +        prefs.edit().putString(KEY_HIDDEN_SONGS, value).apply()
 +    }
 +
++    fun setTabLayout(value: String) {
++        tabLayout.value = value
++        prefs.edit().putString(KEY_TAB_LAYOUT, value).apply()
++    }
++
++    fun setOnboardingDone() {
++        onboardingDone.value = true
++        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()
++    }
++
 +    fun setBlackPlayer(value: Boolean) {
 +        blackPlayer.value = value
 +        prefs.edit().apply {
@@ -5424,7 +5727,7 @@ index 53f1189..33ced53 100644
      fun setHideHomeVideos(value: Boolean) {
          hideHomeVideos.value = value
          prefs.edit().putBoolean(KEY_HIDE_HOME_VIDEOS, value).apply()
-@@ -2778,6 +2871,29 @@ object AppSettings {
+@@ -2778,6 +2889,29 @@ object AppSettings {
          reload()
      }
  
@@ -5454,7 +5757,7 @@ index 53f1189..33ced53 100644
      /**
       * Preferences an export must not carry — credentials, not configuration.
       * See [exportPrefs].
-@@ -2853,6 +2969,7 @@ object AppSettings {
+@@ -2853,6 +2987,7 @@ object AppSettings {
      private const val KEY_AUTOMIX_MINI_ART_TRANSITION = "automix_mini_art_transition"
      private const val KEY_SLEEP_TIMER_FADE_OUT = "sleep_timer_fade_out"
      private const val KEY_AUTOMIX_SAME_ALBUM = "automix_same_album"
@@ -5462,7 +5765,7 @@ index 53f1189..33ced53 100644
      private const val KEY_AUTOMIX_PERFORMANCE_MODE = "automix_performance_mode"
      private const val KEY_SKIP_SILENCE = "skip_silence"
      private const val KEY_OUTPUT_PCM_MODE = "output_pcm_mode"
-@@ -2912,6 +3029,15 @@ object AppSettings {
+@@ -2912,6 +3047,17 @@ object AppSettings {
      private const val KEY_DONT_REPEAT_SUGGESTIONS = "dont_repeat_suggestions"
      private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
      private const val KEY_HIDE_RECENTS = "hide_recents"
@@ -5475,6 +5778,8 @@ index 53f1189..33ced53 100644
 +    private const val KEY_PURE_BLACK = "pure_black"
 +    private const val KEY_PURE_BLACK_PLAYER = "pure_black_player"
 +    const val KEY_HIDDEN_SONGS = "hidden_songs_v1"
++    const val KEY_TAB_LAYOUT = "tab_layout_v1"
++    private const val KEY_ONBOARDING_DONE = "onboarding_done"
      private const val KEY_HIDE_HOME_VIDEOS = "hide_home_videos"
      private const val KEY_HIDE_TOP_PICKS = "hide_top_picks"
      private const val KEY_HOME_SPEED_DIAL = "home_speed_dial"
@@ -7754,18 +8059,31 @@ index c89d0b3..d58b4e3 100644
      ) {
          item(key = "header") {
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt b/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt
-index cb032b9..1337d26 100644
+index cb032b9..48bd390 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt
-@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.IntSize
+@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.IntSize
  import androidx.compose.ui.unit.dp
  import androidx.compose.ui.unit.sp
  import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.music.bitchord.ui.screens.rememberTabLayout
 +import com.music.bitchord.ui.remote.remoteCurrentTab
  import com.music.bitchord.data.settings.AppSettings
  import com.music.bitchord.ui.haptics.Haptic
  import com.music.bitchord.ui.haptics.rememberHaptics
-@@ -395,6 +396,7 @@ private fun BottomBarItem(
+@@ -184,6 +186,11 @@ fun FloatingBottomBar(
+     /** Called when the user taps the currently active tab (scroll-to-top). */
+     onActiveTabTap: () -> Unit = {},
+ ) {
++    // In the listener's order, without the tabs they put away; outside it a tab keeps its number.
++    val shown = rememberTabLayout().bar.filter { it < tabs.size }
++    val tabs = remember(tabs, shown) { shown.map(tabs::get) }
++    val selectedIndex = shown.indexOf(selectedIndex).coerceAtLeast(0)
++    val onTabSelected: (Int) -> Unit = { at -> onTabSelected(shown[at]) }
+     val pillShape = RoundedCornerShape(percent = 50)
+     val container = MaterialTheme.colorScheme.surface
+     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+@@ -395,6 +402,7 @@ private fun BottomBarItem(
          horizontalAlignment = Alignment.CenterHorizontally,
          modifier = modifier
              .clip(RoundedCornerShape(percent = 50))
@@ -7773,6 +8091,30 @@ index cb032b9..1337d26 100644
              .clickable(
                  interactionSource = remember { MutableInteractionSource() },
                  indication = null,
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt b/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
+index d87cebd..9e50711 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
+@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.music.bitchord.ui.screens.rememberTabLayout
+ import com.music.bitchord.R
+ import com.music.bitchord.data.model.Song
+ import com.music.bitchord.data.settings.AppSettings
+@@ -117,6 +118,11 @@ fun GlassNavBar(
+     onActiveTabTap: () -> Unit = {},
+     autoMixArtwork: (@Composable (String?, Modifier) -> Unit)? = null,
+ ) {
++    // In the listener's order, without the tabs they put away; outside it a tab keeps its number.
++    val shown = rememberTabLayout().bar.filter { it < tabs.size }
++    val tabs = remember(tabs, shown) { shown.map(tabs::get) }
++    val selectedIndex = shown.indexOf(selectedIndex).coerceAtLeast(0)
++    val onTabSelected: (Int) -> Unit = { at -> onTabSelected(shown[at]) }
+     // Held for the same reason [tabs] is. The glass factory below closes over
+     // this shape, and a fresh RoundedCornerShape each pass means a fresh factory
+     // lambda, which the tab bar sees as a changed argument and recomposes on.
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/HeldContextMenu.kt b/app/src/main/java/com/music/bitchord/ui/components/HeldContextMenu.kt
 index 287619a..5b70e9d 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/HeldContextMenu.kt
@@ -7877,6 +8219,231 @@ index 6518099..c7845db 100644
  
  /** Apple-matched defaults (Echo's GlassEffectConfig()), fixed rather than user sliders. */
  private const val VIBRANCY = 1f
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/ListeningQuiz.kt b/app/src/main/java/com/music/bitchord/ui/components/ListeningQuiz.kt
+new file mode 100644
+index 0000000..736c56d
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/ui/components/ListeningQuiz.kt
+@@ -0,0 +1,219 @@
++package com.music.bitchord.ui.components
++
++import androidx.activity.compose.BackHandler
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.key
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateMapOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.vector.ImageVector
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextAlign
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.music.bitchord.R
++import com.music.bitchord.data.settings.AppSettings
++import com.music.bitchord.data.settings.AudioQuality
++import com.music.bitchord.ui.icons.SfIcons
++import com.music.bitchord.ui.remote.remoteLayer
++import com.music.bitchord.ui.remote.remoteSafe
++import kotlinx.coroutines.delay
++
++/**
++ * The iPhone's listening quiz with the questions a television has: offered once after sign-in, and
++ * again from the foot of Settings. Answered or skipped, the profile remembers it for every device.
++ */
++object ListeningQuiz {
++    /** Asked for from Settings, whatever was answered before. */
++    var wanted by mutableStateOf(false)
++
++    class Option(val title: Int, val detail: Int, val icon: ImageVector, val apply: AppSettings.() -> Unit)
++    class Question(val title: Int, val options: List<Option>)
++
++    val questions = listOf(
++        Question(
++            R.string.quiz_q_output,
++            listOf(
++                Option(R.string.quiz_a_tv, R.string.quiz_a_tv_detail, SfIcons.VolumeUp) { setSpatialAudio(false) },
++                Option(R.string.quiz_a_soundbar, R.string.quiz_a_soundbar_detail, SfIcons.SurroundSound) { setSpatialAudio(false) },
++                Option(R.string.quiz_a_headphones, R.string.quiz_a_headphones_detail, SfIcons.Bluetooth) { setSpatialAudio(true) },
++            ),
++        ),
++        Question(
++            R.string.quiz_q_transitions,
++            listOf(
++                Option(R.string.quiz_a_automix, R.string.quiz_a_automix_detail, SfIcons.AutoAwesome) {
++                    setCrossfadeSeconds(0)
++                    setSmartFadeEnabled(true)
++                },
++                Option(R.string.quiz_a_crossfade, R.string.quiz_a_crossfade_detail, SfIcons.Waves) {
++                    setSmartFadeEnabled(false)
++                    setCrossfadeSeconds(5)
++                },
++                Option(R.string.quiz_a_gapless, R.string.quiz_a_gapless_detail, SfIcons.Album) {
++                    setSmartFadeEnabled(false)
++                    setCrossfadeSeconds(0)
++                },
++            ),
++        ),
++        Question(
++            R.string.quiz_q_videos,
++            listOf(
++                Option(R.string.quiz_a_audio, R.string.quiz_a_audio_detail, SfIcons.MusicNote) { setPreferMusicOnly(true) },
++                Option(R.string.quiz_a_video, R.string.quiz_a_video_detail, SfIcons.Video) { setPreferMusicOnly(false) },
++            ),
++        ),
++    )
++
++    /** Sets what the [answers] ask for, over what suits everyone: the best sound the connection allows, levelled. */
++    fun apply(answers: Map<Int, Int>) {
++        AppSettings.setAudioQualityWifi(AudioQuality.LOSSLESS)
++        AppSettings.setAdaptiveQuality(true)
++        AppSettings.setLoudnessNormalization(true)
++        AppSettings.setDolbyAtmos(true)
++        AppSettings.setSmartVersionAlignment(true)
++        AppSettings.setSyncedLyrics(true)
++        answers.toSortedMap().forEach { (question, option) -> questions[question].options[option].apply(AppSettings) }
++    }
++}
++
++/** Offers the quiz when nobody has answered it and the listener is only [idle] on Home. */
++@Composable
++fun ListeningQuizHost(signedIn: Boolean, idle: Boolean) {
++    val done by AppSettings.onboardingDone.collectAsStateWithLifecycle()
++    var offered by remember { mutableStateOf(false) }
++    // A moment, so that it doesn't land on a page still loading, or on a song sent from the phone.
++    LaunchedEffect(signedIn, idle, done) {
++        if (!signedIn || !idle || done || offered) return@LaunchedEffect
++        delay(OFFER_DELAY_MS)
++        offered = true
++        ListeningQuiz.wanted = true
++    }
++    if (ListeningQuiz.wanted) ListeningQuizCard { ListeningQuiz.wanted = false }
++}
++
++/** Step 0 introduces it, one step a question follows, and the last closes it. Back goes back, and leaves from the first. */
++@Composable
++internal fun ListeningQuizCard(onClose: () -> Unit) {
++    var step by remember { mutableIntStateOf(0) }
++    val answers = remember { mutableStateMapOf<Int, Int>() }
++    val questions = ListeningQuiz.questions
++    val back: () -> Unit = { if (step == 0) onClose() else step-- }
++    val finish = { applying: Boolean ->
++        if (applying) ListeningQuiz.apply(answers)
++        AppSettings.setOnboardingDone()
++        onClose()
++    }
++    BackHandler(onBack = back)
++    Box(
++        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f)).clickable(
++            indication = null,
++            interactionSource = remember { MutableInteractionSource() },
++            onClick = {},
++        ),
++        contentAlignment = Alignment.Center,
++    ) {
++        // Each step is a layer of its own, so the remote starts on its first answer.
++        key(step) {
++            Column(
++                Modifier.width(440.dp).clip(RoundedCornerShape(ALERT_CORNER)).background(MaterialTheme.colorScheme.surface).remoteLayer(),
++            ) {
++                val question = questions.getOrNull(step - 1)
++                Column(
++                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
++                    horizontalAlignment = Alignment.CenterHorizontally,
++                ) {
++                    if (question != null) {
++                        Text(
++                            text = stringResource(R.string.quiz_step, step, questions.size),
++                            style = MaterialTheme.typography.bodyMedium,
++                            color = MaterialTheme.colorScheme.onSurfaceVariant,
++                        )
++                    }
++                    Text(
++                        text = stringResource(question?.title ?: if (step == 0) R.string.quiz_title else R.string.quiz_done_title),
++                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.W600),
++                        color = MaterialTheme.colorScheme.onSurface,
++                        textAlign = TextAlign.Center,
++                    )
++                    if (question == null) {
++                        Text(
++                            text = stringResource(if (step == 0) R.string.quiz_intro else R.string.quiz_done_text),
++                            modifier = Modifier.padding(top = 6.dp),
++                            style = MaterialTheme.typography.bodyMedium,
++                            color = MaterialTheme.colorScheme.onSurfaceVariant,
++                            textAlign = TextAlign.Center,
++                        )
++                    }
++                }
++                if (question != null) {
++                    question.options.forEachIndexed { at, option ->
++                        AlertRule()
++                        Answer(option, chosen = answers[step - 1] == at) {
++                            answers[step - 1] = at
++                            step++
++                        }
++                    }
++                }
++                AlertRule()
++                when {
++                    step == 0 -> {
++                        AlertAction(stringResource(R.string.quiz_start), emphasised = true, onClick = { step = 1 })
++                        AlertRule()
++                        // It can open by itself: an OK meant for the page under it must not answer.
++                        Box(Modifier.remoteSafe()) {
++                            AlertAction(stringResource(R.string.quiz_skip), emphasised = false, onClick = { finish(false) })
++                        }
++                    }
++                    question == null -> {
++                        AlertAction(stringResource(R.string.quiz_finish), emphasised = true, onClick = { finish(true) })
++                        AlertRule()
++                        AlertAction(stringResource(R.string.quiz_back), emphasised = false, onClick = back)
++                    }
++                    else -> AlertAction(stringResource(R.string.quiz_back), emphasised = false, onClick = back)
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun Answer(option: ListeningQuiz.Option, chosen: Boolean, onClick: () -> Unit) {
++    Row(
++        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 11.dp),
++        verticalAlignment = Alignment.CenterVertically,
++    ) {
++        Icon(option.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
++        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
++            Text(stringResource(option.title), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
++            Text(stringResource(option.detail), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
++        }
++        if (chosen) Icon(SfIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
++    }
++}
++
++private const val OFFER_DELAY_MS = 4_000L
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/LyricsSourcesDialog.kt b/app/src/main/java/com/music/bitchord/ui/components/LyricsSourcesDialog.kt
 index 6760e80..a777da9 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/LyricsSourcesDialog.kt
@@ -8066,10 +8633,10 @@ index c438254..b1a2935 100644
      val Upload: ImageVector by lazy { bold(SfSymbols.Monochrome.SFArrowUpCircle) }
      val Video: ImageVector by lazy { bold(SfSymbols.Monochrome.SFVideo) }
 diff --git a/app/src/main/java/com/music/bitchord/ui/navigation/AppNavigator.kt b/app/src/main/java/com/music/bitchord/ui/navigation/AppNavigator.kt
-index cabc3c3..faf1a67 100644
+index cabc3c3..da4eb3a 100644
 --- a/app/src/main/java/com/music/bitchord/ui/navigation/AppNavigator.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/navigation/AppNavigator.kt
-@@ -32,6 +32,18 @@ sealed interface AppRoute {
+@@ -32,6 +32,21 @@ sealed interface AppRoute {
      /** Settings → Backup and Restore → Google Drive backup. */
      data object DriveBackup : AppRoute
  
@@ -8085,10 +8652,13 @@ index cabc3c3..faf1a67 100644
 +    /** Settings → Hidden songs. */
 +    data object HiddenSongs : AppRoute
 +
++    /** Settings → Tabs and sections. */
++    data object TabLayout : AppRoute
++
      /** Google Drive backup → which device this phone backs up or restores as. */
      data object DriveDevices : AppRoute
  
-@@ -56,6 +68,9 @@ sealed interface AppRoute {
+@@ -56,6 +71,9 @@ sealed interface AppRoute {
  
      /** The Equalizer's list of preset curves. */
      data object EqualizerPresets : AppRoute
@@ -9804,10 +10374,10 @@ index 0000000..375d7ad
 +    color = MaterialTheme.colorScheme.onSurfaceVariant,
 +)
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
-index 34cb7cc..f838089 100644
+index 34cb7cc..4c2a3f5 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
-@@ -1,7 +1,12 @@
+@@ -1,7 +1,13 @@
  package com.music.bitchord.ui.screens
  
 +import com.music.bitchord.ui.theme.AccentPalette
@@ -9815,12 +10385,13 @@ index 34cb7cc..f838089 100644
 +import com.music.bitchord.ui.remote.remoteField
 +import com.music.bitchord.ui.remote.RemoteControl
  import com.music.bitchord.ui.icons.BitChordIcons
++import com.music.bitchord.ui.components.ListeningQuiz
  import com.music.bitchord.ui.icons.SfIcons
 +import com.music.bitchord.ui.remote.remoteList
  import com.music.bitchord.wear.WatchInstaller
  import android.content.Context
  import androidx.annotation.StringRes
-@@ -46,6 +51,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
+@@ -46,6 +52,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
  import androidx.compose.material.icons.rounded.BlurOff
  import androidx.compose.material.icons.rounded.BlurOn
  import androidx.compose.material.icons.rounded.Brightness4
@@ -9828,7 +10399,7 @@ index 34cb7cc..f838089 100644
  import androidx.compose.material.icons.rounded.Cached
  import androidx.compose.material.icons.rounded.Check
  import androidx.compose.material.icons.rounded.ChevronRight
-@@ -84,6 +90,7 @@ import androidx.compose.material.icons.rounded.Wifi
+@@ -84,6 +91,7 @@ import androidx.compose.material.icons.rounded.Wifi
  import androidx.activity.compose.rememberLauncherForActivityResult
  import androidx.activity.result.contract.ActivityResultContracts
  import androidx.appcompat.app.AppCompatDelegate
@@ -9836,7 +10407,7 @@ index 34cb7cc..f838089 100644
  import com.music.bitchord.data.lyrics.translationLanguageName
  import androidx.compose.material3.AlertDialog
  import androidx.compose.material3.ExperimentalMaterial3Api
-@@ -122,6 +129,7 @@ import kotlin.math.abs
+@@ -122,6 +130,7 @@ import kotlin.math.abs
  import androidx.compose.ui.draw.clip
  import androidx.compose.ui.draw.scale
  import androidx.compose.ui.graphics.Color
@@ -9844,7 +10415,7 @@ index 34cb7cc..f838089 100644
  import androidx.compose.ui.graphics.painter.Painter
  import androidx.compose.ui.graphics.vector.ImageVector
  import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-@@ -171,6 +179,7 @@ import com.music.bitchord.playback.smart.AutomixModels
+@@ -171,6 +180,7 @@ import com.music.bitchord.playback.smart.AutomixModels
  import com.music.bitchord.R
  import com.music.bitchord.data.sources.DeviceCodecs
  import com.music.bitchord.data.settings.AudioQuality
@@ -9852,7 +10423,7 @@ index 34cb7cc..f838089 100644
  import com.music.bitchord.data.settings.DownloadQuality
  import com.music.bitchord.data.settings.ThemeMode
  import com.music.bitchord.data.settings.AppFont
-@@ -199,10 +208,14 @@ fun SettingsScreen(
+@@ -199,13 +209,17 @@ fun SettingsScreen(
      onSignIn: () -> Unit,
      onSignOut: () -> Unit,
      onAccountScrobbling: () -> Unit,
@@ -9866,8 +10437,12 @@ index 34cb7cc..f838089 100644
 +    onDiagnosticLog: () -> Unit,
      onLyricsSources: () -> Unit,
      /** Opens the Home order and visibility editor. */
-     onCustomizeHome: () -> Unit,
-@@ -248,6 +261,7 @@ fun SettingsScreen(
+-    onCustomizeHome: () -> Unit,
++    onTabLayout: () -> Unit,
+     onTranslationLanguage: () -> Unit,
+     onSources: () -> Unit,
+     onListenTogether: () -> Unit,
+@@ -248,6 +262,7 @@ fun SettingsScreen(
      val automixModels by AutomixModels.state.collectAsStateWithLifecycle()
      val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
      val automixSameAlbum by AppSettings.automixSameAlbum.collectAsStateWithLifecycle()
@@ -9875,7 +10450,7 @@ index 34cb7cc..f838089 100644
      val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
      val smartTrackBuffering by AppSettings.smartTrackBuffering.collectAsStateWithLifecycle()
      val sleepTimerFadeOut by AppSettings.sleepTimerFadeOut.collectAsStateWithLifecycle()
-@@ -330,6 +344,8 @@ fun SettingsScreen(
+@@ -330,6 +345,8 @@ fun SettingsScreen(
      val preferMusicOnly by AppSettings.preferMusicOnly.collectAsStateWithLifecycle()
      val squareVideoThumbnails by AppSettings.squareVideoThumbnails.collectAsStateWithLifecycle()
      val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
@@ -9884,7 +10459,7 @@ index 34cb7cc..f838089 100644
      val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
      val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
      val homeSpeedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
-@@ -462,7 +478,7 @@ fun SettingsScreen(
+@@ -462,7 +479,7 @@ fun SettingsScreen(
      val search = SettingsSearch(if (section == null) searchQuery else "", inPage = section != null)
      val searching = section == null && searchQuery.isNotBlank()
      fun shows(category: SettingsCategory) = section == category || searching
@@ -9893,7 +10468,7 @@ index 34cb7cc..f838089 100644
  
      // What is left after a keystroke is a different list, and the offset the
      // last one was scrolled to means nothing in it.
-@@ -483,6 +499,7 @@ fun SettingsScreen(
+@@ -483,6 +500,7 @@ fun SettingsScreen(
      Column(
          modifier = modifier
              .fillMaxWidth()
@@ -9901,7 +10476,7 @@ index 34cb7cc..f838089 100644
              .verticalScroll(scrollState)
              .padding(contentPadding),
      ) {
-@@ -521,6 +538,10 @@ fun SettingsScreen(
+@@ -521,6 +539,10 @@ fun SettingsScreen(
                          onClick = onAccountScrobbling,
                      )
                  }
@@ -9912,7 +10487,7 @@ index 34cb7cc..f838089 100644
                  // Sits with the account rather than with Playback: a party is up to
                  // five signed-in people, and being signed in is the whole of what
                  // the row needs before it will do anything.
-@@ -588,7 +609,7 @@ fun SettingsScreen(
+@@ -588,7 +610,7 @@ fun SettingsScreen(
                      )
                  }
                  val onMobileDataTitle = stringResource(R.string.on_mobile_data)
@@ -9921,7 +10496,7 @@ index 34cb7cc..f838089 100644
                      SettingsRow(
                          icon = SfIcons.SignalCellularAlt,
                          title = onMobileDataTitle,
-@@ -597,6 +618,23 @@ fun SettingsScreen(
+@@ -597,6 +619,23 @@ fun SettingsScreen(
                          onClick = { onOpenChoice(SettingsChoiceKind.AUDIO_QUALITY_CELLULAR) },
                      )
                  }
@@ -9945,7 +10520,7 @@ index 34cb7cc..f838089 100644
                  // Sits with the quality ceilings rather than with Playback: it
                  // decides which version of a track gets fetched, the same question
                  // the two rows above answer, and not how one is played back.
-@@ -666,7 +704,7 @@ fun SettingsScreen(
+@@ -666,7 +705,7 @@ fun SettingsScreen(
              // of its own — same treatment as Play animated cover over
              // cellular gets under Animated cover art.
              val downloadWifiOnlyTitle = stringResource(R.string.download_wifi_only)
@@ -9954,7 +10529,7 @@ index 34cb7cc..f838089 100644
                  SettingsSubRow(
                      title = downloadWifiOnlyTitle,
                      checked = wifiOnlyDownloads,
-@@ -859,8 +897,10 @@ fun SettingsScreen(
+@@ -859,8 +898,10 @@ fun SettingsScreen(
              val artTransitionTitle = stringResource(R.string.automix_art_transition)
              val miniArtTransitionTitle = stringResource(R.string.automix_mini_art_transition)
              val automixSameAlbumTitle = stringResource(R.string.automix_same_album)
@@ -9965,7 +10540,7 @@ index 34cb7cc..f838089 100644
                  automixSameAlbumTitle.takeIf { smartFade }, "album".takeIf { smartFade }, "gapless".takeIf { smartFade },
                  artTransitionTitle.takeIf { smartFade }, miniArtTransitionTitle.takeIf { smartFade },
              ) {
-@@ -890,6 +930,14 @@ fun SettingsScreen(
+@@ -890,6 +931,14 @@ fun SettingsScreen(
                              enabled = !bitPerfectReady,
                              subtitleEndPadding = 12.dp,
                          )
@@ -9980,7 +10555,7 @@ index 34cb7cc..f838089 100644
                          SettingsSubRow(
                              title = artTransitionTitle,
                              subtitle = stringResource(R.string.automix_art_transition_subtitle),
-@@ -1078,7 +1126,7 @@ fun SettingsScreen(
+@@ -1078,7 +1127,7 @@ fun SettingsScreen(
                  )
              }
              val hapticFeedbackTitle = stringResource(R.string.haptic_feedback)
@@ -9989,7 +10564,26 @@ index 34cb7cc..f838089 100644
                  SettingsRow(
                      icon = SfIcons.SmartButton,
                      title = hapticFeedbackTitle,
-@@ -1222,6 +1270,10 @@ fun SettingsScreen(
+@@ -1169,13 +1218,13 @@ fun SettingsScreen(
+         }
+ 
+         if (shows(SettingsCategory.CONTENT_PREFERENCES)) SearchableSettingsGroup(search, header = stringResource(R.string.content_preferences)) {
+-            val customizeHomeTitle = stringResource(R.string.customize_home)
+-            row(customizeHomeTitle, "home", "feed", "sections", "reorder", "layout") {
++            val layoutTitle = stringResource(R.string.layout_title)
++            row(layoutTitle, "home", "feed", "sections", "tabs", "reorder", "layout", "library", "explore") {
+                 SettingsRow(
+                     icon = SfIcons.Apps,
+-                    title = customizeHomeTitle,
+-                    subtitle = stringResource(R.string.customize_home_subtitle),
+-                    onClick = onCustomizeHome,
++                    title = layoutTitle,
++                    subtitle = stringResource(R.string.layout_subtitle),
++                    onClick = onTabLayout,
+                 )
+             }
+             val speedDialTitle = stringResource(R.string.speed_dial)
+@@ -1222,6 +1271,10 @@ fun SettingsScreen(
                      onClick = { AppSettings.setHideRecents(!hideRecents) },
                  )
              }
@@ -10000,7 +10594,7 @@ index 34cb7cc..f838089 100644
              val hideHomeVideosTitle = stringResource(R.string.hide_home_videos)
              row(hideHomeVideosTitle, "video", "music video", "feed", "home") {
                  SettingsRow(
-@@ -1307,6 +1359,16 @@ fun SettingsScreen(
+@@ -1307,6 +1360,16 @@ fun SettingsScreen(
                      modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                  )
              }
@@ -10017,7 +10611,7 @@ index 34cb7cc..f838089 100644
              val fontTitle = stringResource(R.string.font)
              row(fontTitle, "typeface", "sf pro", "legacy") {
                  SettingsRow(
-@@ -1363,7 +1425,8 @@ fun SettingsScreen(
+@@ -1363,7 +1426,8 @@ fun SettingsScreen(
                  )
              }
              val liquidGlassTitle = stringResource(R.string.liquid_glass)
@@ -10027,7 +10621,7 @@ index 34cb7cc..f838089 100644
                  SettingsRow(
                      icon = SfIcons.AutoAwesome,
                      title = liquidGlassTitle,
-@@ -1488,6 +1551,16 @@ fun SettingsScreen(
+@@ -1488,6 +1552,16 @@ fun SettingsScreen(
                      modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                  )
              }
@@ -10044,7 +10638,7 @@ index 34cb7cc..f838089 100644
              val animatedCoverArtTitle = stringResource(R.string.animated_cover_art)
              // Carries the keywords of the rows that only appear once it is on,
              // so searching "spotify" with animated covers switched off turns up
-@@ -1526,7 +1599,7 @@ fun SettingsScreen(
+@@ -1526,7 +1600,7 @@ fun SettingsScreen(
              // is off. Defaults to off: a clip loops for as long as its track
              // plays, so on cellular this is not a one-time video cost but
              // that cost repeated on every loop — see AppSettings.canvasOverCellular.
@@ -10053,7 +10647,7 @@ index 34cb7cc..f838089 100644
                  val coverCellularTitle = stringResource(R.string.animated_cover_cellular)
                  row(coverCellularTitle, "canvas", "cellular", divided = false) {
                      SettingsSubRow(
-@@ -1674,7 +1747,7 @@ fun SettingsScreen(
+@@ -1674,7 +1748,7 @@ fun SettingsScreen(
              }
          }
  
@@ -10062,7 +10656,7 @@ index 34cb7cc..f838089 100644
              search,
              header = stringResource(R.string.lock_screen),
              footer = stringResource(R.string.lock_screen_footer),
-@@ -2086,9 +2159,15 @@ fun SettingsScreen(
+@@ -2086,9 +2160,15 @@ fun SettingsScreen(
                      onClick = { confirmImport = true },
                  )
              }
@@ -10081,7 +10675,7 @@ index 34cb7cc..f838089 100644
              }
          }
  
-@@ -2096,7 +2175,7 @@ fun SettingsScreen(
+@@ -2096,7 +2176,7 @@ fun SettingsScreen(
          // which sits four rows above it and says the same thing in fewer words.
          if (shows(SettingsCategory.MISCELLANEOUS)) SearchableSettingsGroup(search, header = stringResource(R.string.miscellaneous)) {
              val playNextOnSwipeTitle = stringResource(R.string.play_next_on_swipe)
@@ -10090,7 +10684,7 @@ index 34cb7cc..f838089 100644
                  SettingsRow(
                      icon = SfIcons.PlaylistPlay,
                      title = playNextOnSwipeTitle,
-@@ -2114,6 +2193,16 @@ fun SettingsScreen(
+@@ -2114,6 +2194,16 @@ fun SettingsScreen(
                      onClick = { AppSettings.setSwipeToPlayNext(!swipeToPlayNext) },
                  )
              }
@@ -10107,7 +10701,7 @@ index 34cb7cc..f838089 100644
              val dontRepeatSongsTitle = stringResource(R.string.dont_repeat_songs)
              row(dontRepeatSongsTitle, "radio", "suggestions") {
                  SettingsRow(
-@@ -2205,7 +2294,7 @@ fun SettingsScreen(
+@@ -2205,7 +2295,7 @@ fun SettingsScreen(
                  )
              }
              val hideStatusBarTitle = stringResource(R.string.hide_status_bar_in_player)
@@ -10116,7 +10710,7 @@ index 34cb7cc..f838089 100644
                  SettingsRow(
                      icon = SfIcons.WebAssetOff,
                      title = hideStatusBarTitle,
-@@ -2295,7 +2384,7 @@ fun SettingsScreen(
+@@ -2295,7 +2385,7 @@ fun SettingsScreen(
                  )
              }
              val appIconTitle = stringResource(R.string.app_icon)
@@ -10125,7 +10719,7 @@ index 34cb7cc..f838089 100644
                  var selectedIcon by remember { mutableStateOf(AppIcon.current(context)) }
                  SettingsRow(icon = SfIcons.Apps, title = appIconTitle)
                  Row(
-@@ -2355,6 +2444,10 @@ fun SettingsScreen(
+@@ -2355,6 +2445,10 @@ fun SettingsScreen(
                      }
                  }
              }
@@ -10136,7 +10730,21 @@ index 34cb7cc..f838089 100644
          }
  
          if (shows(SettingsCategory.LANGUAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
-@@ -2380,9 +2473,11 @@ fun SettingsScreen(
+@@ -2377,12 +2471,25 @@ fun SettingsScreen(
+             MessageState(stringResource(R.string.settings_search_empty, searchQuery))
+         }
+ 
++        if (section == null && searchQuery.isBlank()) {
++            SettingsGroup {
++                SettingsRow(
++                    icon = SfIcons.Sliders,
++                    title = stringResource(R.string.quiz_again),
++                    subtitle = stringResource(R.string.quiz_again_subtitle),
++                    onClick = { ListeningQuiz.wanted = true },
++                )
++            }
++        }
++
          // The version line is the page's colophon, not a setting: it belongs to
          // the whole list, so it goes when the list is narrowed to a few rows.
          if (section == null && searchQuery.isBlank()) {
@@ -10149,7 +10757,7 @@ index 34cb7cc..f838089 100644
                  val linkStyles = TextLinkStyles(
                      style = SpanStyle(
                          color = MaterialTheme.colorScheme.primary,
-@@ -2394,7 +2489,7 @@ fun SettingsScreen(
+@@ -2394,7 +2501,7 @@ fun SettingsScreen(
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx", linkStyles)) {
@@ -10158,7 +10766,7 @@ index 34cb7cc..f838089 100644
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://discord.gg/pDdKfrdHY6", linkStyles)) {
-@@ -2402,7 +2497,7 @@ fun SettingsScreen(
+@@ -2402,7 +2509,7 @@ fun SettingsScreen(
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://bitchord.kushagrasingh.in/", linkStyles)) {
@@ -10167,7 +10775,7 @@ index 34cb7cc..f838089 100644
                  }
                  append("\n~YouTube Music & Listen Together Backend")
              },
-@@ -2561,7 +2656,7 @@ fun SettingsScreen(
+@@ -2561,7 +2668,7 @@ fun SettingsScreen(
                      onValueChange = { tokenInput = it },
                      label = { Text(stringResource(R.string.api_token)) },
                      singleLine = true,
@@ -10176,7 +10784,7 @@ index 34cb7cc..f838089 100644
                  )
              },
              confirmButton = {
-@@ -3440,6 +3535,10 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
+@@ -3440,6 +3547,10 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
              MISCELLANEOUS -> SfIcons.Miscellaneous
              LANGUAGE -> SfIcons.Language
          }
@@ -10187,7 +10795,7 @@ index 34cb7cc..f838089 100644
  }
  
  /** The settings whose options are a page of their own — see [SettingsChoicePage]. */
-@@ -3450,13 +3549,14 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
+@@ -3450,13 +3561,14 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
      AUTOMIX_PERFORMANCE(R.string.automix_performance),
      BIT_PERFECT(R.string.bit_perfect_output),
      FONT(R.string.font),
@@ -10203,7 +10811,7 @@ index 34cb7cc..f838089 100644
              if (index > 0) RowDivider()
              SettingsRow(
                  icon = category.icon,
-@@ -3499,7 +3599,16 @@ fun SettingsChoicePage(
+@@ -3499,7 +3611,16 @@ fun SettingsChoicePage(
                      options = AudioQuality.entries.reversed(),
                      selected = if (wifi) wifiQuality else cellularQuality,
                      label = { it.localizedLabel() },
@@ -10221,7 +10829,7 @@ index 34cb7cc..f838089 100644
                      footer = stringResource(
                          R.string.audio_quality_connection,
                          stringResource(if (wifi) R.string.wifi else R.string.mobile_data).lowercase(Locale.getDefault()),
-@@ -3569,6 +3678,23 @@ fun SettingsChoicePage(
+@@ -3569,6 +3690,23 @@ fun SettingsChoicePage(
                  }
              }
  
@@ -10245,7 +10853,7 @@ index 34cb7cc..f838089 100644
              SettingsChoiceKind.FONT -> {
                  val selected by AppSettings.appFont.collectAsStateWithLifecycle()
                  ChoiceGroup(
-@@ -3602,6 +3728,8 @@ internal fun <T> ChoiceGroup(
+@@ -3602,6 +3740,8 @@ internal fun <T> ChoiceGroup(
      enabled: (T) -> Boolean = { true },
      /** Set where the card is one of several on its page rather than the whole of it. */
      header: String? = null,
@@ -10254,7 +10862,7 @@ index 34cb7cc..f838089 100644
      onSelect: (T) -> Unit,
  ) {
      val haptics = LocalHapticFeedback.current
-@@ -3631,6 +3759,10 @@ internal fun <T> ChoiceGroup(
+@@ -3631,6 +3771,10 @@ internal fun <T> ChoiceGroup(
                      .padding(horizontal = ROW_INSET, vertical = 12.dp),
                  verticalAlignment = Alignment.CenterVertically,
              ) {
@@ -10534,6 +11142,280 @@ index ab3a23d..6ee16f6 100644
          contentPadding = contentPadding,
      ) {
          item {
+diff --git a/app/src/main/java/com/music/bitchord/ui/screens/TabLayoutScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/TabLayoutScreen.kt
+new file mode 100644
+index 0000000..6bca27a
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/ui/screens/TabLayoutScreen.kt
+@@ -0,0 +1,268 @@
++package com.music.bitchord.ui.screens
++
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.LazyListScope
++import androidx.compose.foundation.relocation.BringIntoViewRequester
++import androidx.compose.foundation.relocation.bringIntoViewRequester
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.key
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.draw.rotate
++import androidx.compose.ui.graphics.vector.ImageVector
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.music.bitchord.R
++import com.music.bitchord.data.TabLayout
++import com.music.bitchord.data.YtMusicRepository
++import com.music.bitchord.data.model.HomeLayout
++import com.music.bitchord.data.model.HomeSectionPref
++import com.music.bitchord.data.model.HomeShelf
++import com.music.bitchord.data.model.MoodGenreSection
++import com.music.bitchord.data.model.UiState
++import com.music.bitchord.data.model.editableSections
++import com.music.bitchord.data.settings.AppSettings
++import com.music.bitchord.ui.components.IosSwitch
++import com.music.bitchord.ui.icons.BitChordIcons
++import com.music.bitchord.ui.icons.SfIcons
++import com.music.bitchord.ui.remote.remoteFirst
++import com.music.bitchord.ui.remote.remoteList
++
++/** The layout in force, read again when the profile or the page below changes it. */
++@Composable
++fun rememberTabLayout(): TabLayout {
++    val text by AppSettings.tabLayout.collectAsStateWithLifecycle()
++    return remember(text) { TabLayout.of(text) }
++}
++
++/** Home's rows as the listener ordered them: the blocks the iPhone has too, then the feed's own. */
++@Composable
++fun rememberHomeRows(): HomeLayout {
++    val layout = rememberTabLayout()
++    val shelves by AppSettings.homeLayout.collectAsStateWithLifecycle()
++    return remember(layout, shelves) { layout.homeRows(shelves) }
++}
++
++/** Leaves the open tab for Home when it is put away. */
++@Composable
++fun LeaveHiddenTab(selected: Int, onLeave: () -> Unit) {
++    val bar = rememberTabLayout().bar
++    LaunchedEffect(bar) { if (selected !in bar) onLeave() }
++}
++
++/** Explore's sections in the listener's order; the ones just met are added to the list to arrange. */
++@Composable
++fun UiState<List<MoodGenreSection>>.arranged(): UiState<List<MoodGenreSection>> {
++    val layout = rememberTabLayout()
++    val sections = (this as? UiState.Success)?.data ?: return this
++    LaunchedEffect(sections) {
++        val now = TabLayout.of()
++        now.noting(sections.map { it.title }.filter { it.isNotBlank() }).takeIf { it != now }?.let(TabLayout::save)
++    }
++    return remember(sections, layout) { UiState.Success(layout.arranged(sections)) }
++}
++
++/** One row of a list to arrange. [onShow] is null for what is always there, [onto] what the arrows change places with. */
++private class ArrangedRow(
++    val key: Any,
++    val title: String,
++    val icon: ImageVector,
++    val visible: Boolean,
++    val onShow: ((Boolean) -> Unit)?,
++    val up: (() -> Unit)?,
++    val down: (() -> Unit)?,
++)
++
++/** Rows for [shown], the part of [items] this app has, keeping what it lacks where it is. */
++private fun <T> rows(
++    items: List<TabLayout.Item<T>>,
++    shown: List<T>,
++    title: (T) -> String,
++    icon: (T) -> ImageVector,
++    locked: (T) -> Boolean = { false },
++    still: (T) -> Boolean = { false },
++    visible: (TabLayout.Item<T>) -> Boolean = { it.visible },
++    onShow: ((T, Boolean) -> Unit)? = null,
++    save: (List<TabLayout.Item<T>>) -> Unit,
++): List<ArrangedRow> {
++    val here = items.filter { it.id in shown }
++    val moving = here.filterNot { still(it.id) }.map { it.id }
++    val order = TabLayout()
++    fun swap(id: T, by: Int): (() -> Unit)? {
++        val onto = moving.getOrNull(moving.indexOf(id) + by).takeIf { id in moving } ?: return null
++        return { save(order.move(items, id, onto)) }
++    }
++    return here.map { item ->
++        ArrangedRow(
++            key = item.id.toString(),
++            title = title(item.id),
++            icon = icon(item.id),
++            visible = locked(item.id) || visible(item),
++            onShow = if (locked(item.id)) null else { on -> onShow?.invoke(item.id, on) ?: save(order.show(items, item.id, on)) },
++            up = swap(item.id, -1),
++            down = swap(item.id, 1),
++        )
++    }
++}
++
++/** The tabs, and what Home, Library and Explore are made of: OK shows or hides a row, its arrows move it. */
++@Composable
++fun TabLayoutScreen(home: UiState<List<HomeShelf>>, contentPadding: PaddingValues, modifier: Modifier = Modifier) {
++    val layout = rememberTabLayout()
++    val savedShelves by AppSettings.homeLayout.collectAsStateWithLifecycle()
++    val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
++    val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
++    val hideMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
++
++    val tabTitles = mapOf(
++        0 to stringResource(R.string.home), 1 to stringResource(R.string.explore), 4 to stringResource(R.string.radio),
++        2 to stringResource(R.string.library), 3 to stringResource(R.string.search),
++    )
++    val feedTitle = stringResource(R.string.layout_recommendations)
++    val homeTitles = mapOf(
++        "recents" to stringResource(R.string.shelf_recents), "topPicks" to stringResource(R.string.home_section_top_picks),
++        "moods" to stringResource(R.string.find_your_mood), TabLayout.FEED to feedTitle,
++    )
++    val replayTitle = stringResource(R.string.replay)
++    val libraryTitles = mapOf(
++        "replay" to replayTitle, "onDevice" to stringResource(R.string.on_device),
++        TabLayout.ACCOUNT to stringResource(R.string.layout_your_library),
++    )
++
++    val tabs = rows(layout.tabs, tabTitles.keys.toList(), tabTitles::getValue, TAB_ICONS::getValue, locked = { it in TabLayout.REQUIRED }) {
++        TabLayout.save(TabLayout.of().copy(tabs = it))
++    }
++    val blocks = rows(
++        layout.home, homeTitles.keys.toList(), homeTitles::getValue, BLOCK_ICONS::getValue,
++        locked = { it == TabLayout.FEED },
++        still = { it == TabLayout.FEED },
++        // Their own switches in Content preferences, which every device of the profile reads.
++        visible = { !(if (it.id == "recents") hideRecents else if (it.id == "topPicks") hideTopPicks else hideMoods) },
++        onShow = { id, on ->
++            when (id) {
++                "recents" -> AppSettings.setHideRecents(!on)
++                "topPicks" -> AppSettings.setHideTopPicks(!on)
++                else -> AppSettings.setHideHomeMoods(!on)
++            }
++        },
++    ) { TabLayout.save(TabLayout.of().copy(home = it)) }
++    val shelves = remember(home, savedShelves) {
++        val feed = (home as? UiState.Success)?.data.orEmpty()
++            .map { HomeSectionPref(HomeLayout.keyForShelf(it.title, YtMusicRepository.RECENT_TITLE), it.title) }
++        savedShelves.editableSections(feed).filter { HomeLayout.isShelfKey(it.key) }
++    }
++    val feedRows = rows(
++        shelves.map { TabLayout.Item(it.key, it.visible) }, shelves.map { it.key },
++        title = { key -> shelves.first { it.key == key }.title },
++        icon = { SfIcons.MusicNote },
++    ) { next ->
++        AppSettings.setHomeLayout(HomeLayout(next.map { item -> shelves.first { it.key == item.id }.copy(visible = item.visible) }))
++    }
++    val library = rows(layout.library, libraryTitles.keys.toList(), libraryTitles::getValue, BLOCK_ICONS::getValue, locked = { it == TabLayout.ACCOUNT }) {
++        TabLayout.save(TabLayout.of().copy(library = it))
++    }
++    val explore = rows(layout.explore, layout.explore.map { it.id }, { it }, { SfIcons.Apps }) { TabLayout.save(TabLayout.of().copy(explore = it)) }
++
++    LazyColumn(modifier = modifier.fillMaxSize().remoteList(), contentPadding = contentPadding) {
++        item(key = "title") {
++            SettingsPageTitle(stringResource(R.string.layout_title))
++            SettingsBody(stringResource(R.string.layout_footer))
++        }
++        group(R.string.layout_tab_bar, R.string.layout_tab_bar_footer, tabs, first = true)
++        group(R.string.home, null, blocks)
++        group(R.string.layout_recommendations, R.string.layout_recommendations_footer, feedRows)
++        group(R.string.library, null, library)
++        group(R.string.explore, null, explore)
++        item(key = "reset") {
++            SettingsGroup {
++                SettingsRow(icon = SfIcons.Revert, title = stringResource(R.string.reset_to_default), onClick = TabLayout::reset)
++            }
++        }
++    }
++}
++
++private val TAB_ICONS = mapOf(
++    0 to BitChordIcons.Home, 1 to BitChordIcons.TabExplore, 4 to BitChordIcons.TabRadio, 2 to BitChordIcons.TabLibrary,
++    3 to BitChordIcons.TabSearch,
++)
++private val BLOCK_ICONS = mapOf(
++    "recents" to SfIcons.History, "topPicks" to SfIcons.AutoAwesome, "moods" to SfIcons.Star, TabLayout.FEED to SfIcons.MusicNote,
++    "replay" to SfIcons.BarChart, "onDevice" to SfIcons.Download, TabLayout.ACCOUNT to SfIcons.LibraryMusic,
++)
++
++private fun LazyListScope.group(header: Int, footer: Int?, rows: List<ArrangedRow>, first: Boolean = false) {
++    if (rows.isEmpty()) return
++    // Whole, and not a row at a time: a row that moves keeps the remote on the arrow that moved it.
++    item(key = header) {
++        SettingsGroup(header = stringResource(header), footer = footer?.let { stringResource(it) }) {
++            rows.forEachIndexed { at, row ->
++                key(row.key) {
++                    if (at > 0) RowDivider()
++                    MovableRow(row, at, if (first && at == 0) Modifier.remoteFirst() else Modifier)
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun MovableRow(row: ArrangedRow, place: Int, modifier: Modifier) {
++    val view = remember { BringIntoViewRequester() }
++    val opened = remember { place }
++    LaunchedEffect(place) { if (place != opened) view.bringIntoView() }
++    Row(modifier.bringIntoViewRequester(view), verticalAlignment = Alignment.CenterVertically) {
++        Box(Modifier.weight(1f)) {
++            SettingsRow(
++                icon = row.icon,
++                title = row.title,
++                trailing = {
++                    if (row.onShow != null) {
++                        IosSwitch(checked = row.visible, onCheckedChange = row.onShow)
++                    } else {
++                        Text(
++                            text = stringResource(R.string.layout_always),
++                            style = MaterialTheme.typography.bodyLarge,
++                            color = MaterialTheme.colorScheme.onSurfaceVariant,
++                        )
++                    }
++                },
++                // What is always there still stops the remote, on its way to the arrows.
++                onClick = { row.onShow?.invoke(!row.visible) },
++            )
++        }
++        Arrow(-90f, stringResource(R.string.layout_move_up, row.title), row.up)
++        Arrow(90f, stringResource(R.string.layout_move_down, row.title), row.down)
++    }
++}
++
++/** Faint at the end of the list, but still there: a button that went would take the remote with it. */
++@Composable
++private fun Arrow(turn: Float, label: String, onClick: (() -> Unit)?, icon: ImageVector = SfIcons.ChevronRight) {
++    Box(
++        Modifier.padding(end = 6.dp).size(44.dp).clip(CircleShape).clickable(onClickLabel = label) { onClick?.invoke() },
++        contentAlignment = Alignment.Center,
++    ) {
++        Icon(
++            imageVector = icon,
++            contentDescription = label,
++            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = if (onClick == null) 0.25f else 0.85f),
++            modifier = Modifier.size(18.dp).rotate(turn),
++        )
++    }
++}
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/WearOsSettings.kt b/app/src/main/java/com/music/bitchord/ui/screens/WearOsSettings.kt
 index eb876c7..7a9a8b4 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/WearOsSettings.kt
@@ -10648,7 +11530,7 @@ index 9f14d40..d61d97f 100644
  }
  
 diff --git a/app/src/main/res/values-it/strings.xml b/app/src/main/res/values-it/strings.xml
-index 7031ca0..e982570 100644
+index 7031ca0..b00900c 100644
 --- a/app/src/main/res/values-it/strings.xml
 +++ b/app/src/main/res/values-it/strings.xml
 @@ -127,10 +127,10 @@
@@ -11049,7 +11931,7 @@ index 7031ca0..e982570 100644
      <string name="download_addon_left_out_title">Download senza %1$s</string>
      <string name="download_addon_not_allowed">%1$s non consente i download, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
      <string name="download_addon_needs_lossless_output">%1$s fornisce musica solo con cuffie cablate, USB o di classe LDAC collegate. I download lo saltano finché non ne colleghi una, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
-@@ -1718,4 +1731,183 @@
+@@ -1718,4 +1731,224 @@
      <string name="connect_footer">Funziona sulla stessa rete Wi-Fi o Ethernet, sull’hotspot di questo telefono e tramite tethering USB. Un PC associato si riconnette da solo, anche dopo un riavvio o un cambio di indirizzo IP.</string>
      <string name="connect_download_pc">Scarica BitChord per PC</string>
      <string name="connect_download_pc_subtitle">L’app desktop, gratis su GitHub</string>
@@ -11200,6 +12082,47 @@ index 7031ca0..e982570 100644
 +    <string name="unhide_song">Mostra di nuovo il brano</string>
 +    <string name="song_hidden">Brano nascosto. Trovi l’elenco nelle Impostazioni</string>
 +    <string name="song_unhidden">Il brano compare di nuovo</string>
++    <string name="layout_title">Schede e sezioni</string>
++    <string name="layout_subtitle">Riordina o nascondi le schede e le sezioni di Home, Libreria ed Esplora</string>
++    <string name="layout_footer">OK mostra o nasconde una riga. Per spostarla, vai a destra sulle frecce e premi OK. Non viene eliminato nulla, e con il profilo condiviso telefono e computer si adeguano.</string>
++    <string name="layout_tab_bar">Barra delle schede</string>
++    <string name="layout_tab_bar_footer">Home e Cerca restano sempre nella barra.</string>
++    <string name="layout_recommendations">Consigli</string>
++    <string name="layout_recommendations_footer">Le righe riempite da YouTube Music. Nella Home restano sempre in fondo.</string>
++    <string name="layout_your_library">La tua libreria</string>
++    <string name="layout_always">Sempre presente</string>
++    <string name="layout_move_up">Sposta su %1$s</string>
++    <string name="layout_move_down">Sposta giù %1$s</string>
++    <string name="quiz_title">Imposta il tuo suono</string>
++    <string name="quiz_intro">Tre domande su come ascolti, e BitChord sceglie le impostazioni più adatte. Puoi rifarlo quando vuoi dal fondo delle Impostazioni.</string>
++    <string name="quiz_again">Rifai il quiz d’ascolto</string>
++    <string name="quiz_again_subtitle">Tre domande che impostano il tuo suono</string>
++    <string name="quiz_start">Inizia</string>
++    <string name="quiz_skip">Salta</string>
++    <string name="quiz_back">Indietro</string>
++    <string name="quiz_step">Domanda %1$d di %2$d</string>
++    <string name="quiz_q_output">Con cosa ascolti di solito?</string>
++    <string name="quiz_a_tv">Dalla TV stessa</string>
++    <string name="quiz_a_tv_detail">Il suono più fedele, senza effetti aggiunti</string>
++    <string name="quiz_a_soundbar">Una soundbar o un amplificatore</string>
++    <string name="quiz_a_soundbar_detail">L’effetto surround lo fanno loro, quindi quello di BitChord resta spento</string>
++    <string name="quiz_a_headphones">Le cuffie</string>
++    <string name="quiz_a_headphones_detail">I brani stereo vengono allargati per un suono più ampio</string>
++    <string name="quiz_q_transitions">Come deve passare un brano al successivo?</string>
++    <string name="quiz_a_automix">Mixati, come un DJ</string>
++    <string name="quiz_a_automix_detail">Automix trova il punto in cui due brani si incastrano</string>
++    <string name="quiz_a_crossfade">Una dissolvenza morbida</string>
++    <string name="quiz_a_crossfade_detail">Cinque secondi di sovrapposizione tra i brani</string>
++    <string name="quiz_a_gapless">Diretto, come sull’album</string>
++    <string name="quiz_a_gapless_detail">Nessuna sovrapposizione: album live e DJ set restano continui</string>
++    <string name="quiz_q_videos">Video musicali, o solo le canzoni?</string>
++    <string name="quiz_a_audio">Solo le canzoni</string>
++    <string name="quiz_a_audio_detail">Un video musicale viene riprodotto con l’audio ufficiale: suono più pulito, niente parlato</string>
++    <string name="quiz_a_video">Anche i video</string>
++    <string name="quiz_a_video_detail">I video musicali si sentono con la loro colonna sonora</string>
++    <string name="quiz_done_title">Tutto pronto</string>
++    <string name="quiz_done_text">BitChord userà le impostazioni adatte a come ascolti. Puoi comunque cambiarle una per una nelle Impostazioni.</string>
++    <string name="quiz_finish">Inizia ad ascoltare</string>
 +    <string name="adaptive_quality">Adatta alla connessione</string>
 +    <string name="adaptive_quality_subtitle">Abbassa la qualità finché la connessione è troppo lenta per la tua scelta, mai oltre.</string>
 +    <string name="adaptive_quality_measured">%1$s Misurata ora: %2$s.</string>
@@ -11234,7 +12157,7 @@ index 7031ca0..e982570 100644
 +    <string name="colophon_website">Sito</string>
  </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index 167b1a4..4986c5f 100644
+index 167b1a4..66c4534 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -34,8 +34,8 @@
@@ -11306,7 +12229,7 @@ index 167b1a4..4986c5f 100644
      <string name="jiosaavn_mismatch_warning">May match the wrong version of a song. Enable at your own risk.</string>
      <string name="enable_jiosaavn">Enable JioSaavn?</string>
      <string name="enable_anyway">Enable anyway</string>
-@@ -1655,4 +1668,187 @@
+@@ -1655,4 +1668,228 @@
      <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
      <string name="connect_download_pc">Download BitChord for PC</string>
      <string name="connect_download_pc_subtitle">The desktop app, free on GitHub</string>
@@ -11457,6 +12380,47 @@ index 167b1a4..4986c5f 100644
 +    <string name="unhide_song">Show song again</string>
 +    <string name="song_hidden">Song hidden. Settings has the list</string>
 +    <string name="song_unhidden">The song shows again</string>
++    <string name="layout_title">Tabs and sections</string>
++    <string name="layout_subtitle">Reorder or hide the tabs and the sections of Home, Library and Explore</string>
++    <string name="layout_footer">OK shows or hides a row. To move it, press right for its arrows and OK on one. Nothing is deleted, and with the shared profile your phone and computers follow.</string>
++    <string name="layout_tab_bar">Tab bar</string>
++    <string name="layout_tab_bar_footer">Home and Search always stay on the bar.</string>
++    <string name="layout_recommendations">Recommendations</string>
++    <string name="layout_recommendations_footer">The rows YouTube Music fills in. They always come last on Home.</string>
++    <string name="layout_your_library">Your library</string>
++    <string name="layout_always">Always there</string>
++    <string name="layout_move_up">Move %1$s up</string>
++    <string name="layout_move_down">Move %1$s down</string>
++    <string name="quiz_title">Set up your sound</string>
++    <string name="quiz_intro">Three questions about how you listen, and BitChord picks the settings that suit you. You can take it any time from the bottom of Settings.</string>
++    <string name="quiz_again">Redo the listening quiz</string>
++    <string name="quiz_again_subtitle">Three questions that set up your sound</string>
++    <string name="quiz_start">Start</string>
++    <string name="quiz_skip">Skip</string>
++    <string name="quiz_back">Back</string>
++    <string name="quiz_step">Question %1$d of %2$d</string>
++    <string name="quiz_q_output">What do you usually listen with?</string>
++    <string name="quiz_a_tv">The TV itself</string>
++    <string name="quiz_a_tv_detail">The most faithful sound, no effects added</string>
++    <string name="quiz_a_soundbar">A soundbar or an amplifier</string>
++    <string name="quiz_a_soundbar_detail">It does its own widening, so BitChord’s stays off</string>
++    <string name="quiz_a_headphones">Headphones</string>
++    <string name="quiz_a_headphones_detail">Stereo songs are widened to sound roomier</string>
++    <string name="quiz_q_transitions">How should one song lead into the next?</string>
++    <string name="quiz_a_automix">Blended, like a DJ</string>
++    <string name="quiz_a_automix_detail">Automix finds where two songs fit together</string>
++    <string name="quiz_a_crossfade">A gentle crossfade</string>
++    <string name="quiz_a_crossfade_detail">Five seconds of overlap between songs</string>
++    <string name="quiz_a_gapless">Straight on, as on the album</string>
++    <string name="quiz_a_gapless_detail">No overlap: live albums and DJ sets stay seamless</string>
++    <string name="quiz_q_videos">Music videos, or just the songs?</string>
++    <string name="quiz_a_audio">Just the songs</string>
++    <string name="quiz_a_audio_detail">A music video plays as its official audio: cleaner sound, no talking</string>
++    <string name="quiz_a_video">Videos too</string>
++    <string name="quiz_a_video_detail">Music videos play with their own soundtrack</string>
++    <string name="quiz_done_title">All set</string>
++    <string name="quiz_done_text">BitChord will use the settings that suit how you listen. Each one can still be changed in Settings.</string>
++    <string name="quiz_finish">Start listening</string>
 +    <string name="adaptive_quality">Adapt to the connection</string>
 +    <string name="adaptive_quality_subtitle">Streams lower while the connection is too slow for your choice, never higher.</string>
 +    <string name="adaptive_quality_measured">%1$s Measured now: %2$s.</string>
@@ -14759,7 +15723,7 @@ index e0e2cfc..c79675a 100644
          item {
              Text(
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt
-index 4a0faeb..d7df106 100644
+index 4a0faeb..9f34478 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt
 @@ -4,6 +4,8 @@ import com.music.bitchord.ui.components.trackArtSize
@@ -14780,7 +15744,28 @@ index 4a0faeb..d7df106 100644
              // The heading sits higher than the other tabs' first row: pull the
              // whole feed up by [HOME_TITLE_LIFT] with it.
              contentPadding = if (title != null) {
-@@ -385,7 +387,7 @@ private fun HomeChipRow(
+@@ -284,6 +286,11 @@ fun HomeScreen(
+             if (state is UiState.Loading && speedDialOn && !chipFeed) {
+                 speedDialSkeleton()
+             }
++            // Above Top Picks when the listener keeps it there, or its row would push them down as it lands.
++            val recentsLead = homeLayout.sections.map { it.key }.let {
++                it.indexOf(HomeLayout.RECENTS) in 0..<it.indexOf(HomeLayout.TOP_PICKS)
++            }
++            if (state is UiState.Loading && recentlyPlayedLoading && !chipFeed && recentsLead) recentlyPlayedSkeleton()
+             // Top Picks can paint before the feed lands. Once it has, every
+             // row — Top Picks, moods and shelves alike — is drawn in the
+             // listener's own order by [homeRows].
+@@ -304,7 +311,7 @@ fun HomeScreen(
+             }
+             when (state) {
+                 is UiState.Loading -> {
+-                    if (recentlyPlayedLoading && !chipFeed) {
++                    if (recentlyPlayedLoading && !chipFeed && !recentsLead) {
+                         recentlyPlayedSkeleton()
+                     }
+                     feedSkeleton()
+@@ -385,7 +392,7 @@ private fun HomeChipRow(
  ) {
      val haptics = LocalHapticFeedback.current
      LazyRow(
@@ -14790,7 +15775,7 @@ index 4a0faeb..d7df106 100644
          horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING),
      ) {
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/LibraryScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/LibraryScreen.kt
-index ad683e4..3972cf9 100644
+index ad683e4..41b2282 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/LibraryScreen.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/LibraryScreen.kt
 @@ -1,6 +1,7 @@
@@ -14809,7 +15794,16 @@ index ad683e4..3972cf9 100644
      /**
       * A shelf's "Show all" — every shelf's row here stops at five cards (see
       * [LibraryGridShelf]), so this is the only way to reach whatever didn't
-@@ -129,7 +131,7 @@ fun LibraryScreen(
+@@ -116,6 +118,8 @@ fun LibraryScreen(
+      * whole. Left off the page entirely while there are none.
+      */
+     deviceItems: List<ShelfItem>,
++    /** The page's parts in the listener's order, the hidden ones out: see TabLayout. */
++    blocks: List<String> = listOf("replay", "onDevice", "account"),
+     /** The big "Library" heading; the desktop's pages carry none. */
+     showTitle: Boolean = true,
+ ) {
+@@ -129,7 +133,7 @@ fun LibraryScreen(
      ) {
          LazyColumn(
              state = listState,
@@ -14818,31 +15812,175 @@ index ad683e4..3972cf9 100644
              contentPadding = contentPadding,
          ) {
              if (showTitle) {
-@@ -176,6 +178,7 @@ fun LibraryScreen(
-                         onItemLongPress = onShelfItemLongPress,
-                         onNewPlaylist = onNewPlaylist,
-                         onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-+                        onCreateWithAi = onCreateWithAi,
-                         onShowAll = { onShowAll(emptyPlaylists) },
+@@ -152,88 +156,99 @@ fun LibraryScreen(
                      )
                  }
-@@ -208,6 +211,7 @@ fun LibraryScreen(
+             }
+-            item(key = "replay") { replay() }
+-            if (links.isNotEmpty()) {
+-                item(key = "links") { LibraryLinkList(links = links, onClick = onShelfItemClick) }
+-            }
+-            if (deviceItems.isNotEmpty()) {
+-                item(key = "shelf:$onDevice") {
+-                    val onDeviceShelf = HomeShelf(title = onDevice, items = deviceItems)
+-                    LibraryGridShelf(
+-                        shelf = onDeviceShelf,
+-                        onItemClick = onShelfItemClick,
+-                        onItemLongPress = onShelfItemLongPress,
+-                        onShowAll = { onShowAll(onDeviceShelf) },
+-                    )
+-                }
+-            }
+-            if (!signedIn) {
+-                item(key = "shelf:$PLAYLISTS") {
+-                    val emptyPlaylists = HomeShelf(PLAYLISTS, emptyList())
+-                    PlaylistShelf(
+-                        shelf = emptyPlaylists,
+-                        onItemClick = onShelfItemClick,
+-                        onItemLongPress = onShelfItemLongPress,
+-                        onNewPlaylist = onNewPlaylist,
+-                        onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+-                        onShowAll = { onShowAll(emptyPlaylists) },
+-                    )
+-                }
+-                item {
+-                    MessageState(
+-                        message = stringResource(Res.string.library_sign_in_description),
+-                        actionLabel = stringResource(Res.string.sign_in),
+-                        onAction = onSignIn,
+-                    )
+-                }
+-                return@LazyColumn
+-            }
+-            when (state) {
+-                is UiState.Loading -> librarySkeleton()
+-                is UiState.Error -> item {
+-                    MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
++            blocks.forEach { block ->
++                if (block == "replay") {
++                    item(key = "replay") { replay() }
++                    return@forEach
+                 }
+-                is UiState.Success -> {
+-                    // A fresh account has no Playlists shelf at all, and that
+-                    // is exactly the account most in need of the button that
+-                    // makes one — so the row is drawn either way, empty but
+-                    // for the tile that creates the first playlist.
+-                    val shelves = state.data.shelves
+-                    if (shelves.none { it.title == PLAYLISTS }) {
+-                        item(key = "shelf:$PLAYLISTS") {
+-                            val emptyPlaylists = HomeShelf(PLAYLISTS, emptyList())
+-                            PlaylistShelf(
+-                                shelf = emptyPlaylists,
++                if (block == "onDevice") {
++                    if (links.isNotEmpty()) {
++                        item(key = "links") { LibraryLinkList(links = links, onClick = onShelfItemClick) }
++                    }
++                    if (deviceItems.isNotEmpty()) {
++                        item(key = "shelf:$onDevice") {
++                            val onDeviceShelf = HomeShelf(title = onDevice, items = deviceItems)
++                            LibraryGridShelf(
++                                shelf = onDeviceShelf,
+                                 onItemClick = onShelfItemClick,
                                  onItemLongPress = onShelfItemLongPress,
-                                 onNewPlaylist = onNewPlaylist,
-                                 onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-+                                onCreateWithAi = onCreateWithAi,
-                                 onShowAll = { onShowAll(emptyPlaylists) },
+-                                onNewPlaylist = onNewPlaylist,
+-                                onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+-                                onShowAll = { onShowAll(emptyPlaylists) },
++                                onShowAll = { onShowAll(onDeviceShelf) },
                              )
                          }
-@@ -222,6 +226,7 @@ fun LibraryScreen(
+                     }
+-                    shelves.forEach { shelf ->
+-                        item(key = "shelf:${shelf.title}") {
+-                            if (shelf.title == PLAYLISTS) {
+-                                val pinnedFirst = shelf.pinnedFirst(pinnedPlaylists)
++                    return@forEach
++                }
++                if (!signedIn) {
++                    item(key = "shelf:$PLAYLISTS") {
++                        val emptyPlaylists = HomeShelf(PLAYLISTS, emptyList())
++                        PlaylistShelf(
++                            shelf = emptyPlaylists,
++                            onItemClick = onShelfItemClick,
++                            onItemLongPress = onShelfItemLongPress,
++                            onNewPlaylist = onNewPlaylist,
++                            onImportSpotifyPlaylist = onImportSpotifyPlaylist,
++                            onCreateWithAi = onCreateWithAi,
++                            onShowAll = { onShowAll(emptyPlaylists) },
++                        )
++                    }
++                    item {
++                        MessageState(
++                            message = stringResource(Res.string.library_sign_in_description),
++                            actionLabel = stringResource(Res.string.sign_in),
++                            onAction = onSignIn,
++                        )
++                    }
++                    return@forEach
++                }
++                when (state) {
++                    is UiState.Loading -> librarySkeleton()
++                    is UiState.Error -> item {
++                        MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
++                    }
++                    is UiState.Success -> {
++                        // A fresh account has no Playlists shelf at all, and that
++                        // is exactly the account most in need of the button that
++                        // makes one — so the row is drawn either way, empty but
++                        // for the tile that creates the first playlist.
++                        val shelves = state.data.shelves
++                        if (shelves.none { it.title == PLAYLISTS }) {
++                            item(key = "shelf:$PLAYLISTS") {
++                                val emptyPlaylists = HomeShelf(PLAYLISTS, emptyList())
+                                 PlaylistShelf(
+-                                    shelf = pinnedFirst,
++                                    shelf = emptyPlaylists,
+                                     onItemClick = onShelfItemClick,
                                      onItemLongPress = onShelfItemLongPress,
                                      onNewPlaylist = onNewPlaylist,
                                      onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+-                                    onShowAll = { onShowAll(pinnedFirst) },
+-                                    pinnedPlaylists = pinnedPlaylists,
+-                                )
+-                            } else {
+-                                LibraryGridShelf(
+-                                    shelf = shelf,
+-                                    onItemClick = onShelfItemClick,
+-                                    onItemLongPress = onShelfItemLongPress,
+-                                    onShowAll = { onShowAll(shelf) },
 +                                    onCreateWithAi = onCreateWithAi,
-                                     onShowAll = { onShowAll(pinnedFirst) },
-                                     pinnedPlaylists = pinnedPlaylists,
++                                    onShowAll = { onShowAll(emptyPlaylists) },
                                  )
-@@ -321,6 +326,7 @@ private fun PlaylistShelf(
+                             }
+                         }
++                        shelves.forEach { shelf ->
++                            item(key = "shelf:${shelf.title}") {
++                                if (shelf.title == PLAYLISTS) {
++                                    val pinnedFirst = shelf.pinnedFirst(pinnedPlaylists)
++                                    PlaylistShelf(
++                                        shelf = pinnedFirst,
++                                        onItemClick = onShelfItemClick,
++                                        onItemLongPress = onShelfItemLongPress,
++                                        onNewPlaylist = onNewPlaylist,
++                                        onImportSpotifyPlaylist = onImportSpotifyPlaylist,
++                                        onCreateWithAi = onCreateWithAi,
++                                        onShowAll = { onShowAll(pinnedFirst) },
++                                        pinnedPlaylists = pinnedPlaylists,
++                                    )
++                                } else {
++                                    LibraryGridShelf(
++                                        shelf = shelf,
++                                        onItemClick = onShelfItemClick,
++                                        onItemLongPress = onShelfItemLongPress,
++                                        onShowAll = { onShowAll(shelf) },
++                                    )
++                                }
++                            }
++                        }
+                     }
+                 }
+             }
+@@ -321,6 +336,7 @@ private fun PlaylistShelf(
      onItemLongPress: (ShelfItem) -> Unit,
      onNewPlaylist: () -> Unit,
      onImportSpotifyPlaylist: (() -> Unit)? = null,
@@ -14850,7 +15988,7 @@ index ad683e4..3972cf9 100644
      onShowAll: () -> Unit,
      pinnedPlaylists: List<String> = emptyList(),
  ) {
-@@ -332,6 +338,14 @@ private fun PlaylistShelf(
+@@ -332,6 +348,14 @@ private fun PlaylistShelf(
                  subtitle = stringResource(Res.string.saved_to_youtube_music),
                  onClick = onNewPlaylist,
              )
@@ -14865,7 +16003,7 @@ index ad683e4..3972cf9 100644
              if (onImportSpotifyPlaylist != null) {
                  NewShelfCard(
                      icon = BitChordIcons.Download,
-@@ -474,7 +488,7 @@ fun LibraryGridPage(
+@@ -474,7 +498,7 @@ fun LibraryGridPage(
              contentPadding = contentPadding,
              horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
              verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -15123,7 +16261,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..02500df 100644
+index f62b461..7eb3bc7 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,16 +88,22 @@ android {
@@ -15135,8 +16273,8 @@ index f62b461..02500df 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20007
-+        versionName = "2.0.7"
++        versionCode = 20008
++        versionName = "2.0.8"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
@@ -17489,6 +18627,81 @@ index 0000000..ca19832
 +        assertNull(ProfileValues.textOfPlist("YnBsaXN0MDBxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXE="))
 +    }
 +}
+diff --git a/tv/src/test/java/com/music/bitchord/data/TabLayoutTest.kt b/tv/src/test/java/com/music/bitchord/data/TabLayoutTest.kt
+new file mode 100644
+index 0000000..8b28087
+--- /dev/null
++++ b/tv/src/test/java/com/music/bitchord/data/TabLayoutTest.kt
+@@ -0,0 +1,69 @@
++package com.music.bitchord.data
++
++import com.music.bitchord.data.model.HomeLayout
++import com.music.bitchord.data.model.HomeSectionPref
++import com.music.bitchord.data.model.MoodGenreSection
++import com.music.bitchord.data.model.arrange
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertSame
++import org.junit.Test
++
++/** The tabs and sections as the iPhone writes them, and what this app makes of them. */
++class TabLayoutTest {
++
++    // As JSONEncoder writes it on the phone, its fields in any order.
++    private val phones = """{"home":[{"visible":true,"id":"topPicks"},{"visible":false,"id":"replay"},{"visible":true,"id":"pinned"},
++        {"visible":true,"id":"moods"},{"visible":true,"id":"recents"},{"visible":true,"id":"feed"}],
++        "tabs":[{"id":0,"visible":true},{"id":2,"visible":true},{"id":4,"visible":false},{"id":1,"visible":true},{"id":3,"visible":false}],
++        "library":[{"id":"account","visible":false},{"id":"replay","visible":false},{"id":"onDevice","visible":true}],
++        "explore":[{"id":"Genres","visible":true},{"id":"Moods","visible":false}]}"""
++
++    @Test
++    fun `with nothing arranged everything is where it always was`() {
++        for (text in listOf("", "nonsense")) {
++            val layout = TabLayout.of(text)
++            assertEquals(listOf(0, 1, 2, 3, 4), layout.bar)
++            assertEquals(listOf("replay", "onDevice", "account"), layout.libraryBlocks)
++            val sections = listOf(MoodGenreSection("Moods", emptyList()), MoodGenreSection("Genres", emptyList()))
++            assertEquals(sections, layout.arranged(sections))
++        }
++    }
++
++    @Test
++    fun `the phone's order is followed, and what must stay stays`() {
++        val layout = TabLayout.of(phones)
++        // Home, Library, Explore and Search as this app numbers them: Radio is put away, Search can't be.
++        assertEquals(listOf(0, 3, 1, 4), layout.bar)
++        assertEquals(listOf("account", "onDevice"), layout.libraryBlocks)
++        val sections = listOf("Moods", "New", "Genres").map { MoodGenreSection(it, emptyList()) }
++        assertEquals(listOf("Genres", "New"), layout.arranged(sections).map { it.title })
++    }
++
++    @Test
++    fun `Home's blocks come above the feed's rows, which keep the order chosen here`() {
++        fun row(key: String, visible: Boolean = true) = HomeSectionPref(key, key, visible)
++        val chosen = HomeLayout(listOf(row("shelf:b"), row(HomeLayout.RECENTS, visible = false), row("shelf:a", visible = false)))
++        val feed = listOf(row(HomeLayout.TOP_PICKS), row(HomeLayout.RECENTS), row(HomeLayout.FIND_YOUR_MOOD), row("shelf:a"), row("shelf:b"), row("shelf:c"))
++        assertEquals(
++            listOf(HomeLayout.TOP_PICKS, HomeLayout.FIND_YOUR_MOOD, HomeLayout.RECENTS, "shelf:b", "shelf:c"),
++            TabLayout.of(phones).homeRows(chosen).arrange(feed).map { it.key },
++        )
++    }
++
++    @Test
++    fun `a row takes the place of the one it is moved onto, and what this app lacks stays in`() {
++        val layout = TabLayout.of(phones)
++        val moved = layout.move(layout.home, "recents", onto = "moods")
++        assertEquals(listOf("topPicks", "replay", "pinned", "recents", "moods", "feed"), moved.map { it.id })
++        assertEquals(listOf("moods", "topPicks"), layout.move(layout.home, "topPicks", onto = "moods").map { it.id }.filter { it == "moods" || it == "topPicks" })
++        assertEquals(false, layout.show(layout.tabs, 1, false).single { it.id == 1 }.visible)
++    }
++
++    @Test
++    fun `sections met for the first time join the list, once`() {
++        val layout = TabLayout.of(phones)
++        val more = layout.noting(listOf("Moods", "New", "New"))
++        assertEquals(listOf("Genres", "Moods", "New"), more.explore.map { it.id })
++        assertSame(more, more.noting(listOf("New")))
++    }
++}
 diff --git a/tv/src/test/java/com/music/bitchord/data/ai/AiPlaylistTest.kt b/tv/src/test/java/com/music/bitchord/data/ai/AiPlaylistTest.kt
 new file mode 100644
 index 0000000..956cf1d
@@ -18755,10 +19968,10 @@ index 0000000..9efcbda
 +}
 diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
 new file mode 100644
-index 0000000..e57822b
+index 0000000..60be726
 --- /dev/null
 +++ b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-@@ -0,0 +1,728 @@
+@@ -0,0 +1,786 @@
 +package com.music.bitchord.ui.remote
 +
 +import android.app.Application
@@ -18812,14 +20025,18 @@ index 0000000..e57822b
 +import androidx.core.view.children
 +import com.music.bitchord.R
 +import com.music.bitchord.auth.AuthStore
++import com.music.bitchord.data.TabLayout
 +import com.music.bitchord.data.ai.AiAttempt
 +import com.music.bitchord.data.ai.AiPlaylists
 +import com.music.bitchord.data.ai.AiProvider
 +import com.music.bitchord.data.model.ShelfItem
 +import com.music.bitchord.data.model.Song
 +import com.music.bitchord.data.model.UiState
++import com.music.bitchord.data.settings.AppSettings
++import com.music.bitchord.data.settings.AudioQuality
 +import com.music.bitchord.ui.components.HeldContextMenu
 +import com.music.bitchord.ui.components.HeldItem
++import com.music.bitchord.ui.components.ListeningQuizCard
 +import com.music.bitchord.ui.components.LongPressOrigin
 +import com.music.bitchord.ui.components.MessageState
 +import com.music.bitchord.ui.components.SongRow
@@ -18834,6 +20051,7 @@ index 0000000..e57822b
 +import com.music.bitchord.ui.screens.AiPlaylistScreen
 +import com.music.bitchord.ui.screens.LibraryLink
 +import com.music.bitchord.ui.screens.LibraryScreen
++import com.music.bitchord.ui.screens.TabLayoutScreen
 +import dev.chrisbanes.haze.HazeState
 +import java.util.concurrent.TimeUnit
 +import kotlinx.coroutines.delay
@@ -18862,6 +20080,7 @@ index 0000000..e57822b
 +    private var held by mutableStateOf<HeldItem?>(null)
 +    private var alert by mutableStateOf(false)
 +    private var story by mutableStateOf<Int?>(null)
++    private var quiz by mutableStateOf(false)
 +    private var storyHeld by mutableStateOf(false)
 +    private var failed by mutableStateOf(true)
 +    private var loading by mutableStateOf(false)
@@ -18894,6 +20113,8 @@ index 0000000..e57822b
 +        anAiPlaylistIsAskedForLookedAtAndKept(activity)
 +        theLibraryLeadsToTheAiCard(activity)
 +        retryLeadsToWhatItLoaded(activity)
++        aTabMovesUnderItsArrow(activity)
++        theQuizStartsOnSkipAndGoesByAnswers(activity)
 +        holdingOkOnASongStaysOnTheSong()
 +    }
 +
@@ -19076,6 +20297,54 @@ index 0000000..e57822b
 +        assertEquals("Import Spotify", press(RIGHT).let { texts(activity) })
 +        assertEquals("Sign in", press(DOWN).let { texts(activity) })
 +        assertEquals("Import Spotify", press(UP).let { texts(activity) })
++    }
++
++    private fun aTabMovesUnderItsArrow(activity: ComponentActivity) {
++        AppSettings.init(activity, AuthStore(activity))
++        page = "home"
++        settle()
++        while (!RemoteControl.pageFocused) press(UP)
++        page = "layout"
++        settle(3000)
++        assertEquals("Home", texts(activity))
++        assertEquals(listOf("Move Home up", "Move Home down"), List(2) { press(RIGHT); texts(activity) })
++        repeat(2) {
++            press(OK)
++            settle(500)
++            assertEquals("Move Home down", texts(activity))
++        }
++        assertEquals(listOf(1, 2, 0, 3, 4), TabLayout.of().bar)
++        press(LEFT)
++        press(LEFT)
++        assertEquals("Library", press(DOWN).let { texts(activity) })
++        press(OK)
++        assertEquals("Library", texts(activity))
++        assertEquals(listOf(1, 2, 0, 4), TabLayout.of().bar)
++        val rows = listOf(
++            "Search", "Recents", "Top Picks", "Find Your Mood", "Recommendations", "Replay", "On Device", "Your library", "Reset to default",
++        )
++        assertEquals(rows, rows.map { press(DOWN); texts(activity) })
++        press(OK)
++        assertEquals(listOf(0, 1, 2, 3, 4), TabLayout.of().bar)
++    }
++
++    private fun theQuizStartsOnSkipAndGoesByAnswers(activity: ComponentActivity) {
++        quiz = true
++        settle()
++        assertEquals("Skip", texts(activity))
++        press(UP)
++        val seen = List(4) {
++            press(OK)
++            settle()
++            texts(activity)
++        }
++        assertEquals(listOf("The TV itself", "Blended, like a DJ", "Just the songs", "Start listening"), seen)
++        assertEquals(false, AppSettings.smartFadeEnabled.value || AppSettings.onboardingDone.value)
++        press(OK)
++        settle()
++        assertEquals(false, quiz)
++        assertEquals(true, AppSettings.smartFadeEnabled.value && AppSettings.preferMusicOnly.value && AppSettings.onboardingDone.value)
++        assertEquals(AudioQuality.LOSSLESS, AppSettings.audioQualityWifi.value)
 +    }
 +
 +    /** The words of what the remote is on, by the name of the string where it is one of ours. */
@@ -19274,6 +20543,7 @@ index 0000000..e57822b
 +                                Box(Modifier.stop("loaded").clickable {}.size(120.dp, 30.dp))
 +                            }
 +                        }
++                        "layout" -> TabLayoutScreen(UiState.Loading, PaddingValues(top = 80.dp, bottom = 200.dp))
 +                        "library" -> Library(lists.getOrPut(page) { LazyListState() })
 +                        "songs" -> Songs(lists.getOrPut(page) { LazyListState() })
 +                        "artist" -> Artist(lists.getOrPut(page) { LazyListState() })
@@ -19317,6 +20587,7 @@ index 0000000..e57822b
 +                Box(Modifier.remoteSafe()) { Box(Modifier.stop("cancel").clickable {}.size(200.dp, 40.dp)) }
 +            }
 +        }
++        if (quiz) ListeningQuizCard { quiz = false }
 +        story?.let { card ->
 +            Box(Modifier.remoteLayer().fillMaxSize(), contentAlignment = Alignment.Center) {
 +                RemoteStoryKeys(card, storyHeld, { storyHeld = it }, { story = card + if (it) 1 else -1 })
