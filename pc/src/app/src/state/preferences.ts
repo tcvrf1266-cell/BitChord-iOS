@@ -27,6 +27,10 @@ export interface Preferences {
   adaptiveQuality: boolean;
   /** Automix never fades a line being sung nor lays one voice over another. */
   automixLyricSafe: boolean;
+  /** New, which only computers have, is left out of the sidebar. */
+  hideNew: boolean;
+  /** The listening quiz was answered or skipped, here or on another device of the account. */
+  onboardingDone: boolean;
   palette: Palette;
   /** The colour of the custom palette, "#rrggbb"; '' until one is chosen. */
   customAccent: string;
@@ -44,6 +48,8 @@ const DEFAULTS: Preferences = {
   bestPart: true,
   adaptiveQuality: true,
   automixLyricSafe: false,
+  hideNew: false,
+  onboardingDone: false,
   palette: 'apple_music',
   customAccent: '',
 };

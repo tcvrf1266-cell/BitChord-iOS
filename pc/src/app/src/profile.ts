@@ -14,6 +14,7 @@ import { QUALITY_STEPS, useQuality, type QualityStep } from '@/playback/quality'
 import { useSkipSilence } from '@/playback/skipSilence/store';
 import { CROSSFADE_CHOICES, isRemote, usePlayer, type RepeatMode } from '@/state/player';
 import { useHidden, usePreferences } from '@/state/preferences';
+import { useLayout } from '@/state/layout';
 import { useUi, type ThemePreference } from '@/state/ui';
 
 /**
@@ -53,9 +54,11 @@ export function heldSettings(): Record<string, string | number | boolean> {
     show_best_part: preferences.bestPart,
     adaptive_audio_quality: preferences.adaptiveQuality,
     automix_lyric_safe: preferences.automixLyricSafe,
+    onboarding_done: preferences.onboardingDone,
     accent_palette: preferences.palette,
     ...(preferences.customAccent && { custom_accent_hex: preferences.customAccent.toUpperCase() }),
     hidden_songs_v1: useHidden.getState().text,
+    tab_layout_v1: useLayout.getState().text,
     smart_fade_enabled: player.automix,
     autoplay: player.autoplay,
     prefer_music_only: player.preferMusicOnly,
@@ -114,12 +117,15 @@ export function takeSettings(settings: ProfileChanges['settings']): void {
   on('show_best_part', (bestPart) => change({ bestPart }));
   on('adaptive_audio_quality', (adaptiveQuality) => change({ adaptiveQuality }));
   on('automix_lyric_safe', (automixLyricSafe) => change({ automixLyricSafe }));
+  on('onboarding_done', (onboardingDone) => change({ onboardingDone }));
   const palette = has('accent_palette', 'string');
   if (isPalette(palette)) change({ palette });
   const customAccent = hexColor(has('custom_accent_hex', 'string') ?? '');
   if (customAccent) change({ customAccent });
   const hidden = has('hidden_songs_v1', 'string');
   if (hidden !== undefined) useHidden.getState().take(hidden);
+  const layout = has('tab_layout_v1', 'string');
+  if (layout !== undefined) useLayout.getState().take(layout);
   on('autoplay', player.setAutoplay, player.autoplay);
   on('prefer_music_only', player.setPreferMusicOnly, player.preferMusicOnly);
   on('show_nerd_stats', player.setShowNerdStats);
@@ -216,7 +222,7 @@ export function startProfile(): (() => void) | undefined {
         if (addons) takeAddons(addons);
         report(id);
       }),
-      ...[usePlayer, useQuality, useUi, useAddons, useLyricsSettings, useAppleSettings, useSpotifySettings, useAi, useReplaySettings, useSkipSilence, usePreferences, useHidden].map((store) => store.subscribe(look)),
+      ...[usePlayer, useQuality, useUi, useAddons, useLyricsSettings, useAppleSettings, useSpotifySettings, useAi, useReplaySettings, useSkipSilence, usePreferences, useHidden, useLayout].map((store) => store.subscribe(look)),
       queryClient.getQueryCache().subscribe((event) => {
         if (event.type === 'updated' && event.query.queryHash === JSON.stringify(ytAuthQueryKey)) look();
       }),

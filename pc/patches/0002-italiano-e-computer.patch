@@ -1531,7 +1531,7 @@ index b37010a..a18856b 100644
  
  createRoot(document.getElementById('root')!).render(
 diff --git a/app/src/pageRegistry.tsx b/app/src/pageRegistry.tsx
-index ec53c0d..b7f3f57 100644
+index ec53c0d..8ae787a 100644
 --- a/app/src/pageRegistry.tsx
 +++ b/app/src/pageRegistry.tsx
 @@ -26,6 +26,8 @@ interface PageRoute {
@@ -1543,11 +1543,12 @@ index ec53c0d..b7f3f57 100644
    { path: '/search', load: () => import('@/pages/SearchPage'), skeleton: <SearchSkeleton /> },
    { path: '/album/:id', load: () => import('@/pages/AlbumPage'), skeleton: <AlbumSkeleton /> },
    { path: '/artist/:id', load: () => import('@/pages/ArtistPage'), skeleton: <ArtistSkeleton /> },
-@@ -39,9 +41,15 @@ export const pages: PageRoute[] = [
+@@ -39,9 +41,16 @@ export const pages: PageRoute[] = [
    { path: '/settings/account', load: () => import('@/pages/AccountSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/downloads', load: () => import('@/pages/DownloadsSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/playback', load: () => import('@/pages/PlaybackSettingsPage'), skeleton: <PlainSkeleton /> },
 +  { path: '/settings/equalizer', load: () => import('@/pages/EqualizerPage'), skeleton: <PlainSkeleton /> },
++  { path: '/settings/layout', load: () => import('@/pages/LayoutSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/content', load: () => import('@/pages/ContentSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/appearance', load: () => import('@/pages/AppearanceSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/desktop', load: () => import('@/pages/DesktopSettingsPage'), skeleton: <PlainSkeleton /> },
@@ -2038,11 +2039,12 @@ index 257c092..3a7123b 100644
      </div>
    );
 diff --git a/app/src/pages/HomePage.tsx b/app/src/pages/HomePage.tsx
-index 10424f4..1894876 100644
+index 10424f4..0d667e6 100644
 --- a/app/src/pages/HomePage.tsx
 +++ b/app/src/pages/HomePage.tsx
-@@ -1,10 +1,12 @@
- import { useEffect, useRef } from 'react';
+@@ -1,10 +1,13 @@
+-import { useEffect, useRef } from 'react';
++import { Fragment, useEffect, useRef } from 'react';
  import { PageHeader } from '@/components/PageHeader';
  import { Shelves, TrackShelf } from '@/components/music/ShelfView';
 +import { MoodShelf, TopPicksShelf } from '@/components/music/TopPicks';
@@ -2051,19 +2053,21 @@ index 10424f4..1894876 100644
  import type { Track } from '@/data/music/types';
  import { HomeSkeleton } from '@/skeletons/PageSkeletons';
 +import { useHidden, usePreferences, visibleShelves } from '@/state/preferences';
++import { useLayout } from '@/state/layout';
  import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
  
  const RECENT_TITLE = 'Recently Played';
-@@ -28,6 +30,8 @@ export default function HomePage() {
+@@ -28,6 +31,9 @@ export default function HomePage() {
    const { missing } = useYouTubeReady();
    const home = useHome();
    const recent = useRecentlyPlayed();
 +  const hidden = useHidden((s) => s.ids);
 +  const { hideRecents, hideHomeVideos } = usePreferences();
++  const blocks = useLayout((s) => s.home);
    const sentinel = useRef<HTMLDivElement>(null);
  
    // Loads the next shelves before the bottom comes into view; after a failed
-@@ -65,13 +69,20 @@ export default function HomePage() {
+@@ -65,13 +71,24 @@ export default function HomePage() {
    if (!home.data) return <HomeSkeleton />;
  
    // YouTube's feed can carry its own, older Recently Played; the history wins, as on the phone.
@@ -2082,9 +2086,13 @@ index 10424f4..1894876 100644
      <>
        <PageHeader title="Home" />
 -      {recent.length > 0 && <TrackShelf title={RECENT_TITLE} to="/library/recent" tracks={recent} source={RECENT_SOURCE} />}
-+      {recents.length > 0 && <TrackShelf title={RECENT_TITLE} to="/library/recent" tracks={recents} source={RECENT_SOURCE} />}
-+      <TopPicksShelf />
-+      <MoodShelf />
++      {blocks.map(({ id }) => (
++        <Fragment key={id}>
++          {id === 'recents' && recents.length > 0 && <TrackShelf title={RECENT_TITLE} to="/library/recent" tracks={recents} source={RECENT_SOURCE} />}
++          {id === 'topPicks' && <TopPicksShelf />}
++          {id === 'moods' && <MoodShelf />}
++        </Fragment>
++      ))}
        <Shelves shelves={shelves} />
        <div ref={sentinel} />
        {home.isFetchingNextPage && <ShelfSkeleton kind="square" />}
@@ -2324,9 +2332,18 @@ index d1a6bbe..a2eef12 100644
        </div>
        <ScopePicker scope={scope} onChange={(next) => setSearch(query, next)} />
 diff --git a/app/src/pages/SettingsPage.test.tsx b/app/src/pages/SettingsPage.test.tsx
-index 518efde..2da1a1c 100644
+index 518efde..ee6d8f7 100644
 --- a/app/src/pages/SettingsPage.test.tsx
 +++ b/app/src/pages/SettingsPage.test.tsx
+@@ -67,7 +67,7 @@ describe('SettingsPage colophon', () => {
+ 
+     const footer = host.querySelector('footer');
+     expect(footer).not.toBeNull();
+-    expect(footer!.textContent).toContain('BitChord Desktop v1.11.0');
++    expect(footer!.textContent).toContain('BitChord v1.11.0');
+     expect(footer!.textContent).toContain('GitHub');
+     expect(footer!.textContent).toContain('Developer');
+     expect(footer!.textContent).toContain('Discord');
 @@ -76,6 +76,10 @@ describe('SettingsPage colophon', () => {
  
      const githubLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'GitHub')!;
@@ -3644,7 +3661,7 @@ index 90a2745..b42675c 100644
    if (Math.abs(drift) > SEEK_DRIFT_SEC || audio.paused) {
      if (Math.abs(drift) > IGNORE_DRIFT_SEC) video.currentTime = audio.currentTime;
 diff --git a/app/src/shell/AppShell.tsx b/app/src/shell/AppShell.tsx
-index 7c96ce4..cdb9369 100644
+index 7c96ce4..d5c5b2b 100644
 --- a/app/src/shell/AppShell.tsx
 +++ b/app/src/shell/AppShell.tsx
 @@ -4,6 +4,7 @@ import { startPartySync } from '@/party/partySync';
@@ -3663,7 +3680,15 @@ index 7c96ce4..cdb9369 100644
  import { useDesktopPlaybackSync } from '@/desktopPlaybackSync';
  import { useKeyboardShortcuts } from './useKeyboardShortcuts';
  import { Banner, bannerButtonClass } from './Banner';
-@@ -58,10 +60,13 @@ export function AppShell() {
+@@ -22,6 +24,7 @@ import { SidePanel } from './SidePanel';
+ import { Sidebar } from './Sidebar';
+ import { WindowControls } from './WindowControls';
+ import { AudioPipelineDialog } from './AudioPipelineDialog';
++import { ListeningQuizHost } from './ListeningQuiz';
+ import { AutomixOverviewDialog } from './AutomixOverviewDialog';
+ import { SongInfoDialog } from './SongInfoDialog';
+ import { SoftwareUpdateHost } from './UpdateDialog';
+@@ -58,10 +61,13 @@ export function AppShell() {
    useEffect(() => startHistoryReporting(), []);
    // Desktop app: Last.fm, ListenBrainz and Resonance (Settings › Account & Integrations › Scrobbling).
    useEffect(() => startScrobbling(), []);
@@ -3677,7 +3702,7 @@ index 7c96ce4..cdb9369 100644
    // Desktop app: BitChord Connect, phones running BitChord on this network.
    useEffect(() => startConnect(), []);
    // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
-@@ -139,7 +144,9 @@ export function AppShell() {
+@@ -139,7 +145,9 @@ export function AppShell() {
        {/* Frameless window drag region for the desktop app. */}
        {config.desktop && (
          <div
@@ -3688,6 +3713,14 @@ index 7c96ce4..cdb9369 100644
            style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
          />
        )}
+@@ -180,6 +188,7 @@ export function AppShell() {
+       <AudioPipelineDialog />
+       <AutomixOverviewDialog />
+       <SongInfoDialog />
++      <ListeningQuizHost />
+       {config.desktop && <SoftwareUpdateHost />}
+       <Toaster />
+     </div>
 diff --git a/app/src/shell/AudioPipelineDialog.tsx b/app/src/shell/AudioPipelineDialog.tsx
 index bf0745c..ec59e5c 100644
 --- a/app/src/shell/AudioPipelineDialog.tsx
@@ -3993,7 +4026,7 @@ index fb067db..de48cb5 100644
      >
        {panel === 'up-next' ? (
 diff --git a/app/src/shell/Sidebar.tsx b/app/src/shell/Sidebar.tsx
-index fb1debd..3f156cd 100644
+index fb1debd..f01d14b 100644
 --- a/app/src/shell/Sidebar.tsx
 +++ b/app/src/shell/Sidebar.tsx
 @@ -1,4 +1,4 @@
@@ -4010,7 +4043,16 @@ index fb1debd..3f156cd 100644
    NewIcon,
    RecentlyAddedIcon,
    SearchIcon,
-@@ -49,16 +48,26 @@ const PRIMARY: NavItem[] = [
+@@ -29,6 +28,8 @@ import { useSpotifyPlaylists } from '@/data/spotify/queries';
+ import { useExtensionUpdate } from '@/extension/useExtensionUpdate';
+ import { useSpotifySignedIn } from '@/extension/useSpotifyAuth';
+ import { usePlayer } from '@/state/player';
++import { arranged, shown, TAB, useLayout } from '@/state/layout';
++import { usePreferences } from '@/state/preferences';
+ import { useUi } from '@/state/ui';
+ import { AccountButton } from './AccountButton';
+ import { openUpdateDialog, useSoftwareUpdate } from './softwareUpdate';
+@@ -49,16 +50,43 @@ const PRIMARY: NavItem[] = [
    { to: '/search', label: 'Search', Icon: SearchIcon },
    { to: '/home', label: 'Home', Icon: HomeIcon },
    { to: '/new', label: 'New', Icon: NewIcon },
@@ -4019,6 +4061,23 @@ index fb1debd..3f156cd 100644
  ];
  
 -const LIBRARY_ICONS: Record<Exclude<LibrarySection, 'playlists'>, NavItem['Icon']> = {
++const TAB_OF: Record<string, number> = { '/home': TAB.home, '/explore': TAB.explore, '/radio': TAB.radio };
++
++/** The first rows as the listener arranged them: Search stays on top, and New goes with Home. */
++function usePrimary(): NavItem[] {
++  const tabs = useLayout((s) => s.tabs);
++  const hideNew = usePreferences((s) => s.hideNew);
++  const row = (to: string) => PRIMARY.find((item) => item.to === to)!;
++  const middle = arranged(Object.keys(TAB_OF), (to) => TAB_OF[to]!, tabs.map((tab) => (tab.id === TAB.home ? { ...tab, visible: true } : tab)));
++  return ['/search', ...middle.flatMap((to) => (to === '/home' && !hideNew ? [to, '/new'] : [to]))].map(row);
++}
++
++/** Downloads and Replay can be put away. */
++function useWithoutHidden(items: NavItem[]): NavItem[] {
++  const library = useLayout((s) => s.library);
++  return items.filter(({ to }) => (to === '/downloads' ? shown(library, 'onDevice') : to === '/replay' ? shown(library, 'replay') : true));
++}
++
 +const LIBRARY_ICONS: Record<Exclude<LibrarySection, 'playlists' | 'made-for-you'>, NavItem['Icon']> = {
    recent: RecentlyAddedIcon,
    artists: ArtistsIcon,
@@ -4039,7 +4098,7 @@ index fb1debd..3f156cd 100644
  const LIBRARY: NavItem[] = [
    ...(Object.keys(LIBRARY_ICONS) as (keyof typeof LIBRARY_ICONS)[]).map((section) => ({
      to: `/library/${section}`,
-@@ -66,9 +75,11 @@ const LIBRARY: NavItem[] = [
+@@ -66,9 +94,11 @@ const LIBRARY: NavItem[] = [
      Icon: LIBRARY_ICONS[section],
    })),
    { to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon },
@@ -4052,7 +4111,16 @@ index fb1debd..3f156cd 100644
  
  // A sidebar row; NavLink sets aria-current on the page's own row.
  const item =
-@@ -257,7 +268,7 @@ export function Sidebar() {
+@@ -144,7 +174,7 @@ function LibraryNav({ onNavigate }: { onNavigate: () => void }) {
+   return (
+     <>
+       <h2 className={sectionHeader}>Library</h2>
+-      <NavList items={LIBRARY} onNavigate={onNavigate} />
++      <NavList items={useWithoutHidden(LIBRARY)} onNavigate={onNavigate} />
+       <h2 className={sectionHeader}>Playlists</h2>
+       <ul className={list}>
+         <li>
+@@ -257,7 +287,7 @@ export function Sidebar() {
            <PrefetchLink
              to="/home"
              state={{ restoreScroll: true }}
@@ -4061,6 +4129,15 @@ index fb1debd..3f156cd 100644
              aria-label="BitChord, Home"
              onClick={(e) => {
                if (location.pathname === '/home') {
+@@ -273,7 +303,7 @@ export function Sidebar() {
+           </PrefetchLink>
+         </div>
+         <div className="relative z-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-1 [mask-image:linear-gradient(180deg,transparent_0%,#000_10px,#000_calc(100%-12px),transparent_100%)] [scrollbar-width:none]">
+-          <NavList items={PRIMARY} onNavigate={close} />
++          <NavList items={usePrimary()} onNavigate={close} />
+           {signedIn ? (
+             <LibraryNav onNavigate={close} />
+           ) : (
 diff --git a/app/src/shell/UpNext.tsx b/app/src/shell/UpNext.tsx
 index 1d3c8c6..983d714 100644
 --- a/app/src/shell/UpNext.tsx
