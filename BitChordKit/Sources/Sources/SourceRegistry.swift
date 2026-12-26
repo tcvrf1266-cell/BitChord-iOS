@@ -86,20 +86,53 @@ public final class SourceRegistry {
     /// The enabled sources, sorted by rank (stable, so addons keep their stored order). The user's
     /// standing choice and nothing else: both playback and downloads start here.
     public nonisolated func active() -> [MusicSource] {
-        let current = snapshot.value
-        let ranked = Self.enabledConfigs(current.configs)
-            .enumerated()
-            .sorted { $0.element.kind.rank != $1.element.kind.rank ? $0.element.kind.rank < $1.element.kind.rank : $0.offset < $1.offset }
-            .compactMap { current.instances[$0.element.id] }
-        let slots = ranked.map { source in
-            let addon = source as? AddonSource
-            return AddonAccountSlot(configId: source.configId,
-                               group: addon.flatMap { _ in source.config.flatMap { Self.accountGroup($0.baseUrl) } },
-                               resting: addon?.isResting ?? false)
-        }
+        let ranked = rankedInstances()
+        let slots = ranked.map(Self.slot)
         let turns = Self.accountTurns(slots)
         noteAccountTurns(slots, turns, ranked)
         return ranked.filter { turns.contains($0.configId) }
+    }
+
+    /// Every enabled source by rank, accounts standing by included.
+    private nonisolated func rankedInstances() -> [MusicSource] {
+        let current = snapshot.value
+        return Self.enabledConfigs(current.configs)
+            .enumerated()
+            .sorted { $0.element.kind.rank != $1.element.kind.rank ? $0.element.kind.rank < $1.element.kind.rank : $0.offset < $1.offset }
+            .compactMap { current.instances[$0.element.id] }
+    }
+
+    private nonisolated static func slot(_ source: MusicSource) -> AddonAccountSlot {
+        let addon = source as? AddonSource
+        return AddonAccountSlot(configId: source.configId,
+                                group: addon.flatMap { _ in source.config.flatMap { accountGroup($0.baseUrl) } },
+                                resting: addon?.isResting ?? false,
+                                atLimit: addon?.isAtLimit ?? false)
+    }
+
+    /// The account to ask instead of `source` once a lookup found it at its limit: another one on
+    /// the same server that isn't. The turns only move the *next* lookup on, and the song that
+    /// found the limit out stayed on YouTube's copy (log 2026-12-26: 'Smooth Criminal', 'Give Me the
+    /// Night', both FLAC on the second account). Nil when `source` isn't at a limit or every
+    /// account is.
+    nonisolated func accountStandingIn(for source: MusicSource) -> MusicSource? {
+        guard let addon = source as? AddonSource, addon.isAtLimit, let group = Self.slot(source).group else { return nil }
+        return rankedInstances().first { other in
+            let slot = Self.slot(other)
+            return slot.group == group && slot.configId != source.configId && !slot.resting && !slot.atLimit
+        }
+    }
+
+    /// An addon at its limit with no other account to stand in for it, and until when, if every
+    /// enabled addon is in that state: what the player says when a song stays in a lower quality
+    /// because of it. Nil while any addon can still be asked.
+    public nonisolated func addonsAtLimit() -> (name: String, until: Date?)? {
+        let addons = rankedInstances().compactMap { $0 as? AddonSource }
+        let states = addons.map { ($0.displayName, $0.activity) }
+        guard let first = states.first, states.allSatisfy({ $0.1.atLimit }) else { return nil }
+        let ends = states.compactMap(\.1.limitEnds)
+        // The first to end is when songs can have their better copy again; unknown if any is.
+        return (first.0, ends.count == states.count ? ends.min() : nil)
     }
 
     /// Which account answers on each server with more than one, as last logged.
@@ -142,13 +175,17 @@ public final class SourceRegistry {
     }
 
     /// Accounts on the same addon server take turns rather than all being asked: the first one in
-    /// the listener's order that isn't resting after a rate limit answers, the rest stand by, and
-    /// when every one is resting the first is kept (its call fails at once and YouTube plays).
+    /// the listener's order that hasn't hit its limit answers, then one that has but may be tried
+    /// again, the rest stand by, and when every one is resting the first is kept (its call fails at
+    /// once and YouTube plays).
     /// Asking all of them spent every account's daily quota on the same lookup; taking turns makes
     /// a second account an extension of the first (log 2026-12-13: two Muzo accounts, 100 a day each).
     /// Returns the ids to keep.
     nonisolated static func accountTurns(_ slots: [AddonAccountSlot]) -> Set<String> {
         var chosen: [String: String] = [:]
+        for slot in slots where !slot.resting && !slot.atLimit {
+            if let group = slot.group, chosen[group] == nil { chosen[group] = slot.configId }
+        }
         for slot in slots where !slot.resting {
             if let group = slot.group, chosen[group] == nil { chosen[group] = slot.configId }
         }
@@ -526,9 +563,11 @@ public struct SourceConfigStore: Sendable {
 }
 
 /// One source in ``SourceRegistry/accountTurns(_:)``: its id, the addon server it is an account on
-/// (nil for anything that isn't an addon), and whether that account is resting after a rate limit.
+/// (nil for anything that isn't an addon), whether that account is resting after a rate limit, and
+/// whether a rate limit was its last word, rested since or not.
 struct AddonAccountSlot: Equatable, Sendable {
     var configId: String
     var group: String?
     var resting: Bool
+    var atLimit = false
 }

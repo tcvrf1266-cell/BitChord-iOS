@@ -160876,6 +160876,227 @@
         }
       }
     },
+    "addon_state" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add-on status"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stato dell’add-on"
+          }
+        }
+      }
+    },
+    "addon_state_active" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Working"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo"
+          }
+        }
+      }
+    },
+    "addon_state_limited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request limit reached"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limite di richieste raggiunto"
+          }
+        }
+      }
+    },
+    "addon_state_retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tries again at %1$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "riprova alle %1$@"
+          }
+        }
+      }
+    },
+    "addon_state_down" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not answering"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non risponde"
+          }
+        }
+      }
+    },
+    "addon_state_refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This address doesn’t work"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo indirizzo non funziona"
+          }
+        }
+      }
+    },
+    "addon_state_left" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ of %2$@ searches left today"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ricerche rimaste oggi su %2$@"
+          }
+        }
+      }
+    },
+    "addon_state_info" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whether this add-on can give you songs right now, or has reached its limit, or isn’t answering."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dice se in questo momento l’add-on può darti i brani, se ha raggiunto il suo limite o se non risponde."
+          }
+        }
+      }
+    },
+    "addon_state_info_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some add-ons take only a certain number of searches a day. Past that they refuse the others until the count starts again, and those songs play from YouTube, in AAC. If you have a second account on the same add-on, BitChord moves to it by itself. The searches left appear only for add-ons that say how many there are, and count those made by all your devices."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alcuni add-on accettano solo un certo numero di ricerche al giorno. Finite quelle, rifiutano le altre finché il conteggio non riparte, e quei brani suonano da YouTube, in AAC. Se hai un secondo account sullo stesso add-on, BitChord passa a quello da solo. Le ricerche rimaste compaiono solo per gli add-on che dicono quante sono, e contano quelle fatte da tutti i tuoi dispositivi."
+          }
+        }
+      }
+    },
+    "addon_state_info_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At the limit there is nothing to do: wait for the time shown. If it says the address doesn’t work, copy the add-on’s address again and paste it here."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al limite non devi fare nulla: aspetta l’orario indicato. Se dice che l’indirizzo non funziona, copia di nuovo l’indirizzo dell’add-on e incollalo qui."
+          }
+        }
+      }
+    },
+    "addon_limit_line" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is at its limit"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ è al limite"
+          }
+        }
+      }
+    },
+    "addon_limit_line_until" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is at its limit until %2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ è al limite fino alle %2$@"
+          }
+        }
+      }
+    },
+    "addon_limit_explained" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your add-ons have reached their request limit, so they can’t look for a better copy of this song right now. Their status is in Settings, under Sources."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I tuoi add-on hanno raggiunto il limite di richieste, quindi per ora non possono cercare una copia migliore di questo brano. Trovi il loro stato in Impostazioni, alla voce Sorgenti."
+          }
+        }
+      }
+    },
     "connect_devices" : {
       "extractionState" : "manual",
       "localizations" : {

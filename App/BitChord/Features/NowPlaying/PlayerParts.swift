@@ -257,7 +257,7 @@ struct PlayerDeck: View {
                 }
             }
             PlayerScrubberView(scrub: model.scrub, loading: player.isSwappingVersion, badge: PlayerQuality.badge(player: player, app: app),
-                               upgrade: PlayerQuality.upgradeLine(player: player),
+                               upgrade: PlayerQuality.upgradeLine(player: player, app: app),
                                caption: PlayerQuality.caption(player: player)) {
                 model.sheet = .quality
             }
@@ -395,7 +395,7 @@ enum PlayerQuality {
 
     /// What the quality upgrade is doing, in words, while it works and for a moment after it stops
     /// short of a swap; nil once the better copy plays (the badge names it then) or when idle.
-    static func upgradeLine(player: PlayerController) -> PlayerUpgradeLine? {
+    static func upgradeLine(player: PlayerController, app: AppModel) -> PlayerUpgradeLine? {
         guard let status = player.qualityUpgrade else { return nil }
         switch status.phase {
         case .searching:
@@ -410,10 +410,18 @@ enum PlayerQuality {
         case .deferred(let format):
             return PlayerUpgradeLine(text: L10n.upgradeDeferred(shortName(format)), fraction: nil, working: false)
         case .unavailable:
-            return PlayerUpgradeLine(text: L10n.upgradeNoneBetter, fraction: nil, working: false)
+            // Not "none better" when nobody could be asked.
+            return PlayerUpgradeLine(text: addonLimitLine(app: app) ?? L10n.upgradeNoneBetter, fraction: nil, working: false)
         case .upgraded:
             return nil
         }
+    }
+
+    /// "Muzo Data è al limite fino alle 01:00", while no enabled add-on takes searches and the
+    /// quality in force would ask them; nil otherwise.
+    static func addonLimitLine(app: AppModel) -> String? {
+        guard app.qualityCeiling.effectiveQuality.permits(.addon), let limit = app.sourceRegistry.addonsAtLimit() else { return nil }
+        return limit.until.map { L10n.addonLimitLineUntil(limit.name, AddonState.time($0)) } ?? L10n.addonLimitLine(limit.name)
     }
 
     /// The stream named plainly where no badge is drawn ("AAC · 256 kbps"), so the quality in

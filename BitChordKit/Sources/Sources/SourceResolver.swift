@@ -582,7 +582,8 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     ///
     /// Each matcher query is tried in turn: the first failing is usually the catalogue disagreeing
     /// about how a track is *filed*. A source that throws gets no second chance — that is its
-    /// server having a problem.
+    /// server having a problem. Except an addon account found at its limit: the next account on its
+    /// server is asked in its place.
     func matchAndStream(
         _ source: MusicSource,
         _ target: TrackMatcher.Target,
@@ -591,6 +592,27 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         strictLength: Bool = false,
         requireSharedArtist: Bool = false,
         atmosWanted: Bool? = nil
+    ) async throws -> ResolvedStream? {
+        var asking = source
+        var asked: Set<String> = []
+        while true {
+            asked.insert(asking.configId)
+            if let found = try await matchOnce(asking, target, tier, waitForAll: waitForAll, strictLength: strictLength,
+                                               requireSharedArtist: requireSharedArtist, atmosWanted: atmosWanted) { return found }
+            guard let next = registry.accountStandingIn(for: asking), !asked.contains(next.configId) else { return nil }
+            SourcesLog.d("\(asking.displayName) is at its limit; asking its other account for '\(target.title)'")
+            asking = next
+        }
+    }
+
+    private func matchOnce(
+        _ source: MusicSource,
+        _ target: TrackMatcher.Target,
+        _ tier: StreamRequest.Tier,
+        waitForAll: Bool,
+        strictLength: Bool,
+        requireSharedArtist: Bool,
+        atmosWanted: Bool?
     ) async throws -> ResolvedStream? {
         let atmos: Bool
         if let atmosWanted { atmos = atmosWanted } else { atmos = await environment.atmosWanted() }
