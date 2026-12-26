@@ -581,6 +581,9 @@ public final class ConnectHub {
         refreshDevices()
     }
 
+    /// The queue was sent a second time already, in this hand-over.
+    @ObservationIgnored private var handedAgain = false
+
     private func hand(to peer: ConnectSpeaker.Peer, positionMs: Int64, play: Bool) {
         guard speaker.start(on: peer, positionMs: positionMs, play: play) else {
             log("nothing here that \(peer.name) could play")
@@ -588,6 +591,7 @@ public final class ConnectHub {
             return
         }
         serve(nil)
+        handedAgain = false
         player?.connectHandedOver()
         remembered = peer.id
         speaker.shuffleChanged(to: queue.state.shuffleEnabled)
@@ -687,6 +691,15 @@ public final class ConnectHub {
     private func receive(_ load: ConnectLoad, from id: String, _ session: Session) {
         guard player?.connectMayMove != false else {
             session.link.send(.error(code: "unplayable"))
+            return
+        }
+        if speaker.peer?.id == id, speaker.isHandingOver, !handedAgain {
+            // An idle Android becomes the remote of a device it finds playing. Handed the music just
+            // then, it passes the queue on to the device it follows, which is this one. The second
+            // time it has the queue it follows, lets go of it and plays.
+            handedAgain = true
+            log("\(name(of: id)) handed the songs straight back; sending them again")
+            speaker.handAgain()
             return
         }
         if speaker.isActive {
