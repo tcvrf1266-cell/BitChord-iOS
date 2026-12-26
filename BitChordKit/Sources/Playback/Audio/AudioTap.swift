@@ -1,6 +1,9 @@
 import AVFoundation
 import MediaToolbox
 import os
+#if targetEnvironment(macCatalyst)
+import CoreAudio // Where the Mac keeps UnsafeMutableAudioBufferListPointer.
+#endif
 
 /// One deck's processor, shared by every tap on that deck, with the bookkeeping that serialises
 /// preparation onto the render thread.

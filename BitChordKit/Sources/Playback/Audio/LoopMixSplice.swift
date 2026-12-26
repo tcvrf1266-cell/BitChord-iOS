@@ -1,5 +1,8 @@
 import AVFoundation
 import os
+#if targetEnvironment(macCatalyst)
+import CoreAudio // Where the Mac keeps UnsafeMutableAudioBufferListPointer.
+#endif
 
 /// An Automix loop mix rendered ahead of time (Automix's `LoopMixRender`): planar stereo at
 /// `sampleRate`, `left[i]` / `right[i]` sounding at mix frame `firstFrame + i`. Mix frame 0 is the

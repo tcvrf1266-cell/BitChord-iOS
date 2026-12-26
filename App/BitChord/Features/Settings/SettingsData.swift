@@ -117,8 +117,13 @@ struct SettingsBackup {
                 return "\(version).\(run)" + (commit.flatMap { $0.isEmpty ? nil : " · \($0)" } ?? "")
             }
         }
+        #if targetEnvironment(macCatalyst)
+        // Its version has the third number already (mac/version).
+        return version
+        #else
         guard let build, !build.isEmpty else { return version }
         return "\(version) (\(build))"
+        #endif
     }
 
     /// The file's bytes, and how many months of listening it carries.

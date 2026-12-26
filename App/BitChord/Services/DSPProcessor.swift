@@ -3,6 +3,9 @@ import AVFoundation
 import BitChordCore
 import os
 import Playback
+#if targetEnvironment(macCatalyst)
+import CoreAudio // Where the Mac keeps UnsafeMutableAudioBufferListPointer.
+#endif
 
 // Plugs the AudioDSP chain into the engine's processing tap (Playback report: "DSP"), one chain
 // per deck, and maps the listener's settings onto it.

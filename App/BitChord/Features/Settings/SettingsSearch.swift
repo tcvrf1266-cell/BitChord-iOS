@@ -200,6 +200,12 @@ enum SettingsCatalog {
             ]
         }
 
+        #if targetEnvironment(macCatalyst)
+        let mobileData: [SettingsRowSpec] = [] // a Mac has none
+        #else
+        let mobileData = [row(.onMobileData, L10n.onMobileData, "cellular", "streaming quality")]
+        #endif
+
         return [
             SettingsGroupSpec(id: "account", header: nil, rows: [
                 // The row opens the scrobbling screen, so the services it signs into are worth
@@ -215,7 +221,7 @@ enum SettingsCatalog {
             SettingsGroupSpec(id: "audioQuality", header: L10n.audioQuality, rows: [
                 row(.source, L10n.source, L10n.sourcesSubtitle, "addon", "lossless"),
                 row(.onWifi, L10n.onWifi, "wi-fi", "streaming quality"),
-                row(.onMobileData, L10n.onMobileData, "cellular", "streaming quality"),
+            ] + mobileData + [
                 row(.adaptiveQuality, L10n.adaptiveQuality, L10n.adaptiveQualitySubtitle, "signal", "slow", "automatic",
                     "speed", "streaming quality"),
                 row(.dolbyAtmos, L10n.dolbyAtmos, "surround", "e-ac-3"),

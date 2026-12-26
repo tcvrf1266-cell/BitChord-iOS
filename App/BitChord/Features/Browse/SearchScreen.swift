@@ -42,6 +42,9 @@ struct SearchScreen: View {
                     content
                         .padding(.bottom, 16)
                 }
+                // The last row scrolls clear of the mini player and the tab bar (on iPad too). On
+                // the list alone: the row of filters is a scroll view as well, and took the room too.
+                .collectionsListBottomInset()
                 // Android keeps the keyboard up while the list under it changes (recent searches
                 // give way to completions as you type); it never drops on a scroll or a content
                 // swap, so neither does this.
@@ -50,8 +53,6 @@ struct SearchScreen: View {
         }
         // Search has no big in-list heading to hand its title to — the field takes that space —
         // so the bar's title is always up, as on Android.
-        // The last row scrolls clear of the mini player and the tab bar (on iPad too).
-        .collectionsListBottomInset()
         .navigationTitle(L10n.search)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

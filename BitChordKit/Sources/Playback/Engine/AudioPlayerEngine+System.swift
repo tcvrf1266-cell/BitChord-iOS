@@ -150,6 +150,8 @@ extension AudioPlayerEngine {
         active = deckA
         standby = deckB
         standby.rate = rate
+        active.outputGain = outputGain
+        standby.outputGain = outputGain
         let latency = crossfade.startLatency
         crossfade = CrossfadeController(host: self)
         crossfade.startLatency = latency

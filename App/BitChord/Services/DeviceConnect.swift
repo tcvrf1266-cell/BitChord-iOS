@@ -36,8 +36,7 @@ final class DeviceConnect {
         hub = ConnectHub(
             queue: app.queue, player: app.player, network: network, store: ConnectDeviceStore(credentials: credentials), defaults: defaults,
             identity: {
-                ConnectIdentity(id: id, name: Self.name(settings: settings), platform: "ios",
-                                form: UIDevice.current.userInterfaceIdiom == .pad ? "tablet" : "phone",
+                ConnectIdentity(id: id, name: Self.name(settings: settings), platform: Self.platform, form: Self.form,
                                 app: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
             },
             accountSecret: { holder.owner?.secret }
@@ -86,10 +85,27 @@ final class DeviceConnect {
     func screenAppeared() { screens += 1 }
     func screenDisappeared() { screens = max(screens - 1, 0) }
 
+    #if targetEnvironment(macCatalyst)
+    private static let platform = "macos"
+    private static var form: String { MacHardware.isLaptop ? "laptop" : "desktop" }
+    #else
+    private static let platform = "ios"
+    private static var form: String { UIDevice.current.userInterfaceIdiom == .pad ? "tablet" : "phone" }
+    #endif
+
     /// "iPhone" or "iPad" unless the listener chose a name: iOS keeps the real one from apps.
     static func name(settings: AppSettings) -> String {
         let chosen = settings.connectDeviceName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return chosen.isEmpty ? UIDevice.current.name : String(chosen.prefix(40))
+        return chosen.isEmpty ? ownName : String(chosen.prefix(40))
+    }
+
+    /// What this device is called while the listener hasn't named it.
+    static var ownName: String {
+        #if targetEnvironment(macCatalyst)
+        MacHardware.name
+        #else
+        UIDevice.current.name
+        #endif
     }
 
     /// Random, and new on a phone that was set up from another one's backup.

@@ -1,0 +1,2 @@
+# Patches and scripts are read on Windows too, where git would turn their line endings around.
+* text eol=lf

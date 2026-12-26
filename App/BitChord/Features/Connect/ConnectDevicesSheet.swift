@@ -164,7 +164,7 @@ struct ConnectDevicesSheet: View {
                 Text(L10n.connectName)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                TextField(UIDevice.current.name, text: $name)
+                TextField(DeviceConnect.ownName, text: $name)
                     .focused($naming)
                     .submitLabel(.done)
                     .autocorrectionDisabled()
@@ -342,7 +342,13 @@ private struct ConnectDeviceLine: View {
 /// How a device is drawn and described, in the sheet and in the player.
 @MainActor
 enum ConnectDeviceLook {
-    static var own: String { UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone" }
+    static var own: String {
+        #if targetEnvironment(macCatalyst)
+        MacHardware.isLaptop ? "laptopcomputer" : "desktopcomputer"
+        #else
+        UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        #endif
+    }
 
     static func symbol(_ device: ConnectHub.Device) -> String { symbol(form: device.form, platform: device.platform) }
 

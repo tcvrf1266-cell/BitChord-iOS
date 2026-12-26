@@ -68,6 +68,9 @@ public struct KeychainStore: CredentialStoring {
     }
 
     public func data(forKey key: String) throws -> Data? {
+        #if targetEnvironment(macCatalyst)
+        if CredentialFile.isNeeded { return CredentialFile(service: service).data(forKey: key) }
+        #endif
         var query = baseQuery(key: key)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -81,6 +84,9 @@ public struct KeychainStore: CredentialStoring {
     }
 
     public func setData(_ data: Data?, forKey key: String) throws {
+        #if targetEnvironment(macCatalyst)
+        if CredentialFile.isNeeded { return try CredentialFile(service: service).setData(data, forKey: key) }
+        #endif
         guard let data else {
             let status = SecItemDelete(baseQuery(key: key) as CFDictionary)
             guard status == errSecSuccess || status == errSecItemNotFound else {
@@ -108,6 +114,9 @@ public struct KeychainStore: CredentialStoring {
 
     /// Every key stored under this service.
     public func allKeys() throws -> [String] {
+        #if targetEnvironment(macCatalyst)
+        if CredentialFile.isNeeded { return CredentialFile(service: service).keys }
+        #endif
         var query = serviceQuery()
         query[kSecReturnAttributes as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitAll
@@ -147,6 +156,57 @@ public struct KeychainStore: CredentialStoring {
         return query
     }
 }
+
+#if targetEnvironment(macCatalyst)
+/// The credentials of a Mac app signed without an Apple developer team, which the Keychain turns
+/// away (`errSecMissingEntitlement`): a file only this user can read, inside the app's own
+/// container, which macOS keeps the other apps out of. Left out of backups.
+struct CredentialFile {
+    private static let lock = NSLock()
+
+    /// Asked once: how the app is signed doesn't change while it runs.
+    static let isNeeded: Bool = {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "com.music.bitchord.probe",
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecMissingEntitlement
+    }()
+
+    private let url: URL
+
+    init(service: String) {
+        url = URL.applicationSupportDirectory.appending(path: "Credentials/\(service).plist")
+    }
+
+    var keys: [String] { Self.lock.withLock { read().keys.sorted() } }
+
+    func data(forKey key: String) -> Data? { Self.lock.withLock { read()[key] } }
+
+    func setData(_ data: Data?, forKey key: String) throws {
+        try Self.lock.withLock {
+            var items = read()
+            guard items[key] != data else { return }
+            items[key] = data
+            var folder = url.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? folder.setResourceValues(values)
+            let content = try PropertyListEncoder().encode(items)
+            try content.write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        }
+    }
+
+    private func read() -> [String: Data] {
+        guard let content = try? Data(contentsOf: url) else { return [:] }
+        return (try? PropertyListDecoder().decode([String: Data].self, from: content)) ?? [:]
+    }
+}
+#endif
 
 /// A ``CredentialStoring`` that forgets everything when released. For tests and SwiftUI previews.
 public final class InMemoryCredentialStore: CredentialStoring, @unchecked Sendable {

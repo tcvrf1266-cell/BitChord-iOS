@@ -631,6 +631,15 @@ public final class AudioPlayerEngine {
         return min(max(remaining / fadeLength, 0), 1)
     }
 
+    /// The app's own volume, 0 to 1, over whatever a crossfade or the sleep timer does. Stays 1 on
+    /// an iPhone or iPad, whose volume is the system's; a Mac's app has one of its own.
+    public var outputGain: Float = 1 {
+        didSet {
+            active.outputGain = outputGain
+            standby.outputGain = outputGain
+        }
+    }
+
     /// Applies the sleep fade's gain to both decks, so a crossfade during the fade-out fades too.
     private func setSleepGain(_ gain: Float) {
         active.sleepGain = gain
