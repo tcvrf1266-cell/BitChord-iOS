@@ -75,7 +75,7 @@ export function serveListening(getWindow: () => BrowserWindow | null, fromPage: 
         }),
       genres: async (query) => {
         const response = await net.fetch(`https://musicbrainz.org/ws/2/artist/?${new URLSearchParams({ fmt: 'json', limit: '5', query })}`, {
-          headers: { 'User-Agent': `BitChordPlus/${app.getVersion()} ( https://github.com/TeamBitChord/BitChord )` },
+          headers: { 'User-Agent': `BitChord/${app.getVersion()} ( https://github.com/TeamBitChord/BitChord )` },
           credentials: 'omit',
           signal: AbortSignal.timeout(CARD_TIMEOUT_MS),
         });

@@ -1,4 +1,4 @@
-# BitChord Plus for the computer
+# BitChord for the computer
 
 Our version of BitChord for Windows 11 and 10. It is the official desktop app
 ([TeamBitChord/BitChord-PC](https://github.com/TeamBitChord/BitChord-PC), GPL-3.0) with the changes in
@@ -27,7 +27,7 @@ The app then speaks the system's language, and asks YouTube Music for its conten
 
 ## Diagnostic log
 
-`Music\BitChord Plus\log\bitchord.log`, in the format and words of the iPhone's and the television's, so
+`Music\BitChord\log\bitchord.log`, in the format and words of the iPhone's and the television's, so
 `scripts/analyze-log.py` reads all three. Settings › Diagnostic log turns it off or saves a copy in
 Downloads; "Mark a problem here" is in the menu of the song that is playing. `src/desktop/src/diagnosticLog.ts`
 writes it, `diagnostics.ts` beside it and `src/app/src/playback/diagnostics.ts` say what goes in.

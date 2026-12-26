@@ -28,7 +28,7 @@ export function note(level: Level, category: string, message: string, track: str
 function header(): string {
   const cpus = os.cpus();
   return (
-    `log started: BitChord Plus ${app.getVersion()} (${app.isPackaged ? 'release' : 'debug'}) · ${formatDeviceLabel()}, ` +
+    `log started: BitChord ${app.getVersion()} (${app.isPackaged ? 'release' : 'debug'}) · ${formatDeviceLabel()}, ` +
     `${process.arch}, ${cpus[0]?.model.trim() ?? 'unknown processor'}, ${cpus.length} threads, ` +
     `${Math.round(os.totalmem() / 1048576)} MB · Electron ${process.versions.electron} · ` +
     `tz ${Intl.DateTimeFormat().resolvedOptions().timeZone}`

@@ -64,9 +64,13 @@ jobs:
       - name: Install it and open every page
         shell: pwsh
         run: |
-          $setup = (Get-ChildItem "$env:RUNNER_TEMP/src/desktop/release/BitChordPlusPC-*.exe").FullName
+          $setup = (Get-ChildItem "$env:RUNNER_TEMP/src/desktop/release/BitChordPC-*.exe").FullName
+          # The official BitChord goes by the same name: with it there, ours takes a folder of its own.
+          $official = "$env:LOCALAPPDATA/Programs/BitChord/BitChord.exe"
+          New-Item -Force $official -Value 'official' | Out-Null
           Start-Process -Wait $setup -ArgumentList '/S'
-          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'BitChord Plus.exe' | Select-Object -First 1
+          if ((Get-Content $official) -ne 'official') { throw 'installed over the official app' }
+          $app = Get-Item "$env:LOCALAPPDATA/Programs/BitChord 2/BitChord.exe"
           if (-not $app) { throw 'not installed' }
           Write-Host $app.FullName ("{0:N0} MB" -f ((Get-ChildItem $app.DirectoryName -Recurse | Measure-Object Length -Sum).Sum / 1MB))
           node "$env:RUNNER_TEMP/smoke.mjs" pictures $app.FullName
@@ -94,4 +98,4 @@ jobs:
         with:
           name: installer
           path: installer
-      - run: pc/publish.sh installer/BitChordPlusPC-*.exe
+      - run: pc/publish.sh installer/BitChordPC-*.exe

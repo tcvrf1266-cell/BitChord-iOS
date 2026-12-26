@@ -352,7 +352,7 @@ class Poster {
         x += width + 14;
       }
     }
-    this.text('Counted on your devices with BitChord Plus', MARGIN, POSTER_HEIGHT - 64, { font: strong(24), color: white(0.45), tracking: 0.04 });
+    this.text('Counted on your devices with BitChord', MARGIN, POSTER_HEIGHT - 64, { font: strong(24), color: white(0.45), tracking: 0.04 });
   }
 
   private row(row: StoryRow, i: number, x: number, y: number, width: number, round: boolean) {

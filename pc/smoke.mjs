@@ -98,7 +98,7 @@ try {
 writeFileSync(join(out, 'output.txt'), output);
 try {
   await wait(700);
-  copyFileSync(join(homedir(), 'Music', 'BitChord Plus', 'log', 'bitchord.log'), join(out, 'bitchord.log'));
+  copyFileSync(join(homedir(), 'Music', 'BitChord', 'log', 'bitchord.log'), join(out, 'bitchord.log'));
 } catch (error) {
   problems.push(`no diagnostic log: ${error}`);
 }

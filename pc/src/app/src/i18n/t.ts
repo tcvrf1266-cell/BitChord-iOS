@@ -1,7 +1,7 @@
 import it from './it.json';
 
 /**
- * BitChord Plus speaks the system's language: Italian on an Italian computer,
+ * BitChord speaks the system's language: Italian on an Italian computer,
  * the original English everywhere else. No screen calls this by hand: the
  * build (app/i18n-plugin.mjs) puts `t('…')` around every text of the
  * interface that it.json translates, so upstream's files stay as they are.
@@ -26,8 +26,6 @@ export function t(text: string, ...values: unknown[]): string {
     const [one, many] = (words[text] ?? text).split('||') as [string, string?];
     phrase = many !== undefined && values.find((value) => typeof value === 'number') !== 1 ? many : one;
   }
-  // Our own folder, beside the official app's (desktop/src/appPaths.ts).
-  phrase = phrase.replace(/(Music|Musica)\/BitChord\b/, '$1/BitChord Plus');
   if (phrase.startsWith('jsx:')) phrase = phrase.slice(4);
   return values.length ? phrase.replace(/\{(\d)\}/g, (whole, at) => (Number(at) < values.length ? String(values[Number(at)]) : whole)) : phrase;
 }
