@@ -27,24 +27,35 @@ enum TopPickKind: String, Codable, Hashable {
 }
 
 /// Apple Music's seven "Find Your Mood" stations, each played from one of YouTube Music's mood
-/// categories (`params` is the category's id, the same in every language).
+/// categories (`params` is the category's id, the same in every language; ``category`` finds it again
+/// once YouTube has changed it).
 enum TopPickMood: String, Codable, Hashable, CaseIterable {
     case energy, relax, feelingBlue, feelGood, focus, heartbreak, love
-
-    static let categoryBrowseId = "FEmusic_moods_and_genres_category"
 
     var params: String {
         switch self {
         case .energy: return "ggMPOg1uX2lRZUZiMnNrQnJW"
         case .relax: return "ggMPOg1uX1JOQWZFeDByc2Jm"
-        case .feelingBlue, .heartbreak: return "ggMPOg1uX0JLQ0gySWZKZVY1"
+        case .feelingBlue, .heartbreak: return "ggMPOg1uX3NISTh4UmtWcFgz"
         case .feelGood: return "ggMPOg1uXzZQbDB5eThLRTQ3"
         case .focus: return "ggMPOg1uX0NvNGNhWThMYWRh"
-        case .love: return "ggMPOg1uX0FzQ2FhZWtUY211"
+        case .love: return "ggMPOg1uX1JCQnB2QXVYVEIz"
         }
     }
 
-    /// Words that pick the shelves inside the category that fit.
+    /// The category's English name on YouTube Music's Moods & genres page.
+    var category: String {
+        switch self {
+        case .energy: return "Energize"
+        case .relax: return "Chill"
+        case .feelingBlue, .heartbreak: return "Sad"
+        case .feelGood: return "Feel good"
+        case .focus: return "Focus"
+        case .love: return "Romance"
+        }
+    }
+
+    /// Words that pick the shelves inside the category that fit, whose titles are asked for in English.
     var shelfWords: [String] {
         switch self {
         case .relax: return ["unwind", "peaceful", "relaxing", "laidback"]
@@ -220,7 +231,7 @@ enum TopPicksBuilder {
 
     /// A mood's station: a few playlists from the shelf of its category that fits it best, mixed.
     static func moodQueue(_ mood: TopPickMood, repository: YTMusicRepository) async throws -> [Song] {
-        let shelves = try await repository.moodGenreShelves(browseId: TopPickMood.categoryBrowseId, params: mood.params)
+        let shelves = try await repository.moodGenreShelves(named: mood.category, params: mood.params)
         func playlists(_ shelf: HomeShelf) -> [ShelfItem] { shelf.items.filter { $0.browseId?.hasPrefix("VL") == true } }
         let candidates = shelves.filter { !playlists($0).isEmpty }
         func score(_ shelf: HomeShelf) -> Int {
