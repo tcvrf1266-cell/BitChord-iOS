@@ -51,7 +51,7 @@ export function BackupSection() {
     <>
       <h2 className={settingsUi.sectionHeader}>Your data</h2>
       <section className={settingsUi.group}>
-        <div className={settingsUi.row}>
+        <div className={`${settingsUi.row} gap-4`}>
           <span className={settingsUi.rowIcon} aria-hidden="true">
             <FileUp size={18} />
           </span>
@@ -61,11 +61,11 @@ export function BackupSection() {
               Settings and listening history, in one file. Keys and passwords aren’t in it. The iPhone app and the television read it too.
             </span>
           </span>
-          <button type="button" className={`${settingsUi.secondaryButton} ml-4`} disabled={busy} onClick={() => void save()}>
+          <button type="button" className={`${settingsUi.secondaryButton}`} disabled={busy} onClick={() => void save()}>
             Export
           </button>
         </div>
-        <div className={settingsUi.row}>
+        <div className={`${settingsUi.row} gap-4`}>
           <span className={settingsUi.rowIcon} aria-hidden="true">
             <FileDown size={18} />
           </span>
@@ -78,11 +78,11 @@ export function BackupSection() {
             </span>
           </span>
           {file && (
-            <button type="button" className={`${settingsUi.secondaryButton} ml-4`} disabled={busy} onClick={() => setFile(null)}>
+            <button type="button" className={`${settingsUi.secondaryButton}`} disabled={busy} onClick={() => setFile(null)}>
               Cancel
             </button>
           )}
-          <button type="button" className={`${file ? settingsUi.primaryButton : settingsUi.secondaryButton} ml-2`} disabled={busy} onClick={() => void (file ? restore() : open())}>
+          <button type="button" className={`${file ? settingsUi.primaryButton : settingsUi.secondaryButton}`} disabled={busy} onClick={() => void (file ? restore() : open())}>
             Import
           </button>
         </div>
