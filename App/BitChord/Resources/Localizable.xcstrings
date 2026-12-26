@@ -9527,7 +9527,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Audio output"
+            "value" : "Uscita audio"
           }
         },
         "ja" : {
@@ -9628,7 +9628,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Playing here"
+            "value" : "In riproduzione qui"
           }
         },
         "ja" : {
@@ -9729,7 +9729,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Audio Pipeline"
+            "value" : "Percorso audio"
           }
         },
         "ja" : {
@@ -23603,7 +23603,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Content Preferences"
+            "value" : "Preferenze sui contenuti"
           }
         },
         "ja" : {
@@ -25926,7 +25926,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Data-Saver"
+            "value" : "Risparmio dati"
           }
         },
         "ja" : {
@@ -26027,7 +26027,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Decrease lyrics offset"
+            "value" : "Anticipa il testo"
           }
         },
         "ja" : {
@@ -41941,7 +41941,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acoustic"
+            "value" : "Acustica"
           }
         },
         "ja" : {
@@ -42042,7 +42042,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bass boost"
+            "value" : "Più bassi"
           }
         },
         "ja" : {
@@ -42143,7 +42143,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bass cut"
+            "value" : "Meno bassi"
           }
         },
         "ja" : {
@@ -42244,7 +42244,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Classical"
+            "value" : "Classica"
           }
         },
         "ja" : {
@@ -42345,7 +42345,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Custom"
+            "value" : "Personalizzato"
           }
         },
         "ja" : {
@@ -42446,7 +42446,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Electronic"
+            "value" : "Elettronica"
           }
         },
         "ja" : {
@@ -42547,7 +42547,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flat"
+            "value" : "Piatto"
           }
         },
         "ja" : {
@@ -42850,7 +42850,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Late night"
+            "value" : "Notte"
           }
         },
         "ja" : {
@@ -43153,7 +43153,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Small speakers"
+            "value" : "Casse piccole"
           }
         },
         "ja" : {
@@ -43254,7 +43254,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Spoken word"
+            "value" : "Parlato"
           }
         },
         "ja" : {
@@ -43355,7 +43355,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Treble boost"
+            "value" : "Più acuti"
           }
         },
         "ja" : {
@@ -43456,7 +43456,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Treble cut"
+            "value" : "Meno acuti"
           }
         },
         "ja" : {
@@ -43557,7 +43557,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vocal"
+            "value" : "Voce"
           }
         },
         "ja" : {
@@ -43759,7 +43759,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Balance"
+            "value" : "Bilanciamento"
           }
         },
         "ja" : {
@@ -43860,7 +43860,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shifts the sound towards one ear by quietening the other."
+            "value" : "Sposta il suono verso un orecchio abbassando l'altro."
           }
         },
         "ja" : {
@@ -43961,7 +43961,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L"
+            "value" : "Sinistra"
           }
         },
         "ja" : {
@@ -44062,7 +44062,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "R"
+            "value" : "Destra"
           }
         },
         "ja" : {
@@ -44163,7 +44163,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bands"
+            "value" : "Bande"
           }
         },
         "ja" : {
@@ -44264,7 +44264,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Moving a band leaves the preset behind and the curve becomes your own."
+            "value" : "Se sposti una banda, la curva non è più la preimpostazione ma la tua."
           }
         },
         "ja" : {
@@ -44668,7 +44668,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Broad"
+            "value" : "Ampio"
           }
         },
         "ja" : {
@@ -44769,7 +44769,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag left for a warmer sound and right for a brighter one; down scoops the middle, up brings it forward. Broad moves wide stretches of the spectrum at once."
+            "value" : "Trascina a sinistra per un suono più caldo e a destra per uno più brillante; in basso arretrano le voci e i medi, in alto vengono avanti. Ampio muove larghe zone del suono insieme."
           }
         },
         "ja" : {
@@ -44870,7 +44870,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Contour"
+            "value" : "Medi"
           }
         },
         "ja" : {
@@ -44971,7 +44971,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dynamic"
+            "value" : "Dinamico"
           }
         },
         "ja" : {
@@ -45072,7 +45072,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Focused"
+            "value" : "Mirato"
           }
         },
         "ja" : {
@@ -45173,7 +45173,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag left for a warmer sound and right for a brighter one; down scoops the middle, up brings it forward. Focused works on narrower stretches, so it changes less around what it moves."
+            "value" : "Trascina a sinistra per un suono più caldo e a destra per uno più brillante; in basso arretrano le voci e i medi, in alto vengono avanti. Mirato lavora su zone più strette, quindi tocca meno quello che sta intorno."
           }
         },
         "ja" : {
@@ -45274,7 +45274,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shapes the sound inside BitChord, before it reaches the system."
+            "value" : "Modella il suono dentro BitChord, prima che arrivi al sistema."
           }
         },
         "ja" : {
@@ -45375,7 +45375,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Manual"
+            "value" : "Manuale"
           }
         },
         "ja" : {
@@ -45476,7 +45476,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Preset"
+            "value" : "Preimpostazione"
           }
         },
         "ja" : {
@@ -45577,7 +45577,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reset all bands"
+            "value" : "Azzera tutte le bande"
           }
         },
         "ja" : {
@@ -45678,7 +45678,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il pannello di sistema del tuo dispositivo"
+            "value" : "Tono, sette bande e bilanciamento"
           }
         },
         "ja" : {
@@ -45779,7 +45779,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tilt"
+            "value" : "Inclinazione"
           }
         },
         "ja" : {
@@ -45880,7 +45880,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tone"
+            "value" : "Tono"
           }
         },
         "ja" : {
@@ -49416,7 +49416,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hide Find Your Mood"
+            "value" : "Nascondi Trova il tuo mood"
           }
         },
         "ja" : {
@@ -49921,7 +49921,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hide Recents"
+            "value" : "Nascondi gli ascolti recenti"
           }
         },
         "ja" : {
@@ -50443,7 +50443,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hide Top Picks for You"
+            "value" : "Nascondi le scelte per te"
           }
         },
         "ja" : {
@@ -53704,7 +53704,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Increase lyrics offset"
+            "value" : "Ritarda il testo"
           }
         },
         "ja" : {
@@ -71948,7 +71948,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lyrics offset"
+            "value" : "Sfasamento del testo"
           }
         },
         "ja" : {
@@ -72049,7 +72049,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Positive values show lyrics later"
+            "value" : "I valori positivi mostrano il testo più tardi"
           }
         },
         "ja" : {
@@ -72150,7 +72150,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reset"
+            "value" : "Azzera"
           }
         },
         "ja" : {
@@ -74832,7 +74832,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Medium Quality"
+            "value" : "Qualità media"
           }
         },
         "ja" : {
@@ -78652,7 +78652,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No audio version found for this video"
+            "value" : "Nessuna versione audio trovata per questo video"
           }
         },
         "ja" : {
@@ -79056,7 +79056,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No languages match"
+            "value" : "Nessuna lingua corrisponde"
           }
         },
         "ja" : {
@@ -80268,7 +80268,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No video version found for this song"
+            "value" : "Nessun video trovato per questo brano"
           }
         },
         "ja" : {
@@ -83601,7 +83601,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lyrics"
+            "value" : "Testo"
           }
         },
         "ja" : {
@@ -85522,7 +85522,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@’s Phone"
+            "value" : "Telefono di %1$@"
           }
         },
         "ja" : {
@@ -86095,7 +86095,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bit Depth"
+            "value" : "Profondità in bit"
           }
         },
         "ja" : {
@@ -86196,7 +86196,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bit-exact"
+            "value" : "Identico al bit"
           }
         },
         "ja" : {
@@ -86398,7 +86398,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buffers"
+            "value" : "Buffer"
           }
         },
         "ja" : {
@@ -86499,7 +86499,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Channels"
+            "value" : "Canali"
           }
         },
         "ja" : {
@@ -86600,7 +86600,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cutoff"
+            "value" : "Taglio"
           }
         },
         "ja" : {
@@ -86701,7 +86701,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Decoder"
+            "value" : "Decodifica"
           }
         },
         "ja" : {
@@ -86802,7 +86802,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Decoder Name"
+            "value" : "Nome del decodificatore"
           }
         },
         "ja" : {
@@ -86903,7 +86903,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Device Name"
+            "value" : "Nome del dispositivo"
           }
         },
         "ja" : {
@@ -87105,7 +87105,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EQ Preset"
+            "value" : "Preimpostazione equalizzatore"
           }
         },
         "ja" : {
@@ -87206,7 +87206,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Format"
+            "value" : "Formato"
           }
         },
         "ja" : {
@@ -87307,7 +87307,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I/O Rate"
+            "value" : "Frequenza in/out"
           }
         },
         "ja" : {
@@ -87711,7 +87711,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Output API"
+            "value" : "API di uscita"
           }
         },
         "ja" : {
@@ -87812,7 +87812,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Output Device"
+            "value" : "Dispositivo di uscita"
           }
         },
         "ja" : {
@@ -87930,7 +87930,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PCM Format"
+            "value" : "Formato PCM"
           }
         },
         "ja" : {
@@ -88031,7 +88031,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quality"
+            "value" : "Qualità"
           }
         },
         "ja" : {
@@ -88132,7 +88132,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Resampler"
+            "value" : "Ricampionamento"
           }
         },
         "ja" : {
@@ -88233,7 +88233,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sample Rate"
+            "value" : "Frequenza di campionamento"
           }
         },
         "ja" : {
@@ -88334,7 +88334,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Source"
+            "value" : "Sorgente"
           }
         },
         "ja" : {
@@ -88435,7 +88435,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stereo Expand"
+            "value" : "Espansione stereo"
           }
         },
         "ja" : {
@@ -88536,7 +88536,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Track Info"
+            "value" : "Brano"
           }
         },
         "ja" : {
@@ -88637,7 +88637,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Type"
+            "value" : "Tipo"
           }
         },
         "ja" : {
@@ -89445,7 +89445,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Played by %1$@"
+            "value" : "Riprodotto da %1$@"
           }
         },
         "ja" : {
@@ -90253,7 +90253,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Playing from %1$@"
+            "value" : "In riproduzione da %1$@"
           }
         },
         "ja" : {
@@ -91667,7 +91667,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prefer music-only version"
+            "value" : "Preferisci la versione solo audio"
           }
         },
         "ja" : {
@@ -91768,7 +91768,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For music videos, show the video details while finding and loading the catalogue audio version"
+            "value" : "Per i video musicali, mostra i dati del video mentre cerca e carica la versione audio del catalogo"
           }
         },
         "ja" : {
@@ -113989,7 +113989,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search languages"
+            "value" : "Cerca una lingua"
           }
         },
         "ja" : {
@@ -119002,7 +119002,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No settings match “%1$@”"
+            "value" : "Nessuna impostazione corrisponde a “%1$@”"
           }
         },
         "ja" : {
@@ -119103,7 +119103,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search settings"
+            "value" : "Cerca nelle impostazioni"
           }
         },
         "ja" : {
@@ -120101,7 +120101,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shared link"
+            "value" : "Link condiviso"
           }
         },
         "ja" : {
@@ -129124,7 +129124,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Song added to queue"
+            "value" : "Brano aggiunto alla coda"
           }
         },
         "ja" : {
@@ -131554,7 +131554,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Song will play next"
+            "value" : "Brano riprodotto dopo questo"
           }
         },
         "ja" : {
@@ -138784,7 +138784,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Square video thumbnails"
+            "value" : "Miniature dei video quadrate"
           }
         },
         "ja" : {
@@ -138885,7 +138885,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show music videos as squares everywhere, including the player"
+            "value" : "Mostra i video musicali quadrati ovunque, anche nel player"
           }
         },
         "ja" : {
@@ -143728,7 +143728,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This phone"
+            "value" : "Questo telefono"
           }
         },
         "ja" : {
@@ -145515,7 +145515,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Translation language"
+            "value" : "Lingua della traduzione"
           }
         },
         "ja" : {
@@ -145616,7 +145616,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "App language"
+            "value" : "Lingua dell'app"
           }
         },
         "ja" : {
@@ -145717,7 +145717,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The language the translate button turns lyrics into."
+            "value" : "La lingua in cui il pulsante di traduzione porta i testi."
           }
         },
         "ja" : {
@@ -145818,7 +145818,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Follows the app language"
+            "value" : "Segue la lingua dell'app"
           }
         },
         "ja" : {
@@ -150749,7 +150749,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Everyone in Listen Together hears the same version"
+            "value" : "In Ascoltare insieme tutti sentono la stessa versione"
           }
         },
         "ja" : {
@@ -158342,7 +158342,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wired headphones"
+            "value" : "Cuffie con filo"
           }
         },
         "ja" : {

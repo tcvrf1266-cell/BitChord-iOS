@@ -575,6 +575,7 @@ final class AppModel {
             for await status in network.statusUpdates() {
                 let described = status.logDescription
                 guard described != last else { continue }
+                if last != nil, status.isOnline { BitChordHTTP.networkChanged() }
                 TrackLog.i("Network", (last == nil ? "connection: " : "connection changed: ") + described, about: nil)
                 last = described
             }

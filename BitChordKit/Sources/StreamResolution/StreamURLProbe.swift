@@ -46,6 +46,9 @@ struct StreamURLProbe: Sendable {
         return start...max(start, end)
     }
 
+    /// Whether the probe of `url` starts at the auth boundary, so that passing it means the whole song.
+    static func readsPastAuthBoundary(_ url: URL) -> Bool { probeRange(for: url).lowerBound > 0 }
+
     /// `media` is what the URL has to serve: "audio", or "video" for a music video's picture.
     func probe(_ url: URL, headers: [String: String], media: String = "audio") async -> Verdict {
         let range = Self.probeRange(for: url)

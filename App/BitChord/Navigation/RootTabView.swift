@@ -21,13 +21,7 @@ struct RootTabView: View {
         @Bindable var router = router
         // Settings → Tabs and sections: the listener's order, hidden tabs left off.
         let tabs = TabLayout.shared.visibleTabs
-        TabView(selection: tabSelection) {
-            ForEach(tabs) { tab in
-                TabStack(tab: tab)
-                    .tabItem { Label(tab.title, systemImage: tab.symbol) }
-                    .tag(tab)
-            }
-        }
+        shell(tabs)
         .onChange(of: tabs) { _, shown in
             // A tab put away while it was the one on screen hands over to the first one left.
             if !shown.contains(router.selectedTab), let first = shown.first { router.select(first) }
@@ -69,6 +63,24 @@ struct RootTabView: View {
         #if DEBUG
         .task { openAccountDebugTarget() }
         .dockProbe()
+        #endif
+    }
+
+    @ViewBuilder
+    private func shell(_ tabs: [AppTab]) -> some View {
+        #if targetEnvironment(macCatalyst)
+        MacTabs(tabs: tabs, selected: router.selectedTab) { tab in
+            presented(TabStack(tab: tab).environment(\.downloadsReady, downloadsReady), themed: false)
+        }
+        .ignoresSafeArea()
+        #else
+        TabView(selection: tabSelection) {
+            ForEach(tabs) { tab in
+                TabStack(tab: tab)
+                    .tabItem { Label(tab.title, systemImage: tab.symbol) }
+                    .tag(tab)
+            }
+        }
         #endif
     }
 

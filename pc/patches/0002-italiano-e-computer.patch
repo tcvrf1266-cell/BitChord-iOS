@@ -1,0 +1,2770 @@
+diff --git a/app/src/addons/client.ts b/app/src/addons/client.ts
+index 93c565d..692542d 100644
+--- a/app/src/addons/client.ts
++++ b/app/src/addons/client.ts
+@@ -1,5 +1,6 @@
+ import { BridgeCallError } from '@bitchord/shared/bridge';
+ import { getBridge } from '@/extension/bridge';
++import type { AddonTier } from '@/playback/quality';
+ import { trackLog } from '@/playback/trackLog';
+ import { parseManifest, parseSearch, parseStream, isPlayable, QUALITY_KEY, type AddonManifest, type AddonStream, type AddonTrack } from './models';
+ 
+@@ -35,6 +36,17 @@ const STREAM_TTL_MS = 5 * 60_000;
+ const MAX_RETRIES = 2;
+ const BACKOFF_BASE_MS = 500;
+ const BACKOFF_CAP_MS = 8000;
++/** The longest a call waits out a 429 before the addon rests instead. */
++const MAX_CALL_WAIT_MS = 8000;
++/** A rest's shortest and longest length; it doubles with each one in a row. */
++export const REST_BASE_MS = 30_000;
++export const REST_CAP_MS = 5 * 60_000;
++const MAX_REST_STRIKES = 4;
++const RATE_LIMITED = 'This addon is rate limiting BitChord';
++const SERVER_DOWN = 'This addon’s server is unreachable for now';
++/** A gateway or CDN saying the server behind it can't be reached. */
++const ORIGIN_DOWN = new Set([502, 504, 520, 521, 522, 523, 524, 530]);
++const HIGH_WORDS = ['high', '320', '256', 'aac', 'mp3'];
+ /** The main process gives an addon 45 s; this waits a little longer for its answer. */
+ const CALL_TIMEOUT_MS = 50_000;
+ /** An ordinary word, so a working addon usually answers with rows (AddonClient.PROBE_QUERY). */
+@@ -119,6 +131,49 @@ class SharedCalls<T> {
+   }
+ }
+ 
++/** How long a 429 asks to be left alone, as seconds or an HTTP date; null when it doesn't say. */
++function retryAfterMs(header: string | undefined): number | null {
++  if (!header?.trim()) return null;
++  const seconds = Number(header);
++  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - Date.now();
++  return Number.isFinite(ms) && ms >= 0 ? ms : null;
++}
++
++/**
++ * How an addon has been answering. Its manifest only says it is there, and
++ * goes on answering while every search is refused for having had too many.
++ */
++export interface AddonActivity {
++  /** It refused the last request for having had too many, and hasn't taken one since. */
++  atLimit: boolean;
++  /** When the limit ends, as the addon said, or failing that when it is asked again. */
++  limitEnds: number | null;
++  /** Its server couldn't be reached twice in a row; left alone until then. */
++  downUntil: number | null;
++  /** What is left of the day's requests, for an addon that says. */
++  allowance: AddonAllowance | null;
++}
++
++/** An account's daily quota, from `/usage`: not part of the addon protocol, but Muzo's own setup page reads it. */
++export interface AddonAllowance {
++  remainingToday: number;
++  dailyLimit: number;
++}
++
++function parseAllowance(body: string): AddonAllowance | null {
++  try {
++    const { remainingToday, dailyLimit } = JSON.parse(body) as Partial<Record<keyof AddonAllowance, unknown>>;
++    if (typeof remainingToday !== 'number' || typeof dailyLimit !== 'number' || !(dailyLimit > 0)) return null;
++    return { remainingToday: Math.max(0, remainingToday), dailyLimit };
++  } catch {
++    return null;
++  }
++}
++
++const ALLOWANCE_INTERVAL_MS = 60_000;
++/** Quotas are counted by the UTC day. */
++const utcDay = (at: number) => Math.floor(at / 86_400_000);
++
+ const keyOf = (...parts: string[]) => parts.map((p) => `${p.length}:${p}`).join('|');
+ 
+ export class AddonClient {
+@@ -130,6 +185,29 @@ export class AddonClient {
+   private quietUntil = 0;
+   /** Learned from the manifest or a `401 WWW-Authenticate: BitChord`; until then nothing is sent. */
+   private authRequired = false;
++  /**
++   * Until when this addon is left alone altogether: calls fail at once instead
++   * of waiting, so another account on the same server answers. Entered after a
++   * long `Retry-After`, a third refusal in a row, or a server unreachable twice running.
++   */
++  private restUntil = 0;
++  private restReason = RATE_LIMITED;
++  private restStrikes = 0;
++  private downStrikes = 0;
++  /**
++   * Set when a 429 sends the addon to rest, cleared by the next search or
++   * stream it answers. Outlasts the rest on purpose: an account whose daily
++   * quota is gone answers 404 to streams it holds, so asking it first again
++   * every five minutes cost those songs their FLAC while the second account
++   * had them.
++   */
++  private limited = false;
++  /** When the limit ends, as `Retry-After` put it: not capped, unlike the rest. */
++  private limitEnds: number | null = null;
++  private allowance: { at: number; value: AddonAllowance } | null = null;
++  private allowanceAskedAt = -Infinity;
++  /** False once the addon said it keeps no count. */
++  private offersUsage = true;
+ 
+   /** [pickedQuality]: the `quality` value chosen for this addon, or null for its first option. */
+   constructor(
+@@ -139,6 +217,71 @@ export class AddonClient {
+     this.baseUrl = normalizeBase(rawBaseUrl);
+   }
+ 
++  get isResting(): boolean {
++    return this.restUntil > Date.now();
++  }
++
++  /** Its last word was a rate limit that, as far as anyone said, still stands. */
++  get isAtLimit(): boolean {
++    return this.limited && (this.isResting || this.limitEnds === null || this.limitEnds > Date.now());
++  }
++
++  /** How it has been answering, without asking it anything. */
++  activity(): AddonActivity {
++    const now = Date.now();
++    const allowance = this.allowance && utcDay(this.allowance.at) === utcDay(now) ? this.allowance.value : null;
++    const rest = this.restUntil > now ? this.restUntil : null;
++    const stated = this.limitEnds !== null && this.limitEnds > now ? this.limitEnds : null;
++    if (rest !== null && this.restReason === SERVER_DOWN) return { atLimit: false, limitEnds: null, downUntil: rest, allowance };
++    if (this.limited && (rest !== null || stated !== null)) {
++      return { atLimit: true, limitEnds: Math.max(rest ?? 0, stated ?? 0), downUntil: null, allowance };
++    }
++    return { atLimit: allowance?.remainingToday === 0, limitEnds: null, downUntil: null, allowance };
++  }
++
++  /**
++   * Asks `/usage` what is left of the day, at most once a minute, and never
++   * again once the addon said it has no such thing. Apart from [fetchJson]: it
++   * is asked while searches are refused too, which is when it matters.
++   */
++  async refreshAllowance(): Promise<void> {
++    const bridge = getBridge();
++    const now = Date.now();
++    if (!bridge || !this.offersUsage || now - this.allowanceAskedAt < ALLOWANCE_INTERVAL_MS) return;
++    this.allowanceAskedAt = now;
++    try {
++      const { status, body } = await bridge.call('addon.fetch', { url: endpoint(this.baseUrl, ['usage']), auth: false }, { timeoutMs: 10_000 });
++      if (status === 429 || status >= 500) return;
++      const told = status >= 200 && status < 300 ? parseAllowance(body) : null;
++      this.offersUsage = told !== null;
++      this.allowance = told && { at: Date.now(), value: told };
++      trackLog.d(`addon ${redact(this.baseUrl)}: ${told ? `${told.remainingToday} of ${told.dailyLimit} left today` : `no daily count (HTTP ${status})`}`);
++    } catch {
++      // Says nothing about searches.
++    }
++  }
++
++  /** What the addon wrote in a refusal, for the log, without the parts of its path, which carry the key. */
++  private refusalWords(body: string): string {
++    try {
++      const { error } = JSON.parse(body) as { error?: unknown };
++      if (typeof error !== 'string') return '';
++      const parts = new URL(this.baseUrl).pathname.split('/').filter((part) => part.length > 3);
++      return `; it said: ${parts.reduce((words, part) => words.replaceAll(part, '***'), error.trim()).slice(0, 160)}`;
++    } catch {
++      return '';
++    }
++  }
++
++  /** Starts a rest of [statedMs], or of [REST_BASE_MS] doubled with each one in a row. */
++  private rest(reason: string, statedMs: number | null): void {
++    this.restStrikes = Math.min(this.restStrikes + 1, MAX_REST_STRIKES);
++    const pause = Math.min(REST_CAP_MS, Math.max(REST_BASE_MS, statedMs ?? REST_BASE_MS << (this.restStrikes - 1)));
++    this.restReason = reason;
++    this.restUntil = Math.max(this.restUntil, Date.now() + pause);
++    trackLog.w(`addon ${redact(this.baseUrl)}: ${reason}; left alone for ${Math.round(pause / 1000)} s`);
++  }
++
+   /** What the addon says it is, or a failure saying why it can't be used. */
+   manifest(): Promise<AddonManifest> {
+     return this.manifests.get(this.baseUrl, async () => {
+@@ -167,10 +310,10 @@ export class AddonClient {
+   }
+ 
+   /** Tracks the addon holds for [query]; [title] and [artist] go along apart so it can tell them from `q`. */
+-  async search(query: string, title = '', artist = ''): Promise<AddonTrack[]> {
++  async search(query: string, title = '', artist = '', tier: AddonTier = 'LOSSLESS'): Promise<AddonTrack[]> {
+     const q = query.trim();
+     if (!q) return [];
+-    const params = await this.settingsFor(false);
++    const params = await this.settingsFor(false, tier);
+     if (title.trim()) params.title = title.trim();
+     if (artist.trim()) params.artist = artist.trim();
+     return this.searches.get(keyOf(q, JSON.stringify(params)), async () => {
+@@ -180,8 +323,8 @@ export class AddonClient {
+   }
+ 
+   /** A playable URL for one of the addon's own ids. [stereoOnly]: a stereo row picked by hand. */
+-  async stream(trackId: string, stereoOnly = false): Promise<AddonStream> {
+-    const params = await this.settingsFor(stereoOnly);
++  async stream(trackId: string, stereoOnly = false, tier: AddonTier = 'LOSSLESS'): Promise<AddonStream> {
++    const params = await this.settingsFor(stereoOnly || tier !== 'LOSSLESS', tier);
+     return this.streams.get(keyOf(trackId, JSON.stringify(params)), async () =>
+       parseStream(await this.fetchJson(endpoint(this.baseUrl, ['stream', trackId], params))),
+     );
+@@ -190,20 +333,22 @@ export class AddonClient {
+   /**
+    * The query parameters every request carries (AddonClient.settingsFor): the
+    * addon's declared defaults first, then `quality` set to the listener's pick
+-   * from the addon's own list, else its first option. Desktop always asks for
+-   * the best: there is no metered connection to budget for. The manifest is
++   * from the addon's own list, else its first option. High asks for the option
++   * that says it is the compressed one, whatever the pick. The manifest is
+    * read best-effort, so an addon whose manifest is briefly down still searches.
+    */
+-  private async settingsFor(stereoOnly: boolean): Promise<Record<string, string>> {
++  private async settingsFor(stereoOnly: boolean, tier: AddonTier): Promise<Record<string, string>> {
+     const manifest = await this.manifest().catch(() => null);
+     const declared = manifest?.settings ?? [];
+     const params: Record<string, string> = {};
+     for (const setting of declared) if (setting.key && setting.defaultValue !== null) params[setting.key] = setting.defaultValue;
+     const options = declared.find((s) => s.key === QUALITY_KEY)?.options.map((o) => o.value) ?? [];
+-    const chosen = !manifest
++    const chosen = tier === 'HIGH'
++      ? (options.find((o) => HIGH_WORDS.some((word) => o.toLowerCase().includes(word))) ?? options[0] ?? null)
++      : !manifest
+       ? this.pickedQuality
+       : ((this.pickedQuality && options.includes(this.pickedQuality) ? this.pickedQuality : null) ?? options[0] ?? null);
+-    params[QUALITY_KEY] = chosen ?? 'LOSSLESS';
++    params[QUALITY_KEY] = chosen ?? tier;
+     if (stereoOnly) {
+       const atmos = declared.find((s) => s.key === ATMOS_KEY);
+       if (!atmos) delete params[ATMOS_KEY];
+@@ -217,6 +362,7 @@ export class AddonClient {
+     const bridge = getBridge();
+     if (!bridge) throw new AddonUnavailable('Addons need the BitChord desktop app');
+     for (let attempt = 0; ; attempt++) {
++      if (this.isResting) throw new AddonUnavailable(this.restReason);
+       const wait = this.quietUntil - Date.now();
+       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+       let response;
+@@ -232,6 +378,13 @@ export class AddonClient {
+       if (response.authed) this.authRequired = true;
+       const { status } = response;
+       if (status >= 200 && status < 300) {
++        this.downStrikes = 0;
++        // The manifest goes on answering while searches are refused: it says nothing about the limit.
++        if (url !== manifestUrl(this.baseUrl)) {
++          this.restStrikes = 0;
++          this.limited = false;
++          this.limitEnds = null;
++        }
+         if (!response.body.trim()) throw new AddonRejected('Empty response');
+         try {
+           return JSON.parse(response.body) as unknown;
+@@ -239,13 +392,29 @@ export class AddonClient {
+           throw new AddonRejected('The addon didn’t answer with JSON');
+         }
+       }
+-      if (status === 404) throw new AddonNotFound();
++      if (status === 404) {
++        const words = this.refusalWords(response.body);
++        if (words) trackLog.d(`addon ${redact(this.baseUrl)}: 404${words}`);
++        throw new AddonNotFound();
++      }
+       // A 5xx is a bad minute, worth asking again next track; a 4xx won't change by retrying.
+-      if (status >= 500) throw new AddonUnavailable(`HTTP ${status}`);
++      if (status >= 500) {
++        // Every call fails the same way for minutes, each adding a wait to a lookup.
++        if (ORIGIN_DOWN.has(status) && ++this.downStrikes >= 2) this.rest(SERVER_DOWN, null);
++        throw new AddonUnavailable(`HTTP ${status}`);
++      }
+       if (status !== 429) throw new AddonRejected(`HTTP ${status}`);
+-      if (attempt >= MAX_RETRIES) throw new AddonUnavailable('This addon is rate limiting BitChord');
+-      const stated = Number(response.headers['retry-after']) * 1000;
+-      const backoff = Math.min(BACKOFF_CAP_MS, Math.max(BACKOFF_BASE_MS, Number.isFinite(stated) && stated > 0 ? stated : BACKOFF_BASE_MS << attempt));
++      const stated = retryAfterMs(response.headers['retry-after']);
++      if (attempt >= MAX_RETRIES || (stated ?? 0) > MAX_CALL_WAIT_MS) {
++        this.limited = true;
++        this.limitEnds = stated === null ? null : Date.now() + stated;
++        this.rest(RATE_LIMITED, stated);
++        trackLog.d(
++          `addon ${redact(this.baseUrl)}: Retry-After ${stated === null ? 'not stated' : `${Math.round(stated / 1000)} s`}${this.refusalWords(response.body)}`,
++        );
++        throw new AddonUnavailable(RATE_LIMITED);
++      }
++      const backoff = Math.min(BACKOFF_CAP_MS, Math.max(BACKOFF_BASE_MS, stated ?? BACKOFF_BASE_MS << attempt));
+       this.quietUntil = Date.now() + backoff;
+     }
+   }
+@@ -273,6 +442,14 @@ export class AddonClient {
+     this.searches.clear();
+     this.streams.clear();
+     this.quietUntil = 0;
++    this.restUntil = 0;
++    this.restStrikes = 0;
++    this.downStrikes = 0;
++    this.limited = false;
++    this.limitEnds = null;
++    this.allowance = null;
++    this.allowanceAskedAt = -Infinity;
++    this.offersUsage = true;
+     this.authRequired = false;
+   }
+ }
+diff --git a/app/src/addons/downloadPermission.test.ts b/app/src/addons/downloadPermission.test.ts
+index 8727e22..9f89cf0 100644
+--- a/app/src/addons/downloadPermission.test.ts
++++ b/app/src/addons/downloadPermission.test.ts
+@@ -18,6 +18,7 @@ vi.mock('./store', () => ({
+   ensureAddonsLoaded: async () => {},
+   useAddons: { getState: () => ({ playFromAddons: true }) },
+   activeAddons: () => [source],
++  answeringFor: () => source,
+   addonById: (id: string) => (id === source.id ? source : null),
+   addonName: (s: AddonConfig) => s.label,
+   clientFor: () => ({ manifest, search, clearCompletedTrackCalls: () => {} }),
+diff --git a/app/src/addons/resolve.ts b/app/src/addons/resolve.ts
+index 36f92a7..823ab03 100644
+--- a/app/src/addons/resolve.ts
++++ b/app/src/addons/resolve.ts
+@@ -1,9 +1,10 @@
+ import { queries, ranked, sharesArtist, withinSeconds, type MatchTarget } from '@/data/match/trackMatcher';
++import { addonTier, withinBudget, type AddonTier } from '@/playback/quality';
+ import { trackLog } from '@/playback/trackLog';
+ import { AddonNotFound } from './client';
+ import { formatOf, isBetter, isLossless, qualityTier, statesNothingLossy, summary, unplayable, type StreamFormat } from './format';
+ import type { AddonStream, AddonTrack } from './models';
+-import { activeAddons, addonById, addonName, clientFor, ensureAddonsLoaded, lengthSlackSec, recordPolicy, useAddons, type AddonConfig } from './store';
++import { activeAddons, addonName, answeringFor, clientFor, ensureAddonsLoaded, lengthSlackSec, recordPolicy, useAddons, type AddonConfig } from './store';
+ 
+ /**
+  * From a queued track to an addon's copy of it (SourceResolver.kt). The
+@@ -102,7 +103,7 @@ function openable(source: AddonConfig, trackId: string, answer: AddonStream, url
+ }
+ 
+ /** The stream for one of [source]'s own ids: `/stream`, else the search row's own URL (AddonSource.stream). */
+-async function streamOf(source: AddonConfig, trackId: string, stereoOnly = false): Promise<ResolvedAddonStream | null> {
++async function streamOf(source: AddonConfig, trackId: string, tier: AddonTier, stereoOnly = false): Promise<ResolvedAddonStream | null> {
+   const name = addonName(source);
+   const client = clientFor(source);
+   const fromRow = () => {
+@@ -113,7 +114,7 @@ async function streamOf(source: AddonConfig, trackId: string, stereoOnly = false
+   };
+   let answer: AddonStream;
+   try {
+-    answer = await client.stream(trackId, stereoOnly);
++    answer = await client.stream(trackId, stereoOnly, tier);
+   } catch (error) {
+     if (!(error instanceof AddonNotFound)) trackLog.w(`${name}: stream failed for ${trackId}: ${describe(error)}`);
+     return fromRow();
+@@ -176,8 +177,8 @@ async function downloadPermitted(source: AddonConfig): Promise<boolean> {
+ async function matchAndStream(
+   source: AddonConfig,
+   target: MatchTarget,
+-  signal?: AbortSignal,
+-  opts: { forDownload?: boolean; requireLossless?: boolean } = {},
++  signal: AbortSignal | undefined,
++  opts: { tier: AddonTier; forDownload?: boolean; requireLossless?: boolean },
+ ): Promise<ResolvedAddonStream | null> {
+   const client = clientFor(source);
+   const name = addonName(source);
+@@ -187,7 +188,7 @@ async function matchAndStream(
+     if (signal?.aborted) return null;
+     let found: AddonTrack[];
+     try {
+-      found = await client.search(query, target.title, target.artist ?? '');
++      found = await client.search(query, target.title, target.artist ?? '', opts.tier);
+     } catch (error) {
+       trackLog.w(`${name}: search failed: ${describe(error)}`);
+       return null;
+@@ -211,12 +212,16 @@ async function matchAndStream(
+     let floor: ResolvedAddonStream | null = null;
+     for (const match of preferred(matches, target, strict ? Math.max(SAME_RECORDING_SEC, slack) : SAME_RECORDING_SEC).slice(0, STREAM_ATTEMPTS)) {
+       if (signal?.aborted) return null;
+-      const stream = await streamOf(source, match.id);
++      const stream = await streamOf(source, match.id, opts.tier);
+       if (!stream) continue;
+       if (opts.forDownload && stream.transport && !DOWNLOADABLE_SEGMENTED_CODECS.has(stream.format.codec ?? '')) continue;
+       const served = stream.format;
+       if (opts.requireLossless && isLossless(served) !== true) continue;
+-      if (isLossless(served) === true || statesNothingLossy(served)) {
++      if (!withinBudget(served, opts.tier)) {
++        trackLog.d(`${name} offered ${summary(served)} for '${match.title}'; more than this quality asks for`);
++        continue;
++      }
++      if (opts.tier === 'HIGH' || isLossless(served) === true || statesNothingLossy(served)) {
+         trackLog.d(`${name} matched '${match.title}' by '${match.artist}' (${match.durationSec ?? '?'}s) → ${summary(served)}`);
+         return stream;
+       }
+@@ -246,15 +251,35 @@ export async function addonStreamFor(
+   }: { exclude?: string | null; forDownload?: boolean; requireLossless?: boolean } = {},
+ ): Promise<ResolvedAddonStream | null> {
+   await ensureAddonsLoaded();
+-  if (!useAddons.getState().playFromAddons || !target.title.trim() || target.isVideo) return null;
+-  let sources = activeAddons().filter((source) => source.id !== exclude);
++  // What a saved file is worth is the download quality's question, not this one's.
++  const tier = forDownload ? 'LOSSLESS' : addonTier();
++  if (!tier || !useAddons.getState().playFromAddons || !target.title.trim() || target.isVideo) return null;
++  const asked = new Set<string>();
++  // An account that ran out while it was being asked: the other one on its server takes its turn at once.
++  for (;;) {
++    const sources = activeAddons().filter((source) => source.id !== exclude && !asked.has(source.id));
++    if (!sources.length || signal?.aborted) return null;
++    sources.forEach((source) => asked.add(source.id));
++    const found = await firstOf(sources, target, { tier, forDownload, requireLossless }, signal);
++    if (found) return found;
++  }
++}
++
++/** [addonStreamFor], of these addons. */
++async function firstOf(
++  addons: AddonConfig[],
++  target: MatchTarget,
++  opts: { tier: AddonTier; forDownload: boolean; requireLossless: boolean },
++  signal?: AbortSignal,
++): Promise<ResolvedAddonStream | null> {
++  let sources = addons;
+   // An addon that does not allow downloads is never asked for a copy to save.
+-  if (forDownload && sources.length) {
++  if (opts.forDownload) {
+     const allowed = await Promise.all(sources.map((source) => downloadPermitted(source)));
+     sources = sources.filter((_, i) => allowed[i]);
+   }
+   if (!sources.length) return null;
+-  const runs = sources.map((source) => matchAndStream(source, target, signal, { forDownload, requireLossless }).catch(() => null));
++  const runs = sources.map((source) => matchAndStream(source, target, signal, opts).catch(() => null));
+   const answers: (ResolvedAddonStream | null | undefined)[] = sources.map(() => undefined);
+   return new Promise((resolve) => {
+     const settle = () => {
+@@ -281,13 +306,14 @@ export async function addonStreamFor(
+ export async function streamForKey(key: string, opts: { fresh?: boolean; forDownload?: boolean } = {}): Promise<ResolvedAddonStream | null> {
+   await ensureAddonsLoaded();
+   const parsed = parseTrackKey(key);
+-  const source = parsed && addonById(parsed.configId);
++  const source = parsed && answeringFor(parsed.configId);
+   if (!parsed || !source) return null;
+   if (opts.forDownload && !(await downloadPermitted(source))) throw new Error(`${addonName(source)} does not allow downloads`);
+   if (opts.fresh) clientFor(source).clearCompletedTrackCalls();
+   // A stereo row picked by hand stays stereo: no Atmos hint to swap it for the immersive sibling.
+   const row = rows.get(key);
+-  return streamOf(source, parsed.trackId, !row?.isDolbyAtmos);
++  // Only the addon has this row, so below High it is asked for its smaller copy rather than not at all.
++  return streamOf(source, parsed.trackId, opts.forDownload ? 'LOSSLESS' : (addonTier() ?? 'HIGH'), !row?.isDolbyAtmos);
+ }
+ 
+ /** Rows for the Addons search: every enabled addon at once, each addon's rows in its own order. */
+@@ -318,10 +344,11 @@ export async function searchAddons(query: string): Promise<{ key: string; row: A
+  */
+ export async function warmAddonSearch(target: MatchTarget): Promise<void> {
+   await ensureAddonsLoaded();
+-  if (!useAddons.getState().playFromAddons) return;
++  const tier = addonTier();
++  if (!tier || !useAddons.getState().playFromAddons) return;
+   const query = queries(target)[0];
+   if (!query) return;
+-  for (const source of activeAddons()) void clientFor(source).search(query, target.title, target.artist ?? '').catch(() => {});
++  for (const source of activeAddons()) void clientFor(source).search(query, target.title, target.artist ?? '', tier).catch(() => {});
+ }
+ 
+ /** Forgets completed lookups so an explicit retry asks the addons again. */
+diff --git a/app/src/addons/store.ts b/app/src/addons/store.ts
+index ad0d05d..2ce5586 100644
+--- a/app/src/addons/store.ts
++++ b/app/src/addons/store.ts
+@@ -3,6 +3,7 @@ import { config } from '@/config';
+ import { getBridge } from '@/extension/bridge';
+ import { trackLog } from '@/playback/trackLog';
+ import { AddonClient, AddonNotFound, AddonRejected, AddonUnavailable, endpoint, manifestUrl, normalizeBase, redact } from './client';
++import { accountGroup, accountTurns, canonicalAddress } from './turns';
+ import { displayNameOf, isPlayable, parseManifest, qualityOptions, type AddonManifest, type AddonQualityOption } from './models';
+ 
+ /**
+@@ -37,6 +38,8 @@ const SETTINGS_KEY = 'bitchord:addons';
+ 
+ interface AddonsState {
+   loaded: boolean;
++  /** Whether the list on disk was there to read, or has been written since: an empty one without this may be a lost one. */
++  listRead: boolean;
+   sources: AddonConfig[];
+   /** Play a YouTube Music track from an addon when one has it, before trying YouTube. */
+   playFromAddons: boolean;
+@@ -84,6 +87,7 @@ export const useAddons = create<AddonsState>()((set, get) => {
+   };
+   return {
+     loaded: !config.desktop,
++    listRead: false,
+     sources: [],
+     ...loadSettings(),
+     setPlayFromAddons: (playFromAddons) => save({ playFromAddons }),
+@@ -108,9 +112,43 @@ export function clientFor(source: AddonConfig): AddonClient {
+   return client;
+ }
+ 
+-/** The enabled addons, in the order they're asked. */
++const enabledAddons = () => useAddons.getState().sources.filter((s) => s.enabled && s.baseUrl);
++
++/** The account that last answered on each server with more than one, for the log. */
++let loggedTurns = '';
++
++/** The enabled addons, in the order they're asked: one account per server, see [accountTurns]. */
+ export function activeAddons(): AddonConfig[] {
+-  return useAddons.getState().sources.filter((s) => s.enabled && s.baseUrl);
++  const enabled = enabledAddons();
++  const slots = enabled.map((source) => {
++    const { isResting: resting, isAtLimit: atLimit } = clientFor(source);
++    return { id: source.id, baseUrl: source.baseUrl, resting, atLimit, source };
++  });
++  const active = accountTurns(slots).map((slot) => slot.source);
++  const turns = active
++    .filter((a) => enabled.some((b) => b.id !== a.id && accountGroup(b.baseUrl) === accountGroup(a.baseUrl)))
++    .map((a) => {
++      const accounts = slots.filter((s) => accountGroup(s.baseUrl) === accountGroup(a.baseUrl));
++      return `${addonName(a)}: account ${accounts.findIndex((s) => s.id === a.id) + 1} of ${accounts.length} answers, ${accounts.filter((s) => s.resting).length} resting`;
++    })
++    .join('; ');
++  if (turns !== loggedTurns) {
++    loggedTurns = turns;
++    if (turns) trackLog.i(turns);
++  }
++  return active;
++}
++
++/**
++ * The addon that answers for a track queued from [id]: itself, or the account
++ * whose turn it is on the same server, which knows the track by the same id.
++ */
++export function answeringFor(id: string): AddonConfig | null {
++  const source = addonById(id);
++  if (!source?.enabled) return source;
++  const active = activeAddons();
++  const group = accountGroup(source.baseUrl);
++  return active.find((a) => a.id === id) ?? active.find((a) => !!group && accountGroup(a.baseUrl) === group) ?? source;
+ }
+ 
+ export function addonById(id: string): AddonConfig | null {
+@@ -164,7 +202,7 @@ export function ensureAddonsLoaded(): Promise<void> {
+             ]
+           : [];
+       });
+-      useAddons.setState({ sources, loaded: true });
++      useAddons.setState({ sources, loaded: true, listRead: Array.isArray(answer.sources) });
+     } catch (error) {
+       trackLog.w(`addons: couldn’t read the saved list: ${String(error)}`);
+       useAddons.setState({ loaded: true });
+@@ -175,7 +213,7 @@ export function ensureAddonsLoaded(): Promise<void> {
+ 
+ function publish(next: AddonConfig[]): void {
+   const previous = useAddons.getState().sources;
+-  useAddons.setState({ sources: next });
++  useAddons.setState({ sources: next, listRead: true });
+   // A removed addon's answers describe a server that's no longer selected.
+   for (const old of previous) {
+     if (!next.some((s) => s.id === old.id)) {
+@@ -189,6 +227,10 @@ function publish(next: AddonConfig[]): void {
+ }
+ 
+ export const addonsEditor = {
++  /** The whole list at once, as the profile sync brings it. */
++  replaceAll(sources: AddonConfig[]) {
++    publish(sources);
++  },
+   add(source: AddonConfig) {
+     publish([...useAddons.getState().sources, source]);
+   },
+@@ -201,8 +243,11 @@ export const addonsEditor = {
+   setEnabled(id: string, enabled: boolean) {
+     publish(useAddons.getState().sources.map((s) => (s.id === id ? { ...s, enabled } : s)));
+   },
++  /** Every account on the same server gets it: they take turns, and the quality shouldn't change with whichever answers. */
+   setPickedQuality(id: string, picked: string | null) {
+-    publish(useAddons.getState().sources.map((s) => (s.id === id ? { ...s, pickedQuality: picked } : s)));
++    const group = accountGroup(addonById(id)?.baseUrl ?? '');
++    const same = (s: AddonConfig) => s.id === id || (!!group && accountGroup(s.baseUrl) === group);
++    publish(useAddons.getState().sources.map((s) => (same(s) ? { ...s, pickedQuality: picked } : s)));
+   },
+   /** Moves [id] one place up (-1) or down (+1): the order they're asked in. */
+   move(id: string, by: -1 | 1) {
+@@ -299,16 +344,8 @@ export async function identifyAddon(raw: string, existing?: AddonConfig): Promis
+  * token and two tokens differing in case are two credentials.
+  */
+ export function duplicateOf(raw: string, exceptId?: string): AddonConfig | null {
+-  const canonical = (value: string) => {
+-    try {
+-      const u = new URL(normalizeBase(value));
+-      return `${u.protocol}//${u.host.toLowerCase()}${u.pathname.replace(/\/+$/, '')}${u.search}`;
+-    } catch {
+-      return value.trim();
+-    }
+-  };
+-  const wanted = canonical(raw);
+-  return useAddons.getState().sources.find((s) => s.id !== exceptId && canonical(s.baseUrl) === wanted) ?? null;
++  const wanted = canonicalAddress(raw);
++  return useAddons.getState().sources.find((s) => s.id !== exceptId && canonicalAddress(s.baseUrl) === wanted) ?? null;
+ }
+ 
+ /**
+diff --git a/app/src/components/BackButton.tsx b/app/src/components/BackButton.tsx
+index 67796f6..7bbe10d 100644
+--- a/app/src/components/BackButton.tsx
++++ b/app/src/components/BackButton.tsx
+@@ -2,7 +2,7 @@ import { ChevronLeft } from 'lucide-react';
+ import { useNavigate } from 'react-router';
+ 
+ const base =
+-  'inline-grid size-9 flex-none place-items-center rounded-full transition-[background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-key';
++  '[-webkit-app-region:no-drag] inline-grid size-9 flex-none place-items-center rounded-full transition-[background-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-key';
+ 
+ const variants = {
+   // On the page: the same quiet grey circle as the artwork actions.
+diff --git a/app/src/components/Menu.tsx b/app/src/components/Menu.tsx
+index c651483..d5dadac 100644
+--- a/app/src/components/Menu.tsx
++++ b/app/src/components/Menu.tsx
+@@ -224,7 +224,14 @@ export function Menu({
+   }, [anchor]);
+ 
+   useEffect(() => {
+-    panel.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus({ preventScroll: true });
++    const menu = panel.current;
++    const first = menu?.querySelector<HTMLElement>('[role^="menuitem"]');
++    // A list too long for the window opens at its current choice.
++    const chosen = menu && menu.scrollHeight > menu.clientHeight ? menu.querySelector<HTMLElement>('[aria-checked="true"]') : null;
++    (chosen ?? first)?.focus({ preventScroll: true });
++    if (menu && chosen) menu.scrollTop = chosen.offsetTop - menu.clientHeight / 2;
++    let typed = '';
++    let typedAt = 0;
+     const onKey = (event: KeyboardEvent) => {
+       if (event.key === 'Escape') {
+         event.stopPropagation();
+@@ -235,6 +242,18 @@ export function Menu({
+         const index = items.indexOf(document.activeElement as HTMLElement);
+         const next = event.key === 'ArrowDown' ? index + 1 : index - 1;
+         items[(next + items.length) % items.length]?.focus();
++      } else if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) {
++        // Typing a name goes to it, as in the system's own menus.
++        if (event.target instanceof HTMLInputElement) return;
++        typed = (event.timeStamp - typedAt < 900 ? typed : '') + event.key.toLocaleLowerCase();
++        typedAt = event.timeStamp;
++        const items = [...(panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? [])];
++        const match = items.find((item) => item.textContent?.trim().toLocaleLowerCase().startsWith(typed));
++        if (match) {
++          event.preventDefault();
++          event.stopPropagation();
++          match.focus();
++        }
+       }
+     };
+     const onPointerDown = (event: PointerEvent) => {
+diff --git a/app/src/components/Select.tsx b/app/src/components/Select.tsx
+index f00d72d..e352086 100644
+--- a/app/src/components/Select.tsx
++++ b/app/src/components/Select.tsx
+@@ -16,6 +16,9 @@ interface SelectProps<T> {
+   disabled?: boolean;
+ }
+ 
++/** Below the middle of the window there is more room above the button than under it. */
++const lowerHalf = (anchor: HTMLElement) => anchor.getBoundingClientRect().bottom > window.innerHeight / 2;
++
+ /**
+  * Apple's pop-up button (the macOS settings idiom): the current choice and a
+  * ⌃⌄ glyph, opening the app's own contextual menu with a checkmark on it.
+@@ -44,7 +47,7 @@ export function Select<T extends string | number>({ value, options, onChange, la
+         <ChevronsUpDown size={13} strokeWidth={2.4} className="flex-none text-secondary" />
+       </button>
+       {!disabled && anchor && (
+-        <Menu anchor={anchor} onClose={close} label={label} matchWidth>
++        <Menu anchor={anchor} placement={lowerHalf(anchor) ? 'above-end' : 'below-end'} onClose={close} label={label} matchWidth>
+           {options.map((o) => (
+             <MenuItem
+               key={String(o.value)}
+diff --git a/app/src/components/icons/MenuIcons.tsx b/app/src/components/icons/MenuIcons.tsx
+index 07bd6b9..28586de 100644
+--- a/app/src/components/icons/MenuIcons.tsx
++++ b/app/src/components/icons/MenuIcons.tsx
+@@ -194,6 +194,15 @@ export const SleepTimerIcon = strokeIcon('0 0 24 24', () => (
+   </>
+ ));
+ 
++/** SF gauge.with.needle */
++export const SpeedIcon = strokeIcon('0 0 24 24', () => (
++  <>
++    <path d="M5.75 18.25a8.75 8.75 0 1 1 12.5 0" />
++    <path d="M12 13l3.5-4.25" />
++    <circle cx="12" cy="13" r="1" fill="currentColor" stroke="none" />
++  </>
++));
++
+ /** SF slider.horizontal.3 */
+ export const SlidersIcon = strokeIcon('0 0 24 24', () => (
+   <>
+diff --git a/app/src/components/music/SearchField.tsx b/app/src/components/music/SearchField.tsx
+index 4c8f065..4c5bd1b 100644
+--- a/app/src/components/music/SearchField.tsx
++++ b/app/src/components/music/SearchField.tsx
+@@ -1,6 +1,7 @@
+ import { Search, X } from 'lucide-react';
+ import { useCallback, useEffect, useId, useRef, useState } from 'react';
+ import { useNavigate } from 'react-router';
++import { desktop } from '@/desktop';
+ import { useSuggestions } from '@/data/music/queries';
+ import type { MusicItem } from '@/data/music/types';
+ import { Artwork } from './Artwork';
+@@ -58,7 +59,7 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch:
+   };
+ 
+   return (
+-    <div className="relative w-[min(492px,100%)]">
++    <div className="relative w-[min(492px,100%)] [-webkit-app-region:no-drag]">
+       <form
+         className="relative flex items-center"
+         role="search"
+@@ -72,6 +73,8 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch:
+           ref={input}
+           className="h-[38px] w-full rounded-pill border border-search-border bg-page pt-1.5 pr-[30px] pb-[5px] pl-7 type-body text-primary placeholder:text-tertiary [&::-webkit-search-cancel-button]:hidden"
+           type="search"
++          // On a computer the keyboard is always there: opening Search is enough to type.
++          autoFocus={Boolean(desktop) && !initial}
+           value={value}
+           placeholder="Artists, Songs, Lyrics, and More"
+           aria-label="Search"
+diff --git a/app/src/components/music/TrackMenu.tsx b/app/src/components/music/TrackMenu.tsx
+index 8deac82..6e015a0 100644
+--- a/app/src/components/music/TrackMenu.tsx
++++ b/app/src/components/music/TrackMenu.tsx
+@@ -1,5 +1,5 @@
+ import { useQuery } from '@tanstack/react-query';
+-import { AlertCircle, ChevronLeft, ChevronRight, Minus, MoreHorizontal, Plus } from 'lucide-react';
++import { AlertCircle, ChevronLeft, ChevronRight, Flag, Minus, MoreHorizontal, Plus } from 'lucide-react';
+ import { useCallback, useEffect, useRef, useState } from 'react';
+ import { useNavigate } from 'react-router';
+ import {
+@@ -24,6 +24,7 @@ import {
+   RemoveFromPlaylistIcon,
+   ShareIcon,
+   SleepTimerIcon,
++  SpeedIcon,
+   SlidersIcon,
+   UpgradeIcon,
+   VideoIcon,
+@@ -51,7 +52,7 @@ import type { Track } from '@/data/music/types';
+ import { ensureAddonsLoaded, useAddons } from '@/addons/store';
+ import { useUpgrades } from '@/addons/upgrade';
+ import { config } from '@/config';
+-import { getDesktopLogHeading } from '@/desktop';
++import { desktop, getDesktopLogHeading } from '@/desktop';
+ import { useParty } from '@/party/listenTogether';
+ import {
+   cancelDownload,
+@@ -83,6 +84,8 @@ import {
+   startSleepTimer,
+   useSleepTimer,
+ } from '@/playback/sleepTimer';
++import { markProblem } from '@/playback/diagnostics';
++import { MAX_SPEED, MIN_SPEED, setSpeed, SPEED_STEP, speedLabel, SPEEDS, useSpeed } from '@/playback/speed';
+ import { useTrackLog } from '@/playback/trackLog';
+ import { useVersionSwitch, versionsOf } from '@/playback/versionSwitch';
+ import { PillLoader } from '@/components/PillLoader';
+@@ -91,7 +94,7 @@ import { ArtistChoices } from './ArtistChoices';
+ import { describeStream } from '@/shell/NerdStats';
+ import { albumPageFor, artistPageFor } from '@/shell/nowPlayingLinks';
+ import { openSongInfo } from '@/shell/SongInfoDialog';
+-import { convertVersion, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
++import { convertVersion, getPlayhead, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
+ import { copyText, toast } from '@/state/toast';
+ import { useUi } from '@/state/ui';
+ 
+@@ -253,6 +256,47 @@ function SleepTimerChoices({ onBack, onDone }: { onBack: () => void; onDone: ()
+   );
+ }
+ 
++/** The iPhone's speed panel: its presets, and a step either way for what lies between them. */
++function SpeedChoices({ onBack }: { onBack: () => void }) {
++  const speed = useSpeed((s) => s.speed);
++  return (
++    <>
++      <MenuItem icon={<ChevronLeft size={14} />} onSelect={onBack}>
++        Back
++      </MenuItem>
++      <MenuSeparator />
++      <MenuHeader>Playback speed</MenuHeader>
++      {SPEEDS.map((preset) => (
++        <MenuItem key={preset} checked={speed === preset} onSelect={() => setSpeed(preset)}>
++          {speedLabel(preset)}
++        </MenuItem>
++      ))}
++      <div className="flex items-center gap-2 rounded-[9px] px-2 py-1">
++        <span className="inline-grid w-3.5 flex-none" />
++        <span className="min-w-0 flex-1 py-0.5 type-body text-primary tabular-nums" aria-live="polite">
++          {speedLabel(speed)}
++        </span>
++        <button
++          className="grid size-6 flex-none place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary disabled:opacity-40"
++          aria-label="Slower"
++          disabled={speed <= MIN_SPEED}
++          onClick={() => setSpeed(speed - SPEED_STEP)}
++        >
++          <Minus size={13} />
++        </button>
++        <button
++          className="grid size-6 flex-none place-items-center rounded-full text-secondary hover:bg-quinary hover:text-primary disabled:opacity-40"
++          aria-label="Faster"
++          disabled={speed >= MAX_SPEED}
++          onClick={() => setSpeed(speed + SPEED_STEP)}
++        >
++          <Plus size={13} />
++        </button>
++      </div>
++    </>
++  );
++}
++
+ /** Android's LyricsOffsetSheet as a subpage of the player's three-dot menu. */
+ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+   const offsetMs = useLyricsSettings((s) => s.offsetMs);
+@@ -539,6 +583,14 @@ function copyLog(track: Track) {
+   void copyText(text, `Copied ${lineCount} log line${lineCount === 1 ? '' : 's'}`);
+ }
+ 
++/** The phone's and the television's "the problem is here", for the diagnostic log. */
++function markHere() {
++  const { nowPlaying } = usePlayer.getState();
++  if (!nowPlaying) return;
++  markProblem(nowPlaying, getPlayhead()?.sec ?? 0);
++  toast('Marked in the diagnostic log');
++}
++
+ /** Android-parity Download row: stays open to show live progress ring + %, flips to Downloaded, then auto-collapses. */
+ function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void }) {
+   const downloading = useDownloads((s) => s.active[track.videoId]);
+@@ -631,12 +683,13 @@ function TrackMenuItems({
+   source?: QueueSource | null;
+   onClose: () => void;
+ }) {
+-  const [view, setView] = useState<'main' | 'playlists' | 'sleep-timer' | 'lyrics-offset' | 'artist'>('main');
++  const [view, setView] = useState<'main' | 'playlists' | 'sleep-timer' | 'speed' | 'lyrics-offset' | 'artist'>('main');
+   const signedIn = useSignedIn();
+   const automix = usePlayer((s) => s.automix);
+   const lyricsOffsetMs = useLyricsSettings((s) => s.offsetMs);
+   const sleepEndsAt = useSleepTimer((s) => s.endsAt);
+   const sleepAfterTrack = useSleepTimer((s) => s.afterTrack);
++  const speed = useSpeed((s) => s.speed);
+   const navigate = useNavigate();
+   const removeFromPlaylist = useRemoveFromPlaylist();
+   const removeFromHistory = useRemoveFromHistory();
+@@ -657,6 +710,9 @@ function TrackMenuItems({
+   if (view === 'playlists') {
+     return <PlaylistChoices videoId={track.videoId} onDone={onClose} onBack={() => setView('main')} />;
+   }
++  if (view === 'speed') {
++    return <SpeedChoices onBack={() => setView('main')} />;
++  }
+   if (view === 'sleep-timer') {
+     return <SleepTimerChoices onBack={() => setView('main')} onDone={onClose} />;
+   }
+@@ -808,6 +864,14 @@ function TrackMenuItems({
+           >
+             Sleep timer
+           </MenuItem>
++          <MenuItem
++            icon={<SpeedIcon size={17} />}
++            description={speed === 1 ? null : speedLabel(speed)}
++            trailing={<ChevronRight size={14} />}
++            onSelect={() => setView('speed')}
++          >
++            Playback speed
++          </MenuItem>
+           {automix && (
+             <MenuItem icon={<AutomixIcon size={17} />} onSelect={() => (onClose(), useUi.getState().setAutomixOverviewOpen(true))}>
+               Automix overview
+@@ -816,6 +880,11 @@ function TrackMenuItems({
+           <MenuItem icon={<CopyLogIcon size={17} />} onSelect={() => (onClose(), copyLog(track))}>
+             Copy log
+           </MenuItem>
++          {desktop?.diagnostics && (
++            <MenuItem icon={<Flag size={17} />} onSelect={() => (onClose(), markHere())}>
++              Mark a problem here
++            </MenuItem>
++          )}
+         </>
+       )}
+     </>
+diff --git a/app/src/data/music/api.ts b/app/src/data/music/api.ts
+index 6f7f382..ed80235 100644
+--- a/app/src/data/music/api.ts
++++ b/app/src/data/music/api.ts
+@@ -4,6 +4,7 @@ import { getInnertube, getMusicClient, getSignedInnertube } from '@/playback/you
+ import { isExactArtistMatch, normalizedArtistName } from '@/lib/artistCredits';
+ import { best, queries, type MatchTarget } from '@/data/match/trackMatcher';
+ import { LIBRARY_SECTIONS, LIKED_MUSIC_PLAYLIST, type LibrarySection } from './library';
++import type { KeyedMix } from './mixes';
+ import {
+   mapAlbum,
+   mapArtist,
+@@ -218,6 +219,26 @@ export async function fetchLibrary(section: LibrarySection): Promise<Paged<Brows
+   return { data: { ...page, title }, next: token ? () => orEnd(() => libraryContinuation(token, title), emptyPage(title)) : null };
+ }
+ 
++/** The "Mixed for you" cards, each with its English title (mixes.ts sorts them by it). */
++export async function fetchMixes(): Promise<KeyedMix[]> {
++  const yt = await getSignedInnertube();
++  const { YTNodes } = await import('youtubei.js/web');
++  const { browseId } = LIBRARY_SECTIONS['made-for-you'];
++  const client = yt.session.context.client;
++  const shownIn = client.hl;
++  const page = async (language: string) => {
++    // YouTube.js copies the context while execute() is being called, so the language goes back
++    // before anything else can ask for a page.
++    client.hl = language;
++    const asked = yt.actions.execute('/browse', { browseId, client: 'YTMUSIC', parse: true });
++    client.hl = shownIn;
++    return mapBrowse({ sections: (await asked).contents_memo?.getType(YTNodes.Grid) ?? [] }, '').grid;
++  };
++  const [shown, english] = await Promise.all([page(shownIn), shownIn.startsWith('en') ? [] : page('en').catch(() => [])]);
++  const titles = new Map(english.map((item) => [item.id, item.title]));
++  return shown.map((item) => ({ item, english: titles.get(item.id) ?? item.title }));
++}
++
+ const emptyPage = (title: string): BrowsePage => ({ title, shelves: [], grid: [], tracks: [] });
+ 
+ async function libraryContinuation(token: string, title: string): Promise<Paged<BrowsePage>> {
+@@ -327,16 +348,18 @@ export async function addToPlaylist(playlistId: string, videoId: string | string
+   });
+ }
+ 
++export type PlaylistPrivacy = 'PRIVATE' | 'UNLISTED' | 'PUBLIC';
++
+ /**
+- * A new private playlist holding [videoIds], as YtMusicRepository.createPlaylist
++ * A new playlist holding [videoIds], private unless asked otherwise, as YtMusicRepository.createPlaylist
+  * makes one (InnerTube `playlist/create`). Returns its id, without the VL.
+  */
+-export async function createPlaylist(title: string, videoIds: string[], description = ''): Promise<string> {
++export async function createPlaylist(title: string, videoIds: string[], description = '', privacy: PlaylistPrivacy = 'PRIVATE'): Promise<string> {
+   const yt = await getSignedInnertube();
+   const response = await yt.actions.execute('/playlist/create', {
+     title,
+     description,
+-    privacyStatus: 'PRIVATE',
++    privacyStatus: privacy,
+     videoIds,
+     client: 'YTMUSIC',
+   });
+diff --git a/app/src/data/music/mappers.ts b/app/src/data/music/mappers.ts
+index 009ef1a..a27bd5c 100644
+--- a/app/src/data/music/mappers.ts
++++ b/app/src/data/music/mappers.ts
+@@ -263,7 +263,7 @@ export function mapTrack(node: unknown): Track | null {
+   const index = Number.parseInt(text(n.index), 10);
+   const plays = n.flex_columns
+     ?.map((c) => text(c.title))
+-    .find((t) => /\b(plays|views)$/i.test(t));
++    .find((t) => /\b(plays|views|riproduzioni|riproduzione|visualizzazioni|visualizzazione)$/i.test(t));
+   const statedArtists = artistsOf(n.artists ?? n.authors);
+   return {
+     videoId: n.id,
+@@ -308,7 +308,7 @@ function menuActions(menu: unknown): Pick<Track, 'removal' | 'historyToken'> {
+         }
+       }
+     }
+-    const history = underHistory || /history/i.test(label(o));
++    const history = underHistory || /history|cronologia/i.test(label(o));
+     if (typeof o.feedbackToken === 'string') {
+       anyToken ??= o.feedbackToken;
+       if (history) labelled ??= o.feedbackToken;
+@@ -383,8 +383,14 @@ export function mapShelves(sections: readonly unknown[] | undefined): Shelf[] {
+ 
+ // ---- Pages ---------------------------------------------------------------------
+ 
++/** The shelves and tiles YouTube adds in winter. BitChord has nothing seasonal of its own. */
++const SEASONAL = /\b(christmas|xmas|holidays|natale|natalizi\w*)\b/i;
++
++const mapHomeShelves = (sections: readonly unknown[] | undefined) =>
++  mapShelves(sections).filter((shelf) => !SEASONAL.test(shelf.title));
++
+ export function mapHome(feed: Pick<YTMusic.HomeFeed, 'sections'>): Shelf[] {
+-  return mapShelves(feed.sections);
++  return mapHomeShelves(feed.sections);
+ }
+ 
+ export interface HomePageResult {
+@@ -408,10 +414,10 @@ export function mapHomeResponse(response: unknown): HomePageResult {
+ 
+   const resolve = (raw: unknown, memo: Map<string, unknown[]> | undefined, continuation: unknown): HomePageResult => {
+     const token = typeof continuation === 'string' && continuation ? continuation : null;
+-    const shelves = mapShelves(Array.isArray(raw) ? raw : []);
++    const shelves = mapHomeShelves(Array.isArray(raw) ? raw : []);
+     if (shelves.length || !memo) return { shelves, continuation: token };
+     const fallback = [...(memo.get('MusicCarouselShelf') ?? []), ...(memo.get('MusicShelf') ?? [])];
+-    return { shelves: fallback.length ? mapShelves(fallback) : [], continuation: token };
++    return { shelves: fallback.length ? mapHomeShelves(fallback) : [], continuation: token };
+   };
+ 
+   if (r?.continuation_contents) {
+@@ -538,7 +544,7 @@ export function mapSearch(search: { contents?: readonly unknown[] | null }): Sea
+       const id = link?.browseId ?? videoId;
+       if (id) {
+         const subtitle = text(card.subtitle);
+-        const base = kindOf(/^Artist/i.test(subtitle) ? 'artist' : /^Album|^Single|^EP/i.test(subtitle) ? 'album' : /^Playlist/i.test(subtitle) ? 'playlist' : videoId ? (/^Video/i.test(subtitle) ? 'video' : 'song') : undefined, id);
++        const base = kindOf(/^Artist/i.test(subtitle) ? 'artist' : /^Album|^Single|^Singolo|^EP/i.test(subtitle) ? 'album' : /^Playlist/i.test(subtitle) ? 'playlist' : videoId ? (/^Video/i.test(subtitle) ? 'video' : 'song') : undefined, id);
+         // Only a song or video card is read again: one the subtitle bills as an
+         // artist, album or playlist keeps that kind, even with a watch endpoint.
+         const classified = videoId && (base === 'song' || base === 'video')
+@@ -634,8 +640,10 @@ export function mapCategories(raw: unknown): CategoryGroup[] {
+           | undefined;
+         const browse = button?.clickCommand?.browseEndpoint;
+         if (!button || !browse?.browseId) continue;
++        const title = button.buttonText?.runs?.map((r) => r.text).join('') ?? '';
++        if (SEASONAL.test(title)) continue;
+         categories.push({
+-          title: button.buttonText?.runs?.map((r) => r.text).join('') ?? '',
++          title,
+           color: argbToCss(button.solid?.leftStripeColor ?? 0xff444444),
+           link: { browseId: browse.browseId, params: browse.params ?? null },
+         });
+diff --git a/app/src/data/music/queries.ts b/app/src/data/music/queries.ts
+index 79b7869..57adb1f 100644
+--- a/app/src/data/music/queries.ts
++++ b/app/src/data/music/queries.ts
+@@ -22,6 +22,7 @@ import {
+   fetchLibrary,
+   fetchLibraryPlaylists,
+   fetchLikeStatus,
++  fetchMixes,
+   fetchPlaylist,
+   fetchPlaylistOptions,
+   fetchSearch,
+@@ -236,6 +237,7 @@ export function prefetchPageData(pathname: string): void {
+   if (!id) {
+     if (kind === 'home') void queryClient.prefetchInfiniteQuery(homeQuery());
+     if (kind === 'new') void queryClient.prefetchQuery(exploreQuery());
++    if (kind === 'explore') void queryClient.prefetchQuery(categoriesQuery());
+     return;
+   }
+   const decoded = decodeURIComponent(id);
+@@ -270,6 +272,12 @@ export function useLibrary(section: LibrarySection) {
+   return useInfiniteQuery({ ...libraryQuery(section), enabled: signedIn });
+ }
+ 
++/** The Radio page's mixes. */
++export function useMixes() {
++  const signedIn = useSignedIn();
++  return useQuery({ queryKey: ['music', 'library', 'mixes'], queryFn: fetchMixes, enabled: signedIn, staleTime: STALE });
++}
++
+ /** The sidebar's playlist list. */
+ export function useLibraryPlaylists() {
+   const signedIn = useSignedIn();
+diff --git a/app/src/data/music/songInfo.ts b/app/src/data/music/songInfo.ts
+index 2eb0fea..fac26e0 100644
+--- a/app/src/data/music/songInfo.ts
++++ b/app/src/data/music/songInfo.ts
+@@ -258,7 +258,7 @@ function findCreditsBrowseEndpoint(root: unknown, videoId: string): { browseId:
+     }
+     for (const nav of items) {
+       const browse = (nav.navigationEndpoint as Raw | undefined)?.browseEndpoint as Raw | undefined;
+-      if (browse && /credit/i.test(nodeText(nav)) && typeof browse.browseId === 'string') {
++      if (browse && /credit|riconosciment/i.test(nodeText(nav)) && typeof browse.browseId === 'string') {
+         return {
+           browseId: browse.browseId,
+           ...(typeof browse.params === 'string' ? { params: browse.params } : {}),
+diff --git a/app/src/desktop.ts b/app/src/desktop.ts
+index c534702..d538ab4 100644
+--- a/app/src/desktop.ts
++++ b/app/src/desktop.ts
+@@ -18,6 +18,8 @@ export interface DesktopSettings {
+   bitPerfectDeviceId?: string | null;
+   /** When auto-selecting, only engage exclusive mode if an external DAC / speaker / headphone is active. */
+   bitPerfectAutoExternalOnly?: boolean;
++  /** Whether a diagnostic log is kept in the app's folder (an older shell may lack it). */
++  diagnosticLog?: boolean;
+ }
+ 
+ /** Bit-Perfect is Windows-only (WASAPI Exclusive). */
+@@ -224,6 +226,24 @@ interface DesktopApi {
+     get(): Promise<Record<string, unknown>>;
+     set(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+   };
++  /** The AIs that make playlists, asked with the listener's own keys (desktop/src/ai.ts). */
++  ai?: {
++    /** The last four characters of each saved key. */
++    keys(): Promise<Record<string, string | null> | null>;
++    setKey(service: string, key: string | null): Promise<Record<string, string | null> | null>;
++    /** Sends a request with the saved key, or with [key]. Status 0: the service couldn't be reached. */
++    open(id: string, service: string, path: string, body: string | null, key: string | null): Promise<{ status: number } | null>;
++    close(id: string): void;
++    /** The answers' text as it arrives; null ends one, [failed] when it broke off. */
++    onPiece(callback: (id: string, text: string | null, failed: boolean) => void): () => void;
++  };
++  /** The diagnostic log (desktop/src/diagnostics.ts). */
++  diagnostics?: {
++    line(level: 'D' | 'I' | 'W' | 'E', category: string, track: string | null, message: string): void;
++    playing(on: boolean): void;
++    /** Saves a copy in Downloads and shows it there; its path, or null when it couldn't. */
++    handOver(): Promise<string | null>;
++  };
+   playback?: {
+     get(): Promise<SavedPlayback | null>;
+     set(state: SavedPlayback): Promise<SavedPlayback | null>;
+@@ -266,6 +286,28 @@ interface DesktopApi {
+     remove(): Promise<ModelsSnapshot | null>;
+     onChange(callback: (snapshot: ModelsSnapshot) => void): () => void;
+   };
++  /** Settings, keys and add-ons, the same as on the listener's other devices (desktop/src/profile.ts). */
++  profile?: {
++    view(): Promise<ProfileView | null>;
++    do(what: 'sign-in' | 'cancel' | 'sync' | 'disconnect'): void;
++    /** What the page holds; [answering] the write it has just done. */
++    report(content: ProfileChanges & { account: string | null; addonsRead: boolean }, answering?: number): void;
++    onView(callback: (view: ProfileView) => void): () => void;
++    onWrite(callback: (id: number, changes: ProfileChanges) => void): () => void;
++  };
++  /** What was listened to, for the Replay (desktop/src/listening.ts). */
++  listening?: {
++    /** [ms] more of [song] have sounded; [play] once a listen, when it has earned it. */
++    heard(song: HeardSong, ms: number, play: boolean): void;
++    pause(): void;
++    /** The first [length] of each chart, five unless said. */
++    summary(period: ReplayPeriod, length?: number): Promise<ReplaySummary | null>;
++    /** Whether MusicBrainz may be asked for an artist's genres. */
++    genres(on: boolean): void;
++    /** Another device's listening arrived, or an artist's picture. */
++    onChange(callback: () => void): () => void;
++    onLookUp(find: (name: string) => Promise<{ image: string | null; browseId: string | null }>): () => void;
++  };
+   /** Last.fm, ListenBrainz and Resonance scrobbling (desktop/src/scrobble.ts). */
+   scrobbling?: {
+     snapshot(): Promise<ScrobbleSnapshot | null>;
+@@ -307,6 +349,69 @@ interface DesktopApi {
+ 
+ export type ScrobbleService = 'lastfm' | 'listenbrainz' | 'resonance';
+ 
++export interface ProfileChanges {
++  settings: Record<string, string | number | boolean>;
++  /** The whole list, in its order; null when it doesn't change. */
++  addons: { label: string; baseUrl: string; enabled: boolean; pickedQuality: string | null }[] | null;
++}
++
++/** Where the profile sync stands (desktop/src/profile/sync.ts). */
++export interface ProfileView {
++  status: 'unavailable' | 'off' | 'connected' | 'reconnect';
++  hasAccount: boolean;
++  email: string | null;
++  syncing: boolean;
++  lastSync: number | null;
++  problem: 'offline' | 'storage-full' | 'newer-version' | 'refused' | null;
++  signIn:
++    | { state: 'idle' | 'asking' | 'joining' }
++    | { state: 'code'; code: string; link: string }
++    | { state: 'refused'; declined: boolean };
++}
++
++export interface HeardSong {
++  id: string;
++  title: string;
++  /** The whole credit, as shown. */
++  artist: string;
++  artistId: string | null;
++  album: string | null;
++  albumId: string | null;
++  art: string | null;
++}
++
++export type ReplayPeriod = 'week' | 'month' | 'year' | 'always';
++
++interface Listening {
++  ms: number;
++  plays: number;
++}
++
++export interface ReplayEntry extends Listening {
++  title: string;
++  subtitle: string | null;
++  art: string | null;
++  browseId: string | null;
++}
++
++/** The charts of one period, on every device of the listener's (desktop/src/listening/summary.ts). */
++export interface ReplaySummary {
++  period: ReplayPeriod;
++  totalMs: number;
++  totalPlays: number;
++  songs: (HeardSong & Listening)[];
++  artists: ReplayEntry[];
++  albums: ReplayEntry[];
++  genres: ReplayEntry[];
++  distinctSongs: number;
++  distinctArtists: number;
++  distinctAlbums: number;
++  peakHour: number | null;
++  busiestDay: string | null;
++  busiestDayMs: number;
++  since: string | null;
++}
++
+ export interface ScrobbleTrack {
+   title: string;
+   artist: string;
+diff --git a/app/src/desktopConfigSync.ts b/app/src/desktopConfigSync.ts
+index eb961db..b947001 100644
+--- a/app/src/desktopConfigSync.ts
++++ b/app/src/desktopConfigSync.ts
+@@ -64,6 +64,7 @@ export function startConfigSync(): (() => void) | undefined {
+         disabled: s.disabled,
+         preferSyllables: s.preferSyllables,
+         offsetMs: s.offsetMs,
++        translateTo: s.translateTo,
+       },
+     });
+   };
+@@ -95,7 +96,7 @@ export function startConfigSync(): (() => void) | undefined {
+       }
+       const lyrics = saved?.lyrics;
+       if (lyrics && typeof lyrics === 'object') {
+-        const entry = lyrics as { order?: unknown; disabled?: unknown; preferSyllables?: unknown; offsetMs?: unknown };
++        const entry = lyrics as { order?: unknown; disabled?: unknown; preferSyllables?: unknown; offsetMs?: unknown; translateTo?: unknown };
+         useLyricsSettings.getState().hydrate({
+           ...(Array.isArray(entry.order) && {
+             order: orderedSources(entry.order.filter((id): id is LyricsSourceId => typeof id === 'string')),
+@@ -105,6 +106,7 @@ export function startConfigSync(): (() => void) | undefined {
+           }),
+           ...(typeof entry.preferSyllables === 'boolean' && { preferSyllables: entry.preferSyllables }),
+           ...(typeof entry.offsetMs === 'number' && Number.isFinite(entry.offsetMs) && { offsetMs: entry.offsetMs }),
++          ...(typeof entry.translateTo === 'string' && { translateTo: entry.translateTo }),
+         });
+       } else {
+         pushLyrics();
+diff --git a/app/src/lyrics/settings.ts b/app/src/lyrics/settings.ts
+index ef7fbc6..4d50c36 100644
+--- a/app/src/lyrics/settings.ts
++++ b/app/src/lyrics/settings.ts
+@@ -1,4 +1,5 @@
+ import { create } from 'zustand';
++import { isTranslationLanguage } from './languages';
+ import { LYRICS_SOURCES, orderedSources, type LyricsSourceId } from './sources';
+ 
+ export const MIN_LYRICS_OFFSET_MS = -5_000;
+@@ -36,16 +37,19 @@ interface LyricsSettings {
+   preferSyllables: boolean;
+   /** Positive values delay synced lyrics; negative values bring them forward. */
+   offsetMs: number;
++  /** What the translate button translates into; empty follows the app's language. */
++  translateTo: string;
+   setEnabled: (id: LyricsSourceId, on: boolean) => void;
+   move: (id: LyricsSourceId, by: -1 | 1) => void;
+   setPreferSyllables: (on: boolean) => void;
+   setOffsetMs: (ms: number) => void;
+-  hydrate: (saved: Partial<Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'offsetMs'>>) => void;
++  setTranslateTo: (code: string) => void;
++  hydrate: (saved: Partial<Saved>) => void;
+   reset: () => void;
+ }
+ 
+ const KEY = 'bitchord:lyrics';
+-type Saved = Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'offsetMs'>;
++type Saved = Pick<LyricsSettings, 'order' | 'disabled' | 'preferSyllables' | 'offsetMs' | 'translateTo'>;
+ const OFFERED = new Set<string>(LYRICS_SOURCES.map((s) => s.id));
+ 
+ const DEFAULTS: Saved = {
+@@ -53,6 +57,7 @@ const DEFAULTS: Saved = {
+   disabled: [],
+   preferSyllables: false,
+   offsetMs: 0,
++  translateTo: '',
+ };
+ 
+ function sanitize(saved: Partial<Saved>): Saved {
+@@ -61,6 +66,7 @@ function sanitize(saved: Partial<Saved>): Saved {
+     disabled: (saved.disabled ?? DEFAULTS.disabled).filter((id): id is LyricsSourceId => OFFERED.has(id)),
+     preferSyllables: typeof saved.preferSyllables === 'boolean' ? saved.preferSyllables : DEFAULTS.preferSyllables,
+     offsetMs: typeof saved.offsetMs === 'number' ? normalizeLyricsOffsetMs(saved.offsetMs) : DEFAULTS.offsetMs,
++    translateTo: typeof saved.translateTo === 'string' && isTranslationLanguage(saved.translateTo) ? saved.translateTo : DEFAULTS.translateTo,
+   };
+ }
+ 
+@@ -75,8 +81,8 @@ function load(): Saved {
+ export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
+   const save = (change: Partial<Saved>) => {
+     set(change);
+-    const { order, disabled, preferSyllables, offsetMs } = get();
+-    localStorage.setItem(KEY, JSON.stringify({ order, disabled, preferSyllables, offsetMs }));
++    const { order, disabled, preferSyllables, offsetMs, translateTo } = get();
++    localStorage.setItem(KEY, JSON.stringify({ order, disabled, preferSyllables, offsetMs, translateTo }));
+   };
+   return {
+     ...load(),
+@@ -94,9 +100,12 @@ export const useLyricsSettings = create<LyricsSettings>()((set, get) => {
+       const normalized = normalizeLyricsOffsetMs(value);
+       if (normalized !== get().offsetMs) save({ offsetMs: normalized });
+     },
++    setTranslateTo: (translateTo) => {
++      if (isTranslationLanguage(translateTo) && translateTo !== get().translateTo) save({ translateTo });
++    },
+     hydrate: (saved) => {
+       const current = get();
+-      save(sanitize({ order: current.order, disabled: current.disabled, preferSyllables: current.preferSyllables, offsetMs: current.offsetMs, ...saved }));
++      save(sanitize({ order: current.order, disabled: current.disabled, preferSyllables: current.preferSyllables, offsetMs: current.offsetMs, translateTo: current.translateTo, ...saved }));
+     },
+     reset: () => save({ order: DEFAULTS.order, disabled: DEFAULTS.disabled, preferSyllables: DEFAULTS.preferSyllables }),
+   };
+diff --git a/app/src/main.tsx b/app/src/main.tsx
+index b37010a..a18856b 100644
+--- a/app/src/main.tsx
++++ b/app/src/main.tsx
+@@ -3,9 +3,12 @@ import { StrictMode } from 'react';
+ import { createRoot } from 'react-dom/client';
+ import { createBrowserRouter, RouterProvider } from 'react-router';
+ import { queryClient } from '@/lib/queryClient';
++import { watchPage } from '@/playback/diagnostics';
+ import { routes } from '@/routes';
+ import '@/styles/global.css';
+ 
++watchPage();
++
+ const router = createBrowserRouter(routes);
+ 
+ createRoot(document.getElementById('root')!).render(
+diff --git a/app/src/pageRegistry.tsx b/app/src/pageRegistry.tsx
+index ec53c0d..b7f3f57 100644
+--- a/app/src/pageRegistry.tsx
++++ b/app/src/pageRegistry.tsx
+@@ -26,6 +26,8 @@ interface PageRoute {
+ export const pages: PageRoute[] = [
+   { path: '/home', load: () => import('@/pages/HomePage'), skeleton: <HomeSkeleton /> },
+   { path: '/new', load: () => import('@/pages/NewPage'), skeleton: <NewSkeleton /> },
++  { path: '/explore', load: () => import('@/pages/ExplorePage'), skeleton: <PlainSkeleton /> },
++  { path: '/radio', load: () => import('@/pages/RadioPage'), skeleton: <PlainSkeleton /> },
+   { path: '/search', load: () => import('@/pages/SearchPage'), skeleton: <SearchSkeleton /> },
+   { path: '/album/:id', load: () => import('@/pages/AlbumPage'), skeleton: <AlbumSkeleton /> },
+   { path: '/artist/:id', load: () => import('@/pages/ArtistPage'), skeleton: <ArtistSkeleton /> },
+@@ -39,9 +41,15 @@ export const pages: PageRoute[] = [
+   { path: '/settings/account', load: () => import('@/pages/AccountSettingsPage'), skeleton: <PlainSkeleton /> },
+   { path: '/settings/downloads', load: () => import('@/pages/DownloadsSettingsPage'), skeleton: <PlainSkeleton /> },
+   { path: '/settings/playback', load: () => import('@/pages/PlaybackSettingsPage'), skeleton: <PlainSkeleton /> },
++  { path: '/settings/equalizer', load: () => import('@/pages/EqualizerPage'), skeleton: <PlainSkeleton /> },
+   { path: '/settings/content', load: () => import('@/pages/ContentSettingsPage'), skeleton: <PlainSkeleton /> },
+   { path: '/settings/appearance', load: () => import('@/pages/AppearanceSettingsPage'), skeleton: <PlainSkeleton /> },
+   { path: '/settings/desktop', load: () => import('@/pages/DesktopSettingsPage'), skeleton: <PlainSkeleton /> },
++  { path: '/ai-playlist', load: () => import('@/pages/AiPlaylistPage'), skeleton: <PlainSkeleton /> },
++  { path: '/replay', load: () => import('@/pages/ReplayPage'), skeleton: <PlainSkeleton /> },
++  { path: '/settings/profile', load: () => import('@/pages/ProfilePage'), skeleton: <PlainSkeleton /> },
++  { path: '/settings/ai', load: () => import('@/pages/AiSettingsPage'), skeleton: <PlainSkeleton /> },
++  { path: '/settings/diagnostic-log', load: () => import('@/pages/DiagnosticLogPage'), skeleton: <PlainSkeleton /> },
+   { path: '/settings/addons', load: () => import('@/pages/AddonsPage'), skeleton: <PlainSkeleton /> },
+   { path: '/settings/discord', load: () => import('@/pages/DiscordSettingsPage'), skeleton: <PlainSkeleton /> },
+   { path: '/settings/scrobbling', load: () => import('@/pages/ScrobblingSettingsPage'), skeleton: <PlainSkeleton /> },
+diff --git a/app/src/pages/AddonsPage.tsx b/app/src/pages/AddonsPage.tsx
+index b2c86a6..40356ee 100644
+--- a/app/src/pages/AddonsPage.tsx
++++ b/app/src/pages/AddonsPage.tsx
+@@ -12,6 +12,7 @@ import {
+   addonName,
+   addonsEditor,
+   checkHealth,
++  clientFor,
+   DEFAULT_LENGTH_SLACK_SEC,
+   duplicateOf,
+   ensureAddonsLoaded,
+@@ -22,6 +23,7 @@ import {
+   type AddonConfig,
+   type AddonHealth,
+ } from '@/addons/store';
++import type { AddonActivity } from '@/addons/client';
+ import { Toggle } from './IntegrationSettings';
+ import { settingsUi } from './settingsStyles';
+ 
+@@ -102,11 +104,26 @@ export default function AddonsPage() {
+           An addon is a server you host or were given a link to. BitChord asks it for songs over plain HTTP; no code is downloaded or run.
+           Addons are asked in this order, before YouTube Music.
+         </p>
++        <p className={settingsUi.footer}>
++          Some addons take only a certain number of searches a day. Past that, songs play from YouTube, in AAC, until the count
++          starts again. With a second account on the same addon, BitChord moves to it by itself.
++        </p>
+       </div>
+     </div>
+   );
+ }
+ 
++const clock = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
++
++/**
++ * What an addon answered to the last real request, when that outranks its
++ * manifest: at its limit, or its server down. Null leaves the word to [healthLine].
++ */
++function limitLine({ atLimit, limitEnds, downUntil }: AddonActivity): string | null {
++  if (atLimit) return limitEnds ? `Request limit reached · tries again at ${clock(limitEnds)}` : 'Request limit reached';
++  return downUntil ? `Not answering · tries again at ${clock(downUntil)}` : null;
++}
++
+ function healthLine(health: AddonHealth | undefined, pending: boolean): { text: string; tone: string } {
+   if (pending || !health) return { text: 'Checking…', tone: 'text-secondary' };
+   if (health.kind === 'ok') return { text: health.detail ? `Working · ${health.detail}` : 'Working', tone: 'text-secondary' };
+@@ -122,8 +139,24 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
+     staleTime: 60_000,
+     enabled: source.enabled,
+   });
+-  const line = source.enabled ? healthLine(health.data, health.isFetching) : { text: 'Off', tone: 'text-secondary' };
+-  const dot = !source.enabled ? 'bg-tertiary' : health.data?.kind === 'ok' ? 'bg-green' : health.data?.kind === 'rejected' ? 'bg-red' : 'bg-tertiary';
++  // Read from what is known, asking nothing, so a limit reached or lifted while the page is open shows.
++  const activity = useQuery({
++    queryKey: ['addons', 'activity', source.id, source.baseUrl, source.pickedQuality],
++    queryFn: async () => {
++      await clientFor(source).refreshAllowance();
++      return clientFor(source).activity();
++    },
++    refetchInterval: 5_000,
++    enabled: source.enabled,
++  }).data;
++  const limit = source.enabled && activity && health.data?.kind !== 'rejected' ? limitLine(activity) : null;
++  const line = !source.enabled
++    ? { text: 'Off', tone: 'text-secondary' }
++    : limit
++      ? { text: limit, tone: 'text-primary' }
++      : healthLine(health.data, health.isLoading);
++  const left = source.enabled ? activity?.allowance : null;
++  const dot = !source.enabled ? 'bg-tertiary' : limit ? 'bg-[#ff9f0a]' : health.data?.kind === 'ok' ? 'bg-green' : health.data?.kind === 'rejected' ? 'bg-red' : 'bg-tertiary';
+   let host = '';
+   try {
+     host = new URL(source.baseUrl).host;
+@@ -139,6 +172,11 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
+           <span className="truncate">{addonName(source)}</span>
+           <span className={`${settingsUi.rowDetail} truncate`}>{host}</span>
+           <span className={`${settingsUi.rowDetail} ${line.tone}`}>{line.text}</span>
++          {left && (
++            <span className={settingsUi.rowDetail}>
++              {`${Math.floor(left.remainingToday)} of ${left.dailyLimit} searches left today`}
++            </span>
++          )}
+           {source.bitchordAuth === true && <span className={settingsUi.rowDetail}>Asks for BitChord verification</span>}
+         </div>
+       </div>
+diff --git a/app/src/pages/AppearanceSettingsPage.tsx b/app/src/pages/AppearanceSettingsPage.tsx
+index 4e1c340..9f42672 100644
+--- a/app/src/pages/AppearanceSettingsPage.tsx
++++ b/app/src/pages/AppearanceSettingsPage.tsx
+@@ -1,7 +1,8 @@
+-﻿import { lazy, Suspense, useEffect, useState } from 'react';
+-import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
++﻿import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
++import { AudioLines, ChevronRight, Gauge, Languages, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
+ import { config } from '@/config';
+ import { PageHeader } from '@/components/PageHeader';
++import { Select } from '@/components/Select';
+ import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
+ import {
+   checkSignatureHealth,
+@@ -11,6 +12,7 @@ import {
+ } from '@/data/artistSignature';
+ import { useExtension } from '@/extension/useExtension';
+ import { queryClient } from '@/lib/queryClient';
++import { appLanguage, languageName, translationLanguages } from '@/lyrics/languages';
+ import { useLyricsSettings } from '@/lyrics/settings';
+ import { AppleMusicToggles, LyricSourcesAccess, Toggle } from './IntegrationSettings';
+ import { settingsUi } from './settingsStyles';
+@@ -35,7 +37,7 @@ const MOTION_QUALITY_OPTIONS: { value: MotionQuality; label: string }[] = [
+   { value: 'low', label: 'Low' },
+ ];
+ 
+-function SegmentedPills<T extends string>({
++export function SegmentedPills<T extends string>({
+   label,
+   value,
+   options,
+@@ -192,7 +194,11 @@ export default function AppearanceSettingsPage() {
+   const motion = useAppleSettings((s) => s.motion);
+   const motionQuality = useAppleSettings((s) => s.motionQuality);
+   const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
+-  const { preferSyllables, setPreferSyllables } = useLyricsSettings();
++  const { preferSyllables, setPreferSyllables, translateTo, setTranslateTo } = useLyricsSettings();
++  const languages = useMemo(
++    () => [{ value: '', label: `App language (${languageName(appLanguage())})` }, ...translationLanguages()],
++    [],
++  );
+ 
+   return (
+     <div className={settingsUi.centered}>
+@@ -269,6 +275,14 @@ export default function AppearanceSettingsPage() {
+             checked={preferSyllables}
+             onChange={setPreferSyllables}
+           />
++          <div className={`${settingsUi.row} gap-4`}>
++            <span className={settingsUi.rowIcon} aria-hidden="true"><Languages size={18} /></span>
++            <span className={settingsUi.rowText}>
++              <span>Translation language</span>
++              <span className={settingsUi.rowDetail}>The language the translate button turns lyrics into.</span>
++            </span>
++            <Select label="Translation language" value={translateTo} options={languages} onChange={setTranslateTo} />
++          </div>
+         </section>
+       </div>
+       {lyrics && (
+diff --git a/app/src/pages/ArtistPage.tsx b/app/src/pages/ArtistPage.tsx
+index 85bdaa8..77dc465 100644
+--- a/app/src/pages/ArtistPage.tsx
++++ b/app/src/pages/ArtistPage.tsx
+@@ -140,7 +140,7 @@ function pickLatestRelease(shelves: Shelf[]): MusicItem | null {
+ }
+ 
+ function extractSongCount(meta: string | undefined, trackCount: number | undefined): string | null {
+-  const match = meta?.match(/\b(\d+)\s+songs?\b/i);
++  const match = meta?.match(/\b(\d+)\s+(?:songs?|bran[io])\b/i);
+   if (match) {
+     const count = Number(match[1]);
+     return `${count} ${count === 1 ? 'song' : 'songs'}`;
+diff --git a/app/src/pages/ContentSettingsPage.tsx b/app/src/pages/ContentSettingsPage.tsx
+index b0a509b..baf0e0c 100644
+--- a/app/src/pages/ContentSettingsPage.tsx
++++ b/app/src/pages/ContentSettingsPage.tsx
+@@ -1,13 +1,16 @@
+-import { Music } from 'lucide-react';
++import { ChartNoAxesColumn, Music } from 'lucide-react';
+ import { PageHeader } from '@/components/PageHeader';
++import { desktop } from '@/desktop';
++import { useReplaySettings } from '@/playback/listening';
+ import { usePlayer } from '@/state/player';
+ import { Toggle } from './IntegrationSettings';
+ import { settingsUi } from './settingsStyles';
+ 
+-/** Content preference: music-only playback. */
++/** Content preference: music-only playback, and the Replay's genres. */
+ export default function ContentSettingsPage() {
+   const preferMusicOnly = usePlayer((s) => s.preferMusicOnly);
+   const setPreferMusicOnly = usePlayer.getState().setPreferMusicOnly;
++  const { genres, setGenres } = useReplaySettings();
+ 
+   return (
+     <div className={settingsUi.centered}>
+@@ -21,6 +24,15 @@ export default function ContentSettingsPage() {
+             checked={preferMusicOnly}
+             onChange={setPreferMusicOnly}
+           />
++          {desktop?.listening && (
++            <Toggle
++              label="Genres in Replay"
++              detail="Asks MusicBrainz for the genres of the artists you listen to. Only the artist’s name is sent."
++              icon={<ChartNoAxesColumn size={18} />}
++              checked={genres}
++              onChange={setGenres}
++            />
++          )}
+         </section>
+       </div>
+     </div>
+diff --git a/app/src/pages/DownloadsPage.test.tsx b/app/src/pages/DownloadsPage.test.tsx
+index dfd78ad..e9c09c8 100644
+--- a/app/src/pages/DownloadsPage.test.tsx
++++ b/app/src/pages/DownloadsPage.test.tsx
+@@ -153,7 +153,7 @@ afterEach(() => {
+ });
+ 
+ describe('Sidebar Downloads placement', () => {
+-  it('places Downloads right below Made for You inside Library', () => {
++  it('places Downloads inside Library, below the main pages', () => {
+     act(() => {
+       root.render(
+         <QueryClientProvider client={queryClient}>
+@@ -168,10 +168,11 @@ describe('Sidebar Downloads placement', () => {
+       text: a.textContent?.trim(),
+       href: a.getAttribute('href'),
+     }));
+-    const madeIdx = links.findIndex((l) => l.text === 'Made for You');
++    // The mixes made for the account are in Radio, as on the phone.
++    const radioIdx = links.findIndex((l) => l.text === 'Radio');
+     const dlIdx = links.findIndex((l) => l.text === 'Downloads');
+-    expect(madeIdx).toBeGreaterThan(-1);
+-    expect(dlIdx).toBe(madeIdx + 1);
++    expect(radioIdx).toBeGreaterThan(-1);
++    expect(dlIdx).toBeGreaterThan(radioIdx);
+     expect(links[dlIdx]!.href).toBe('/downloads');
+ 
+     // Downloads stays reachable under Library even when signed out.
+diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
+index f373a9d..0c52972 100644
+--- a/app/src/pages/PlaybackSettingsPage.tsx
++++ b/app/src/pages/PlaybackSettingsPage.tsx
+@@ -1,4 +1,4 @@
+-import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
++import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, Music4, RefreshCw, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
+ import { useEffect, useMemo } from 'react';
+ import { PageHeader } from '@/components/PageHeader';
+ import { Select } from '@/components/Select';
+@@ -14,6 +14,10 @@ import {
+   useExclusiveSupported,
+   useSetDesktopSettings,
+ } from '@/desktop';
++import { useLoudness } from '@/playback/loudness';
++import { useSkipSilence } from '@/playback/skipSilence/store';
++import { useSpeed } from '@/playback/speed';
++import { QUALITY_STEPS, useQuality, type QualityStep } from '@/playback/quality';
+ import { useParty } from '@/party/listenTogether';
+ import { AUTOMIX_BARS } from '@/playback/automix/choices';
+ import { useTurnOnAutomix } from '@/shell/AutomixWarning';
+@@ -21,9 +25,19 @@ import { BitPerfectMark } from '@/shell/QualityBadge';
+ import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
+ import { useKaraoke } from '@/playback/karaoke/store';
+ import { Toggle } from './IntegrationSettings';
++import { useEqualizer } from '@/playback/equalizer/store';
+ import { KaraokeToggle, ModelsRow } from './ModelSettings';
++import { LinkRow } from './SettingsPage';
+ import { settingsUi } from './settingsStyles';
+ 
++const QUALITY_LABEL: Record<QualityStep, string> = { LOSSLESS: 'Lossless', HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low' };
++const QUALITY_DETAIL: Record<QualityStep, string> = {
++  LOSSLESS: 'FLAC from your addons, from CD quality up to 24-bit/192 kHz. About 450 MB an hour, 1 GB or more in Hi-Res.',
++  HIGH: 'Compressed at 256 to 320 kbps, from your addons. About 115 to 145 MB an hour.',
++  MEDIUM: 'YouTube Music only, usually about 130 kbps. About 60 MB an hour.',
++  LOW: 'YouTube Music at its smallest, about 64 kbps. About 30 MB an hour.',
++};
++
+ const AUTO_EXTERNAL_VALUE = '__auto__';
+ 
+ function formatRateKhz(hz: number): string {
+@@ -40,10 +54,15 @@ export default function PlaybackSettingsPage() {
+   const automixBars = usePlayer((s) => s.automixBars);
+   const automixSameAlbum = usePlayer((s) => s.automixSameAlbum);
+   const showNerdStats = usePlayer((s) => s.showNerdStats);
++  const quality = useQuality((s) => s.step);
+   const syncSong = usePlayer((s) => s.syncSong);
+   const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setAutomixSameAlbum, setShowNerdStats, setSyncSong } = usePlayer.getState();
+   const automixWarning = useTurnOnAutomix();
+   const karaokeOn = useKaraoke((s) => s.on);
++  const loudness = useLoudness((s) => s.on);
++  const skipSilence = useSkipSilence((s) => s.on);
++  const speed = useSpeed((s) => s.speed);
++  const equalizerOn = useEqualizer((s) => s.enabled);
+ 
+   const settings = useDesktopSettings();
+   const set = useSetDesktopSettings();
+@@ -127,6 +146,40 @@ export default function PlaybackSettingsPage() {
+       <PageHeader title="Playback" back fallback="/settings" />
+       <div className={settingsUi.body}>
+         <section className={settingsUi.group}>
++          <label className={settingsUi.controlRow}>
++            <span className={settingsUi.rowIcon} aria-hidden="true">
++              <Music4 size={18} />
++            </span>
++            <span className={settingsUi.rowText}>
++              <span>Audio Quality</span>
++              <span className={settingsUi.rowDetail}>{QUALITY_DETAIL[quality]}</span>
++            </span>
++            <Select
++              label="Audio Quality"
++              value={quality}
++              options={QUALITY_STEPS.map((step) => ({ value: step, label: QUALITY_LABEL[step] }))}
++              onChange={useQuality.getState().setStep}
++            />
++          </label>
++          <LinkRow to="/settings/equalizer" icon={<span className={settingsUi.rowIcon}><SlidersHorizontal size={18} /></span>} title="Equalizer" value={equalizerOn ? 'On' : 'Off'} />
++        </section>
++        <section className={`${settingsUi.group} mt-5`}>
++          <Toggle
++            label="Loudness normalization"
++            detail={mixerBypassed ? 'Unavailable while Bit-Perfect DAC output is active' : 'Levels every track to the same loudness'}
++            icon={<Volume2 size={18} />}
++            checked={loudness}
++            disabled={mixerBypassed}
++            onChange={useLoudness.getState().setOn}
++          />
++          <Toggle
++            label="Skip silence"
++            detail={mixerBypassed ? 'Unavailable while Bit-Perfect DAC output is active' : 'Trim gaps longer than a second'}
++            icon={<VolumeX size={18} />}
++            checked={skipSilence}
++            disabled={mixerBypassed}
++            onChange={useSkipSilence.getState().setOn}
++          />
+           <Toggle
+             label="AutoPlay"
+             detail="When the queue ends, keep playing similar music."
+@@ -163,6 +216,8 @@ export default function PlaybackSettingsPage() {
+             detail={
+               karaokeOn && automix
+                 ? 'Stopped while Karaoke is on.'
++                : speed !== 1 && automix
++                  ? 'Stopped while the playback speed isn’t normal.'
+                 : 'Beat-matched DJ blends between songs. Overrides Crossfade.'
+             }
+             icon={<AudioWaveform size={18} />}
+diff --git a/app/src/pages/SettingsPage.test.tsx b/app/src/pages/SettingsPage.test.tsx
+index 518efde..2da1a1c 100644
+--- a/app/src/pages/SettingsPage.test.tsx
++++ b/app/src/pages/SettingsPage.test.tsx
+@@ -76,6 +76,10 @@ describe('SettingsPage colophon', () => {
+ 
+     const githubLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'GitHub')!;
+     act(() => githubLink.click());
++    expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/tcvrf1266-cell/BitChord-iOS');
++
++    const originalLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'BitChord-PC')!;
++    act(() => originalLink.click());
+     expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/TeamBitChord/BitChord-PC');
+ 
+     const devLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'Developer')!;
+diff --git a/app/src/playback/trackLog.ts b/app/src/playback/trackLog.ts
+index 2b0482f..68885e4 100644
+--- a/app/src/playback/trackLog.ts
++++ b/app/src/playback/trackLog.ts
+@@ -1,9 +1,11 @@
+ import { create } from 'zustand';
++import { desktop } from '@/desktop';
+ 
+ /**
+  * The web counterpart of the app's TrackLog: every step of resolving and
+  * playing a track, tagged with the track it's about, for the debug panel
+- * (prompt §5.2). Kept in memory only, capped.
++ * (prompt §5.2). Kept in memory, capped; the desktop app also writes it to
++ * the diagnostic log, where each line has a category (desktop/src/diagnostics.ts).
+  */
+ export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+ 
+@@ -31,11 +33,15 @@ export const useTrackLog = create<TrackLogState>()((set) => ({
+ 
+ let nextId = 0;
+ 
+-function push(level: LogLevel, message: string, about: string | null) {
++const LETTER = { debug: 'D', info: 'I', warn: 'W', error: 'E' } as const;
++
++function push(level: LogLevel, message: string, about: string | null, category = 'Track') {
+   const line: LogLine = { id: nextId++, t: performance.now(), level, about, message };
+   useTrackLog.setState((s) => ({
+     lines: s.lines.length >= MAX_LINES ? [...s.lines.slice(-MAX_LINES + 1), line] : [...s.lines, line],
+   }));
++  // YouTube's own visitor id also passes for something a line is about: not for a file that is handed over.
++  desktop?.diagnostics?.line(LETTER[level], category, about && about.length <= 64 ? about : null, message);
+   const tag = about ? `[${about}] ` : '';
+   const out = level === 'error' ? console.error : level === 'warn' ? console.warn : console.debug;
+   out(`BitChord ${tag}${message}`);
+@@ -48,6 +54,10 @@ export const trackLog = {
+   e: (message: string, about: string | null = null) => push('error', message, about),
+ };
+ 
++/** A line under one of the diagnostic log's own headings: Glitch, Mark, Playback, Health, Network. */
++export const logTo = (category: string, level: LogLevel, message: string, about: string | null = null) =>
++  push(level, message, about, category);
++
+ /** Runs [block], logging how long it took whatever the outcome (StreamResolver's `timed`). */
+ export async function timed<T>(label: string, about: string | null, block: () => Promise<T>): Promise<T> {
+   const start = performance.now();
+diff --git a/app/src/playback/youtube/engine.ts b/app/src/playback/youtube/engine.ts
+index 31617b1..7af4f4b 100644
+--- a/app/src/playback/youtube/engine.ts
++++ b/app/src/playback/youtube/engine.ts
+@@ -9,6 +9,8 @@ import { botguard } from './botguard';
+ import { config } from '@/config';
+ import { desktop } from '@/desktop';
+ import { ytAuthSnapshot } from '@/extension/useYtAuth';
++import { useLoudness } from '@/playback/loudness';
++import { addonTier, qualityStep, youtubeMaxKbps } from '@/playback/quality';
+ import {
+   clearExclusiveFallbackReason,
+   isEligibleAddonStreamForExclusive,
+@@ -19,7 +21,7 @@ import {
+   setActiveExclusivePlayhead,
+   startExclusiveForAddon,
+ } from '@/playback/exclusiveTransport';
+-import { isLossless, summary } from '@/addons/format';
++import { isLossless, summary, type StreamFormat } from '@/addons/format';
+ import { mimeTypeFor, MEDIA_SCHEME, proxied } from '@/addons/media';
+ import { addonStreamFor, clearAddonLookups, isAddonKey, streamForKey, type ResolvedAddonStream } from '@/addons/resolve';
+ import { activeAddons, ensureAddonsLoaded, lengthSlackSec, useAddons } from '@/addons/store';
+@@ -101,6 +103,9 @@ export interface TrackMeta {
+  */
+ const LOOKUP_TIMEOUT_MS = 15_000;
+ 
++/** The iPhone's wait before asking for a missing loudness figure. */
++const LOUDNESS_LOOKUP_DELAY_MS = 6_000;
++
+ export interface LoadOptions {
+   startSec?: number;
+   autoplay?: boolean;
+@@ -219,6 +224,7 @@ export class YouTubeEngine {
+   private proxyMedia = false;
+   /** The addon stream playing, for recovering from its failure. */
+   private addonPlaying: { key: string; meta: TrackMeta | null; retried: boolean } | null = null;
++  private addonFormat: StreamFormat | null = null;
+   /** A YouTube Music track playing YouTube's own copy: what a second look searches with, and the bitrate it has to beat. */
+   private onYouTube: { videoId: string; meta: TrackMeta; kbps: number | null } | null = null;
+   /** A local downloaded audio file is attached directly to this.audio (Shaka detached). */
+@@ -252,6 +258,9 @@ export class YouTubeEngine {
+   private trackAbort: AbortController | null = null;
+   private preferredCodecs: string[];
+ 
++  /** The track this deck holds or is loading. */
++  videoId: string | null = null;
++
+   /** Raised when a track can't be played at all, after every fallback. */
+   onFatal: (videoId: string, message: string, permanent: boolean) => void = () => {};
+   /** Raised when the engine moved a track to another client mid-playback. */
+@@ -457,6 +466,7 @@ export class YouTubeEngine {
+   ): Promise<LoadedTrack> {
+     const generation = ++this.generation;
+     this.loading = true;
++    this.videoId = videoId;
+     this.allowExclusive = allowExclusive;
+     this.abandonTrack();
+     const started = performance.now();
+@@ -661,10 +671,25 @@ export class YouTubeEngine {
+       }
+       throw error;
+     } finally {
+-      if (generation === this.generation) this.loading = false;
++      if (generation === this.generation) {
++        this.loading = false;
++        void this.learnLoudness(videoId, generation);
++      }
+     }
+   }
+ 
++  /** An addon's copy or a file on disk doesn't say how loud it is: YouTube's figure for the recording does. */
++  private async learnLoudness(videoId: string, generation: number) {
++    if (isAddonKey(videoId) || videoId.startsWith('disk:') || !navigator.onLine) return;
++    // After the start, not during it: by then YouTube has usually answered anyway.
++    await sleep(LOUDNESS_LOOKUP_DELAY_MS);
++    const { on, figures } = useLoudness.getState();
++    if (!on || figures.has(videoId) || generation !== this.generation) return;
++    await getInnertube()
++      .then((yt) => resolvePlayer(yt, videoId))
++      .catch((error: unknown) => trackLog.d(`no loudness figure: ${describe(error)}`, videoId));
++  }
++
+   private checkCurrent(generation: number) {
+     if (generation !== this.generation) throw new SupersededError('Replaced by a newer load');
+   }
+@@ -834,6 +859,7 @@ export class YouTubeEngine {
+   ): Promise<LoadedTrack> {
+     const generation = ++this.generation;
+     this.loading = true;
++    this.videoId = videoId;
+     this.allowExclusive = allowExclusive;
+     this.abandonTrack();
+     try {
+@@ -886,6 +912,7 @@ export class YouTubeEngine {
+       this.direct = null;
+       this.onYouTube = null;
+       this.addonPlaying = { key, meta, retried: false };
++      this.addonFormat = stream.format;
+ 
+       const nativeState = exclusive.state;
+       const durationSec = meta?.durationSec ?? stream.durationSec ?? Math.round(nativeState.durationSec || 0);
+@@ -1041,6 +1068,43 @@ export class YouTubeEngine {
+     return swapped;
+   }
+ 
++  /**
++   * The Audio quality setting changed while a song plays. YouTube's own copy
++   * changes size in place, and a raised step has the addons looked at again;
++   * an addon's copy that is now more than the setting asks for gives way to
++   * YouTube's, from where High looks for the addon's smaller one.
++   *
++   * @returns what YouTube's copy plays at from now on; null when that isn't what changed.
++   */
++  qualityChanged(): { format: string; stream: StreamStats } | null {
++    if (this.loading || this.reverting) return null;
++    const tier = addonTier();
++    const playing = this.addonPlaying;
++    if (playing && !isAddonKey(playing.key)) {
++      const lossless = this.addonFormat && isLossless(this.addonFormat) === true;
++      // A step back up from the smaller copy looks for the big one; what already fits stays.
++      const fits = tier !== null && (tier === 'LOSSLESS' ? lossless : !lossless);
++      if (fits) return null;
++      trackLog.i(`quality step now ${qualityStep()}; loading the song again`, playing.key);
++      const { key, meta } = playing;
++      this.load(key, { startSec: this.currentTimeSec(), autoplay: !this.isPaused(), meta, allowExclusive: this.allowExclusive })
++        .then((track) => this.onRecovered(track))
++        .catch((failure: unknown) => {
++          if (failure instanceof SupersededError) return;
++          void this.stop();
++          this.onFatal(key, describe(failure), failure instanceof UnplayableError);
++        });
++      return null;
++    }
++    const on = this.onYouTube;
++    if (!on || !this.player) return null;
++    trackLog.i(`quality step now ${qualityStep()}`, on.videoId);
++    const { label, stats } = this.selectAudio(this.player);
++    on.kbps = stats.bitrateKbps;
++    if (tier && !isPinned(on.videoId)) void this.secondLook(on.videoId, on.meta, on.kbps, null, false);
++    return { format: label, stream: { ...stats, mode: this.adapter ? 'SABR' : 'direct' } };
++  }
++
+   /**
+    * "Revert to original": the playing substitute back to YouTube's own
+    * upload, where it is, and kept there (no lookup or second look) until the
+@@ -1099,6 +1163,7 @@ export class YouTubeEngine {
+     this.proxyMedia = true;
+     this.onYouTube = null;
+     this.addonPlaying = { key, meta, retried: this.addonPlaying?.key === key ? this.addonPlaying.retried : false };
++    this.addonFormat = resolved.format;
+     // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
+     this.audio.muted = !autoplay;
+ 
+@@ -1388,7 +1453,7 @@ export class YouTubeEngine {
+       addon: null,
+       format,
+       stream: { ...selected.stats, mode },
+-      loudnessDb: info.player_config?.audio_config?.loudness_db ?? null,
++      loudnessDb: useLoudness.getState().figures.get(videoId) ?? null,
+     };
+   }
+ 
+@@ -1517,8 +1582,13 @@ export class YouTubeEngine {
+     });
+   }
+ 
+-  /** Picks Opus 251 (else AAC 140): the preferred codec's highest bitrate, avoiding DRC renditions. */
++  /**
++   * Picks Opus 251 (else AAC 140): the preferred codec's highest bitrate the
++   * Audio quality setting allows (its lowest, when none is that small), avoiding DRC renditions.
++   */
+   private selectAudio(player: shaka.Player): { label: string; stats: Omit<StreamStats, 'mode'> } {
++    const max = youtubeMaxKbps();
++    const kbps = (t: shaka.extern.Track) => (t.audioBandwidth ?? t.bandwidth) / 1000;
+     const tracks = player.getVariantTracks().filter((t) => !/drc/i.test(t.originalAudioId ?? ''));
+     const statsOf = (t: shaka.extern.Track) => ({
+       codec: codecName(t.audioCodec),
+@@ -1528,9 +1598,8 @@ export class YouTubeEngine {
+       channels: t.channelsCount,
+     });
+     for (const codec of this.preferredCodecs) {
+-      const best = tracks
+-        .filter((t) => t.audioCodec?.startsWith(codec))
+-        .sort((a, b) => (b.audioBandwidth ?? b.bandwidth) - (a.audioBandwidth ?? a.bandwidth))[0];
++      const sizes = tracks.filter((t) => t.audioCodec?.startsWith(codec)).sort((a, b) => kbps(b) - kbps(a));
++      const best = max === null ? sizes[0] : (sizes.find((t) => kbps(t) <= max) ?? sizes.at(-1));
+       if (best) {
+         if (!best.active) player.selectVariantTrack(best, true);
+         const itag = (best.originalAudioId ?? '').split('-')[0];
+diff --git a/app/src/playback/youtube/innertube.ts b/app/src/playback/youtube/innertube.ts
+index e5a4464..d498826 100644
+--- a/app/src/playback/youtube/innertube.ts
++++ b/app/src/playback/youtube/innertube.ts
+@@ -1,3 +1,4 @@
++import { speaksItalian } from '@/i18n/t';
+ import type { Innertube, Types } from 'youtubei.js/web';
+ import { getBridge } from '@/extension/bridge';
+ import { ensureYtAuth, identityOf, noteMusicIdentity } from '@/extension/useYtAuth';
+@@ -205,6 +206,8 @@ async function create(fetch: typeof globalThis.fetch = simpleRequestFetch): Prom
+       cache: new UniversalCache(true),
+       fetch,
+       retrieve_player: true,
++      // Titles, shelves and results as a listener from here gets them.
++      lang: speaksItalian() ? 'it' : 'en',
+     });
+     const client = yt.session.context.client;
+     trackLog.i(
+diff --git a/app/src/playback/youtube/premium.ts b/app/src/playback/youtube/premium.ts
+index 535689a..52b7289 100644
+--- a/app/src/playback/youtube/premium.ts
++++ b/app/src/playback/youtube/premium.ts
+@@ -1,5 +1,6 @@
+ import { create } from 'zustand';
+ import { ytAuthSnapshot } from '@/extension/useYtAuth';
++import { youtubeMaxKbps } from '@/playback/quality';
+ 
+ /**
+  * AppSettings.youtubePremiumAudio: the listener's word that their YouTube
+@@ -29,5 +30,5 @@ export const useYoutubePremium = create<PremiumState>()((set) => ({
+ 
+ /** Whether a YouTube resolve should start signed in for Premium's Opus: the setting is on and there's a session to use. */
+ export function premiumRouteActive(): boolean {
+-  return useYoutubePremium.getState().enabled && ytAuthSnapshot().signedIn;
++  return useYoutubePremium.getState().enabled && youtubeMaxKbps() === null && ytAuthSnapshot().signedIn;
+ }
+diff --git a/app/src/playback/youtube/resolver.ts b/app/src/playback/youtube/resolver.ts
+index 469b19c..5e4f5d2 100644
+--- a/app/src/playback/youtube/resolver.ts
++++ b/app/src/playback/youtube/resolver.ts
+@@ -1,4 +1,5 @@
+ import type { ApiResponse, Innertube, YT } from 'youtubei.js/web';
++import { noteLoudness } from '../loudness';
+ import { trackLog } from '../trackLog';
+ import { botguard } from './botguard';
+ 
+@@ -181,7 +182,7 @@ export async function playerRequest(
+ }
+ 
+ /** Why a playability status is a verdict on the track rather than on the client, or null if it isn't. */
+-const AGE_GATE = /confirm your age|age-restricted|inappropriate for some users|sign in to confirm/;
++const AGE_GATE = /confirm your age|age-restricted|inappropriate for some users|sign in to confirm|limiti di età|conferma la tua età|non appropriato/;
+ 
+ function permanentReason(status: string | undefined, reason: string | undefined, signedIn: boolean): string | null {
+   const text = (reason ?? '').toLowerCase();
+@@ -190,14 +191,24 @@ function permanentReason(status: string | undefined, reason: string | undefined,
+       ? 'YouTube won’t serve this age-restricted track to this account. Check the account’s age is verified on YouTube.'
+       : 'This track is age-restricted. Sign in to YouTube Music in this browser to play it.';
+   }
+-  if (/country|region/.test(text)) return 'This track isn’t available in your country';
+-  if (/private/.test(text)) return 'This track is private';
+-  if (/terminated/.test(text)) return 'The channel behind this track was terminated';
++  if (/country|region|paese/.test(text)) return 'This track isn’t available in your country';
++  if (/private|privato/.test(text)) return 'This track is private';
++  if (/terminated|chiuso|chiusura/.test(text)) return 'The channel behind this track was terminated';
+   if (/premium/.test(text)) return 'This track needs YouTube Music Premium';
+-  if (status === 'ERROR' && /removed|no longer available|does not exist/.test(text)) return 'This track was removed from YouTube';
++  if (status === 'ERROR' && /removed|no longer available|does not exist|rimosso|non è più disponibile|non esiste/.test(text)) return 'This track was removed from YouTube';
+   return null;
+ }
+ 
++/** Loudness the iPhone levels songs to. YouTube's clients each answer against a level of their own (-14 or -7). */
++const COMMON_LKFS = -14;
++
++function loudnessOf(info: YT.VideoInfo): number | null {
++  const lkfs =
++    info.streaming_data?.adaptive_formats.find((f) => f.track_absolute_loudness_lkfs !== undefined)?.track_absolute_loudness_lkfs ??
++    info.player_config?.audio_config?.perceptual_loudness_db;
++  return lkfs === undefined ? null : lkfs - COMMON_LKFS;
++}
++
+ /**
+  * Walks the clients until one answers OK. Each refusal is logged; if every
+  * client refuses for a reason that is about the track, the verdict is
+@@ -231,7 +242,9 @@ export async function resolvePlayer(
+       const streaming = info.streaming_data;
+       const playable = !!streaming?.server_abr_streaming_url || !!streaming?.adaptive_formats.some((f) => f.has_audio && !f.has_video);
+       if (status === 'OK' && playable) {
+-        trackLog.d(`${client}${signed ? ' (signed in)' : ''} answered OK in ${ms}ms`, videoId);
++        const loudnessDb = loudnessOf(info);
++        noteLoudness(videoId, loudnessDb);
++        trackLog.d(`${client}${signed ? ' (signed in)' : ''} answered OK in ${ms}ms, loudness ${loudnessDb?.toFixed(1) ?? '?'} dB`, videoId);
+         return { videoId, client, info, yt, signed };
+       }
+       const reason = info.playability_status?.reason ?? (status === 'OK' ? 'no audio stream in the response' : status ?? 'no status');
+diff --git a/app/src/shell/AppShell.tsx b/app/src/shell/AppShell.tsx
+index 7c96ce4..cdb9369 100644
+--- a/app/src/shell/AppShell.tsx
++++ b/app/src/shell/AppShell.tsx
+@@ -4,6 +4,7 @@ import { startPartySync } from '@/party/partySync';
+ import { startConnect } from '@/connect/session';
+ import { useDiscordPresence } from '@/playback/discordPresence';
+ import { startHistoryReporting } from '@/playback/historyReporting';
++import { startListening } from '@/playback/listening';
+ import { startLivePresence } from '@/playback/livePresence';
+ import { startScrobbling } from '@/playback/scrobbling';
+ import { Outlet, useNavigate } from 'react-router';
+@@ -13,6 +14,7 @@ import { useExtension } from '@/extension/useExtension';
+ import { isMobileBrowser } from '@/lib/platform';
+ import { useUi } from '@/state/ui';
+ import { startConfigSync } from '@/desktopConfigSync';
++import { startProfile } from '@/profile';
+ import { useDesktopPlaybackSync } from '@/desktopPlaybackSync';
+ import { useKeyboardShortcuts } from './useKeyboardShortcuts';
+ import { Banner, bannerButtonClass } from './Banner';
+@@ -58,10 +60,13 @@ export function AppShell() {
+   useEffect(() => startHistoryReporting(), []);
+   // Desktop app: Last.fm, ListenBrainz and Resonance (Settings › Account & Integrations › Scrobbling).
+   useEffect(() => startScrobbling(), []);
++  // Desktop app: what was listened to, for the Replay.
++  useEffect(() => startListening(), []);
+   // Counts this tab in the "listening now" figure beside the phone and PC apps.
+   useEffect(() => startLivePresence(), []);
+   // Desktop app: mirror settings into the user's Music folder config file.
+   useEffect(() => startConfigSync(), []);
++  useEffect(() => startProfile(), []);
+   // Desktop app: BitChord Connect, phones running BitChord on this network.
+   useEffect(() => startConnect(), []);
+   // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
+@@ -139,7 +144,9 @@ export function AppShell() {
+       {/* Frameless window drag region for the desktop app. */}
+       {config.desktop && (
+         <div
+-          className="fixed inset-x-0 top-0 z-(--z-web-chrome) h-8"
++          // The system moves the window by this strip; the page itself must still get the
++          // clicks on what lies under it (the search field), which `no-drag` cuts out of it.
++          className="pointer-events-none fixed inset-x-0 top-0 z-(--z-web-chrome) h-8"
+           style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
+         />
+       )}
+diff --git a/app/src/shell/AudioPipelineDialog.tsx b/app/src/shell/AudioPipelineDialog.tsx
+index bf0745c..ec59e5c 100644
+--- a/app/src/shell/AudioPipelineDialog.tsx
++++ b/app/src/shell/AudioPipelineDialog.tsx
+@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom';
+ import { useUpgrades } from '@/addons/upgrade';
+ import { config } from '@/config';
+ import { desktop } from '@/desktop';
++import { useEqualizer } from '@/playback/equalizer/store';
++import { loudnessGainDb as gainOf, useLoudness } from '@/playback/loudness';
+ import { getAudioPipelineRuntime, usePlayer } from '@/state/player';
+ import { useUi } from '@/state/ui';
+ import { buildAudioPipeline, calculateStageActivation, type PipelineStageId } from './audioPipeline';
+@@ -223,6 +225,8 @@ function AudioPipelineModal() {
+   const crossfadeSec = usePlayer((s) => s.crossfadeSec);
+   const automix = usePlayer((s) => s.automix);
+   const automixBars = usePlayer((s) => s.automixBars);
++  const equalizer = useEqualizer((s) => s.enabled && !s.failed);
++  const loudnessGainDb = useLoudness((s) => gainOf(nowPlaying?.videoId, s));
+   const mixing = usePlayer((s) => s.mixing);
+   const exclusiveActive = usePlayer((s) => Boolean(s.exclusiveState?.active));
+   const upgrading = useUpgrades((s) => !!nowPlaying && s.upgrading.includes(nowPlaying.videoId));
+@@ -264,12 +268,14 @@ function AudioPipelineModal() {
+         crossfadeSec,
+         automix,
+         automixBars,
++        equalizer,
++        loudnessGainDb,
+         mixing,
+         outputDeviceLabel,
+         platform: desktop?.platform ?? null,
+         isDesktop: config.desktop,
+       }),
+-    [nowPlaying, upgrading, runtime, volume, muted, crossfadeSec, automix, automixBars, mixing, outputDeviceLabel],
++    [nowPlaying, upgrading, runtime, volume, muted, crossfadeSec, automix, automixBars, equalizer, loudnessGainDb, mixing, outputDeviceLabel],
+   );
+ 
+   // Refs for measuring the 5 stage icon centers and driving canvas + label activation without React re-renders.
+diff --git a/app/src/shell/LyricsPanel.tsx b/app/src/shell/LyricsPanel.tsx
+index ed16fbd..751c2f2 100644
+--- a/app/src/shell/LyricsPanel.tsx
++++ b/app/src/shell/LyricsPanel.tsx
+@@ -9,6 +9,7 @@ import { getBridge } from '@/extension/bridge';
+ import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
+ import { LyricClock } from '@/lyrics/clock';
+ import { onUngrantedChange, ungrantedOrigins } from '@/lyrics/http';
++import { appLanguage, languageName } from '@/lyrics/languages';
+ import type { LyricsResult, LyricsResultSource, SourceState } from '@/lyrics/repository';
+ import {
+   adjustedLyricsPositionMs,
+@@ -17,9 +18,11 @@ import {
+   useLyricsSettings,
+ } from '@/lyrics/settings';
+ import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
++import { translateLines } from '@/lyrics/translate';
+ import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
+ import { useIsDarkTheme } from '@/lib/usePageTint';
+ import { getAudio, getAudioOutputDelaySec, getPlayhead, isRemote, usePlayer } from '@/state/player';
++import { toast } from '@/state/toast';
+ import { KaraokeControl, KaraokeNote } from './KaraokeControl';
+ import { LyricsSettings } from './LyricsSettings';
+ 
+@@ -34,7 +37,9 @@ type AmLyricsElement = HTMLElement & {
+   showRomanization: boolean;
+   showTranslation: boolean;
+   toggleRomanization: () => Promise<void>;
+-  toggleTranslation: () => Promise<void>;
++  /** What it shows, once read from the TTML; its own field, which translations are written into. */
++  lyrics?: { text: { text: string }[]; translation?: string }[];
++  isLoading: boolean;
+   updateComplete?: Promise<unknown>;
+ };
+ 
+@@ -231,6 +236,8 @@ function LyricsView({
+   const [elReady, setElReady] = useState(false);
+   const [romanization, setRomanization] = useState(false);
+   const [translation, setTranslation] = useState(false);
++  const [translating, setTranslating] = useState(false);
++  const language = useLyricsSettings((s) => s.translateTo) || appLanguage();
+   const isDarkTheme = useIsDarkTheme();
+   // Keep light dark-text styling on the light frosted glass panel (`!isDarkTheme`) unless Canvas/fullscreen provides dark backing.
+   const isLightPanel = !full && !hasCanvas && !darkSurface && !isDarkTheme;
+@@ -333,6 +340,12 @@ function LyricsView({
+     let cancelled = false;
+     // Pause time pushes while TTML updates so Lit never sees `ttml` and `currentTime` dirty together.
+     setElReady(false);
++    // Asked for one song at a time, as on the phone. Left on, the library would also translate
++    // the new lyrics itself, into English.
++    el.showTranslation = false;
++    el.showRomanization = false;
++    setTranslation(false);
++    setRomanization(false);
+     el.ttml = ttml;
+     void (async () => {
+       await Promise.resolve(el.updateComplete);
+@@ -475,12 +488,40 @@ function LyricsView({
+     void el.toggleRomanization();
+     setRomanization(el.showRomanization);
+   };
+-  const toggleTranslation = () => {
++
++  // Into the language chosen in Settings, which it follows while it's on.
++  useEffect(() => {
+     const el = element.current;
+-    if (!el) return;
+-    void el.toggleTranslation();
+-    setTranslation(el.showTranslation);
+-  };
++    if (!el || !elReady || !translation) return;
++    let cancelled = false;
++    const idle = async () => {
++      // It may still be reading the TTML or fetching the pronunciation, and would write over us.
++      while (!cancelled && (el.isLoading || !el.lyrics)) await new Promise((resolve) => setTimeout(resolve, 60));
++    };
++    void (async () => {
++      setTranslating(true);
++      await idle();
++      if (cancelled) return;
++      const answer = await translateLines(el.lyrics!.map((l) => l.text.map((part) => part.text).join('')), language);
++      await idle();
++      if (cancelled) return;
++      setTranslating(false);
++      if (answer.kind === 'translated') {
++        // A line without one would send the library to its own translation.
++        el.lyrics = el.lyrics!.map((l, index) => ({ ...l, translation: answer.lines[index] || l.text.map((part) => part.text).join('') || ' ' }));
++        el.showTranslation = true;
++      } else {
++        toast(answer.kind === 'same' ? `These lyrics are already in ${languageName(language)}` : 'Translation is unavailable right now');
++        setTranslation(false);
++      }
++    })();
++    return () => {
++      cancelled = true;
++      setTranslating(false);
++      el.showTranslation = false;
++    };
++  }, [translation, elReady, ttml, language]);
++  const toggleTranslation = () => setTranslation(!translation);
+ 
+   // am-lyrics renders and scrolls itself; it only needs the space. Full screen fades it out at the top and bottom.
+   return (
+@@ -494,8 +535,11 @@ function LyricsView({
+         }
+       />
+       {/* A floating glass capsule over the lines, revealed with the provider
+-          picker on hover; the same control in the side panel and full screen. */}
+-      <div className="liquid-glass pointer-events-none absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100">
++          picker on hover; the same control in the side panel and full screen.
++          In the side panel the player bar can reach under the lyrics, so it stands above it. */}
++      <div
++        className={`liquid-glass pointer-events-none absolute ${full || darkSurface ? 'bottom-4' : 'bottom-20'} left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100`}
++      >
+         <button
+           type="button"
+           className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
+@@ -518,7 +562,7 @@ function LyricsView({
+           aria-pressed={translation}
+           onClick={toggleTranslation}
+         >
+-          <Languages size={17} />
++          {translating ? <PillLoader size={15} /> : <Languages size={17} />}
+         </button>
+       </div>
+     </div>
+diff --git a/app/src/shell/NerdStats.tsx b/app/src/shell/NerdStats.tsx
+index 483445e..3d6791b 100644
+--- a/app/src/shell/NerdStats.tsx
++++ b/app/src/shell/NerdStats.tsx
+@@ -81,7 +81,7 @@ function AutomixLine({ videoId }: { videoId: string }) {
+   else {
+     // This song is read where it will be mixed out (its ending's grid), the next where it comes in (its opening's).
+     const label = (id: string | null, outgoing: boolean) => {
+-      if (!id || !analyzer) return 'waiting';
++      if (!id || !analyzer) return 'waiting…';
+       const a = analyzer.get(id);
+       if (a) {
+         const g = outgoing && a.tailGrid !== undefined ? a.tailGrid : a.bpm ? { bpm: a.bpm, gridConfidence: a.gridConfidence } : null;
+@@ -93,7 +93,7 @@ function AutomixLine({ videoId }: { videoId: string }) {
+       }
+       const status = analyzer.statusOf(id);
+       if (status === 'skipped') return 'addon track: not analysed, crossfades';
+-      return status === 'analyzing' ? 'analysing…' : status === 'error' ? 'failed' : 'waiting';
++      return status === 'analyzing' ? 'analysing…' : status === 'error' ? 'not analysed' : 'waiting…';
+     };
+     const next = state?.nextKey ?? nextInQueue;
+     text = `Automix · this song: ${label(videoId, true)} · next: ${next ? label(next, false) : 'none'}`;
+diff --git a/app/src/shell/Sidebar.tsx b/app/src/shell/Sidebar.tsx
+index fb1debd..3f156cd 100644
+--- a/app/src/shell/Sidebar.tsx
++++ b/app/src/shell/Sidebar.tsx
+@@ -1,4 +1,4 @@
+-import { ArrowUpRight, CircleArrowDown, ListMusic, Settings } from 'lucide-react';
++import { ArrowUpRight, ChartNoAxesColumn, CircleArrowDown, Compass, ListMusic, Radio, Settings, Sparkles } from 'lucide-react';
+ import type { CSSProperties, MouseEvent } from 'react';
+ import { MdOutlineExtension } from 'react-icons/md';
+ import { useLocation, useNavigate } from 'react-router';
+@@ -10,7 +10,6 @@ import {
+   ArtistsIcon,
+   DownloadsNavIcon,
+   HomeIcon,
+-  MadeForYouIcon,
+   NewIcon,
+   RecentlyAddedIcon,
+   SearchIcon,
+@@ -49,16 +48,26 @@ const PRIMARY: NavItem[] = [
+   { to: '/search', label: 'Search', Icon: SearchIcon },
+   { to: '/home', label: 'Home', Icon: HomeIcon },
+   { to: '/new', label: 'New', Icon: NewIcon },
++  { to: '/explore', label: 'Explore', Icon: ({ className }) => <span className={className}><Compass size={19} strokeWidth={1.8} /></span> },
++  { to: '/radio', label: 'Radio', Icon: ({ className }) => <span className={className}><Radio size={19} strokeWidth={1.8} /></span> },
+ ];
+ 
+-const LIBRARY_ICONS: Record<Exclude<LibrarySection, 'playlists'>, NavItem['Icon']> = {
++const LIBRARY_ICONS: Record<Exclude<LibrarySection, 'playlists' | 'made-for-you'>, NavItem['Icon']> = {
+   recent: RecentlyAddedIcon,
+   artists: ArtistsIcon,
+   albums: AlbumsIcon,
+   songs: SongsIcon,
+-  'made-for-you': MadeForYouIcon,
+ };
+ 
++/** Only where the listener's keys can be kept (desktop/src/ai.ts). */
++const AI_PLAYLIST: NavItem[] = desktop?.ai
++  ? [{ to: '/ai-playlist', label: 'AI playlist', Icon: ({ className }) => <span className={className}><Sparkles size={19} strokeWidth={1.8} /></span> }]
++  : [];
++
++const REPLAY: NavItem[] = desktop?.listening
++  ? [{ to: '/replay', label: 'Replay', Icon: ({ className }) => <span className={className}><ChartNoAxesColumn size={19} strokeWidth={1.8} /></span> }]
++  : [];
++
+ const LIBRARY: NavItem[] = [
+   ...(Object.keys(LIBRARY_ICONS) as (keyof typeof LIBRARY_ICONS)[]).map((section) => ({
+     to: `/library/${section}`,
+@@ -66,9 +75,11 @@ const LIBRARY: NavItem[] = [
+     Icon: LIBRARY_ICONS[section],
+   })),
+   { to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon },
++  ...REPLAY,
++  ...AI_PLAYLIST,
+ ];
+ 
+-const DOWNLOADS_ONLY: NavItem[] = [{ to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon }];
++const DOWNLOADS_ONLY: NavItem[] = [{ to: '/downloads', label: 'Downloads', Icon: DownloadsNavIcon }, ...REPLAY, ...AI_PLAYLIST];
+ 
+ // A sidebar row; NavLink sets aria-current on the page's own row.
+ const item =
+@@ -257,7 +268,7 @@ export function Sidebar() {
+           <PrefetchLink
+             to="/home"
+             state={{ restoreScroll: true }}
+-            className="inline-flex items-center gap-2 rounded-[6px]"
++            className="inline-flex items-center gap-2 rounded-[6px] [-webkit-app-region:no-drag]"
+             aria-label="BitChord, Home"
+             onClick={(e) => {
+               if (location.pathname === '/home') {
+diff --git a/app/src/shell/audioPipeline.test.ts b/app/src/shell/audioPipeline.test.ts
+index d44812e..0e2b69f 100644
+--- a/app/src/shell/audioPipeline.test.ts
++++ b/app/src/shell/audioPipeline.test.ts
+@@ -58,6 +58,14 @@ describe('format helpers', () => {
+ });
+ 
+ describe('buildAudioPipeline', () => {
++  it('says how much loudness normalisation turns a song down', () => {
++    const loudness = (loudnessGainDb: number | null) =>
++      buildAudioPipeline(makeInput({ loudnessGainDb })).stages[3]!.rows.find((r) => r.label === 'Loudness')?.value;
++    expect(loudness(-10.4)).toBe('-10.4 dB');
++    expect(loudness(2)).toBe('+2.0 dB');
++    expect(loudness(null)).toBe('Off');
++  });
++
+   it('reports lossy YouTube playback honestly', () => {
+     const model = buildAudioPipeline(makeInput());
+     expect(model.subtitle).toBe('Opus · 48.0 kHz');
+diff --git a/app/src/shell/audioPipeline.ts b/app/src/shell/audioPipeline.ts
+index 8c4ce17..674e001 100644
+--- a/app/src/shell/audioPipeline.ts
++++ b/app/src/shell/audioPipeline.ts
+@@ -31,6 +31,10 @@ export interface AudioPipelineInput {
+   automix: boolean;
+   automixBars: number;
+   mixing: boolean;
++  /** The equaliser is in the sound's way. */
++  equalizer?: boolean;
++  /** How much the song is turned up or down by loudness normalisation, in dB; null while it isn't. */
++  loudnessGainDb?: number | null;
+   outputDeviceLabel: string | null;
+   platform: string | null;
+   isDesktop: boolean;
+@@ -119,8 +123,9 @@ function bitExactVerdict(input: AudioPipelineInput): string {
+   if (volumePct < 100) return `No — digital volume (${volumePct}%)`;
+   if (mixing || runtime.deckGain < 0.999) return 'No — active mix gain';
+   if (runtime.playbackRate != null && Math.abs(runtime.playbackRate - 1) > 0.001) {
+-    return 'No — phase-lock rate nudge';
++    return input.mixing ? 'No — phase-lock rate nudge' : 'No — playback speed';
+   }
++  if (input.loudnessGainDb) return 'No — loudness normalization';
+   if (runtime.exclusiveFallbackReason) {
+     return `No — ${runtime.exclusiveFallbackReason}`;
+   }
+@@ -220,9 +225,9 @@ export function buildAudioPipeline(input: AudioPipelineInput): AudioPipelineMode
+         : 'System Mixer';
+   const loudnessValue = ext
+     ? 'Bypassed (Unity)'
+-    : nowPlaying?.loudnessDb != null
+-      ? `${nowPlaying.loudnessDb >= 0 ? '+' : ''}${nowPlaying.loudnessDb.toFixed(1)} dB (source)`
+-      : 'Flat';
++    : input.loudnessGainDb == null
++      ? 'Off'
++      : `${input.loudnessGainDb > 0 ? '+' : ''}${input.loudnessGainDb.toFixed(1)} dB`;
+   const blendValue = ext
+     ? 'Bypassed (Exclusive Mode)'
+     : mixing
+@@ -301,6 +306,7 @@ export function buildAudioPipeline(input: AudioPipelineInput): AudioPipelineMode
+           { label: 'Format', value: dspFormat },
+           { label: 'Sample rate', value: runtime.outputSampleRateHz ? formatSampleRate(runtime.outputSampleRateHz) : '—' },
+           { label: 'Loudness', value: loudnessValue },
++          { label: 'Equalizer', value: input.equalizer ? (ext ? 'Bypassed (Exclusive Mode)' : 'On') : 'Off' },
+           { label: 'Blend / FX', value: blendValue },
+           { label: 'Output gain', value: gainValue },
+           { label: 'Latency', value: latencyValue },
+diff --git a/app/src/shell/nowPlayingLinks.ts b/app/src/shell/nowPlayingLinks.ts
+index 082a84f..dbdaaa8 100644
+--- a/app/src/shell/nowPlayingLinks.ts
++++ b/app/src/shell/nowPlayingLinks.ts
+@@ -5,7 +5,7 @@ import { isExactArtistMatch, normalizedArtistName } from '@/lib/artistCredits';
+ import { queryClient } from '@/lib/queryClient';
+ 
+ /** The track's own watch-queue entry, asked for once per track. */
+-function trackLinks(videoId: string) {
++export function trackLinks(videoId: string) {
+   return queryClient
+     .fetchQuery({ queryKey: ['music', 'track-links', videoId], queryFn: () => fetchTrackLinks(videoId), staleTime: Infinity })
+     .catch(() => null);
+@@ -41,7 +41,7 @@ export async function albumPageFor(videoId: string, album: AlbumRef | null, fall
+  */
+ export async function artistPageFor(videoId: string, credit: ArtistRef): Promise<string> {
+   if (credit.id) return artistHref(credit.id)!;
+-  const linked = await trackLinks(videoId);
++  const linked = videoId.startsWith('src:') ? null : await trackLinks(videoId);
+   const stated = linked?.artists.find((a) => a.id && isExactArtistMatch(a.name, credit.name));
+   if (stated) return artistHref(stated.id)!;
+   const found = await queryClient
+diff --git a/app/src/state/player.ts b/app/src/state/player.ts
+index 10bfb24..3694b43 100644
+--- a/app/src/state/player.ts
++++ b/app/src/state/player.ts
+@@ -30,7 +30,16 @@ import { toast } from '@/state/toast';
+ import { equalPowerCrossfade } from '@/playback/equalPowerFade';
+ import { hasLocalDownload } from '@/playback/downloadedStore';
+ import { useKaraoke } from '@/playback/karaoke/store';
++import type { EqualizerSession } from '@/playback/equalizer/session';
++import type { SkipSilenceSession } from '@/playback/skipSilence/session';
++import { useEqualizer } from '@/playback/equalizer/store';
++import { loudnessFactor, useLoudness } from '@/playback/loudness';
++import { createSkipper, type Skipper } from '@/playback/skipSilence/skipper';
++import { useSkipSilence } from '@/playback/skipSilence/store';
+ import { AUTOMIX_MODELS, ensureModels } from '@/playback/models';
++import { watchElement } from '@/playback/diagnostics';
++import { useQuality } from '@/playback/quality';
++import { useSpeed } from '@/playback/speed';
+ import { trackLog } from '@/playback/trackLog';
+ import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
+ import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
+@@ -206,6 +215,11 @@ interface Deck {
+   audio: HTMLAudioElement;
+   /** The crossfade's share of the volume, 0–1. */
+   gain: number;
++  /** Loudness normalisation's factor, as last applied (playback/loudness.ts). */
++  trim: number;
++  /** "Skip silence" is running this deck through a gap, unheard. */
++  hushed: boolean;
++  skipper: Skipper;
+ }
+ 
+ let decks: Deck[] | null = null;
+@@ -375,7 +389,20 @@ function getDecks(): Promise<Deck[]> {
+       // is fetched with CORS (prompt §6, the Web Audio caveat).
+       audio.crossOrigin = 'anonymous';
+       const engine = new YouTubeEngine(audio);
+-      const deck: Deck = { engine, audio, gain: 1 };
++      const deck: Deck = {
++        engine,
++        audio,
++        gain: 1,
++        trim: 1,
++        hushed: false,
++        skipper: createSkipper({
++          audio,
++          allowed: () => maySkipSilence(deck),
++          speed,
++          mute: (on) => hush(deck, on),
++          log: (text) => trackLog.i(text, engine.videoId),
++        }),
++      };
+       engine.onFatal = (videoId, message) => {
+         if (decks?.[active] !== deck) return;
+         trackLog.e(`stopped: ${message}`, videoId);
+@@ -458,18 +485,45 @@ function applyVolumes() {
+   }
+   exclusiveMuteHold = false;
+   const level = (muted ? 0 : Math.min(1, Math.max(0, volume))) * sleepGain;
++  for (const deck of decks ?? []) deck.trim = trimOf(deck, level);
+   if (graph) {
+     // Routed through Web Audio: the elements stay at 1 and the graph carries volume and the fade.
+     const now = graph.ctx.currentTime;
+     graph.master.gain.setTargetAtTime(level, now, 0.015);
+     (decks ?? []).forEach((deck, n) => {
+       deck.audio.volume = 1;
+-      graph!.decks[n]!.fader.gain.setTargetAtTime(deck.gain, now, 0.015);
++      graph!.decks[n]!.fader.gain.setTargetAtTime(deck.hushed ? 0 : deck.gain * deck.trim, now, 0.015);
+     });
+     return;
+   }
+-  for (const deck of decks ?? []) deck.audio.volume = level * deck.gain;
+-}
++  for (const deck of decks ?? []) deck.audio.volume = level * deck.gain * deck.trim;
++}
++
++const TRIM_GLIDE_MS = 1_500;
++/** Songs already sounding when their level changed, on their way from the old one. */
++let trimGlide: { from: Map<Deck, number>; startedAt: number } | null = null;
++
++function trimOf(deck: Deck, level: number): number {
++  const target = loudnessFactor(deck.engine.videoId, level);
++  const from = trimGlide?.from.get(deck);
++  if (from === undefined) return target;
++  return from + (target - from) * Math.min(1, (performance.now() - trimGlide!.startedAt) / TRIM_GLIDE_MS);
++}
++
++// A figure learned mid-song, or the setting switched: the level glides rather than jumping.
++useLoudness.subscribe(() => {
++  const sounding = (decks ?? []).filter((deck) => !deck.audio.paused);
++  const running = trimGlide !== null;
++  trimGlide = { from: new Map(sounding.map((deck) => [deck, deck.trim])), startedAt: performance.now() };
++  if (running) return;
++  const timer = setInterval(() => {
++    if (performance.now() - trimGlide!.startedAt >= TRIM_GLIDE_MS) {
++      clearInterval(timer);
++      trimGlide = null;
++    }
++    applyVolumes();
++  }, 40);
++});
+ 
+ // ---- AutoMix (playback/automix): the two decks routed through Web Audio, mixed like a DJ ----
+ 
+@@ -493,6 +547,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
+           if (partyHooks?.inParty()) return null;
+           // Nor under Karaoke: the cut runs on the front deck only (the setting stays as it is).
+           if (useKaraoke.getState().on) return null;
++          // Nor off normal speed: matching beats needs the rate for itself.
++          if (speed() !== 1) return null;
+           const { queue, index, status } = usePlayer.getState();
+           const entry = queue[index];
+           return entry && status === 'playing' ? queued(entry) : null;
+@@ -626,6 +682,99 @@ useKaraoke.subscribe((state, before) => {
+   });
+ });
+ 
++/** How long a pause lasts before the audio graph rests. */
++const REST_AFTER_MS = 10_000;
++let restTimer: ReturnType<typeof setTimeout> | undefined;
++
++/**
++ * A graph that runs through a pause keeps the processor and the sound card awake for
++ * nothing, which on a laptop is battery. Every way of starting again ends in an element's
++ * 'play', so that is where it wakes.
++ */
++function restGraph(playing: boolean) {
++  clearTimeout(restTimer);
++  if (playing) {
++    if (graph?.ctx.state === 'suspended') void graph.ctx.resume();
++    return;
++  }
++  restTimer = setTimeout(() => {
++    if (graph?.ctx.state === 'running' && decks?.every((deck) => deck.audio.paused)) void graph.ctx.suspend();
++  }, REST_AFTER_MS);
++}
++
++let equalizer: EqualizerSession | null = null;
++
++/**
++ * Puts the equaliser in or out of the sound to match its settings. The graph it needs is
++ * built the first time it is on with something playing; until then nothing is routed.
++ */
++function syncEqualizer() {
++  if (!useEqualizer.getState().enabled && !equalizer) return;
++  const { status } = usePlayer.getState();
++  const playing = status === 'playing' || status === 'buffering';
++  if ((!graph && !playing) || decks?.[active]?.engine.isExclusiveActive()) return;
++  void Promise.all([ensureAutomix(), import('@/playback/equalizer/session')]).then(([g, { createEqualizer }]) => {
++    if (!g) return;
++    if (playing) void g.ctx.resume();
++    equalizer ??= createEqualizer(g.ctx, g.master);
++    equalizer.sync();
++  });
++}
++useEqualizer.subscribe(syncEqualizer);
++
++let skipSilence: SkipSilenceSession | null = null;
++
++/** "Skip silence" listens to the decks in the same graph, built for it if nothing else has. */
++function syncSkipSilence() {
++  if (!useSkipSilence.getState().on) return skipSilence?.sync(false);
++  if (usePlayer.getState().status !== 'playing' || decks?.[active]?.engine.isExclusiveActive()) return;
++  void Promise.all([ensureAutomix(), import('@/playback/skipSilence/session')]).then(([g, { createSkipSilence }]) => {
++    if (!g || !decks) return;
++    void g.ctx.resume();
++    skipSilence ??= createSkipSilence(
++      g.ctx,
++      decks.map(({ audio, skipper }, n) => ({ audio, skipper, output: g.decks[n]!.eq.output })),
++    );
++    skipSilence.sync(useSkipSilence.getState().on);
++  });
++}
++useSkipSilence.subscribe(syncSkipSilence);
++
++/** How near its end a song is left alone, for the blend or the crossfade that may be coming. */
++const MIX_ROOM_SEC = 45;
++
++/** Whether a silence in the deck in front may be skipped now. */
++function maySkipSilence(deck: Deck): boolean {
++  const { automix, crossfadeSec } = usePlayer.getState();
++  if (decks?.[active] !== deck || fade || graph?.dj.mixing || mixLoaded || remote()) return false;
++  if (inParty() || useKaraoke.getState().on || deck.engine.isExclusiveActive()) return false;
++  const left = deck.audio.duration - deck.audio.currentTime;
++  return automix ? left > MIX_ROOM_SEC : crossfadeSec === 0 || left > crossfadeSec + 5;
++}
++
++function hush(deck: Deck, on: boolean) {
++  if (!on && deck.audio.seeking) {
++    deck.audio.addEventListener('seeked', () => hush(deck, deck.skipper.skipping), { once: true });
++    return;
++  }
++  deck.hushed = on;
++  applyVolumes();
++}
++
++/** The speed in force: Listen Together keeps everyone at the same one, and Karaoke's cut follows the song at its own. */
++const speed = () => (inParty() || useKaraoke.getState().on ? 1 : useSpeed.getState().speed);
++
++function applySpeed() {
++  for (const { audio, skipper } of decks ?? []) {
++    // The default too: an element goes back to it with every song it loads.
++    audio.defaultPlaybackRate = speed();
++    if (skipper.skipping) continue;
++    if (audio.playbackRate !== speed()) audio.playbackRate = speed();
++  }
++  updatePositionState();
++}
++useSpeed.subscribe(syncAutomix);
++
+ /** syncAutomix held the mix back until something plays. */
+ let automixDeferred = false;
+ 
+@@ -642,8 +791,9 @@ function syncAutomix() {
+   // A party never mixes, as on the phone (CrossfadeController.mixingHeld): every
+   // member would start the next track at a moment of their own. Nor does Karaoke, whose
+   // cut runs on the front deck only.
+-  if (!automix || inParty() || useKaraoke.getState().on || decks?.[active]?.engine.isExclusiveActive()) {
++  if (!automix || inParty() || useKaraoke.getState().on || speed() !== 1 || decks?.[active]?.engine.isExclusiveActive()) {
+     graph?.dj.stop();
++    applySpeed();
+     return;
+   }
+   // A live AudioContext opened while nothing plays (a startup restore) would open the output device early,
+@@ -655,7 +805,7 @@ function syncAutomix() {
+   }
+   void ensureAutomix().then((g) => {
+     const current = usePlayer.getState();
+-    if (!g || !current.automix || inParty() || useKaraoke.getState().on || (current.status !== 'playing' && current.status !== 'buffering')) return;
++    if (!g || !current.automix || inParty() || useKaraoke.getState().on || speed() !== 1 || (current.status !== 'playing' && current.status !== 'buffering')) return;
+     void g.ctx.resume();
+     g.dj.transitionBars = current.automixBars;
+     g.dj.mixSameAlbum = current.automixSameAlbum;
+@@ -1198,6 +1348,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+     cancelCrossfade();
+     const limit = front.engine.durationSec();
+     const clamped = Math.max(0, limit > 0 ? Math.min(seconds, limit) : seconds);
++    front.skipper.stop();
+     front.engine.seekControl(clamped);
+     graph?.dj.noteSeek(clamped);
+     updatePositionState();
+@@ -2300,7 +2451,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
+     streamInfo: `${track.format} via ${track.client}`,
+     stream: { ...track.stream, client: track.client },
+     format: track.format,
+-    loudnessDb: track.loudnessDb,
++    loudnessDb: track.loudnessDb ?? useLoudness.getState().figures.get(track.videoId) ?? null,
+   };
+   usePlayer.setState({ nowPlaying, error: null });
+   updateMediaSession(nowPlaying);
+@@ -2452,13 +2603,29 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
+ function bindElement(deck: Deck, n: number) {
+   const element = deck.audio;
+   const inFront = () => active === n;
++  watchElement(element, n, () =>
++    inFront() && !deck.engine.isExclusiveActive() ? (usePlayer.getState().nowPlaying?.videoId ?? '-') : null,
++  );
+   const set = (status: PlayerStatus) => {
+     if (!inFront() || remote() || deck.engine.isExclusiveActive()) return;
+     if (prefetching && !prefetching.startPlay) return;
+     if (usePlayer.getState().status === 'error' && status !== 'playing') return;
+     usePlayer.setState({ status });
+-    if (status === 'playing') syncAutomix();
++    if (status === 'playing') {
++      syncAutomix();
++      syncEqualizer();
++      syncSkipSilence();
++    }
+   };
++  // A new song has a level of its own.
++  element.addEventListener('loadedmetadata', () => {
++    applyVolumes();
++    // Automix sets the rate itself while it beat-matches.
++    if (speed() !== 1) applySpeed();
++  });
++  element.addEventListener('play', () => restGraph(true));
++  for (const gone of ['pause', 'ended', 'emptied']) element.addEventListener(gone, () => deck.skipper.stop());
++  for (const stop of ['pause', 'ended', 'emptied']) element.addEventListener(stop, () => restGraph(false));
+   element.addEventListener('playing', () => {
+     set('playing');
+     if (inFront() && !remote() && automixDeferred) syncAutomix();
+@@ -2472,6 +2639,7 @@ function bindElement(deck: Deck, n: number) {
+     handleFrontEnded();
+   });
+   element.addEventListener('timeupdate', () => {
++    if (deck.skipper.skipping && !maySkipSilence(deck)) deck.skipper.stop();
+     if (!inFront()) return;
+     maybeCrossfade();
+     ensureAutoplay();
+@@ -2834,6 +3002,20 @@ export async function prefetchRestoredTrack(): Promise<void> {
+   }
+ }
+ 
++// The Audio quality setting: the song in front follows it at once, and the one
++// waiting behind it is loaded again.
++useQuality.subscribe((state, before) => {
++  if (state.step === before.step) return;
++  trackLog.i(`quality step now ${state.step} (was ${before.step})`);
++  cancelNextPrefetch(true);
++  syncNextPrefetch();
++  const now = decks?.[active]?.engine.qualityChanged();
++  const { nowPlaying } = usePlayer.getState();
++  if (now && nowPlaying?.stream) {
++    usePlayer.setState({ nowPlaying: { ...nowPlaying, format: now.format, stream: { ...nowPlaying.stream, ...now.stream } } });
++  }
++});
++
+ // Automix's models are fetched when it is switched on, or at launch if it already is (the
+ // phone's AutomixModels.install); until they are here songs crossfade at their ends.
+ usePlayer.subscribe((state, before) => {
+diff --git a/app/src/styles/global.css b/app/src/styles/global.css
+index 9c073ab..f1aa996 100644
+--- a/app/src/styles/global.css
++++ b/app/src/styles/global.css
+@@ -507,6 +507,13 @@
+   }
+ }
+ 
++/* A story card's clock (replay/ReplayStories.tsx). */
++@keyframes replay-fill {
++  from {
++    transform: scaleX(0);
++  }
++}
++
+ /*
+  * The phone's lyric typeface (SF Pro Display, app/src/main/res/font), cut to
+  * Latin, Greek and Cyrillic. Other scripts fall through to DM Sans and the
+diff --git a/app/vite.config.ts b/app/vite.config.ts
+index 08698e0..62ac48d 100644
+--- a/app/vite.config.ts
++++ b/app/vite.config.ts
+@@ -3,6 +3,7 @@ import { fileURLToPath, URL } from 'node:url';
+ import tailwindcss from '@tailwindcss/vite';
+ import react from '@vitejs/plugin-react';
+ import { defineConfig, loadEnv } from 'vite';
++import { italian } from './i18n-plugin.mjs';
+ 
+ // The development extension's id, pinned by its manifest `key`
+ // (extension/dev-key/). Read at build time so the page can message it.
+@@ -27,7 +28,7 @@ function requirePartyServer(mode: string): void {
+ export default defineConfig(({ command, mode }) => {
+   if (command === 'build') requirePartyServer(mode);
+   return {
+-    plugins: [react(), tailwindcss()],
++    plugins: [italian(), react(), tailwindcss()],
+     define: {
+       DEV_EXTENSION_ID: JSON.stringify(devExtensionId()),
+     },
+@@ -37,7 +38,7 @@ export default defineConfig(({ command, mode }) => {
+     // AutoMix's analysis worker (playback/automix): essentia.js's 2021-era
+     // Emscripten glue breaks under dep pre-bundling, and the worker is a module.
+     optimizeDeps: { exclude: ['essentia.js'] },
+-    worker: { format: 'es' },
++    worker: { format: 'es', plugins: () => [italian()] },
+     server: {
+       // The extension's externally_connectable and DNR rules name this origin
+       // exactly, so the port must not drift to 5174 when 5173 is busy.

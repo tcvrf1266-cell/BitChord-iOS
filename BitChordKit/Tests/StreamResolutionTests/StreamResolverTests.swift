@@ -72,9 +72,54 @@ final class StreamResolverTests: XCTestCase {
         XCTAssertNotEqual(ids.first, ids.last, "asked again with the same visitor id")
     }
 
-    /// A network googlevideo refuses whatever the id costs one fresh id per ten minutes, not one
-    /// per track.
-    func testAFreshVisitorIdIsTakenAtMostOnceInTenMinutes() async throws {
+    /// The client that works got no answer (no coverage), and the next one is always refused past the
+    /// first megabyte: that says nothing about the visitor id, which is kept (log of 2026-12-25).
+    func testAClientThatNeverWorksDoesNotCostTheVisitorId() async throws {
+        let youtube = FakeYouTube()
+        youtube.rotateVisitorIds()
+        let resolver = youtube.resolver(catalog: [.visionOS, .androidVR])
+        _ = try await resolver.resolve("aaaaaaaaaa1")
+        youtube.media("VISIONOS", StreamStubResponse(status: 500))
+        youtube.media("ANDROID_VR", StreamStubResponse(status: 403))
+        let failed = try? await resolver.resolve("aaaaaaaaaa2")
+        XCTAssertNil(failed)
+        youtube.media("VISIONOS", .audio(bytes: 64 * 1024))
+        let back = try await resolver.resolve("aaaaaaaaaa2")
+        XCTAssertEqual(back.profileId, "visionos")
+        XCTAssertEqual(Set(youtube.visitorIds("VISIONOS")).count, 1, "the id that worked was thrown away")
+    }
+
+    /// A URL that got no answer is tried once more before the walk leaves the client that works.
+    func testAURLWithNoAnswerIsTriedAgain() async throws {
+        let youtube = FakeYouTube()
+        youtube.media("VISIONOS", sequence: [StreamStubResponse(status: 500), .audio(bytes: 64 * 1024)])
+        let stream = try await youtube.resolver(catalog: [.visionOS, .androidVR]).resolve(video)
+        XCTAssertEqual(stream.profileId, "visionos")
+        XCTAssertEqual(youtube.playerRequests.count, 1)
+    }
+
+    /// The fresh id was refused too: another is taken after a minute, not after ten, and the client
+    /// that works is asked although its refusals had benched it.
+    func testAFreshIdThatIsRefusedIsReplacedAfterAMinute() async throws {
+        let youtube = FakeYouTube()
+        youtube.rotateVisitorIds()
+        for client in ["VISIONOS", "ANDROID_VR"] { youtube.media(client, StreamStubResponse(status: 403)) }
+        let clock = StreamTestClock()
+        let resolver = youtube.resolver(catalog: [.visionOS, .androidVR], clock: clock)
+        for id in ["aaaaaaaaaa1", "aaaaaaaaaa2", "aaaaaaaaaa3", "aaaaaaaaaa4"] {
+            let stream = try? await resolver.resolve(id)
+            XCTAssertNil(stream)
+        }
+        XCTAssertEqual(Set(youtube.visitorIds("VISIONOS")).count, 2, "one fresh id within the minute")
+        clock.advance(61)
+        youtube.media("VISIONOS", sequence: [StreamStubResponse(status: 403), .audio(bytes: 64 * 1024)])
+        let stream = try await resolver.resolve("aaaaaaaaaa5")
+        XCTAssertEqual(stream.profileId, "visionos")
+        XCTAssertEqual(Set(youtube.visitorIds("VISIONOS")).count, 3)
+    }
+
+    /// A network googlevideo refuses whatever the id costs one fresh id at first, not one per track.
+    func testAFreshVisitorIdIsNotTakenForEveryTrack() async throws {
         let youtube = FakeYouTube()
         youtube.rotateVisitorIds()
         youtube.media("VISIONOS", StreamStubResponse(status: 403))
@@ -85,7 +130,7 @@ final class StreamResolverTests: XCTestCase {
         XCTAssertEqual(youtube.visitorIds("VISIONOS").count, 2)
         let second = try await resolver.resolve("aaaaaaaaaa2")
         XCTAssertEqual(second.profileId, "android_vr")
-        XCTAssertEqual(youtube.visitorIds("VISIONOS").count, 3, "a second fresh id within ten minutes")
+        XCTAssertEqual(youtube.visitorIds("VISIONOS").count, 3, "a second fresh id within a minute")
     }
 
     /// The embedded player's fresh URLs answer 403 for their first seconds. While another client can

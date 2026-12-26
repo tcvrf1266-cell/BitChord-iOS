@@ -1,0 +1,113 @@
+# BitChord for the computer
+
+Our version of BitChord for Windows 11 and 10. It is the official desktop app
+([TeamBitChord/BitChord-PC](https://github.com/TeamBitChord/BitChord-PC), GPL-3.0) with the changes in
+`patches/` and `src/` on top. It has its own app id (`com.music.bitchord.pc.plus`), folders and
+updates, so it installs beside the official app and never touches it.
+
+| Path | What it is |
+| --- | --- |
+| `upstream.txt` | The official commit the patches apply to |
+| `patches/*.patch` | Our changes to its files, applied in name order |
+| `src/` | The files of our own, copied over it |
+| `prepare.sh` | Fetches that commit and puts the two on top: the complete source of our app |
+| `smoke.mjs` | Opens the built app, walks its pages and takes pictures |
+| `publish.sh` | Adds the installer to the `pc` release |
+
+## Italian
+
+Upstream writes its English texts straight into the screens. `src/app/i18n-plugin.mjs` wraps them in
+a call to `t` while the app is being built, wherever `src/app/src/i18n/it.json` translates them, so a new
+official version costs no conflicts: a text that changed just stays English until `it.json` has it.
+The app then speaks the system's language, and asks YouTube Music for its content in it too.
+
+- `"{0}"` stands for a value, `"one||many"` gives two forms chosen by the first number.
+- `"song|songs"` translates a pair the screen itself chooses from.
+- `"jsx:of"` translates a common word only where it is text on the screen.
+
+## Diagnostic log
+
+`Music\BitChord\log\bitchord.log`, in the format and words of the iPhone's and the television's, so
+`scripts/analyze-log.py` reads all three. Settings › Diagnostic log turns it off or saves a copy in
+Downloads; "Mark a problem here" is in the menu of the song that is playing. `src/desktop/src/diagnosticLog.ts`
+writes it, `diagnostics.ts` beside it and `src/app/src/playback/diagnostics.ts` say what goes in.
+
+## AI playlists
+
+The iPhone's and the television's, with the same prompts and services (Gemini, Groq, OpenRouter) and
+the listener's own free key. The page never sees a key again once it is saved: `src/desktop/src/secrets.ts`
+seals it with Windows, and `ai.ts` beside it makes the requests, to those three addresses only.
+`src/app/src/ai/` chooses the model, reads the answer as it is written and looks each song up.
+
+## Profile sync
+
+The iPhone's and the television's, on the same hidden Google Drive folder. `src/desktop/src/profile/`
+holds the rules (`merge.ts`), the spelling of each value (`values.ts`), Google Drive (`drive.ts`) and
+when to sync (`sync.ts`); `profile.ts` beside it says where each value lives in this app, and
+`src/app/src/profile.ts` does the same for the page. A new setting that the phones have too goes in
+`SETTINGS` and in `heldSettings`/`takeSettings`. The feature shows only in builds made with
+`BITCHORD_GOOGLE_CLIENT_ID` and `BITCHORD_GOOGLE_CLIENT_SECRET`.
+
+## Replay
+
+What was listened to is counted in the page (`app/src/playback/listening.ts`: the time that sounded,
+half a song is a play) and summed by month in the main process (`desktop/src/listening/`), in the
+files the iPhone and the television write. Each device shares only its own months, through the
+profile sync, and the charts add them up when they are read. `artists.ts` looks up the artists'
+pictures (YouTube Music) and genres (MusicBrainz, which can be turned off).
+
+`app/src/replay/` is the Replay as a run of cards: `story.ts` says what each card holds, `poster.ts`
+draws it on a 1080 × 1920 canvas at the iPhone's coordinates, and `ReplayStories.tsx` shows that same
+picture on the screen, copies it and saves it.
+
+## Explore and Radio
+
+Explore puts YouTube Music's charts, new releases and moods on one page. Radio is the account's
+mixes: `app/src/data/music/mixes.ts` tells the stations, the daily mixes and the moods apart, as the
+iPhone does, with the English names asked beside the shown ones.
+
+## Equaliser
+
+The iPhone's (`BitChordKit/Sources/AudioDSP`), filter for filter: `app/src/playback/equalizer/`.
+`curve.ts` holds the bands, the tone pad and the preamp, `filters.ts` runs them in an audio worklet,
+`session.ts` puts it between the volume and the speakers while it is on and takes it out when it is
+off, and `autoEq.ts` fits a headphone's correction to the seven bands. Its settings stay on each
+computer. `restGraph` in `state/player.ts` suspends the audio graph ten seconds into a pause.
+
+## Loudness and speed
+
+`app/src/playback/loudness.ts` levels songs to the iPhone's -14 LKFS from YouTube's own figure, read
+off the formats because each client answers against a different level (-14 or -7). A quiet song is
+turned up only as far as the volume leaves room, so nothing needs a limiter. `speed.ts` is the
+iPhone's 0.5× to 2×; Automix rests while it isn't 1×, Karaoke and Listen Together play at 1×.
+
+
+## Skip silence
+
+`src/app/src/playback/skipSilence/`, off until asked for, with the iPhone's levels: a second below
+-30 dBFS is a gap. Where it ends isn't known while a song streams, so `skipper.ts` runs through it
+four times as fast and unheard, then goes back to just before the sound. `gate.ts` listens beside
+the deck in an audio worklet. It stands back near a crossfade or an Automix blend.
+
+## Build
+
+```bash
+pc/prepare.sh /tmp/bitchord-pc
+cd /tmp/bitchord-pc
+npx pnpm@12.11.2 install --frozen-lockfile
+npx pnpm@12.11.2 --filter @bitchord/app --filter @bitchord/desktop test
+VITE_PARTY_SERVER_URL=https://… npx pnpm@12.11.2 --filter @bitchord/desktop build:app
+```
+
+It needs Node 22. The PC workflow makes the Windows installer, installs it, opens every page and
+publishes it. To publish a new one, raise `version` in `patches/0001` (`desktop/package.json`).
+
+The installer is not signed: Windows shows "Windows ha protetto il PC" once, and
+*Ulteriori informazioni*, then *Esegui comunque* opens it.
+
+## Translated lyrics
+
+am-lyrics translates only into English. `app/src/lyrics/translate.ts` is the iPhone's own translator
+(same service, same retry for Hindi written in Latin letters); `shell/LyricsPanel.tsx` writes its answer
+into am-lyrics' lines. The language is the app's unless Settings > Appearance says otherwise, and that
+choice is in the shared profile as `translation_language`.

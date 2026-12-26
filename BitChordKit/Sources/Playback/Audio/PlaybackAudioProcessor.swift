@@ -1,5 +1,8 @@
 import AudioDSP
 import AVFoundation
+#if targetEnvironment(macCatalyst)
+import CoreAudio // Where the Mac keeps UnsafeMutableAudioBufferListPointer.
+#endif
 
 /// The two players the engine plays through. Each has its own audio processor, because the DSP
 /// chain carries per-stream state (filter memory, a delay line) that two simultaneous streams

@@ -3,19 +3,23 @@
   "strings" : {
     "search_filter_all" : {
       "comment" : "Search filter pill: every kind of result (SearchFilter.ALL's label on Android).",
-      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "All" } } }
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "All" } },
+                          "it" : { "stringUnit" : { "state" : "translated", "value" : "Tutto" } } }
     },
     "search_filter_videos" : {
       "comment" : "Search filter pill: music videos (SearchFilter.VIDEOS's label on Android).",
-      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Videos" } } }
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Videos" } },
+                          "it" : { "stringUnit" : { "state" : "translated", "value" : "Video" } } }
     },
     "search_section_more" : {
       "comment" : "Heading over search results that are neither songs, artists, albums nor playlists.",
-      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "More" } } }
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "More" } },
+                          "it" : { "stringUnit" : { "state" : "translated", "value" : "Altro" } } }
     },
     "search_top_result" : {
       "comment" : "Label above the promoted first search hit.",
-      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Top result" } } }
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Top result" } },
+                          "it" : { "stringUnit" : { "state" : "translated", "value" : "Risultato migliore" } } }
     }
   },
   "version" : "1.0"

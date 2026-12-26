@@ -273,13 +273,15 @@ public final class ConnectHub {
     /// Connects to every known device in reach that has no session yet.
     private func dialKnown() {
         guard isRunning else { return }
-        let own = identity().id
+        let me = identity(), own = me.id
         for device in nearby.values where sessions[device.id] == nil && dialling[device.id] == nil && !strangers.contains(device.id) {
             guard store.record(device.id)?.key != nil || accountSecret() != nil else { continue }
             if let retry = retries[device.id], now() < retry.due { continue }
             // Two iPhones each see the other: the one with the smaller id dials, the other only if it
-            // hasn't heard from it soon.
-            if device.platform == "ios", device.id < own, retries[device.id] == nil {
+            // hasn't heard from it soon. A Mac running this same app leaves it to the iPhone, which
+            // takes it for a computer and dials at once.
+            let isTheirs = device.platform == me.platform ? device.id < own : device.platform == "ios" && me.platform == "macos"
+            if isTheirs, retries[device.id] == nil {
                 retries[device.id] = (0, now() + 3)
                 continue
             }
@@ -581,6 +583,9 @@ public final class ConnectHub {
         refreshDevices()
     }
 
+    /// The queue was sent a second time already, in this hand-over.
+    @ObservationIgnored private var handedAgain = false
+
     private func hand(to peer: ConnectSpeaker.Peer, positionMs: Int64, play: Bool) {
         guard speaker.start(on: peer, positionMs: positionMs, play: play) else {
             log("nothing here that \(peer.name) could play")
@@ -588,6 +593,7 @@ public final class ConnectHub {
             return
         }
         serve(nil)
+        handedAgain = false
         player?.connectHandedOver()
         remembered = peer.id
         speaker.shuffleChanged(to: queue.state.shuffleEnabled)
@@ -687,6 +693,15 @@ public final class ConnectHub {
     private func receive(_ load: ConnectLoad, from id: String, _ session: Session) {
         guard player?.connectMayMove != false else {
             session.link.send(.error(code: "unplayable"))
+            return
+        }
+        if speaker.peer?.id == id, speaker.isHandingOver, !handedAgain {
+            // An idle Android becomes the remote of a device it finds playing. Handed the music just
+            // then, it passes the queue on to the device it follows, which is this one. The second
+            // time it has the queue it follows, lets go of it and plays.
+            handedAgain = true
+            log("\(name(of: id)) handed the songs straight back; sending them again")
+            speaker.handAgain()
             return
         }
         if speaker.isActive {

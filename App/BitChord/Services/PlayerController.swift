@@ -276,6 +276,7 @@ final class PlayerController {
             if let self, await self.fellBackToYouTube(item, reason: reason) { return nil }
             return await sources.recoveredSource(for: item, reason: reason)
         }
+        engine.quickerCopy = { [weak self] item in await self?.quickerCopy(of: item) }
         sources.onResolved = { [weak self] itemID, stream in self?.streamResolved(itemID: itemID, stream: stream) }
         sources.onOpenedFromDisk = { [weak self] itemID in self?.openedFromDisk(itemID: itemID) }
         sources.onLoudness = { [weak self] videoId in
@@ -991,6 +992,23 @@ final class PlayerController {
         return true
     }
 
+    /// The engine's ``AudioPlayerEngine/quickerCopy``: a song on a copy above YouTube that went silent
+    /// for want of bytes (a seek in a FLAC still arriving, a slow connection) goes over to YouTube's
+    /// upload at the same place, and its better copy is fetched whole and swapped back in with the
+    /// usual upgrade. Never onto a copy that can't open: with no signal the song waits where it is.
+    private func quickerCopy(of item: PlayableItem) async -> (@MainActor () -> PlayableItem?)? {
+        guard let song = currentSong, sources.engineItemID(for: song) == item.id, sources.diedAboveYouTube(item),
+              let better = sources.facts.stream(for: item.id),
+              let lighter = await sources.reachableYouTubeCopy(of: song) else { return nil }
+        return { [weak self] in
+            guard let self, let song = self.currentSong, self.sources.engineItemID(for: song) == item.id else { return nil }
+            self.sources.setRendition(PlaybackSourceFactory.steppedDownTag, stream: nil, for: song)
+            self.currentStream = nil
+            self.qualityUpgrades?.steppedDown(song, from: better, to: lighter.format)
+            return self.sources.item(for: song)
+        }
+    }
+
     // MARK: - Lifecycle
 
     /// Puts last session's queue back, paused where it was (called once at launch).
@@ -1548,6 +1566,7 @@ extension PlayerController: ConnectLocalPlayer {
             hasEnded: engine.hasEnded,
             positionMs: Int64(engine.position * 1_000),
             durationMs: Int64(engine.duration * 1_000),
+            volume: ownVolume,
             rate: Double(engine.rate)
         )
     }
@@ -1555,8 +1574,14 @@ extension PlayerController: ConnectLocalPlayer {
     func connectPlay() { play() }
     func connectPause() { pause() }
     func connectSeek(toMs positionMs: Int64) { seek(to: TimeInterval(positionMs) / 1_000) }
+    #if targetEnvironment(macCatalyst)
+    private var ownVolume: Double { MacVolume.shared.level }
+    func connectSetVolume(_ level: Double) { MacVolume.shared.set(level) }
+    #else
+    private var ownVolume: Double { 1 }
     /// iOS leaves the volume to the listener's own buttons.
     func connectSetVolume(_ level: Double) {}
+    #endif
 
     func connectStop() {
         pause()
