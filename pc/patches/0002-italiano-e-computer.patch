@@ -1191,7 +1191,7 @@ index 2eb0fea..fac26e0 100644
            browseId: browse.browseId,
            ...(typeof browse.params === 'string' ? { params: browse.params } : {}),
 diff --git a/app/src/desktop.ts b/app/src/desktop.ts
-index c534702..08cdf21 100644
+index c534702..b1161bf 100644
 --- a/app/src/desktop.ts
 +++ b/app/src/desktop.ts
 @@ -18,6 +18,10 @@ export interface DesktopSettings {
@@ -1230,7 +1230,7 @@ index c534702..08cdf21 100644
    playback?: {
      get(): Promise<SavedPlayback | null>;
      set(state: SavedPlayback): Promise<SavedPlayback | null>;
-@@ -266,6 +288,37 @@ interface DesktopApi {
+@@ -266,6 +288,39 @@ interface DesktopApi {
      remove(): Promise<ModelsSnapshot | null>;
      onChange(callback: (snapshot: ModelsSnapshot) => void): () => void;
    };
@@ -1243,6 +1243,8 @@ index c534702..08cdf21 100644
 +    onView(callback: (view: ProfileView) => void): () => void;
 +    onWrite(callback: (id: number, changes: ProfileChanges) => void): () => void;
 +  };
++  /** How fast the add-ons' audio arrives (desktop/src/connectionSpeed.ts). */
++  connection?: { onSpeed(callback: (sample: { kbps: number; at: number }) => void): () => void };
 +  /** Settings and listening in a file, the phones' own (desktop/src/backup.ts). */
 +  backup?: {
 +    /** Asks where to put it. Null when the listener changed their mind. */
@@ -1268,7 +1270,7 @@ index c534702..08cdf21 100644
    /** Last.fm, ListenBrainz and Resonance scrobbling (desktop/src/scrobble.ts). */
    scrobbling?: {
      snapshot(): Promise<ScrobbleSnapshot | null>;
-@@ -307,6 +360,79 @@ interface DesktopApi {
+@@ -307,6 +362,79 @@ interface DesktopApi {
  
  export type ScrobbleService = 'lastfm' | 'listenbrainz' | 'resonance';
  
@@ -2005,22 +2007,23 @@ index 10424f4..7ac7d3b 100644
        <div ref={sentinel} />
        {home.isFetchingNextPage && <ShelfSkeleton kind="square" />}
 diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
-index f373a9d..74c0560 100644
+index f373a9d..49421b8 100644
 --- a/app/src/pages/PlaybackSettingsPage.tsx
 +++ b/app/src/pages/PlaybackSettingsPage.tsx
 @@ -1,4 +1,4 @@
 -import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
-+import { AudioLines, Flame, AudioWaveform, Disc3, Gauge, ListChecks, ListMusic, MonitorSmartphone, Music4, RefreshCw, Shuffle, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
++import { AudioLines, Flame, AudioWaveform, Disc3, Gauge, ListChecks, ListMusic, MonitorSmartphone, Music4, RefreshCw, Shuffle, Signal, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
  import { useEffect, useMemo } from 'react';
  import { PageHeader } from '@/components/PageHeader';
  import { Select } from '@/components/Select';
-@@ -14,16 +14,31 @@ import {
+@@ -14,16 +14,32 @@ import {
    useExclusiveSupported,
    useSetDesktopSettings,
  } from '@/desktop';
 +import { useLoudness } from '@/playback/loudness';
 +import { useSkipSilence } from '@/playback/skipSilence/store';
 +import { useSpeed } from '@/playback/speed';
++import { lowerStep, speedText, useConnection } from '@/playback/adaptiveQuality';
 +import { QUALITY_STEPS, useQuality, type QualityStep } from '@/playback/quality';
  import { useParty } from '@/party/listenTogether';
  import { AUTOMIX_BARS } from '@/playback/automix/choices';
@@ -2046,7 +2049,7 @@ index f373a9d..74c0560 100644
  const AUTO_EXTERNAL_VALUE = '__auto__';
  
  function formatRateKhz(hz: number): string {
-@@ -35,15 +50,23 @@ function formatRateKhz(hz: number): string {
+@@ -35,15 +51,29 @@ function formatRateKhz(hz: number): string {
  /** Playback settings: autoplay, crossfade, automix, nerd stats, and experimental direct DAC output. */
  export default function PlaybackSettingsPage() {
    const autoplay = usePlayer((s) => s.autoplay);
@@ -2059,6 +2062,12 @@ index f373a9d..74c0560 100644
    const automixSameAlbum = usePlayer((s) => s.automixSameAlbum);
    const showNerdStats = usePlayer((s) => s.showNerdStats);
 +  const quality = useQuality((s) => s.step);
++  const adaptive = usePreferences((s) => s.adaptiveQuality);
++  const connection = useConnection();
++  const limited = adaptive && connection.cap && lowerStep(quality, connection.cap) !== quality ? connection.cap : null;
++  const connectionWords = ['Plays a lighter copy while the connection is too slow for your choice, never a heavier one.'];
++  if (adaptive && connection.kbps !== null) connectionWords.push(`Measured now: ${speedText(connection.kbps)}.`);
++  if (limited) connectionWords.push(`Limited to ${QUALITY_LABEL[limited]}.`);
    const syncSong = usePlayer((s) => s.syncSong);
    const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setAutomixSameAlbum, setShowNerdStats, setSyncSong } = usePlayer.getState();
    const automixWarning = useTurnOnAutomix();
@@ -2070,7 +2079,7 @@ index f373a9d..74c0560 100644
  
    const settings = useDesktopSettings();
    const set = useSetDesktopSettings();
-@@ -127,6 +150,40 @@ export default function PlaybackSettingsPage() {
+@@ -127,6 +157,47 @@ export default function PlaybackSettingsPage() {
        <PageHeader title="Playback" back fallback="/settings" />
        <div className={settingsUi.body}>
          <section className={settingsUi.group}>
@@ -2089,6 +2098,13 @@ index f373a9d..74c0560 100644
 +              onChange={useQuality.getState().setStep}
 +            />
 +          </label>
++          <Toggle
++            label="Adapt to the connection"
++            detail={connectionWords.join(' ')}
++            icon={<Signal size={18} />}
++            checked={adaptive}
++            onChange={(on) => usePreferences.getState().change({ adaptiveQuality: on })}
++          />
 +          <LinkRow to="/settings/equalizer" icon={<span className={settingsUi.rowIcon}><SlidersHorizontal size={18} /></span>} title="Equalizer" value={equalizerOn ? 'On' : 'Off'} />
 +        </section>
 +        <section className={`${settingsUi.group} mt-5`}>
@@ -2111,7 +2127,7 @@ index f373a9d..74c0560 100644
            <Toggle
              label="AutoPlay"
              detail="When the queue ends, keep playing similar music."
-@@ -134,6 +191,27 @@ export default function PlaybackSettingsPage() {
+@@ -134,6 +205,27 @@ export default function PlaybackSettingsPage() {
              checked={autoplay}
              onChange={setAutoplay}
            />
@@ -2139,7 +2155,7 @@ index f373a9d..74c0560 100644
            <label
              className={`${settingsUi.controlRow} ${crossfadeHeld ? 'cursor-not-allowed opacity-50 hover:bg-transparent' : ''}`}
            >
-@@ -163,6 +241,8 @@ export default function PlaybackSettingsPage() {
+@@ -163,6 +255,8 @@ export default function PlaybackSettingsPage() {
              detail={
                karaokeOn && automix
                  ? 'Stopped while Karaoke is on.'
@@ -3322,7 +3338,7 @@ index 082a84f..dbdaaa8 100644
    if (stated) return artistHref(stated.id)!;
    const found = await queryClient
 diff --git a/app/src/state/player.ts b/app/src/state/player.ts
-index 10bfb24..cec2f6a 100644
+index 10bfb24..d221843 100644
 --- a/app/src/state/player.ts
 +++ b/app/src/state/player.ts
 @@ -4,7 +4,8 @@ import type { Track } from '@/data/music/types';
@@ -3343,7 +3359,7 @@ index 10bfb24..cec2f6a 100644
    type QueueEntry,
    type QueueSource,
  } from '@/playback/queue/timeline';
-@@ -30,7 +32,16 @@ import { toast } from '@/state/toast';
+@@ -30,7 +32,17 @@ import { toast } from '@/state/toast';
  import { equalPowerCrossfade } from '@/playback/equalPowerFade';
  import { hasLocalDownload } from '@/playback/downloadedStore';
  import { useKaraoke } from '@/playback/karaoke/store';
@@ -3355,12 +3371,13 @@ index 10bfb24..cec2f6a 100644
 +import { useSkipSilence } from '@/playback/skipSilence/store';
  import { AUTOMIX_MODELS, ensureModels } from '@/playback/models';
 +import { watchElement } from '@/playback/diagnostics';
-+import { useQuality } from '@/playback/quality';
++import { useConnection } from '@/playback/adaptiveQuality';
++import { qualityStep, useQuality } from '@/playback/quality';
 +import { useSpeed } from '@/playback/speed';
  import { trackLog } from '@/playback/trackLog';
  import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
  import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
-@@ -206,6 +217,11 @@ interface Deck {
+@@ -206,6 +218,11 @@ interface Deck {
    audio: HTMLAudioElement;
    /** The crossfade's share of the volume, 0–1. */
    gain: number;
@@ -3372,7 +3389,7 @@ index 10bfb24..cec2f6a 100644
  }
  
  let decks: Deck[] | null = null;
-@@ -375,7 +391,20 @@ function getDecks(): Promise<Deck[]> {
+@@ -375,7 +392,20 @@ function getDecks(): Promise<Deck[]> {
        // is fetched with CORS (prompt §6, the Web Audio caveat).
        audio.crossOrigin = 'anonymous';
        const engine = new YouTubeEngine(audio);
@@ -3394,7 +3411,7 @@ index 10bfb24..cec2f6a 100644
        engine.onFatal = (videoId, message) => {
          if (decks?.[active] !== deck) return;
          trackLog.e(`stopped: ${message}`, videoId);
-@@ -458,18 +487,45 @@ function applyVolumes() {
+@@ -458,18 +488,45 @@ function applyVolumes() {
    }
    exclusiveMuteHold = false;
    const level = (muted ? 0 : Math.min(1, Math.max(0, volume))) * sleepGain;
@@ -3443,7 +3460,7 @@ index 10bfb24..cec2f6a 100644
  
  // ---- AutoMix (playback/automix): the two decks routed through Web Audio, mixed like a DJ ----
  
-@@ -493,6 +549,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
+@@ -493,6 +550,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
            if (partyHooks?.inParty()) return null;
            // Nor under Karaoke: the cut runs on the front deck only (the setting stays as it is).
            if (useKaraoke.getState().on) return null;
@@ -3452,7 +3469,7 @@ index 10bfb24..cec2f6a 100644
            const { queue, index, status } = usePlayer.getState();
            const entry = queue[index];
            return entry && status === 'playing' ? queued(entry) : null;
-@@ -626,6 +684,99 @@ useKaraoke.subscribe((state, before) => {
+@@ -626,6 +685,99 @@ useKaraoke.subscribe((state, before) => {
    });
  });
  
@@ -3552,7 +3569,7 @@ index 10bfb24..cec2f6a 100644
  /** syncAutomix held the mix back until something plays. */
  let automixDeferred = false;
  
-@@ -642,8 +793,9 @@ function syncAutomix() {
+@@ -642,8 +794,9 @@ function syncAutomix() {
    // A party never mixes, as on the phone (CrossfadeController.mixingHeld): every
    // member would start the next track at a moment of their own. Nor does Karaoke, whose
    // cut runs on the front deck only.
@@ -3563,7 +3580,7 @@ index 10bfb24..cec2f6a 100644
      return;
    }
    // A live AudioContext opened while nothing plays (a startup restore) would open the output device early,
-@@ -655,7 +807,7 @@ function syncAutomix() {
+@@ -655,7 +808,7 @@ function syncAutomix() {
    }
    void ensureAutomix().then((g) => {
      const current = usePlayer.getState();
@@ -3572,7 +3589,7 @@ index 10bfb24..cec2f6a 100644
      void g.ctx.resume();
      g.dj.transitionBars = current.automixBars;
      g.dj.mixSameAlbum = current.automixSameAlbum;
-@@ -860,6 +1012,12 @@ export interface RemoteHooks {
+@@ -860,6 +1013,12 @@ export interface RemoteHooks {
    shuffleForPhone(on: boolean): boolean;
  }
  
@@ -3585,7 +3602,7 @@ index 10bfb24..cec2f6a 100644
  let remoteHooks: RemoteHooks | null = null;
  export function setRemoteHooks(hooks: RemoteHooks | null): void {
    remoteHooks = hooks;
-@@ -964,7 +1122,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -964,7 +1123,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
      if (activeRemote) {
        const { fetchRadio } = await import('@/data/music/api');
        const { candidates, seedIsVideo } = await fetchRadio(track.videoId).catch(() => ({ candidates: [], seedIsVideo: false }));
@@ -3594,7 +3611,7 @@ index 10bfb24..cec2f6a 100644
        const stillRemote = remote();
        if (stillRemote) {
          stillRemote.playTracks([track, ...extra], 0);
-@@ -995,7 +1153,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -995,7 +1154,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
        if (myRadioToken !== radioToken || !now.radioActive || now.queue[now.index]?.track.videoId !== track.videoId) return;
        const extra = extendStation(
          now.queue.map((e) => e.track),
@@ -3603,7 +3620,7 @@ index 10bfb24..cec2f6a 100644
          RADIO_LENGTH,
          seedIsVideo && !musicOnlyActive(),
        );
-@@ -1131,7 +1289,10 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -1131,7 +1290,10 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
      const audio = front?.audio ?? null;
      const exclusive = front?.engine.isExclusiveActive() ?? false;
      const { nowPlaying, status, index } = get();
@@ -3615,7 +3632,7 @@ index 10bfb24..cec2f6a 100644
      if (prefetching && prefetching.videoId === nowPlaying.videoId) {
        prefetching.startPlay = !prefetching.startPlay;
        usePlayer.setState({ status: prefetching.startPlay ? 'loading' : 'paused' });
-@@ -1198,6 +1359,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -1198,6 +1360,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
      cancelCrossfade();
      const limit = front.engine.durationSec();
      const clamped = Math.max(0, limit > 0 ? Math.min(seconds, limit) : seconds);
@@ -3623,7 +3640,7 @@ index 10bfb24..cec2f6a 100644
      front.engine.seekControl(clamped);
      graph?.dj.noteSeek(clamped);
      updatePositionState();
-@@ -1352,9 +1514,14 @@ function positions(queue: readonly QueueEntry[]): Map<string, number> {
+@@ -1352,9 +1515,14 @@ function positions(queue: readonly QueueEntry[]): Map<string, number> {
    return new Map(queue.map((e, i) => [e.entryId, i]));
  }
  
@@ -3639,7 +3656,7 @@ index 10bfb24..cec2f6a 100644
    const entries = tracks.map((t) => asEntry(t, 'user', source));
    if (index < 0) {
      usePlayer.setState({ queue: entries });
-@@ -1754,7 +1921,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
+@@ -1754,7 +1922,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
        const current = usePlayer.getState();
        const extra = extendStation(
          current.queue.map((e) => e.track),
@@ -3648,7 +3665,7 @@ index 10bfb24..cec2f6a 100644
          needed,
          // Music-only stations stay on catalogue cuts even when a video seeded them.
          seedIsVideo && !musicOnlyActive(),
-@@ -2300,7 +2467,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
+@@ -2300,7 +2468,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
      streamInfo: `${track.format} via ${track.client}`,
      stream: { ...track.stream, client: track.client },
      format: track.format,
@@ -3657,7 +3674,7 @@ index 10bfb24..cec2f6a 100644
    };
    usePlayer.setState({ nowPlaying, error: null });
    updateMediaSession(nowPlaying);
-@@ -2452,13 +2619,29 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
+@@ -2452,13 +2620,29 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
  function bindElement(deck: Deck, n: number) {
    const element = deck.audio;
    const inFront = () => active === n;
@@ -3688,7 +3705,7 @@ index 10bfb24..cec2f6a 100644
    element.addEventListener('playing', () => {
      set('playing');
      if (inFront() && !remote() && automixDeferred) syncAutomix();
-@@ -2472,6 +2655,7 @@ function bindElement(deck: Deck, n: number) {
+@@ -2472,6 +2656,7 @@ function bindElement(deck: Deck, n: number) {
      handleFrontEnded();
    });
    element.addEventListener('timeupdate', () => {
@@ -3696,7 +3713,7 @@ index 10bfb24..cec2f6a 100644
      if (!inFront()) return;
      maybeCrossfade();
      ensureAutoplay();
-@@ -2834,6 +3018,20 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2834,6 +3019,37 @@ export async function prefetchRestoredTrack(): Promise<void> {
    }
  }
  
@@ -3705,6 +3722,7 @@ index 10bfb24..cec2f6a 100644
 +useQuality.subscribe((state, before) => {
 +  if (state.step === before.step) return;
 +  trackLog.i(`quality step now ${state.step} (was ${before.step})`);
++  steppedTo = qualityStep();
 +  cancelNextPrefetch(true);
 +  syncNextPrefetch();
 +  const now = decks?.[active]?.engine.qualityChanged();
@@ -3712,6 +3730,22 @@ index 10bfb24..cec2f6a 100644
 +  if (now && nowPlaying?.stream) {
 +    usePlayer.setState({ nowPlaying: { ...nowPlaying, format: now.format, stream: { ...nowPlaying.stream, ...now.stream } } });
 +  }
++});
++
++// The connection carries less, or more, than before (playback/adaptiveQuality.ts): what plays
++// goes on as it is, and the song waiting behind it is looked for again on the new step.
++let steppedTo = qualityStep();
++function connectionChanged() {
++  const step = qualityStep();
++  if (step === steppedTo) return;
++  steppedTo = step;
++  trackLog.i(`songs from the next one on are looked for as ${step}`);
++  cancelNextPrefetch(true);
++  syncNextPrefetch();
++}
++useConnection.subscribe(connectionChanged);
++usePreferences.subscribe((state, before) => {
++  if (state.adaptiveQuality !== before.adaptiveQuality) connectionChanged();
 +});
 +
  // Automix's models are fetched when it is switched on, or at launch if it already is (the

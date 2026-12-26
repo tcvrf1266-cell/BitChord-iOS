@@ -106,6 +106,10 @@ after a refusal, at most every ten minutes.
 `playback/autoDownload.ts`: "Download liked songs" and "Keep playlists updated", as on the iPhone. The two switches belong
 to this computer (it is its disk they fill), so the profile doesn't carry them.
 
+## Adapt to the connection
+
+The phones' "Adatta alla connessione" (Settings > Playback, on from the start). `desktop/src/connectionSpeed.ts` times what the add-ons send, counting only the wait for the bytes, and `playback/adaptiveQuality.ts` turns it into the highest step the connection carries, with the iPhone's numbers: 3 Mbit/s for Lossless, 0.9 for High, 0.3 for Medium, and half as much again to climb back. It only lowers the chosen quality, only for the songs that haven't started, and tries the best again five minutes after the last measurement. YouTube's servers never count, because they pace what they send.
+
 ## Best Part
 
 `playback/bestPart.ts` is a port of the phones' BestPart, with the same test cases: YouTube's "Most replayed" curve, or

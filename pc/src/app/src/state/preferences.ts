@@ -20,6 +20,8 @@ export interface Preferences {
   shuffleWhenEmpty: boolean;
   /** The player's button to the most replayed part of a song. */
   bestPart: boolean;
+  /** A lighter copy while the connection is too slow for the chosen quality. */
+  adaptiveQuality: boolean;
   palette: Palette;
   /** The colour of the custom palette, "#rrggbb"; '' until one is chosen. */
   customAccent: string;
@@ -33,6 +35,7 @@ const DEFAULTS: Preferences = {
   noDuplicates: false,
   shuffleWhenEmpty: false,
   bestPart: true,
+  adaptiveQuality: true,
   palette: 'apple_music',
   customAccent: '',
 };
