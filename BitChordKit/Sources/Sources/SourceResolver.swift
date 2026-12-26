@@ -653,6 +653,11 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
             }
             // Standing in for one specific recording: the same length to the second or so.
             if strictLength {
+                let unstated = matches.filter { TrackMatcher.secondsOf($0.durationText) == nil }.count
+                if unstated > 0 {
+                    SourcesLog.d("\(source.displayName) has \(unstated) of \(matches.count) copies of '\(target.title)' "
+                        + "stating no length; not standing one in for the song playing")
+                }
                 matches = matches.filter { TrackMatcher.withinSeconds($0, target, Self.upgradeDriftSec) }
             } else if !target.isVideo {
                 matches = matches.filter { Self.mayStartSongRow($0, target, from: source) }

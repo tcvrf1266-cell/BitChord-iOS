@@ -15,6 +15,24 @@ final class RemoteSongTests: XCTestCase {
         XCTAssertNil(empty.title)
     }
 
+    func testATrackNumberIsNotTheArtist() {
+        let cases: [(name: String, artist: String?, title: String)] = [
+            ("03 - Get Lucky", nil, "Get Lucky"),
+            ("03. Get Lucky", nil, "Get Lucky"),
+            ("03. Daft Punk - Get Lucky", "Daft Punk", "Get Lucky"),
+            ("112 - Daft Punk - Get Lucky", "Daft Punk", "Get Lucky"),
+            ("1999 - Remix", "1999", "Remix"),
+            ("99 Luftballons", nil, "99 Luftballons"),
+            ("50 Cent - In Da Club", "50 Cent", "In Da Club"),
+            ("03", nil, "03"),
+        ]
+        for (name, artist, title) in cases {
+            let split = RemoteSong.splitArtistTitle(name)
+            XCTAssertEqual(split.artist, artist, name)
+            XCTAssertEqual(split.title, title, name)
+        }
+    }
+
     func testBuildFallsBackToUnknownArtist() {
         let song = RemoteSong.build(
             videoId: "webdav:https://host/song.mp3",
