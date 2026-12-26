@@ -3082,6 +3082,36 @@ index 0000000..4cd1d10
 +        return null
 +    }
 +}
+diff --git a/app/src/main/java/com/music/bitchord/data/canvas/AppleMusicCanvas.kt b/app/src/main/java/com/music/bitchord/data/canvas/AppleMusicCanvas.kt
+index 2a8663e..ec85d0e 100644
+--- a/app/src/main/java/com/music/bitchord/data/canvas/AppleMusicCanvas.kt
++++ b/app/src/main/java/com/music/bitchord/data/canvas/AppleMusicCanvas.kt
+@@ -78,6 +78,10 @@ object AppleMusicCanvas {
+             val score = score(song, title, artist, album) ?: return@mapNotNull null
+             score to song
+         }.sortedByDescending { it.first }
++        val single = CanvasNames.isSingle(
++            album, title,
++            ranked.mapNotNull { (_, song) -> song["attributes"]?.jsonObject?.get("albumName")?.jsonPrimitive?.contentOrNull },
++        )
+ 
+         for ((score, song) in ranked) {
+             if (score < MIN_SCORE) {
+@@ -98,12 +102,13 @@ object AppleMusicCanvas {
+                         primary, alternate, songName, songArtist, albumName,
+                         source = CanvasSource.APPLE,
+                         portraitUrl = tallUrl(video),
++                        standsForSingle = single,
+                     )
+                 }
+             }
+ 
+             val albumId = albumId(song) ?: continue
+-            fetchAlbum(albumId, bearer, songName, songArtist)?.let { return it }
++            fetchAlbum(albumId, bearer, songName, songArtist)?.let { return it.copy(standsForSingle = single) }
+         }
+         return null
+     }
 diff --git a/app/src/main/java/com/music/bitchord/data/canvas/TidalCanvas.kt b/app/src/main/java/com/music/bitchord/data/canvas/TidalCanvas.kt
 index 6b6e462..12faff6 100644
 --- a/app/src/main/java/com/music/bitchord/data/canvas/TidalCanvas.kt
@@ -14610,37 +14640,65 @@ index adadcaf..309b772 100644
  }
 diff --git a/app/src/test/java/com/music/bitchord/data/canvas/CanvasMatchTest.kt b/app/src/test/java/com/music/bitchord/data/canvas/CanvasMatchTest.kt
 new file mode 100644
-index 0000000..033726f
+index 0000000..14c927d
 --- /dev/null
 +++ b/app/src/test/java/com/music/bitchord/data/canvas/CanvasMatchTest.kt
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,57 @@
 +package com.music.bitchord.data.canvas
 +
 +import org.junit.Assert.assertFalse
 +import org.junit.Assert.assertTrue
 +import org.junit.Test
 +
++/** The same cases as the iPhone's CanvasMatchingTests. */
 +class CanvasMatchTest {
-+    private fun clip(title: String, artist: String, album: String?) =
-+        CanvasArtwork("https://example.com/a.m3u8", title = title, artist = artist, album = album)
-+
 +    @Test
-+    fun oneSongUnderTwoLabelsIsOneSong() {
-+        assertTrue(clip("Dreams (2004 Remaster)", "Fleetwood Mac", "Rumours (Super Deluxe)").matches("Dreams", "Fleetwood Mac", "Rumours"))
-+        assertTrue(clip("Dreams", "Fleetwood Mac", "Rumours").matches("Dreams - 2004 Remaster", "Fleetwood Mac", "Rumours (Deluxe Edition)"))
-+        assertTrue(clip("Save Your Tears (feat. Someone)", "The Weeknd", null).matches("Save Your Tears", "The Weeknd", "After Hours"))
-+        assertTrue(clip("Easy On Me", "Adele", "30").matches("Easy On Me", "Adele", "Easy On Me"))
++    fun aLabelsWordingIsNotAnotherSong() {
++        for ((one, other) in listOf(
++            "Dreams" to "Dreams (2004 Remaster)", "Bad (2012 Remaster)" to "Bad", "Dreams" to "Dreams - 2004 Remaster",
++            "Take the A Train (2001 - Remaster)" to "Take the A Train", "Song [Digitally Remastered 2009]" to "Song",
++            "Boogie Wonderland (feat. The Emotions)" to "Boogie Wonderland",
++            "The End Of The World (From “Avengers: Doomsday”)" to "The End Of The World",
++        )) {
++            assertTrue("$one / $other", CanvasNames.sameTitle(one, other) && CanvasNames.sameTitle(other, one))
++        }
++        for ((one, other) in listOf(
++            "Bohemian Rhapsody (Live in Budapest)" to "Bohemian Rhapsody", "Song (Live / 2012 Remaster)" to "Song (2012 Remaster)",
++            "Song (Remix)" to "Song", "Here Comes the Sun (2019 Mix)" to "Here Comes the Sun", "Song - Acoustic" to "Song",
++            "1999" to "2000", "(Remastered)" to "Dreams",
++        )) {
++            assertFalse("$one / $other", CanvasNames.sameTitle(one, other))
++        }
 +    }
 +
 +    @Test
-+    fun anotherRecordingOrReleaseIsStillRefused() {
-+        assertFalse(clip("Dreams (Live)", "Fleetwood Mac", "The Dance").matches("Dreams", "Fleetwood Mac", "Rumours"))
-+        assertFalse(clip("Dreams (Remix)", "Fleetwood Mac", null).matches("Dreams", "Fleetwood Mac", null))
-+        assertFalse(clip("Dreams", "Fleetwood Mac", "The Dance").matches("Dreams", "Fleetwood Mac", "Rumours"))
-+        assertFalse(clip("Easy On Me", "Adele", "Easy On Me - Single").matches("Easy On Me", "Adele", "30"))
-+        assertFalse(clip("Dreams", "The Cranberries", null).matches("Dreams", "Fleetwood Mac", null))
-+        // Only a remark is no name to compare.
-+        assertFalse(clip("(Remastered)", "A", null).matches("(feat. B)", "A", null))
++    fun editionsOfAnAlbumShareItsClip() {
++        for ((one, other) in listOf(
++            "30" to "30 (Deluxe Edition)", "Bad" to "Bad (25th Anniversary)", "÷" to "÷ (Deluxe)",
++            "Master of Puppets" to "Master of Puppets (Deluxe Box Set)", "Rumours" to "Rumours (2004 Remaster)",
++            "Easy On Me" to "Easy On Me - Single",
++        )) {
++            assertTrue("$one / $other", CanvasNames.sameAlbum(one, other))
++        }
++        for ((one, other) in listOf(
++            "Random Access Memories" to "Random Access Memories (Drumless Edition)", "Rumours" to "Rumours (Live)",
++            "Bad" to "Michael: Songs From The Motion Picture", "÷" to "x (Deluxe)",
++        )) {
++            assertFalse("$one / $other", CanvasNames.sameAlbum(one, other))
++        }
++    }
++
++    @Test
++    fun anotherAlbumStandsInOnlyForTheSongsOwnSingle() {
++        val clip = CanvasArtwork("https://example.com/a.mp4", title = "Easy On Me", artist = "Adele", album = "30")
++        assertFalse(clip.matches("Easy On Me", "Adele", "Easy On Me"))
++        assertTrue(clip.copy(standsForSingle = true).matches("Easy On Me", "Adele", "Easy On Me"))
++        assertFalse(clip.copy(standsForSingle = true).matches("Easy On Me", "Adele", "25"))
++
++        assertTrue(CanvasNames.isSingle("Easy On Me", "Easy On Me", listOf("30", "Easy On Me - Single")))
++        assertFalse(CanvasNames.isSingle("Master of Puppets", "Master of Puppets", listOf("Stranger Things: Soundtrack", "Master of Puppets (Remastered)")))
++        assertFalse(CanvasNames.isSingle("30", "Easy On Me", listOf("30")))
++        assertFalse(CanvasNames.isSingle(null, "Easy On Me", listOf("30")))
 +    }
 +}
 diff --git a/app/src/test/java/com/music/bitchord/playback/SameSongBlendTest.kt b/app/src/test/java/com/music/bitchord/playback/SameSongBlendTest.kt
@@ -15524,57 +15582,104 @@ index 40b7b8b..9ad53d1 100644
      }
  
 diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/canvas/CanvasArtwork.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/canvas/CanvasArtwork.kt
-index b7da17d..43723bc 100644
+index b7da17d..a4e5922 100644
 --- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/canvas/CanvasArtwork.kt
 +++ b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/canvas/CanvasArtwork.kt
-@@ -47,10 +47,14 @@ data class CanvasArtwork(
+@@ -36,6 +36,11 @@ data class CanvasArtwork(
+      * else keeps the square [url].
+      */
+     val portraitUrl: String? = null,
++    /**
++     * The song was asked for from its own single, and the provider holds no full
++     * album of that name: the clip of the album it is on is the right one.
++     */
++    val standsForSingle: Boolean = false,
+ ) {
+     /**
+      * Whether this clip really belongs to the track we asked about.
+@@ -47,10 +52,13 @@ data class CanvasArtwork(
       * asynchronously after the player opens, and a track queued from search
       * may never get one, so requiring it outright would mean no canvas at all
       * for most of a session.
 +     *
-+     * "Dreams (2004 Remaster)" and "Dreams" are one song under two labels, and a
-+     * song YouTube files under its single is on Apple's album: neither says that
-+     * the clip is somebody else's.
++     * A label's wording is no difference: "Dreams (2004 Remaster)" is "Dreams",
++     * and "30 (Deluxe Edition)" is "30". See [CanvasNames].
       */
      fun matches(wantTitle: String, wantArtist: String, wantAlbum: String?): Boolean {
          val titleOk = title == null || wantTitle.isBlank() ||
 -            title.normalizeForMatch() == wantTitle.normalizeForMatch()
-+            title.songName() == wantTitle.songName()
++            CanvasNames.sameTitle(title, wantTitle)
  
          val titleArtists = splitArtists(wantArtist)
          val ourArtists = splitArtists(artist.orEmpty())
-@@ -59,7 +63,9 @@ data class CanvasArtwork(
+@@ -59,7 +67,8 @@ data class CanvasArtwork(
                  titleArtists.all { want -> ourArtists.any { it == want } })
  
          val albumOk = album.isNullOrBlank() || wantAlbum.isNullOrBlank() ||
 -            album.normalizeForMatch() == wantAlbum.normalizeForMatch()
-+            album.releaseName() == wantAlbum.releaseName() ||
-+            // Asked for from the song's own single.
-+            wantTitle.songName().let { it.isNotEmpty() && it == wantAlbum.releaseName() }
++            CanvasNames.sameAlbum(album, wantAlbum) ||
++            (standsForSingle && CanvasNames.isNamedAfterSong(wantAlbum, wantTitle))
  
          return titleOk && artistOk && albumOk
      }
-@@ -78,6 +84,24 @@ fun String.normalizeForMatch(): String =
+@@ -78,6 +87,61 @@ fun String.normalizeForMatch(): String =
          .replace(Regex("\\s+"), " ")
          .trim()
  
-+/** The song without what a label adds to its name: a remaster's year, who else sings on it. */
-+private fun String.songName(): String = SONG_NOTES.fold(this) { name, note -> note.replace(name, " ") }
-+    .normalizeForMatch().ifEmpty { normalizeForMatch() }
++/** Song and album names compared without a label's wording. The iPhone's `CanvasText` is the same. */
++object CanvasNames {
++    /** Live, Remix and any other word stay part of a title. */
++    fun sameTitle(one: String, other: String): Boolean = plainTitle(one) == plainTitle(other)
 +
-+/** The same for a release, whose editions share a sleeve. */
-+private fun String.releaseName(): String = EDITIONS.replace(this, " ").songName()
++    /** Deluxe and anniversary editions share their artwork. */
++    fun sameAlbum(one: String, other: String): Boolean = plainAlbum(one) == plainAlbum(other)
 +
-+private val SONG_NOTES = listOf(
-+    Regex("[(\\[][^)\\]]*\\bremaster(?:ed)?\\b[^)\\]]*[)\\]]", RegexOption.IGNORE_CASE),
-+    Regex("\\s[-–]\\s(?:\\d{4}\\s)?(?:digital(?:ly)?\\s)?remaster(?:ed)?(?:\\s\\d{4})?(?:\\sversion)?\\s*$", RegexOption.IGNORE_CASE),
-+    Regex("[(\\[]\\s*(?:feat|ft|featuring)\\b[^)\\]]*[)\\]]", RegexOption.IGNORE_CASE),
-+)
++    /** Whether [album] is called what the song is: its single, or the album it gives the name to. */
++    fun isNamedAfterSong(album: String, title: String): Boolean = plainAlbum(album) == plainTitle(title)
 +
-+private val EDITIONS = Regex(
-+    "[(\\[][^)\\]]*\\b(?:deluxe|expanded|edition)\\b[^)\\]]*[)\\]]|\\s[-–]\\s(?:single|ep)\\s*$",
-+    RegexOption.IGNORE_CASE,
-+)
++    /**
++     * Whether [album] is the song's own single, going by the [found] albums the song is on. YouTube
++     * calls both by the title alone, and Apple ends a single's name with what it is: "Easy On Me" is
++     * only on "30" and on a single, "Master of Puppets" is on an album of that name.
++     */
++    fun isSingle(album: String?, title: String, found: List<String>): Boolean =
++        !album.isNullOrBlank() && isNamedAfterSong(album, title) &&
++            found.none { !KIND.containsMatchIn(it) && isNamedAfterSong(it, title) }
++
++    private fun plainTitle(title: String) = plain(title, REMASTER_WORDS, REMASTER_NOTES)
++
++    private fun plainAlbum(album: String) =
++        plain(KIND.replace(album, ""), REMASTER_WORDS + EDITION_WORDS, REMASTER_NOTES + EDITION_NOTES)
++
++    /**
++     * [name] without its bracketed or dashed notes, a note being made only of [words] and numbers
++     * with at least one of [dropping]: "(2012 Remaster)" goes, "(Live / 2012 Remaster)" stays. A
++     * bracket naming the guests or the film goes too. A name with nothing left is compared whole.
++     */
++    private fun plain(name: String, words: Set<String>, dropping: Set<String>): String {
++        fun isNote(text: String) = text.normalizeForMatch().split(' ').let { all ->
++            all.any { it in dropping } && all.all { it in words || it.firstOrNull()?.isDigit() == true }
++        }
++        var text = BRACKET.replace(name) { found ->
++            val inside = found.groupValues[1]
++            if (isNote(inside) || inside.normalizeForMatch().substringBefore(' ') in CREDITS) " " else found.value
++        }
++        DASH.findAll(text).firstOrNull { isNote(text.substring(it.range.last + 1)) }?.let { text = text.substring(0, it.range.first) }
++        // "÷" has no letter to compare by.
++        return text.normalizeForMatch().ifEmpty { text.trim() }.ifEmpty { name.normalizeForMatch() }
++    }
++
++    private val BRACKET = Regex("[(\\[]([^()\\[\\]]*)[)\\]]")
++    private val DASH = Regex("\\s+[-–—]\\s+")
++    private val KIND = Regex("\\s+[-–—]\\s+(?:single|ep)\\s*$", RegexOption.IGNORE_CASE)
++    private val CREDITS = setOf("feat", "ft", "featuring", "from")
++    private val REMASTER_NOTES = setOf("remaster", "remastered")
++    private val REMASTER_WORDS =
++        REMASTER_NOTES + setOf("digital", "digitally", "in", "the", "album", "version", "edition", "anniversary")
++    private val EDITION_NOTES = setOf("deluxe", "expanded", "anniversary", "edition")
++    private val EDITION_WORDS =
++        EDITION_NOTES + setOf("super", "special", "limited", "collector", "collectors", "s", "box", "set", "bonus", "track", "tracks")
++}
 +
  /**
   * One credit string into its individual artists. Every service picks its own
@@ -18728,7 +18833,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..9716002 100644
+index f62b461..854741b 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,10 +88,10 @@ android {
@@ -18740,8 +18845,8 @@ index f62b461..9716002 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20015
-+        versionName = "2.0.15"
++        versionCode = 20016
++        versionName = "2.0.16"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  

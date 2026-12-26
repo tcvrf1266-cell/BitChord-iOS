@@ -1274,62 +1274,126 @@ index 1b5fd77..31c7954 100644
     * Running in the desktop app (desktop), whose preload sets this flag.
     * The app is its own bridge there, so nothing asks for the extension.
 diff --git a/app/src/data/apple/motion.test.ts b/app/src/data/apple/motion.test.ts
-index b282740..a1307aa 100644
+index b282740..e4fd875 100644
 --- a/app/src/data/apple/motion.test.ts
 +++ b/app/src/data/apple/motion.test.ts
-@@ -59,6 +59,15 @@ describe('Apple motion artwork matching', () => {
+@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
+ import {
+   albumIdOf,
+   connectionSpeedTier,
++  isSingle,
+   matches,
++  sameAlbum,
++  sameTitle,
+   motionUrls,
+   normalizeForMatch,
+   ranked,
+@@ -59,6 +62,31 @@ describe('Apple motion artwork matching', () => {
      expect(albumIdOf({ relationships: { albums: { data: [{ id: 'pl.123' }] } } })).toBeNull();
    });
  
 +  it('takes one song under two labels for one song, and another recording for another', () => {
-+    const clip = (title: string, artist: string, album: string | null) => ({ title, artist, album });
-+    expect(matches(clip('Dreams (2004 Remaster)', 'Fleetwood Mac', 'Rumours (Super Deluxe)'), 'Dreams', 'Fleetwood Mac', 'Rumours')).toBe(true);
-+    expect(matches(clip('Dreams', 'Fleetwood Mac', 'Rumours'), 'Dreams - 2004 Remaster', 'Fleetwood Mac', 'Rumours')).toBe(true);
-+    expect(matches(clip('Easy On Me', 'Adele', '30'), 'Easy On Me', 'Adele', 'Easy On Me')).toBe(true);
-+    expect(matches(clip('Dreams (Live)', 'Fleetwood Mac', 'The Dance'), 'Dreams', 'Fleetwood Mac', 'Rumours')).toBe(false);
-+    expect(matches(clip('Dreams', 'Fleetwood Mac', 'The Dance'), 'Dreams', 'Fleetwood Mac', 'Rumours')).toBe(false);
++    for (const [one, other] of [
++      ['Dreams', 'Dreams (2004 Remaster)'], ['Dreams', 'Dreams - 2004 Remaster'], ['Take the A Train (2001 - Remaster)', 'Take the A Train'],
++      ['Song [Digitally Remastered 2009]', 'Song'], ['Boogie Wonderland (feat. The Emotions)', 'Boogie Wonderland'],
++    ] as const) expect(sameTitle(one, other), `${one} / ${other}`).toBe(true);
++    for (const [one, other] of [
++      ['Song (Live / 2012 Remaster)', 'Song (2012 Remaster)'], ['Song (Remix)', 'Song'], ['Song - Acoustic', 'Song'], ['1999', '2000'], ['(Remastered)', 'Dreams'],
++    ] as const) expect(sameTitle(one, other), `${one} / ${other}`).toBe(false);
++    for (const [one, other] of [
++      ['30', '30 (Deluxe Edition)'], ['Bad', 'Bad (25th Anniversary)'], ['÷', '÷ (Deluxe)'], ['Easy On Me', 'Easy On Me - Single'],
++    ] as const) expect(sameAlbum(one, other), `${one} / ${other}`).toBe(true);
++    for (const [one, other] of [
++      ['Random Access Memories', 'Random Access Memories (Drumless Edition)'], ['Rumours', 'Rumours (Live)'], ['÷', 'x (Deluxe)'],
++    ] as const) expect(sameAlbum(one, other), `${one} / ${other}`).toBe(false);
++  });
++
++  it("lets an album's clip stand in only for the song's own single", () => {
++    const clip = { title: 'Easy On Me', artist: 'Adele', album: '30' };
++    expect(matches(clip, 'Easy On Me', 'Adele', 'Easy On Me')).toBe(false);
++    expect(matches(clip, 'Easy On Me', 'Adele', 'Easy On Me', true)).toBe(true);
++    expect(isSingle('Easy On Me', 'Easy On Me', ['30', 'Easy On Me - Single'])).toBe(true);
++    expect(isSingle('Master of Puppets', 'Master of Puppets', ['Stranger Things: Soundtrack', 'Master of Puppets (Remastered)'])).toBe(false);
++    expect(isSingle('30', 'Easy On Me', ['30'])).toBe(false);
 +  });
 +
    it('re-checks an answer: the album only counts when both sides know it', () => {
      const found = { title: 'Afsos', artist: 'Anuv Jain, AP Dhillon', album: 'Afsos - Single' };
      expect(matches(found, 'Afsos', 'Anuv Jain, AP Dhillon', null)).toBe(true);
 diff --git a/app/src/data/apple/motion.ts b/app/src/data/apple/motion.ts
-index 8f74ec2..52b4210 100644
+index 8f74ec2..865f62e 100644
 --- a/app/src/data/apple/motion.ts
 +++ b/app/src/data/apple/motion.ts
-@@ -203,9 +203,26 @@ export function splitArtists(raw: string): string[] {
+@@ -203,22 +203,81 @@ export function splitArtists(raw: string): string[] {
    return raw.split(ARTIST_SEPARATORS).map(normalizeForMatch).filter(Boolean);
  }
  
-+const SONG_NOTES = [
-+  /[([][^)\]]*\bremaster(?:ed)?\b[^)\]]*[)\]]/gi,
-+  /\s[-–]\s(?:\d{4}\s)?(?:digital(?:ly)?\s)?remaster(?:ed)?(?:\s\d{4})?(?:\sversion)?\s*$/gi,
-+  /[([]\s*(?:feat|ft|featuring)\b[^)\]]*[)\]]/gi,
-+];
-+const EDITIONS = /[([][^)\]]*\b(?:deluxe|expanded|edition)\b[^)\]]*[)\]]|\s[-–]\s(?:single|ep)\s*$/gi;
++const BRACKET = /[([]([^()[\]]*)[)\]]/g;
++const KIND = /\s+[-–—]\s+(?:single|ep)\s*$/i;
++const CREDITS = new Set(['feat', 'ft', 'featuring', 'from']);
++const REMASTER_NOTES = ['remaster', 'remastered'];
++const REMASTER_WORDS = [...REMASTER_NOTES, 'digital', 'digitally', 'in', 'the', 'album', 'version', 'edition', 'anniversary'];
++const EDITION_NOTES = ['deluxe', 'expanded', 'anniversary', 'edition'];
++const EDITION_NOTE_WORDS = [...EDITION_NOTES, 'super', 'special', 'limited', 'collector', 'collectors', 's', 'box', 'set', 'bonus', 'track', 'tracks'];
 +
-+/** The song without what a label adds to its name: a remaster's year, who else sings on it. */
-+function songName(name: string): string {
-+  return normalizeForMatch(SONG_NOTES.reduce((n, note) => n.replace(note, ' '), name)) || normalizeForMatch(name);
++/**
++ * A name without its bracketed or dashed notes, a note being made only of
++ * `words` and numbers with at least one of `dropping`: "(2012 Remaster)" goes,
++ * "(Live / 2012 Remaster)" stays. A bracket naming the guests or the film goes
++ * too. A name with nothing left is compared whole.
++ */
++function plain(name: string, words: string[], dropping: string[]): string {
++  const isNote = (text: string): boolean => {
++    const all = normalizeForMatch(text).split(' ');
++    return all.some((w) => dropping.includes(w)) && all.every((w) => words.includes(w) || /^\d/.test(w));
++  };
++  let text = name.replace(BRACKET, (whole, inside: string) =>
++    isNote(inside) || CREDITS.has(normalizeForMatch(inside).split(' ')[0] ?? '') ? ' ' : whole,
++  );
++  for (const dash of text.matchAll(/\s+[-–—]\s+/g)) {
++    if (!isNote(text.slice(dash.index + dash[0].length))) continue;
++    text = text.slice(0, dash.index);
++    break;
++  }
++  // "÷" has no letter to compare by.
++  return normalizeForMatch(text) || text.trim() || normalizeForMatch(name);
 +}
 +
-+/** The same for a release, whose editions share a sleeve. */
-+const releaseName = (name: string): string => songName(name.replace(EDITIONS, ' '));
++const plainTitle = (title: string): string => plain(title, REMASTER_WORDS, REMASTER_NOTES);
++const plainAlbum = (album: string): string =>
++  plain(album.replace(KIND, ''), [...REMASTER_WORDS, ...EDITION_NOTE_WORDS], [...REMASTER_NOTES, ...EDITION_NOTES]);
++
++/** Titles compared without a label's wording; Live, Remix and any other word stay part of them. */
++export const sameTitle = (one: string, other: string): boolean => plainTitle(one) === plainTitle(other);
++
++/** The same for albums, whose deluxe and anniversary editions share their artwork. */
++export const sameAlbum = (one: string, other: string): boolean => plainAlbum(one) === plainAlbum(other);
++
++/**
++ * Whether `album` is the song's own single, going by the albums the song was
++ * found on. YouTube calls both by the title alone, and Apple ends a single's
++ * name with what it is: "Easy On Me" is only on "30" and on a single, "Master
++ * of Puppets" is on an album of that name.
++ */
++export function isSingle(album: string | null, title: string, found: string[]): boolean {
++  if (!album?.trim() || plainAlbum(album) !== plainTitle(title)) return false;
++  return !found.some((name) => !KIND.test(name) && plainAlbum(name) === plainTitle(title));
++}
 +
  /**
   * Whether a found clip belongs to what was asked (CanvasArtwork.matches): title
   * and artists exact once folded; the album only when both sides know it.
-+ * "Dreams (2004 Remaster)" and "Dreams" are one song under two labels, and a
-+ * song YouTube files under its single is on Apple's album.
++ * A label's wording is no difference: see sameTitle and sameAlbum.
   */
  export function matches(
    found: { title: string | null; artist: string | null; album: string | null },
-@@ -213,12 +230,17 @@ export function matches(
+   wantTitle: string,
    wantArtist: string,
    wantAlbum: string | null,
++  standsForSingle = false,
  ): boolean {
 -  const titleOk = found.title === null || !wantTitle.trim() || normalizeForMatch(found.title) === normalizeForMatch(wantTitle);
-+  const titleOk = found.title === null || !wantTitle.trim() || songName(found.title) === songName(wantTitle);
++  const titleOk = found.title === null || !wantTitle.trim() || sameTitle(found.title, wantTitle);
    const wanted = splitArtists(wantArtist);
    const ours = splitArtists(found.artist ?? '');
    const artistOk =
@@ -1338,12 +1402,50 @@ index 8f74ec2..52b4210 100644
 +  const albumOk =
 +    !found.album?.trim() ||
 +    !wantAlbum?.trim() ||
-+    releaseName(found.album) === releaseName(wantAlbum) ||
-+    // Asked for from the song's own single.
-+    (songName(wantTitle) !== '' && songName(wantTitle) === releaseName(wantAlbum));
++    sameAlbum(found.album, wantAlbum) ||
++    // Asked for from the song's own single: the clip of the album it is on is the right one.
++    standsForSingle;
    return titleOk && artistOk && albumOk;
  }
  
+diff --git a/app/src/data/apple/motionArt.ts b/app/src/data/apple/motionArt.ts
+index 7280106..e08536b 100644
+--- a/app/src/data/apple/motionArt.ts
++++ b/app/src/data/apple/motionArt.ts
+@@ -12,6 +12,7 @@ import {
+   albumIdOf,
+   connectionSpeedTier,
+   isCompilation,
++  isSingle,
+   matches,
+   motionUrls,
+   ranked,
+@@ -110,12 +111,14 @@ export async function fetchTrackMotion(title: string, artist: string, album: str
+     extend: 'editorialVideo',
+     include: 'albums',
+   });
+-  for (const song of ranked(hitsOf(root, 'songs'), title, artist, album)) {
++  const hits = ranked(hitsOf(root, 'songs'), title, artist, album);
++  const single = isSingle(album, title, hits.map((song) => str(obj(song.attributes)?.albumName)));
++  for (const song of hits) {
+     const attributes = obj(song.attributes);
+     const found = { title: str(attributes?.name) || null, artist: str(attributes?.artistName) || null, album: str(attributes?.albumName) || null };
+     // Some searches carry the clip inline, which saves the album round trip.
+     const inline = motionUrls(attributes?.editorialVideo);
+-    if (inline && matches(found, title, artist, album)) return inline;
++    if (inline && matches(found, title, artist, album, single)) return inline;
+ 
+     const albumId = albumIdOf(song);
+     if (!albumId) continue;
+@@ -124,7 +127,7 @@ export async function fetchTrackMotion(title: string, artist: string, album: str
+     const albumName = str(albumAttributes?.name);
+     if (!albumAttributes || isCompilation(albumName)) continue;
+     const motion = motionUrls(albumAttributes.editorialVideo);
+-    if (motion && matches({ ...found, album: albumName || found.album }, title, artist, album)) return motion;
++    if (motion && matches({ ...found, album: albumName || found.album }, title, artist, album, single)) return motion;
+   }
+   return null;
+ }
 diff --git a/app/src/data/music/api.ts b/app/src/data/music/api.ts
 index 6f7f382..eaec02e 100644
 --- a/app/src/data/music/api.ts
