@@ -43,6 +43,21 @@ public enum BitChordHTTP {
     /// The app's shared session, built from ``makeConfiguration()``.
     public static let session = URLSession(configuration: makeConfiguration())
 
+    /// The device moved to another network. A connection opened on the old one isn't always told:
+    /// after mobile data gave way to Wi-Fi, reads from an add-on's file host said nothing for 30 s,
+    /// until their timeout, and new ones joined the same dead connections (log of 2026-12-26). From
+    /// here on requests open their own.
+    public static func networkChanged() {
+        changeLock.withLock { changedAt = ProcessInfo.processInfo.systemUptime }
+        session.flush {}
+    }
+
+    /// When ``networkChanged()`` was last called, in system uptime.
+    public static var networkChangedAt: TimeInterval? { changeLock.withLock { changedAt } }
+
+    private static let changeLock = NSLock()
+    nonisolated(unsafe) private static var changedAt: TimeInterval?
+
     /// User-Agent strings. Several services 403 an unknown agent, and some bind their answers to it.
     public enum UserAgent {
         /// Desktop Chrome, as Innertube's WEB/WEB_REMIX clients, NewPipe-style extraction and
