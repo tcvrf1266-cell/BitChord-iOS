@@ -201,7 +201,9 @@ extension AudioPlayerEngine {
                 }
                 let bytes = await AudioStreamCache.bytesOnDisk(of: entry.asset)
                 guard !Task.isCancelled, let self else { return }
+                let sought = self.soughtWhileLoading
                 self.reopen(entry.item, at: at, bytes: bytes)
+                if let sought { self.seek(to: sought) }
             }
         }
     }

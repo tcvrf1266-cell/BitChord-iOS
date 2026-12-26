@@ -202,6 +202,32 @@ public final class YTMusicRepository: Sendable {
         return shelves
     }
 
+    /// The shelves of a mood category the app names itself, for a caller that picks among them by
+    /// title: asked in English whatever the app's language. YouTube renames a category's `params` now
+    /// and then (Sad's and Romance's by December 2026, the old ones answering 404), so `name`, its
+    /// English title on the Moods & genres page, finds it again.
+    public func moodGenreShelves(named name: String, params: String) async throws -> [HomeShelf] {
+        let category = "FEmusic_moods_and_genres_category"
+        let key = "en:\(name)"
+        if let cached = await caches.moodGenre(key) { return cached }
+        let shelves = try await call("mood:\(name)") { () async throws -> [HomeShelf] in
+            do {
+                let shelves = InnerTubeParser.parseHome(try await self.client.browse(category, params: params, language: "en"))
+                if !shelves.isEmpty { return shelves }
+            } catch InnerTubeError.httpStatus(let status, _) where status == 400 || status == 404 {
+                // Asked for under its new id below.
+            }
+            let sections = InnerTubeParser.parseMoodAndGenres(try await self.client.browse("FEmusic_moods_and_genres", language: "en"))
+            guard let found = sections.flatMap(\.items).first(where: { $0.title.caseInsensitiveCompare(name) == .orderedSame }) else {
+                throw InnerTubeError.missingData("YouTube Music lists no \(name) category")
+            }
+            DebugLog.w(Self.log, "mood \(name): \(params) no longer answers, its id is \(found.params ?? "none") now")
+            return InnerTubeParser.parseHome(try await self.client.browse(found.browseId, params: found.params, language: "en"))
+        }
+        if !shelves.isEmpty { await caches.storeMoodGenre(shelves, for: key) }
+        return shelves
+    }
+
     /// A category card borrows the first real cover from the playlists it opens.
     public func moodGenreArtwork(browseId: String, params: String?) async throws -> String? {
         try await moodGenreShelves(browseId: browseId, params: params)

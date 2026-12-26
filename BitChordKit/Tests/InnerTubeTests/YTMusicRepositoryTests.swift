@@ -142,6 +142,26 @@ final class YTMusicRepositoryTests: XCTestCase {
         XCTAssertEqual(stub.requests(to: "browse").count, 3)
     }
 
+    /// The titles of its shelves are read, not shown: English whatever the app's language.
+    func testAMoodsShelvesAreAskedForInEnglishOnce() async throws {
+        onBrowse("FEmusic_moods_and_genres_category", params: "SAD", body: Self.home(shelves: [("Feeling sad", ["eeeeeeeeeee"])]))
+        let shelves = try await repository.moodGenreShelves(named: "Sad", params: "SAD")
+        XCTAssertEqual(shelves.map(\.title), ["Feeling sad"])
+        _ = try await repository.moodGenreShelves(named: "Sad", params: "SAD")
+        let asked = stub.requests(to: "browse")
+        XCTAssertEqual(asked.count, 1)
+        XCTAssertEqual(InnerTubeStub.body(of: asked[0]).o("context").o("client").s("hl"), "en")
+    }
+
+    /// YouTube gave Sad and Romance new ids in December 2026, and the old ones answer 404.
+    func testAMoodWhoseIdNoLongerAnswersIsFoundByItsName() async throws {
+        stub.stub.register(matching: { InnerTubeStub.bodyField("params", of: $0) == "OLD" }) { _ in .json("{}", status: 404) }
+        try stub.onBrowse("FEmusic_moods_and_genres", fixture: "moods_and_genres.json")
+        onBrowse("FEmusic_moods_and_genres_category", params: "ggMPOg1uX1JOQWZFeDByc2Jm", body: try Fixtures.text("mood_chill.json"))
+        let shelves = try await repository.moodGenreShelves(named: "chill", params: "OLD")
+        XCTAssertEqual(shelves.count, 13)
+    }
+
     // MARK: - Search
 
     func testEachFilterSendsItsParamsAndVideosOnlyAppearUnderVideos() async throws {
