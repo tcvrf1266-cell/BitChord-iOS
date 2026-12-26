@@ -122,6 +122,14 @@ by the category's English name.
 `playback/bestPart.ts` is a port of the phones' BestPart, with the same test cases: YouTube's "Most replayed" curve, or
 else the first chorus in the synced lyrics. `shell/BestPartButton.tsx` shows it in the full-screen player.
 
+## Automix that respects the lyrics
+
+The iPhone's "Respect the lyrics", off until chosen there or here (`automix_lyric_safe`). `playback/automix/words.ts`
+says where a song is sung (synced lyrics, moved where the vocal model hears the voice, plus the model's own runs);
+`engine/wordGuard.ts` measures what a planned blend does to those words and, if it loses any, takes the nearest one that
+loses none: the same style moved by bars or shortened, a quick swap, a crossfade around the words, and last the next
+song whole on the last word. `playback/automixWords.ts` fetches the lyrics. Its tests hold 300 random pairs to no word lost.
+
 ## Export and import
 
 `desktop/src/backup.ts` writes and reads the phones' backup file (ReplayBackup.swift, Backup.kt). An import adds the months

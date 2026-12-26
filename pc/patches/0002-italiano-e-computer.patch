@@ -2089,12 +2089,12 @@ index 10424f4..1894876 100644
        <div ref={sentinel} />
        {home.isFetchingNextPage && <ShelfSkeleton kind="square" />}
 diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
-index f373a9d..49421b8 100644
+index f373a9d..8a65175 100644
 --- a/app/src/pages/PlaybackSettingsPage.tsx
 +++ b/app/src/pages/PlaybackSettingsPage.tsx
 @@ -1,4 +1,4 @@
 -import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
-+import { AudioLines, Flame, AudioWaveform, Disc3, Gauge, ListChecks, ListMusic, MonitorSmartphone, Music4, RefreshCw, Shuffle, Signal, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
++import { AudioLines, Flame, AudioWaveform, Disc3, Gauge, ListChecks, ListMusic, MicVocal, MonitorSmartphone, Music4, RefreshCw, Shuffle, Signal, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
  import { useEffect, useMemo } from 'react';
  import { PageHeader } from '@/components/PageHeader';
  import { Select } from '@/components/Select';
@@ -2131,7 +2131,7 @@ index f373a9d..49421b8 100644
  const AUTO_EXTERNAL_VALUE = '__auto__';
  
  function formatRateKhz(hz: number): string {
-@@ -35,15 +51,29 @@ function formatRateKhz(hz: number): string {
+@@ -35,15 +51,30 @@ function formatRateKhz(hz: number): string {
  /** Playback settings: autoplay, crossfade, automix, nerd stats, and experimental direct DAC output. */
  export default function PlaybackSettingsPage() {
    const autoplay = usePlayer((s) => s.autoplay);
@@ -2145,6 +2145,7 @@ index f373a9d..49421b8 100644
    const showNerdStats = usePlayer((s) => s.showNerdStats);
 +  const quality = useQuality((s) => s.step);
 +  const adaptive = usePreferences((s) => s.adaptiveQuality);
++  const automixLyricSafe = usePreferences((s) => s.automixLyricSafe);
 +  const connection = useConnection();
 +  const limited = adaptive && connection.cap && lowerStep(quality, connection.cap) !== quality ? connection.cap : null;
 +  const connectionWords = ['Plays a lighter copy while the connection is too slow for your choice, never a heavier one.'];
@@ -2161,7 +2162,7 @@ index f373a9d..49421b8 100644
  
    const settings = useDesktopSettings();
    const set = useSetDesktopSettings();
-@@ -127,6 +157,47 @@ export default function PlaybackSettingsPage() {
+@@ -127,6 +158,47 @@ export default function PlaybackSettingsPage() {
        <PageHeader title="Playback" back fallback="/settings" />
        <div className={settingsUi.body}>
          <section className={settingsUi.group}>
@@ -2209,7 +2210,7 @@ index f373a9d..49421b8 100644
            <Toggle
              label="AutoPlay"
              detail="When the queue ends, keep playing similar music."
-@@ -134,6 +205,27 @@ export default function PlaybackSettingsPage() {
+@@ -134,6 +206,27 @@ export default function PlaybackSettingsPage() {
              checked={autoplay}
              onChange={setAutoplay}
            />
@@ -2237,7 +2238,7 @@ index f373a9d..49421b8 100644
            <label
              className={`${settingsUi.controlRow} ${crossfadeHeld ? 'cursor-not-allowed opacity-50 hover:bg-transparent' : ''}`}
            >
-@@ -163,6 +255,8 @@ export default function PlaybackSettingsPage() {
+@@ -163,6 +256,8 @@ export default function PlaybackSettingsPage() {
              detail={
                karaokeOn && automix
                  ? 'Stopped while Karaoke is on.'
@@ -2246,6 +2247,23 @@ index f373a9d..49421b8 100644
                  : 'Beat-matched DJ blends between songs. Overrides Crossfade.'
              }
              icon={<AudioWaveform size={18} />}
+@@ -205,6 +300,16 @@ export default function PlaybackSettingsPage() {
+               onChange={setAutomixSameAlbum}
+             />
+           )}
++          {automix && (
++            <Toggle
++              label="Respect the lyrics"
++              detail="Never blends two voices: the mix waits for the singing to end and still follows the beat, with a shorter steady mix where needed"
++              icon={<MicVocal size={18} />}
++              checked={automixLyricSafe}
++              disabled={mixingHeld}
++              onChange={(on) => usePreferences.getState().change({ automixLyricSafe: on })}
++            />
++          )}
+           <KaraokeToggle />
+           <ModelsRow />
+           <Toggle
 diff --git a/app/src/pages/SearchPage.tsx b/app/src/pages/SearchPage.tsx
 index d1a6bbe..a2eef12 100644
 --- a/app/src/pages/SearchPage.tsx
@@ -2333,6 +2351,199 @@ index 33f270e..4d25192 100644
      'after:absolute after:top-0.5 after:left-0.5 after:size-[18px] after:rounded-full after:bg-white after:shadow-[0_1px_3px_rgb(0_0_0/0.3)] after:transition-[translate] after:duration-200 checked:after:translate-x-4',
    ].join(' '),
    input: field,
+diff --git a/app/src/playback/automix/engine/autodj.ts b/app/src/playback/automix/engine/autodj.ts
+index c8a8517..7d9f1c5 100644
+--- a/app/src/playback/automix/engine/autodj.ts
++++ b/app/src/playback/automix/engine/autodj.ts
+@@ -13,6 +13,7 @@ import type { TrackAnalysis } from '../analysis/types';
+ import { analyzer } from '../analysis/analyzer';
+ import type { Deck } from './deck';
+ import type { Candidate } from './selector';
++import { sungPair } from '../words';
+ import { planTransition, type MixPlan } from './planner';
+ import { describePlan, scheduleTransition, type TransitionPlan } from './transition-scheduler';
+ import { audioState, trace } from './trace';
+@@ -345,14 +346,17 @@ export class AutoDJ {
+     const now = this.host.ctx.currentTime;
+     const pos = Math.max(0, front.expectedTrackTime ?? front.reportedTrackTime);
+     const next = this.bothAnalyzed && this.nextKey ? analyzer.get(this.nextKey) : null;
++    const into = next ?? stubAnalysis(queued, this.host.back().durationSec);
+     const input = {
+       out: cur,
+-      in: next ?? stubAnalysis(queued, this.host.back().durationSec),
++      in: into,
+       haveAnalysis: this.bothAnalyzed && next !== null,
+       earliestOutSec: pos,
+       outRate: front.timeline.rateAt(now) || 1,
+       maxBars: this.transitionBars,
+       inDeckDurationSec: this.host.back().durationSec,
++      // A song not analysed in time still has its lyrics.
++      ...sungPair(cur, into),
+     };
+     const natural = planTransition(input);
+     const seamReason = this.seamReason(cur, queued, natural.mixOutTrackTime);
+diff --git a/app/src/playback/automix/engine/planner.ts b/app/src/playback/automix/engine/planner.ts
+index cad1c2d..4283f1e 100644
+--- a/app/src/playback/automix/engine/planner.ts
++++ b/app/src/playback/automix/engine/planner.ts
+@@ -11,6 +11,7 @@ import { sungShare } from '../analysis/vocals';
+ import { asOutgoing, downbeatAtOrAfter, gridOf, phraseAtOrAfter, phraseAtOrBefore, type Grid } from './grid';
+ import { selectStrategy, type Decision, type PairFacts } from './strategy';
+ import { STYLES, type StyleId } from './styles';
++import { keepTheWords, type Span } from './wordGuard';
+ 
+ /**
+  * Below this, a beat-lock is more likely confidently wrong than right: a
+@@ -59,6 +60,8 @@ export interface PlanInput {
+   inDeckDurationSec?: number;
+   /** Set to make this join gapless whatever the analysis says (the same album, a late seek). */
+   seamReason?: string | null;
++  /** Where each song is sung, when the mix is to respect the words (words.ts). */
++  sung?: { out: readonly Span[]; in: readonly Span[] };
+ }
+ 
+ export interface MixPlan {
+@@ -137,14 +140,35 @@ export function clampMixIn(mixIn: number, to: TrackAnalysis, blendInputSec: numb
+   return Math.min(safe, Math.max(0, tailBoundary - blendInputSec - IN_TAIL_GUARD_SEC));
+ }
+ 
++/** The mix for a pair: planned on the music, then kept off the singing when [PlanInput.sung] says where that is. */
+ export function planTransition(input: PlanInput): MixPlan {
++  const plan = planOnTheMusic(input);
++  if (!input.sung) return plan;
++  const out = asOutgoing(input.out);
++  return keepTheWords({
++    plan,
++    outSung: input.sung.out,
++    inSung: input.sung.in,
++    outGrid: usableGrid(out),
++    inGrid: input.haveAnalysis ? usableGrid(input.in) : null,
++    outRate: input.outRate > 0 ? input.outRate : 1,
++    earliest: Math.max(0, input.earliestOutSec),
++    audibleEnd: audibleEndOf(out),
++    inStart: audibleStartOf(input.in),
++  });
++}
++
++const audibleEndOf = (a: TrackAnalysis) => Math.min(a.durationSec, a.audibleEndSec && a.audibleEndSec > 1 ? a.audibleEndSec : a.durationSec);
++const audibleStartOf = (a: TrackAnalysis) => Math.max(0, a.audibleStartSec ?? 0);
++
++function planOnTheMusic(input: PlanInput): MixPlan {
+   const rawOut = input.out;
+   const out = asOutgoing(rawOut);
+   const inn = input.in;
+   const outRate = input.outRate > 0 ? input.outRate : 1;
+   const outDur = out.durationSec;
+-  const audibleEnd = Math.min(outDur, out.audibleEndSec && out.audibleEndSec > 1 ? out.audibleEndSec : outDur);
+-  const inStart = Math.max(0, inn.audibleStartSec ?? 0);
++  const audibleEnd = audibleEndOf(out);
++  const inStart = audibleStartOf(inn);
+   const earliest = Math.max(0, input.earliestOutSec);
+   const fadeCap = Math.min(FADE_CAP_SEC, FADE_CAP_SHARE * outDur);
+   const runwaySec = Math.max(0, (audibleEnd - END_GUARD_SEC - earliest) / outRate);
+diff --git a/app/src/playback/automix/engine/styles.ts b/app/src/playback/automix/engine/styles.ts
+index d9dbb07..e4dd616 100644
+--- a/app/src/playback/automix/engine/styles.ts
++++ b/app/src/playback/automix/engine/styles.ts
+@@ -16,7 +16,8 @@ export type StyleId =
+   | 'filter-sweep'
+   | 'early-handover'
+   | 'quick-swap'
+-  | 'beat-echo-out';
++  | 'beat-echo-out'
++  | 'word-join';
+ 
+ export type Lane = 'gain' | 'low' | 'mid' | 'high' | 'hp' | 'lp' | 'echo';
+ 
+@@ -113,6 +114,21 @@ export const STYLES: Record<StyleId, Style> = {
+     out: { gain: equalPower().out },
+     in: { gain: equalPower().in },
+   },
++  // Only for keeping the words (wordGuard.ts): this song has sung its last one, the next is there at
++  // once and whole, because it may sing from its first instant.
++  'word-join': {
++    id: 'word-join',
++    name: 'after the last word',
++    beatMatched: false,
++    onGrid: false,
++    bars: null,
++    minBars: 0,
++    seconds: 1,
++    inStartsAt: 0,
++    bassSwapAt: null,
++    out: { gain: equalPower().out },
++    in: { gain: [{ at: 0, value: 1 }] },
++  },
+   // For quiet, rubato or acoustic songs: this one rings out as it would on its
+   // own, the next one eases in under it and takes its lows only at the end.
+   'soft-landing': {
+diff --git a/app/src/playback/automix/engine/transition-scheduler.ts b/app/src/playback/automix/engine/transition-scheduler.ts
+index 479a331..0a8bbd8 100644
+--- a/app/src/playback/automix/engine/transition-scheduler.ts
++++ b/app/src/playback/automix/engine/transition-scheduler.ts
+@@ -8,6 +8,7 @@
+ 
+ import type { TrackAnalysis } from '../analysis/types';
+ import type { Deck } from './deck';
++import { sungPair } from '../words';
+ import { planTransition, type MixPlan } from './planner';
+ import { renderStyle, STYLES, type StyleId } from './styles';
+ 
+@@ -92,6 +93,7 @@ export function scheduleTransition(req: TransitionRequest): TransitionPlan {
+     maxBars: bars,
+     inDeckDurationSec: to.durationSec,
+     seamReason,
++    ...sungPair(fromAnalysis, toAnalysis),
+   });
+ 
+   let t0 = from.timeline.ctxTimeAt(mix.mixOutTrackTime, now);
+diff --git a/app/src/playback/automix/index.ts b/app/src/playback/automix/index.ts
+index 2cf25ca..161b397 100644
+--- a/app/src/playback/automix/index.ts
++++ b/app/src/playback/automix/index.ts
+@@ -1,6 +1,8 @@
+ import { AutoDJ, type AutomixHost, type AutoDJSnapshot } from './engine/autodj';
+ import { Deck } from './engine/deck';
+ import type { TransitionPlan } from './engine/transition-scheduler';
++import { trackLog } from '../trackLog';
++import { sungPair } from './words';
+ 
+ export type { AutomixHost, AutoDJSnapshot, TransitionPlan };
+ export type { MixWindow } from './engine/autodj';
+@@ -44,6 +46,14 @@ export function createAutomixGraph(
+   const master = new GainNode(ctx, { gain: 1 });
+   master.connect(ctx.destination);
+   const decks = audios.map((audio, n) => new Deck(n === 0 ? 'A' : 'B', ctx, audio, master));
+-  const dj = new AutoDJ({ ctx, ...host(decks) }, onUpdate);
++  const dj = new AutoDJ({ ctx, ...host(decks) }, onUpdate, (from, to, plan) => {
++    const { sung } = sungPair(from, to);
++    trackLog.d(
++      `automix ${plan.style} into ${to.fileKey}: at ${plan.mixOutTrackTime.toFixed(1)}s for ${plan.durationSec.toFixed(1)}s, ` +
++        `next from ${plan.mixInTrackTime.toFixed(1)}s at ${plan.rate.toFixed(3)}x (${plan.strategy}: ${plan.reason})` +
++        (sung ? `, sung until ${sung.out.at(-1)?.to.toFixed(1) ?? '?'}s, next from ${sung.in[0]?.from.toFixed(1) ?? '?'}s` : ''),
++      from.fileKey,
++    );
++  });
+   return { ctx, master, decks, dj };
+ }
+diff --git a/app/src/playback/automix/mixOverview.ts b/app/src/playback/automix/mixOverview.ts
+index 9946b22..f4f91b4 100644
+--- a/app/src/playback/automix/mixOverview.ts
++++ b/app/src/playback/automix/mixOverview.ts
+@@ -1,3 +1,4 @@
++import { sungPair } from './words';
+ import type { Track } from '@/data/music/types';
+ import { artworkAtPixels } from '@/lib/artwork';
+ import { analyzer } from './analysis/analyzer';
+@@ -409,7 +410,7 @@ export function buildMixTransitionView(input: PlanOverviewInput): MixTransitionV
+   let plan: TransitionPlan | null = snapPlan;
+   if (!plan && outAnalysis && inAnalysis) {
+     plan = describePlan(
+-      planTransition({ out: outAnalysis, in: inAnalysis, haveAnalysis: true, earliestOutSec: 0, outRate: 1, maxBars: automixBars }),
++      planTransition({ out: outAnalysis, in: inAnalysis, haveAnalysis: true, earliestOutSec: 0, outRate: 1, maxBars: automixBars, ...sungPair(outAnalysis, inAnalysis) }),
+       0,
+     );
+   }
 diff --git a/app/src/playback/download.test.tsx b/app/src/playback/download.test.tsx
 index 0f0900a..623222e 100644
 --- a/app/src/playback/download.test.tsx
@@ -3420,7 +3631,7 @@ index 082a84f..dbdaaa8 100644
    if (stated) return artistHref(stated.id)!;
    const found = await queryClient
 diff --git a/app/src/state/player.ts b/app/src/state/player.ts
-index 10bfb24..d221843 100644
+index 10bfb24..224575a 100644
 --- a/app/src/state/player.ts
 +++ b/app/src/state/player.ts
 @@ -4,7 +4,8 @@ import type { Track } from '@/data/music/types';
@@ -3542,6 +3753,15 @@ index 10bfb24..d221843 100644
  
  // ---- AutoMix (playback/automix): the two decks routed through Web Audio, mixed like a DJ ----
  
+@@ -482,7 +539,7 @@ let mixLoaded: { videoId: string; track: LoadedTrack } | null = null;
+ function ensureAutomix(): Promise<AutomixGraph | null> {
+   const all = decks;
+   if (!all) return Promise.resolve(null);
+-  graphPromise ??= import('@/playback/automix').then(({ createAutomixGraph, analyzer }) => {
++  graphPromise ??= Promise.all([import('@/playback/automix'), import('@/playback/automixWords')]).then(([{ createAutomixGraph, analyzer }]) => {
+     const built = createAutomixGraph(
+       all.map((d) => d.audio),
+       (routed) => ({
 @@ -493,6 +550,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
            if (partyHooks?.inParty()) return null;
            // Nor under Karaoke: the cut runs on the front deck only (the setting stays as it is).

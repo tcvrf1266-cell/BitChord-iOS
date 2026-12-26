@@ -25,6 +25,8 @@ export interface Preferences {
   bestPart: boolean;
   /** A lighter copy while the connection is too slow for the chosen quality. */
   adaptiveQuality: boolean;
+  /** Automix never fades a line being sung nor lays one voice over another. */
+  automixLyricSafe: boolean;
   palette: Palette;
   /** The colour of the custom palette, "#rrggbb"; '' until one is chosen. */
   customAccent: string;
@@ -41,6 +43,7 @@ const DEFAULTS: Preferences = {
   shuffleWhenEmpty: false,
   bestPart: true,
   adaptiveQuality: true,
+  automixLyricSafe: false,
   palette: 'apple_music',
   customAccent: '',
 };

@@ -52,6 +52,7 @@ export function heldSettings(): Record<string, string | number | boolean> {
     shuffle_library_when_empty: preferences.shuffleWhenEmpty,
     show_best_part: preferences.bestPart,
     adaptive_audio_quality: preferences.adaptiveQuality,
+    automix_lyric_safe: preferences.automixLyricSafe,
     accent_palette: preferences.palette,
     ...(preferences.customAccent && { custom_accent_hex: preferences.customAccent.toUpperCase() }),
     hidden_songs_v1: useHidden.getState().text,
@@ -112,6 +113,7 @@ export function takeSettings(settings: ProfileChanges['settings']): void {
   on('shuffle_library_when_empty', (shuffleWhenEmpty) => change({ shuffleWhenEmpty }));
   on('show_best_part', (bestPart) => change({ bestPart }));
   on('adaptive_audio_quality', (adaptiveQuality) => change({ adaptiveQuality }));
+  on('automix_lyric_safe', (automixLyricSafe) => change({ automixLyricSafe }));
   const palette = has('accent_palette', 'string');
   if (isPalette(palette)) change({ palette });
   const customAccent = hexColor(has('custom_accent_hex', 'string') ?? '');
