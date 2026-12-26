@@ -7396,11 +7396,173 @@ index 84f96af..031f9f2 100644
      /** Whether [videoId] has been settled on YouTube's own copy; false when nothing has been chosen. */
      fun isYouTube(videoId: String): Boolean = chosen[videoId]?.substituted == false
  
+diff --git a/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt b/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt
+index d031602..7c729a4 100644
+--- a/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt
++++ b/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt
+@@ -50,11 +50,11 @@ object AudioDecoder {
+     private const val TAG = "BitChordAudioDecoder"
+     private const val TIMEOUT_US = 10_000L
+ 
+-    /** Decoded mono PCM at the container's own sample rate; the caller resamples. */
++    /** Decoded mono PCM, at the container's sample rate or a whole fraction of it; the caller resamples the rest. */
+     data class Pcm(val samples: FloatArray, val sampleRate: Double)
+ 
+     /**
+-     * Decoded planar stereo PCM at the container's own sample rate.
++     * Decoded planar stereo PCM, at the container's sample rate or a whole fraction of it.
+      *
+      * Planar rather than interleaved because the only consumer is the vocal
+      * front end, which wants one array per channel; a mono source is widened
+@@ -92,9 +92,13 @@ object AudioDecoder {
+         }
+     }
+ 
++    /** The rate stereo regions are kept at, or the first whole fraction of the source's above it: both models read less. */
++    private const val STEREO_RATE = 44_100.0
++
+     /**
+-     * Decodes [startSeconds] to [endSeconds] of [source], downmixed to mono at
+-     * the container's native rate.
++     * Decodes [startSeconds] to [endSeconds] of [source], downmixed to mono and
++     * lowered, as it is decoded, to the nearest whole fraction of the
++     * container's rate that is still at least [enoughRate]: see [Downsampler].
+      *
+      * The extractor seeks to the closest sync sample at or before the
+      * requested start, so a little more audio than asked for may come back at
+@@ -111,15 +115,24 @@ object AudioDecoder {
+         source: MediaDataSource,
+         startSeconds: Double,
+         endSeconds: Double,
++        enoughRate: Double,
+         abort: () -> Boolean = { false },
+     ): Pair<Pcm, Double>? {
+-        val chunks = ArrayList<FloatArray>()
+-        val decoded = decodeRaw(source, startSeconds, endSeconds, abort) { buffer, info, channels, _ ->
+-            chunks += toMono(buffer, info, channels)
++        var kept: Downsampler? = null
++        val decoded = decodeRaw(source, startSeconds, endSeconds, abort) { buffer, info, channels, rate ->
++            val into = kept ?: downsampler(rate, enoughRate, endSeconds - startSeconds).also { kept = it }
++            into.add(toMono(buffer, info, channels))
+         } ?: return null
+-        return Pcm(flatten(chunks), decoded.first) to decoded.second
++        val down = kept ?: return null
++        return Pcm(down.finish(), decoded.first / down.factor) to decoded.second
+     }
+ 
++    private fun downsampler(rate: Int, enoughRate: Double, seconds: Double) = Downsampler(
++        Downsampler.factorFor(rate.toDouble(), enoughRate),
++        // A second over what was asked for, as the extractor starts a little early; the rest of a long mix is made room for as it comes.
++        expectedInput = ((seconds.coerceIn(0.0, 600.0) + 1) * rate).toInt(),
++    )
++
+     /**
+      * As [decodeRegion], but keeping the two channels apart.
+      *
+@@ -134,12 +147,18 @@ object AudioDecoder {
+         endSeconds: Double,
+         abort: () -> Boolean = { false },
+     ): Pair<StereoPcm, Double>? {
+-        val left = ArrayList<FloatArray>()
+-        val right = ArrayList<FloatArray>()
+-        val decoded = decodeRaw(source, startSeconds, endSeconds, abort) { buffer, info, channels, _ ->
+-            toStereo(buffer, info, channels, left, right)
++        var left: Downsampler? = null
++        var right: Downsampler? = null
++        val decoded = decodeRaw(source, startSeconds, endSeconds, abort) { buffer, info, channels, rate ->
++            val seconds = endSeconds - startSeconds
++            toStereo(
++                buffer, info, channels,
++                left ?: downsampler(rate, STEREO_RATE, seconds).also { left = it },
++                right ?: downsampler(rate, STEREO_RATE, seconds).also { right = it },
++            )
+         } ?: return null
+-        return StereoPcm(flatten(left), flatten(right), decoded.first) to decoded.second
++        val (l, r) = (left ?: return null) to (right ?: return null)
++        return StereoPcm(l.finish(), r.finish(), decoded.first / l.factor) to decoded.second
+     }
+ 
+     /**
+@@ -158,17 +177,6 @@ object AudioDecoder {
+             onChunk(toMono(buffer, info, channels), info.presentationTimeUs / 1_000_000.0, rate)
+         }
+ 
+-    /** Concatenates the decoded chunks into one contiguous buffer. */
+-    private fun flatten(chunks: List<FloatArray>): FloatArray {
+-        val samples = FloatArray(chunks.sumOf { it.size })
+-        var offset = 0
+-        for (chunk in chunks) {
+-            chunk.copyInto(samples, offset)
+-            offset += chunk.size
+-        }
+-        return samples
+-    }
+-
+     /**
+      * Runs the decode loop, handing each output buffer to [onBuffer], and
+      * returns the output sample rate paired with the region's real start.
+@@ -322,8 +330,8 @@ object AudioDecoder {
+         buffer: ByteBuffer,
+         info: MediaCodec.BufferInfo,
+         channels: Int,
+-        left: MutableList<FloatArray>,
+-        right: MutableList<FloatArray>,
++        left: Downsampler,
++        right: Downsampler,
+     ) {
+         val safeChannels = max(1, channels)
+         val shorts = buffer.duplicate().apply {
+@@ -340,8 +348,8 @@ object AudioDecoder {
+             leftChunk[index] = frame[0] / 32768f
+             rightChunk[index] = (if (safeChannels > 1) frame[1] else frame[0]) / 32768f
+         }
+-        left += leftChunk
+-        right += rightChunk
++        left.add(leftChunk)
++        right.add(rightChunk)
+     }
+ 
+     private fun MediaFormat.intOrNull(key: String): Int? = if (containsKey(key)) getInteger(key) else null
+diff --git a/app/src/main/java/com/music/bitchord/playback/smart/TrackAnalyzer.kt b/app/src/main/java/com/music/bitchord/playback/smart/TrackAnalyzer.kt
+index fe1189a..c04eb92 100644
+--- a/app/src/main/java/com/music/bitchord/playback/smart/TrackAnalyzer.kt
++++ b/app/src/main/java/com/music/bitchord/playback/smart/TrackAnalyzer.kt
+@@ -956,7 +956,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+         effectiveDuration: Double,
+     ): Structural {
+         val structRate = TrackFeatures.sampleRate
+-        val decoded = copy.open()?.use { AudioDecoder.decodeRegion(it, 0.0, effectiveDuration) { stopped } }
++        val decoded = copy.open()?.use { AudioDecoder.decodeRegion(it, 0.0, effectiveDuration, enoughRate = structRate) { stopped } }
+             ?: return Structural(null)
+         val (pcm, _) = decoded
+ 
 diff --git a/app/src/main/java/com/music/bitchord/playback/smart/VersionAudioAligner.kt b/app/src/main/java/com/music/bitchord/playback/smart/VersionAudioAligner.kt
-index 2b18c36..9be9ed1 100644
+index 2b18c36..34621ea 100644
 --- a/app/src/main/java/com/music/bitchord/playback/smart/VersionAudioAligner.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/smart/VersionAudioAligner.kt
-@@ -277,7 +277,7 @@ object VersionAudioAligner {
+@@ -34,6 +34,8 @@ object VersionAudioAligner {
+     private const val TAG = "VersionAudioAligner"
+     private const val HOP_MS = 10.0 // 100 frames per second (10ms resolution)
+     private const val WIN_MS = 40.0 // 40ms analysis window
++    /** What the comparison needs of either copy; from here every rate has a whole number of samples to a hop. */
++    private const val ENOUGH_RATE = 44_100.0
+     private const val MAX_LAG_SECONDS = 40.0 // Search up to ±40s drift/intro
+     private const val MIN_CONFIDENCE = 0.40 // Minimum normalized correlation
+ 
+@@ -164,10 +166,10 @@ object VersionAudioAligner {
+             val decodeMs = measureTimeMillis {
+                 decodes = coroutineScope {
+                     val source = async(Dispatchers.IO) {
+-                        AudioDecoder.decodeRegion(sourceDs, 0.0, 45.0)
++                        AudioDecoder.decodeRegion(sourceDs, 0.0, 45.0, ENOUGH_RATE)
+                     }
+                     val target = async(Dispatchers.IO) {
+-                        AudioDecoder.decodeRegion(targetDs, 0.0, 45.0)
++                        AudioDecoder.decodeRegion(targetDs, 0.0, 45.0, ENOUGH_RATE)
+                     }
+                     source.await() to target.await()
+                 }
+@@ -277,7 +279,7 @@ object VersionAudioAligner {
          val watch = Uri.parse("bitchord://watch?v=${song.videoId}")
          val onDisk = AudioCache.renditionsOf(watch)
          val sameSource = onDisk
@@ -8036,6 +8198,62 @@ index 5b8158d..da9092f 100644
          state = rowState,
          contentPadding = contentPadding,
          horizontalArrangement = Arrangement.spacedBy(12.dp),
+diff --git a/app/src/main/java/com/music/bitchord/ui/replay/ReplayStories.kt b/app/src/main/java/com/music/bitchord/ui/replay/ReplayStories.kt
+index 12cb339..c6a1637 100644
+--- a/app/src/main/java/com/music/bitchord/ui/replay/ReplayStories.kt
++++ b/app/src/main/java/com/music/bitchord/ui/replay/ReplayStories.kt
+@@ -75,6 +75,8 @@ import com.music.bitchord.data.model.artworkAt
+ import com.music.bitchord.data.stats.ReplaySummary
+ import com.music.bitchord.ui.player.MeshGradientBackground
+ import com.music.bitchord.ui.player.MeshPalette
++import com.music.bitchord.ui.remote.RemoteStoryKeys
++import com.music.bitchord.ui.remote.remoteLayer
+ import com.music.bitchord.ui.player.rememberArtworkColors
+ import com.music.bitchord.ui.theme.AccentRed
+ import kotlinx.coroutines.launch
+@@ -220,12 +222,14 @@ fun ReplayStories(
+     // it identical everywhere and puts the letterboxing where the bars are.
+     Box(
+         Modifier
++            .remoteLayer()
+             .fillMaxSize()
+             .background(Color.Black)
+             .statusBarsPadding()
+             .navigationBarsPadding(),
+         contentAlignment = Alignment.Center,
+     ) {
++        RemoteStoryKeys(card = current, held = held, onHold = { held = it }, onStep = ::step)
+         StoryFrame {
+             Stage(
+                 pages = pages,
+diff --git a/app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt b/app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt
+index 2cd1a1a..fb465d1 100644
+--- a/app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt
++++ b/app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt
+@@ -77,6 +77,8 @@ import com.music.bitchord.data.model.Song
+ import com.music.bitchord.data.settings.AppSettings
+ import com.music.bitchord.ui.player.MeshGradientBackground
+ import com.music.bitchord.ui.player.rememberArtworkColors
++import com.music.bitchord.ui.remote.RemoteStoryKeys
++import com.music.bitchord.ui.remote.remoteLayer
+ import com.music.bitchord.ui.replay.BACK_ZONE
+ import com.music.bitchord.ui.replay.Segment
+ import com.music.bitchord.ui.replay.StoryFrame
+@@ -221,12 +223,14 @@ fun ReplayYearStories(
+ 
+     Box(
+         Modifier
++            .remoteLayer()
+             .fillMaxSize()
+             .background(Color.Black)
+             .statusBarsPadding()
+             .navigationBarsPadding(),
+         contentAlignment = Alignment.Center,
+     ) {
++        RemoteStoryKeys(card = index, held = held, onHold = { held = it }, onStep = { if (ready) step(it) })
+         StoryFrame {
+             Box(
+                 Modifier
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/AccountAndScrobblingScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/AccountAndScrobblingScreen.kt
 index fb51048..ea07252 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/AccountAndScrobblingScreen.kt
@@ -9586,7 +9804,7 @@ index 0000000..375d7ad
 +    color = MaterialTheme.colorScheme.onSurfaceVariant,
 +)
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
-index 34cb7cc..c1c9d0c 100644
+index 34cb7cc..f838089 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 @@ -1,7 +1,12 @@
@@ -9918,7 +10136,38 @@ index 34cb7cc..c1c9d0c 100644
          }
  
          if (shows(SettingsCategory.LANGUAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
-@@ -2561,7 +2654,7 @@ fun SettingsScreen(
+@@ -2380,9 +2473,11 @@ fun SettingsScreen(
+         // The version line is the page's colophon, not a setting: it belongs to
+         // the whole list, so it goes when the list is narrowed to a few rows.
+         if (section == null && searchQuery.isBlank()) {
++        val developer = stringResource(R.string.colophon_developer)
++        val website = stringResource(R.string.colophon_website)
+         Text(
+             text = buildAnnotatedString {
+-                append("bitchord $version  ")
++                append("BitChord $version  ")
+                 val linkStyles = TextLinkStyles(
+                     style = SpanStyle(
+                         color = MaterialTheme.colorScheme.primary,
+@@ -2394,7 +2489,7 @@ fun SettingsScreen(
+                 }
+                 append("  ")
+                 withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx", linkStyles)) {
+-                    append("Developer")
++                    append(developer)
+                 }
+                 append("  ")
+                 withLink(LinkAnnotation.Url("https://discord.gg/pDdKfrdHY6", linkStyles)) {
+@@ -2402,7 +2497,7 @@ fun SettingsScreen(
+                 }
+                 append("  ")
+                 withLink(LinkAnnotation.Url("https://bitchord.kushagrasingh.in/", linkStyles)) {
+-                    append("Website")
++                    append(website)
+                 }
+                 append("\n~YouTube Music & Listen Together Backend")
+             },
+@@ -2561,7 +2656,7 @@ fun SettingsScreen(
                      onValueChange = { tokenInput = it },
                      label = { Text(stringResource(R.string.api_token)) },
                      singleLine = true,
@@ -9927,7 +10176,7 @@ index 34cb7cc..c1c9d0c 100644
                  )
              },
              confirmButton = {
-@@ -3440,6 +3533,10 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
+@@ -3440,6 +3535,10 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
              MISCELLANEOUS -> SfIcons.Miscellaneous
              LANGUAGE -> SfIcons.Language
          }
@@ -9938,7 +10187,7 @@ index 34cb7cc..c1c9d0c 100644
  }
  
  /** The settings whose options are a page of their own — see [SettingsChoicePage]. */
-@@ -3450,13 +3547,14 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
+@@ -3450,13 +3549,14 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
      AUTOMIX_PERFORMANCE(R.string.automix_performance),
      BIT_PERFECT(R.string.bit_perfect_output),
      FONT(R.string.font),
@@ -9954,7 +10203,7 @@ index 34cb7cc..c1c9d0c 100644
              if (index > 0) RowDivider()
              SettingsRow(
                  icon = category.icon,
-@@ -3499,7 +3597,16 @@ fun SettingsChoicePage(
+@@ -3499,7 +3599,16 @@ fun SettingsChoicePage(
                      options = AudioQuality.entries.reversed(),
                      selected = if (wifi) wifiQuality else cellularQuality,
                      label = { it.localizedLabel() },
@@ -9972,7 +10221,7 @@ index 34cb7cc..c1c9d0c 100644
                      footer = stringResource(
                          R.string.audio_quality_connection,
                          stringResource(if (wifi) R.string.wifi else R.string.mobile_data).lowercase(Locale.getDefault()),
-@@ -3569,6 +3676,23 @@ fun SettingsChoicePage(
+@@ -3569,6 +3678,23 @@ fun SettingsChoicePage(
                  }
              }
  
@@ -9996,7 +10245,7 @@ index 34cb7cc..c1c9d0c 100644
              SettingsChoiceKind.FONT -> {
                  val selected by AppSettings.appFont.collectAsStateWithLifecycle()
                  ChoiceGroup(
-@@ -3602,6 +3726,8 @@ internal fun <T> ChoiceGroup(
+@@ -3602,6 +3728,8 @@ internal fun <T> ChoiceGroup(
      enabled: (T) -> Boolean = { true },
      /** Set where the card is one of several on its page rather than the whole of it. */
      header: String? = null,
@@ -10005,7 +10254,7 @@ index 34cb7cc..c1c9d0c 100644
      onSelect: (T) -> Unit,
  ) {
      val haptics = LocalHapticFeedback.current
-@@ -3631,6 +3757,10 @@ internal fun <T> ChoiceGroup(
+@@ -3631,6 +3759,10 @@ internal fun <T> ChoiceGroup(
                      .padding(horizontal = ROW_INSET, vertical = 12.dp),
                  verticalAlignment = Alignment.CenterVertically,
              ) {
@@ -10399,9 +10648,24 @@ index 9f14d40..d61d97f 100644
  }
  
 diff --git a/app/src/main/res/values-it/strings.xml b/app/src/main/res/values-it/strings.xml
-index 7031ca0..f2d94f8 100644
+index 7031ca0..e982570 100644
 --- a/app/src/main/res/values-it/strings.xml
 +++ b/app/src/main/res/values-it/strings.xml
+@@ -127,10 +127,10 @@
+     <string name="dolby_atmos_open_failed">Impossibile aprire le impostazioni Dolby Atmos</string>
+     <string name="update_available">Aggiornamento disponibile: v%1$s</string>
+     <string name="software_update">Aggiornamento software</string>
+-    <string name="update_available_body">bitchord %1$s è disponibile per il download.</string>
+-    <string name="update_downloading_body">Download di bitchord %1$s in corso…</string>
+-    <string name="update_ready_body">bitchord %1$s è pronto da installare.</string>
+-    <string name="update_failed_body">Impossibile scaricare bitchord %1$s.</string>
++    <string name="update_available_body">BitChord %1$s è disponibile per il download.</string>
++    <string name="update_downloading_body">Download di BitChord %1$s in corso…</string>
++    <string name="update_ready_body">BitChord %1$s è pronto da installare.</string>
++    <string name="update_failed_body">Impossibile scaricare BitChord %1$s.</string>
+     <string name="download_now">Scarica ora</string>
+     <string name="install_now">Installa ora</string>
+     <string name="later">Più tardi</string>
 @@ -149,6 +149,13 @@
      <string name="play_next">Riproduci dopo</string>
      <string name="queue">Coda</string>
@@ -10785,7 +11049,7 @@ index 7031ca0..f2d94f8 100644
      <string name="download_addon_left_out_title">Download senza %1$s</string>
      <string name="download_addon_not_allowed">%1$s non consente i download, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
      <string name="download_addon_needs_lossless_output">%1$s fornisce musica solo con cuffie cablate, USB o di classe LDAC collegate. I download lo saltano finché non ne colleghi una, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
-@@ -1718,4 +1731,181 @@
+@@ -1718,4 +1731,183 @@
      <string name="connect_footer">Funziona sulla stessa rete Wi-Fi o Ethernet, sull’hotspot di questo telefono e tramite tethering USB. Un PC associato si riconnette da solo, anche dopo un riavvio o un cambio di indirizzo IP.</string>
      <string name="connect_download_pc">Scarica BitChord per PC</string>
      <string name="connect_download_pc_subtitle">L’app desktop, gratis su GitHub</string>
@@ -10955,7 +11219,7 @@ index 7031ca0..f2d94f8 100644
 +    <string name="queue_no_duplicates_subtitle">Un brano già in coda si sposta dove lo aggiungi invece di suonare due volte</string>
 +    <string name="queue_already_playing">Questo brano sta già suonando</string>
 +    <string name="black_player">Player nero</string>
-+    <string name="black_player_subtitle">Nero dietro al brano al posto dei colori della copertina. Chiede meno lavoro alla TV e, su uno schermo OLED, i pixel neri sono spenti</string>
++    <string name="black_player_subtitle">Nero dietro al brano al posto dei colori della copertina. Con una copertina ferma chiede meno lavoro alla TV e, su uno schermo OLED, i pixel neri sono spenti</string>
 +    <string name="color_palette">Palette colori</string>
 +    <string name="palette_monochrome">Monocromatica</string>
 +    <string name="palette_custom">Personalizzata</string>
@@ -10966,9 +11230,11 @@ index 7031ca0..f2d94f8 100644
 +    <string name="palette_monochrome_detail">Grigio grafite al posto del colore, per un aspetto più sobrio</string>
 +    <string name="palette_custom_detail">Il colore scelto sull’iPhone o sul computer</string>
 +    <string name="palette_footer">Pulsanti, interruttori, barre di avanzamento ed evidenziazioni prendono il colore della palette. Chiaro o scuro dipende sempre da Tema.</string>
++    <string name="colophon_developer">Sviluppatore</string>
++    <string name="colophon_website">Sito</string>
  </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index 167b1a4..00463ac 100644
+index 167b1a4..4986c5f 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -34,8 +34,8 @@
@@ -10982,6 +11248,21 @@ index 167b1a4..00463ac 100644
      <string name="download_addon_left_out_title">Downloading without %1$s</string>
      <string name="download_addon_not_allowed">%1$s doesn\'t allow downloads, so your songs are being saved from your other sources instead.</string>
      <string name="download_addon_needs_lossless_output">%1$s only serves music while wired, USB or LDAC-class headphones are connected. Downloads skip it until one is, so your songs are being saved from your other sources instead.</string>
+@@ -154,10 +154,10 @@
+     <string name="dolby_atmos_open_failed">Couldn’t open Dolby Atmos settings</string>
+     <string name="update_available">Update available: v%1$s</string>
+     <string name="software_update">Software Update</string>
+-    <string name="update_available_body">bitchord %1$s is available to download.</string>
+-    <string name="update_downloading_body">Downloading bitchord %1$s…</string>
+-    <string name="update_ready_body">bitchord %1$s is ready to install.</string>
+-    <string name="update_failed_body">Couldn’t download bitchord %1$s.</string>
++    <string name="update_available_body">BitChord %1$s is available to download.</string>
++    <string name="update_downloading_body">Downloading BitChord %1$s…</string>
++    <string name="update_ready_body">BitChord %1$s is ready to install.</string>
++    <string name="update_failed_body">Couldn’t download BitChord %1$s.</string>
+     <string name="download_now">Download Now</string>
+     <string name="install_now">Install Now</string>
+     <string name="later">Later</string>
 @@ -179,6 +179,13 @@
      <string name="source_already_added">Already added as %1$s</string>
      <string name="source_setup_required">Tap to finish setting up</string>
@@ -11025,7 +11306,7 @@ index 167b1a4..00463ac 100644
      <string name="jiosaavn_mismatch_warning">May match the wrong version of a song. Enable at your own risk.</string>
      <string name="enable_jiosaavn">Enable JioSaavn?</string>
      <string name="enable_anyway">Enable anyway</string>
-@@ -1655,4 +1668,185 @@
+@@ -1655,4 +1668,187 @@
      <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
      <string name="connect_download_pc">Download BitChord for PC</string>
      <string name="connect_download_pc_subtitle">The desktop app, free on GitHub</string>
@@ -11195,7 +11476,7 @@ index 167b1a4..00463ac 100644
 +    <string name="queue_no_duplicates_subtitle">A song already coming up moves to where you add it instead of playing twice</string>
 +    <string name="queue_already_playing">This song is already playing</string>
 +    <string name="black_player">Black player</string>
-+    <string name="black_player_subtitle">Black behind the song instead of the cover’s colours. It asks less of the TV, and on an OLED screen black pixels are off</string>
++    <string name="black_player_subtitle">Black behind the song instead of the cover’s colours. With a still cover it asks less of the TV, and on an OLED screen black pixels are off</string>
 +    <string name="color_palette">Colour palette</string>
 +    <string name="palette_apple_music" translatable="false">Apple Music</string>
 +    <string name="palette_spotify" translatable="false">Spotify</string>
@@ -11210,6 +11491,8 @@ index 167b1a4..00463ac 100644
 +    <string name="palette_monochrome_detail">Graphite grey instead of a colour, for a quieter look</string>
 +    <string name="palette_custom_detail">The colour you chose on the iPhone or the computer</string>
 +    <string name="palette_footer">Buttons, switches, progress bars and highlights take the palette’s colour. Light or dark still comes from Theme.</string>
++    <string name="colophon_developer">Developer</string>
++    <string name="colophon_website">Website</string>
  </resources>
 diff --git a/app/src/main/res/xml/backup_rules.xml b/app/src/main/res/xml/backup_rules.xml
 index bf2d29c..f653c9e 100644
@@ -12226,6 +12509,117 @@ index 8715043..c8da37f 100644
      /**
       * Finds the insertion index for user-queued tracks.
       *
+diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/smart/Downsampler.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/smart/Downsampler.kt
+new file mode 100644
+index 0000000..563432c
+--- /dev/null
++++ b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/smart/Downsampler.kt
+@@ -0,0 +1,105 @@
++package com.music.bitchord.playback.smart
++
++import kotlin.math.PI
++import kotlin.math.ceil
++import kotlin.math.cos
++import kotlin.math.max
++import kotlin.math.sin
++
++/**
++ * Lowers mono audio's sample rate by a whole [factor] while it is being
++ * decoded, so what is kept is only what gets read. A whole hi-res song decoded
++ * at its own rate took a television's entire heap (191 of 192 MB on the Fire
++ * TV, for a 176.4 kHz FLAC), when the analysis reads it at 11 kHz.
++ *
++ * A windowed-sinc low-pass with its delay taken out: output sample `k` is the
++ * input's `k * factor`.
++ */
++class Downsampler(val factor: Int, expectedInput: Int = 0) {
++    private val reach = when {
++        factor == 1 -> 0
++        factor <= FINE_UP_TO -> FINE_REACH * factor
++        else -> REACH * factor
++    }
++    private val taps = FloatArray(2 * reach + 1).also { taps ->
++        if (factor == 1) {
++            taps[0] = 1f
++            return@also
++        }
++        val cutoff = PASS / factor
++        var sum = 0.0
++        val raw = DoubleArray(taps.size) { i ->
++            val x = (i - reach).toDouble()
++            val sinc = if (x == 0.0) cutoff else sin(PI * cutoff * x) / (PI * x)
++            // Blackman: the stop band is far under what 16 bits can say.
++            val phase = 2 * PI * i / (taps.size - 1)
++            (sinc * (0.42 - 0.5 * cos(phase) + 0.08 * cos(2 * phase))).also { sum += it }
++        }
++        for (i in raw.indices) taps[i] = (raw[i] / sum).toFloat()
++    }
++
++    private var kept = FloatArray(ceil(max(0, expectedInput) / factor.toDouble()).toInt() + 1)
++    private var size = 0
++
++    /** Input still needed by outputs to come; it starts with the silence before the first sample. */
++    private var work = FloatArray(reach + 1)
++    private var held = reach
++
++    /** Input samples to drop before the next output's window, when a hop is longer than what is held. */
++    private var skip = 0
++
++    fun add(samples: FloatArray, count: Int = samples.size) {
++        if (factor == 1) {
++            reserve(count)
++            samples.copyInto(kept, size, 0, count)
++            size += count
++            return
++        }
++        if (work.size < held + count) work = work.copyOf(max(held + count, work.size * 2))
++        samples.copyInto(work, held, 0, count)
++        held += count
++        var from = skip
++        val width = taps.size
++        reserve((held - from).coerceAtLeast(0) / factor + 1)
++        while (from + width <= held) {
++            var sum = 0f
++            for (i in 0 until width) sum += work[from + i] * taps[i]
++            kept[size++] = sum
++            from += factor
++        }
++        if (from >= held) {
++            skip = from - held
++            held = 0
++        } else {
++            work.copyInto(work, 0, from, held)
++            held -= from
++            skip = 0
++        }
++    }
++
++    /** Everything added, at the lower rate. The downsampler is spent afterwards. */
++    fun finish(): FloatArray {
++        if (factor > 1 && (size > 0 || held > reach)) add(FloatArray(reach))
++        return if (size == kept.size) kept else kept.copyOf(size)
++    }
++
++    private fun reserve(more: Int) {
++        if (size + more > kept.size) kept = kept.copyOf(max(size + more, kept.size + kept.size / 2))
++    }
++
++    companion object {
++        /**
++         * The filter's half length, in output samples: sharp for the models, which hear up to the top of
++         * the band; shorter for the steeper drops, to the rate where only beats and levels are read.
++         */
++        private const val FINE_REACH = 16
++        private const val FINE_UP_TO = 4
++        private const val REACH = 8
++
++        /** The share of the lower rate's band the filter lets through before it starts to fall. */
++        private const val PASS = 0.9
++
++        /** How many times [rate] can be divided and still be at least [enough]. */
++        fun factorFor(rate: Double, enough: Double): Int = if (rate <= 0 || enough <= 0) 1 else max(1, (rate / enough + 1e-6).toInt())
++    }
++}
 diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/smart/SungWords.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/smart/SungWords.kt
 new file mode 100644
 index 0000000..c8a220c
@@ -12400,6 +12794,75 @@ index 0000000..9b7dece
 +            "contents":[${shelf("Le festività natalizie")},${shelf("Mix per te")},${shelf("Happy Christmas")}]}}}}]}}}""",
 +        ).jsonObject
 +        assertEquals(listOf("Mix per te"), InnertubeParser.parseHome(home).map { it.title })
++    }
++}
+diff --git a/shared/src/jvmTest/kotlin/com/music/bitchord/playback/smart/DownsamplerTest.kt b/shared/src/jvmTest/kotlin/com/music/bitchord/playback/smart/DownsamplerTest.kt
+new file mode 100644
+index 0000000..e829588
+--- /dev/null
++++ b/shared/src/jvmTest/kotlin/com/music/bitchord/playback/smart/DownsamplerTest.kt
+@@ -0,0 +1,63 @@
++package com.music.bitchord.playback.smart
++
++import kotlin.math.PI
++import kotlin.math.abs
++import kotlin.math.sin
++import kotlin.math.sqrt
++import kotlin.test.Test
++import kotlin.test.assertContentEquals
++import kotlin.test.assertEquals
++import kotlin.test.assertTrue
++
++class DownsamplerTest {
++    private fun tone(hz: Double, rate: Int, seconds: Double = 0.5) = FloatArray((rate * seconds).toInt()) { sin(2 * PI * hz * it / rate).toFloat() }
++
++    private fun lowered(input: FloatArray, factor: Int, vararg chunks: Int): FloatArray {
++        val down = Downsampler(factor)
++        var at = 0
++        var n = 0
++        while (at < input.size) {
++            val end = minOf(input.size, at + chunks[n++ % chunks.size])
++            down.add(input.copyOfRange(at, end))
++            at = end
++        }
++        return down.finish()
++    }
++
++    private fun level(samples: FloatArray): Double {
++        val middle = samples.copyOfRange(samples.size / 4, samples.size * 3 / 4)
++        return sqrt(middle.sumOf { (it * it).toDouble() } / middle.size)
++    }
++
++    @Test
++    fun keepsWhatFitsWhereItWasAndDropsWhatWouldFold() {
++        // Hi-res to 44.1 kHz: a 1 kHz tone lands sample for sample, a 30 kHz one is gone rather than heard at 14.
++        val low = lowered(tone(1_000.0, 176_400), 4, 4096)
++        val expected = tone(1_000.0, 44_100)
++        assertEquals(expected.size, low.size)
++        for (i in 100 until low.size - 100) assertTrue(abs(low[i] - expected[i]) < 1e-3, "$i: ${low[i]} vs ${expected[i]}")
++        assertTrue(level(lowered(tone(30_000.0, 176_400), 4, 4096)) < 1e-3)
++        assertEquals(0.7071, level(lowered(tone(15_000.0, 176_400), 4, 4096)), 0.002)
++    }
++
++    @Test
++    fun comesOutTheSameHoweverItIsFed() {
++        val input = tone(440.0, 48_000, 0.2)
++        val whole = lowered(input, 4, input.size)
++        assertContentEquals(whole, lowered(input, 4, 1, 7, 960, 3))
++        assertEquals((input.size + 3) / 4, whole.size)
++        // Hops longer than the pieces: 16 to 1, a few samples at a time.
++        assertContentEquals(lowered(input, 16, input.size), lowered(input, 16, 5))
++    }
++
++    @Test
++    fun leavesARateAloneThatIsLowEnough() {
++        assertEquals(1, Downsampler.factorFor(48_000.0, 44_100.0))
++        assertEquals(4, Downsampler.factorFor(176_400.0, 44_100.0))
++        assertEquals(4, Downsampler.factorFor(192_000.0, 44_100.0))
++        assertEquals(4, Downsampler.factorFor(44_100.0, 11_025.0))
++        val input = tone(440.0, 44_100, 0.1)
++        assertContentEquals(input, lowered(input, 1, 1000))
++        assertEquals(0, Downsampler(4).finish().size)
 +    }
 +}
 diff --git a/shared/src/jvmTest/kotlin/com/music/bitchord/playback/smart/SungWordsTest.kt b/shared/src/jvmTest/kotlin/com/music/bitchord/playback/smart/SungWordsTest.kt
@@ -13687,18 +14150,21 @@ index 0000000..63a2896
 +    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
 new file mode 100644
-index 0000000..8f9164e
+index 0000000..3bf8321
 --- /dev/null
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
-@@ -0,0 +1,521 @@
+@@ -0,0 +1,574 @@
 +package com.music.bitchord.ui.remote
 +
 +import androidx.compose.foundation.ExperimentalFoundationApi
 +import androidx.compose.foundation.clickable
 +import androidx.compose.foundation.focusGroup
++import androidx.compose.foundation.focusable
 +import androidx.compose.foundation.gestures.BringIntoViewSpec
 +import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 +import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.size
 +import androidx.compose.foundation.lazy.LazyListState
 +import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 +import androidx.compose.foundation.lazy.rememberLazyListState
@@ -14181,6 +14647,56 @@ index 0000000..8f9164e
 +}
 +
 +/**
++ * A story that covers the whole screen, turned on a phone by touching its sides. Here left and right
++ * turn the card and OK stops it and sets it going again; up and down reach the buttons round it, and
++ * the card waits while one of them has the focus.
++ *
++ * This is the point the remote rests on, with nothing to see. It goes in the middle of the story,
++ * whose own box takes [remoteLayer].
++ */
++@Composable
++fun RemoteStoryKeys(card: Any, held: Boolean, onHold: (Boolean) -> Unit, onStep: (Boolean) -> Unit, modifier: Modifier = Modifier) {
++    if (!RemoteControl.active) return
++    var here by remember { mutableStateOf(false) }
++    var down by remember { mutableStateOf<Key?>(null) }
++    var was by remember { mutableStateOf(card) }
++    // A turned card takes its share button with it, and the focus if it was there.
++    LaunchedEffect(card) {
++        if (was != card && !here) runCatching { RemoteControl.safe.requestFocus() }
++        was = card
++    }
++    Box(
++        modifier
++            .size(1.dp)
++            .onPreviewKeyEvent {
++                val way = it.key
++                if (way != Key.DirectionLeft && way != Key.DirectionRight && way !in OK) return@onPreviewKeyEvent false
++                // A key kept down counts once, or the whole story would run past.
++                if (it.type != KeyEventType.KeyDown) {
++                    down = null
++                } else if (down != way) {
++                    down = way
++                    if (way in OK) {
++                        onHold(!held)
++                    } else {
++                        onHold(false)
++                        onStep(way == Key.DirectionRight)
++                    }
++                }
++                true
++            }
++            .remoteSafe()
++            .onFocusChanged {
++                if (it.isFocused != here) {
++                    here = it.isFocused
++                    onHold(!here)
++                }
++            }
++            .focusable(),
++    )
++}
++
++/**
 + * A text field the arrows can pass over: a TV opens its keyboard as soon as a field has the focus,
 + * so this one takes it only when OK is pressed on it. Up and down leave it again: the field would
 + * keep them for its cursor, which has nowhere to go in a single line.
@@ -14607,7 +15123,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..3d49a82 100644
+index f62b461..02500df 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,16 +88,22 @@ android {
@@ -14619,8 +15135,8 @@ index f62b461..3d49a82 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20006
-+        versionName = "2.0.6"
++        versionCode = 20007
++        versionName = "2.0.7"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
@@ -16687,10 +17203,10 @@ HcmV?d00001
 
 diff --git a/tv/src/plus/res/values-it/strings.xml b/tv/src/plus/res/values-it/strings.xml
 new file mode 100644
-index 0000000..a17d8a3
+index 0000000..c62313d
 --- /dev/null
 +++ b/tv/src/plus/res/values-it/strings.xml
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,39 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- What the phone's texts say wrongly on a TV. These take the place of the ones in app/. -->
 +<resources>
@@ -16705,13 +17221,37 @@ index 0000000..a17d8a3
 +    <string name="connect_footer">Funziona sulla stessa rete Wi-Fi o Ethernet. Un dispositivo associato si ricollega da solo, anche dopo un riavvio.</string>
 +    <string name="connect_download_pc">Scarica BitChord per PC</string>
 +    <string name="on_wifi">Qualità dello streaming</string>
++    <string name="automix_performance_warning">Prestazioni più elevate analizzano i brani più velocemente, ma nel frattempo impegnano di più la TV.</string>
++    <string name="automix_enabled_subtitle">Calcola i tempi e fonde ogni transizione dai brani stessi. Disattivalo se la TV rallenta o la riproduzione si blocca.</string>
++    <string name="karaoke_setting_unsupported">Questa TV non è abbastanza veloce per il karaoke</string>
++    <string name="karaoke_setting_vocals_only">Un microfono nel testo alza o abbassa la voce. Batteria, basso e strumenti richiedono un dispositivo più veloce</string>
++    <string name="karaoke_reason_low_ram">Android considera questa TV a memoria ridotta</string>
++    <string name="karaoke_enable_warning">Automix si ferma finché il karaoke è attivo. Il karaoke separa ogni brano sulla TV mentre suona e potrebbe non funzionare sulle TV più lente.</string>
++    <string name="auto_local_permission_title">Consenti l’accesso alla musica su questa TV</string>
++    <string name="loudness_off_on_speaker">Disattiva sugli altoparlanti della TV</string>
++    <string name="loudness_target_subtitle">Più bassa per le cuffie; più alta per gli altoparlanti della TV</string>
++    <string name="bit_perfect_confirm_message">Il DAC riceve la musica a piena scala e i tasti del volume del telecomando potrebbero smettere di funzionare. Abbassa il DAC o l’amplificatore prima di riprodurre.</string>
++    <string name="drive_connect_subtitle">Scegli un account di questa TV per il backup</string>
++    <string name="drive_auto_sync_footer">Questa TV carica la sua cronologia di ascolto e scarica quella degli altri tuoi dispositivi in background. Una sincronizzazione manuale conta per la pianificazione.</string>
++    <string name="drive_choose_device">Scegli il dispositivo di questa TV</string>
++    <string name="drive_forked_notice">Un altro dispositivo è stato ripristinato come questo, quindi questa TV ora si sincronizza come %1$s.</string>
++    <string name="drive_new_device_footer">L’ascolto di questa TV resta un dispositivo a sé. Quello degli altri tuoi dispositivi si aggiunge in Replay.</string>
++    <string name="drive_delete_mine_body">Il backup di questa TV viene eliminato da Google Drive e la sincronizzazione automatica viene disattivata. Replay su questa TV conserva tutto, e Sincronizza ora avvia un nuovo backup.</string>
++    <string name="drive_rename_title">Rinomina questa TV</string>
++    <string name="drive_rename_message">Gli altri tuoi dispositivi mostreranno questa TV con questo nome.</string>
++    <string name="drive_restore_as_footer">Questa TV diventa il dispositivo scelto: la sua cronologia di ascolto e le sue impostazioni sostituiscono quelle di questa TV.</string>
++    <string name="drive_this_phone">Questa TV</string>
++    <string name="drive_this_phone_header">Questa TV</string>
++    <string name="drive_this_phone_subtitle">Il dispositivo con cui questa TV esegue il backup</string>
++    <string name="drive_restore_confirm_body">Questa TV diventa %1$s. La sua cronologia di ascolto e le sue impostazioni sostituiscono quelle di questa TV, che da ora si sincronizza come %1$s. Gli accessi non sono inclusi.</string>
++    <string name="drive_disconnect_confirm_body">La sincronizzazione si ferma. Tutto ciò che è su Drive viene mantenuto e l’ascolto degli altri dispositivi viene rimosso da Replay su questa TV finché non ti ricolleghi.</string>
 +</resources>
 diff --git a/tv/src/plus/res/values/strings.xml b/tv/src/plus/res/values/strings.xml
 new file mode 100644
-index 0000000..9610183
+index 0000000..7e921f5
 --- /dev/null
 +++ b/tv/src/plus/res/values/strings.xml
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,38 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- What the phone's texts say wrongly on a TV. These take the place of the ones in app/. -->
 +<resources>
@@ -16725,6 +17265,30 @@ index 0000000..9610183
 +    <string name="connect_footer">Works on the same Wi-Fi or Ethernet network. A paired device reconnects by itself, even after a restart.</string>
 +    <string name="connect_download_pc">Get BitChord for PC</string>
 +    <string name="on_wifi">Streaming quality</string>
++    <string name="automix_performance_warning">Higher performance analyses tracks faster, but takes more of the TV while it does.</string>
++    <string name="automix_enabled_subtitle">Times and blends every transition from the tracks themselves. Turn it off if the TV slows down or playback stutters.</string>
++    <string name="karaoke_setting_unsupported">This TV isn\'t fast enough to run Karaoke</string>
++    <string name="karaoke_setting_vocals_only">A mic in the lyrics turns the vocals up or down. Drums, bass and instruments need a faster device</string>
++    <string name="karaoke_reason_low_ram">Android marks this TV as low on memory</string>
++    <string name="karaoke_enable_warning">Automix stops while Karaoke is on. Karaoke separates each song on the TV as it plays, and may not work on slower TVs.</string>
++    <string name="auto_local_permission_title">Allow access to the music on this TV</string>
++    <string name="loudness_off_on_speaker">Disable on the TV\'s speakers</string>
++    <string name="loudness_target_subtitle">Quieter suits headphones; louder suits the TV\'s own speakers</string>
++    <string name="bit_perfect_confirm_message">The DAC gets the music at full scale, and the remote\'s volume buttons may stop working. Turn the DAC or amplifier down before you play.</string>
++    <string name="drive_connect_subtitle">Choose an account on this TV to back up to</string>
++    <string name="drive_auto_sync_footer">This TV uploads its listening and downloads your other devices\' in the background. A sync you start by hand counts toward the schedule.</string>
++    <string name="drive_choose_device">Choose this TV\'s device</string>
++    <string name="drive_forked_notice">Another device restored as this one, so this TV now syncs as %1$s.</string>
++    <string name="drive_new_device_footer">Keeps this TV\'s listening as its own device. Your other devices\' listening is added to Replay alongside it.</string>
++    <string name="drive_delete_mine_body">This TV\'s backup is deleted from Google Drive and auto sync is turned off. Replay on this TV keeps everything, and Sync now starts a new backup.</string>
++    <string name="drive_rename_title">Rename this TV</string>
++    <string name="drive_rename_message">Your other devices show this TV by this name.</string>
++    <string name="drive_restore_as_footer">This TV becomes the device you pick: its listening history and settings replace this TV\'s.</string>
++    <string name="drive_this_phone">This TV</string>
++    <string name="drive_this_phone_header">This TV</string>
++    <string name="drive_this_phone_subtitle">The device this TV backs up as</string>
++    <string name="drive_restore_confirm_body">This TV becomes %1$s. Its listening history and settings replace this TV\'s, and from now on this TV syncs as %1$s. Sign-ins aren\'t included.</string>
++    <string name="drive_disconnect_confirm_body">Syncing stops. Everything already in your Drive is kept, and your other devices\' listening is removed from Replay on this TV until you connect again.</string>
 +</resources>
 diff --git a/tv/src/test/java/com/music/bitchord/data/AdaptiveQualityTest.kt b/tv/src/test/java/com/music/bitchord/data/AdaptiveQualityTest.kt
 new file mode 100644
@@ -18191,10 +18755,10 @@ index 0000000..9efcbda
 +}
 diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
 new file mode 100644
-index 0000000..8755001
+index 0000000..e57822b
 --- /dev/null
 +++ b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-@@ -0,0 +1,692 @@
+@@ -0,0 +1,728 @@
 +package com.music.bitchord.ui.remote
 +
 +import android.app.Application
@@ -18297,6 +18861,8 @@ index 0000000..8755001
 +    private var menu by mutableStateOf(false)
 +    private var held by mutableStateOf<HeldItem?>(null)
 +    private var alert by mutableStateOf(false)
++    private var story by mutableStateOf<Int?>(null)
++    private var storyHeld by mutableStateOf(false)
 +    private var failed by mutableStateOf(true)
 +    private var loading by mutableStateOf(false)
 +    private var chosen = ""
@@ -18317,6 +18883,7 @@ index 0000000..8755001
 +        holdingOkOpensTheMenuAndNothingElse()
 +        aHoldThatABusyTvHearsAtItsEndIsStillAHold()
 +        anAlertStartsOnItsWayOut()
++        aStoryIsTurnedByTheArrows()
 +        aPageOpenedFromTheTopBarTakesTheRemote()
 +        choosingATabStaysOnTheTab()
 +        backFromATabTakesTheRemoteAlong()
@@ -18609,6 +19176,32 @@ index 0000000..8755001
 +        settle()
 +    }
 +
++    private fun aStoryIsTurnedByTheArrows() {
++        val before = focused
++        story = 0
++        settle()
++        assertEquals("", focused)
++        press(RIGHT)
++        press(RIGHT)
++        assertEquals(2, story)
++        press(LEFT)
++        assertEquals(1, story)
++        press(OK)
++        assertEquals(true, storyHeld)
++        press(RIGHT)
++        assertEquals(false, storyHeld)
++        // The card waits while a button round it has the remote, and turns again once it leaves.
++        assertEquals("story-close", press(UP))
++        assertEquals(true, storyHeld)
++        press(DOWN)
++        assertEquals("", focused)
++        assertEquals(false, storyHeld)
++        assertEquals("story-share", press(DOWN))
++        story = null
++        settle()
++        assertEquals(before, focused)
++    }
++
 +    private fun downFromTheSearchFieldGoesToThePage() {
 +        RemoteControl.tab.requestFocus()
 +        settle(100)
@@ -18722,6 +19315,13 @@ index 0000000..8755001
 +            Column(Modifier.remoteLayer()) {
 +                Box(Modifier.stop("accept").clickable {}.size(200.dp, 40.dp))
 +                Box(Modifier.remoteSafe()) { Box(Modifier.stop("cancel").clickable {}.size(200.dp, 40.dp)) }
++            }
++        }
++        story?.let { card ->
++            Box(Modifier.remoteLayer().fillMaxSize(), contentAlignment = Alignment.Center) {
++                RemoteStoryKeys(card, storyHeld, { storyHeld = it }, { story = card + if (it) 1 else -1 })
++                Box(Modifier.align(Alignment.TopEnd).stop("story-close").clickable {}.size(30.dp))
++                Box(Modifier.align(Alignment.BottomEnd).stop("story-share").clickable {}.size(44.dp))
 +            }
 +        }
 +        HeldContextMenu(
