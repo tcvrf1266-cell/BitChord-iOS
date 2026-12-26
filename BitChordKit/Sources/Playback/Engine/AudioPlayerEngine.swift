@@ -189,6 +189,8 @@ public final class AudioPlayerEngine {
     @ObservationIgnored public weak var transitionPlanner: TransitionPlanning?
     /// Called when an item fails, to get a fresh source for it (see ``RecoveryReason``).
     @ObservationIgnored public var sourceRecovery: PlaybackSourceRecovery?
+    /// Asked for another copy of the playing song when its own has gone silent (see ``QuickerCopySource``).
+    @ObservationIgnored public var quickerCopy: QuickerCopySource?
     /// Told of every audio-session event after the engine has acted on it, so a host that follows
     /// something else (Listen Together) can tell a pause the user asked for from one the system did.
     @ObservationIgnored public var onAudioSessionEvent: ((AudioSessionEvent) -> Void)?
@@ -276,6 +278,10 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var seekCopy: SeekCopy?
     /// Looking after a player that ran out of audio (``watchStall(_:on:)``).
     @ObservationIgnored var stallWatch: Task<Void, Never>?
+    /// The wait before another copy is asked for (``watchSilentSeek(_:at:)``).
+    @ObservationIgnored var silenceWatch: Task<Void, Never>?
+    /// The last seek asked of the playing entry, until its player reports it done.
+    @ObservationIgnored var awaitedSeek: UUID?
     /// How long a song plays before that starts.
     @ObservationIgnored var seekCopyDelay: Duration = .seconds(4)
     /// Notices the playing deck left turned down with no transition running (diagnostics only).
@@ -418,6 +424,10 @@ public final class AudioPlayerEngine {
             return
         }
         active.play()
+        // Opened or sought mid-song while paused, it wasn't watched (nobody was waiting for it).
+        if isLoadingItem || awaitedSeek != nil || active.current?.isReadingToItsOpening == true {
+            watchSilentSeek(item, at: position)
+        }
         crossfade.syncTransport()
         updatePlayingState()
         publishNowPlaying()
@@ -446,7 +456,11 @@ public final class AudioPlayerEngine {
         // Sought mid-song as it was opened, this entry's clock would be off from the sound for the
         // rest of the track. Opened afresh it walks its frames first: a silent wait, once per item,
         // unless its ``SeekCopy`` has them already.
-        if target > 0, let item = currentItem, let entry = active.current, entry.item.id == item.id, !entry.isPreciselyTimed {
+        //
+        // One still reading its way to an earlier seek answers no other: every further one was
+        // reported done with the player where it was (log of 2026-12-26). It is opened afresh too.
+        if let item = currentItem, let entry = active.current, entry.item.id == item.id,
+           entry.isReadingToItsOpening || (target > 0 && !entry.isPreciselyTimed) {
             PlaybackLog.info("\(item.id): reopening it precisely timed for a seek to \(String(format: "%.3f", target))s", about: item.trackID)
             cancelSwap()
             openItem(item, at: target, reason: nil)
@@ -457,7 +471,11 @@ public final class AudioPlayerEngine {
         let seeking = ContinuousClock.now
         let soughtEntry = active.current
         let itemID = currentItem?.id
+        let asked = UUID()
+        awaitedSeek = asked
+        if let item = currentItem { watchSilentSeek(item, at: target) }
         active.seek(to: target) { [weak self] _ in
+            if self?.awaitedSeek == asked { self?.awaitedSeek = nil }
             // A seek that lands after the player moved on must not write the old song's clock back.
             guard let self, let soughtEntry,
                   self.active.current === soughtEntry,
@@ -495,7 +513,7 @@ public final class AudioPlayerEngine {
         crossfade.release()
         loadGeneration += 1
         failureBeforeCurrent = nil
-        [loadTask, preloadTask, armTask, statsTask].forEach { $0?.cancel() }
+        [loadTask, preloadTask, armTask, statsTask, silenceWatch].forEach { $0?.cancel() }
         active.pause()
         active.clear()
         standby.retire(rate: rate)

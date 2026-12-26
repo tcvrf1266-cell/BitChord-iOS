@@ -89,6 +89,14 @@ final class DeckEntry {
     /// top (see ``AudioStreamCache/preciselyTimed(_:)``): the engine reopens it for a mid-song seek.
     var isPreciselyTimed = true
 
+    /// Whether an exact seek here reads the file from its start, not all of which was on disk.
+    var readsFromTheStart = false
+    /// Where the item was opened, and whether its clock has left there since.
+    var openedAt: TimeInterval = 0
+    var hasMoved = false
+    /// Whether it is still reading its way to the place it was opened at.
+    var isReadingToItsOpening: Bool { readsFromTheStart && !hasMoved && openedAt > 0 }
+
     /// Whether the deck may stop this item for bytes still arriving (``PlaybackDeck/holdForBytes()``).
     var holdsForBytes = true
 
@@ -151,6 +159,8 @@ enum DeckEvent {
     case itemFailed(DeckEntry, Error)
     case timeControlChanged
     case stalled(DeckEntry)
+    /// Stopped at the end of what has arrived (``PlaybackDeck/holdForBytes()``).
+    case heldForBytes(DeckEntry)
     /// The entry the deck is holding has the bytes it stopped for on disk and the player hasn't
     /// taken them up.
     case bytesArrivedWhileHeld(DeckEntry)
@@ -665,6 +675,7 @@ final class PlaybackDeck: TransitionDeck {
         player.pause()
         PlaybackLog.info("\(entry.item.id): stopped at \(String(format: "%.1f", at))s of \(String(format: "%.1f", length))s, "
             + "the end of what has arrived [\(entry.loadedDescription)]; fetching more", about: entry.item.trackID)
+        onEvent?(self, .heldForBytes(entry))
         holdTask = Task { [weak self] in
             do {
                 try await AudioStreamCache.fetchAhead(of: entry.asset, at: at, of: length, ahead: Self.fetchAhead, stallLimit: Self.stallLimit)

@@ -247,6 +247,8 @@ final class QualityUpgradeController {
     func streamResolved(_ stream: ResolvedStream, for song: Song) {
         // A copy the row was forced onto (an upgrade landing) is not the row resolving afresh.
         guard player?.sources.forcedStream(for: song) == nil else { return }
+        // Nor is YouTube's copy standing in for one still arriving: that one is on its way already.
+        guard player?.sources.isSteppedDown(song) != true else { return }
         guard stream.belowRequest, !song.isVideo, !isPinned(song.videoId) else {
             // A fresh copy that already meets the request settles whatever an earlier visit left
             // open (``setAside(_:)`` keeps it), so no stale second look cuts into a track that
@@ -268,6 +270,17 @@ final class QualityUpgradeController {
         guard upgrade.settledForLess(song.videoId, target: target, inFlight: inFlight, playing: stream.format,
                                      servedBy: outgrown ? nil : stream.sourceConfigId) else { return }
         start(for: song, playing: stream.format, generation: 1)
+    }
+
+    /// The row went over to YouTube's copy because `better` couldn't sound for want of bytes: that
+    /// same copy is fetched whole while this one plays, and swapped back in like any upgrade.
+    func steppedDown(_ song: Song, from better: ResolvedStream, to playing: StreamFormat) {
+        dropLook()
+        Self.log("'\(song.title)' plays YouTube's \(playing.summary) while its \(better.format.summary) arrives", song)
+        guard !song.isVideo, !isPinned(song.videoId), upgrade.permitsForPlayback(better) else { return }
+        heldForReplay = nil
+        upgrade.shelve(song.videoId, stream: better)
+        start(for: song, playing: playing, generation: generation(for: song))
     }
 
     /// A new track (or a repeat) started: the previous one's search is abandoned, and a fresh
@@ -301,7 +314,7 @@ final class QualityUpgradeController {
         guard heldForReplay != Self.playKey(song) else { return }
         // Back on a row whose better copy was found on an earlier visit: the row plays its ordinary
         // copy again, and the shelved one is proved back in rather than searched for.
-        let returning = player.sources.renditionTag(for: song) == nil && !isPinned(song.videoId)
+        let returning = (player.sources.renditionTag(for: song) == nil || player.sources.isSteppedDown(song)) && !isPinned(song.videoId)
             && upgrade.shelved(song.videoId) != nil
         if !returning, let stream = outgrownStream(of: song) {
             // The copy met a lower setting than the one in force now, so nothing marked it: the

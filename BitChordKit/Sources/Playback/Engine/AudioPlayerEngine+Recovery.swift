@@ -236,6 +236,7 @@ extension AudioPlayerEngine {
         guard entry === deck.current, entry.asset.url.scheme == AudioStreamCache.urlScheme else { return }
         stallWatch?.cancel()
         let at = deck.position
+        watchLongStall(entry, at: at)
         stallWatch = Task { [weak self, weak entry, weak deck] in
             var idle = 0
             while idle < 2 {

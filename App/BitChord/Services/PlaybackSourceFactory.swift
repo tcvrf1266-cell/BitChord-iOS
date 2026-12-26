@@ -348,6 +348,31 @@ final class PlaybackSourceFactory {
         setRendition("original", stream: nil, for: song)
     }
 
+    /// The rendition of a row that plays YouTube's upload for now, because its better copy went
+    /// silent for want of bytes. Unlike ``fallBackToYouTube(_:)`` nothing is refused: that copy is
+    /// sound, only slow to arrive, and comes back once it is all on disk.
+    nonisolated static let steppedDownTag = "youtube"
+
+    func isSteppedDown(_ song: Song) -> Bool { renditionTag(for: song) == Self.steppedDownTag }
+
+    /// YouTube's upload of `song`, once it is known to be reachable: whole on disk, or its first
+    /// bytes read just now. The resolver answers from memory, which with no signal says nothing, and
+    /// leaving a copy that is merely waiting for one that can't open would skip the song.
+    func reachableYouTubeCopy(of song: Song) async -> ResolvedStream? {
+        guard let youTube else { return nil }
+        let cache = self.cache, session = self.session, request = self.request(), offline = isOffline()
+        return await withDeadline(Self.reachableWait) { @Sendable () async -> ResolvedStream? in
+            let isOnDisk = await cache?.isFullyCached(.youtube(videoId: song.videoId)) ?? false
+            guard isOnDisk || !offline, let stream = try? await youTube.resolveStream(for: song, request: request) else { return nil }
+            if isOnDisk || stream.url.isFileURL { return stream }
+            let opening = try? await HTTPAudioSource(stream: stream, session: session).read(0..<Self.reachableBytes)
+            return opening?.isEmpty == false ? stream : nil
+        }
+    }
+
+    nonisolated static let reachableWait: Duration = .seconds(12)
+    nonisolated static let reachableBytes: Int64 = 64 * 1_024
+
     /// A stream found for a row that is already playing (a quality upgrade): no resolving, and
     /// cached under its own rendition key (`<id>#hifi`), as Android's `QualityUpgrade.cacheTag` did.
     ///
@@ -809,10 +834,10 @@ final class PlaybackSourceFactory {
     }
 
     /// Whether `song` plays YouTube's own upload because the listener pinned it there, or because a
-    /// copy above YouTube broke it (``fallBackToYouTube(_:)``). Without a `youTube` resolver (tests)
+    /// copy above YouTube broke it (``fallBackToYouTube(_:)``) or kept it silent (``steppedDownTag``). Without a `youTube` resolver (tests)
     /// there is no pin to honour, and a source-backed row isn't a YouTube id at all.
     private func isPinnedToYouTube(_ song: Song) -> Bool {
-        (isPinnedToOriginal(song.videoId) || streamChoice.substitutesRefused(for: song.videoId))
+        (isPinnedToOriginal(song.videoId) || streamChoice.substitutesRefused(for: song.videoId) || isSteppedDown(song))
             && youTube != nil && SourceRegistry.parseTrackKey(song.videoId) == nil
     }
 
