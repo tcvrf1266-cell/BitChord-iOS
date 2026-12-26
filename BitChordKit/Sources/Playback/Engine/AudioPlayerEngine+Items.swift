@@ -22,6 +22,7 @@ extension AudioPlayerEngine {
         active.clear()
         position = start
         awaitedSeek = nil
+        soughtWhileLoading = nil
         isLoadingItem = true
         // Timed only when it is meant to play (a paused restore would time the listener), and a
         // retry (nil reason) keeps the original clock: first audio is measured from the tap.
@@ -51,7 +52,7 @@ extension AudioPlayerEngine {
                 guard generation == self.loadGeneration, deck === self.active else { return }
                 let opened = TrackLog.ms(since: opening)
                 var at = start
-                if self.skipSilence, start <= 0.05, let lead = await self.leadingSkipTarget(for: item.id) {
+                if self.skipSilence, start <= 0.05, self.soughtWhileLoading == nil, let lead = await self.leadingSkipTarget(for: item.id) {
                     at = lead
                 }
                 PlaybackLog.debug("\(item.id) opened in \(opened)ms (source and tracks); starting at \(at)s", about: item.trackID)
@@ -64,11 +65,16 @@ extension AudioPlayerEngine {
                 self.audioSession?.trackSampleRate = entry.trackFormat.sampleRate
                 #endif
                 if self.playWhenReady { deck.play() } else { deck.pause() }
+                let sought = self.soughtWhileLoading
+                self.soughtWhileLoading = nil
+                if let sought, sought <= 0 || entry.isPreciselyTimed { at = sought }
                 entry.openedAt = at
                 deck.setCurrent(entry, at: at)
                 self.position = at
                 self.isLoadingItem = false
                 self.entryBecameCurrent(entry)
+                // Opened to play from the top, it has to be opened again for a place mid-song.
+                if let sought, at != sought { self.seek(to: sought) }
             } catch is CancellationError {
                 return
             } catch {

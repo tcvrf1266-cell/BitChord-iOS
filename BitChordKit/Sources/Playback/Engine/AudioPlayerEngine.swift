@@ -283,6 +283,8 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var endWatch = EndWatch()
     /// The last seek asked of the playing entry, until its player reports it done.
     @ObservationIgnored var awaitedSeek: UUID?
+    /// Where the listener went while the item was still opening, for when it is on the deck.
+    @ObservationIgnored var soughtWhileLoading: TimeInterval?
     /// How long a song plays before that starts.
     @ObservationIgnored var seekCopyDelay: Duration = .seconds(4)
     /// Notices the playing deck left turned down with no transition running (diagnostics only).
@@ -455,6 +457,15 @@ public final class AudioPlayerEngine {
         let target = min(max(time, 0), upper)
         position = target
         hasEnded = false
+        // Still opening: there is no player to ask yet, and a seek sent to it was lost, the song then
+        // starting at the place asked for before. The opening takes this one up.
+        if isLoadingItem, let item = currentItem {
+            soughtWhileLoading = target
+            watchSilentSeek(item, at: target)
+            publishNowPlaying()
+            checkpoint()
+            return
+        }
         // Sought mid-song as it was opened, this entry's clock would be off from the sound for the
         // rest of the track. Opened afresh it walks its frames first: a silent wait, once per item,
         // unless its ``SeekCopy`` has them already.
@@ -474,8 +485,11 @@ public final class AudioPlayerEngine {
         let soughtEntry = active.current
         let itemID = currentItem?.id
         let asked = UUID()
-        awaitedSeek = asked
-        if let item = currentItem { watchSilentSeek(item, at: target) }
+        // With nothing on the deck (given up on), play opens it at ``position``: nothing to wait for.
+        if let item = currentItem, soughtEntry != nil {
+            awaitedSeek = asked
+            watchSilentSeek(item, at: target)
+        }
         active.seek(to: target) { [weak self] _ in
             if self?.awaitedSeek == asked { self?.awaitedSeek = nil }
             // A seek that lands after the player moved on must not write the old song's clock back.

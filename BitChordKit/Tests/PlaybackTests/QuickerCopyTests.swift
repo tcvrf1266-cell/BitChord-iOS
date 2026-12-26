@@ -89,6 +89,30 @@ final class QuickerCopyTests: EngineTestCase {
         XCTAssertNil(h.engine.lastError)
     }
 
+    /// A seek made before the song is on the deck: it was lost, and the song started from the top. Sounding
+    /// there, it mustn't be taken for silent either.
+    func testASeekMadeWhileTheSongOpensIsTakenUp() async throws {
+        let (song, source) = try arrivingFLAC(id: "opening")
+        source.openGate()
+        for item in [song, try tone(30, frequency: 440, name: "opening-tone")] {
+            let h = harness(queue: [item])
+            var asked = 0
+            h.engine.quickerCopy = { _ in
+                asked += 1
+                return nil
+            }
+            h.engine.load(item, playWhenReady: true)
+            h.engine.seek(to: 12)
+            XCTAssertEqual(h.engine.position, 12, accuracy: 0.01)
+            await waitUntil("playing from there", timeout: 20) { h.engine.isPlaying && h.engine.position > 12.3 }
+            XCTAssertLessThan(h.engine.position, 15, item.id)
+            let before = asked
+            try await Task.sleep(for: .seconds(4))
+            XCTAssertEqual(asked, before, "it plays: no other copy is wanted")
+            h.engine.stop()
+        }
+    }
+
     func testASongThatRunsOutOfBytesGoesOverToTheCopyThatCanPlay() async throws {
         let (song, _) = try arrivingFLAC(id: "dry")
         let lighter = try tone(30, frequency: 440, name: "dry-lighter")
