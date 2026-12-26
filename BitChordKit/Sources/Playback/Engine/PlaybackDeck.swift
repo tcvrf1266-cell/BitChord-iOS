@@ -303,6 +303,12 @@ final class PlaybackDeck: TransitionDeck {
         if wantsToPlay { startPlayer() }
     }
 
+    /// Whether the player hasn't got to where its item was opened yet, whatever it has buffered.
+    var isFindingItsCue: Bool {
+        guard let entry = current, failure == nil else { return false }
+        return pendingSeek != nil || entry.playerItem.status == .unknown
+    }
+
     /// Starts the player on what it has: a track sounds as soon as its first samples decode, not
     /// once AVPlayer judges the buffer "likely to keep up", which on a fresh stream costs a second
     /// or more of silence after the bytes are already in. Waiting to minimise stalls stays on, so a

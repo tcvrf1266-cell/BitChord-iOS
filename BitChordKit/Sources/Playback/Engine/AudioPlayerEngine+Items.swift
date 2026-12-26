@@ -90,9 +90,10 @@ extension AudioPlayerEngine {
     /// the DSP chain call for one (see ``desiredSignalPath(for:on:)``).
     /// `preciselyTimed` for an entry that will be sought mid-song straight away.
     func makeEntry(for item: PlayableItem, on deck: PlaybackDeck, source: PlayableItem.Source? = nil,
-                   joined: AudioOpenFlight? = nil, preciselyTimed: Bool = false) async throws -> DeckEntry {
+                   joined: AudioOpenFlight? = nil, preciselyTimed: Bool = false, cue: TimeInterval = 0) async throws -> DeckEntry {
         let opened = try await openAudio(for: item, source: source, joined: joined)
         try Task.checkCancellation()
+        if cue > 0.05 { try await waitForCue(cue, of: item, in: opened.asset) }
         // An HLS asset has no asset-level tracks (they live on the player item's variants), so an
         // empty list only means "no audio" for a non-playlist asset.
         var asset = opened.asset

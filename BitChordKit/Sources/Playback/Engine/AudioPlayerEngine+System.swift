@@ -140,7 +140,7 @@ extension AudioPlayerEngine {
         dropSeekCopy()
         endLiveSkip()
         crossfade.release()
-        [loadTask, preloadTask, armTask, statsTask].forEach { $0?.cancel() }
+        [loadTask, preloadTask, armTask, cueTask, statsTask].forEach { $0?.cancel() }
         deckA.invalidate()
         deckB.invalidate()
         deckA = PlaybackDeck(id: .a, processor: processors[.a])

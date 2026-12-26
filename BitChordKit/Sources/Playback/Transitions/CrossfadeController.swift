@@ -44,6 +44,8 @@ protocol CrossfadeHost: AnyObject {
 
     /// Loads `item` onto the standby deck at `cue`, silent and paused, at `rate`.
     func armIncoming(_ item: PlayableItem, cue: TimeInterval, rate: Float)
+    /// A transition into `item` at `cue` is coming: whatever it needs can be fetched from now on.
+    func prepareIncoming(_ item: PlayableItem, cue: TimeInterval)
     /// Moves the session onto the standby deck, which has just started the incoming track, and
     /// stops the outgoing deck advancing into it by itself.
     func handOffToStandby()
@@ -91,6 +93,7 @@ extension CrossfadeHost {
     func armIncoming(_ item: PlayableItem, cue: TimeInterval, rate: Float, splice: LoopMixSplice?) {
         armIncoming(item, cue: cue, rate: rate)
     }
+    func prepareIncoming(_ item: PlayableItem, cue: TimeInterval) {}
     func loopMixInfo(of deck: TransitionDeck) -> LoopMixDeckInfo? { nil }
     func describe(_ deck: TransitionDeck) -> String { "" }
     @discardableResult
@@ -153,6 +156,9 @@ final class CrossfadeController {
     static let bailDuration: TimeInterval = 0.12
     /// Head start the standby gets to open the incoming track and buffer to its cue.
     static let armLead: TimeInterval = 4
+    /// How long before its start a planned transition asks for the audio up to its cue: a FLAC's can be
+    /// 10 MB and more, which ``armLead`` doesn't give a phone's connection the time for.
+    static let prepareLead: TimeInterval = 40
     /// Longest a transition waits on an incoming track that won't become ready; past this the queue
     /// moves on plainly — a missed crossfade rather than a broken one.
     static let armTimeout: TimeInterval = 12
@@ -452,7 +458,11 @@ final class CrossfadeController {
                     start: min(max(cue.outOrigin / end, 0), 1),
                     end: min(max((cue.outOrigin + cue.switchAt) / end, 0), 1)
                 ))
-                if lead <= Self.loopArmLead { beginLoop(proposal, incoming: upcoming) }
+                if lead <= Self.loopArmLead {
+                    beginLoop(proposal, incoming: upcoming)
+                } else if lead <= Self.prepareLead {
+                    host.prepareIncoming(upcoming, cue: cue.incomingStart)
+                }
                 return
             }
             // Too close to build now: this time the pair takes the planner's blend.
@@ -483,7 +493,10 @@ final class CrossfadeController {
         }
         // Same arm-ahead margin, measured against the plan's own start: an analysed mix-out point
         // can sit well before the file ends.
-        guard remaining <= Self.armLead else { return }
+        guard remaining <= Self.armLead else {
+            if remaining <= Self.prepareLead { host.prepareIncoming(upcoming, cue: spec.incomingCueTime) }
+            return
+        }
         begin(spec, smart: true, incoming: upcoming)
     }
 
@@ -541,6 +554,8 @@ final class CrossfadeController {
         let ready = into.isReadyToPlay
         if host.now > armDeadline, !ready {
             PlaybackLog.debug("the incoming track wasn't ready \(Int(Self.armTimeout))s after it was armed: \(host.describe(into))")
+            // Armed again on the next tick it met the same wait, and the player service with it.
+            if let armedItemID { failedArm = (host.transitionCurrentItem?.id, armedItemID, host.now + Self.armRetryDelay) }
             return bail()
         }
         // Early by the start latency, converted to the outgoing track's own time.

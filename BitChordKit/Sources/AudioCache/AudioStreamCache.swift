@@ -293,6 +293,12 @@ public final class AudioStreamCache: Sendable {
         try await resourceLoader(of: asset)?.fetchAhead(at: seconds, of: length, ahead: ahead, stallLimit: stallLimit)
     }
 
+    /// Gets the first `fraction` of `asset` onto disk, waiting as long as it takes. Returns at once for
+    /// an asset this cache didn't make or doesn't store. Throws when the link fails for good.
+    public static func fetchOpening(of asset: AVAsset, _ fraction: Double) async throws {
+        try await resourceLoader(of: asset)?.fetchOpening(fraction)
+    }
+
     /// What's on disk behind `asset` and what the player is still waiting on, for the log; nil for
     /// an asset this cache didn't make.
     public static func readReport(of asset: AVAsset) async -> String? {
