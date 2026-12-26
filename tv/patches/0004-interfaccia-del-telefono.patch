@@ -4649,7 +4649,7 @@ index 0000000..b2ea2d2
 +}
 diff --git a/app/src/main/java/com/music/bitchord/data/profile/ProfileValues.kt b/app/src/main/java/com/music/bitchord/data/profile/ProfileValues.kt
 new file mode 100644
-index 0000000..309f5c6
+index 0000000..da497c0
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/data/profile/ProfileValues.kt
 @@ -0,0 +1,330 @@
@@ -4839,7 +4839,7 @@ index 0000000..309f5c6
 +                show_nerd_stats hide_volume_bar show_queue_history hide_song_status full_bleed_artwork
 +                legacy_mesh_gradient animated_canvas canvas_over_cellular spotify_canvas_auto_hide
 +                prioritize_spotify_canvas synced_lyrics prioritize_syllable_sync replay_genres
-+                queue_no_duplicates adaptive_audio_quality pure_black pure_black_player hide_recents hide_top_picks hide_home_moods hide_home_videos hide_lyrics_preview disable_spotify_canvas
++                queue_no_duplicates adaptive_audio_quality automix_lyric_safe pure_black pure_black_player hide_recents hide_top_picks hide_home_moods hide_home_videos hide_lyrics_preview disable_spotify_canvas
 +                lastfm_enabled lastfm_scrobble_enabled lastfm_now_playing lastfm_primary_artist_only
 +                listenbrainz_enabled listenbrainz_primary_artist_only
 +                discord_rpc_enabled discord_use_details discord_show_audio_quality discord_advanced_mode
@@ -5192,7 +5192,7 @@ index 0000000..c7f4067
 +    }
 +}
 diff --git a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
-index 53f1189..1860363 100644
+index 53f1189..33ced53 100644
 --- a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
 +++ b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
 @@ -1,5 +1,6 @@
@@ -5219,7 +5219,17 @@ index 53f1189..1860363 100644
      AudioQuality.MEDIUM, AudioQuality.LOW -> kind == SourceKind.YOUTUBE
  }
  
-@@ -513,6 +514,10 @@ object AppSettings {
+@@ -344,6 +345,9 @@ object AppSettings {
+      * default: an album runs gapless, the way it was mastered.
+      */
+     val automixSameAlbum = MutableStateFlow(false)
++
++    /** Automix never fades a line being sung nor lays one voice over another. */
++    val automixLyricSafe = MutableStateFlow(false)
+     val skipSilence = MutableStateFlow(false)
+ 
+     /**
+@@ -513,6 +517,10 @@ object AppSettings {
      val themeMode = MutableStateFlow(ThemeMode.DARK)
      val appFont = MutableStateFlow(AppFont.DEFAULT)
  
@@ -5230,7 +5240,7 @@ index 53f1189..1860363 100644
      /** Keep playing similar music once the queue runs out. */
      val autoplay = MutableStateFlow(true)
  
-@@ -620,6 +625,18 @@ object AppSettings {
+@@ -620,6 +628,18 @@ object AppSettings {
      /** Home's Recents shelf. */
      val hideRecents = MutableStateFlow(false)
  
@@ -5249,7 +5259,7 @@ index 53f1189..1860363 100644
      /** Music videos come off the Home feed, along with any shelf left with nothing else on it. */
      val hideHomeVideos = MutableStateFlow(false)
  
-@@ -1108,7 +1125,14 @@ object AppSettings {
+@@ -1108,7 +1128,14 @@ object AppSettings {
              cellular = audioQualityCellular.value,
              metered = meteredConnection.value,
              override = streamCeilingOverride.value,
@@ -5265,7 +5275,7 @@ index 53f1189..1860363 100644
  
      /**
       * [effectiveAudioQuality] from values a caller already holds — a screen
-@@ -1230,6 +1254,7 @@ object AppSettings {
+@@ -1230,6 +1257,7 @@ object AppSettings {
      private fun putSecret(key: String, value: String) = authStore.setSettingSecret(key, value)
  
      private fun readAll() {
@@ -5273,7 +5283,15 @@ index 53f1189..1860363 100644
          proxyEnabled.value = prefs.getBoolean(KEY_PROXY_ENABLED, false)
          proxyProtocol.value = runCatching {
              ProxyProtocol.valueOf(prefs.getString(KEY_PROXY_PROTOCOL, null).orEmpty())
-@@ -1311,6 +1336,8 @@ object AppSettings {
+@@ -1263,6 +1291,7 @@ object AppSettings {
+         )
+         sleepTimerFadeOut.value = prefs.getBoolean(KEY_SLEEP_TIMER_FADE_OUT, true)
+         automixSameAlbum.value = prefs.getBoolean(KEY_AUTOMIX_SAME_ALBUM, false)
++        automixLyricSafe.value = prefs.getBoolean(KEY_AUTOMIX_LYRIC_SAFE, false)
+         automixPerformanceMode.value = runCatching {
+             AutomixPerformanceMode.valueOf(
+                 prefs.getString(KEY_AUTOMIX_PERFORMANCE_MODE, null) ?: AutomixPerformanceMode.BALANCED.name,
+@@ -1311,6 +1340,8 @@ object AppSettings {
          appFont.value = runCatching {
              AppFont.valueOf(prefs.getString(KEY_APP_FONT, null) ?: AppFont.DEFAULT.name)
          }.getOrDefault(AppFont.DEFAULT)
@@ -5282,7 +5300,7 @@ index 53f1189..1860363 100644
          autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
          autoPlayOnBluetoothConnection.value = prefs.getBoolean(KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION, false)
          shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
-@@ -1344,6 +1371,10 @@ object AppSettings {
+@@ -1344,6 +1375,10 @@ object AppSettings {
          dontRepeatSuggestions.value = prefs.getBoolean(KEY_DONT_REPEAT_SUGGESTIONS, false)
          preferMusicOnly.value = prefs.getBoolean(KEY_PREFER_MUSIC_ONLY, false)
          hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
@@ -5293,7 +5311,7 @@ index 53f1189..1860363 100644
          hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
          hideTopPicks.value = prefs.getBoolean(KEY_HIDE_TOP_PICKS, false)
          homeSpeedDial.value = prefs.getBoolean(KEY_HOME_SPEED_DIAL, false)
-@@ -1552,9 +1583,12 @@ object AppSettings {
+@@ -1552,9 +1587,12 @@ object AppSettings {
       */
      private fun watchConnection(context: Context) {
          val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
@@ -5307,7 +5325,7 @@ index 53f1189..1860363 100644
              }.getOrNull()
          }
          refresh()
-@@ -1562,7 +1596,10 @@ object AppSettings {
+@@ -1562,7 +1600,10 @@ object AppSettings {
              manager.registerDefaultNetworkCallback(
                  object : ConnectivityManager.NetworkCallback() {
                      override fun onAvailable(network: Network) = refresh()
@@ -5319,7 +5337,19 @@ index 53f1189..1860363 100644
                      override fun onCapabilitiesChanged(
                          network: Network,
                          capabilities: NetworkCapabilities,
-@@ -1774,6 +1811,18 @@ object AppSettings {
+@@ -1674,6 +1715,11 @@ object AppSettings {
+         prefs.edit().putBoolean(KEY_SLEEP_TIMER_FADE_OUT, value).apply()
+     }
+ 
++    fun setAutomixLyricSafe(value: Boolean) {
++        automixLyricSafe.value = value
++        prefs.edit().putBoolean(KEY_AUTOMIX_LYRIC_SAFE, value).apply()
++    }
++
+     fun setAutomixSameAlbum(value: Boolean) {
+         automixSameAlbum.value = value
+         prefs.edit().putBoolean(KEY_AUTOMIX_SAME_ALBUM, value).apply()
+@@ -1774,6 +1820,18 @@ object AppSettings {
          setEqualizerBands(preset.bands)
      }
  
@@ -5338,7 +5368,7 @@ index 53f1189..1860363 100644
      private fun readEqualizerBands(): List<Float> {
          val stored = prefs.getString(KEY_EQ_BANDS, null)
              ?.split(",")
-@@ -1868,6 +1917,11 @@ object AppSettings {
+@@ -1868,6 +1926,11 @@ object AppSettings {
          prefs.edit().putString(KEY_APP_FONT, value.name).apply()
      }
  
@@ -5350,7 +5380,7 @@ index 53f1189..1860363 100644
      fun setReduceAnimation(value: Boolean) {
          reduceAnimation.value = value
          if (value) highPerformanceMode.value = false
-@@ -1876,6 +1930,12 @@ object AppSettings {
+@@ -1876,6 +1939,12 @@ object AppSettings {
          editor.apply()
      }
  
@@ -5363,7 +5393,7 @@ index 53f1189..1860363 100644
      fun setOnboardingComplete() {
          onboardingComplete.value = true
          prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETE, true).apply()
-@@ -1941,6 +2001,30 @@ object AppSettings {
+@@ -1941,6 +2010,30 @@ object AppSettings {
          prefs.edit().putBoolean(KEY_HIDE_RECENTS, value).apply()
      }
  
@@ -5394,7 +5424,7 @@ index 53f1189..1860363 100644
      fun setHideHomeVideos(value: Boolean) {
          hideHomeVideos.value = value
          prefs.edit().putBoolean(KEY_HIDE_HOME_VIDEOS, value).apply()
-@@ -2778,6 +2862,29 @@ object AppSettings {
+@@ -2778,6 +2871,29 @@ object AppSettings {
          reload()
      }
  
@@ -5424,7 +5454,15 @@ index 53f1189..1860363 100644
      /**
       * Preferences an export must not carry — credentials, not configuration.
       * See [exportPrefs].
-@@ -2912,6 +3019,15 @@ object AppSettings {
+@@ -2853,6 +2969,7 @@ object AppSettings {
+     private const val KEY_AUTOMIX_MINI_ART_TRANSITION = "automix_mini_art_transition"
+     private const val KEY_SLEEP_TIMER_FADE_OUT = "sleep_timer_fade_out"
+     private const val KEY_AUTOMIX_SAME_ALBUM = "automix_same_album"
++    private const val KEY_AUTOMIX_LYRIC_SAFE = "automix_lyric_safe"
+     private const val KEY_AUTOMIX_PERFORMANCE_MODE = "automix_performance_mode"
+     private const val KEY_SKIP_SILENCE = "skip_silence"
+     private const val KEY_OUTPUT_PCM_MODE = "output_pcm_mode"
+@@ -2912,6 +3029,15 @@ object AppSettings {
      private const val KEY_DONT_REPEAT_SUGGESTIONS = "dont_repeat_suggestions"
      private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
      private const val KEY_HIDE_RECENTS = "hide_recents"
@@ -6531,6 +6569,127 @@ index b262660..ca2c05c 100644
              .maxOfOrNull { it.cachedPrefix } ?: 0L
          if (sameSource >= MIN_ALIGNMENT_PREFIX_BYTES) return sameSource
          return maxOf(
+diff --git a/app/src/main/java/com/music/bitchord/playback/AutomixWords.kt b/app/src/main/java/com/music/bitchord/playback/AutomixWords.kt
+new file mode 100644
+index 0000000..c304f3a
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/playback/AutomixWords.kt
+@@ -0,0 +1,115 @@
++package com.music.bitchord.playback
++
++import android.util.Log
++import androidx.media3.common.MediaItem
++import com.music.bitchord.data.lyrics.LyricLine
++import com.music.bitchord.data.lyrics.LyricsRepository
++import com.music.bitchord.data.settings.AppSettings
++import com.music.bitchord.playback.smart.MixPlan
++import com.music.bitchord.playback.smart.MixPlanInput
++import com.music.bitchord.playback.smart.MixPlanner
++import com.music.bitchord.playback.smart.SungPair
++import com.music.bitchord.playback.smart.SungSpan
++import com.music.bitchord.playback.smart.SungWords
++import com.music.bitchord.playback.smart.TrackAnalysis
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++
++/**
++ * Hands Automix the words of the two songs it is about to mix, while "Respect
++ * the lyrics" is on. The lyrics are the player's own lookup, so a song whose
++ * lyrics were shown costs nothing. Main thread only, but for the reading.
++ *
++ * The planner asks every 250 ms: the words are read once per song, and a mix
++ * found for them stands until the playhead has passed its start.
++ */
++internal class AutomixWords(private val scope: CoroutineScope) {
++    private class Song(val analysis: TrackAnalysis, val offsetMs: Int, val hasLyrics: Boolean, val spans: List<SungSpan>)
++
++    /** By video id; null while the lookup runs and when it found none with times. */
++    private val lyrics = object : LinkedHashMap<String, List<LyricLine>?>(KEPT, 0.75f, true) {
++        override fun removeEldestEntry(eldest: Map.Entry<String, List<LyricLine>?>) = size > KEPT
++    }
++    private val read = object : LinkedHashMap<String, Song>(KEPT, 0.75f, true) {
++        override fun removeEldestEntry(eldest: Map.Entry<String, Song>) = size > KEPT
++    }
++    private val reading = HashSet<String>()
++
++    private class Planned(val input: MixPlanInput, val plan: MixPlan)
++
++    private var planned: Planned? = null
++
++    /** [MixPlanner.plan] with the words of [outItem] and [inItem], where they are known. */
++    fun plan(input: MixPlanInput, outItem: MediaItem, inItem: MediaItem): MixPlan {
++        if (!AppSettings.automixLyricSafe.value) return MixPlanner.plan(input)
++        val out = spansOf(outItem, input.out, input.outDurationSec)
++        val into = spansOf(inItem, input.into, input.inDurationSec)
++        if (out == null || into == null) return MixPlanner.plan(input)
++        planned?.let { if (it.stands(input, out, into)) return it.plan }
++        val asked = input.copy(sung = SungPair(out, into))
++        return MixPlanner.plan(asked).also { planned = Planned(asked, it) }
++    }
++
++    private fun Planned.stands(now: MixPlanInput, out: List<SungSpan>, into: List<SungSpan>) =
++        input.outId == now.outId && input.inId == now.inId && input.seamReason == now.seamReason &&
++            input.outDurationSec == now.outDurationSec && input.inDurationSec == now.inDurationSec &&
++            same(input.out, now.out) && same(input.into, now.into) &&
++            input.sung?.out === out && input.sung?.into === into &&
++            // After a seek back the best mix may be an earlier one again.
++            now.earliestOutSec >= input.earliestOutSec && plan.mixOutSec >= now.earliestOutSec
++
++    /** A song nothing is known about gets a new blank analysis at every look. */
++    private fun same(a: TrackAnalysis, b: TrackAnalysis) = a === b || (!a.isUsable && !b.isUsable)
++
++    /** Where [item]'s song is sung, or null until it has been read. */
++    private fun spansOf(item: MediaItem, analysis: TrackAnalysis, durationSec: Double): List<SungSpan>? {
++        val song = item.toSong()
++        val id = song.videoId
++        if (id !in lyrics) {
++            lyrics[id] = null
++            lookUp(id, song.title, song.artist, (durationSec * 1000).toLong(), song.albumName)
++        }
++        val lines = lyrics[id]
++        val offsetMs = AppSettings.lyricsOffsetMs.value
++        val known = read[id]
++        if (known != null && same(known.analysis, analysis) && known.offsetMs == offsetMs && known.hasLyrics == (lines != null)) {
++            return known.spans
++        }
++        if (reading.add(id)) {
++            scope.launch(Dispatchers.Main) {
++                val spans = withContext(Dispatchers.Default) { SungWords.spans(analysis, lines, offsetMs) }
++                read[id] = Song(analysis, offsetMs, lines != null, spans)
++                reading -= id
++                Log.d(TAG, "words of $id: ${spans.size} sung stretches, ${lines?.size ?: "no"} synced lines")
++            }
++        }
++        return known?.spans
++    }
++
++    private fun lookUp(id: String, title: String, artist: String, durationMs: Long, album: String?) {
++        scope.launch(Dispatchers.IO) {
++            val found = try {
++                LyricsRepository.lyrics(
++                    videoId = id, title = title, artist = artist, durationMs = durationMs, album = album,
++                    sources = AppSettings.lyricsSources.value,
++                    order = AppSettings.lyricsSourceOrder.value,
++                    prioritizeSyllableSync = AppSettings.prioritizeSyllableSync.value,
++                )?.lines?.takeIf { lines -> lines.any { it.timeMs > 0 } }
++            } catch (cancelled: CancellationException) {
++                throw cancelled
++            } catch (error: Exception) {
++                Log.w(TAG, "no lyrics of $id for the mix", error)
++                null
++            }
++            withContext(Dispatchers.Main) { if (found != null) lyrics[id] = found }
++        }
++    }
++
++    private companion object {
++        const val TAG = "AutomixWords"
++        const val KEPT = 12
++    }
++}
 diff --git a/app/src/main/java/com/music/bitchord/playback/Autoplay.kt b/app/src/main/java/com/music/bitchord/playback/Autoplay.kt
 index 6f33023..038909c 100644
 --- a/app/src/main/java/com/music/bitchord/playback/Autoplay.kt
@@ -6552,6 +6711,29 @@ index 6f33023..038909c 100644
      if (extra.isEmpty()) return Result.success(emptyList())
  
      return Result.success(extra.map {
+diff --git a/app/src/main/java/com/music/bitchord/playback/CrossfadeController.kt b/app/src/main/java/com/music/bitchord/playback/CrossfadeController.kt
+index b4a9dad..7165839 100644
+--- a/app/src/main/java/com/music/bitchord/playback/CrossfadeController.kt
++++ b/app/src/main/java/com/music/bitchord/playback/CrossfadeController.kt
+@@ -489,6 +489,9 @@ class CrossfadeController(
+     /** Dedupes the per-tick plan log down to one line per distinct verdict. */
+     private var lastPlanVerdict = ""
+ 
++    /** The two songs' words, for a mix that respects the lyrics. */
++    private val automixWords = AutomixWords(scope)
++
+     /**
+      * Where the listener last seeked to, as (media id, seconds): a seek that
+      * leaves too little of the song, or lands just before its mix, joins
+@@ -1121,7 +1124,7 @@ class CrossfadeController(
+             earliestOutSec = currentSec + PLAN_LEAD_SEC,
+             maxBars = AUTOMIX_MAX_BARS,
+         )
+-        val natural = MixPlanner.plan(input)
++        val natural = automixWords.plan(input, currentItem, nextItem)
+         val seam = seamReason(currentItem, nextItem, duration / 1000.0, natural.mixOutSec)
+         val mix = if (seam != null) MixPlanner.plan(input.copy(seamReason = seam)) else natural
+         val plan = MixPlanner.toTransitionPlan(mix)
 diff --git a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
 index d052ae3..5ceef0b 100644
 --- a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
@@ -9404,7 +9586,7 @@ index 0000000..375d7ad
 +    color = MaterialTheme.colorScheme.onSurfaceVariant,
 +)
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
-index 34cb7cc..961a661 100644
+index 34cb7cc..c1c9d0c 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 @@ -1,7 +1,12 @@
@@ -9467,7 +9649,15 @@ index 34cb7cc..961a661 100644
      onLyricsSources: () -> Unit,
      /** Opens the Home order and visibility editor. */
      onCustomizeHome: () -> Unit,
-@@ -330,6 +343,8 @@ fun SettingsScreen(
+@@ -248,6 +261,7 @@ fun SettingsScreen(
+     val automixModels by AutomixModels.state.collectAsStateWithLifecycle()
+     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
+     val automixSameAlbum by AppSettings.automixSameAlbum.collectAsStateWithLifecycle()
++    val automixLyricSafe by AppSettings.automixLyricSafe.collectAsStateWithLifecycle()
+     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
+     val smartTrackBuffering by AppSettings.smartTrackBuffering.collectAsStateWithLifecycle()
+     val sleepTimerFadeOut by AppSettings.sleepTimerFadeOut.collectAsStateWithLifecycle()
+@@ -330,6 +344,8 @@ fun SettingsScreen(
      val preferMusicOnly by AppSettings.preferMusicOnly.collectAsStateWithLifecycle()
      val squareVideoThumbnails by AppSettings.squareVideoThumbnails.collectAsStateWithLifecycle()
      val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
@@ -9476,7 +9666,7 @@ index 34cb7cc..961a661 100644
      val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
      val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
      val homeSpeedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
-@@ -462,7 +477,7 @@ fun SettingsScreen(
+@@ -462,7 +478,7 @@ fun SettingsScreen(
      val search = SettingsSearch(if (section == null) searchQuery else "", inPage = section != null)
      val searching = section == null && searchQuery.isNotBlank()
      fun shows(category: SettingsCategory) = section == category || searching
@@ -9485,7 +9675,7 @@ index 34cb7cc..961a661 100644
  
      // What is left after a keystroke is a different list, and the offset the
      // last one was scrolled to means nothing in it.
-@@ -483,6 +498,7 @@ fun SettingsScreen(
+@@ -483,6 +499,7 @@ fun SettingsScreen(
      Column(
          modifier = modifier
              .fillMaxWidth()
@@ -9493,7 +9683,7 @@ index 34cb7cc..961a661 100644
              .verticalScroll(scrollState)
              .padding(contentPadding),
      ) {
-@@ -521,6 +537,10 @@ fun SettingsScreen(
+@@ -521,6 +538,10 @@ fun SettingsScreen(
                          onClick = onAccountScrobbling,
                      )
                  }
@@ -9504,7 +9694,7 @@ index 34cb7cc..961a661 100644
                  // Sits with the account rather than with Playback: a party is up to
                  // five signed-in people, and being signed in is the whole of what
                  // the row needs before it will do anything.
-@@ -588,7 +608,7 @@ fun SettingsScreen(
+@@ -588,7 +609,7 @@ fun SettingsScreen(
                      )
                  }
                  val onMobileDataTitle = stringResource(R.string.on_mobile_data)
@@ -9513,7 +9703,7 @@ index 34cb7cc..961a661 100644
                      SettingsRow(
                          icon = SfIcons.SignalCellularAlt,
                          title = onMobileDataTitle,
-@@ -597,6 +617,23 @@ fun SettingsScreen(
+@@ -597,6 +618,23 @@ fun SettingsScreen(
                          onClick = { onOpenChoice(SettingsChoiceKind.AUDIO_QUALITY_CELLULAR) },
                      )
                  }
@@ -9537,7 +9727,7 @@ index 34cb7cc..961a661 100644
                  // Sits with the quality ceilings rather than with Playback: it
                  // decides which version of a track gets fetched, the same question
                  // the two rows above answer, and not how one is played back.
-@@ -666,7 +703,7 @@ fun SettingsScreen(
+@@ -666,7 +704,7 @@ fun SettingsScreen(
              // of its own — same treatment as Play animated cover over
              // cellular gets under Animated cover art.
              val downloadWifiOnlyTitle = stringResource(R.string.download_wifi_only)
@@ -9546,7 +9736,33 @@ index 34cb7cc..961a661 100644
                  SettingsSubRow(
                      title = downloadWifiOnlyTitle,
                      checked = wifiOnlyDownloads,
-@@ -1078,7 +1115,7 @@ fun SettingsScreen(
+@@ -859,8 +897,10 @@ fun SettingsScreen(
+             val artTransitionTitle = stringResource(R.string.automix_art_transition)
+             val miniArtTransitionTitle = stringResource(R.string.automix_mini_art_transition)
+             val automixSameAlbumTitle = stringResource(R.string.automix_same_album)
++            val automixLyricSafeTitle = stringResource(R.string.automix_lyric_safe)
+             row(
+                 automixTitle, "crossfade", "smart fade", "mix", "beta",
++                automixLyricSafeTitle.takeIf { smartFade },
+                 automixSameAlbumTitle.takeIf { smartFade }, "album".takeIf { smartFade }, "gapless".takeIf { smartFade },
+                 artTransitionTitle.takeIf { smartFade }, miniArtTransitionTitle.takeIf { smartFade },
+             ) {
+@@ -890,6 +930,14 @@ fun SettingsScreen(
+                             enabled = !bitPerfectReady,
+                             subtitleEndPadding = 12.dp,
+                         )
++                        SettingsSubRow(
++                            title = automixLyricSafeTitle,
++                            subtitle = stringResource(R.string.automix_lyric_safe_subtitle),
++                            checked = automixLyricSafe,
++                            onCheckedChange = AppSettings::setAutomixLyricSafe,
++                            enabled = !bitPerfectReady,
++                            subtitleEndPadding = 12.dp,
++                        )
+                         SettingsSubRow(
+                             title = artTransitionTitle,
+                             subtitle = stringResource(R.string.automix_art_transition_subtitle),
+@@ -1078,7 +1126,7 @@ fun SettingsScreen(
                  )
              }
              val hapticFeedbackTitle = stringResource(R.string.haptic_feedback)
@@ -9555,7 +9771,7 @@ index 34cb7cc..961a661 100644
                  SettingsRow(
                      icon = SfIcons.SmartButton,
                      title = hapticFeedbackTitle,
-@@ -1222,6 +1259,10 @@ fun SettingsScreen(
+@@ -1222,6 +1270,10 @@ fun SettingsScreen(
                      onClick = { AppSettings.setHideRecents(!hideRecents) },
                  )
              }
@@ -9566,7 +9782,7 @@ index 34cb7cc..961a661 100644
              val hideHomeVideosTitle = stringResource(R.string.hide_home_videos)
              row(hideHomeVideosTitle, "video", "music video", "feed", "home") {
                  SettingsRow(
-@@ -1307,6 +1348,16 @@ fun SettingsScreen(
+@@ -1307,6 +1359,16 @@ fun SettingsScreen(
                      modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                  )
              }
@@ -9583,7 +9799,7 @@ index 34cb7cc..961a661 100644
              val fontTitle = stringResource(R.string.font)
              row(fontTitle, "typeface", "sf pro", "legacy") {
                  SettingsRow(
-@@ -1363,7 +1414,8 @@ fun SettingsScreen(
+@@ -1363,7 +1425,8 @@ fun SettingsScreen(
                  )
              }
              val liquidGlassTitle = stringResource(R.string.liquid_glass)
@@ -9593,7 +9809,7 @@ index 34cb7cc..961a661 100644
                  SettingsRow(
                      icon = SfIcons.AutoAwesome,
                      title = liquidGlassTitle,
-@@ -1488,6 +1540,16 @@ fun SettingsScreen(
+@@ -1488,6 +1551,16 @@ fun SettingsScreen(
                      modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                  )
              }
@@ -9610,7 +9826,7 @@ index 34cb7cc..961a661 100644
              val animatedCoverArtTitle = stringResource(R.string.animated_cover_art)
              // Carries the keywords of the rows that only appear once it is on,
              // so searching "spotify" with animated covers switched off turns up
-@@ -1526,7 +1588,7 @@ fun SettingsScreen(
+@@ -1526,7 +1599,7 @@ fun SettingsScreen(
              // is off. Defaults to off: a clip loops for as long as its track
              // plays, so on cellular this is not a one-time video cost but
              // that cost repeated on every loop — see AppSettings.canvasOverCellular.
@@ -9619,7 +9835,7 @@ index 34cb7cc..961a661 100644
                  val coverCellularTitle = stringResource(R.string.animated_cover_cellular)
                  row(coverCellularTitle, "canvas", "cellular", divided = false) {
                      SettingsSubRow(
-@@ -1674,7 +1736,7 @@ fun SettingsScreen(
+@@ -1674,7 +1747,7 @@ fun SettingsScreen(
              }
          }
  
@@ -9628,7 +9844,7 @@ index 34cb7cc..961a661 100644
              search,
              header = stringResource(R.string.lock_screen),
              footer = stringResource(R.string.lock_screen_footer),
-@@ -2086,9 +2148,15 @@ fun SettingsScreen(
+@@ -2086,9 +2159,15 @@ fun SettingsScreen(
                      onClick = { confirmImport = true },
                  )
              }
@@ -9647,7 +9863,7 @@ index 34cb7cc..961a661 100644
              }
          }
  
-@@ -2096,7 +2164,7 @@ fun SettingsScreen(
+@@ -2096,7 +2175,7 @@ fun SettingsScreen(
          // which sits four rows above it and says the same thing in fewer words.
          if (shows(SettingsCategory.MISCELLANEOUS)) SearchableSettingsGroup(search, header = stringResource(R.string.miscellaneous)) {
              val playNextOnSwipeTitle = stringResource(R.string.play_next_on_swipe)
@@ -9656,7 +9872,7 @@ index 34cb7cc..961a661 100644
                  SettingsRow(
                      icon = SfIcons.PlaylistPlay,
                      title = playNextOnSwipeTitle,
-@@ -2114,6 +2182,16 @@ fun SettingsScreen(
+@@ -2114,6 +2193,16 @@ fun SettingsScreen(
                      onClick = { AppSettings.setSwipeToPlayNext(!swipeToPlayNext) },
                  )
              }
@@ -9673,7 +9889,7 @@ index 34cb7cc..961a661 100644
              val dontRepeatSongsTitle = stringResource(R.string.dont_repeat_songs)
              row(dontRepeatSongsTitle, "radio", "suggestions") {
                  SettingsRow(
-@@ -2205,7 +2283,7 @@ fun SettingsScreen(
+@@ -2205,7 +2294,7 @@ fun SettingsScreen(
                  )
              }
              val hideStatusBarTitle = stringResource(R.string.hide_status_bar_in_player)
@@ -9682,7 +9898,7 @@ index 34cb7cc..961a661 100644
                  SettingsRow(
                      icon = SfIcons.WebAssetOff,
                      title = hideStatusBarTitle,
-@@ -2295,7 +2373,7 @@ fun SettingsScreen(
+@@ -2295,7 +2384,7 @@ fun SettingsScreen(
                  )
              }
              val appIconTitle = stringResource(R.string.app_icon)
@@ -9691,7 +9907,7 @@ index 34cb7cc..961a661 100644
                  var selectedIcon by remember { mutableStateOf(AppIcon.current(context)) }
                  SettingsRow(icon = SfIcons.Apps, title = appIconTitle)
                  Row(
-@@ -2355,6 +2433,10 @@ fun SettingsScreen(
+@@ -2355,6 +2444,10 @@ fun SettingsScreen(
                      }
                  }
              }
@@ -9702,7 +9918,7 @@ index 34cb7cc..961a661 100644
          }
  
          if (shows(SettingsCategory.LANGUAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
-@@ -2561,7 +2643,7 @@ fun SettingsScreen(
+@@ -2561,7 +2654,7 @@ fun SettingsScreen(
                      onValueChange = { tokenInput = it },
                      label = { Text(stringResource(R.string.api_token)) },
                      singleLine = true,
@@ -9711,7 +9927,7 @@ index 34cb7cc..961a661 100644
                  )
              },
              confirmButton = {
-@@ -3440,6 +3522,10 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
+@@ -3440,6 +3533,10 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
              MISCELLANEOUS -> SfIcons.Miscellaneous
              LANGUAGE -> SfIcons.Language
          }
@@ -9722,7 +9938,7 @@ index 34cb7cc..961a661 100644
  }
  
  /** The settings whose options are a page of their own — see [SettingsChoicePage]. */
-@@ -3450,13 +3536,14 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
+@@ -3450,13 +3547,14 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
      AUTOMIX_PERFORMANCE(R.string.automix_performance),
      BIT_PERFECT(R.string.bit_perfect_output),
      FONT(R.string.font),
@@ -9738,7 +9954,7 @@ index 34cb7cc..961a661 100644
              if (index > 0) RowDivider()
              SettingsRow(
                  icon = category.icon,
-@@ -3499,7 +3586,16 @@ fun SettingsChoicePage(
+@@ -3499,7 +3597,16 @@ fun SettingsChoicePage(
                      options = AudioQuality.entries.reversed(),
                      selected = if (wifi) wifiQuality else cellularQuality,
                      label = { it.localizedLabel() },
@@ -9756,7 +9972,7 @@ index 34cb7cc..961a661 100644
                      footer = stringResource(
                          R.string.audio_quality_connection,
                          stringResource(if (wifi) R.string.wifi else R.string.mobile_data).lowercase(Locale.getDefault()),
-@@ -3569,6 +3665,23 @@ fun SettingsChoicePage(
+@@ -3569,6 +3676,23 @@ fun SettingsChoicePage(
                  }
              }
  
@@ -9780,7 +9996,7 @@ index 34cb7cc..961a661 100644
              SettingsChoiceKind.FONT -> {
                  val selected by AppSettings.appFont.collectAsStateWithLifecycle()
                  ChoiceGroup(
-@@ -3602,6 +3715,8 @@ internal fun <T> ChoiceGroup(
+@@ -3602,6 +3726,8 @@ internal fun <T> ChoiceGroup(
      enabled: (T) -> Boolean = { true },
      /** Set where the card is one of several on its page rather than the whole of it. */
      header: String? = null,
@@ -9789,7 +10005,7 @@ index 34cb7cc..961a661 100644
      onSelect: (T) -> Unit,
  ) {
      val haptics = LocalHapticFeedback.current
-@@ -3631,6 +3746,10 @@ internal fun <T> ChoiceGroup(
+@@ -3631,6 +3757,10 @@ internal fun <T> ChoiceGroup(
                      .padding(horizontal = ROW_INSET, vertical = 12.dp),
                  verticalAlignment = Alignment.CenterVertically,
              ) {
@@ -10183,7 +10399,7 @@ index 9f14d40..d61d97f 100644
  }
  
 diff --git a/app/src/main/res/values-it/strings.xml b/app/src/main/res/values-it/strings.xml
-index 7031ca0..f49339f 100644
+index 7031ca0..f2d94f8 100644
 --- a/app/src/main/res/values-it/strings.xml
 +++ b/app/src/main/res/values-it/strings.xml
 @@ -149,6 +149,13 @@
@@ -10200,7 +10416,16 @@ index 7031ca0..f49339f 100644
      <string name="source_unreachable">Non raggiungibile al momento · %1$s</string>
      <string name="checking">Verifica in corso…</string>
      <string name="failed">Non riuscito</string>
-@@ -247,8 +254,8 @@
+@@ -237,6 +244,8 @@
+     <string name="automix_performance_subtitle">Imposta quanta CPU può usare l\'analisi in background</string>
+     <string name="automix_same_album">Mixa brani dell\'album</string>
+     <string name="automix_same_album_subtitle">Mixa anche brani consecutivi dello stesso album invece di riprodurli senza pause</string>
++    <string name="automix_lyric_safe">Rispetta i testi</string>
++    <string name="automix_lyric_safe_subtitle">Non sovrappone mai due voci: il mix aspetta la fine del cantato e segue comunque il ritmo, con un mix più breve e stabile dove serve</string>
+     <string name="automix_performance_warning">Prestazioni più elevate analizzano i brani più velocemente, ma possono usare più batteria e scaldare il telefono.</string>
+     <string name="automix_mode_efficient">Efficiente</string>
+     <string name="automix_mode_efficient_subtitle">1 thread · minimo calore e consumo batteria · l\'analisi può richiedere più tempo</string>
+@@ -247,8 +256,8 @@
      <string name="skip_silence">Salta i silenzi</string>
      <string name="skip_silence_subtitle">Taglia le pause più lunghe di un secondo</string>
      <string name="skip_silence_float_subtitle">Non disponibile con uscita float a 32 bit</string>
@@ -10211,7 +10436,7 @@ index 7031ca0..f49339f 100644
      <string name="equalizer">Equalizzatore</string>
      <string name="equalizer_subtitle">Il pannello di sistema del tuo dispositivo</string>
      <string name="show_nerd_stats">Mostra statistiche per nerd</string>
-@@ -377,7 +384,7 @@
+@@ -377,7 +386,7 @@
      <string name="discord_token_warning">Discord non offre un\'API che permetta alle app di impostare la tua presenza, quindi questa funzione accede come il tuo account e usa il protocollo di Discord. Il tuo token resta cifrato su questo dispositivo e viene inviato solo a Discord. Concede accesso all\'intero account e l\'automazione dell\'account viola i termini di Discord. Usala solo se accetti questo rischio.</string>
      <string name="dislike">Non mi piace</string>
      <string name="done">Fatto</string>
@@ -10220,7 +10445,7 @@ index 7031ca0..f49339f 100644
      <string name="download_quality_dialog_subtitle">Per i file conservati su questo dispositivo</string>
      <string name="downloaded">Scaricato</string>
      <string name="drag_to_reorder">Trascina per riordinare</string>
-@@ -506,6 +513,10 @@
+@@ -506,6 +515,10 @@
      <string name="preview">Anteprima</string>
      <string name="prioritize_syllable_lyrics">Dai priorità ai testi sillabici</string>
      <string name="prioritize_syllable_lyrics_subtitle">Continua a cercare oltre una corrispondenza sincronizzata per riga per trovare testi parola per parola</string>
@@ -10231,7 +10456,7 @@ index 7031ca0..f49339f 100644
      <string name="quality_hourly">%1$s · %2$s</string>
      <string name="quality_per_track">%1$s · %2$s per brano</string>
      <string name="queued">In coda</string>
-@@ -555,7 +566,7 @@
+@@ -555,7 +568,7 @@
      <string name="sources_no_lossless">Nessuna sorgente attiva può fornire audio lossless. Aggiungi un modulo personalizzato per riprodurre i file lossless disponibili senza transcodifica.</string>
      <string name="sources_order_footer">Se una sorgente non ha un brano o non è raggiungibile, BitChord prova la successiva. Le sorgenti sopra YouTube possono sostituire la sua registrazione quando restituiscono una versione migliore.</string>
      <string name="sources_order_header">Sorgenti, provate in quest\'ordine</string>
@@ -10240,7 +10465,7 @@ index 7031ca0..f49339f 100644
      <string name="jiosaavn_mismatch_warning">Potrebbe trovare la versione sbagliata di un brano. Attivalo a tuo rischio.</string>
      <string name="enable_jiosaavn">Attivare JioSaavn?</string>
      <string name="enable_anyway">Attiva comunque</string>
-@@ -862,7 +873,7 @@
+@@ -862,7 +875,7 @@
      <string name="listen_together_listening">In ascolto · %1$d di %2$d</string>
      <string name="listen_together_members_footer">Un party ospita %1$d dispositivi. Chiunque ci sia dentro può controllare la musica.</string>
      <string name="listen_together_you">Tu</string>
@@ -10249,7 +10474,7 @@ index 7031ca0..f49339f 100644
      <string name="listen_together_away">Assente — il posto è tenuto</string>
      <string name="listen_together_landing_title">Avvia un party</string>
      <string name="listen_together_landing_subtitle">Perché la musica suona meglio in compagnia. Invita gli amici ad ascoltare e aggiungere brani in tempo reale, ovunque si trovino.</string>
-@@ -980,7 +991,7 @@
+@@ -980,7 +993,7 @@
      <string name="pipeline_loudness">Intensità</string>
      <string name="pipeline_loudness_gain">Guadagno</string>
      <string name="pipeline_loudness_measured">Misurata</string>
@@ -10258,7 +10483,7 @@ index 7031ca0..f49339f 100644
      <string name="loudness_measuring">Misurazione…</string>
      <string name="loudness_gain_db">%1$s dB</string>
      <string name="loudness_lufs">%1$s LUFS</string>
-@@ -1085,100 +1096,100 @@
+@@ -1085,100 +1098,100 @@
      <string name="upgrade_quality">Migliora qualità</string>
  
  
@@ -10401,7 +10626,7 @@ index 7031ca0..f49339f 100644
  
      <string name="eq_preset_rock">Rock</string>
  
-@@ -1186,91 +1197,91 @@
+@@ -1186,91 +1199,91 @@
  
      <string name="eq_preset_jazz">Jazz</string>
  
@@ -10536,7 +10761,7 @@ index 7031ca0..f49339f 100644
      <string name="song_added_to_playlist">Aggiunto alla playlist</string>
      <string name="song_already_in_playlist">Già nella playlist</string>
      <plurals name="add_to_playlists_count">
-@@ -1422,9 +1433,9 @@
+@@ -1422,9 +1435,9 @@
      <string name="song_info_unavailable">Non disponibile</string>
      <string name="song_info_error">Impossibile caricare alcune informazioni.</string>
      <string name="song_info_retry">Riprova</string>
@@ -10549,7 +10774,7 @@ index 7031ca0..f49339f 100644
      <string name="opened_file">File aperto</string>
      <string name="folders">Cartelle</string>
      <string name="folder">Cartella</string>
-@@ -1440,8 +1451,8 @@
+@@ -1440,8 +1453,8 @@
      <string name="remove_from_history">Rimuovi dalla cronologia</string>
      <string name="remove_from_history_failed">Impossibile rimuovere dalla cronologia</string>
      <string name="addon_blocked_title">Impossibile riprodurre questo brano</string>
@@ -10560,7 +10785,7 @@ index 7031ca0..f49339f 100644
      <string name="download_addon_left_out_title">Download senza %1$s</string>
      <string name="download_addon_not_allowed">%1$s non consente i download, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
      <string name="download_addon_needs_lossless_output">%1$s fornisce musica solo con cuffie cablate, USB o di classe LDAC collegate. I download lo saltano finché non ne colleghi una, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
-@@ -1718,4 +1729,181 @@
+@@ -1718,4 +1731,181 @@
      <string name="connect_footer">Funziona sulla stessa rete Wi-Fi o Ethernet, sull’hotspot di questo telefono e tramite tethering USB. Un PC associato si riconnette da solo, anche dopo un riavvio o un cambio di indirizzo IP.</string>
      <string name="connect_download_pc">Scarica BitChord per PC</string>
      <string name="connect_download_pc_subtitle">L’app desktop, gratis su GitHub</string>
@@ -10743,7 +10968,7 @@ index 7031ca0..f49339f 100644
 +    <string name="palette_footer">Pulsanti, interruttori, barre di avanzamento ed evidenziazioni prendono il colore della palette. Chiaro o scuro dipende sempre da Tema.</string>
  </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index 167b1a4..bad808f 100644
+index 167b1a4..00463ac 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -34,8 +34,8 @@
@@ -10771,7 +10996,16 @@ index 167b1a4..bad808f 100644
      <string name="source_unreachable">Can’t reach it right now · %1$s</string>
      <string name="checking">Checking…</string>
      <string name="failed">Failed</string>
-@@ -733,6 +740,10 @@
+@@ -281,6 +288,8 @@
+     <string name="automix_performance_subtitle">Sets how much CPU background analysis may use</string>
+     <string name="automix_same_album">Mix album tracks</string>
+     <string name="automix_same_album_subtitle">Blend songs in a row from the same album too, instead of playing them gapless</string>
++    <string name="automix_lyric_safe">Respect the lyrics</string>
++    <string name="automix_lyric_safe_subtitle">Never blends two voices: the mix waits for the singing to end and still follows the beat, with a shorter steady mix where needed</string>
+     <string name="automix_performance_warning">Higher performance analyses tracks faster, but can use more battery and make the phone warmer.</string>
+     <string name="automix_mode_efficient">Efficient</string>
+     <string name="automix_mode_efficient_subtitle">1 thread · lowest heat and battery use · analysis may take longer</string>
+@@ -733,6 +742,10 @@
      <string name="preview">Preview</string>
      <string name="prioritize_syllable_lyrics">Prioritize syllable lyrics</string>
      <string name="prioritize_syllable_lyrics_subtitle">Keep searching past a line-synced match for word-by-word lyrics</string>
@@ -10782,7 +11016,7 @@ index 167b1a4..bad808f 100644
      <string name="quality_hourly">%1$s · %2$s</string>
      <string name="quality_per_track">%1$s · %2$s per track</string>
      <string name="queued">Queued</string>
-@@ -784,7 +795,7 @@
+@@ -784,7 +797,7 @@
      <string name="sources_no_lossless">No enabled source can provide lossless audio. Add an addon to play lossless files without transcoding.</string>
      <string name="sources_order_footer">If a source does not have a track or cannot be reached, BitChord tries the next one. Sources above YouTube can replace its recording when they return a better version.</string>
      <string name="sources_order_header">Sources, tried in this order</string>
@@ -10791,7 +11025,7 @@ index 167b1a4..bad808f 100644
      <string name="jiosaavn_mismatch_warning">May match the wrong version of a song. Enable at your own risk.</string>
      <string name="enable_jiosaavn">Enable JioSaavn?</string>
      <string name="enable_anyway">Enable anyway</string>
-@@ -1655,4 +1666,185 @@
+@@ -1655,4 +1668,185 @@
      <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
      <string name="connect_download_pc">Download BitChord for PC</string>
      <string name="connect_download_pc_subtitle">The desktop app, free on GitHub</string>
@@ -11153,6 +11387,496 @@ index ce1860a..e9cc5ae 100644
  
  /**
   * One card of the Top Picks row.
+diff --git a/shared/src/commonMain/kotlin/com/music/bitchord/playback/smart/MixPlanner.kt b/shared/src/commonMain/kotlin/com/music/bitchord/playback/smart/MixPlanner.kt
+index 8ac9286..36d2c0c 100644
+--- a/shared/src/commonMain/kotlin/com/music/bitchord/playback/smart/MixPlanner.kt
++++ b/shared/src/commonMain/kotlin/com/music/bitchord/playback/smart/MixPlanner.kt
+@@ -62,6 +62,8 @@ data class MixPlanInput(
+     val maxBars: Int = 16,
+     /** Set to make this join gapless whatever the analysis says (the same album, a late seek). */
+     val seamReason: String? = null,
++    /** Where each song is sung, when the mix is to respect the words. See [WordGuard]. */
++    val sung: SungPair? = null,
+ )
+ 
+ data class MixPlan(
+@@ -114,10 +116,10 @@ object MixPlanner {
+     const val LAST_PART_SHARE = 0.75
+ 
+     /** A blend ends this far before the outgoing song's audible end. */
+-    private const val END_GUARD_SEC = 0.3
++    internal const val END_GUARD_SEC = 0.3
+ 
+     /** Blend lengths, in bars, a grid blend is rounded down to. */
+-    private val BAR_STEPS = intArrayOf(16, 8, 4, 2, 1)
++    internal val BAR_STEPS = intArrayOf(16, 8, 4, 2, 1)
+ 
+     /** The phone's key confidence from which a key is believed (its analyzer's own trust line). */
+     private const val KEY_CONFIDENT = 0.25
+@@ -303,21 +305,54 @@ object MixPlanner {
+         return min(safe, max(0.0, outro - blendInputSec - IN_TAIL_GUARD_SEC))
+     }
+ 
++    /** The mix for a pair: planned on the music, then kept off the singing when [MixPlanInput.sung] says where that is. */
+     fun plan(input: MixPlanInput): MixPlan {
++        val plan = planOnTheMusic(input)
++        val sung = input.sung ?: return plan
++        val haveAnalysis = input.out.isUsable && input.into.isUsable
++        val audibleEnd = audibleEnd(input)
++        return WordGuard.keepTheWords(
++            plan = plan,
++            sung = sung,
++            outGrid = usableGrid(input.out, outgoing = true),
++            inGrid = if (haveAnalysis) usableGrid(input.into, outgoing = false) else null,
++            earliest = max(max(0.0, input.earliestOutSec), lastPart(input, audibleEnd)),
++            audibleEnd = audibleEnd,
++            inStart = inStart(input),
++        )
++    }
++
++    private fun outDuration(input: MixPlanInput) = input.outDurationSec.takeIf { it > 0 } ?: input.out.duration
++
++    private fun audibleEnd(input: MixPlanInput): Double {
+         val out = input.out
+-        val into = input.into
+-        val haveAnalysis = out.isUsable && into.isUsable
+-        val outDur = input.outDurationSec.takeIf { it > 0 } ?: out.duration
+-        val inDur = input.inDurationSec.takeIf { it > 0 } ?: into.duration
+-        val audibleEnd = min(
++        val outDur = outDuration(input)
++        return min(
+             outDur,
+             (if (out.isUsable) soundEnd(out, outDur) else null)
+                 ?: out.contentEndTime.takeIf { out.isUsable && it > 1 }
+                 ?: outDur,
+         )
+-        val inStart = if (into.isUsable) max(0.0, soundStart(into) ?: into.audibleStartTime ?: 0.0) else 0.0
+-        // The last quarter, but never past the sound itself on a song with a long silent tail.
+-        val lastPart = min(LAST_PART_SHARE * outDur, max(0.0, audibleEnd - END_GUARD_SEC))
++    }
++
++    private fun inStart(input: MixPlanInput): Double {
++        val into = input.into
++        return if (into.isUsable) max(0.0, soundStart(into) ?: into.audibleStartTime ?: 0.0) else 0.0
++    }
++
++    /** The last quarter, but never past the sound itself on a song with a long silent tail. */
++    private fun lastPart(input: MixPlanInput, audibleEnd: Double) =
++        min(LAST_PART_SHARE * outDuration(input), max(0.0, audibleEnd - END_GUARD_SEC))
++
++    private fun planOnTheMusic(input: MixPlanInput): MixPlan {
++        val out = input.out
++        val into = input.into
++        val haveAnalysis = out.isUsable && into.isUsable
++        val outDur = outDuration(input)
++        val inDur = input.inDurationSec.takeIf { it > 0 } ?: into.duration
++        val audibleEnd = audibleEnd(input)
++        val inStart = inStart(input)
++        val lastPart = lastPart(input, audibleEnd)
+         val earliest = max(max(0.0, input.earliestOutSec), lastPart)
+         val fadeCap = min(FADE_CAP_SEC, FADE_CAP_SHARE * outDur)
+         val runwaySec = max(0.0, audibleEnd - END_GUARD_SEC - earliest)
+diff --git a/shared/src/commonMain/kotlin/com/music/bitchord/playback/smart/MixStyles.kt b/shared/src/commonMain/kotlin/com/music/bitchord/playback/smart/MixStyles.kt
+index 369f7ce..f851ebc 100644
+--- a/shared/src/commonMain/kotlin/com/music/bitchord/playback/smart/MixStyles.kt
++++ b/shared/src/commonMain/kotlin/com/music/bitchord/playback/smart/MixStyles.kt
+@@ -35,6 +35,9 @@ enum class MixStyleId(val id: String) {
+     EARLY_HANDOVER("early-handover"),
+     QUICK_SWAP("quick-swap"),
+     BEAT_ECHO_OUT("beat-echo-out"),
++
++    /** Only for a mix that respects the lyrics, when nothing longer spares the words: see [WordGuard]. */
++    WORD_JOIN("word-join"),
+     ;
+ 
+     companion object {
+@@ -119,6 +122,13 @@ object MixStyles {
+             out = mapOf(MixLane.GAIN to equalOut),
+             into = mapOf(MixLane.GAIN to equalIn),
+         ),
++        // This song has sung its last word and rings out; the next one is there at once.
++        MixStyle(
++            id = MixStyleId.WORD_JOIN, name = "after the last word", beatMatched = false, onGrid = false,
++            bars = null, minBars = 0, seconds = 1.0, inStartsAt = 0.0, bassSwapAt = null,
++            out = mapOf(MixLane.GAIN to equalOut),
++            into = mapOf(MixLane.GAIN to listOf(k(0.0, 1.0))),
++        ),
+         // For quiet, rubato or acoustic songs: this one rings out as it would on
+         // its own, the next one eases in under it and takes its lows only at the end.
+         MixStyle(
+diff --git a/shared/src/commonMain/kotlin/com/music/bitchord/playback/smart/WordGuard.kt b/shared/src/commonMain/kotlin/com/music/bitchord/playback/smart/WordGuard.kt
+new file mode 100644
+index 0000000..9fb329a
+--- /dev/null
++++ b/shared/src/commonMain/kotlin/com/music/bitchord/playback/smart/WordGuard.kt
+@@ -0,0 +1,255 @@
++/*
++ * BitChord: Automix that respects the lyrics. The planner mixes on the music,
++ * so a blend can fade a line that is still being sung, or bring the next song
++ * in past its first words. This measures what a plan does to the words of both
++ * songs and, when it loses any, looks for the nearest one that doesn't: the
++ * same style moved by bars and shortened, then a quick swap or a short
++ * crossfade, and last the next song at full level as soon as this one has sung
++ * its last word. Pure, like the planner.
++ *
++ * The same as the computer's playback/automix/engine/wordGuard.ts and the
++ * iPhone's VocalGuard, so a pair is mixed the same way everywhere.
++ */
++
++package com.music.bitchord.playback.smart
++
++import kotlin.math.abs
++import kotlin.math.floor
++import kotlin.math.max
++import kotlin.math.min
++
++/** A sung stretch, in a song's own seconds. */
++data class SungSpan(val from: Double, val to: Double)
++
++/** Where the outgoing and the incoming song are sung, each in order. */
++class SungPair(val out: List<SungSpan>, val into: List<SungSpan>)
++
++/** Seconds of singing a mix loses on each side, and the seconds both songs sing at once. */
++data class WordsLost(val out: Double, val into: Double, val overlap: Double) {
++    val total: Double get() = out + into + overlap
++}
++
++object WordGuard {
++    /** -1 dB: a word this loud reads as untouched. */
++    private const val AUDIBLE_GAIN = 0.89
++
++    /** Under this low-pass the consonants go, over this high-pass the body of the voice does. */
++    private const val CLEAR_LOW_PASS_HZ = 3000.0
++    private const val CLEAR_HIGH_PASS_HZ = 300.0
++
++    /** -10 dB: under it a second voice is no longer heard as singing over the first. */
++    private const val HEARD_GAIN = 0.316
++
++    /** What a plan may lose and still count as losing nothing. */
++    const val SLACK_SEC = 0.05
++
++    /** The most a plan is moved earlier than the music asked for, in bars. */
++    private const val EARLIER_BARS = 16
++    private val LENGTHS = doubleArrayOf(1.0, 0.75, 0.5, 0.35, 0.25, 0.15)
++
++    /** What leaving the planned style costs, on the scale of a candidate's cost. */
++    private fun penalty(style: MixStyleId) = when (style) {
++        MixStyleId.QUICK_SWAP -> 0.3
++        MixStyleId.CROSSFADE -> 0.6
++        MixStyleId.WORD_JOIN -> 2.0
++        else -> 0.0
++    }
++
++    /** Where in a blend (0..1) each side of a style can be followed, and where it is heard at all. */
++    private class Edges(val outClearUntil: Double, val outHeardUntil: Double, val inClearFrom: Double, val inHeardFrom: Double)
++
++    private val edges: Map<MixStyleId, Edges> by lazy { MixStyles.ALL.mapValues { (_, style) -> edgesOf(style) } }
++
++    private fun edgesOf(style: MixStyle): Edges {
++        val steps = 400
++        fun at(i: Int) = i / steps.toDouble()
++        fun clear(outgoing: Boolean, x: Double) =
++            MixStyles.value(style, outgoing, MixLane.GAIN, x) >= AUDIBLE_GAIN &&
++                MixStyles.value(style, outgoing, MixLane.LP, x) >= CLEAR_LOW_PASS_HZ &&
++                MixStyles.value(style, outgoing, MixLane.HP, x) <= CLEAR_HIGH_PASS_HZ
++        fun heard(outgoing: Boolean, x: Double) = MixStyles.value(style, outgoing, MixLane.GAIN, x) >= HEARD_GAIN
++        val outGoes = (0..steps).firstOrNull { !clear(true, at(it)) }
++        val inHidden = (0..steps).lastOrNull { !clear(false, at(it)) }
++        return Edges(
++            outClearUntil = if (outGoes == null) 1.0 else at(max(0, outGoes - 1)),
++            outHeardUntil = (0..steps).lastOrNull { heard(true, at(it)) }?.let(::at) ?: 0.0,
++            inClearFrom = if (inHidden == null) 0.0 else at(min(steps, inHidden + 1)),
++            inHeardFrom = max(style.inStartsAt, (0..steps).firstOrNull { heard(false, at(it)) }?.let(::at) ?: 1.0),
++        )
++    }
++
++    /** [spans] in order, those that touch joined. */
++    fun merged(spans: List<SungSpan>): List<SungSpan> {
++        val out = ArrayList<SungSpan>(spans.size)
++        for (span in spans.sortedBy { it.from }) {
++            val last = out.lastOrNull()
++            if (last != null && span.from <= last.to) {
++                out[out.lastIndex] = SungSpan(last.from, max(last.to, span.to))
++            } else if (span.to > span.from) {
++                out += span
++            }
++        }
++        return out
++    }
++
++    private fun sungBetween(spans: List<SungSpan>, from: Double, to: Double): Double {
++        var sum = 0.0
++        for (span in spans) sum += max(0.0, min(span.to, to) - max(span.from, from))
++        return sum
++    }
++
++    /** What a mix in [style] does to the words: from [x] in the outgoing song and [y] in the incoming one, over [dur] seconds. */
++    fun wordsLost(
++        style: MixStyle, x: Double, y: Double, dur: Double, rate: Double,
++        outSung: List<SungSpan>, inSung: List<SungSpan>,
++    ): WordsLost {
++        val e = edges.getValue(style.id)
++        val delay = style.inStartsAt * dur
++        val from = x + e.inHeardFrom * dur
++        val to = x + e.outHeardUntil * dur
++        var overlap = 0.0
++        if (to > from) {
++            for (span in inSung) {
++                val starts = x + delay + (max(span.from, y) - y) / rate
++                val ends = x + delay + (span.to - y) / rate
++                overlap += sungBetween(outSung, max(from, starts), min(to, ends))
++            }
++        }
++        return WordsLost(
++            out = sungBetween(outSung, x + e.outClearUntil * dur, Double.MAX_VALUE),
++            into = sungBetween(inSung, 0.0, y + max(0.0, e.inClearFrom * dur - delay) * rate),
++            overlap = overlap,
++        )
++    }
++
++    private class Candidate(
++        val style: MixStyle, val x: Double, val y: Double, val dur: Double, val rate: Double, val bars: Int?,
++        val bad: Double, val cost: Double,
++    )
++
++    /**
++     * [plan], or the nearest mix that spares the words it would lose.
++     * [earliest] is the first outgoing position a blend can start at,
++     * [audibleEnd] where that song's sound ends, [inStart] where the next one's starts.
++     */
++    fun keepTheWords(
++        plan: MixPlan, sung: SungPair, outGrid: MixGrid?, inGrid: MixGrid?,
++        earliest: Double, audibleEnd: Double, inStart: Double,
++    ): MixPlan {
++        if (plan.style.id == MixStyleId.SEAM) return plan
++        // Lyrics can guess a last line past the end of the sound. Lines sung before any blend, or long
++        // after the next song is in, don't count for one: a television's processor is spared them.
++        val wholeOut = merged(sung.out.map { SungSpan(it.from, min(it.to, audibleEnd)) })
++        val outSung = wholeOut.filter { it.to > min(earliest, plan.mixOutSec) }
++        val reach = plan.mixInSec + max(1.0, plan.durationSec) * max(1.0, plan.rate) + 1
++        val inSung = merged(sung.into).filter { it.from < reach }
++        if (outSung.isEmpty() && inSung.isEmpty()) return plan
++
++        val planned = plan.style
++        fun badness(style: MixStyle, x: Double, y: Double, dur: Double, rate: Double): Double {
++            val lost = wordsLost(style, x, y, dur, rate, outSung, inSung)
++            val total = 2 * (lost.out + lost.into) + lost.overlap
++            return if (total <= SLACK_SEC) 0.0 else total
++        }
++        val asPlanned = badness(planned, plan.mixOutSec, plan.mixInSec, plan.durationSec, plan.rate)
++        if (asPlanned == 0.0) return plan
++
++        var best: Candidate? = null
++        fun consider(style: MixStyle, dur: Double, bars: Int?, xs: List<Double>, ys: List<Double>) {
++            val rate = if (style.beatMatched) plan.rate else 1.0
++            for (x in xs) {
++                if (x < earliest - 1e-6 || x < 0 || x + dur > audibleEnd + 1e-6) continue
++                for (y in ys) {
++                    if (y < 0 || y > plan.mixInSec + 1e-6) continue
++                    val bad = badness(style, x, y, dur, rate)
++                    val cost = (if (style.id == planned.id) 0.0 else penalty(style.id)) +
++                        0.3 * (abs(x - plan.mixOutSec) + abs(y - plan.mixInSec)) / 15 +
++                        0.5 * max(0.0, 1 - dur / plan.durationSec)
++                    val b = best
++                    if (b == null || bad < b.bad - 1e-6 || (bad < b.bad + 1e-6 && cost < b.cost - 1e-9)) {
++                        best = Candidate(style, x, y, dur, rate, bars, bad, cost)
++                    }
++                }
++            }
++        }
++
++        val downbeats = buildList {
++            if (outGrid == null || outGrid.barSec <= 0) return@buildList
++            var x = outGrid.downbeatAtOrAfter(max(max(earliest, plan.mixOutSec - EARLIER_BARS * outGrid.barSec), 0.0))
++            while (x < audibleEnd) {
++                add(x)
++                x += outGrid.barSec
++            }
++        }
++        val entries = buildList {
++            if (inGrid == null || inGrid.barSec <= 0) return@buildList
++            var y = plan.mixInSec
++            while (y >= inGrid.downbeatSec - 1e-6 && y >= 0) {
++                add(y)
++                y -= inGrid.barSec
++            }
++        }
++
++        /** The last downbeat of the incoming song at or before [t], or [t] itself. */
++        fun onItsBeat(t: Double): Double {
++            if (inGrid == null || t < inGrid.downbeatSec) return max(0.0, t)
++            return inGrid.downbeatSec + floor((t - inGrid.downbeatSec + 1e-6) / inGrid.barSec) * inGrid.barSec
++        }
++
++        // --- on the bars, while the plan is ---
++        val plannedBars = plan.bars
++        if (planned.onGrid && outGrid != null && plannedBars != null) {
++            val quick = MixStyles[MixStyleId.QUICK_SWAP]
++            for (style in if (planned.beatMatched) listOf(planned, quick).distinctBy { it.id } else listOf(planned)) {
++                for (bars in MixPlanner.BAR_STEPS) {
++                    if (bars > plannedBars || bars < style.minBars || (style.bars != null && bars > style.bars)) continue
++                    val ys = if (style.beatMatched && entries.isNotEmpty()) entries else listOf(plan.mixInSec, inStart)
++                    consider(style, bars * outGrid.barSec, bars, downbeats, ys)
++                }
++            }
++        }
++
++        // --- a crossfade in seconds, around the words themselves ---
++        val firstWord = inSung.firstOrNull { it.to > 0 }?.from
++        val crossfade = MixStyles[MixStyleId.CROSSFADE]
++        for (style in listOf(if (planned.onGrid) crossfade else planned, crossfade).distinctBy { it.id }) {
++            val e = edges.getValue(style.id)
++            val longest = min(plan.durationSec, style.seconds ?: 8.0)
++            for (share in LENGTHS) {
++                val dur = max(0.5, longest * share)
++                val xs = listOf(audibleEnd - MixPlanner.END_GUARD_SEC - dur, plan.mixOutSec) +
++                    outSung.map { it.to - e.outClearUntil * dur } + downbeats
++                val ys = listOfNotNull(plan.mixInSec, inStart, firstWord?.let { onItsBeat(it - e.inClearFrom * dur) }, 0.0)
++                consider(style, dur, null, xs, ys)
++            }
++        }
++
++        // --- the last resort: this song sings its last word, and the next one is there ---
++        val x = max(earliest, min(wholeOut.lastOrNull()?.to ?: (audibleEnd - 1), audibleEnd - 0.1))
++        val joinSec = min(1.0, audibleEnd - x)
++        if (joinSec > 0) {
++            consider(
++                MixStyles[MixStyleId.WORD_JOIN], joinSec, null, listOf(x),
++                listOfNotNull(plan.mixInSec, firstWord?.let(::onItsBeat), firstWord?.let { max(0.0, it) }),
++            )
++        }
++
++        val found = best?.takeIf { it.bad < asPlanned } ?: return plan
++        val note = "for the words: " + if (found.style.id == planned.id) "moved" else "${planned.id.id} → ${found.style.id.id}"
++        return plan.copy(
++            style = found.style,
++            decision = plan.decision.copy(
++                style = found.style,
++                substitute = listOfNotNull(plan.decision.substitute, note).joinToString("; "),
++            ),
++            mixOutSec = found.x,
++            mixInSec = found.y,
++            inStartDelaySec = found.style.inStartsAt * found.dur,
++            durationSec = found.dur,
++            rate = found.rate,
++            bars = found.bars,
++            beatSec = if (found.style.onGrid) plan.beatSec else null,
++            bassSwapAt = found.style.bassSwapAt,
++        )
++    }
++}
+diff --git a/shared/src/commonTest/kotlin/com/music/bitchord/playback/smart/WordGuardTest.kt b/shared/src/commonTest/kotlin/com/music/bitchord/playback/smart/WordGuardTest.kt
+new file mode 100644
+index 0000000..9dee91d
+--- /dev/null
++++ b/shared/src/commonTest/kotlin/com/music/bitchord/playback/smart/WordGuardTest.kt
+@@ -0,0 +1,106 @@
++package com.music.bitchord.playback.smart
++
++import kotlin.math.abs
++import kotlin.random.Random
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertTrue
++
++/** The computer's wordGuard.test.ts, on the phone's analysis: the two must spare the same words. */
++class WordGuardTest {
++    private fun analysis(bpm: Double = 120.0, intro: Double = 16.0, outro: Double = 216.0, usable: Boolean = true) = TrackAnalysis(
++        status = if (usable) TrackAnalysis.STATUS_READY else "",
++        duration = 240.0,
++        bpm = if (usable) bpm else 0.0,
++        beatInterval = 60 / bpm,
++        beatConfidence = 0.9,
++        downbeats = listOf(0.5),
++        firstBeat = 0.5,
++        introEndTime = intro,
++        outroStartTime = outro,
++        energyCurve = List(240) { EnergySample(it.toDouble(), 0.5) },
++    )
++
++    private fun spans(vararg pairs: Pair<Number, Number>) = pairs.map { (from, to) -> SungSpan(from.toDouble(), to.toDouble()) }
++
++    private class Mix(val plan: MixPlan, val before: MixPlan, val lost: Double)
++
++    private fun mix(
++        out: TrackAnalysis, into: TrackAnalysis, outSung: List<SungSpan>, inSung: List<SungSpan>,
++        earliest: Double = 0.0, inId: String = "b",
++    ): Mix {
++        val input = MixPlanInput(out, into, "a", inId, 240.0, 240.0, earliest)
++        val plan = MixPlanner.plan(input.copy(sung = SungPair(outSung, inSung)))
++        val lost = WordGuard.wordsLost(plan.style, plan.mixOutSec, plan.mixInSec, plan.durationSec, plan.rate, outSung, inSung)
++        return Mix(plan, MixPlanner.plan(input), lost.total)
++    }
++
++    private fun onBar(t: Double, message: String) {
++        val bars = (t - 0.5) / 2
++        assertTrue(abs(bars - kotlin.math.round(bars)) < 1e-6, "$message: $t")
++    }
++
++    @Test
++    fun leavesAloneAMixThatLosesNothingAndOneNothingIsKnownAbout() {
++        val quiet = mix(analysis(), analysis(), spans(20 to 190), spans(40 to 200))
++        assertEquals(quiet.before, quiet.plan)
++        val unknown = mix(analysis(), analysis(), emptyList(), emptyList())
++        assertEquals(unknown.before, unknown.plan)
++    }
++
++    @Test
++    fun waitsForTheLastLineStillOnTheBarAndOnOneTempo() {
++        val m = mix(analysis(), analysis(bpm = 118.0), spans(20 to 215), spans(60 to 200))
++        assertTrue(m.lost <= WordGuard.SLACK_SEC)
++        assertTrue(m.plan.mixOutSec > m.before.mixOutSec)
++        assertTrue(m.plan.style.beatMatched)
++        onBar(m.plan.mixOutSec, "out")
++        assertEquals(120.0 / 118, m.plan.rate, 1e-6)
++        assertTrue("for the words" in m.plan.describe)
++    }
++
++    @Test
++    fun bringsTheNextSongInBeforeItsFirstWords() {
++        val m = mix(analysis(), analysis(intro = 48.0), spans(20 to 178), spans(22 to 200))
++        assertTrue(m.before.mixInSec > 20)
++        assertTrue(m.lost <= WordGuard.SLACK_SEC)
++        assertTrue(m.plan.mixInSec < 22)
++        onBar(m.plan.mixInSec, "in")
++    }
++
++    @Test
++    fun forTwoSongsSungToTheEdgeTheNextOneStartsWholeOnTheLastWord() {
++        val m = mix(analysis(), analysis(), spans(20 to 239), spans(0 to 200))
++        assertEquals(MixStyleId.WORD_JOIN, m.plan.style.id)
++        assertEquals(239.0, m.plan.mixOutSec, 1e-6)
++        assertEquals(0.0, m.plan.mixInSec, 1e-6)
++        assertTrue(m.lost <= WordGuard.SLACK_SEC)
++        assertEquals("word-join", MixPlanner.toTransitionPlan(m.plan).mixStyle)
++    }
++
++    @Test
++    fun neverPlansBeforeThePlayheadNorBeforeTheLastPart() {
++        for (earliest in listOf(0.0, 200.0, 225.0, 236.0)) {
++            val m = mix(analysis(), analysis(bpm = 90.0), spans(20 to 120), spans(3 to 200), earliest)
++            assertTrue(m.plan.mixOutSec >= maxOf(earliest, 0.75 * 240) - 1e-6)
++            assertTrue(m.plan.mixOutSec + m.plan.durationSec <= 240.001)
++        }
++    }
++
++    @Test
++    fun keepsEveryWordOfAnyPairThatLeavesRoomForThem() {
++        val random = Random(7)
++        repeat(300) { i ->
++            val lastWord = 182 + random.nextDouble() * 53
++            val firstWord = 2 + random.nextDouble() * 40
++            val m = mix(
++                analysis(80 + random.nextDouble() * 80, outro = 200 + random.nextDouble() * 35, usable = random.nextDouble() > 0.1),
++                analysis(80 + random.nextDouble() * 80, intro = random.nextDouble() * 60),
++                spans(20 to lastWord - 12, lastWord - 9 to lastWord),
++                spans(firstWord to firstWord + 6, firstWord + 8 to 200),
++                inId = "b$i",
++            )
++            assertTrue(m.lost <= WordGuard.SLACK_SEC, "$i: ${m.plan.describe} loses ${m.lost}")
++        }
++    }
++}
 diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/SongInfoRepository.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/SongInfoRepository.kt
 index db72411..5eb5812 100644
 --- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/SongInfoRepository.kt
@@ -11502,6 +12226,127 @@ index 8715043..c8da37f 100644
      /**
       * Finds the insertion index for user-queued tracks.
       *
+diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/smart/SungWords.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/smart/SungWords.kt
+new file mode 100644
+index 0000000..c8a220c
+--- /dev/null
++++ b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/smart/SungWords.kt
+@@ -0,0 +1,115 @@
++/*
++ * BitChord: where a song is sung, for Automix that respects the lyrics
++ * ([WordGuard]): its synced lyrics and the vocal model together, since either
++ * alone misses words. The same as the computer's playback/automix/words.ts and
++ * the iPhone's VocalGuard.sungRanges, LoopMix.sungSpans and LyricTiming.
++ */
++
++package com.music.bitchord.playback.smart
++
++import com.music.bitchord.data.lyrics.LyricLine
++import kotlin.math.abs
++import kotlin.math.max
++import kotlin.math.min
++
++object SungWords {
++    /** A word starts a little before its stamp and rings a little past its end. */
++    private const val LEAD_SEC = 0.15
++    private const val TAIL_SEC = 0.35
++
++    /** A line that doesn't say when it ends: sung for its opening at least, and at most this much. */
++    private const val OPEN_CERTAIN_SEC = 2.0
++    private const val OPEN_GUESS_SEC = 5.0
++
++    /** The vocal model's level above which a frame counts as sung; runs this close are one, shorter ones are blips. */
++    private const val SUNG_LEVEL = 0.5f
++    private const val BRIDGE_SEC = 0.6
++    private const val MIN_RUN_SEC = 0.6
++
++    private const val SHIFT_RANGE_SEC = 3.0
++    private const val SHIFT_STEP_SEC = 0.05
++
++    /** A sung line; until [certain] it is surely sung. */
++    internal class Line(val from: Double, val to: Double, val certain: Double)
++
++    /** The sung stretches of synced [lines], or none when they carry no times. */
++    internal fun lyricLines(lines: List<LyricLine>, offsetSec: Double = 0.0): List<Line> {
++        val all = lines.flatMap { listOfNotNull(it, it.background) }
++        if (all.none { it.timeMs > 0 }) return emptyList()
++        val starts = lines.map { it.timeMs }.distinct().sorted()
++        return all.filterNot { it.isGap }.map { line ->
++            val from = line.timeMs / 1000.0
++            val stated = line.endMs.takeIf { line.hasKnownEnd && it > line.timeMs }?.div(1000.0)
++            val next = (starts.firstOrNull { it > line.timeMs } ?: (line.timeMs + 10_000)) / 1000.0
++            val to = stated ?: min(next, from + OPEN_GUESS_SEC)
++            val certain = stated ?: min(to, from + OPEN_CERTAIN_SEC)
++            Line(from - LEAD_SEC + offsetSec, to + TAIL_SEC + offsetSec, certain + offsetSec)
++        }
++    }
++
++    /** Where the vocal model hears singing. */
++    internal fun maskRuns(windows: List<CurveWindow>): List<SungSpan> {
++        val runs = ArrayList<SungSpan>()
++        for (window in windows) {
++            if (window.frameRate <= 0) continue
++            var from: Double? = null
++            for (i in 0..window.values.size) {
++                val at = window.startTime + i / window.frameRate
++                if (i < window.values.size && window.values[i] > SUNG_LEVEL) {
++                    if (from == null) from = at
++                } else if (from != null) {
++                    runs += SungSpan(from, at + BRIDGE_SEC)
++                    from = null
++                }
++            }
++        }
++        return WordGuard.merged(runs).map { SungSpan(it.from, it.to - BRIDGE_SEC) }.filter { it.to - it.from >= MIN_RUN_SEC - 1e-9 }
++    }
++
++    /**
++     * How far the lyrics sit from the voice of this copy of the song (another
++     * master, a longer intro), or 0 when there is too little to tell by, or no
++     * shift is clearly better than none.
++     */
++    internal fun lyricShift(lines: List<Line>, windows: List<CurveWindow>): Double {
++        val heardIn = WordGuard.merged(windows.filter { it.frameRate > 0 }.map { SungSpan(it.startTime, it.endTime) })
++        val voice = maskRuns(windows)
++        val sure = lines.map { SungSpan(it.from + LEAD_SEC, it.certain) }.filter { it.to > it.from }
++        if (voice.isEmpty() || sure.size < 3) return 0.0
++        fun length(spans: List<SungSpan>) = spans.sumOf { it.to - it.from }
++        val voiceSec = length(voice)
++        fun agreement(shift: Double): Double {
++            val inside = sure.map { SungSpan(it.from + shift, it.to + shift) }
++                .filter { line -> heardIn.any { it.from <= line.from && line.to <= it.to } }
++            if (inside.size < 3) return 0.0
++            val sung = WordGuard.merged(inside)
++            val common = sung.sumOf { a -> voice.sumOf { b -> max(0.0, min(a.to, b.to) - max(a.from, b.from)) } }
++            return common / (length(sung) + voiceSec - common)
++        }
++        val unshifted = agreement(0.0)
++        var best = 0.0
++        var bestScore = unshifted
++        for (k in 1..(SHIFT_RANGE_SEC / SHIFT_STEP_SEC).toInt()) {
++            for (shift in doubleArrayOf(k * SHIFT_STEP_SEC, -k * SHIFT_STEP_SEC)) {
++                val score = agreement(shift)
++                if (score > bestScore + 1e-9) {
++                    best = shift
++                    bestScore = score
++                }
++            }
++        }
++        return if (abs(best) >= 0.2 && bestScore >= 0.5 && bestScore - unshifted >= 0.15) best else 0.0
++    }
++
++    /**
++     * Every stretch [analysis]'s song is known to sing: its synced lines, the
++     * same lines where the model hears the voice when that is clearly
++     * elsewhere, and the model's own runs.
++     */
++    fun spans(analysis: TrackAnalysis, lyrics: List<LyricLine>?, offsetMs: Int = 0): List<SungSpan> {
++        val lines = lyricLines(lyrics.orEmpty(), offsetMs / 1000.0)
++        val shift = lyricShift(lines, analysis.vocalWindows)
++        val shifted = if (shift == 0.0) emptyList() else lines.map { SungSpan(it.from + shift, it.to + shift) }
++        return WordGuard.merged(lines.map { SungSpan(it.from, it.to) } + shifted + maskRuns(analysis.vocalWindows))
++    }
++}
 diff --git a/shared/src/jvmTest/kotlin/com/music/bitchord/data/innertube/ItalianRowsTest.kt b/shared/src/jvmTest/kotlin/com/music/bitchord/data/innertube/ItalianRowsTest.kt
 new file mode 100644
 index 0000000..9b7dece
@@ -11555,6 +12400,57 @@ index 0000000..9b7dece
 +            "contents":[${shelf("Le festività natalizie")},${shelf("Mix per te")},${shelf("Happy Christmas")}]}}}}]}}}""",
 +        ).jsonObject
 +        assertEquals(listOf("Mix per te"), InnertubeParser.parseHome(home).map { it.title })
++    }
++}
+diff --git a/shared/src/jvmTest/kotlin/com/music/bitchord/playback/smart/SungWordsTest.kt b/shared/src/jvmTest/kotlin/com/music/bitchord/playback/smart/SungWordsTest.kt
+new file mode 100644
+index 0000000..f0a99a3
+--- /dev/null
++++ b/shared/src/jvmTest/kotlin/com/music/bitchord/playback/smart/SungWordsTest.kt
+@@ -0,0 +1,45 @@
++package com.music.bitchord.playback.smart
++
++import com.music.bitchord.data.lyrics.LyricLine
++import kotlin.math.round
++import kotlin.test.Test
++import kotlin.test.assertEquals
++
++class SungWordsTest {
++    private fun window(start: Double, vararg levels: Pair<Double, Float>) =
++        CurveWindow(start, 10.0, levels.flatMap { (sec, level) -> List((sec * 10).toInt()) { level } }.toFloatArray())
++
++    private fun line(atMs: Long, untilMs: Long? = null, text: String = "words", background: LyricLine? = null) =
++        LyricLine(timeMs = atMs, text = text, sungUntilMs = untilMs, background = background)
++
++    @Test
++    fun readsSyncedLinesWithTheAnsweringVoiceAndGuessesAnEndNotStated() {
++        val lines = listOf(
++            line(10_000, 12_000, background = line(12_000, 14_000)),
++            line(20_000), line(23_000, text = ""), line(40_000),
++        )
++        assertEquals(
++            listOf(9.85 to 14.35, 11.85 to 14.35, 19.85 to 23.35, 39.85 to 45.35),
++            SungWords.lyricLines(lines).map { round(it.from * 100) / 100 to round(it.to * 100) / 100 },
++        )
++        assertEquals(0, SungWords.lyricLines(listOf(line(0), line(0))).size)
++    }
++
++    @Test
++    fun joinsTheModelsRunsOverABreathAndDropsABlip() {
++        val runs = SungWords.maskRuns(listOf(window(100.0, 2.0 to 0.7f, 0.5 to 0.1f, 2.0 to 0.7f, 5.0 to 0.1f, 0.3 to 0.9f, 2.0 to 0.1f)))
++        assertEquals(1, runs.size)
++        assertEquals(100.0, runs[0].from, 1e-6)
++        assertEquals(104.5, runs[0].to, 1e-6)
++    }
++
++    @Test
++    fun findsLyricsTimedForAnotherCut() {
++        val voice = window(0.0, 10.0 to 0.1f, 3.0 to 0.8f, 4.0 to 0.1f, 3.0 to 0.8f, 6.0 to 0.1f, 3.0 to 0.8f, 11.0 to 0.1f)
++        val early = listOf(line(8_500, 11_500), line(15_500, 18_500), line(24_500, 27_500))
++        assertEquals(1.5, SungWords.lyricShift(SungWords.lyricLines(early), listOf(voice)), 0.1)
++        val spans = SungWords.spans(TrackAnalysis(vocalWindows = listOf(voice)), early)
++        assertEquals(8.35, spans.first().from, 1e-6)
++        assertEquals(3, SungWords.spans(TrackAnalysis(vocalWindows = listOf(voice)), null).size)
 +    }
 +}
 diff --git a/sharedUi/src/commonMain/composeResources/values-it/strings.xml b/sharedUi/src/commonMain/composeResources/values-it/strings.xml
@@ -13711,7 +14607,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..1b0bed7 100644
+index f62b461..3d49a82 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,16 +88,22 @@ android {
@@ -13723,8 +14619,8 @@ index f62b461..1b0bed7 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20005
-+        versionName = "2.0.5"
++        versionCode = 20006
++        versionName = "2.0.6"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
