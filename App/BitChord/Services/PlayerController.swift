@@ -1,6 +1,7 @@
 import AudioCache
 import AudioDSP
 import BitChordCore
+import Connect
 import Foundation
 import Observation
 import Playback
@@ -83,6 +84,8 @@ final class PlayerController {
     @ObservationIgnored let sources: PlaybackSourceFactory
     @ObservationIgnored let likeState: LikeState
     @ObservationIgnored let processors: [AudioDSPProcessor]
+    /// The karaoke slider's "Rapido" engine: the voice separated in the background.
+    @ObservationIgnored private let karaokeStems: KaraokeStemJob
     /// Sends a rating to YouTube Music; nil keeps likes on the device (signed out, tests).
     @ObservationIgnored var rate: (@Sendable (String, LikeStatus) async throws -> Void)?
     /// Finds the song ↔ music video counterpart of a track (InnerTube's resolveAudio/resolveVideo).
@@ -101,6 +104,18 @@ final class PlayerController {
     /// Listen Together's say over play and pause (``ListenTogetherSession``): true means the party
     /// handled the press (a locked listener's own pause, or a play held for the party's start).
     @ObservationIgnored var partyTransport: (@MainActor (_ playing: Bool) async -> Bool)?
+    /// Where Play from the lock screen, headphones or the car finds songs when nothing is queued
+    /// (Settings → Play with an empty queue shuffles). Set by AppModel: the downloads, else Liked
+    /// Music. Nil leaves Play with an empty queue doing nothing, as before.
+    @ObservationIgnored var libraryForEmptyQueue: (@MainActor () async -> (songs: [Song], source: QueueSource)?)?
+    @ObservationIgnored private var fillingEmptyQueue = false
+    /// Another of the listener's devices as the speaker (``DeviceConnect``). While it is active the
+    /// queue still lives here, and everything this class says about playing is that device's; what is
+    /// about this device's own audio (Automix, upgrades, karaoke, interruptions) asks ``engine``.
+    var remoteSpeaker: ConnectSpeaker?
+    /// Another device took the music back from this one: it is paused here, and no longer offered to
+    /// the others as something playing, until it is played again.
+    @ObservationIgnored private var letGoForConnect = false
     /// Tells Listen Together the listener moved the playhead, so the party follows.
     @ObservationIgnored var partySeekIntent: (@MainActor () -> Void)?
     @ObservationIgnored private var observers: [ObjectIdentifier: PlaybackEventObserver] = [:]
@@ -113,6 +128,77 @@ final class PlayerController {
     private(set) var currentStream: ResolvedStream?
     /// The latest queue action's notice, for the toast above the mini player.
     var notice: QueueNotice?
+
+    /// The karaoke slider for the song playing: −1 only the music, 0 the song as it is, +1 only
+    /// the voice (``VocalReducer/balance``). Not a setting: every song starts at the centre.
+    var karaokeBalance: Float = 0 {
+        didSet {
+            guard karaokeBalance != oldValue else { return }
+            for processor in processors { processor.setKaraokeBalance(karaokeBalance) }
+            // Off centre needs the processing tap; a lossless item playing without one gets it now.
+            // Back at the centre the tap stays (see AudioDSPProcessor.releaseKaraoke).
+            if oldValue == 0 {
+                engine.audioProcessingDidChange()
+                startKaraokeSeparationIfWanted()
+            }
+        }
+    }
+
+    /// The slider was let go: one log line per gesture, not one per drag step, with the engine
+    /// playing the voice right now.
+    func karaokeSliderSettled() {
+        let engineInUse = engine.currentItem.map { karaokeStems.engineDescription(forTrack: $0.trackID) } ?? "instant engine"
+        DebugLog.i("Player", "karaoke slider at \(String(format: "%+.2f", karaokeBalance)) (\(engineInUse))")
+        startKaraokeSeparationIfWanted()
+    }
+
+    /// Where the karaoke separation reads a streamed song: the audio cache's copy (set by the app).
+    func setKaraokeSource(_ cachedCopy: @escaping @Sendable (String) async -> KaraokeSource?) {
+        karaokeStems.cachedCopy = cachedCopy
+    }
+
+    /// The slider is on screen: with "Separate the voice for karaoke" on, the voice is prepared
+    /// already then, so it is there (or nearly) when the slider moves.
+    @ObservationIgnored var karaokeSliderShown = false {
+        didSet { if karaokeSliderShown, !oldValue { startKaraokeSeparationIfWanted() } }
+    }
+
+    /// Which engine makes the karaoke voice and what is still being prepared, for the slider.
+    var karaokeVoice: KaraokeVoiceState { karaokeStems.state }
+
+    /// The slider open or off centre with "Separate the voice for karaoke" on: separate the
+    /// playing song (once).
+    private func startKaraokeSeparationIfWanted() {
+        guard remote == nil, karaokeBalance != 0 || karaokeSliderShown, settings.karaokeSeparation,
+              let trackID = queue.currentSong?.videoId ?? engine.currentItem?.trackID else { return }
+        karaokeStems.start(trackID: trackID)
+    }
+
+    /// The high-quality model was installed or deleted: the song playing starts over with what is
+    /// there now (the instant engine plays meanwhile).
+    func karaokeModelChanged() {
+        karaokeStems.stop(reason: "model changed")
+        startKaraokeSeparationIfWanted()
+    }
+
+    /// How the song's karaoke went, for the log, before the next one starts.
+    private func logKaraokeEnginesUsed() {
+        var stemFrames: Int64 = 0
+        var estimateFrames: Int64 = 0
+        for processor in processors {
+            let frames = processor.takeKaraokeEngineFrames()
+            stemFrames += frames.stem
+            estimateFrames += frames.estimate
+            let wander = processor.chain.vocals.takeTimeWander()
+            if wander.steps > 0, frames.stem + frames.estimate > 0 {
+                DebugLog.i("Player", "karaoke: the player's times moved \(wander.steps) times against its audio, by up to \(wander.frames) frames")
+            }
+        }
+        guard stemFrames + estimateFrames > 0 else { return }
+        let rate = karaokeStems.stem?.sampleRate ?? 44_100
+        DebugLog.i("Player", String(format: "karaoke engines this song: separated voice %.1f s, instant %.1f s",
+                                    Double(stemFrames) / rate, Double(estimateFrames) / rate))
+    }
     /// What the queue screen's Undo would put back.
     private(set) var queueUndo: QueueUndo?
     /// A version swap (song ↔ video, revert, upgrade) is under way.
@@ -182,6 +268,7 @@ final class PlayerController {
         self.sources = sources
         self.likeState = likeState
         self.processors = processors
+        karaokeStems = KaraokeStemJob(engine: engine, processors: processors)
         queue.queueLabel = L10n.queue
         queue.onCurrentItemChange = { [weak self] change in self?.queueDidChangeItem(change) }
         engine.delegate = self
@@ -189,6 +276,7 @@ final class PlayerController {
             if let self, await self.fellBackToYouTube(item, reason: reason) { return nil }
             return await sources.recoveredSource(for: item, reason: reason)
         }
+        engine.quickerCopy = { [weak self] item in await self?.quickerCopy(of: item) }
         sources.onResolved = { [weak self] itemID, stream in self?.streamResolved(itemID: itemID, stream: stream) }
         sources.onOpenedFromDisk = { [weak self] itemID in self?.openedFromDisk(itemID: itemID) }
         sources.onLoudness = { [weak self] videoId in
@@ -210,16 +298,19 @@ final class PlayerController {
     var songs: [Song] { queue.state.songs }
     var hasNext: Bool { queue.state.hasNext }
     var hasPrevious: Bool { queue.state.hasPrevious }
-    var isPlaying: Bool { engine.isPlaying }
+    /// The device playing instead of this one; nil while the music is here.
+    var remote: ConnectSpeaker? { remoteSpeaker?.isActive == true ? remoteSpeaker : nil }
+    var isPlaying: Bool { remote?.isPlaying ?? engine.isPlaying }
     /// What the play/pause button shows: true while buffering towards play.
-    var playWhenReady: Bool { engine.playWhenReady }
-    var isBuffering: Bool { engine.isBuffering }
+    var playWhenReady: Bool { remote?.playWhenReady ?? engine.playWhenReady }
+    var isBuffering: Bool { remote?.isBuffering ?? engine.isBuffering }
     /// Seconds into the current track. Read it only where a scrubber is drawn: it changes four
     /// times a second.
-    var position: TimeInterval { engine.position }
+    var position: TimeInterval { remote?.position ?? engine.position }
     /// The decoder's length once known, else the catalogue's; 0 when unknown.
     var duration: TimeInterval {
-        if engine.duration > 0 { return engine.duration }
+        let known = remote?.duration ?? engine.duration
+        if known > 0 { return known }
         return TimeInterval(currentSong?.durationMillis ?? 0) / 1_000
     }
     var shuffleEnabled: Bool { queue.state.shuffleEnabled }
@@ -243,7 +334,7 @@ final class PlayerController {
     /// Who supplied the copy playing when nothing resolved for it: YouTube, for its own copy whole
     /// off the disk. A source's copy on disk doesn't record which source it came from.
     var sourceOnDisk: String? {
-        guard let song = currentSong, sources.playingFromCache(for: song.videoId),
+        guard remote == nil, let song = currentSong, sources.playingFromCache(for: song.videoId),
               sources.playingCacheKey(for: song.videoId) == .youtube(videoId: song.videoId) else { return nil }
         return "YouTube"
     }
@@ -266,12 +357,17 @@ final class PlayerController {
     /// The playing track's quality upgrade, for the Now Playing badge ("Upgrading quality"). Nil
     /// when nothing is being or was upgraded for it.
     var qualityUpgrade: QualityUpgradeStatus? {
-        guard let status = qualityUpgrades?.status, status.videoId == currentSong?.videoId else { return nil }
+        guard remote == nil, let status = qualityUpgrades?.status, status.videoId == currentSong?.videoId else { return nil }
         return status
     }
     var isSmartMixInProgress: Bool { engine.isSmartMixInProgress }
 
     var pipelineStatus: PipelineStatus {
+        if let remote {
+            guard currentSong != nil else { return .idle }
+            if remote.isReconnecting || remote.isBuffering { return .buffering }
+            return remote.isPlaying ? .playing : remote.hasEnded ? .ended : .paused
+        }
         guard currentSong != nil, engine.currentItem != nil else { return .idle }
         if let error = engine.lastError, !engine.isPlaying, engine.lastError?.itemID == engine.currentItem?.id {
             return .failed(error.message)
@@ -427,12 +523,14 @@ final class PlayerController {
     // MARK: - Transport
 
     func togglePlayPause() {
-        if engine.playWhenReady { pause() } else { play() }
+        if playWhenReady { pause() } else { play() }
     }
 
     func play() {
         guard currentSong != nil else { return }
+        letGoForConnect = false
         transportGeneration &+= 1
+        if let remote { return remote.play() }
         if let partyTransport, isInParty {
             let generation = transportGeneration
             Task { @MainActor [weak self] in
@@ -466,6 +564,7 @@ final class PlayerController {
     func pause() {
         musicOnlyHold = nil
         transportGeneration &+= 1
+        if let remote { return remote.pause() }
         if let partyTransport, isInParty {
             // A listener in a locked party pauses their own device only; anyone else's pause is
             // published to the party.
@@ -489,7 +588,7 @@ final class PlayerController {
     /// Previous: back a track within the first 10 s, otherwise to the start of this one.
     @discardableResult
     func previous() -> Bool {
-        refusalNotice(queue.skipToPrevious(positionMs: Int64(engine.position * 1_000))) == .done
+        refusalNotice(queue.skipToPrevious(positionMs: Int64(position * 1_000))) == .done
     }
 
     func seek(to seconds: TimeInterval) {
@@ -497,6 +596,7 @@ final class PlayerController {
             notice = QueueNotice(message: L10n.listenTogetherHostOnlyNotice, symbol: nil)
             return
         }
+        if let remote { return remote.seek(toMs: Int64(max(seconds, 0) * 1_000)) }
         engine.seek(to: seconds)
         // Here rather than in the checkpoint handler, which drops zeros: a seek to the start is real. The engine's
         // position is the clamped target.
@@ -518,6 +618,7 @@ final class PlayerController {
     // MARK: - Sleep timer
 
     func startSleepTimer(minutes: Int) {
+        guard sleepTimerCanRun() else { return }
         queue.sleepTimer?.cancel()
         engine.startSleepTimer(.minutes(minutes))
     }
@@ -525,8 +626,17 @@ final class PlayerController {
     /// "End of this track". The queue's timer is armed too, so a track that ends the queue isn't
     /// followed by an AutoPlay batch arriving late (PlaybackQueue's `trackDidFinish`).
     func startSleepTimerAfterTrack() {
+        guard sleepTimerCanRun() else { return }
         queue.sleepTimer?.startAfterTrack()
         engine.startSleepTimer(.endOfTrack)
+    }
+
+    /// iOS suspends an app that makes no sound itself, so a timer here couldn't be trusted to stop
+    /// the music on another device.
+    private func sleepTimerCanRun() -> Bool {
+        guard let peer = remote?.peer else { return true }
+        notice = QueueNotice(message: L10n.connectNoSleepTimer(peer.name), symbol: AppSymbol.error)
+        return false
     }
 
     func cancelSleepTimer() {
@@ -580,7 +690,7 @@ final class PlayerController {
 
     /// Reverts the playing track to YouTube's own upload (pinned until "Upgrade quality").
     func revertToOriginal() {
-        guard let song = currentSong, OriginalVersion.shared.revert(song) != nil else { return }
+        guard remote == nil, let song = currentSong, OriginalVersion.shared.revert(song) != nil else { return }
         qualityUpgrades?.forget(song)
         // A new identity, so the engine opens YouTube's copy rather than reusing the asset it has.
         sources.setRendition("original", stream: nil, for: song)
@@ -591,7 +701,7 @@ final class PlayerController {
     /// plays on (Android's `upgradeQualityNow`), throttled to one request per 30 s. Without the
     /// upgrade controller, or when nothing outranks YouTube, the track is reopened instead.
     func upgradeQuality() {
-        guard let song = currentSong else { return }
+        guard remote == nil, let song = currentSong else { return }
         if let qualityUpgrades {
             switch qualityUpgrades.requestByHand(for: song, playing: currentStream) {
             case .searching, .alreadyRunning, .coolingDown:
@@ -722,6 +832,8 @@ final class PlayerController {
     /// video playing rather than reporting it.
     func switchVersion(automatic: Bool = false) async {
         guard let song = currentSong, versionFinder != nil else { return }
+        // Another device plays: only a switch asked for by hand is worth interrupting it.
+        guard !automatic || remote == nil else { return }
         guard !isSwappingVersion else {
             // A skip onto a second video while the first one's lookup runs: converted once that
             // lookup ends, or nothing would ever ask again.
@@ -790,7 +902,7 @@ final class PlayerController {
         // song changes (Android's `keepVideoId = original.videoId`).
         if !song.isVideo, other.isVideo { keepVideoId = other.videoId }
         // The playhead as it is now, not as it was before the measurement: the track played on.
-        let positionMs = fromTheTop ? 0 : Self.alignedPosition(sourceMs: Int64(engine.position * 1_000), offsetMs: offsetMs,
+        let positionMs = fromTheTop ? 0 : Self.alignedPosition(sourceMs: Int64(position * 1_000), offsetMs: offsetMs,
                                                                targetDurationMs: Int64(other.durationMillis))
         swapCurrent(to: other, atMs: positionMs)
         if musicOnlyHold != nil { play() }
@@ -815,6 +927,7 @@ final class PlayerController {
         // here, at the aligned position.
         queue.replaceItems(in: index..<(index + 1), with: [swapped])
         currentStream = nil
+        if let remote { return remote.reload(atMs: positionMs) }
         engine.load(sources.item(for: swapped), startingAt: TimeInterval(positionMs) / 1_000, playWhenReady: nil)
     }
 
@@ -879,6 +992,23 @@ final class PlayerController {
         return true
     }
 
+    /// The engine's ``AudioPlayerEngine/quickerCopy``: a song on a copy above YouTube that went silent
+    /// for want of bytes (a seek in a FLAC still arriving, a slow connection) goes over to YouTube's
+    /// upload at the same place, and its better copy is fetched whole and swapped back in with the
+    /// usual upgrade. Never onto a copy that can't open: with no signal the song waits where it is.
+    private func quickerCopy(of item: PlayableItem) async -> (@MainActor () -> PlayableItem?)? {
+        guard let song = currentSong, sources.engineItemID(for: song) == item.id, sources.diedAboveYouTube(item),
+              let better = sources.facts.stream(for: item.id),
+              let lighter = await sources.reachableYouTubeCopy(of: song) else { return nil }
+        return { [weak self] in
+            guard let self, let song = self.currentSong, self.sources.engineItemID(for: song) == item.id else { return nil }
+            self.sources.setRendition(PlaybackSourceFactory.steppedDownTag, stream: nil, for: song)
+            self.currentStream = nil
+            self.qualityUpgrades?.steppedDown(song, from: better, to: lighter.format)
+            return self.sources.item(for: song)
+        }
+    }
+
     // MARK: - Lifecycle
 
     /// Puts last session's queue back, paused where it was (called once at launch).
@@ -890,7 +1020,7 @@ final class PlayerController {
     /// Writes the restart snapshot now. Call when the app leaves the foreground: iOS can kill a
     /// suspended app with an asynchronous write still queued.
     func flushPersistence() {
-        queue.flushPersistence(positionMs: Int64(engine.position * 1_000), isPlaying: engine.isPlaying)
+        queue.flushPersistence(positionMs: Int64(position * 1_000), isPlaying: isPlaying)
     }
 
     func addObserver(_ observer: PlaybackEventObserver) {
@@ -923,6 +1053,16 @@ final class PlayerController {
 
     private func queueDidChangeItem(_ change: QueueItemChange) {
         transportGeneration &+= 1
+        letGoForConnect = false
+        if let remote {
+            // The queue moves the other device; nothing is opened here.
+            remote.itemChanged(change)
+            if change.song == nil {
+                lastStartedSong = nil
+                observers.values.forEach { $0.playbackDidStop() }
+            }
+            return
+        }
         guard let song = change.song else {
             engine.stop()
             currentStream = nil
@@ -1096,14 +1236,38 @@ final class PlayerController {
         trackers.append(ChangeTracker.track({ settings.skipSilence }) { [weak self] on in
             self?.engine.skipSilence = on
         })
+        trackers.append(ChangeTracker.track({ settings.showNerdStats }) { [weak self] on in
+            self?.engine.samplesTransferFigures = on
+        })
         trackers.append(ChangeTracker.track({ settings.sleepTimerFadeOut }) { [weak self] on in
             self?.engine.sleepTimerFadeOut = on
         })
+        trackers.append(ChangeTracker.track({ settings.resumeInCar }) { [weak self] on in
+            self?.engine.resumeWhenCarReconnects = on
+        })
         trackers.append(ChangeTracker.track({ settings.playbackSpeed }) { [weak self] speed in
+            // Speed changes crossfade and lyric timing; a glitch report needs to know it.
+            DebugLog.i("Player", "playback speed \(speed)x")
             self?.engine.rate = speed
+        })
+        trackers.append(ChangeTracker.track({ settings.karaokeSeparation }, initial: false) { [weak self] on in
+            guard let self else { return }
+            DebugLog.i("Player", "karaoke voice separation \(on ? "on" : "off")")
+            if on { self.startKaraokeSeparationIfWanted() } else { self.karaokeStems.stop(reason: "setting off") }
         })
         trackers.append(ChangeTracker.track({ settings.smartFadeEnabled }) { [weak self] on in
             self?.engine.automixEnabled = on
+        })
+        trackers.append(ChangeTracker.track({ [weak self] in self?.queue.currentSong?.videoId }, initial: false) { [weak self] _ in
+            // Every song starts with the karaoke slider at the centre.
+            guard let self else { return }
+            if self.karaokeBalance != 0 { DebugLog.i("Player", "karaoke slider back to the centre for the next song") }
+            self.logKaraokeEnginesUsed()
+            self.karaokeStems.stop(reason: "next song")
+            self.karaokeBalance = 0
+            for processor in self.processors { processor.releaseKaraoke() }
+            // The slider still open: the new song's voice is prepared too.
+            self.startKaraokeSeparationIfWanted()
         })
         trackers.append(ChangeTracker.track({ AudioDSPSettings.from(settings) }) { [weak self] dsp in
             guard let self else { return }
@@ -1312,7 +1476,8 @@ extension PlayerController: AudioPlayerEngineDelegate {
     /// Lock screen, Control Center, AirPods, CarPlay. Next/previous go through the queue; the heart
     /// rates the track; transport is held while a Listen Together host has control.
     func handleRemoteCommand(_ command: RemoteCommand) -> RemoteCommandResult {
-        guard currentSong != nil else { return .noActionableNowPlayingItem }
+        guard currentSong != nil else { return playLibraryForEmptyQueue(command) }
+        if let peer = remote?.peer { DebugLog.i("Connect", "\(command) from the system goes to \(peer.name)") }
         switch command {
         case .nextTrack:
             return next() ? .success : (controlsLocked ? .commandFailed : .noSuchContent)
@@ -1339,11 +1504,11 @@ extension PlayerController: AudioPlayerEngineDelegate {
             return .success
         case .skipForward(let seconds):
             guard !controlsLocked else { return .commandFailed }
-            seek(to: engine.position + seconds)
+            seek(to: position + seconds)
             return .success
         case .skipBackward(let seconds):
             guard !controlsLocked else { return .commandFailed }
-            seek(to: max(engine.position - seconds, 0))
+            seek(to: max(position - seconds, 0))
             return .success
         case .changePlaybackRate(let rate):
             setSpeed(rate)
@@ -1352,5 +1517,96 @@ extension PlayerController: AudioPlayerEngineDelegate {
             pause()
             return .success
         }
+    }
+
+    /// Play (or play/pause) with nothing queued: shuffles the library ``libraryForEmptyQueue``
+    /// hands over, rather than ignoring a car that asks to play as it connects (Mornye's
+    /// `shuffleLibraryWhenEmpty`). Every other command still has nothing to act on.
+    private func playLibraryForEmptyQueue(_ command: RemoteCommand) -> RemoteCommandResult {
+        switch command {
+        case .play, .togglePlayPause: break
+        default: return .noActionableNowPlayingItem
+        }
+        guard settings.shuffleLibraryWhenEmpty, !isInParty, !fillingEmptyQueue,
+              let library = libraryForEmptyQueue else { return .noActionableNowPlayingItem }
+        fillingEmptyQueue = true
+        DebugLog.i("Player", "Play with an empty queue (\(command)): shuffling the library")
+        Task { @MainActor [weak self] in
+            let picked = await library()
+            guard let self else { return }
+            self.fillingEmptyQueue = false
+            // Something may have started meanwhile (the listener tapped a song): that wins.
+            guard self.currentSong == nil else {
+                DebugLog.i("Player", "empty-queue shuffle dropped: something started meanwhile")
+                return
+            }
+            guard let picked, !picked.songs.isEmpty else {
+                DebugLog.i("Player", "empty-queue shuffle found nothing: no downloads, and Liked Music empty or unreachable")
+                return
+            }
+            DebugLog.i("Player", "empty-queue shuffle: \(picked.songs.count) songs from \(picked.source.title)")
+            self.shufflePlay(picked.songs, source: picked.source)
+        }
+        return .success
+    }
+}
+
+// MARK: - ConnectLocalPlayer
+
+/// This device's audio as other devices move it, and as it is handed over and taken back. What it
+/// says is always the engine's: ``isPlaying`` and the rest may be about another device.
+extension PlayerController: ConnectLocalPlayer {
+    var connectMayMove: Bool { !isInParty }
+
+    var connectPlayback: ConnectPlayback {
+        ConnectPlayback(
+            isLoaded: engine.currentItem != nil && !letGoForConnect,
+            isPlaying: engine.playWhenReady && !engine.hasEnded,
+            isBuffering: engine.isBuffering,
+            hasEnded: engine.hasEnded,
+            positionMs: Int64(engine.position * 1_000),
+            durationMs: Int64(engine.duration * 1_000),
+            volume: ownVolume,
+            rate: Double(engine.rate)
+        )
+    }
+
+    func connectPlay() { play() }
+    func connectPause() { pause() }
+    func connectSeek(toMs positionMs: Int64) { seek(to: TimeInterval(positionMs) / 1_000) }
+    #if targetEnvironment(macCatalyst)
+    private var ownVolume: Double { MacVolume.shared.level }
+    func connectSetVolume(_ level: Double) { MacVolume.shared.set(level) }
+    #else
+    private var ownVolume: Double { 1 }
+    /// iOS leaves the volume to the listener's own buttons.
+    func connectSetVolume(_ level: Double) {}
+    #endif
+
+    func connectStop() {
+        pause()
+        letGoForConnect = true
+    }
+
+    func connectHandedOver() {
+        queue.sleepTimer?.cancel()
+        // Said before the engine forgets where it was: scrobbles and Replay count up to here.
+        if lastReportedPlaying, let song = lastStartedSong {
+            lastReportedPlaying = false
+            let positionMs = Int64(engine.position * 1_000), durationMs = Int64(engine.duration * 1_000)
+            observers.values.forEach { $0.playback(didChangePlaying: false, song: song, positionMs: positionMs, durationMs: durationMs) }
+        }
+        karaokeStems.stop(reason: "playing on another device")
+        engine.stop()
+        currentStream = nil
+        heldStreams.removeAll()
+        heldStreamOrder.removeAll()
+    }
+
+    func connectTookBack(atMs positionMs: Int64, play: Bool) {
+        letGoForConnect = false
+        guard let song = currentSong else { return }
+        currentStream = nil
+        engine.load(sources.item(for: song), startingAt: TimeInterval(max(positionMs, 0)) / 1_000, playWhenReady: play)
     }
 }

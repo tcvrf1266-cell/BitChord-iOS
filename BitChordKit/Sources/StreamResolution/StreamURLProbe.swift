@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 /// Reads from a URL before trusting it. Port of `StreamResolver.probe`.
@@ -31,7 +32,7 @@ struct StreamURLProbe: Sendable {
     static let authBoundaryBytes: Int64 = 1024 * 1024
     /// How much of the answer must actually arrive, to catch a stalled body.
     static let readBytes: Int64 = 16 * 1024
-    static let refusalCodes: Set<Int> = [403, 404, 410]
+    static let refusalCodes: Set<Int> = [401, 403, 404, 410]
 
     /// The byte range the probe asks for: past the auth boundary when the file is long enough,
     /// and as wide as one real range request for this client.
@@ -45,7 +46,11 @@ struct StreamURLProbe: Sendable {
         return start...max(start, end)
     }
 
-    func probe(_ url: URL, headers: [String: String]) async -> Verdict {
+    /// Whether the probe of `url` starts at the auth boundary, so that passing it means the whole song.
+    static func readsPastAuthBoundary(_ url: URL) -> Bool { probeRange(for: url).lowerBound > 0 }
+
+    /// `media` is what the URL has to serve: "audio", or "video" for a music video's picture.
+    func probe(_ url: URL, headers: [String: String], media: String = "audio") async -> Verdict {
         let range = Self.probeRange(for: url)
         var request = URLRequest(url: url)
         request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -56,7 +61,7 @@ struct StreamURLProbe: Sendable {
         let timeout = self.timeout
 
         return await withTaskGroup(of: Verdict?.self) { group in
-            group.addTask { await Self.read(request, session: session) }
+            group.addTask { await Self.read(request, media: media, session: session) }
             group.addTask {
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
                 return nil
@@ -71,17 +76,32 @@ struct StreamURLProbe: Sendable {
         }
     }
 
-    private static func read(_ request: URLRequest, session: URLSession) async -> Verdict {
+    private static func read(_ request: URLRequest, media: String, session: URLSession) async -> Verdict {
         do {
             let (bytes, response) = try await session.bytes(for: request)
+            // The answer is in the first 16 KB: the rest of the megabyte asked for would go on
+            // arriving, on the same link as the song being opened (fix from K007-K/BitChord).
+            defer { bytes.task.cancel() }
             guard let http = response as? HTTPURLResponse else { return .unreachable }
             let code = http.statusCode
-            if refusalCodes.contains(code) { return .refused }
-            if !(200...299).contains(code) && code != 416 { return .unreachable }
+            // Which client and what the CDN said: "refused" alone couldn't tell a missing PO token
+            // (403 past the first megabyte) from a dead URL (404/410) in the logs of 2026-12-11.
+            let client = request.url?.streamQueryValue("c") ?? "?"
+            if refusalCodes.contains(code) {
+                TrackLog.d("StreamResolution", "probe: \(client) URL answered HTTP \(code) for \(request.value(forHTTPHeaderField: "Range") ?? "")", about: nil)
+                return .refused
+            }
+            if !(200...299).contains(code) && code != 416 {
+                TrackLog.d("StreamResolution", "probe: \(client) URL answered HTTP \(code)", about: nil)
+                return .unreachable
+            }
             // A refusal dressed as a success: an error page, or the consent/captcha
-            // interstitial, rather than audio.
+            // interstitial, rather than media.
             let type = http.value(forHTTPHeaderField: "Content-Type") ?? ""
-            if !type.hasPrefix("audio/") { return .refused }
+            if !type.hasPrefix("\(media)/") {
+                TrackLog.d("StreamResolution", "probe: \(client) URL answered \(code) with \(type.isEmpty ? "no type" : type), not \(media)", about: nil)
+                return .refused
+            }
             // Headers can arrive long before a body that never does. Insisting on the bytes is
             // the point: a trickle that yields its first byte and stalls is a failure too.
             var received: Int64 = 0

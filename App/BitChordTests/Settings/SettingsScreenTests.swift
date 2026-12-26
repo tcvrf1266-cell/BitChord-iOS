@@ -34,7 +34,7 @@ final class SettingsSearchTests: XCTestCase {
         let groups = SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(""))
         XCTAssertEqual(groups.map(\.id), ["account", "audioQuality", "downloads", "playback", "appearance",
                                           "storage", "yourData", "miscellaneous", "language", "advanced"])
-        XCTAssertEqual(groups.first?.rows.map(\.id), [.account, .listenTogether])
+        XCTAssertEqual(groups.first?.rows.map(\.id), [.account, .listenTogether, .connectDevices])
         XCTAssertEqual(groups[1].rows.map(\.id), [.source, .onWifi, .onMobileData, .adaptiveQuality, .dolbyAtmos, .directSourceStream])
         XCTAssertEqual(groups[3].rows.last?.id, .equalizer)
         XCTAssertEqual(groups[5].rows.map(\.id), [.songCacheLimit, .clearSongCache, .clearImageCache])
@@ -61,6 +61,39 @@ final class SettingsSearchTests: XCTestCase {
         let shown = SettingsCatalog.groups(visibility: SettingsVisibility(animatedCanvas: true), search: SettingsSearch("spotify"))
         XCTAssertEqual(ids(shown), [.animatedCoverArt, .spotifyCanvas])
         XCTAssertTrue(shown[0].rows[1].isSubRow)
+    }
+
+    func testTheKaraokeModelsRowSitsUnderItsSwitchAndHasItsExplanation() throws {
+        XCTAssertFalse(ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(""))).contains(.karaokeHighQuality))
+        let shown = ids(SettingsCatalog.groups(visibility: SettingsVisibility(karaokeModel: true), search: SettingsSearch("")))
+        let at = try XCTUnwrap(shown.firstIndex(of: .karaokeHighQuality))
+        XCTAssertEqual(shown[at - 1], .karaokeSeparation)
+        let info = try XCTUnwrap(SettingsRowID.karaokeHighQuality.info)
+        XCTAssertNotNil(info.details)
+        XCTAssertNotNil(info.tip)
+    }
+
+    func testTheProfileRowReplacesTheSettingsSyncOnceConnectedAndHasItsExplanation() throws {
+        XCTAssertFalse(ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(""))).contains(.profileSync))
+        let connected = ids(SettingsCatalog.groups(visibility: SettingsVisibility(profileSync: true, settingsSync: false), search: SettingsSearch("")))
+        XCTAssertTrue(connected.contains(.profileSync))
+        XCTAssertFalse(connected.contains(.settingsSync))
+        let info = try XCTUnwrap(SettingsRowID.profileSync.info)
+        XCTAssertNotNil(info.details)
+        XCTAssertNotNil(info.tip)
+    }
+
+    func testTheListOfOtherDevicesFollowsItsSwitchAndBothHaveTheirExplanation() throws {
+        XCTAssertFalse(makeSettingsTestSettings().connectDevices, "nothing looks at the network until it is asked to")
+        XCTAssertFalse(ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(""))).contains(.connectDeviceList))
+        let shown = ids(SettingsCatalog.groups(visibility: SettingsVisibility(connectDevices: true), search: SettingsSearch("")))
+        let at = try XCTUnwrap(shown.firstIndex(of: .connectDeviceList))
+        XCTAssertEqual(shown[at - 1], .connectDevices)
+        for row in [SettingsRowID.connectDevices, .connectDeviceList] {
+            let info = try XCTUnwrap(row.info, row.rawValue)
+            XCTAssertNotNil(info.details, row.rawValue)
+            XCTAssertNotNil(info.tip, row.rawValue)
+        }
     }
 
     func testLyricsRowsFollowSyncedLyrics() {
@@ -139,7 +172,9 @@ final class SettingsQualityTests: XCTestCase {
     func testTheQualitySheetsListBestFirstWithTheirCost() {
         XCTAssertEqual(AudioQuality.allCases.reversed().map(\.settingsLabel), [L10n.lossless, L10n.high, L10n.medium, L10n.low])
         XCTAssertEqual(DownloadQuality.allCases.reversed().map(\.settingsLabel), [L10n.lossless, L10n.high, L10n.standard])
-        XCTAssertTrue(L10n.qualityHourly(AudioQuality.low.detail, AudioQuality.low.hourly).contains("29 MB/hr"))
+        let details = AudioQuality.allCases.map(\.settingsDetail)
+        XCTAssertEqual(Set(details).count, 4, "each rung says what sets it apart")
+        XCTAssertTrue(details.allSatisfy { $0.contains("MB") && $0.contains("\n") })
     }
 
     func testWifiOnlyDownloadsWaitOnCellularAndSitsUnderDownloadQuality() {
@@ -155,7 +190,7 @@ final class SettingsQualityTests: XCTestCase {
     func testThePickerSheetRenders() {
         settingsHostAndLayOut(SettingsChoiceSheet(
             symbol: "wifi", title: L10n.audioQuality, subtitle: L10n.audioQualityConnection(L10n.wifi),
-            options: AudioQuality.allCases.map { SettingsChoice(value: $0, label: $0.settingsLabel, detail: $0.detail) },
+            options: AudioQuality.allCases.map { SettingsChoice(value: $0, label: $0.settingsLabel, detail: $0.settingsDetail) },
             selected: .lossless, onSelect: { _ in }))
     }
 }

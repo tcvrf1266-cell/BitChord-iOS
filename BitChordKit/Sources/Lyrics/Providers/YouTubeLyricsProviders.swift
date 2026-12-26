@@ -164,12 +164,14 @@ public struct YouTubeMusicLyricsProvider: LyricsProvider {
     /// source stays line-synced.
     static func timedLines(inBrowse page: LyricsJSON?) -> [LyricLine]? {
         guard let data = page?.firstArray(named: "timedLyricsData") else { return nil }
-        return data.compactMap { element -> LyricLine? in
+        let lines = data.compactMap { element -> LyricLine? in
             guard let text = element["lyricLine"]?.content?.kTrimmed, !text.isEmpty,
                   let start = element["cueRange"]?["startTimeMilliseconds"]?.long
             else { return nil }
-            return LyricLine(timeMs: start, text: text, sungUntilMs: element["cueRange"]?["endTimeMilliseconds"]?.long)
-        }.nonEmpty
+            return LyricLine(timeMs: start, text: isInstrumentalMark(text) ? "" : text,
+                             sungUntilMs: element["cueRange"]?["endTimeMilliseconds"]?.long)
+        }.withoutDoubledGaps()
+        return lines.contains { !$0.isGap } ? lines : nil
     }
 
     /// The Lyrics tab's browse endpoint: the tab titled "Lyrics", or — when the interface
@@ -187,7 +189,9 @@ public struct YouTubeMusicLyricsProvider: LyricsProvider {
     static func lines(inBrowse page: LyricsJSON?) -> [LyricLine]? {
         guard let shelf = page?.objects(named: "musicDescriptionShelfRenderer").first else { return nil }
         let text = (shelf["description"]?.youtubeStrings.joined() ?? "").kTrimmed
-        return text.kLines.map(\.kTrimmed).filter { !$0.isEmpty }.map { LyricLine(timeMs: 0, text: $0) }.nonEmpty
+        // Untimed, so a line of notes marks no moment: it is left out.
+        return text.kLines.map(\.kTrimmed).filter { !$0.isEmpty && !isInstrumentalMark($0) }
+            .map { LyricLine(timeMs: 0, text: $0) }.nonEmpty
     }
 }
 

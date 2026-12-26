@@ -88,6 +88,10 @@ public final class AudioPlayerEngine {
     public internal(set) var duration: TimeInterval = 0
     public internal(set) var lastError: PlaybackError?
     public internal(set) var stats: PlaybackStats?
+    /// Whether the five-second stats sample also reads the item's access log (bitrate as
+    /// transferred, bytes, stalls): a synchronous call that can hold the main thread while the
+    /// media server is busy, so it is made only while something shows those figures.
+    @ObservationIgnored public var samplesTransferFigures = false
     /// How ``currentItem``'s audio reaches the output: through the DSP tap, bit-transparent
     /// (lossless with nothing to process), or passed through for spatial rendering (Atmos). Nil
     /// until the item has opened. What the audio pipeline dialog reports.
@@ -185,6 +189,8 @@ public final class AudioPlayerEngine {
     @ObservationIgnored public weak var transitionPlanner: TransitionPlanning?
     /// Called when an item fails, to get a fresh source for it (see ``RecoveryReason``).
     @ObservationIgnored public var sourceRecovery: PlaybackSourceRecovery?
+    /// Asked for another copy of the playing song when its own has gone silent (see ``QuickerCopySource``).
+    @ObservationIgnored public var quickerCopy: QuickerCopySource?
     /// Told of every audio-session event after the engine has acted on it, so a host that follows
     /// something else (Listen Together) can tell a pause the user asked for from one the system did.
     @ObservationIgnored public var onAudioSessionEvent: ((AudioSessionEvent) -> Void)?
@@ -208,6 +214,17 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var audioSession: AudioSessionControlling?
     #endif
     @ObservationIgnored var resumeAfterInterruption = false
+    /// When the car's output went away while music played, until the listener presses play or
+    /// pause, the car comes back, or ``carReconnectWindow`` passes.
+    @ObservationIgnored var carLostWhilePlaying: ContinuousClock.Instant?
+    /// Start again by itself when the car (CarPlay) comes back after its output went away mid-song
+    /// ("Riprendi quando l'auto si ricollega"). Off by default: pausing for good when an output
+    /// goes away is the safe rule everywhere else.
+    @ObservationIgnored public var resumeWhenCarReconnects = false
+    /// How long after the car's output went away its return still resumes. A wireless CarPlay
+    /// link that drops comes back in a minute or two (80 s in the 16 Dec log); after longer the
+    /// listener has likely left the car.
+    @ObservationIgnored public var carReconnectWindow: Duration = .seconds(180)
 
     @ObservationIgnored var isLoadingItem = false
     /// The item opened last and when it was asked for, until its first audio is logged: the one
@@ -216,6 +233,9 @@ public final class AudioPlayerEngine {
     /// The player said it was playing at `from` and its clock hasn't been seen to move since.
     @ObservationIgnored var clockWatch: (entry: DeckEntry, from: TimeInterval, since: ContinuousClock.Instant, after: String)?
     @ObservationIgnored var loadGeneration = 0
+    /// The next item failing right after the queue player moved to it, while ``itemEnded(_:genuine:)``
+    /// is still asking the disk whether the last one really ended: handled once it is current.
+    @ObservationIgnored var failureBeforeCurrent: (entry: DeckEntry, error: Error)?
     @ObservationIgnored var loadTask: Task<Void, Never>?
     /// The ``loadTask`` waiting to reopen after a media-services reset an item reported, which the
     /// other items reporting the same reset don't start again.
@@ -254,6 +274,21 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var silenceScanFailures: Set<String> = []
     /// The deck and entry the live skip-silence fallback is fast-forwarding, if it is.
     @ObservationIgnored var liveSkip: (deck: PlaybackDeck, entry: DeckEntry)?
+    /// The current song opened precisely timed, ahead of the first seek into it.
+    @ObservationIgnored var seekCopy: SeekCopy?
+    /// Looking after a player that ran out of audio (``watchStall(_:on:)``).
+    @ObservationIgnored var stallWatch: Task<Void, Never>?
+    /// The wait before another copy is asked for (``watchSilentSeek(_:at:)``).
+    @ObservationIgnored var silenceWatch: Task<Void, Never>?
+    @ObservationIgnored var endWatch = EndWatch()
+    /// The last seek asked of the playing entry, until its player reports it done.
+    @ObservationIgnored var awaitedSeek: UUID?
+    /// Where the listener went while the item was still opening, for when it is on the deck.
+    @ObservationIgnored var soughtWhileLoading: TimeInterval?
+    /// How long a song plays before that starts.
+    @ObservationIgnored var seekCopyDelay: Duration = .seconds(4)
+    /// Notices the playing deck left turned down with no transition running (diagnostics only).
+    @ObservationIgnored var quietWatch = QuietWatch()
 
     public init(configuration: Configuration = Configuration()) {
         self.configuration = configuration
@@ -293,6 +328,7 @@ public final class AudioPlayerEngine {
     public func shutdown() {
         checkpoint()
         cancelSwap()
+        dropSeekCopy()
         crossfade.release()
         [loadTask, preloadTask, armTask, statsTask, sleepTask, tickerTask, samplerTask].forEach { $0?.cancel() }
         silenceScans.values.forEach { $0.cancel() }
@@ -320,6 +356,7 @@ public final class AudioPlayerEngine {
                 do {
                     guard let engine = self else { return }
                     step = engine.crossfade.tick()
+                    engine.watchEnd()
                 }
                 try? await Task.sleep(for: .seconds(step))
             }
@@ -379,16 +416,22 @@ public final class AudioPlayerEngine {
 
     public func play() {
         guard let item = currentItem else { return }
+        carLostWhilePlaying = nil
         setPlayWhenReady(true)
         hasEnded = false
-        // Parked after its retries ran out (offline, say): the last attempt emptied the deck, so
-        // there is nothing to resume. Play opens it again where it stopped, with a fresh budget.
-        if active.current == nil, !isLoadingItem {
+        // Parked after its retries ran out (offline, say): the last attempt emptied the deck or left
+        // a dead item on it, so there is nothing to resume. Play opens it again where it stopped,
+        // with a fresh budget.
+        if active.isIdle, !isLoadingItem {
             cancelSwap()
             openItem(item, at: position, reason: nil)
             return
         }
         active.play()
+        // Opened or sought mid-song while paused, it wasn't watched (nobody was waiting for it).
+        if isLoadingItem || awaitedSeek != nil || active.current?.isReadingToItsOpening == true {
+            watchSilentSeek(item, at: position)
+        }
         crossfade.syncTransport()
         updatePlayingState()
         publishNowPlaying()
@@ -396,6 +439,7 @@ public final class AudioPlayerEngine {
 
     public func pause() {
         resumeAfterInterruption = false
+        carLostWhilePlaying = nil
         pausePlayback()
     }
 
@@ -413,9 +457,23 @@ public final class AudioPlayerEngine {
         let target = min(max(time, 0), upper)
         position = target
         hasEnded = false
+        // Still opening: there is no player to ask yet, and a seek sent to it was lost, the song then
+        // starting at the place asked for before. The opening takes this one up.
+        if isLoadingItem, let item = currentItem {
+            soughtWhileLoading = target
+            watchSilentSeek(item, at: target)
+            publishNowPlaying()
+            checkpoint()
+            return
+        }
         // Sought mid-song as it was opened, this entry's clock would be off from the sound for the
-        // rest of the track. Opened afresh it walks its frames first: a silent wait, once per item.
-        if target > 0, let item = currentItem, let entry = active.current, entry.item.id == item.id, !entry.isPreciselyTimed {
+        // rest of the track. Opened afresh it walks its frames first: a silent wait, once per item,
+        // unless its ``SeekCopy`` has them already.
+        //
+        // One still reading its way to an earlier seek answers no other: every further one was
+        // reported done with the player where it was (log of 2026-12-26). It is opened afresh too.
+        if let item = currentItem, let entry = active.current, entry.item.id == item.id,
+           entry.isReadingToItsOpening || (target > 0 && !entry.isPreciselyTimed) {
             PlaybackLog.info("\(item.id): reopening it precisely timed for a seek to \(String(format: "%.3f", target))s", about: item.trackID)
             cancelSwap()
             openItem(item, at: target, reason: nil)
@@ -426,7 +484,14 @@ public final class AudioPlayerEngine {
         let seeking = ContinuousClock.now
         let soughtEntry = active.current
         let itemID = currentItem?.id
+        let asked = UUID()
+        // With nothing on the deck (given up on), play opens it at ``position``: nothing to wait for.
+        if let item = currentItem, soughtEntry != nil {
+            awaitedSeek = asked
+            watchSilentSeek(item, at: target)
+        }
         active.seek(to: target) { [weak self] _ in
+            if self?.awaitedSeek == asked { self?.awaitedSeek = nil }
             // A seek that lands after the player moved on must not write the old song's clock back.
             guard let self, let soughtEntry,
                   self.active.current === soughtEntry,
@@ -459,10 +524,12 @@ public final class AudioPlayerEngine {
     /// Stops and forgets the current item, and the sleep timer with it.
     public func stop() {
         cancelSwap()
+        dropSeekCopy()
         crossfade.onSkipRequested()
         crossfade.release()
         loadGeneration += 1
-        [loadTask, preloadTask, armTask, statsTask].forEach { $0?.cancel() }
+        failureBeforeCurrent = nil
+        [loadTask, preloadTask, armTask, statsTask, silenceWatch].forEach { $0?.cancel() }
         active.pause()
         active.clear()
         standby.retire(rate: rate)
@@ -578,6 +645,15 @@ public final class AudioPlayerEngine {
         return min(max(remaining / fadeLength, 0), 1)
     }
 
+    /// The app's own volume, 0 to 1, over whatever a crossfade or the sleep timer does. Stays 1 on
+    /// an iPhone or iPad, whose volume is the system's; a Mac's app has one of its own.
+    public var outputGain: Float = 1 {
+        didSet {
+            active.outputGain = outputGain
+            standby.outputGain = outputGain
+        }
+    }
+
     /// Applies the sleep fade's gain to both decks, so a crossfade during the fade-out fades too.
     private func setSleepGain(_ gain: Float) {
         active.sleepGain = gain
@@ -660,11 +736,30 @@ public final class AudioPlayerEngine {
             let sampled = await PlaybackStatsSampler.sample(
                 itemID: entry.item.id,
                 playerItem: entry.playerItem,
-                declared: entry.declaredFormat
+                declared: entry.declaredFormat,
+                previous: self?.stats,
+                transfer: self?.samplesTransferFigures ?? false
             )
             guard !Task.isCancelled, let self, self.active.current === entry else { return }
             self.stats = sampled
         }
+    }
+
+    /// How much audio the playing track has in hand before anything else may use the link.
+    static let comfortableBuffer: TimeInterval = 10
+    /// How long an opening is waited on: past this it isn't the link that holds it up.
+    static let openingNeedsLink: Duration = .seconds(45)
+
+    /// The track the connection is for right now: ``currentItem``, meant to play and still opening or
+    /// with less than ``comfortableBuffer`` in hand. Nil when nothing playing needs it.
+    public var trackNeedingLink: String? {
+        guard playWhenReady, !hasEnded, let item = currentItem else { return nil }
+        if isLoadingItem {
+            guard let asked = awaitingFirstAudio?.since, asked.duration(to: .now) < Self.openingNeedsLink else { return nil }
+            return item.trackID
+        }
+        guard active.current?.item.id == item.id, let ahead = active.audioInHand else { return nil }
+        return ahead < Self.comfortableBuffer ? item.trackID : nil
     }
 
     // MARK: - Test and diagnostics access

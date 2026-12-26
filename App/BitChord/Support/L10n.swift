@@ -1317,6 +1317,22 @@ enum L10n {
     static var reduceDynamicBlur: String { tr("reduce_dynamic_blur") }
     /// Swaps frosted glass for solid fills across the app
     static var reduceDynamicBlurSubtitle: String { tr("reduce_dynamic_blur_subtitle") }
+    /// Pure black (OLED)
+    static var pureBlack: String { tr("pure_black") }
+    /// Black instead of dark grey in the dark theme. Saves battery on OLED screens
+    static var pureBlackSubtitle: String { tr("pure_black_subtitle") }
+    /// Black player background
+    static var pureBlackPlayer: String { tr("pure_black_player") }
+    /// Replaces the cover's colours behind the player, lyrics and queue. Saves the most battery
+    static var pureBlackPlayerSubtitle: String { tr("pure_black_player_subtitle") }
+    /// No duplicates in the queue
+    static var queueNoDuplicates: String { tr("queue_no_duplicates") }
+    /// A song already coming up moves to where you add it instead of playing twice
+    static var queueNoDuplicatesSubtitle: String { tr("queue_no_duplicates_subtitle") }
+    /// Play with an empty queue shuffles
+    static var shuffleLibraryWhenEmpty: String { tr("shuffle_library_when_empty") }
+    /// Play from the car, headphones or lock screen with nothing queued shuffles your downloads, or else Liked Music
+    static var shuffleLibraryWhenEmptySubtitle: String { tr("shuffle_library_when_empty_subtitle") }
     /// Refresh rate
     static var refreshRate: String { tr("refresh_rate") }
     /// Remind Me Later
@@ -1715,6 +1731,7 @@ enum L10n {
     /// Not used on %1$s · quality is set to %2$s
     static func sourceSkippedByQuality(_ a1: String, _ a2: String) -> String { String(format: tr("source_skipped_by_quality"), locale: LanguageBundle.locale, a1, a2) }
     /// Can’t reach it right now · %1$s
+    static func sourceSpareAccount(_ a1: String) -> String { String(format: tr("source_spare_account"), locale: LanguageBundle.locale, a1) }
     static func sourceUnreachable(_ a1: String) -> String { String(format: tr("source_unreachable"), locale: LanguageBundle.locale, a1) }
     /// BitChord could not tell what that link is
     static var sourceUnrecognised: String { tr("source_unrecognised") }
@@ -2697,8 +2714,18 @@ enum L10n {
     static var sleepTimerStart: String { tr("sleep_timer_start") }
     /// Fade out before pausing
     static var sleepTimerFadeOut: String { tr("sleep_timer_fade_out") }
+    /// Playback speed
+    static var playbackSpeed: String { tr("playback_speed") }
+    /// Reset
+    static var reset: String { tr("reset") }
+    /// Export to Files
+    static var exportToFiles: String { tr("export_to_files") }
     /// Gradually lowers volume over the last 30 seconds
     static var sleepTimerFadeOutSubtitle: String { tr("sleep_timer_fade_out_subtitle") }
+    /// Resume when the car reconnects
+    static var resumeInCar: String { tr("resume_in_car") }
+    /// If CarPlay drops mid-song, the music starts again when it's back
+    static var resumeInCarSubtitle: String { tr("resume_in_car_subtitle") }
     /// Unlimited
     static var songCacheUnlimited: String { tr("song_cache_unlimited") }
     /// No limit. Cached audio can keep growing until your storage is full.
@@ -2743,6 +2770,43 @@ enum L10n {
     static var spotifyEmptyPlaylists: String { tr("spotify_empty_playlists") }
     /// This playlist has no tracks
     static var spotifyEmptyTracks: String { tr("spotify_empty_tracks") }
+    static var spotifyMenuReadOnlyNote: String { tr("spotify_menu_read_only_note") }
+    static var karaokeOn: String { tr("karaoke_on") }
+    static var karaokeOff: String { tr("karaoke_off") }
+    static var karaokeSlider: String { tr("karaoke_slider") }
+    static var karaokeSliderHint: String { tr("karaoke_slider_hint") }
+    static var karaokeSliderCentre: String { tr("karaoke_slider_centre") }
+    static func karaokeSliderLessMusic(_ percent: Int) -> String { String(format: tr("karaoke_slider_less_music"), locale: LanguageBundle.locale, percent) }
+    static func karaokeSliderLessVoice(_ percent: Int) -> String { String(format: tr("karaoke_slider_less_voice"), locale: LanguageBundle.locale, percent) }
+    static var karaokeSliderShow: String { tr("karaoke_slider_show") }
+    static var karaokeSliderHide: String { tr("karaoke_slider_hide") }
+    static var karaokeVoicePreparingHigh: String { tr("karaoke_voice_preparing_high") }
+    static var karaokeVoicePreparing: String { tr("karaoke_voice_preparing") }
+    static var karaokeVoiceWaiting: String { tr("karaoke_voice_waiting") }
+    static var karaokeVoiceMeanwhile: String { tr("karaoke_voice_meanwhile") }
+    static var karaokeVoiceHigh: String { tr("karaoke_voice_high") }
+    static var karaokeVoiceFast: String { tr("karaoke_voice_fast") }
+    static var karaokeVoiceInstant: String { tr("karaoke_voice_instant") }
+    static var karaokeVoiceTurnOn: String { tr("karaoke_voice_turn_on") }
+    static var karaokeVoiceHeat: String { tr("karaoke_voice_heat") }
+    static var karaokeVoiceMemory: String { tr("karaoke_voice_memory") }
+    static var karaokeVoiceSpeed: String { tr("karaoke_voice_speed") }
+    static var karaokeVoiceFailed: String { tr("karaoke_voice_failed") }
+    static var karaokeSeparation: String { tr("karaoke_separation") }
+    static var karaokeSeparationSubtitle: String { tr("karaoke_separation_subtitle") }
+    static var karaokeHighQuality: String { tr("karaoke_high_quality") }
+    static var karaokeHighQualitySubtitle: String { tr("karaoke_high_quality_subtitle") }
+    static var karaokeModelDownload: String { tr("karaoke_model_download") }
+    static var karaokeModelDownloadMessage: String { tr("karaoke_model_download_message") }
+    static var karaokeModelCancel: String { tr("karaoke_model_cancel") }
+    static var karaokeModelDelete: String { tr("karaoke_model_delete") }
+    static var karaokeModelDeleteMessage: String { tr("karaoke_model_delete_message") }
+    static var karaokeModelInstalled: String { tr("karaoke_model_installed") }
+    static var karaokeModelRetry: String { tr("karaoke_model_retry") }
+    static var spotifySaveAsPlaylist: String { tr("spotify_save_as_playlist") }
+    static var spotifySaveAsPlaylistFailed: String { tr("spotify_save_as_playlist_failed") }
+    static func spotifySavedAsPlaylist(_ a1: String) -> String { String(format: tr("spotify_saved_as_playlist"), locale: LanguageBundle.locale, a1) }
+    static var spotifyPreparingSongs: String { tr("spotify_preparing_songs") }
     /// Import
     static var spotifyImportButton: String { tr("spotify_import_button") }
     /// Paste a public playlist link. Songs are matched on YouTube Music.
@@ -3287,6 +3351,38 @@ enum L10n {
     static var qualityAllowedNow: String { tr("quality_allowed_now") }
     /// This song
     static var qualityThisSong: String { tr("quality_this_song") }
+    /// Hi-Res check
+    static var hiresCheck: String { tr("hires_check") }
+    /// Check this song
+    static var hiresCheckRun: String { tr("hires_check_run") }
+    /// Reading the spectrum…
+    static var hiresCheckRunning: String { tr("hires_check_running") }
+    /// Only for lossless songs (FLAC, ALAC)
+    static var hiresCheckLosslessOnly: String { tr("hires_check_lossless_only") }
+    /// Genuine lossless
+    static var hiresCheckFullBand: String { tr("hires_check_full_band") }
+    /// Sound reaches %@
+    static func hiresCheckFullBandDetail(_ a1: String) -> String { String(format: tr("hires_check_full_band_detail"), locale: LanguageBundle.locale, a1) }
+    /// Probably made from an MP3 or AAC
+    static var hiresCheckLossy: String { tr("hires_check_lossy") }
+    /// The spectrum stops dead at %@
+    static func hiresCheckLossyDetail(_ a1: String) -> String { String(format: tr("hires_check_lossy_detail"), locale: LanguageBundle.locale, a1) }
+    /// Probably CD quality made bigger
+    static var hiresCheckUpsampled: String { tr("hires_check_upsampled") }
+    /// Nothing above %@: the extra resolution is empty
+    static func hiresCheckUpsampledDetail(_ a1: String) -> String { String(format: tr("hires_check_upsampled_detail"), locale: LanguageBundle.locale, a1) }
+    /// Can't tell for this song
+    static var hiresCheckInconclusive: String { tr("hires_check_inconclusive") }
+    /// Too quiet or too short to read
+    static var hiresCheckInconclusiveDetail: String { tr("hires_check_inconclusive_detail") }
+    /// Couldn't read this song
+    static var hiresCheckFailed: String { tr("hires_check_failed") }
+    /// Checks whether a lossless song is really lossless, or was made from a compressed copy.
+    static var hiresCheckInfo: String { tr("hires_check_info") }
+    /// A FLAC made from an MP3 or AAC has the same format…
+    static var hiresCheckInfoMore: String { tr("hires_check_info_more") }
+    /// Use it when a source's FLAC sounds no better than YouTube…
+    static var hiresCheckInfoTip: String { tr("hires_check_info_tip") }
     /// Keep controls with lyrics
     static var keepLyricsControls: String { tr("keep_lyrics_controls") }
     /// Play, pause and the progress bar stay on screen when the lyrics fill it
@@ -3411,6 +3507,10 @@ enum L10n {
     static var aiPricingOpenai: String { tr("ai_pricing_openai") }
     /// Paid per use: prepaid API credit in the Claude Console (a playlist usually costs under a cent with Haiku, a few cents with Opus). A Claude Pro or Max subscription doesn't include the API.
     static var aiPricingClaude: String { tr("ai_pricing_claude") }
+    /// Free tier: a GroqCloud key works without a card, within daily limits for each model.
+    static var aiPricingGroq: String { tr("ai_pricing_groq") }
+    /// Free models only: BitChord uses just OpenRouter's models marked free, which need no credit.
+    static var aiPricingOpenRouter: String { tr("ai_pricing_openrouter") }
     /// No answer for %1$lld seconds: the model is overloaded or thinking for too long.
     static func aiErrorTooSlow(_ a1: Int) -> String { String(format: tr("ai_error_too_slow"), locale: LanguageBundle.locale, a1) }
     /// No internet connection.
@@ -3441,6 +3541,7 @@ enum L10n {
     static func infoAbout(_ a1: String) -> String { String(format: tr("info_about"), locale: LanguageBundle.locale, a1) }
     /// In detail
     static var infoInDetail: String { tr("info_in_detail") }
+    static var infoOurAdvice: String { tr("info_our_advice") }
     /// Tried:
     /// %1$@
     static func aiTriesFailed(_ a1: String) -> String { String(format: tr("ai_tries_failed"), locale: LanguageBundle.locale, a1) }
@@ -3536,6 +3637,56 @@ enum L10n {
     static var settingsSync: String { tr("settings_sync") }
     /// Settings follow your Google account to your other devices
     static var settingsSyncSubtitle: String { tr("settings_sync_subtitle") }
+    /// Profile on every device
+    static var profileSync: String { tr("profile_sync") }
+    /// Settings, keys, connected accounts and Replay, the same on every device of yours
+    static var profileSyncSubtitle: String { tr("profile_sync_subtitle") }
+    /// Reconnect
+    static var profileSyncReconnect: String { tr("profile_sync_reconnect") }
+    /// Your profile, on every device
+    static var profileSyncTitle: String { tr("profile_sync_title") }
+    /// Settings, API keys, Spotify, Discord, music sources and Replay: on a new iPhone or iPad you find them all as you left them. What you change on one device changes on the others, by itself.
+    static var profileSyncIntro: String { tr("profile_sync_intro") }
+    /// It's kept in a hidden folder of your own Google Drive, reserved for BitChord. Only you can get to it, and BitChord can't see your other files.
+    static var profileSyncPrivacy: String { tr("profile_sync_privacy") }
+    /// Continue with Google
+    static var profileSyncContinue: String { tr("profile_sync_continue") }
+    /// Choose the same Google account on every device. It's needed only once on each.
+    static var profileSyncChooseAccount: String { tr("profile_sync_choose_account") }
+    /// Not now
+    static var profileSyncNotNow: String { tr("profile_sync_not_now") }
+    /// Looking for your profile…
+    static var profileSyncWorking: String { tr("profile_sync_working") }
+    /// Google asks you to sign in again to keep this device in step. Nothing has been lost.
+    static var profileSyncReconnectText: String { tr("profile_sync_reconnect_text") }
+    /// Google didn't give access to the hidden folder. Try again and leave the permission ticked.
+    static var profileSyncDeclined: String { tr("profile_sync_declined") }
+    /// Couldn't connect. Check the connection and try again.
+    static var profileSyncCouldNotConnect: String { tr("profile_sync_could_not_connect") }
+    /// Your profile is in step
+    static var profileSyncOnTitle: String { tr("profile_sync_on_title") }
+    /// This device shares its settings, keys, connected accounts and Replay with your others. There's nothing to do.
+    static var profileSyncOnText: String { tr("profile_sync_on_text") }
+    /// Google account
+    static var profileSyncAccount: String { tr("profile_sync_account") }
+    /// Last sync
+    static var profileSyncLast: String { tr("profile_sync_last") }
+    /// Syncing…
+    static var profileSyncSyncing: String { tr("profile_sync_syncing") }
+    /// Sync now
+    static var profileSyncNow: String { tr("profile_sync_now") }
+    /// Disconnect this device
+    static var profileSyncDisconnect: String { tr("profile_sync_disconnect") }
+    /// Everything stays on this device and in your Google Drive, but changes no longer travel. If you connect it again, it takes the profile as it is then.
+    static var profileSyncDisconnectText: String { tr("profile_sync_disconnect_text") }
+    /// No connection right now. It carries on by itself when it's back.
+    static var profileSyncOffline: String { tr("profile_sync_offline") }
+    /// Your Google Drive is full: free some space to go on syncing.
+    static var profileSyncStorageFull: String { tr("profile_sync_storage_full") }
+    /// Another device has a newer BitChord. Update this one to go on syncing.
+    static var profileSyncNewerVersion: String { tr("profile_sync_newer_version") }
+    /// The last sync didn't work (%1$@). It tries again by itself.
+    static func profileSyncFailed(_ a1: String) -> String { String(format: tr("profile_sync_failed"), locale: LanguageBundle.locale, a1) }
     /// Redo the listening quiz
     static var listeningQuizRedo: String { tr("listening_quiz_redo") }
     /// Five quick questions to set up your sound again
@@ -3628,6 +3779,166 @@ enum L10n {
     static var artworkGlowSubtitle: String { tr("artwork_glow_subtitle") }
     /// Coloured mini player
     static var tintedMiniPlayer: String { tr("tinted_mini_player") }
+    /// Audio first
+    static var audioFirst: String { tr("audio_first") }
+    /// No animated covers or music-video picture: all the connection goes to the music.
+    static var audioFirstSubtitle: String { tr("audio_first_subtitle") }
     /// The mini player takes on the colour of the cover
     static var tintedMiniPlayerSubtitle: String { tr("tinted_mini_player_subtitle") }
+    /// FLAC from your add-ons, from CD quality up to 24-bit/192 kHz
+    static var audioQualityLosslessDetail: String { tr("audio_quality_lossless_detail") }
+    /// Compressed at 256–320 kbps, from your add-ons or JioSaavn
+    static var audioQualityHighDetail: String { tr("audio_quality_high_detail") }
+    /// YouTube Music only, usually about 128 kbps
+    static var audioQualityMediumDetail: String { tr("audio_quality_medium_detail") }
+    /// YouTube Music at its smallest, about 64 kbps
+    static var audioQualityLowDetail: String { tr("audio_quality_low_detail") }
+    /// Add-on quality
+    static var addonQuality: String { tr("addon_quality") }
+    /// Quality: %1$s
+    static func addonQualityLine(_ a1: String) -> String { String(format: tr("addon_quality_line"), locale: LanguageBundle.locale, a1) }
+    /// What Lossless asks this add-on for
+    static var addonQualitySubtitle: String { tr("addon_quality_subtitle") }
+    /// Automatic
+    static var addonQualityAutomatic: String { tr("addon_quality_automatic") }
+    /// The best one the add-on lists
+    static var addonQualityAutomaticDetail: String { tr("addon_quality_automatic_detail") }
+    /// Which of its own qualities this add-on is asked for when BitChord plays in Lossless. The list comes from the add-on.
+    static var addonQualityInfo: String { tr("addon_quality_info") }
+    /// With Automatic, BitChord asks for the best quality on the list. Choose one yourself if you want smaller files, for example CD instead of Hi-Res. It also applies to Lossless downloads, and to every account you have on the same add-on. Songs already in the cache keep the copy they have. On High, BitChord always asks for the add-on's compressed copy, whatever you choose here; on Medium and Low the add-on isn't used.
+    static var addonQualityInfoMore: String { tr("addon_quality_info_more") }
+    /// Leave it on Automatic. To use less mobile data, set On mobile data to High instead.
+    static var addonQualityInfoTip: String { tr("addon_quality_info_tip") }
+    /// Add-on status
+    static var addonState: String { tr("addon_state") }
+    /// Working
+    static var addonStateActive: String { tr("addon_state_active") }
+    /// Request limit reached
+    static var addonStateLimited: String { tr("addon_state_limited") }
+    /// tries again at %1$s
+    static func addonStateRetry(_ a1: String) -> String { String(format: tr("addon_state_retry"), locale: LanguageBundle.locale, a1) }
+    /// Not answering
+    static var addonStateDown: String { tr("addon_state_down") }
+    /// This address doesn’t work
+    static var addonStateRefused: String { tr("addon_state_refused") }
+    /// %1$s of %2$s searches left today
+    static func addonStateLeft(_ a1: String, _ a2: String) -> String { String(format: tr("addon_state_left"), locale: LanguageBundle.locale, a1, a2) }
+    /// Whether this add-on can give you songs right now, or has reached its limit, or isn’t answering.
+    static var addonStateInfo: String { tr("addon_state_info") }
+    /// Some add-ons take only a certain number of searches a day. Past that they refuse the others until the count starts again, and those songs play from YouTube, in AAC. If you have a second account on the same add-on, BitChord moves to it by itself. The searches left appear only for add-ons that say how many there are, and count those made by all your devices.
+    static var addonStateInfoMore: String { tr("addon_state_info_more") }
+    /// At the limit there is nothing to do: wait for the time shown. If it says the address doesn’t work, copy the add-on’s address again and paste it here.
+    static var addonStateInfoTip: String { tr("addon_state_info_tip") }
+    /// %1$s is at its limit
+    static func addonLimitLine(_ a1: String) -> String { String(format: tr("addon_limit_line"), locale: LanguageBundle.locale, a1) }
+    /// %1$s is at its limit until %2$s
+    static func addonLimitLineUntil(_ a1: String, _ a2: String) -> String { String(format: tr("addon_limit_line_until"), locale: LanguageBundle.locale, a1, a2) }
+    /// Your add-ons have reached their request limit, so they can’t look for a better copy of this song right now. Their status is in Settings, under Sources.
+    static var addonLimitExplained: String { tr("addon_limit_explained") }
+    /// Play on your other devices
+    static var connectDevices: String { tr("connect_devices") }
+    /// Pick your TV, computer or iPad as the one that plays, and control it from here
+    static var connectDevicesSubtitle: String { tr("connect_devices_subtitle") }
+    /// Your devices
+    static var connectDeviceList: String { tr("connect_device_list") }
+    /// Which one plays, pairing and this device's name
+    static var connectDeviceListSubtitle: String { tr("connect_device_list_subtitle") }
+    /// Choose which of your devices plays the music, and use this one as the remote. The device you pick plays by itself, with BitChord open on it: nothing goes through AirPlay.
+    static var connectIntro: String { tr("connect_intro") }
+    /// Devices find each other on your own Wi-Fi. Those with the same BitChord profile connect by themselves, the others are paired once with a code.
+    static var connectPrivacy: String { tr("connect_privacy") }
+    /// Turn on
+    static var connectTurnOn: String { tr("connect_turn_on") }
+    /// This device
+    static var connectThisDevice: String { tr("connect_this_device") }
+    /// Other devices
+    static var connectOtherDevices: String { tr("connect_other_devices") }
+    /// Name shown on the others
+    static var connectName: String { tr("connect_name") }
+    /// The music plays here
+    static var connectPlayingHere: String { tr("connect_playing_here") }
+    /// Tap to play here
+    static var connectTapForHere: String { tr("connect_tap_for_here") }
+    /// Plays your music
+    static var connectPlayingThere: String { tr("connect_playing_there") }
+    /// Playing %1$@
+    static func connectPlays(_ a1: String) -> String { String(format: tr("connect_plays"), locale: LanguageBundle.locale, a1) }
+    /// Ready
+    static var connectReady: String { tr("connect_ready") }
+    /// Connecting…
+    static var connectConnecting: String { tr("connect_connecting") }
+    /// Reconnecting…
+    static var connectReconnecting: String { tr("connect_reconnecting") }
+    /// Tap to pair
+    static var connectNew: String { tr("connect_new") }
+    /// Not found on this Wi-Fi
+    static var connectAway: String { tr("connect_away") }
+    /// Looking for devices…
+    static var connectLooking: String { tr("connect_looking") }
+    /// Open BitChord on the other device, turn this option on there too, and check that both are on the same Wi-Fi.
+    static var connectNoneHint: String { tr("connect_none_hint") }
+    /// BitChord isn't allowed to use the local network, so it can't find your devices. Turn on Local Network in the iOS settings.
+    static var connectDenied: String { tr("connect_denied") }
+    /// Open iOS settings
+    static var connectOpenSettings: String { tr("connect_open_settings") }
+    /// Check that %1$@ shows the same code, then accept there.
+    static func connectCodeWaiting(_ a1: String) -> String { String(format: tr("connect_code_waiting"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ wants to connect. Accept only if it shows this same code.
+    static func connectCodeAsked(_ a1: String) -> String { String(format: tr("connect_code_asked"), locale: LanguageBundle.locale, a1) }
+    /// Accept
+    static var connectAccept: String { tr("connect_accept") }
+    /// Decline
+    static var connectDecline: String { tr("connect_decline") }
+    /// Can %1$@ use your sources?
+    static func connectSourcesTitle(_ a1: String) -> String { String(format: tr("connect_sources_title"), locale: LanguageBundle.locale, a1) }
+    /// It then finds the best copy of each song by itself, at full quality, with the add-ons you use here. …
+    static var connectSourcesText: String { tr("connect_sources_text") }
+    /// Use my sources
+    static var connectSourcesYes: String { tr("connect_sources_yes") }
+    /// Not on this one
+    static var connectSourcesNo: String { tr("connect_sources_no") }
+    /// Can use my sources
+    static var connectSourcesToggle: String { tr("connect_sources_toggle") }
+    /// Share your profile with %1$@?
+    static func connectProfileTitle(_ a1: String) -> String { String(format: tr("connect_profile_title"), locale: LanguageBundle.locale, a1) }
+    /// It then has your settings, API keys, connected accounts, sources and Replay, kept the same as here. …
+    static var connectProfileText: String { tr("connect_profile_text") }
+    /// To take it back, hold the device in this list. It signs out the next time it connects, and your …
+    static var connectProfileUndo: String { tr("connect_profile_undo") }
+    /// Share my profile
+    static var connectProfileYes: String { tr("connect_profile_yes") }
+    /// Uses my profile
+    static var connectProfileToggle: String { tr("connect_profile_toggle") }
+    /// %1$@ isn't connected now, so it stays signed in to your profile. To sign it out too, connect it …
+    static func connectForgetProfileText(_ a1: String) -> String { String(format: tr("connect_forget_profile_text"), locale: LanguageBundle.locale, a1) }
+    /// Forget this device
+    static var connectForget: String { tr("connect_forget") }
+    /// %1$@ will need a new code to connect again.
+    static func connectForgetText(_ a1: String) -> String { String(format: tr("connect_forget_text"), locale: LanguageBundle.locale, a1) }
+    /// Playing on %1$@
+    static func connectPlayingOn(_ a1: String) -> String { String(format: tr("connect_playing_on"), locale: LanguageBundle.locale, a1) }
+    /// Volume of %1$@
+    static func connectVolume(_ a1: String) -> String { String(format: tr("connect_volume"), locale: LanguageBundle.locale, a1) }
+    /// During a Listen Together party everyone hears their own device.
+    static var connectParty: String { tr("connect_party") }
+    /// The sleep timer can't stop %1$@: bring the music back here to use it
+    static func connectNoSleepTimer(_ a1: String) -> String { String(format: tr("connect_no_sleep_timer"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ declined
+    static func connectDeclined(_ a1: String) -> String { String(format: tr("connect_declined"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ is already pairing with another device
+    static func connectBusy(_ a1: String) -> String { String(format: tr("connect_busy"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ didn't answer
+    static func connectNoAnswer(_ a1: String) -> String { String(format: tr("connect_no_answer"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ needs a newer version of BitChord
+    static func connectVersion(_ a1: String) -> String { String(format: tr("connect_version"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ can't be reached. Check that BitChord is open there
+    static func connectUnreachable(_ a1: String) -> String { String(format: tr("connect_unreachable"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ can't play these songs
+    static func connectCannotPlay(_ a1: String) -> String { String(format: tr("connect_cannot_play"), locale: LanguageBundle.locale, a1) }
+    /// Lost the connection with %1$@. The music is paused here
+    static func connectLost(_ a1: String) -> String { String(format: tr("connect_lost"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ now plays on this device
+    static func connectPlayingHereNow(_ a1: String) -> String { String(format: tr("connect_playing_here_now"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ can't play on %2$@ and was skipped
+    static func connectPassedOver(_ a1: String, _ a2: String) -> String { String(format: tr("connect_passed_over"), locale: LanguageBundle.locale, a1, a2) }
 }

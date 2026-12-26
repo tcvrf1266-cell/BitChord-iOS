@@ -31,10 +31,24 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         self.config = config
         sourceConfig = config
         self.environment = environment
-        client = AddonClient(baseUrl: config.baseUrl, session: environment.session, atmosWanted: {
+        client = AddonClient(baseUrl: config.baseUrl, session: environment.session, pickedQuality: config.pickedQuality, atmosWanted: {
             await environment.atmosWanted()
         })
     }
+
+    /// Left alone after a rate limit for now: another account on the same server takes its turn
+    /// (``SourceRegistry/accountTurns(_:)``).
+    public var isResting: Bool { client.isResting }
+
+    /// Its last word was a rate limit: asked again only when no other account on its server can
+    /// answer.
+    public var isAtLimit: Bool { client.isAtLimit }
+
+    /// How it has been answering, from what is already known.
+    public var activity: AddonActivity { client.activity() }
+
+    /// Asks what is left of the day's quota, if the addon is one that says (``AddonAllowance``).
+    public func refreshAllowance() async { await client.refreshAllowance() }
 
     // MARK: Health
 
@@ -64,6 +78,12 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     /// · Quality First" rather than a hostname). Free after ``health()``: the manifest is cached.
     public func manifestName() async -> String? {
         (try? await client.manifest().get())?.displayName.nonBlank
+    }
+
+    /// The qualities the addon lets the listener choose between; nil when its manifest can't be
+    /// read just now, which says nothing about them. Free after ``health()``, as the name is.
+    public func qualityOptions() async -> [AddonQualityOption]? {
+        try? await client.manifest().get().qualityOptions
     }
 
     // MARK: Search
@@ -103,6 +123,17 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     // MARK: Stream
 
     public func stream(trackId: String, tier: StreamRequest.Tier) async throws -> ResolvedStream? {
+        switch try await lookUp(trackId, tier) {
+        case .found(let stream): return stream
+        case .notHeld, .unreachable: return nil
+        }
+    }
+
+    public func streamDirectly(trackId: String, tier: StreamRequest.Tier) async throws -> DirectAnswer {
+        try await lookUp(trackId, tier)
+    }
+
+    private func lookUp(_ trackId: String, _ tier: StreamRequest.Tier) async throws -> DirectAnswer {
         let tierName = ModuleSource.tierName(tier)
         let answer: AddonStream
         switch await client.stream(trackId, tier: tierName) {
@@ -111,19 +142,21 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
         case .failure(let failure):
             if failure is CancellationError { throw failure }
             // A 404 is the addon saying it does not hold this recording: a miss, no log line.
-            if (failure as? AddonError) != .notFound {
+            let missed = (failure as? AddonError) == .notFound
+            if !missed {
                 SourcesLog.w("\(displayName): stream failed for \(trackId) — \(failure.localizedDescription)")
             }
-            return try await fromRow(trackId, tierName)
+            if let row = try await fromRow(trackId, tierName) { return .found(row) }
+            return missed ? .notHeld : .unreachable
         }
         guard let url = answer.url.nonBlank else {
             // It answered, and has nothing for this one. Its own words when it gave any: some are a
             // backend that came up empty, others a credential to set on the addon's setup page.
             let why = answer.error?.nonBlank.map { " — \($0)" } ?? ""
             SourcesLog.w("\(displayName): no stream for \(trackId)\(why)")
-            return try await fromRow(trackId, tierName)
+            return try await fromRow(trackId, tierName).map(DirectAnswer.found) ?? .notHeld
         }
-        return try await openable(url, answer, trackId: trackId, tierName: tierName)
+        return try await openable(url, answer, trackId: trackId, tierName: tierName).map(DirectAnswer.found) ?? .notHeld
     }
 
     /// The stream the search row carried, when `/stream` had nothing. Not used in place of the call

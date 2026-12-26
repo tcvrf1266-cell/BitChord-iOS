@@ -10,6 +10,11 @@ final class FakeYouTube: @unchecked Sendable {
     private var answers: [String: [StreamStubResponse]] = [:]
     /// googlevideo's answer by the URL's `c=`.
     private var media: [String: StreamStubResponse] = [:]
+    /// googlevideo's answers by `c=` in turn, the last one repeating; wins over `media`.
+    private var mediaQueue: [String: [StreamStubResponse]] = [:]
+    /// Whether each shell read hands out a visitor id of its own (see `rotateVisitorIds`).
+    private var rotatingVisitorIds = false
+    private var shellReads = 0
     private var playerDelay: TimeInterval = 0
     var shell: StreamStubResponse = .text(StreamFixture.string("music_shell_signed_out.html"))
     let server = StreamStubServer()
@@ -38,6 +43,19 @@ final class FakeYouTube: @unchecked Sendable {
 
     func media(_ client: String, _ response: StreamStubResponse) { lock.withLock { media[client] = response } }
 
+    func media(_ client: String, sequence: [StreamStubResponse]) { lock.withLock { mediaQueue[client] = sequence } }
+
+    /// Every shell read from now on carries a different visitor id.
+    func rotateVisitorIds() { lock.withLock { rotatingVisitorIds = true } }
+
+    /// The visitor id each `player` request for `client` carried, in order.
+    func visitorIds(_ client: String) -> [String] {
+        playerRequests(client).map { request in
+            let context = request.jsonBody?["context"] as? [String: Any]
+            return (context?["client"] as? [String: Any])?["visitorData"] as? String ?? ""
+        }
+    }
+
     func delayPlayerAnswers(_ seconds: TimeInterval) { lock.withLock { playerDelay = seconds } }
 
     /// `player` requests, with the client each claimed to be.
@@ -61,7 +79,15 @@ final class FakeYouTube: @unchecked Sendable {
         let url = request.url
         if url.isGoogleVideo {
             let client = url.streamQueryValue("c") ?? ""
-            return lock.withLock { media[client] } ?? .audio(bytes: 64 * 1024)
+            return lock.withLock { () -> StreamStubResponse? in
+                if var queue = mediaQueue[client], !queue.isEmpty {
+                    let next = queue.removeFirst()
+                    if queue.isEmpty { queue = [next] }
+                    mediaQueue[client] = queue
+                    return next
+                }
+                return media[client]
+            } ?? .audio(bytes: 64 * 1024)
         }
         if url.path == "/youtubei/v1/player" {
             let delay = lock.withLock { playerDelay }
@@ -79,7 +105,14 @@ final class FakeYouTube: @unchecked Sendable {
             }
         }
         switch (url.host, url.path) {
-        case ("music.youtube.com", "/"): return shell
+        case ("music.youtube.com", "/"):
+            return lock.withLock { () -> StreamStubResponse in
+                guard rotatingVisitorIds else { return shell }
+                shellReads += 1
+                let html = StreamFixture.string("music_shell_signed_out.html")
+                    .replacingOccurrences(of: #""VISITOR_DATA":"Cg"#, with: #""VISITOR_DATA":"Cg\#(shellReads)x"#)
+                return .text(html)
+            }
         case ("www.youtube.com", "/sw.js_data"): return .text(StreamFixture.string("sw_js_data.txt"))
         case ("www.youtube.com", "/iframe_api"): return .text(StreamFixture.string("iframe_api.js"))
         case ("raw.githubusercontent.com", _): return .json(StreamFixture.data("zemer_player_configs.json"))

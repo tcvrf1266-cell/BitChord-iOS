@@ -32,6 +32,8 @@ final class CollectionsStore {
     @ObservationIgnored var enqueueDownloads: ([Song], DownloadTarget?) -> Void = { _, _ in }
     /// Takes a deleted playlist's page off every tab's stack.
     @ObservationIgnored var closePages: (String) -> Void = { _ in }
+    /// After a playlist is deleted on YouTube: its pin would otherwise go on holding one of the few places.
+    @ObservationIgnored var playlistDeleted: (String) -> Void = { _ in }
 
     init(service: CollectionsService, likeState: LikeState) {
         self.service = service
@@ -89,6 +91,10 @@ final class CollectionsStore {
                 let kept = path.filter { $0.browseId != browseId }
                 if kept.count != path.count { router.setPath(kept, for: tab) }
             }
+        }
+        store.playlistDeleted = { [weak model] browseId in
+            guard let settings = model?.settings, settings.pinnedPlaylists.contains(browseId) else { return }
+            settings.togglePinnedPlaylist(browseId)
         }
         stores[key] = Entry(model: model, store: store)
         return store
@@ -362,10 +368,15 @@ final class CollectionsStore {
     @discardableResult
     func addToPlaylist(_ playlist: UserPlaylist, songs: [Song]) async -> Bool? {
         guard service.isSignedIn, !songs.isEmpty else { return nil }
-        var known = pages[playlist.browseId]?.songs.value
-        if known == nil { known = try? await service.allSongs(playlist.browseId) }
-        let knownIds = Set((known ?? []).map(\.videoId))
-        let fresh = songs.filter { !knownIds.contains($0.videoId) }
+        let open = pages[playlist.browseId]?.songs.value
+        var knownIds = Set((open ?? []).map(\.videoId))
+        // A page still filling in, or cut short by a failed request, proves a song is there but
+        // never that it isn't: the rest of the playlist is read before anything is sent.
+        if open == nil || (incompletePages.contains(playlist.browseId) && !songs.allSatisfy { knownIds.contains($0.videoId) }) {
+            knownIds.formUnion(((try? await service.allSongs(playlist.browseId)) ?? []).map(\.videoId))
+        }
+        // Each song once: YouTube refuses the whole batch when it names the same one twice.
+        let fresh = songs.filter { knownIds.insert($0.videoId).inserted }
         if fresh.isEmpty { return true }
         do {
             let added = try await service.addToPlaylist(playlistId: playlist.playlistId, videoIds: fresh.map(\.videoId))
@@ -407,7 +418,9 @@ final class CollectionsStore {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = trimmed.isEmpty ? L10n.newPlaylist : trimmed
         let listener = service.listenerKey
-        guard let playlistId = try? await service.createPlaylist(title: name, privacy: privacy, videoIds: songs.map(\.videoId)),
+        var seen = Set<String>()
+        let unique = songs.map(\.videoId).filter { seen.insert($0).inserted }
+        guard let playlistId = try? await service.createPlaylist(title: name, privacy: privacy, videoIds: unique),
               listener == service.listenerKey else { return nil }
         let created = UserPlaylist(
             playlistId: playlistId,
@@ -417,6 +430,8 @@ final class CollectionsStore {
         )
         // The owner by construction, so its card is editable the moment it appears.
         setPlaylistOwned(created.browseId, true, askedBy: listener)
+        // YouTube lists a new playlist's songs a few seconds after it says the playlist exists.
+        if !songs.isEmpty { justCreated[created.browseId] = Date() }
         libraryStale = true
         playlists = [created] + playlists.filter { $0.playlistId != created.playlistId }
         editPlaylistShelf { items in
@@ -513,7 +528,11 @@ final class CollectionsStore {
                 guard let songs = page.songs.value else { return }
                 page.songs = .success(songs.filter { $0.setVideoId != setVideoId })
             }
-        } catch {}
+        } catch is CancellationError {
+        } catch {
+            collectionsLog.error("Remove from playlist failed: \(error.localizedDescription, privacy: .public)")
+            notify(L10n.somethingWentWrong, AppSymbol.error)
+        }
     }
 
     /// Adds one of a playlist's suggestions to it: out of the Suggested section and into the
@@ -544,6 +563,7 @@ final class CollectionsStore {
             row.setVideoId = setVideoId
             if row.thumbnailUrl == nil { row.thumbnailUrl = page.thumbnailUrl }
             page.songs = .success(songs + [row])
+            page.suggestedSongs.removeAll { $0.videoId == song.videoId }
         }
     }
 
@@ -574,12 +594,25 @@ final class CollectionsStore {
 
     func deletePlaylist(_ playlist: UserPlaylist) async {
         guard service.isSignedIn else { return }
-        guard (try? await service.deletePlaylist(playlistId: playlist.playlistId)) != nil else { return }
+        do {
+            try await service.deletePlaylist(playlistId: playlist.playlistId)
+        } catch is CancellationError {
+            return
+        } catch {
+            collectionsLog.error("Delete playlist failed: \(error.localizedDescription, privacy: .public)")
+            notify(L10n.somethingWentWrong, AppSymbol.error)
+            return
+        }
         playlists.removeAll { $0.playlistId == playlist.playlistId }
         editPlaylistShelf { items in items.filter { $0.browseId != playlist.browseId } }
         // Its page may be the one open; a deleted playlist has nothing left to show.
+        // A response still on its way for it is no longer this page's.
+        pageGeneration[playlist.browseId, default: 0] += 1
+        loadingPages.remove(playlist.browseId)
+        incompletePages.remove(playlist.browseId)
         pages[playlist.browseId] = nil
         closePages(playlist.browseId)
+        playlistDeleted(playlist.browseId)
         libraryStale = true
     }
 
@@ -588,7 +621,31 @@ final class CollectionsStore {
     /// The album, artist and playlist pages that are open, by browse id.
     private(set) var pages: [String: DetailPage] = [:]
     @ObservationIgnored private var pageGeneration: [String: Int] = [:]
+    /// Playlists this app has just created with songs in them, and when: YouTube answers an empty
+    /// page for a few seconds after creating one, so that answer is asked again rather than shown.
+    @ObservationIgnored private var justCreated: [String: Date] = [:]
+    /// How long after creating a playlist an empty page is taken for YouTube still catching up.
+    static let justCreatedWindow: TimeInterval = 60
+    /// The waits between asking again for a just-created playlist's songs.
+    static let justCreatedRetries: [Duration] = [.seconds(1.5), .seconds(2), .seconds(3), .seconds(4), .seconds(5)]
+
+    /// Asks for a page's songs, and asks again a few times while a playlist this app has just
+    /// created still comes back empty.
+    private func browseSongsWaitingForNew(_ browseId: String) async throws -> YTMusicRepository.SongPage {
+        var first = try await service.browseSongs(browseId)
+        guard first.songs.isEmpty, let created = justCreated[browseId],
+              Date().timeIntervalSince(created) < Self.justCreatedWindow else { return first }
+        for wait in Self.justCreatedRetries {
+            try await Task.sleep(for: wait)
+            first = try await service.browseSongs(browseId)
+            if !first.songs.isEmpty { break }
+        }
+        if !first.songs.isEmpty { justCreated[browseId] = nil }
+        return first
+    }
     private(set) var loadingPages: Set<String> = []
+    /// Pages whose later tracks haven't all arrived: still filling in, or left short by a failed request.
+    @ObservationIgnored private var incompletePages: Set<String> = []
 
     func isPageLoading(_ browseId: String) -> Bool { loadingPages.contains(browseId) }
 
@@ -640,7 +697,7 @@ final class CollectionsStore {
         } else {
             do {
                 let listener = service.listenerKey
-                let first = try await service.browseSongs(browseId)
+                let first = try await browseSongsWaitingForNew(browseId)
                 if let owned = first.owned { setPlaylistOwned(browseId, owned, askedBy: listener) }
                 if let header = first.header {
                     if title.isEmpty { loaded.title = header.title }
@@ -669,29 +726,75 @@ final class CollectionsStore {
         }
         guard pageGeneration[browseId] == generation else { return }
         pages[browseId] = loaded
-        if let more { await fillIn(browseId, token: more, generation: generation) }
+        incompletePages.remove(browseId)
+        if let more {
+            incompletePages.insert(browseId)
+            if await fillIn(browseId, token: more, generation: generation), pageGeneration[browseId] == generation {
+                incompletePages.remove(browseId)
+            }
+        }
+        await suggestSongs(for: browseId, generation: generation)
+    }
+
+    /// The picks each playlist was given this session, so opening it again asks YouTube nothing.
+    @ObservationIgnored private var suggestionPicks: [String: [Song]] = [:]
+
+    /// Ten songs under a playlist of the account's own that YouTube suggested nothing for, from the
+    /// radio of three of its tracks (Android 1.11's PlaylistSuggestions). YouTube's own suggestions
+    /// can come with a long playlist's last page, so one that isn't all read is left alone.
+    private func suggestSongs(for browseId: String, generation: Int) async {
+        func current() -> (page: DetailPage, songs: [Song])? {
+            guard pageGeneration[browseId] == generation, let page = pages[browseId], page.type == .playlist,
+                  page.suggestedSongs.isEmpty, let songs = page.songs.value else { return nil }
+            return (page, songs)
+        }
+        guard browseId != YTMusicRepository.likedMusicBrowseId, !incompletePages.contains(browseId),
+              service.isSignedIn, playlistOwned[browseId] == true,
+              let songs = current()?.songs else { return }
+        // The page itself is done: only the extra section is still on its way.
+        loadingPages.remove(browseId)
+        var picks = PlaylistSuggestions.merge([suggestionPicks[browseId] ?? []], excluding: songs)
+        if picks.isEmpty {
+            let seeds = PlaylistSuggestions.seeds(from: songs)
+            guard !seeds.isEmpty else { return }
+            let listener = service.listenerKey
+            var stations: [[Song]] = []
+            // One at a time: nobody is waiting for these, and a burst is what YouTube limits.
+            for seed in seeds {
+                guard !Task.isCancelled else { return }
+                if let station = try? await service.radio(seed) { stations.append(station) }
+            }
+            guard listener == service.listenerKey, let now = current()?.songs else { return }
+            picks = PlaylistSuggestions.merge(stations, excluding: now)
+            suggestionPicks[browseId] = picks
+            TrackLog.i("Playlist", "suggested \(picks.count) songs from \(stations.count) of \(seeds.count) stations", about: nil)
+        }
+        guard !picks.isEmpty, let page = current()?.page else { return }
+        updatePage(browseId) { $0.suggestedSongs = picks.withArtwork(page.thumbnailUrl) }
     }
 
     /// Follows a page's continuations, appending each to what is already on screen; stops when the
-    /// page is reopened or a page adds nothing new (a feed looping back on itself).
-    private func fillIn(_ browseId: String, token: String, generation: Int) async {
+    /// page is reopened or a page adds nothing new (a feed looping back on itself). Returns whether
+    /// it reached the end rather than being cut short.
+    private func fillIn(_ browseId: String, token: String, generation: Int) async -> Bool {
         var next: String? = token
         while let current = next {
-            guard let fetched = try? await service.moreSongs(current) else { return }
-            guard pageGeneration[browseId] == generation, let page = pages[browseId], let existing = page.songs.value else { return }
+            guard let fetched = try? await service.moreSongs(current) else { return false }
+            guard pageGeneration[browseId] == generation, let page = pages[browseId], let existing = page.songs.value else { return false }
             var known = Set(existing.map(\.videoId))
             let added = fetched.songs.filter { known.insert($0.videoId).inserted }.withArtwork(page.thumbnailUrl)
             var knownSuggested = Set(page.suggestedSongs.map(\.videoId))
             let addedSuggested = fetched.suggested
                 .filter { !known.contains($0.videoId) && knownSuggested.insert($0.videoId).inserted }
                 .withArtwork(page.thumbnailUrl)
-            if added.isEmpty && addedSuggested.isEmpty { return }
+            if added.isEmpty && addedSuggested.isEmpty { return true }
             updatePage(browseId) { page in
                 page.songs = .success(existing + added)
                 page.suggestedSongs += addedSuggested
             }
             next = fetched.continuation
         }
+        return true
     }
 
     /// Saves the release to the library or takes it out — optimistic, rolled back if YouTube
@@ -842,9 +945,16 @@ final class CollectionsStore {
     /// Hands `action` the release's whole track list (MainActivity's `withBrowseSongs`): the rows
     /// already in hand, or the full listing fetched for a card whose page was never opened. Album
     /// rows are stamped with the album's name and every row with where it was queued from.
-    func songs(for item: BrowseItem, known: [Song]) async -> Result<[Song], BrowseSongsError> {
+    ///
+    /// The rows of a page that hasn't read all its tracks are only part of the release, so the full
+    /// listing is fetched for them too, in the page's `sort`; what the page has stands in when that
+    /// fails.
+    func songs(for item: BrowseItem, known: [Song], sort: SongSort = .default) async -> Result<[Song], BrowseSongsError> {
         let songs: [Song]
-        if !known.isEmpty {
+        if !known.isEmpty, incompletePages.contains(item.browseId) {
+            let whole = (try? await service.allSongs(item.browseId)) ?? []
+            songs = whole.count > known.count ? whole.sortedForDetail(sort).withArtwork(item.thumbnailUrl) : known
+        } else if !known.isEmpty {
             songs = known
         } else if let local = service.localSongs(item.browseId) {
             guard !local.isEmpty else { return .failure(.message(L10n.noTracksHere)) }

@@ -138,6 +138,20 @@ final class TransitionPlannerTests: XCTestCase {
         XCTAssertEqual(plan.reason, "before-smart-duration")
     }
 
+    func testOnlyATrustedPairOfGridsChangesTheTempo() {
+        // 8% apart: near enough to stretch, too far to match beats transparently.
+        let far = smartPlan(AnalysisFixtures.track(id: "out", bpm: 116, duration: 210),
+                            AnalysisFixtures.track(id: "in", bpm: 126, duration: 200))
+        XCTAssertEqual(far.policyReasons, ["tempo-distance"])
+        XCTAssertEqual(far.incomingPlaybackRate, 1)
+
+        // Near tempi, but one grid isn't trusted.
+        let unsure = smartPlan(AnalysisFixtures.track(id: "out", bpm: 124, confidence: 0.9, duration: 210),
+                               AnalysisFixtures.track(id: "in", bpm: 126, confidence: 0.3, duration: 200))
+        XCTAssertEqual(unsure.policyReasons, ["beat-confidence"])
+        XCTAssertEqual(unsure.incomingPlaybackRate, 1)
+    }
+
     func testIncompatibleKeysSkipThePhraseSwitchButStillBlendOnTheBeat() {
         let outgoing = AnalysisFixtures.track(id: "out", bpm: 124, duration: 210, key: "A minor")
         let incoming = AnalysisFixtures.track(id: "in", bpm: 126, duration: 200, key: "D♯ major")

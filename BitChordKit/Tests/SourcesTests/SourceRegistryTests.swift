@@ -189,7 +189,7 @@ final class SourceRegistryTests: XCTestCase {
         registry.add(SourceConfig(kind: .addon, baseUrl: "https://a.example"))
         registry.setEnabled(registry.configs.first { $0.kind == .jioSaavn }!.id, true)
         XCTAssertEqual(registry.activeForPlayback(.playback(.lossless)).map(\.kind), [.addon, .jioSaavn, .youtube])
-        XCTAssertEqual(registry.activeForPlayback(.playback(.high)).map(\.kind), [.jioSaavn, .youtube])
+        XCTAssertEqual(registry.activeForPlayback(.playback(.high)).map(\.kind), [.addon, .jioSaavn, .youtube])
         XCTAssertEqual(registry.activeForPlayback(.playback(.low)).map(\.kind), [.youtube])
     }
 
@@ -288,5 +288,70 @@ final class SourceRegistryTests: XCTestCase {
         XCTAssertEqual(SourceConfig(kind: .addon, label: "Unified", baseUrl: "https://u.example").displayName, "Unified")
         XCTAssertEqual(SourceConfig(kind: .addon, baseUrl: "https://u.example/tok").displayName, "u.example")
         XCTAssertEqual(SourceConfig(kind: .jioSaavn).displayName, "JioSaavn")
+    }
+
+    /// The same addon listed twice was asked twice for every song, spending its quota twice.
+    func testAnAddonListedTwiceAtOneAddressIsAskedOnce() {
+        let first = SourceConfig(id: "a", kind: .addon, baseUrl: "https://addon.example/key1/manifest.json")
+        let copy = SourceConfig(id: "b", kind: .addon, baseUrl: "https://Addon.example/key1/")
+        let otherKey = SourceConfig(id: "c", kind: .addon, baseUrl: "https://addon.example/key2")
+        let youtube = SourceConfig(id: "yt", kind: .youtube)
+        let ids = SourceRegistry.enabledConfigs([first, copy, otherKey, youtube]).map(\.id)
+        XCTAssertEqual(ids, ["a", "c", "yt"])
+    }
+
+    /// The accounts of one addon answer in turns, so the quality chosen on one is chosen on all.
+    @MainActor
+    func testAPickedQualityIsSharedByTheAddonsAccountsAndSurvivesStorage() throws {
+        let registry = makeRegistry()
+        registry.add(SourceConfig(id: "one", kind: .addon, baseUrl: "https://addon.example/key1"))
+        registry.add(SourceConfig(id: "two", kind: .addon, baseUrl: "https://addon.example/key2"))
+        registry.add(SourceConfig(id: "other", kind: .addon, baseUrl: "https://other.example/key"))
+        registry.setPickedQuality("two", "cd")
+        XCTAssertEqual(["one", "two", "other"].map { registry.config($0)?.pickedQuality }, ["cd", "cd", nil])
+
+        let stored = try JSONEncoder().encode(registry.config("one"))
+        XCTAssertEqual(try JSONDecoder().decode(SourceConfig.self, from: stored).pickedQuality, "cd")
+        let older = Data(#"{"id":"a","kind":"ADDON","label":"","baseUrl":"https://a.example","enabled":true}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(SourceConfig.self, from: older).pickedQuality)
+
+        registry.setPickedQuality("one", nil)
+        XCTAssertNil(registry.config("two")?.pickedQuality)
+        let jio = registry.configs.first { $0.kind == .jioSaavn }!
+        registry.setPickedQuality(jio.id, "cd")
+        XCTAssertNil(registry.config(jio.id)?.pickedQuality, "only an addon has qualities of its own")
+    }
+
+    func testAccountsOnOneAddonServerTakeTurns() {
+        XCTAssertEqual(SourceRegistry.accountGroup("https://addon.example/key1/manifest.json"),
+                       SourceRegistry.accountGroup("https://Addon.example/key2"))
+        XCTAssertNotEqual(SourceRegistry.accountGroup("https://addon.example/key1"),
+                          SourceRegistry.accountGroup("https://other.example/key1"))
+        XCTAssertNotEqual(SourceRegistry.accountGroup("https://addon.example/a/key1"),
+                          SourceRegistry.accountGroup("https://addon.example/key1"))
+
+        typealias Slot = AddonAccountSlot
+        let group = "addon.example#1"
+        let fresh = [Slot(configId: "one", group: group, resting: false),
+                     Slot(configId: "two", group: group, resting: false),
+                     Slot(configId: "yt", group: nil, resting: false)]
+        XCTAssertEqual(SourceRegistry.accountTurns(fresh), ["one", "yt"], "the second account stands by")
+
+        var firstResting = fresh
+        firstResting[0].resting = true
+        XCTAssertEqual(SourceRegistry.accountTurns(firstResting), ["two", "yt"], "the second account takes over")
+
+        var bothResting = firstResting
+        bothResting[1].resting = true
+        XCTAssertEqual(SourceRegistry.accountTurns(bothResting), ["one", "yt"], "with every account resting the first is kept")
+
+        // Rested since, but its last word was a limit: an exhausted account says it doesn't hold
+        // songs it does, so the second keeps answering until it hits its own.
+        var firstAtLimit = fresh
+        firstAtLimit[0].atLimit = true
+        XCTAssertEqual(SourceRegistry.accountTurns(firstAtLimit), ["two", "yt"])
+        firstAtLimit[1].atLimit = true
+        firstAtLimit[1].resting = true
+        XCTAssertEqual(SourceRegistry.accountTurns(firstAtLimit), ["one", "yt"], "tried again once the other is resting")
     }
 }

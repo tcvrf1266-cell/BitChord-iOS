@@ -21,13 +21,7 @@ struct RootTabView: View {
         @Bindable var router = router
         // Settings → Tabs and sections: the listener's order, hidden tabs left off.
         let tabs = TabLayout.shared.visibleTabs
-        TabView(selection: tabSelection) {
-            ForEach(tabs) { tab in
-                TabStack(tab: tab)
-                    .tabItem { Label(tab.title, systemImage: tab.symbol) }
-                    .tag(tab)
-            }
-        }
+        shell(tabs)
         .onChange(of: tabs) { _, shown in
             // A tab put away while it was the one on screen hands over to the first one left.
             if !shown.contains(router.selectedTab), let first = shown.first { router.select(first) }
@@ -72,6 +66,24 @@ struct RootTabView: View {
         #endif
     }
 
+    @ViewBuilder
+    private func shell(_ tabs: [AppTab]) -> some View {
+        #if targetEnvironment(macCatalyst)
+        MacTabs(tabs: tabs, selected: router.selectedTab) { tab in
+            presented(TabStack(tab: tab).environment(\.downloadsReady, downloadsReady), themed: false)
+        }
+        .ignoresSafeArea()
+        #else
+        TabView(selection: tabSelection) {
+            ForEach(tabs) { tab in
+                TabStack(tab: tab)
+                    .tabItem { Label(tab.title, systemImage: tab.symbol) }
+                    .tag(tab)
+            }
+        }
+        #endif
+    }
+
     /// A sheet or cover hung from the TabView, given the environment this view reads. On a Mac
     /// (Catalyst) such a presentation does not inherit it, and its first view reading `AppModel`
     /// stops the app. Passed on from what is here rather than rebuilt from `AppModel`, so a host
@@ -89,6 +101,9 @@ struct RootTabView: View {
             // Light and Dark force the theme on presented screens too (Theme.kt).
             .preferredColorScheme(themed ? settings.themeMode.colorScheme : nil)
             .modifier(AccentPaletteTint(settings: settings))
+            // Nero OLED: a themed sheet on black (an elevated sheet is otherwise dark grey). Not
+            // the player, which keeps its clear cover so the tabs show as it is pulled down.
+            .modifier(OLEDSheetBackground(enabled: themed))
     }
 
     #if DEBUG
@@ -133,19 +148,27 @@ struct TabStack: View {
     /// end just above the mini player instead of guessing its height.
     @State private var windowBottom: CGFloat?
     @State private var accessoryTop: CGFloat?
+    /// How tall the mini player stands above the tab bar (0 with nothing loaded).
+    @State private var accessoryHeight: CGFloat = 0
 
     var body: some View {
         NavigationStack(path: pathBinding) {
             root
                 .appTopBar(TopBarPlacement(tab: tab, route: nil, path: router.path(for: tab)))
+                .clearsBottomAccessory(accessoryHeight)
                 .navigationDestination(for: AppRoute.self) { route in
                     RouteDestination(route: route)
                         .appTopBar(TopBarPlacement(tab: tab, route: route, path: router.path(for: tab)))
+                        .clearsBottomAccessory(accessoryHeight)
                 }
         }
         .environment(\.bottomAccessoryClearance, clearance)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            BottomAccessory(tab: tab, top: $accessoryTop)
+        // Laid over the stack, with each page making room for it itself (clearsBottomAccessory): a
+        // safe-area inset hung outside the NavigationStack reached SwiftUI's idea of a page's safe
+        // area but not the scroll view UIKit draws inside each pushed page, so a list's last rows
+        // ended behind the mini player (screenshots 2026-12-13).
+        .overlay(alignment: .bottom) {
+            BottomAccessory(tab: tab, top: $accessoryTop, height: $accessoryHeight)
         }
         .background {
             Color.clear
@@ -180,6 +203,8 @@ private struct BottomAccessory: View {
     let tab: AppTab
     /// The mini player's top edge, or the accessory's foot when nothing is loaded (global).
     @Binding var top: CGFloat?
+    /// From the mini player's top edge to the accessory's foot: the room a page leaves for it.
+    @Binding var height: CGFloat
     @Environment(PlayerController.self) private var player
     @State private var miniTop: CGFloat?
     @State private var base: CGFloat?
@@ -215,6 +240,12 @@ private struct BottomAccessory: View {
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { base = $0 }
         .onChange(of: reportedTop, initial: true) { _, value in
             if top != value { top = value }
+            let room = max(0, ((base ?? 0) - (value ?? base ?? 0)).rounded())
+            if height != room { height = room }
+        }
+        .onChange(of: base) { _, base in
+            let room = max(0, ((base ?? 0) - (reportedTop ?? base ?? 0)).rounded())
+            if height != room { height = room }
         }
         .animation(.spring(duration: 0.3), value: player.notice?.id)
         .animation(.spring(duration: 0.3), value: player.currentSong == nil)
@@ -305,8 +336,24 @@ struct SheetDestination: View {
                 .presentationDetents([.large])
         case .listeningQuiz:
             ListeningQuiz()
+        case .profileSync:
+            ProfileSyncSheet()
+        case .connectDevices:
+            ConnectDevicesSheet()
         case .partyInvite:
             NavigationStack { ListenTogetherScreen() }
+        }
+    }
+}
+
+extension View {
+    /// Room at the foot of a tab's page for the mini player laid over it, as part of the page's own
+    /// safe area: its lists and scroll views end above the mini player, and still scroll under it.
+    func clearsBottomAccessory(_ height: CGFloat) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear
+                .frame(height: height)
+                .allowsHitTesting(false)
         }
     }
 }

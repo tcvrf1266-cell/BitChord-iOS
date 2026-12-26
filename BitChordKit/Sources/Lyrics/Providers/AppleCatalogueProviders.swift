@@ -415,21 +415,13 @@ public final class LyricsPlusProvider: LyricsProvider, Sendable {
     /// emits `"e"` then `"nough "`, and the trailing space is the only thing saying those
     /// are one word. Splitting on the syllable instead would render "e nough".
     private static func mergeSyllables(_ syllables: [Syllable]) -> [LyricWord] {
-        var words = [LyricWord]()
-        var current = ""
-        var start = 0
-        var end = 0
+        var builder = LyricWord.Builder()
         for syllable in syllables {
-            guard let text = syllable.text, !text.kIsBlank, let time = syllable.time else { continue }
-            if current.isEmpty { start = time }
-            current += text.kTrimmed
-            end = time + (syllable.duration ?? 0)
-            if text.unicodeScalars.last?.kIsWhitespace == true {
-                words.append(LyricWord(startMs: start, endMs: end, text: current))
-                current = ""
-            }
+            guard let text = syllable.text, let time = syllable.time else { continue }
+            let (end, overflow) = time.addingReportingOverflow(syllable.duration ?? 0)
+            builder.append(text, start: time, end: overflow ? time : end)
         }
-        if !current.isEmpty { words.append(LyricWord(startMs: start, endMs: end, text: current)) }
-        return words
+        builder.flush()
+        return builder.words
     }
 }

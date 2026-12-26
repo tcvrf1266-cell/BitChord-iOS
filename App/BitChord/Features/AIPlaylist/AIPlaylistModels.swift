@@ -9,16 +9,18 @@ import Foundation
 /// subscription (ChatGPT Plus, Claude Pro, Gemini in Google One) can't be used by another app.
 enum AIProvider: String, CaseIterable, Identifiable, Codable, Sendable {
     case gemini
-    case openAI = "openai"
-    case claude
+    /// Groq's free tier (no card): open models on its own chips, behind an OpenAI-style API.
+    case groq
+    /// OpenRouter's free models (ids ending `:free`, no card), behind an OpenAI-style API.
+    case openRouter = "openrouter"
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
         case .gemini: return "Google Gemini"
-        case .openAI: return "OpenAI (ChatGPT)"
-        case .claude: return "Anthropic Claude"
+        case .groq: return "Groq"
+        case .openRouter: return "OpenRouter"
         }
     }
 
@@ -26,8 +28,8 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable, Sendable {
     var shortName: String {
         switch self {
         case .gemini: return "Gemini"
-        case .openAI: return "ChatGPT"
-        case .claude: return "Claude"
+        case .groq: return "Groq"
+        case .openRouter: return "OpenRouter"
         }
     }
 
@@ -37,9 +39,11 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable, Sendable {
     /// still but slower and twice the price, more than a playlist needs (it can be picked by hand).
     var curatedLadder: [String] {
         switch self {
-        case .gemini: return ["gemini-pro-latest", "gemini-flash-latest", "gemini-flash-lite-latest"]
-        case .openAI: return ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"]
-        case .claude: return ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
+        // Pro has had no free quota since late 2025 (every request answered 429 at once in the
+        // logs of 2026-12-10), so Automatic starts at Flash; Pro can still be picked by hand.
+        case .gemini: return ["gemini-flash-latest", "gemini-flash-lite-latest"]
+        case .groq: return ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"]
+        case .openRouter: return ["deepseek/deepseek-chat-v3.1:free", "meta-llama/llama-3.3-70b-instruct:free", "openrouter/free"]
         }
     }
 
@@ -51,20 +55,20 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable, Sendable {
     var pricing: String {
         switch self {
         case .gemini: return L10n.aiPricingGemini
-        case .openAI: return L10n.aiPricingOpenai
-        case .claude: return L10n.aiPricingClaude
+        case .groq: return L10n.aiPricingGroq
+        case .openRouter: return L10n.aiPricingOpenRouter
         }
     }
 
     /// Whether a key can be had and used without paying anything.
-    var hasFreeTier: Bool { self == .gemini }
+    var hasFreeTier: Bool { true }
 
     /// Where the listener makes a key.
     var keyPageURL: URL {
         switch self {
         case .gemini: return URL(string: "https://aistudio.google.com/apikey")!
-        case .openAI: return URL(string: "https://platform.openai.com/api-keys")!
-        case .claude: return URL(string: "https://platform.claude.com/settings/keys")!
+        case .groq: return URL(string: "https://console.groq.com/keys")!
+        case .openRouter: return URL(string: "https://openrouter.ai/settings/keys")!
         }
     }
 
@@ -118,6 +122,20 @@ enum AIPlaylistSize: Hashable, Sendable {
         switch self {
         case .songs(let count): return count > Self.largeSongs
         case .minutes(let minutes): return minutes > Self.largeMinutes
+        }
+    }
+
+    /// About how many more songs `songs` (in order, without repeats) need to fill this size: the
+    /// next round's ask when an AI stopped short (asked for 200, it named 10).
+    func songsStillNeeded(after songs: [Song]) -> Int {
+        switch self {
+        case .songs:
+            return max(songsWanted - songs.count, 0)
+        case .minutes:
+            let target = Double(targetSeconds ?? 0) * 0.97
+            let have = Double(songs.reduce(0) { $0 + Self.seconds(of: $1) })
+            guard have < target else { return 0 }
+            return Int(((target - have) / Double(Self.typicalSongSeconds)).rounded(.up))
         }
     }
 
@@ -397,28 +415,32 @@ enum AIModelLadder {
             let skipped = ["image", "tts", "audio", "live", "embed", "robotics", "computer", "veo", "imagen",
                            "aqa", "learnlm", "gemma", "banana", "native", "lyria", "research", "customtools", "nano"]
             guard !skipped.contains(where: { lower.contains($0) }) else { return nil }
-            let tier = lower.contains("lite") ? 2 : lower.contains("flash") ? 1 : lower.contains("pro") ? 0 : 1
+            // No free quota for Pro: Automatic leaves it out (it can be chosen by hand).
+            guard !lower.contains("pro") else { return nil }
+            let tier = lower.contains("lite") ? 2 : 1
             let alias = lower.hasSuffix("-latest")
             return Candidate(id: id, tier: tier, version: alias ? 1_000 : version(lower, after: "gemini-"),
                              alias: alias, pinned: pinned, preview: preview)
-        case .openAI:
-            guard lower.hasPrefix("gpt-") else { return nil }
-            let skipped = ["audio", "realtime", "tts", "transcribe", "image", "embedding", "search", "moderation",
-                           "instruct", "codex", "-pro", "chat-latest", "oss", "research", "computer", "diarize"]
+        case .groq:
+            // Chat models only; gpt-oss writes long JSON reliably, then Llama 3.3, then the small ones.
+            let skipped = ["whisper", "tts", "guard", "playai", "orpheus", "compound", "embed", "vision", "distil"]
             guard !skipped.contains(where: { lower.contains($0) }) else { return nil }
-            let tier = lower.contains("nano") || lower.contains("luna") ? 2
-                : lower.contains("mini") || lower.contains("terra") ? 1 : 0
-            return Candidate(id: id, tier: tier, version: version(lower, after: "gpt-"), alias: false, pinned: pinned, preview: preview)
-        case .claude:
-            guard lower.hasPrefix("claude-"), !lower.contains("mythos"), !lower.contains("fable") else { return nil }
-            let tier: Int
-            if lower.contains("opus") { tier = 0 } else if lower.contains("sonnet") { tier = 1 } else if lower.contains("haiku") { tier = 2 } else { return nil }
-            var version = 0.0
-            if let match = lower.firstMatch(of: #/claude-(?:opus|sonnet|haiku)-(\d+)(?:-(\d{1,2})(?=$|-))?/#) {
-                version = Double(match.output.1) ?? 0
-                if let minor = match.output.2.flatMap({ Double($0) }) { version += minor / 10 }
-            }
-            return Candidate(id: id, tier: tier, version: version, alias: false, pinned: pinned, preview: preview)
+            // Anything else (allam-2-7b and the like) is too small to name 60 real songs: left out.
+            let tier = lower.contains("gpt-oss-120b") ? 0 : lower.contains("llama-3.3-70b") || lower.contains("kimi") ? 1
+                : lower.contains("gpt-oss") || lower.contains("qwen") || lower.contains("llama-4") ? 2 : nil
+            guard let tier else { return nil }
+            return Candidate(id: id, tier: tier, version: 0, alias: false, pinned: false, preview: preview)
+        case .openRouter:
+            // Only the free models: anything else spends credit.
+            guard lower.hasSuffix(":free") || lower == "openrouter/free" else { return nil }
+            // A named large model first: `openrouter/free` hands the request to any free model, and
+            // one sat 350 s without naming a song (2026-12-12). Small models (1.7b and the like)
+            // are left out.
+            let tier = lower.contains("deepseek") ? 0
+                : lower.contains("llama-3.3-70b") || lower.contains("qwen3") || lower.contains("gpt-oss") ? 1
+                : lower == "openrouter/free" ? 2 : nil
+            guard let tier else { return nil }
+            return Candidate(id: id, tier: tier, version: 0, alias: false, pinned: false, preview: preview)
         }
     }
 
@@ -452,16 +474,47 @@ enum AIPlaylistPrompt {
     they know. The request always wins over the profile.
     - Write the playlist title (short) and the one-sentence description in the language of the \
     request.
+    - Answer with one JSON object and nothing else, shaped exactly like \
+    {"title": "…", "description": "…", "tracks": [{"title": "…", "artist": "…"}]}.
     """
 
     /// The listener's request with the size and, when allowed, their listening profile.
     static func user(prompt: String, size: AIPlaylistSize, taste: AITasteProfile?) -> String {
+        user(prompt: prompt, size: size, taste: taste, more: nil, already: [])
+    }
+
+    /// The most songs named in one round of a later ask: long lists are where free models stop
+    /// early, so a big playlist is filled a batch at a time.
+    static let maxPerRound = 60
+    /// Songs already chosen listed in a later round's ask, most recent last.
+    static let maxListed = 150
+
+    /// `more`: a later round, after the AI stopped short, asking for that many more songs and
+    /// listing `already` so they aren't suggested again.
+    static func user(prompt: String, size: AIPlaylistSize, taste: AITasteProfile?, more: Int?, already: [AISuggestedTrack]) -> String {
         var parts: [String] = ["Request: \(prompt.trimmingCharacters(in: .whitespacesAndNewlines))"]
+        if let more {
+            parts.append("The playlist isn't full yet. Suggest exactly \(more) MORE different songs that fit the request.")
+            let listed = already.suffix(maxListed).map { "\($0.title) — \($0.artist)" }
+            if !listed.isEmpty {
+                parts.append("Already in the playlist (do not suggest any of these again):\n" + listed.joined(separator: "\n"))
+            }
+            if let taste, !taste.isEmpty {
+                parts.append("The listener's profile, from their listening history:\n\(taste.promptText)")
+            }
+            return parts.joined(separator: "\n\n")
+        }
+        // A long list is asked for a batch at a time: asked for 250 at once, Gemini Flash-Lite
+        // named 20 and stopped (2026-12-12); asked for 60, it named 60. The rest come in later
+        // rounds (``AIPlaylistBuilder``).
+        let first = min(size.songsToAsk, maxPerRound)
+        let batched = first < size.songsToAsk
+            ? " Start with these; more will be asked for in later rounds." : ""
         switch size {
         case .songs:
-            parts.append("Suggest \(size.songsToAsk) songs (the playlist needs \(size.songsWanted); a few extra cover songs that can't be found).")
+            parts.append("Suggest \(first) songs (the playlist needs \(size.songsWanted); a few extra cover songs that can't be found).\(batched)")
         case .minutes(let minutes):
-            parts.append("The playlist should last about \(minutes) minutes. Suggest \(size.songsToAsk) songs (about \(size.songsWanted) are needed; a few extra cover songs that can't be found).")
+            parts.append("The playlist should last about \(minutes) minutes. Suggest \(first) songs (about \(size.songsWanted) are needed; a few extra cover songs that can't be found).\(batched)")
         }
         if let taste, !taste.isEmpty {
             parts.append("The listener's profile, from their listening history:\n\(taste.promptText)")

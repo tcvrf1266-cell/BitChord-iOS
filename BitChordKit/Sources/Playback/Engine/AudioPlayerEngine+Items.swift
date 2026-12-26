@@ -11,6 +11,7 @@ extension AudioPlayerEngine {
     /// (no announcement, and the retry budget carries over).
     func openItem(_ item: PlayableItem, at start: TimeInterval, reason: ItemChangeReason?, source: PlayableItem.Source? = nil) {
         loadGeneration += 1
+        failureBeforeCurrent = nil
         let generation = loadGeneration
         // The item's own preload, still opening it (a skip or a track end that came first): the load
         // joins that open before the preload lets go of it. Cancelled first, the preload was its only
@@ -20,6 +21,8 @@ extension AudioPlayerEngine {
         preloadTask?.cancel()
         active.clear()
         position = start
+        awaitedSeek = nil
+        soughtWhileLoading = nil
         isLoadingItem = true
         // Timed only when it is meant to play (a paused restore would time the listener), and a
         // retry (nil reason) keeps the original clock: first audio is measured from the tap.
@@ -36,6 +39,7 @@ extension AudioPlayerEngine {
             publishNowPlaying()
         }
         updatePlayingState()
+        watchSilentSeek(item, at: start)
         let deck = active
         loadTask = Task { [weak self] in
             guard let self else {
@@ -48,7 +52,7 @@ extension AudioPlayerEngine {
                 guard generation == self.loadGeneration, deck === self.active else { return }
                 let opened = TrackLog.ms(since: opening)
                 var at = start
-                if self.skipSilence, start <= 0.05, let lead = await self.leadingSkipTarget(for: item.id) {
+                if self.skipSilence, start <= 0.05, self.soughtWhileLoading == nil, let lead = await self.leadingSkipTarget(for: item.id) {
                     at = lead
                 }
                 PlaybackLog.debug("\(item.id) opened in \(opened)ms (source and tracks); starting at \(at)s", about: item.trackID)
@@ -61,10 +65,16 @@ extension AudioPlayerEngine {
                 self.audioSession?.trackSampleRate = entry.trackFormat.sampleRate
                 #endif
                 if self.playWhenReady { deck.play() } else { deck.pause() }
+                let sought = self.soughtWhileLoading
+                self.soughtWhileLoading = nil
+                if let sought, sought <= 0 || entry.isPreciselyTimed { at = sought }
+                entry.openedAt = at
                 deck.setCurrent(entry, at: at)
                 self.position = at
                 self.isLoadingItem = false
                 self.entryBecameCurrent(entry)
+                // Opened to play from the top, it has to be opened again for a place mid-song.
+                if let sought, at != sought { self.seek(to: sought) }
             } catch is CancellationError {
                 return
             } catch {
@@ -93,11 +103,26 @@ extension AudioPlayerEngine {
         var track = try await asset.loadTracks(withMediaType: .audio).first
         guard track != nil || asset.isStreamingPlaylist else { throw PlaybackSourceError.noAudioTrack }
         var isPrecise = asset.isStreamingPlaylist
+        var readsFromTheStart = false
         if !isPrecise { isPrecise = (try? await asset.load(.providesPreciseDurationAndTiming)) == true }
+        if preciselyTimed, !isPrecise, let ready = await preparedForSeek(item, asset: asset) {
+            try Task.checkCancellation()
+            asset = ready
+            track = try await asset.loadTracks(withMediaType: .audio).first
+            isPrecise = true
+        }
+        // A FLAC all on disk needs no walk: its frames are found in a moment and listed for the player.
+        if preciselyTimed, !isPrecise, let listed = await AudioStreamCache.framesListed(asset),
+           let found = try? await listed.loadTracks(withMediaType: .audio).first {
+            asset = listed
+            track = found
+            isPrecise = true
+        }
         if preciselyTimed, !isPrecise {
             asset = AudioStreamCache.preciselyTimed(asset)
             track = try await asset.loadTracks(withMediaType: .audio).first
             isPrecise = true
+            readsFromTheStart = true
             // The frame walk precise timing needs (a whole FLAC or MP3 read from its start) is done
             // here, asynchronously on the asset, before the item reaches a player. Left to the
             // player it ran inside the first synchronous calls made on it once inserted (the
@@ -127,6 +152,7 @@ extension AudioPlayerEngine {
         )
         entry.isPreciselyTimed = isPrecise
         entry.openedWithIncompleteCache = openedWithIncompleteCache
+        entry.readsFromTheStart = readsFromTheStart && openedWithIncompleteCache
         if entry.content == .dolbyAtmos {
             // Let the system render the object mix spatially (multichannel out over HDMI/AirPlay,
             // head-tracked on AirPods) rather than folding it to stereo first.
@@ -286,6 +312,7 @@ extension AudioPlayerEngine {
             applySilenceMap(to: entry)
             skipIntroIfNeeded(entry, on: active)
         }
+        prepareSeekCopy(for: entry)
         preloadUpcoming()
         sampleStats()
         updatePlayingState()
@@ -353,6 +380,17 @@ extension AudioPlayerEngine {
         preloadUpcoming()
     }
 
+    /// Whether `next` will come in on the standby deck (a crossfade or Automix), so the playing deck
+    /// needs no gapless copy of it. Not for a plain crossfade's repeat-one (it loops gaplessly), a
+    /// sleep timer stopping after this track, transitions held off, or Automix alone between video rows.
+    func nextComesInOnTheOtherDeck(_ next: PlayableItem) -> Bool {
+        guard crossfadeDuration > 0 || automixEnabled, let current = currentItem else { return false }
+        if next.id == current.id, !automixEnabled { return false }
+        if sleepsAfterCurrentTrack || transitionsSuspended { return false }
+        if automixEnabled, crossfadeDuration == 0, current.isVideoOrigin || next.isVideoOrigin { return false }
+        return true
+    }
+
     /// Queues the upcoming item on the session deck. Deferred until the current item's entry is on
     /// the deck; called again from there.
     func preloadUpcoming() {
@@ -384,6 +422,12 @@ extension AudioPlayerEngine {
                     await entry.playerItem.seek(to: CMTime(seconds: target, preferredTimescale: 1_000), toleranceBefore: .zero, toleranceAfter: .zero)
                     guard self.upcomingItem?.id == next.id, deck === self.active, deck.current === currentEntry else { return }
                 }
+                // With a crossfade or Automix to come, the next track starts on the other deck and
+                // this copy is only opened (resolved and warmed for that deck). Queued on the playing
+                // deck, its player prepared it for a gapless advance right as the incoming track
+                // started, and the outgoing track stood still for 0.2 to 0.9 s (CI and the iPhone log,
+                // 2026-12-13): heard as the song dropping out at every transition.
+                guard !self.nextComesInOnTheOtherDeck(next) else { return }
                 deck.enqueue(entry)
             } catch is CancellationError {
                 return
@@ -400,10 +444,14 @@ extension AudioPlayerEngine {
         switch event {
         case .advanced(let from, let to):
             guard deck === active else { return }
+            failureBeforeCurrent = nil
             itemEnded(from) { [self] in
                 crossfade.onActiveAdvanced()
                 itemBecameCurrent(to.item, reason: to.item.id == from.item.id ? .repeated : .ended)
                 entryBecameCurrent(to)
+                guard let failed = failureBeforeCurrent else { return }
+                failureBeforeCurrent = nil
+                if failed.entry === to { handleFailure(itemID: to.item.id, error: failed.error) }
             }
         case .endedWithoutAdvancing(let entry):
             // The outgoing deck of a crossfade ending is the controller's business.
@@ -420,7 +468,12 @@ extension AudioPlayerEngine {
             if RecoveryLedger.isMediaServicesReset(error) {
                 mediaServicesFailed(error)
             } else if deck === active {
-                if entry === deck.current {
+                if entry === deck.current, entry.item.id != currentItem?.id {
+                    // Dropped, it left the next song silent with nothing trying it again (fix from
+                    // K007-K/BitChord).
+                    PlaybackLog.info("\(entry.item.id) failed before it became current; handled once it is", about: entry.item.trackID)
+                    failureBeforeCurrent = (entry, error)
+                } else if entry === deck.current {
                     handleFailure(itemID: entry.item.id, error: error)
                 } else if entry === deck.queued {
                     deck.removeQueued()
@@ -429,9 +482,16 @@ extension AudioPlayerEngine {
             } else if crossfade.armedIncomingID == entry.item.id {
                 crossfade.onArmFailed(itemID: entry.item.id)
             }
-        case .timeControlChanged, .stalled:
+        case .timeControlChanged:
             guard deck === active else { return }
             updatePlayingState()
+        case .stalled(let entry):
+            guard deck === active else { return }
+            updatePlayingState()
+            watchStall(entry, on: deck)
+        case .heldForBytes(let entry):
+            guard deck === active, entry === deck.current else { return }
+            watchLongStall(entry, at: deck.position)
         case .bytesArrivedWhileHeld(let entry):
             bytesArrivedWhileHeld(entry, on: deck)
         }
@@ -470,6 +530,7 @@ extension AudioPlayerEngine {
     func positionTick(_ deck: PlaybackDeck) {
         guard deck === active, let entry = deck.current, entry.item.id == currentItem?.id else { return }
         position = deck.position
+        if !entry.hasMoved, abs(position - entry.openedAt) > 0.05 { entry.hasMoved = true }
         logClockStarted(on: deck)
         if let length = entry.duration, abs(length - duration) > 0.01 {
             duration = length
@@ -477,6 +538,7 @@ extension AudioPlayerEngine {
         }
         updatePlayingState()
         if skipSilence { enforceSkipSilence(on: deck, entry: entry) }
+        watchQuiet(on: deck, entry: entry)
     }
 }
 
@@ -488,18 +550,20 @@ extension AudioPlayerEngine {
     func logClock(_ moment: String, on deck: PlaybackDeck) {
         guard let entry = deck.current else { return }
         let timebase = entry.playerItem.timebase.map { String(format: "%.3f", CMTimebaseGetTime($0).seconds) } ?? "none"
-        var line = "clock at \(moment): player \(String(format: "%.3f", deck.player.currentTime().seconds))s, timebase \(timebase)s"
-        #if os(iOS)
-        let session = AVAudioSession.sharedInstance()
-        let route = session.currentRoute.outputs.map(\.portType.rawValue).joined(separator: "+")
-        line += ", output latency \(Int((session.outputLatency * 1_000).rounded()))ms on \(route)"
-        #endif
-        let reading = line
+        let reading = "clock at \(moment): player \(String(format: "%.3f", deck.player.currentTime().seconds))s, timebase \(timebase)s"
         let asset = entry.asset
         let track = entry.item.trackID
-        Task {
+        // Off the main actor: each session read is a synchronous XPC round trip, 120-140 ms on
+        // Bluetooth, and this runs after every seek (maanya145/BitChord-iOS 1.3).
+        Task.detached(priority: .utility) {
+            var line = reading
+            #if os(iOS)
+            let session = AVAudioSession.sharedInstance()
+            let route = session.currentRoute.outputs.map(\.portType.rawValue).joined(separator: "+")
+            line += ", output latency \(Int((session.outputLatency * 1_000).rounded()))ms on \(route)"
+            #endif
             let precise = (try? await asset.load(.providesPreciseDurationAndTiming)).map { $0 ? "on" : "off" } ?? "unknown"
-            PlaybackLog.info(reading + ", precise timing \(precise)", about: track)
+            PlaybackLog.info(line + ", precise timing \(precise)", about: track)
         }
         clockWatch = deck.isPlaying ? (entry: entry, from: deck.position, since: ContinuousClock.now, after: moment) : nil
     }

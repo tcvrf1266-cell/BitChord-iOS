@@ -88,19 +88,19 @@ extension InnerTubeClient {
     public func search(_ query: String, params: String? = nil) async throws -> InnerTubeJSON {
         var body = InnerTubeJSONObject(["query": .string(query)])
         if let params { body["params"] = .string(params) }
-        return try await postMusic("search", body: body)
+        return try await postMusic("search", body: body, isSearch: true)
     }
 
     /// The next page of a filtered search result.
     public func searchContinuation(_ token: String) async throws -> InnerTubeJSON {
-        try await postMusic("search", query: continuationQuery(token), body: InnerTubeJSONObject(["continuation": .string(token)]))
+        try await postMusic("search", query: continuationQuery(token), body: InnerTubeJSONObject(["continuation": .string(token)]), isSearch: true)
     }
 
     /// The typeahead list YouTube Music's own search box shows for a half-typed query — query
     /// strings, not results. A different endpoint from ``search(_:params:)`` and far cheaper: a few
     /// hundred bytes of text, which is what makes it affordable per keystroke.
     public func searchSuggestions(_ input: String) async throws -> InnerTubeJSON {
-        try await postMusic("music/get_search_suggestions", body: InnerTubeJSONObject(["input": .string(input)]))
+        try await postMusic("music/get_search_suggestions", body: InnerTubeJSONObject(["input": .string(input)]), isSearch: true)
     }
 
     /// Live media results for the typeahead phase — same shape as ``search(_:params:)`` but
@@ -108,7 +108,7 @@ extension InnerTubeClient {
     /// "Pe", "Perf…") to the account's server-side search history. Confirmed searches still go
     /// through the authenticated path.
     public func searchTypeahead(_ query: String) async throws -> InnerTubeJSON {
-        try await postMusicAnonymous("search", body: InnerTubeJSONObject(["query": .string(query)]))
+        try await postMusicAnonymous("search", body: InnerTubeJSONObject(["query": .string(query)]), isSearch: true)
     }
 
     private func continuationQuery(_ token: String) -> [URLQueryItem] {
@@ -368,7 +368,11 @@ extension InnerTubeClient {
 
     public func deletePlaylist(playlistId: String) async throws {
         try requireSession()
-        _ = try await postMusic("playlist/delete", body: InnerTubeJSONObject(["playlistId": .string(playlistId.removingPrefix("VL"))]))
+        let response = try await postMusic("playlist/delete", body: InnerTubeJSONObject(["playlistId": .string(playlistId.removingPrefix("VL"))]))
+        // Like an edit, a refusal can come back in the body of a request that succeeded.
+        if let status = response.s("status"), status != "STATUS_SUCCEEDED" {
+            throw InnerTubeError.refused("YouTube Music refused to delete the playlist (\(status))")
+        }
     }
 
     /// One or more edits to a playlist, applied together.

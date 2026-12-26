@@ -2,6 +2,7 @@ import BitChordCore
 import Foundation
 import MetricKit
 import os
+import Sources
 import UIKit
 
 /// Puts what the system knows about the app's health into the diagnostic log, so a log taken after
@@ -77,9 +78,17 @@ final class AppHealthMonitor {
 
     private func beat() {
         let onScreen = UIApplication.shared.applicationState == .active
-        let playing = AppModel.current?.player.isPlaying ?? false
+        let playing = AppModel.current?.player.engine.isPlaying ?? false
         guard onScreen || playing else { return }
         TrackLog.d(Self.category, Self.snapshot(), about: nil)
+        TrackLog.i(Self.category, Self.tallies(network: AppModel.current?.network.status), about: nil)
+    }
+
+    /// What has been counted so far: audio stalls and hiccups this session, requests each addon
+    /// was sent today, and the connection. One line, so a log answers "how often" at a glance.
+    nonisolated static func tallies(network: NetworkStatus?) -> String {
+        "tallies: session \(DiagnosticCounters.shared.summary()) · addon requests today (UTC) "
+            + "\(AddonUsageLedger.shared.summary()) · network \(network?.logDescription ?? "unknown")"
     }
 
     private func thermalChanged() {
@@ -122,7 +131,14 @@ final class AppHealthMonitor {
     }
 
     /// What iOS counts against the app's memory limit (the number jetsam compares).
-    nonisolated static func footprintBytes() -> UInt64? {
+    nonisolated static func footprintBytes() -> UInt64? { memoryInfo()?.phys_footprint }
+
+    /// The highest the footprint has been since launch.
+    nonisolated static func peakFootprintBytes() -> UInt64? {
+        memoryInfo().map { UInt64(max(0, $0.ledger_phys_footprint_peak)) }
+    }
+
+    private nonisolated static func memoryInfo() -> task_vm_info_data_t? {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
         let result = withUnsafeMutablePointer(to: &info) { pointer in
@@ -130,7 +146,7 @@ final class AppHealthMonitor {
                 task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), rebound, &count)
             }
         }
-        return result == KERN_SUCCESS ? info.phys_footprint : nil
+        return result == KERN_SUCCESS ? info : nil
     }
 
     nonisolated static func megabytes(_ bytes: UInt64) -> String {

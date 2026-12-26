@@ -57,6 +57,8 @@ struct SettingsBadge: View {
 struct SettingsInfo: Equatable, Sendable {
     let summary: String
     var details: String?
+    /// When to keep it on or off: the app's recommendation, shown last and set apart.
+    var tip: String?
 }
 
 private struct SettingsInfoKey: EnvironmentKey {
@@ -73,13 +75,25 @@ extension EnvironmentValues {
 /// The ⓘ at the end of a row's text, when the row has an explanation. Nothing otherwise.
 struct SettingsInfoAccessory: View {
     let title: String
+    /// The row's description, moved off the row into the sheet.
+    var brief: String?
     @Environment(\.settingsInfo) private var info
 
     var body: some View {
         if let info {
-            InfoButton(title: title, summary: info.summary, details: info.details)
+            InfoButton(title: title, summary: info.summary, details: info.details, brief: brief, tip: info.tip)
                 .font(.subheadline)
         }
+    }
+}
+
+extension SettingsInfo {
+    /// Whether a row's subtitle is a description of the setting (which the ⓘ sheet now carries)
+    /// rather than its state ("Connected", "Gemini", "Off"), which stays on the row. Descriptions
+    /// are sentences; states are a word or two.
+    static func isDescription(_ subtitle: String?) -> Bool {
+        guard let subtitle else { return false }
+        return subtitle.split(whereSeparator: \.isWhitespace).count >= 4
     }
 }
 
@@ -93,8 +107,13 @@ struct SettingsRowText: View {
     /// the title to an ellipsis beside it.
     var stackedValue: String?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.settingsInfo) private var info
 
     var body: some View {
+        // A row with an ⓘ carries its title only: the description is the first thing its sheet
+        // says, with the fuller explanation under it.
+        let moved = info != nil && SettingsInfo.isDescription(subtitle)
+        let subtitle = moved ? nil : self.subtitle
         // Titles and subtitles wrap rather than end in an ellipsis: translations run longer than
         // the English (Italian especially), and a cut-off line hides what the switch does.
         let large = typeSize.isAccessibilitySize
@@ -106,14 +125,30 @@ struct SettingsRowText: View {
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let badge { SettingsBadge(text: badge) }
-                } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(title)
-                            .font(.body)
-                            .foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let badge { SettingsBadge(text: badge) }
+                } else if let badge {
+                    // Beside the title when both fit on one line; under it otherwise. Squeezed into
+                    // the same line, a long badge broke the title mid-word ("Spa-tial audio").
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(title)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                                .fixedSize()
+                            SettingsBadge(text: badge)
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(title)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            SettingsBadge(text: badge)
+                        }
                     }
+                } else {
+                    Text(title)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let subtitle {
                     Text(subtitle)
@@ -128,7 +163,7 @@ struct SettingsRowText: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            SettingsInfoAccessory(title: title)
+            SettingsInfoAccessory(title: title, brief: moved ? self.subtitle : nil)
         }
         // List separators start where the text does, not under the glyph (as on iOS and Android).
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -411,6 +446,7 @@ struct SettingsChoiceSheet<Value: Hashable>: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .oledSheetBackground()
     }
 }
 
@@ -439,6 +475,8 @@ struct SettingsGroup<Content: View>: View {
             // Android's row padding: 16 either side, 12 above and below a 28 pt line (52 pt rows).
             content()
                 .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+                // Nero OLED: black rows instead of the grouped list's dark grey cards.
+                .oledRowBackground()
         } header: {
             Group {
                 if let header {
@@ -475,6 +513,7 @@ extension View {
             // The last rows scroll clear of the mini player and the tab bar, as every list page's
             // do (K007-K/BitChord 727c5a4): the inset the tab stack hangs below never reached here.
             .collectionsListBottomInset()
+            .oledPageBackground()
     }
 }
 

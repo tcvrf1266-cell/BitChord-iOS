@@ -42,27 +42,27 @@ struct SettingsSearch {
 /// Downloads screen).
 enum SettingsRowID: String, CaseIterable, Hashable {
     // No header: the account and the party.
-    case account, listenTogether
+    case account, listenTogether, connectDevices, connectDeviceList
     // Audio quality
     case source, onWifi, onMobileData, adaptiveQuality, dolbyAtmos, directSourceStream
     // Downloads
     case downloadQuality, downloadWifiOnly, downloadLikedSongs, syncDownloadedPlaylists
     // Playback
     case preferMusicOnly, loudnessNormalization, crossfade, automix, automixLyricSafe, automixPerformance, skipSilence,
-         sleepTimerFadeOut, spatialAudio, equalizer
+         sleepTimerFadeOut, resumeInCar, spatialAudio, karaokeSeparation, karaokeHighQuality, equalizer
     // Appearance
-    case theme, accentPalette, tabLayout, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, showTotalDuration, playerTheme,
+    case theme, pureBlack, pureBlackPlayer, accentPalette, tabLayout, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, showTotalDuration, playerTheme,
          artworkGlow, tintedMiniPlayer,
-         animatedCoverArt, animatedCoverCellular, spotifyCanvas, disableSpotifyCanvas, syncedLyrics, lyricsBlur,
+         audioFirst, animatedCoverArt, animatedCoverCellular, spotifyCanvas, disableSpotifyCanvas, syncedLyrics, lyricsBlur,
          lyricsSources, translationLanguage, hideLyricsPreview, keepLyricsControls
     // Content preferences
     case hideRecents, hideTopPicks, hideHomeMoods, hideHomeVideos, musicVideoQuality, hiddenSongs
     // Storage
     case songCacheLimit, clearSongCache, clearImageCache
     // Your data
-    case settingsSync, replay, workOutGenres, exportData, importData
+    case profileSync, settingsSync, replay, workOutGenres, exportData, importData
     // Miscellaneous
-    case playNextOnSwipe, dontRepeatSongs, hideVolumeBar, showQueueHistory, hideSongStatus
+    case playNextOnSwipe, dontRepeatSongs, queueNoDuplicates, shuffleLibraryWhenEmpty, hideVolumeBar, showQueueHistory, hideSongStatus
     // Language
     case appLanguage
     // Advanced
@@ -99,6 +99,17 @@ struct SettingsVisibility: Hashable {
     var alternateIcons = true
     /// Sharing the log file only means something while it is being kept.
     var diagnosticLog = true
+    /// The black player switch only means something while Nero OLED is on.
+    var pureBlack = false
+    /// The high-quality model's row: while the voice is separated for karaoke, and for as long as
+    /// the model is on the phone, so it can always be deleted.
+    var karaokeModel = false
+    /// The whole profile in Google Drive, in builds that can connect to it.
+    var profileSync = false
+    /// The list of other devices only means something while they are looked for.
+    var connectDevices = false
+    /// The settings-only sync steps aside while the whole profile is shared.
+    var settingsSync = true
 }
 
 /// The Settings screen's rows, grouped and filtered.
@@ -134,12 +145,26 @@ enum SettingsCatalog {
             row(.automixPerformance, L10n.automixPerformance, "cpu", "battery"),
             row(.skipSilence, L10n.skipSilence, "silence"),
             row(.sleepTimerFadeOut, L10n.sleepTimerFadeOut, "sleep", "timer", "fade"),
+            row(.resumeInCar, L10n.resumeInCar, "car", "carplay", "resume", "reconnect", "auto", "riprendi", "macchina"),
             row(.spatialAudio, L10n.spatialAudio, "surround", "3d"),
-            row(.equalizer, L10n.equalizer, "eq", "bass", "treble"),
+            row(.karaokeSeparation, L10n.karaokeSeparation, "karaoke", "vocals", "voice", "instrumental", "stems",
+                "voce", "voci", "base", "strumentale", "cantare"),
         ]
+        if v.karaokeModel {
+            playback.append(row(.karaokeHighQuality, L10n.karaokeHighQuality, "karaoke", "model", "download", "delete", "storage",
+                                "voice", "modello", "scarica", "elimina", "cancella", "spazio", "voce", sub: true))
+        }
+        playback.append(row(.equalizer, L10n.equalizer, "eq", "bass", "treble"))
 
         var appearance = [
             row(.theme, L10n.theme, "dark mode", "light mode"),
+            row(.pureBlack, L10n.pureBlack, "oled", "amoled", "black", "battery", "dark mode", "nero", "batteria", "scuro"),
+        ]
+        if v.pureBlack {
+            appearance.append(row(.pureBlackPlayer, L10n.pureBlackPlayer, "oled", "black", "player", "background",
+                                  "nero", "sfondo", sub: true))
+        }
+        appearance += [
             row(.tabLayout, L10n.layoutTitle, "tabs", "tab bar", "sections", "order", "reorder", "schede", "sezioni", "ordine", "home", "library"),
             row(.accentPalette, L10n.colorPalette, "colour", "color", "palette", "accent", "apple music", "spotify", "tidal", "claude", "colore", "tema"),
             row(.reduceAnimation, L10n.reduceAnimation, "motion"),
@@ -153,6 +178,7 @@ enum SettingsCatalog {
                 "colore", "colorato", "effetti"),
             // Carries the keywords of the rows that only appear once it is on, so searching
             // "spotify" with animated covers off turns up the switch that brings that row back.
+            row(.audioFirst, L10n.audioFirst, "audio", "data", "canvas", "video", "connection", "priorità", "connessione", "dati"),
             row(.animatedCoverArt, L10n.animatedCoverArt, "canvas", "video", "spotify"),
         ]
         if v.animatedCanvas {
@@ -174,17 +200,28 @@ enum SettingsCatalog {
             ]
         }
 
+        #if targetEnvironment(macCatalyst)
+        let mobileData: [SettingsRowSpec] = [] // a Mac has none
+        #else
+        let mobileData = [row(.onMobileData, L10n.onMobileData, "cellular", "streaming quality")]
+        #endif
+
         return [
             SettingsGroupSpec(id: "account", header: nil, rows: [
                 // The row opens the scrobbling screen, so the services it signs into are worth
                 // typing even though none is named on the row.
                 row(.account, L10n.accountIntegrations, "scrobbling", "last.fm", "listenbrainz"),
                 row(.listenTogether, L10n.listenTogether, "jam", "party", "sync", "friends"),
-            ]),
+                row(.connectDevices, L10n.connectDevices, "connect", "tv", "device", "remote", "ipad", "pc", "computer", "speaker", "airplay",
+                    "dispositivi", "telecomando", "televisione", "casse"),
+            ] + (v.connectDevices ? [
+                row(.connectDeviceList, L10n.connectDeviceList, "connect", "tv", "pair", "code", "device", "name",
+                    "abbina", "codice", "dispositivi", "nome", sub: true),
+            ] : [])),
             SettingsGroupSpec(id: "audioQuality", header: L10n.audioQuality, rows: [
                 row(.source, L10n.source, L10n.sourcesSubtitle, "addon", "lossless"),
                 row(.onWifi, L10n.onWifi, "wi-fi", "streaming quality"),
-                row(.onMobileData, L10n.onMobileData, "cellular", "streaming quality"),
+            ] + mobileData + [
                 row(.adaptiveQuality, L10n.adaptiveQuality, L10n.adaptiveQualitySubtitle, "signal", "slow", "automatic",
                     "speed", "streaming quality"),
                 row(.dolbyAtmos, L10n.dolbyAtmos, "surround", "e-ac-3"),
@@ -211,9 +248,13 @@ enum SettingsCatalog {
                 row(.clearSongCache, L10n.clearSongCache, "cache", "free space"),
                 row(.clearImageCache, L10n.clearImageCache, "cache", "artwork", "free space"),
             ]),
-            SettingsGroupSpec(id: "yourData", header: L10n.yourData, rows: [
+            SettingsGroupSpec(id: "yourData", header: L10n.yourData, rows: (v.profileSync ? [
+                row(.profileSync, L10n.profileSync, "sync", "account", "devices", "ipad", "cloud", "google", "drive", "backup",
+                    "sincronizza", "dispositivi", "profilo"),
+            ] : []) + (v.settingsSync ? [
                 row(.settingsSync, L10n.settingsSync, "sync", "account", "devices", "ipad", "cloud", "google",
                     "sincronizza", "dispositivi"),
+            ] : []) + [
                 row(.replay, L10n.replay, "stats", "history", "wrapped"),
                 row(.workOutGenres, L10n.workOutGenres, "genre", "replay"),
                 row(.exportData, L10n.exportData, "backup"),
@@ -222,6 +263,9 @@ enum SettingsCatalog {
             SettingsGroupSpec(id: "miscellaneous", header: L10n.miscellaneous, rows: [
                 row(.playNextOnSwipe, L10n.playNextOnSwipe, "swipe", "queue"),
                 row(.dontRepeatSongs, L10n.dontRepeatSongs, "radio", "suggestions"),
+                row(.queueNoDuplicates, L10n.queueNoDuplicates, "queue", "duplicate", "twice", "coda", "doppioni"),
+                row(.shuffleLibraryWhenEmpty, L10n.shuffleLibraryWhenEmpty, "queue", "empty", "shuffle", "car", "carplay",
+                    "headphones", "coda", "vuota", "casuale", "auto", "cuffie"),
                 row(.hideVolumeBar, L10n.hideVolumeBar, "volume", "player"),
                 row(.showQueueHistory, L10n.showQueueHistory, "player", "queue", "history", "previously played"),
                 row(.hideSongStatus, L10n.hideSongStatus, "player", "playing from", "played by"),

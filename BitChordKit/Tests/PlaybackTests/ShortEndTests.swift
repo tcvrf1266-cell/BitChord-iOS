@@ -8,15 +8,17 @@ import XCTest
 @MainActor
 final class ShortEndTests: EngineTestCase {
     /// A file's bytes, withheld from `gate` on until `openGate()`: a segment still on its way.
-    private final class GatedSource: AudioRangeDataSource, @unchecked Sendable {
+    final class GatedSource: AudioRangeDataSource, @unchecked Sendable {
         let data: Data
         let knownDuration: TimeInterval?
+        let mimeType: String
         private let lock = NSLock()
         private var gate: Int64
         private var failure: Error?
 
-        init(data: Data, gate: Int, knownDuration: TimeInterval?) {
+        init(data: Data, gate: Int, knownDuration: TimeInterval?, mimeType: String = "audio/mp4") {
             self.data = data
+            self.mimeType = mimeType
             self.gate = Int64(gate)
             self.knownDuration = knownDuration
         }
@@ -27,7 +29,7 @@ final class ShortEndTests: EngineTestCase {
         func fail(with error: Error) { lock.withLock { failure = error } }
 
         func contentInfo() async throws -> AudioContentInfo {
-            AudioContentInfo(contentLength: Int64(data.count), mimeType: "audio/mp4")
+            AudioContentInfo(contentLength: Int64(data.count), mimeType: mimeType)
         }
 
         func read(_ range: Range<Int64>) async throws -> Data {
@@ -112,6 +114,34 @@ final class ShortEndTests: EngineTestCase {
         }
         XCTAssertFalse(reopened)
         XCTAssertEqual(h.delegate.changes.map(\.reason), [.requested, .ended])
+    }
+
+    /// The next song fails in the moment the disk is asked whether the last one really ended: it is
+    /// handled once it is current, not lost with the song left silent.
+    func testTheNextSongFailingWhileTheEndIsCheckedIsStillTriedAgain() async throws {
+        let url = try ToneFile.write([.tone(frequency: 440, seconds: 6)], to: directory, name: "checked", container: .aac(bitrate: 128_000))
+        let source = GatedSource(data: try Data(contentsOf: url), gate: .max, knownDuration: nil)
+        let cache = try makeCache()
+        let key = AudioCacheKey(rawValue: "checked")
+        let filled = await cache.cacheCompletely(key, source: source)
+        XCTAssertTrue(filled)
+        let item = PlayableItem(id: "checked", title: "C", artist: "A", duration: 300, source: .asset { cache.makeAsset(for: key, source: source) })
+        let next = try tone(5, frequency: 660, name: "checked-next")
+        let h = harness(queue: [item, next])
+        h.engine.load(item, playWhenReady: true)
+        let deck = h.engine.deck(h.engine.activeDeckID)
+        await waitUntil("preloaded", timeout: 10) { deck.queued?.item.id == next.id }
+        await waitUntil("playing", timeout: 10) { h.engine.isPlaying && h.engine.position > 0.3 }
+        let first = try XCTUnwrap(deck.current)
+        let second = try XCTUnwrap(deck.advanceToQueued())
+
+        h.engine.handle(.advanced(from: first, to: second), from: deck)
+        h.engine.handle(.itemFailed(second, URLError(.networkConnectionLost)), from: deck)
+
+        await waitUntil("the failure handled") { h.delegate.failures.contains { $0.error.itemID == next.id } }
+        XCTAssertEqual(h.delegate.failures.first?.willRetry, true)
+        XCTAssertEqual(h.delegate.changes.map(\.reason), [.requested, .ended])
+        XCTAssertNil(h.engine.failureBeforeCurrent)
     }
 
     /// The catalogue is wrong and the copy isn't whole: one reopen, then it's believed, so a wrong
@@ -205,7 +235,7 @@ final class ShortEndTests: EngineTestCase {
     }
 
     /// A segmented copy with only its first fragment available, until the source's gate opens.
-    private func arrivingCopy(id: String) async throws -> (item: PlayableItem, source: GatedSource, firstSeconds: Double) {
+    private func arrivingCopy(id: String, knownDuration: TimeInterval? = 12, catalogue: TimeInterval? = nil) async throws -> (item: PlayableItem, source: GatedSource, firstSeconds: Double) {
         let (initialization, segments) = try await FragmentedAAC.make(seconds: 12, segmentSeconds: 2)
         var file = initialization
         var firstEnd = 0
@@ -213,12 +243,26 @@ final class ShortEndTests: EngineTestCase {
             file.append(segment.data.dropFirst(try moofOffset(in: segment.data)))
             if index == 0 { firstEnd = file.count }
         }
-        let source = GatedSource(data: file, gate: firstEnd, knownDuration: 12)
+        let source = GatedSource(data: file, gate: firstEnd, knownDuration: knownDuration)
         let cache = try makeCache()
-        let item = PlayableItem(id: id, title: "A", artist: "A", source: .asset {
+        let item = PlayableItem(id: id, title: "A", artist: "A", duration: catalogue, source: .asset {
             cache.makeAsset(for: AudioCacheKey(rawValue: id), source: source)
         })
         return (item, source, segments[0].duration)
+    }
+
+    /// The rest of the song was refused while it opened, and can be had since: AVFoundation doesn't
+    /// ask again by itself, and stood still with all of it on disk (log of 2026-12-24).
+    func testASongRefusedWhileItOpenedPlaysOnOnceItsBytesCanBeHad() async throws {
+        let (item, source, firstSeconds) = try await arrivingCopy(id: "refused", knownDuration: nil, catalogue: 12)
+        source.fail(with: AudioCacheError.httpStatus(503, url: URL(string: "https://example.com/song")!))
+        let h = harness(queue: [item])
+        h.engine.load(item, playWhenReady: true)
+        await waitUntil("playing the audio it has", timeout: 20) { h.engine.position > 0.3 }
+        source.openGate()
+        await waitUntil("played on past what it had", timeout: 30) { h.engine.position > firstSeconds + 0.5 }
+        XCTAssertEqual(h.engine.currentItem?.id, item.id)
+        XCTAssertTrue(h.delegate.finished.isEmpty)
     }
 
     /// A preloaded copy slower than its bitrate, skipped to with its first fragment in hand. It

@@ -24,7 +24,8 @@ struct MusicVideoOverlay: View {
 
     var body: some View {
         let song = app.player.currentSong
-        let quality = app.settings.musicVideoQuality
+        // "Audio first" on a weak connection: no picture until the connection recovers.
+        let quality = app.extrasHeldForAudio ? .off : app.settings.musicVideoQuality
         ZStack {
             if let stream {
                 // Letterboxed on black in the sleeve, so the cover doesn't show around the edges.
@@ -127,6 +128,8 @@ final class MusicVideoUIView: UIView {
         item.preferredForwardBufferDuration = 8
         let player = AVPlayer(playerItem: item)
         player.isMuted = true
+        // The picture stays in the app: an AirPlay route is the song's.
+        player.allowsExternalPlayback = false
         player.automaticallyWaitsToMinimizeStalling = false
         player.preventsDisplaySleepDuringVideoPlayback = false
         playerLayer.player = player

@@ -82,16 +82,98 @@ final class SourcesScreenModelTests: XCTestCase {
         XCTAssertEqual(SourcesModel.statusLine(SourceConfig(kind: .youtube), health: nil), "Lossy · Full catalogue · Radio")
     }
 
-    /// Under a High ceiling addons are skipped: the row says so and the footer says what caps it.
+    /// Under a Medium ceiling addons are skipped (High asks them for their compressed copy): the row says so and the footer says what caps it.
     func testTheCeilingInForceSkipsSourcesItDoesNotPermit() {
         let addon = SourceConfig(id: "a", kind: .addon, label: "A", baseUrl: "https://a.test")
         let model = SourcesModel(registry: makeSettingsTestRegistry([addon]))
-        XCTAssertTrue(SourcesModel.skippedByQuality(addon, ceiling: .high))
+        XCTAssertTrue(SourcesModel.skippedByQuality(addon, ceiling: .medium))
+        XCTAssertFalse(SourcesModel.skippedByQuality(addon, ceiling: .high))
         XCTAssertFalse(SourcesModel.skippedByQuality(addon, ceiling: .lossless))
-        XCTAssertEqual(model.statusLine(addon, ceiling: .high, metered: true), L10n.sourceSkippedByQuality(L10n.mobileData, L10n.high))
-        XCTAssertTrue(model.footer(ceiling: .high).hasSuffix(L10n.sourcesQualityCapped))
+        XCTAssertEqual(model.statusLine(addon, ceiling: .medium, metered: true), L10n.sourceSkippedByQuality(L10n.mobileData, L10n.medium))
+        XCTAssertTrue(model.footer(ceiling: .medium).hasSuffix(L10n.sourcesQualityCapped))
+        XCTAssertFalse(model.footer(ceiling: .high).contains(L10n.sourcesQualityCapped))
         XCTAssertFalse(model.footer(ceiling: .lossless).contains(L10n.sourcesNoLossless))
         XCTAssertTrue(SourcesModel(registry: makeSettingsTestRegistry()).footer(ceiling: .lossless).hasSuffix(L10n.sourcesNoLossless))
+    }
+
+    /// The manifest says all is well while every search is refused, which is what the row used to
+    /// repeat (Edoardo's two Muzo accounts, 2026-12-26).
+    func testAnAddonAtItsLimitSaysSoWhileItsManifestStillAnswers() async throws {
+        SettingsStubURLProtocol.reply("addon.test/key/manifest.json", json: manifest)
+        SettingsStubURLProtocol.reply("addon.test/key/usage", json: #"{"remainingToday":61.75,"dailyLimit":100}"#)
+        SettingsStubURLProtocol.reply("addon.test/key/search", json: "{}", status: 429, headers: ["Retry-After": "3600"])
+        let addon = SourceConfig(id: "a", kind: .addon, label: "Test Addon", baseUrl: "https://addon.test/key")
+        let registry = makeSettingsTestRegistry([addon])
+        let model = SourcesModel(registry: registry)
+        XCTAssertEqual(model.addonState(addon)?.text, L10n.checking)
+
+        await model.refreshHealth()
+        await model.refreshAllowances()
+        XCTAssertEqual(model.addonState(addon)?.kind, .working)
+        XCTAssertEqual(model.addonState(addon)?.text, "\(L10n.addonStateActive) · \(L10n.addonStateLeft("61", "100"))")
+
+        _ = try await registry.instance("a")?.search("a song", limit: 5, waitForAll: true, tier: .lossless)
+        await model.refreshHealth()
+        let state = try XCTUnwrap(model.addonState(addon))
+        guard case .atLimit(let until?) = state.kind else { return XCTFail("\(state.kind)") }
+        XCTAssertEqual(until.timeIntervalSinceNow, 3_600, accuracy: 60)
+        XCTAssertEqual(state.text, "\(L10n.addonStateLimited) · \(L10n.addonStateRetry(AddonState.time(until)))")
+        XCTAssertFalse(model.isRejected(addon), "a limit is not a wrong address")
+        XCTAssertEqual(registry.addonsAtLimit()?.name, "Test Addon")
+    }
+
+    func testTheStateLineTellsALimitFromAnOutageAndARefusal() {
+        let spent = AddonActivity(atLimit: true, allowance: AddonAllowance(remainingToday: 0, dailyLimit: 100))
+        XCTAssertEqual(AddonState(health: .ok(detail: nil), activity: spent).text,
+                       "\(L10n.addonStateLimited) · \(L10n.addonStateLeft("0", "100"))")
+        XCTAssertEqual(AddonState(health: .unreachable("timed out"), activity: AddonActivity()).text, L10n.addonStateDown)
+        let back = Date().addingTimeInterval(300)
+        XCTAssertEqual(AddonState(health: .ok(detail: nil), activity: AddonActivity(downUntil: back)).text,
+                       "\(L10n.addonStateDown) · \(L10n.addonStateRetry(AddonState.time(back)))")
+        XCTAssertEqual(AddonState(health: .rejected("HTTP 401"), activity: spent).text, L10n.addonStateRefused)
+        // Off, or not an add-on: the row has no state line.
+        var off = SourceConfig(id: "a", kind: .addon, label: "A", baseUrl: "https://a.test")
+        off.enabled = false
+        let model = SourcesModel(registry: makeSettingsTestRegistry([off]))
+        XCTAssertNil(model.addonState(off))
+        XCTAssertNil(model.addonState(SourceConfig(kind: .youtube)))
+    }
+
+    /// The rows as the listener sees them, in Italian: working, at its limit, refused. Kept as a
+    /// picture with the results.
+    func testTheStateLinesArePictured() async throws {
+        let before = LanguageBundle.override
+        LanguageBundle.override = "it"
+        defer { LanguageBundle.override = before }
+        for (host, name) in [("muzo.test", "Muzo Data"), ("limit.test", "Muzo Data 2")] {
+            SettingsStubURLProtocol.reply("\(host)/manifest.json", json:
+                #"{"id":"com.test.\#(host)","name":"\#(name)","version":"1.0","resources":["search","stream"]}"#)
+        }
+        SettingsStubURLProtocol.reply("muzo.test/usage", json: #"{"remainingToday":61,"dailyLimit":100}"#)
+        SettingsStubURLProtocol.reply("limit.test/search", json: "{}", status: 429, headers: ["Retry-After": "3600"])
+        let registry = makeSettingsTestRegistry([
+            SourceConfig(id: "a", kind: .addon, label: "Muzo Data", baseUrl: "https://muzo.test"),
+            SourceConfig(id: "b", kind: .addon, label: "Muzo Data 2", baseUrl: "https://limit.test"),
+            SourceConfig(id: "c", kind: .addon, label: "Altro add-on", baseUrl: "https://gone.test"),
+        ])
+        _ = try await registry.instance("b")?.search("a song", limit: 5, waitForAll: true, tier: .lossless)
+        let model = SourcesModel(registry: registry)
+        await model.refreshHealth()
+        await model.refreshAllowances()
+        XCTAssertEqual(model.addonState(registry.config("a")!)?.kind, .working)
+        XCTAssertEqual(model.addonState(registry.config("c")!)?.kind, .refused)
+
+        let host = settingsHostAndLayOut(NavigationStack {
+            SourcesList(model: model, metered: false, editing: .constant(nil),
+                        editingLibrary: .constant(nil), confirmJioSaavn: .constant(false), tester: { _, _ in })
+        }.settingsTestEnvironment(makeSettingsTestApp(settings: makeSettingsTestSettings())))
+        let image = UIGraphicsImageRenderer(bounds: host.view.bounds).image { _ in
+            host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+        }
+        let picture = XCTAttachment(image: image)
+        picture.name = "sources-state-it"
+        picture.lifetime = .keepAlways
+        add(picture)
     }
 
     func testAnAddonCanBeSwitchedOffAndYouTubeCannot() {

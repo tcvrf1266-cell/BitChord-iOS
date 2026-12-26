@@ -33,6 +33,10 @@ final class AddonClient: @unchecked Sendable {
     let baseUrl: String
 
     private let session: URLSession
+    /// Where every request sent (and every one held back) is counted for the day.
+    private let usage: AddonUsageLedger
+    /// The `quality` value the listener chose for this addon, or nil for the best it lists.
+    private let pickedQuality: String?
     private let atmosWanted: @Sendable () async -> Bool
     private let manifests: SharedCalls<AddonManifest>
     private let searches: SharedCalls<AddonSearchResponse>
@@ -50,6 +54,21 @@ final class AddonClient: @unchecked Sendable {
     private var cooldownUntil: Date = .distantPast
     /// Cooldowns in a row without an answer in between; each doubles the next.
     private var cooldownStrikes = 0
+    /// Why the addon is being left alone: what a call refused during the cooldown reports.
+    private var cooldownReason = AddonClient.rateLimited
+    /// Set when a 429 sends the addon into a cooldown, cleared by the next search or stream it
+    /// answers. Outlasts the cooldown on purpose: an account whose daily quota is gone answers 404
+    /// to streams it holds, so asking it first again every five minutes cost those songs their FLAC
+    /// while the second account had them (log 2026-12-26). See ``SourceRegistry/accountTurns(_:)``.
+    private var atLimit = false
+    /// When the limit ends, as `Retry-After` put it: not capped, unlike the cooldown.
+    private var statedLimitEnd: Date?
+    /// The day's quota as `/usage` last told it, and when; `offersUsage` false once it said it has none.
+    private var allowance: (at: Date, value: AddonAllowance)?
+    private var allowanceAskedAt: Date = .distantPast
+    private var offersUsage = true
+    /// Origin-down answers in a row (see `originDown`); the second sends the addon into a cooldown.
+    private var downStrikes = 0
     /// The derived request parameters, per tier, with when they were derived. See `settings(for:)`.
     private var settingsMemo: [String: (at: Date, params: [(String, String)])] = [:]
     /// Long enough to cover one resolve's burst of settings calls, short enough that a fresh
@@ -59,10 +78,14 @@ final class AddonClient: @unchecked Sendable {
     init(
         baseUrl rawBaseUrl: String,
         session: URLSession,
+        usage: AddonUsageLedger = .shared,
+        pickedQuality: String? = nil,
         atmosWanted: @escaping @Sendable () async -> Bool
     ) {
         baseUrl = Self.normalizeBase(rawBaseUrl)
         self.session = session
+        self.usage = usage
+        self.pickedQuality = pickedQuality
         self.atmosWanted = atmosWanted
         let log: @Sendable (String) -> Void = { SourcesLog.d($0) }
         manifests = SharedCalls(ttl: Self.manifestTTL, log: log)
@@ -154,7 +177,10 @@ final class AddonClient: @unchecked Sendable {
     /// The addon's declared defaults go on first, because that is what the reference host sends
     /// when the user changed nothing. Then `quality` is set to what is actually being asked for,
     /// negotiated against the addon's own option list when it enumerates one (an addon whose
-    /// options are `high|normal|low` understands none of `LOSSLESS/HIGH/LOW`). The manifest is read
+    /// options are `high|normal|low` understands none of `LOSSLESS/HIGH/LOW`). A lossless request
+    /// carries the listener's own pick instead, while the addon still lists it: one it dropped would
+    /// land on its fallback. Below Lossless the request says what a file may cost, and a pick doesn't
+    /// overrule that (Android `settingsFor`). The manifest is read
     /// best-effort: a briefly unreachable manifest costs a tier hint, not the search. Last comes the
     /// `atmos` hint.
     private func settings(for tier: String) async -> [(String, String)] {
@@ -193,7 +219,8 @@ final class AddonClient: @unchecked Sendable {
            Date().timeIntervalSince(memo.at) < Self.settingsMemoLifetime {
             return memo.params
         }
-        let declared = (try? await manifest().get())?.settings ?? []
+        let known = try? await manifest().get()
+        let declared = known?.settings ?? []
         var params: [(String, String)] = []
         func set(_ key: String, _ value: String) {
             if let index = params.firstIndex(where: { $0.0 == key }) {
@@ -208,13 +235,16 @@ final class AddonClient: @unchecked Sendable {
         }
         if tier.nonBlank != nil {
             let quality = declared.first { $0.key == Self.qualityKey }
-            set(Self.qualityKey, Self.matchTier(tier, options: quality?.options ?? [], labels: quality?.optionLabels ?? [:]) ?? tier)
+            let options = quality?.options ?? []
+            let picked = tier == Self.tierLossless ? pickedQuality.flatMap { known == nil || options.contains($0) ? $0 : nil } : nil
+            set(Self.qualityKey, picked ?? Self.matchTier(tier, options: options, labels: quality?.optionLabels ?? [:]) ?? tier)
         }
         // Once per manifest read: whether this addon says anything about immersive audio at all,
         // the first thing to look at when Dolby Atmos never arrives from it.
         let atmos = declared.first { $0.key == Self.atmosKey }
         SourcesLog.d("addon \(Self.redact(baseUrl)) settings for \(tier.nonBlank ?? "any tier"): "
-            + "quality=\(params.first { $0.0 == Self.qualityKey }?.1 ?? "-"), atmos "
+            + "quality=\(params.first { $0.0 == Self.qualityKey }?.1 ?? "-") "
+            + "of \(declared.first { $0.key == Self.qualityKey }?.options ?? []) (picked \(pickedQuality ?? "automatic")), atmos "
             + (atmos.map { "declared (default \($0.defaultValue ?? "none"), options \($0.options))" } ?? "not declared; the auto hint is sent when Atmos is on"))
         quietLock.withLock { settingsMemo[tier] = (Date(), params) }
         return params
@@ -266,13 +296,19 @@ final class AddonClient: @unchecked Sendable {
         let started = ContinuousClock.now
         // The host and the endpoint (`/search`, `/stream/<id>`), never the token-bearing base path.
         let call = Self.redact(url.absoluteString) + endpoint(of: url)
+        let trace = CallTrace()
         do {
-            let data = try await body(url)
+            let data = try await body(url, trace: trace)
             let decoded = try JSONDecoder().decode(T.self, from: data)
             SourcesLog.d("  ✓ addon call \(call) answered in \(TrackLog.ms(since: started))ms")
             return .success(decoded)
         } catch {
-            if !(error is CancellationError), (error as? AddonError) != .notFound {
+            if !trace.sent {
+                // Held back by a cooldown: the addon never saw it, so it cost nothing.
+                if !(error is CancellationError) {
+                    SourcesLog.d("  · addon call not sent \(call): \(error.localizedDescription) (cooling down)")
+                }
+            } else if !(error is CancellationError), (error as? AddonError) != .notFound {
                 // A miss is not worth a line; everything else is — this is the only place that
                 // knows why an addon didn't answer.
                 SourcesLog.w("  ✗ addon call failed \(call) after \(TrackLog.ms(since: started))ms: \(error.localizedDescription)")
@@ -290,33 +326,78 @@ final class AddonClient: @unchecked Sendable {
     /// One GET, with the addon's own back-pressure honoured. A 429 is waited out rather than
     /// surfaced (every caller reads a failure as "doesn't have the track", which is wrong for a
     /// busy addon); `Retry-After` is believed, otherwise the wait doubles, both capped.
-    private func body(_ url: URL) async throws -> Data {
+    private func body(_ url: URL, trace: CallTrace) async throws -> Data {
         var attempt = 0
+        let host = URL(string: baseUrl)?.host ?? "?"
+        let callName = AddonUsageLedger.callName(endpoint(of: url))
         while true {
-            let (wait, coolingDown) = quietLock.withLock { (quietUntil.timeIntervalSinceNow, cooldownUntil > Date()) }
-            if coolingDown { throw AddonError.unavailable(Self.rateLimited) }
+            let (wait, coolingDown, reason) = quietLock.withLock { (quietUntil.timeIntervalSinceNow, cooldownUntil > Date(), cooldownReason) }
+            if coolingDown {
+                usage.record(host: host, call: callName, outcome: .notSent)
+                throw AddonError.unavailable(reason)
+            }
             if wait > 0 { try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
 
             var request = URLRequest(url: url)
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             request.setValue(BitChordHTTP.UserAgent.addon, forHTTPHeaderField: "User-Agent")
             request.timeoutInterval = Self.callTimeout
-            let (data, response) = try await withDeadline(Self.callTimeout) { [session, request] in
-                try await session.data(for: request)
+            trace.sent = true
+            let answer: (Data, URLResponse)
+            do {
+                answer = try await withDeadline(Self.callTimeout) { [session, request] in
+                    try await session.data(for: request)
+                }
+            } catch {
+                let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
+                usage.record(host: host, call: callName, outcome: cancelled ? .cancelled : .failed)
+                throw error
             }
+            let (data, response) = answer
             let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+            usage.record(host: host, call: callName, outcome: .of(status: status))
             switch status {
             case 200..<300:
-                quietLock.withLock { cooldownStrikes = 0 }
+                quietLock.withLock {
+                    downStrikes = 0
+                    // The manifest goes on answering while searches are refused: it says nothing
+                    // about the limit.
+                    if callName != Self.manifestCall {
+                        cooldownStrikes = 0
+                        atLimit = false
+                        statedLimitEnd = nil
+                    }
+                }
                 guard let text = String(data: data, encoding: .utf8), text.nonBlank != nil else {
                     throw AddonError.rejected("Empty response")
                 }
                 return data
             case 404:
+                if let words = refusalWords(in: data) {
+                    SourcesLog.d("  · addon \(host) said of its 404 to /\(callName): \(words)")
+                }
                 throw AddonError.notFound
             // A 5xx is a bad minute and will be tried again next track; a 4xx is the app asking for
             // something it will never be given. The Sources screen renders the two differently.
             case 500...:
+                // The server behind the addon unreachable (Cloudflare's 521/522/523, a gateway's
+                // 502/504): every call failed the same way for minutes at a time (328 of them in the
+                // logs of 2026-12-09 to 12), each one adding a wait to a track's lookup. Twice in a
+                // row leaves the addon alone like a long 429 does.
+                if Self.originDown.contains(status) {
+                    let pause = quietLock.withLock { () -> TimeInterval? in
+                        downStrikes += 1
+                        guard downStrikes >= 2 else { return nil }
+                        cooldownStrikes = min(cooldownStrikes + 1, 4)
+                        let pause = Self.cooldown(stated: nil, strikes: cooldownStrikes)
+                        cooldownUntil = max(cooldownUntil, Date().addingTimeInterval(pause))
+                        cooldownReason = Self.serverDown
+                        return pause
+                    }
+                    if let pause {
+                        SourcesLog.d("addon \(URL(string: baseUrl)?.host ?? "?") is unreachable (HTTP \(status)); left alone for \(Int(pause)) s")
+                    }
+                }
                 throw AddonError.unavailable("HTTP \(status)")
             case 429:
                 let header = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After")
@@ -332,9 +413,14 @@ final class AddonClient: @unchecked Sendable {
                         cooldownStrikes = min(cooldownStrikes + 1, 4)
                         let pause = Self.cooldown(stated: stated, strikes: cooldownStrikes)
                         cooldownUntil = max(cooldownUntil, Date().addingTimeInterval(pause))
+                        cooldownReason = Self.rateLimited
+                        atLimit = true
+                        statedLimitEnd = stated.map { Date().addingTimeInterval($0) }
                         return pause
                     }
-                    SourcesLog.d("addon \(URL(string: baseUrl)?.host ?? "?") is rate limiting; left alone for \(Int(pause)) s")
+                    SourcesLog.d("addon \(URL(string: baseUrl)?.host ?? "?") is rate limiting; left alone for \(Int(pause)) s"
+                        + " (Retry-After \(stated.map { "\(Int(min($0, 1e9))) s" } ?? "not stated")"
+                        + (refusalWords(in: data).map { "; it said: \($0)" } ?? "") + ")")
                     throw AddonError.unavailable(Self.rateLimited)
                 }
             default:
@@ -343,15 +429,33 @@ final class AddonClient: @unchecked Sendable {
         }
     }
 
+    /// The `error` an addon wrote in a refusal, for the log: whether a 404 means "not held" or an
+    /// account that has run out is something only its own words say. Cut short, and with this
+    /// addon's path, which carries the listener's key, taken out.
+    private func refusalWords(in data: Data) -> String? {
+        struct Refusal: Decodable { let error: String }
+        guard data.count < 4_096, var words = (try? JSONDecoder().decode(Refusal.self, from: data))?.error.nonBlank else { return nil }
+        for part in URL(string: baseUrl)?.path.split(separator: "/") ?? [] where part.count > 3 {
+            words = words.replacingOccurrences(of: part, with: "***")
+        }
+        return String(words.prefix(160))
+    }
+
     /// Seconds to wait after a 429, from the header when it sent one.
     static func retryAfter(_ header: String?, attempt: Int) -> TimeInterval {
         let backoff = backoffBase * Double(1 << attempt)
         return min(max(statedRetryAfter(header) ?? backoff, backoffBase), backoffCap)
     }
 
-    /// `Retry-After` in seconds, when it is a number (an HTTP date reads as unstated).
-    static func statedRetryAfter(_ header: String?) -> TimeInterval? {
-        header.flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }.flatMap { $0 >= 0 ? $0 : nil }
+    /// `Retry-After` in seconds, whether it was sent as a number or as an HTTP date (Android 1.12).
+    static func statedRetryAfter(_ header: String?, now: Date = Date()) -> TimeInterval? {
+        guard let value = header?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return nil }
+        if let seconds = Double(value) { return seconds.isFinite && seconds >= 0 ? seconds : nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return formatter.date(from: value).map { max($0.timeIntervalSince(now), 0) }
     }
 
     /// How long a rate-limiting addon is left alone: what it asked for, else 30 s doubling with each
@@ -359,6 +463,76 @@ final class AddonClient: @unchecked Sendable {
     static func cooldown(stated: TimeInterval?, strikes: Int) -> TimeInterval {
         let doubling = cooldownBase * Double(1 << max(strikes - 1, 0))
         return min(max(stated ?? doubling, cooldownBase), cooldownCap)
+    }
+
+    /// In a cooldown after a rate limit (or a run of server errors): calls fail at once until it ends.
+    var isResting: Bool { quietLock.withLock { cooldownUntil > Date() } }
+
+    /// Its last word was a rate limit that, as far as anyone said, still stands.
+    var isAtLimit: Bool { quietLock.withLock { limitStands(Date()) } }
+
+    /// Call with `quietLock` held.
+    private func limitStands(_ now: Date) -> Bool {
+        atLimit && (statedLimitEnd.map { $0 > now } ?? true || cooldownUntil > now)
+    }
+
+    /// How it has been answering, without asking it anything.
+    func activity(now: Date = Date()) -> AddonActivity {
+        quietLock.withLock {
+            var activity = AddonActivity()
+            if let allowance, AddonUsageLedger.dayKey(allowance.at) == AddonUsageLedger.dayKey(now) {
+                activity.allowance = allowance.value
+            }
+            let resting = cooldownUntil > now
+            if resting, cooldownReason == Self.serverDown {
+                activity.downUntil = cooldownUntil
+            } else if atLimit, resting || statedLimitEnd.map({ $0 > now }) ?? false {
+                activity.atLimit = true
+                activity.limitEnds = [statedLimitEnd, resting ? cooldownUntil : nil].compactMap { $0 }.max()
+            } else if activity.allowance?.isSpent == true {
+                activity.atLimit = true
+            }
+            return activity
+        }
+    }
+
+    // MARK: Allowance
+
+    /// Asks `/usage` what is left of the day, at most once a minute, and never again (until the
+    /// source is edited) once the addon said it has no such thing. Outside ``body(_:trace:)``: it is
+    /// asked while searches are refused too, which is when it matters, and its own failure says
+    /// nothing about searches.
+    func refreshAllowance() async {
+        let due = quietLock.withLock { () -> Bool in
+            guard offersUsage, Date().timeIntervalSince(allowanceAskedAt) >= Self.allowanceInterval else { return false }
+            allowanceAskedAt = Date()
+            return true
+        }
+        guard due, let url = endpoint([Self.usageCall], []) else { return }
+        var request = URLRequest(url: url)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(BitChordHTTP.UserAgent.addon, forHTTPHeaderField: "User-Agent")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = Self.allowanceTimeout
+        let host = url.host ?? "?"
+        do {
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+            usage.record(host: host, call: Self.usageCall, outcome: .of(status: status))
+            if status == 429 || status >= 500 { return }
+            guard (200..<300).contains(status), let told = try? JSONDecoder().decode(AddonAllowance.self, from: data) else {
+                quietLock.withLock { offersUsage = false; allowance = nil }
+                SourcesLog.d("addon \(host) doesn't say what is left of the day (HTTP \(status))")
+                return
+            }
+            quietLock.withLock { allowance = (Date(), told) }
+            SourcesLog.d("addon \(host) has \(told.remainingToday) of \(told.dailyLimit) left today")
+        } catch {
+            let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
+            usage.record(host: host, call: Self.usageCall, outcome: cancelled ? .cancelled : .failed)
+            // The screen closed before the answer: the next opening may ask at once.
+            if cancelled { quietLock.withLock { allowanceAskedAt = .distantPast } }
+        }
     }
 
     // MARK: Lifecycle
@@ -372,6 +546,13 @@ final class AddonClient: @unchecked Sendable {
             quietUntil = .distantPast
             cooldownUntil = .distantPast
             cooldownStrikes = 0
+            downStrikes = 0
+            cooldownReason = Self.rateLimited
+            atLimit = false
+            statedLimitEnd = nil
+            allowance = nil
+            allowanceAskedAt = .distantPast
+            offersUsage = true
             settingsMemo = [:]
         }
     }
@@ -389,7 +570,7 @@ final class AddonClient: @unchecked Sendable {
     static let tierHigh = "HIGH"
     static let tierLow = "LOW"
 
-    private static let qualityKey = "quality"
+    static let qualityKey = "quality"
     private static let atmosKey = "atmos"
     private static let atmosAuto = "auto"
     private static let losslessWords = ["lossless", "flac", "hifi", "hi-res", "hires", "max", "best"]
@@ -434,7 +615,14 @@ final class AddonClient: @unchecked Sendable {
     private static let backoffCap: TimeInterval = 8
     private static let cooldownBase: TimeInterval = 30
     private static let cooldownCap: TimeInterval = 5 * 60
+    private static let manifestCall = "manifest"
+    private static let usageCall = "usage"
+    private static let allowanceInterval: TimeInterval = 60
+    private static let allowanceTimeout: TimeInterval = 8
     static let rateLimited = "This addon is rate limiting BitChord"
+    static let serverDown = "This addon's server is unreachable for now"
+    /// Statuses that mean the addon's own server can't be reached, not that the request was bad.
+    static let originDown: Set<Int> = [502, 504, 520, 521, 522, 523, 524, 530]
     /// A ceiling on the whole call: a server dribbling a byte at a time never trips an idle timeout.
     /// The spec asks addons to answer search in under 5 s and streams in under 3.
     static let callTimeout: TimeInterval = 20
@@ -499,4 +687,9 @@ func withDeadline<T: Sendable>(_ seconds: TimeInterval, _ operation: @escaping @
         guard let first = try await group.next() else { throw URLError(.timedOut) }
         return first
     }
+}
+
+/// Whether a call got as far as sending a request, which is what decides how its failure is logged.
+private final class CallTrace: @unchecked Sendable {
+    var sent = false
 }

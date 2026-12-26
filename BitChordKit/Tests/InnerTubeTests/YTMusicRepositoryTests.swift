@@ -142,6 +142,26 @@ final class YTMusicRepositoryTests: XCTestCase {
         XCTAssertEqual(stub.requests(to: "browse").count, 3)
     }
 
+    /// The titles of its shelves are read, not shown: English whatever the app's language.
+    func testAMoodsShelvesAreAskedForInEnglishOnce() async throws {
+        onBrowse("FEmusic_moods_and_genres_category", params: "SAD", body: Self.home(shelves: [("Feeling sad", ["eeeeeeeeeee"])]))
+        let shelves = try await repository.moodGenreShelves(named: "Sad", params: "SAD")
+        XCTAssertEqual(shelves.map(\.title), ["Feeling sad"])
+        _ = try await repository.moodGenreShelves(named: "Sad", params: "SAD")
+        let asked = stub.requests(to: "browse")
+        XCTAssertEqual(asked.count, 1)
+        XCTAssertEqual(InnerTubeStub.body(of: asked[0]).o("context").o("client").s("hl"), "en")
+    }
+
+    /// YouTube gave Sad and Romance new ids in December 2026, and the old ones answer 404.
+    func testAMoodWhoseIdNoLongerAnswersIsFoundByItsName() async throws {
+        stub.stub.register(matching: { InnerTubeStub.bodyField("params", of: $0) == "OLD" }) { _ in .json("{}", status: 404) }
+        try stub.onBrowse("FEmusic_moods_and_genres", fixture: "moods_and_genres.json")
+        onBrowse("FEmusic_moods_and_genres_category", params: "ggMPOg1uX1JOQWZFeDByc2Jm", body: try Fixtures.text("mood_chill.json"))
+        let shelves = try await repository.moodGenreShelves(named: "chill", params: "OLD")
+        XCTAssertEqual(shelves.count, 13)
+    }
+
     // MARK: - Search
 
     func testEachFilterSendsItsParamsAndVideosOnlyAppearUnderVideos() async throws {
@@ -170,6 +190,15 @@ final class YTMusicRepositoryTests: XCTestCase {
         XCTAssertEqual(rows, page.rows)
     }
 
+    func testASpokenRequestSearchesTheSongsAndReadsTheirCounts() async throws {
+        try stub.on("search", fixture: "search_songs.json")
+        let matches = try await repository.songMatches(query: "daft punk")
+        XCTAssertEqual(InnerTubeStub.bodyField("params", of: try XCTUnwrap(stub.requests(to: "search").first)), SearchFilter.songs.params)
+        XCTAssertEqual(matches.first?.plays, 1_200_000_000)
+        let rows = try await repository.search(query: "daft punk", filter: .songs)
+        XCTAssertEqual(matches.map { SearchResult.track($0.song) }, rows, "the songs the Songs tab lists")
+    }
+
     func testSearchContinuationPages() async throws {
         try stub.on("search", fixture: "search_songs_continuation.json")
         let page = try await repository.searchContinuation(token: "NEXT", filter: .songs)
@@ -181,8 +210,11 @@ final class YTMusicRepositoryTests: XCTestCase {
     func testSuggestions() async throws {
         try stub.on("music/get_search_suggestions", fixture: "search_suggestions.json")
         let suggestions = try await repository.searchSuggestions(input: "daft p")
-        XCTAssertEqual(suggestions.first, "daft punk")
-        XCTAssertEqual(suggestions.count, 6)
+        XCTAssertEqual(suggestions.queries.first, "daft punk")
+        XCTAssertEqual(suggestions.queries.count, 6)
+        XCTAssertEqual(suggestions.rows.first?.browseItem?.title, "Daft Punk", "the rows listed beside the completions")
+        XCTAssertEqual(suggestions.rows.compactMap(\.trackSong).map(\.title).first, "Instant Crush (feat. Julian Casablancas)")
+        XCTAssertEqual(suggestions.rows.compactMap(\.trackSong).first?.artist, "Daft Punk, Julian Casablancas")
     }
 
     func testTypeaheadIsAMusicOnlyAnonymousSearch() async throws {
@@ -196,6 +228,20 @@ final class YTMusicRepositoryTests: XCTestCase {
         XCTAssertEqual(InnerTubeStub.bodyField("query", of: request), "daft punk")
         XCTAssertNil(InnerTubeStub.bodyField("params", of: request), "a plain search, with no filter")
         XCTAssertNil(request.value(forHTTPHeaderField: "Cookie"))
+    }
+
+    /// An upload with no catalogue release is findable while typing when YouTube Music leads with it.
+    func testTypeaheadKeepsAVideoOnlyWhereItLeads() async throws {
+        func row(_ id: String, _ kind: String) -> String {
+            #"{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"\#(id)"},"flexColumns":["#
+                + #"{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"\#(id)"}]}}},"#
+                + #"{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"\#(kind)"},{"text":" • "},{"text":"Someone"}]}}}]}}"#
+        }
+        let card = #"{"musicCardShelfRenderer":{"onTap":{"watchEndpoint":{"videoId":"lead"}},"title":{"runs":[{"text":"Diss"}]},"#
+            + #""subtitle":{"runs":[{"text":"Video"},{"text":" • "},{"text":"Someone"},{"text":" • "},{"text":"3:00"}]}}}"#
+        stub.on("search", "{\"contents\":[\(card),\(row("other", "Video")),\(row("song", "Song"))]}")
+        let page = try await repository.searchTypeahead(input: "diss")
+        XCTAssertEqual(page.rows.compactMap(\.trackSong).map(\.videoId), ["lead", "song"])
     }
 
     // MARK: - Pages

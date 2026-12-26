@@ -156,6 +156,10 @@ enum AppSheet: Identifiable, Hashable {
     case googleSignIn
     /// Five questions that set up the sound, offered once after sign-in (and from Settings).
     case listeningQuiz
+    /// The profile on every device: offered once after sign-in, and opened from Settings.
+    case profileSync
+    /// The listener's other devices: pairing, names, and which one plays.
+    case connectDevices
     /// A party invite opened from a link, awaiting confirmation on the Listen Together screen.
     case partyInvite(code: String, server: String?)
 
@@ -173,6 +177,8 @@ enum AppSheet: Identifiable, Hashable {
         case .profileSwitcher: return "profileSwitcher"
         case .googleSignIn: return "googleSignIn"
         case .listeningQuiz: return "listeningQuiz"
+        case .profileSync: return "profileSync"
+        case .connectDevices: return "connectDevices"
         case .partyInvite(let code, _): return "party:\(code)"
         }
     }

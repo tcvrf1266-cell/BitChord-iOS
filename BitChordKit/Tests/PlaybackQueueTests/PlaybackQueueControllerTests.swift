@@ -157,6 +157,38 @@ final class PlaybackQueueControllerTests: XCTestCase {
         XCTAssertEqual(controller.state.ids, ["now", "swiped-2", "u1", "swiped-1"])
     }
 
+    func testWithoutNoDuplicatesASongCanBeQueuedTwice() {
+        controller.setItems([testSong("now"), testSong("a"), testSong("b")], startIndex: 0)
+        controller.addToQueue(testSong("a"))
+        XCTAssertEqual(controller.state.ids, ["now", "a", "a", "b"])
+    }
+
+    func testNoDuplicatesMovesAnUpcomingSongToWhereItIsAdded() {
+        settings.queueNoDuplicates = true
+        controller.setItems([testSong("now"), testSong("a"), testSong("b"), testSong("c")], startIndex: 0)
+        recorder.reset()
+        XCTAssertEqual(controller.playNext(testSong("c")), .added(count: 1))
+        XCTAssertEqual(controller.state.ids, ["now", "c", "a", "b"])
+        XCTAssertEqual(controller.state.currentIndex, 0)
+        XCTAssertEqual(controller.state.currentSong?.videoId, "now")
+        XCTAssertTrue(recorder.changes.isEmpty, "the playing entry is untouched")
+    }
+
+    func testNoDuplicatesNeverQueuesThePlayingSongAgain() {
+        settings.queueNoDuplicates = true
+        controller.setItems([testSong("now"), testSong("a")], startIndex: 0)
+        XCTAssertEqual(controller.addToQueue(testSong("now")), .ignored)
+        XCTAssertEqual(controller.state.ids, ["now", "a"])
+    }
+
+    func testNoDuplicatesKeepsHistoryAndDropsRepeatsWithinTheAddedList() {
+        settings.queueNoDuplicates = true
+        controller.setItems([testSong("old"), testSong("now"), testSong("a")], startIndex: 1)
+        controller.queueSongs([testSong("old"), testSong("x"), testSong("x"), testSong("a")], next: false)
+        XCTAssertEqual(controller.state.ids, ["old", "now", "old", "x", "a"])
+        XCTAssertEqual(controller.state.currentIndex, 1)
+    }
+
     func testAPartyQueueHoldsAtMostTwentyFiveUpcomingTracks() {
         controller.setItems([testSong("now")] + (1...23).map { testSong("p\($0)") }, startIndex: 0)
         controller.party = AutoplayPartyContext(code: "ABC123", yourMemberId: "me", members: [.init(memberId: "me", isHost: true)], partyAutoplayEnabled: false)

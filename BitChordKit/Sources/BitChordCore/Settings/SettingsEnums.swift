@@ -9,7 +9,8 @@ import Foundation
 /// On the YouTube path Medium, High and Lossless all mean "the best available format"; what tells
 /// them apart is which other sources may answer *before* YouTube is asked (``permits(_:)``):
 /// - Lossless: the user's addons and JioSaavn both asked.
-/// - High: addons skipped, JioSaavn asked.
+/// - High: the user's addons asked for their high (compressed) rendition, and JioSaavn. Android
+///   skips addons here, which left High without JioSaavn playing exactly what Medium does.
 /// - Medium and Low: both skipped; YouTube alone, capped at ``maxKbps``.
 public enum AudioQuality: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
     case low = "LOW"
@@ -35,7 +36,7 @@ public enum AudioQuality: String, Codable, Hashable, Sendable, CaseIterable, Ide
         switch self {
         case .low: return "~64 kbps · smallest download"
         case .medium: return "Best available from YouTube"
-        case .high: return "JioSaavn up to 320kbps, YouTube fallback"
+        case .high: return "Your addons + JioSaavn at 256 to 320 kbps, YouTube fallback"
         case .lossless: return "Your addons + JioSaavn, bit-exact where available"
         }
     }
@@ -61,9 +62,9 @@ public enum AudioQuality: String, Codable, Hashable, Sendable, CaseIterable, Ide
         case .lossless:
             return true
         case .high:
-            // No lossless answer is wanted, and a source that can serve one is the slow half of the
-            // list: an addon fronting several catalogues walks them all before answering.
-            return !kind.canServeLossless
+            // Legacy modules stay out: one fronts several catalogues and walks them all before
+            // answering. An addon is one request, and is asked for its high rendition by name.
+            return kind == .addon || !kind.canServeLossless
         case .medium, .low:
             return kind == .youtube
         }

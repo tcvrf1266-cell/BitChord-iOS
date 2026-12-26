@@ -3,6 +3,9 @@ import AVFoundation
 import BitChordCore
 import os
 import Playback
+#if targetEnvironment(macCatalyst)
+import CoreAudio // Where the Mac keeps UnsafeMutableAudioBufferListPointer.
+#endif
 
 // Plugs the AudioDSP chain into the engine's processing tap (Playback report: "DSP"), one chain
 // per deck, and maps the listener's settings onto it.
@@ -36,36 +39,74 @@ final class StreamFactsBook: @unchecked Sendable {
 
     /// YouTube's figure per video id, whichever copy plays: an add-on's FLAC carries none of its
     /// own, and a track replayed from disk after a relaunch resolves nothing. Kept on disk.
-    private let tracks: OSAllocatedUnfairLock<[String: Double]>
-    private let defaults: UserDefaults?
+    private struct TrackBook {
+        var figures: [String: Double]
+        /// Holds figures the disk doesn't have yet.
+        var dirty = false
+    }
+
+    private let tracks: OSAllocatedUnfairLock<TrackBook>
+    /// Writes the book when it is dirty; nil for one kept in memory only.
+    private let save: (@Sendable () -> Void)?
+    private let writer = DispatchQueue(label: "com.music.bitchord.loudness", qos: .utility)
     static let tracksKey = "loudness_db_by_track"
     static let trackLimit = 5_000
 
     init(defaults: UserDefaults? = nil) {
-        self.defaults = defaults
-        tracks = OSAllocatedUnfairLock(initialState: defaults?.dictionary(forKey: Self.tracksKey) as? [String: Double] ?? [:])
+        let saved = defaults?.dictionary(forKey: Self.tracksKey) as? [String: Double] ?? [:]
+        let tracks = OSAllocatedUnfairLock(initialState: TrackBook(figures: saved))
+        self.tracks = tracks
+        guard let defaults else {
+            save = nil
+            return
+        }
+        // Holds the lock's state, not the book, so a save still waiting never keeps the book alive.
+        nonisolated(unsafe) let store = defaults
+        save = {
+            let figures: [String: Double]? = tracks.withLock { book in
+                guard book.dirty else { return nil }
+                book.dirty = false
+                return book.figures
+            }
+            if let figures { store.set(figures, forKey: Self.tracksKey) }
+        }
+    }
+
+    deinit { flushLoudness() }
+
+    /// Writes any figure still waiting for its save, before the app may be suspended.
+    func flushLoudness() {
+        guard let save else { return }
+        writer.sync(execute: save)
     }
 
     /// Records YouTube's figure for `videoId`. True when it's news, so a deck already playing the
     /// track without one can take it up.
+    ///
+    /// Saved a second later, off the caller's thread, with whatever else arrived meanwhile: the
+    /// whole book (up to ``trackLimit`` figures) used to be written on the way to every new song
+    /// (from K007-K/BitChord 1eda116).
     @discardableResult
     func noteLoudness(_ db: Double, forTrack videoId: String) -> Bool {
-        let snapshot: [String: Double]? = tracks.withLock { book in
-            guard book[videoId] != db else { return nil }
+        let (isNews, needsSave) = tracks.withLock { book -> (Bool, Bool) in
+            guard book.figures[videoId] != db else { return (false, false) }
             // ponytail: past the bound one arbitrary figure goes, not the oldest; an LRU if the
             // wrong one being forgotten ever matters.
-            if book.count >= Self.trackLimit, book[videoId] == nil, let victim = book.keys.first { book.removeValue(forKey: victim) }
-            book[videoId] = db
-            return book
+            if book.figures.count >= Self.trackLimit, book.figures[videoId] == nil, let victim = book.figures.keys.first {
+                book.figures.removeValue(forKey: victim)
+            }
+            book.figures[videoId] = db
+            let wasDirty = book.dirty
+            book.dirty = true
+            return (true, !wasDirty)
         }
-        guard let snapshot else { return false }
-        defaults?.set(snapshot, forKey: Self.tracksKey)
-        return true
+        if needsSave, let save { writer.asyncAfter(deadline: .now() + 1, execute: save) }
+        return isNews
     }
 
     /// Render-thread safe: never blocks.
     func trackLoudness(_ videoId: String) -> Double? {
-        tracks.withLockIfAvailable { $0[videoId] } ?? nil
+        tracks.withLockIfAvailable { $0.figures[videoId] } ?? nil
     }
 
     /// The figure for `item`: its own stream's, else its recording's.
@@ -104,7 +145,8 @@ extension AudioDSPSettings {
             ),
             spatialAudio: settings.spatialAudio,
             loudnessNormalization: settings.loudnessNormalization,
-            skipSilence: false
+            skipSilence: false,
+            karaoke: settings.karaoke
         )
     }
 }
@@ -137,6 +179,8 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
         let figure = loudnessDb ?? facts.loudness(for: item)
         _ = began.withLockIfAvailable { $0 = (item.trackID, figure != nil) }
         chain.loudness.setTrackLoudness(figure)
+        // A karaoke stem was made for one item's audio; this one waits for its own.
+        chain.vocals.detachStem()
     }
 
     /// The track this chain last began, and whether it had a figure then.
@@ -157,7 +201,8 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     }
 
     func process(_ buffers: UnsafeMutableAudioBufferListPointer, frameCount: Int, format: AudioTapFormat, timing: AudioTapTiming) {
-        chain.process(bufferList: buffers.unsafeMutablePointer, frameCount: frameCount, sourceFramePosition: timing.sourceFramePosition)
+        chain.process(bufferList: buffers.unsafeMutablePointer, frameCount: frameCount,
+                      sourceFramePosition: timing.sourceFramePosition, sourceFrameCount: timing.sourceFrameCount)
         if timing.isEndOfStream { chain.finish() }
     }
 
@@ -178,11 +223,60 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     /// this is false plays with no tap, so the pipeline dialog can honestly say "unaltered".
     func altersSignal(for item: PlayableItem, loudnessDb: Double?) -> Bool {
         let (settings, automix) = state.withLock { $0 }
+        if karaokeEngaged.withLock({ $0 }) { return true }
         return Self.alters(settings: settings, automix: automix, loudnessDb: loudnessDb ?? facts.loudness(for: item))
     }
 
+    /// Set once the karaoke slider leaves the centre, cleared when the next song starts it back
+    /// there: items opened in between keep their tap, so dragging the slider through the centre
+    /// never swaps a playing item's audio path.
+    private let karaokeEngaged = OSAllocatedUnfairLock(initialState: false)
+
+    /// Main actor. The karaoke slider (``VocalReducer/balance``), ramped on the audio thread.
+    func setKaraokeBalance(_ balance: Float) {
+        chain.vocals.balance = balance
+        if balance != 0 { karaokeEngaged.withLock { $0 = true } }
+    }
+
+    /// Main actor. A new song: the slider back at the centre, and items opened from now on play
+    /// as the other settings say (lossless with no tap again).
+    func releaseKaraoke() {
+        chain.vocals.balance = 0
+        karaokeEngaged.withLock { $0 = false }
+    }
+
+    /// Main actor. The separated voice of `trackID` for the karaoke slider's "Rapido" engine; only
+    /// the chain playing that track takes it, the other lets go of any it had. Nil lets go.
+    func setKaraokeStem(_ stem: VocalStemBuffer?, forTrack trackID: String?) {
+        let playing = began.withLock { $0?.trackID }
+        let mine = stem != nil && trackID != nil && playing == trackID
+        let current = chain.vocals.stem
+        if mine {
+            // Handed over again only when it changed or a new item detached it.
+            if current !== stem || chain.vocals.isStemDetached { chain.vocals.setStem(stem) }
+        } else if current != nil {
+            chain.vocals.setStem(nil)
+        } else {
+            chain.vocals.releaseRetiredStems()
+        }
+    }
+
+    /// Main actor. Whether this chain began `trackID` last with its stem attached and is reading it,
+    /// and when it last ran.
+    func karaokeStemState(forTrack trackID: String) -> (attached: Bool, fallback: VocalReducer.StemFallback, lastBlock: UInt64)? {
+        guard began.withLock({ $0?.trackID }) == trackID else { return nil }
+        let attached = chain.vocals.stem != nil && !chain.vocals.isStemDetached
+        return (attached, chain.vocals.stemFallback, chain.vocals.lastBlockTime)
+    }
+
+    /// Main actor. Frames played off centre on the separated voice and on the instant estimate
+    /// since the last call.
+    func takeKaraokeEngineFrames() -> (stem: Int64, estimate: Int64) {
+        chain.vocals.takeEngineFrames()
+    }
+
     static func alters(settings: AudioDSPSettings, automix: Bool, loudnessDb: Double?) -> Bool {
-        if settings.equalizer.isEnabled || settings.spatialAudio || automix { return true }
+        if settings.equalizer.isEnabled || settings.spatialAudio || settings.karaoke || automix { return true }
         let readout = LoudnessNormalizer.readout(enabled: settings.loudnessNormalization, loudnessDb: loudnessDb)
         if let gain = readout.gainDb, gain != 0 { return true }
         return false

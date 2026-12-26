@@ -218,12 +218,14 @@ public final class AudioOutputStatus: Observable, @unchecked Sendable {
     }
 
     /// Keeps the route half current: refreshes now and after every route or media-services change,
-    /// until the returned task is cancelled.
+    /// until the returned task is cancelled. Every refresh runs off the caller's thread: each
+    /// session read is a synchronous XPC round trip (173 ms measured on the main thread).
     @discardableResult
     public func followAudioSession(_ session: AVAudioSession = .sharedInstance()) -> Task<Void, Never> {
-        refreshFromAudioSession(session)
-        return Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification, object: session) {
+        Task.detached(priority: .utility) { [weak self] in
+            let changes = NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification, object: session)
+            self?.refreshFromAudioSession(session)
+            for await _ in changes {
                 guard let self else { return }
                 self.refreshFromAudioSession(session)
             }

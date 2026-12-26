@@ -1,3 +1,4 @@
+import Automix
 import BitChordCore
 import Lyrics
 import PlaybackPolicy
@@ -49,6 +50,7 @@ struct SettingsScreen: View {
     @State private var showingHiddenSongs = false
     @State private var pickingPalette = false
     @State private var editingLayout = false
+    @State private var askingAboutKaraokeModel = false
 
     var body: some View {
         let search = SettingsSearch(query)
@@ -120,17 +122,32 @@ struct SettingsScreen: View {
                 Button(quality.settingsLabel) { settings.musicVideoQuality = quality }
             }
         }
+        .confirmationDialog(L10n.karaokeHighQuality, isPresented: $askingAboutKaraokeModel, titleVisibility: .visible) {
+            switch app.karaokeModel.state {
+            case .notInstalled: Button(L10n.karaokeModelDownload) { app.karaokeModel.start() }
+            case .downloading: Button(L10n.karaokeModelCancel, role: .destructive) { app.karaokeModel.cancel() }
+            case .installed: Button(L10n.karaokeModelDelete, role: .destructive) { app.karaokeModel.delete() }
+            }
+        } message: {
+            switch app.karaokeModel.state {
+            case .notInstalled: Text(L10n.karaokeModelDownloadMessage)
+            case .downloading: EmptyView()
+            case .installed: Text(L10n.karaokeModelDeleteMessage)
+            }
+        }
         .sheet(isPresented: $pickingDirectSourceStream) { directSourceStreamSheet }
-        .sheet(isPresented: $showingHiddenSongs) { HiddenSongsSheet() }
-        .sheet(isPresented: $editingLayout) { TabLayoutEditor() }
+        .sheet(isPresented: $showingHiddenSongs) { HiddenSongsSheet().oledSheetBackground() }
+        .sheet(isPresented: $editingLayout) { TabLayoutEditor().oledSheetBackground() }
         .sheet(isPresented: $pickingPalette) {
             AccentPaletteSheet()
                 .presentationDetents([.medium, .large])
+                .oledSheetBackground()
         }
         .sheet(isPresented: $pickingLanguage) {
             AppLanguagePicker(selected: AppLanguage.current()) { language in
                 app.setLanguage(language.code)
             }
+            .oledSheetBackground()
         }
         // Asked before the picker opens rather than after a file is chosen: what is being
         // confirmed is that this device's own history is about to be replaced, whichever file.
@@ -160,16 +177,32 @@ struct SettingsScreen: View {
 
     // MARK: - State
 
+    /// Where the high-quality karaoke model stands: its size, how far the download is, installed.
+    private var karaokeModelValue: String {
+        switch app.karaokeModel.state {
+        case .notInstalled:
+            app.karaokeModel.failed ? L10n.karaokeModelRetry : Self.byteText(Int64(KaraokeVoiceModel.byteCount))
+        case .downloading(let fraction): fraction.formatted(.percent.precision(.fractionLength(0)))
+        case .installed: L10n.karaokeModelInstalled
+        }
+    }
+
     private var visibility: SettingsVisibility {
         SettingsVisibility(automix: settings.smartFadeEnabled,
                            animatedCanvas: settings.animatedCanvas,
                            syncedLyrics: settings.syncedLyrics,
                            alternateIcons: UIApplication.shared.supportsAlternateIcons,
-                           diagnosticLog: settings.keepDiagnosticLog)
+                           diagnosticLog: settings.keepDiagnosticLog,
+                           pureBlack: settings.pureBlack,
+                           karaokeModel: settings.karaokeSeparation || app.karaokeModel.state != .notInstalled,
+                           profileSync: app.profileSync.status != .unavailable,
+                           connectDevices: settings.connectDevices,
+                           settingsSync: app.profileSync.status != .connected)
     }
 
     private var backup: SettingsBackup {
-        SettingsBackup(settings: settings, stats: app.replayStats, searchHistory: app.searchHistory)
+        SettingsBackup(settings: settings, stats: app.replayStats, searchHistory: app.searchHistory,
+                       listeningIsShared: app.profileSync.sharesListening)
     }
 
     private static func read(_ url: URL) throws -> Data {
@@ -198,6 +231,13 @@ struct SettingsScreen: View {
                         badge: party.inParty && party.members.count > 1 ? "\(party.members.count)" : nil) {
                 router.open(.listenTogether)
             }
+
+        case .connectDevices:
+            SettingsToggleRow(symbol: "tv.and.hifispeaker.fill", title: L10n.connectDevices,
+                              subtitle: L10n.connectDevicesSubtitle, isOn: $settings.connectDevices)
+        case .connectDeviceList:
+            SettingsRow(title: L10n.connectDeviceList, subtitle: L10n.connectDeviceListSubtitle,
+                        value: app.connect.hub.speaker.peer?.name) { router.present(.connectDevices) }
 
         case .source:
             SettingsRow(symbol: "puzzlepiece.extension.fill", title: L10n.source, subtitle: L10n.sourcesSubtitle) {
@@ -294,6 +334,9 @@ struct SettingsScreen: View {
         case .sleepTimerFadeOut:
             SettingsToggleRow(symbol: "moon.zzz.fill", title: L10n.sleepTimerFadeOut,
                               subtitle: L10n.sleepTimerFadeOutSubtitle, isOn: $settings.sleepTimerFadeOut)
+        case .resumeInCar:
+            SettingsToggleRow(symbol: "car.fill", title: L10n.resumeInCar,
+                              subtitle: L10n.resumeInCarSubtitle, isOn: $settings.resumeInCar)
         case .spatialAudio:
             // Held off for the length of an Atmos track (the object mix is spatialized already);
             // said on the row because the switch stays where the listener left it.
@@ -308,6 +351,17 @@ struct SettingsScreen: View {
             SettingsRow(symbol: "slider.vertical.3", title: L10n.equalizer, subtitle: L10n.equalizerSubtitle) {
                 router.open(.equalizer)
             }
+        case .karaokeSeparation:
+            // Off by default: the slider works without it (the instant estimate), and the model
+            // costs CPU while the slider is off centre.
+            SettingsToggleRow(symbol: "music.mic", title: L10n.karaokeSeparation,
+                              subtitle: L10n.karaokeSeparationSubtitle, isOn: $settings.karaokeSeparation)
+        case .karaokeHighQuality:
+            // Never fetched by itself: the row asks first, says how much, and deletes it again.
+            SettingsRow(title: L10n.karaokeHighQuality, subtitle: L10n.karaokeHighQualitySubtitle,
+                        value: karaokeModelValue) { askingAboutKaraokeModel = true }
+                .padding(.leading, SettingsMetrics.textInset)
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 10, trailing: 16))
 
         case .tabLayout:
             SettingsRow(symbol: "square.grid.3x1.below.line.grid.1x2", title: L10n.layoutTitle, subtitle: L10n.layoutSubtitle) {
@@ -336,6 +390,12 @@ struct SettingsScreen: View {
                 .sensoryFeedback(.selection, trigger: settings.themeMode)
             }
             .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 14, trailing: 16))
+        case .pureBlack:
+            SettingsToggleRow(symbol: "moon.fill", title: L10n.pureBlack,
+                              subtitle: L10n.pureBlackSubtitle, isOn: $settings.pureBlack)
+        case .pureBlackPlayer:
+            SettingsToggleRow(symbol: "play.rectangle.fill", title: L10n.pureBlackPlayer,
+                              subtitle: L10n.pureBlackPlayerSubtitle, isOn: $settings.pureBlackPlayer)
         case .reduceAnimation:
             SettingsToggleRow(symbol: "circle.dashed", title: L10n.reduceAnimation,
                               subtitle: L10n.reduceAnimationSubtitle, isOn: $settings.reduceAnimation)
@@ -360,6 +420,9 @@ struct SettingsScreen: View {
             SettingsRow(symbol: "circle.hexagongrid.fill", title: L10n.playerTheme,
                         subtitle: settings.playerTheme.settingsDetail,
                         value: settings.playerTheme.settingsLabel) { pickingPlayerTheme = true }
+        case .audioFirst:
+            SettingsToggleRow(symbol: "waveform.badge.exclamationmark", title: L10n.audioFirst,
+                              subtitle: L10n.audioFirstSubtitle, isOn: $settings.audioFirst)
         case .animatedCoverArt:
             SettingsToggleRow(symbol: "play.square.stack", title: L10n.animatedCoverArt,
                               subtitle: L10n.animatedCoverArtSubtitle, isOn: $settings.animatedCanvas)
@@ -453,6 +516,12 @@ struct SettingsScreen: View {
         case .importData:
             SettingsRow(symbol: "square.and.arrow.down", title: L10n.importData,
                         subtitle: importStatus ?? L10n.importDataSubtitle) { confirmImport = true }
+        case .profileSync:
+            SettingsRow(symbol: "checkmark.icloud", title: L10n.profileSync, subtitle: L10n.profileSyncSubtitle,
+                        value: app.profileSync.status == .connected ? L10n.connected
+                            : app.profileSync.status == .needsReconnect ? L10n.profileSyncReconnect : nil) {
+                router.present(.profileSync)
+            }
         case .settingsSync:
             SettingsToggleRow(symbol: "arrow.triangle.2.circlepath", title: L10n.settingsSync,
                               subtitle: L10n.settingsSyncSubtitle, isOn: $settings.settingsSync)
@@ -467,6 +536,12 @@ struct SettingsScreen: View {
         case .dontRepeatSongs:
             SettingsToggleRow(symbol: "clock.arrow.circlepath", title: L10n.dontRepeatSongs,
                               subtitle: L10n.dontRepeatSongsSubtitle, isOn: $settings.dontRepeatSuggestions)
+        case .queueNoDuplicates:
+            SettingsToggleRow(symbol: "square.stack.3d.up.slash", title: L10n.queueNoDuplicates,
+                              subtitle: L10n.queueNoDuplicatesSubtitle, isOn: $settings.queueNoDuplicates)
+        case .shuffleLibraryWhenEmpty:
+            SettingsToggleRow(symbol: "shuffle", title: L10n.shuffleLibraryWhenEmpty,
+                              subtitle: L10n.shuffleLibraryWhenEmptySubtitle, isOn: $settings.shuffleLibraryWhenEmpty)
         case .hideVolumeBar:
             SettingsToggleRow(symbol: "speaker.slash", title: L10n.hideVolumeBar,
                               subtitle: L10n.hideVolumeBarSubtitle, isOn: $settings.hideVolumeBar)
@@ -497,8 +572,10 @@ struct SettingsScreen: View {
         case .shareDiagnosticLog:
             // Both files once the log has rotated. Turning the log on writes its first line at
             // once, so the current file is there to share even when this row was drawn before it.
-            let files = DiagnosticLog.shared.existingFileURLs
-            ShareLink(items: files.isEmpty ? [DiagnosticLog.shared.fileURL] : files) {
+            // Each part is copied under a name saying which IPA, which signature and when
+            // (bitchord_full_Enterprise_2026-12-12_16-43.log) only once the share is picked.
+            let parts = (0..<max(DiagnosticLog.shared.existingFileURLs.count, 1)).map(SharedDiagnosticLog.init)
+            ShareLink(items: parts, preview: { part in SharePreview(part.previewName) }) {
                 SettingsRow(symbol: "square.and.arrow.up", title: L10n.shareDiagnosticLog,
                             subtitle: L10n.shareDiagnosticLogSubtitle)
             }
@@ -529,7 +606,7 @@ struct SettingsScreen: View {
             title: L10n.audioQuality,
             subtitle: L10n.audioQualityConnection(target.title.lowercased(with: LanguageBundle.locale)),
             options: AudioQuality.allCases.reversed().map {
-                SettingsChoice(value: $0, label: $0.settingsLabel, detail: L10n.qualityHourly($0.detail, $0.hourly))
+                SettingsChoice(value: $0, label: $0.settingsLabel, detail: $0.settingsDetail)
             },
             selected: selected
         ) { quality in
@@ -651,6 +728,16 @@ extension AudioQuality {
         case .lossless: return L10n.lossless
         }
     }
+
+    /// What the rung plays and from where, then what an hour of it weighs.
+    var settingsDetail: String {
+        switch self {
+        case .low: return L10n.audioQualityLowDetail
+        case .medium: return L10n.audioQualityMediumDetail
+        case .high: return L10n.audioQualityHighDetail
+        case .lossless: return L10n.audioQualityLosslessDetail
+        }
+    }
 }
 
 extension DownloadQuality {
@@ -745,12 +832,12 @@ private struct SettingsColophon: View {
 
     private static var text: AttributedString {
         let links: [(String, String)] = [
-            ("GitHub", "https://github.com/kushagrasinghx/BitChord"),
+            ("GitHub", "https://github.com/TeamBitChord/BitChord"),
             ("Developer", "https://github.com/kushagrasinghx"),
             ("Discord", "https://discord.gg/pDdKfrdHY6"),
             ("Website", "https://bitchord.kushagrasingh.in/"),
         ]
-        var result = AttributedString("bitchord \(SettingsBackup.appVersion)")
+        var result = AttributedString("bitchord \(SettingsBackup.exactVersion)")
         for (label, url) in links {
             result += AttributedString("  ")
             var link = AttributedString(label)
@@ -770,6 +857,20 @@ extension MusicVideoQuality {
         case .off: return L10n.off
         case .auto: return L10n.videoQualityAuto
         default: return "\(rawValue)p"
+        }
+    }
+}
+
+/// One part of the diagnostic log as the share sheet hands it over: copied under its descriptive
+/// name (``DiagnosticLog/shareableCopy(of:profile:at:)``) when the receiving app asks for it.
+struct SharedDiagnosticLog: Transferable {
+    let index: Int
+
+    var previewName: String { InstallProfile.current.logFileName(at: Date(), index: index) }
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .plainText) { part in
+            SentTransferredFile(DiagnosticLog.shared.shareableCopy(of: part.index) ?? DiagnosticLog.shared.fileURL)
         }
     }
 }

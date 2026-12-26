@@ -76,7 +76,8 @@ enum AutomixModel: String {
 ///
 /// Differs from Android in one respect: the Objective-C API has no switch for ONNX Runtime's CPU
 /// arena allocator, which the Android build turns off. Releasing the session between analyses is
-/// what bounds the retained memory here instead.
+/// what bounds the retained memory here instead, and a model that stays open for a whole song can
+/// have the arena give its memory back after every run (`shrinksAfterRun`).
 final class AutomixModelSession: @unchecked Sendable {
     private static let logger = Logger(subsystem: "com.music.bitchord", category: "Automix")
 
@@ -91,6 +92,12 @@ final class AutomixModelSession: @unchecked Sendable {
 
     let modelURL: URL?
     private let threads: @Sendable () -> Int
+    /// Whether the arena frees what it holds once a run is done. Left alone it keeps everything it
+    /// ever took, and takes its largest block anew on the second run, when the memory plan made by
+    /// the first is used. The high-quality voice model, measured: 1,606 MB held between runs and
+    /// 1,648 MB at the most, against 186 and 932 MB with this, for about a tenth more time and the
+    /// same output to the bit.
+    private let shrinksAfterRun: Bool
     private let lock = NSLock()
 
     #if canImport(OnnxRuntimeBindings)
@@ -110,8 +117,9 @@ final class AutomixModelSession: @unchecked Sendable {
     }()
     #endif
 
-    init(modelURL: URL?, threads: @escaping @Sendable () -> Int) {
+    init(modelURL: URL?, shrinksAfterRun: Bool = false, threads: @escaping @Sendable () -> Int) {
         self.modelURL = modelURL
+        self.shrinksAfterRun = shrinksAfterRun
         self.threads = threads
     }
 
@@ -138,11 +146,7 @@ final class AutomixModelSession: @unchecked Sendable {
                 elementType: .float,
                 shape: shape.map { NSNumber(value: $0) }
             )
-            let results = try session.run(
-                withInputs: [inputName: tensor],
-                outputNames: Set(outputNames),
-                runOptions: nil
-            )
+            let results = try runSession(session, inputs: [inputName: tensor], outputs: Set(outputNames))
             var buffers: [UnsafeBufferPointer<Float>] = []
             var retained: [NSMutableData] = []
             for name in outputNames {
@@ -180,6 +184,20 @@ final class AutomixModelSession: @unchecked Sendable {
     }
 
     #if canImport(OnnxRuntimeBindings)
+    private func runSession(_ session: ORTSession, inputs: [String: ORTValue], outputs: Set<String>) throws -> [String: ORTValue] {
+        if shrinksAfterRun {
+            do {
+                let options = try ORTRunOptions()
+                try options.addConfigEntry(withKey: "memory.enable_memory_arena_shrinkage", value: "cpu:0")
+                return try session.run(withInputs: inputs, outputNames: outputs, runOptions: options)
+            } catch {
+                // A runtime without an arena refuses the option before it runs: the model matters more.
+                Self.logger.warning("Run without giving memory back: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        return try session.run(withInputs: inputs, outputNames: outputs, runOptions: nil)
+    }
+
     private func openSession() -> (ORTSession, String, [String])? {
         let wanted = max(1, threads())
         lock.lock()

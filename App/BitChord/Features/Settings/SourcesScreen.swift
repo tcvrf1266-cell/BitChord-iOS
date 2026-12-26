@@ -30,12 +30,24 @@ struct SourcesScreen: View {
             .onAppear { if self.model == nil { self.model = model } }
             .task { await model.refreshHealth() }
             .task {
+                await model.refreshAllowances()
+                // Kept up with while the screen is open: read from what is known, asking nothing.
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(5))
+                    model.readActivity()
+                }
+            }
+            .task {
                 for await status in app.network.statusUpdates() { metered = status.isMetered }
             }
             .sheet(item: $editing) { config in
                 AddonEditorSheet(model: AddonEditorModel(registry: app.sourceRegistry, config: config)) {
-                    Task { await model.refreshHealth() }
+                    Task {
+                        await model.refreshHealth()
+                        await model.refreshAllowances()
+                    }
                 }
+                .oledSheetBackground()
             }
             .sheet(item: $editingLibrary) { kind in
                 ServerEditorSheet(kind: kind, fields: kind.fields(settings)) { values in
@@ -43,6 +55,7 @@ struct SourcesScreen: View {
                 } onSave: { values in
                     kind.save(values, to: settings)
                 }
+                .oledSheetBackground()
             }
             .alert(L10n.enableJiosaavn, isPresented: $confirmJioSaavn) {
                 Button(L10n.enableAnyway) { model.confirmJioSaavn() }
@@ -61,6 +74,7 @@ struct SourcesList: View {
     @Binding var editingLibrary: RemoteLibraryKind?
     @Binding var confirmJioSaavn: Bool
     let tester: RemoteLibraryTester
+    @State private var choosingQuality: SourceConfig?
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
@@ -110,6 +124,20 @@ struct SourcesList: View {
         .settingsGroupList()
         // Dragging a row only works in edit mode, which also draws the grips.
         .environment(\.editMode, .constant(.active))
+        .sheet(item: $choosingQuality) { qualitySheet($0) }
+    }
+
+    /// The addon's own list, in its order and its words, under Automatic.
+    private func qualitySheet(_ config: SourceConfig) -> some View {
+        let options = model.qualityOptions[config.id] ?? []
+        return SettingsChoiceSheet(
+            symbol: "puzzlepiece.extension.fill",
+            title: config.displayName,
+            subtitle: L10n.addonQualitySubtitle,
+            options: [SettingsChoice(value: String?.none, label: L10n.addonQualityAutomatic, detail: L10n.addonQualityAutomaticDetail)]
+                + options.map { SettingsChoice(value: Optional($0.value), label: $0.label, detail: nil) },
+            selected: options.contains { $0.value == config.pickedQuality } ? config.pickedQuality : nil
+        ) { model.pickQuality($0, for: config) }
     }
 
     private func row(_ config: SourceConfig, position: Int, ceiling: AudioQuality) -> some View {
@@ -123,7 +151,10 @@ struct SourcesList: View {
                 get: { config.enabled },
                 set: { on in if model.setEnabled(config, on) { confirmJioSaavn = true } }
             ) : nil,
-            onEdit: SourcesModel.isEditable(config) ? { editing = config } : nil
+            onEdit: SourcesModel.isEditable(config) ? { editing = config } : nil,
+            state: SourcesModel.skippedByQuality(config, ceiling: ceiling) ? nil : model.addonState(config),
+            quality: model.qualityLabel(config),
+            onChooseQuality: { choosingQuality = config }
         )
     }
 }
@@ -139,11 +170,92 @@ private struct SourceRow: View {
     let dimmed: Bool
     let isOn: Binding<Bool>?
     let onEdit: (() -> Void)?
+    let state: AddonState?
+    let quality: String?
+    let onChooseQuality: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            source
+            if let state { stateLine(state) }
+            if let quality { qualityLine(quality) }
+        }
+        // Android's source rows: 60 pt tall, 10 above and below.
+        .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+    }
+
+    /// Whether the addon can be used right now, said in words and a colour.
+    private func stateLine(_ state: AddonState) -> some View {
+        HStack(spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: Self.symbol(state.kind))
+                    .imageScale(.small)
+                    .foregroundStyle(Self.colour(state.kind))
+                    .accessibilityHidden(true)
+                Text(state.text)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.subheadline)
+            .foregroundStyle(.primary)
+            .frame(minHeight: 30)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("sources.state.\(config.id)")
+            InfoButton(title: L10n.addonState, summary: L10n.addonStateInfo,
+                       details: L10n.addonStateInfoMore, tip: L10n.addonStateInfoTip)
+        }
+        .padding(.leading, 24 + SettingsMetrics.iconSize + SettingsMetrics.iconGap)
+    }
+
+    private static func symbol(_ kind: AddonState.Kind) -> String {
+        switch kind {
+        case .checking: return "ellipsis.circle"
+        case .working: return "checkmark.circle.fill"
+        case .atLimit: return "hourglass"
+        case .down: return "exclamationmark.triangle.fill"
+        case .refused: return "xmark.octagon.fill"
+        }
+    }
+
+    private static func colour(_ kind: AddonState.Kind) -> Color {
+        switch kind {
+        case .checking: return .secondary
+        case .working: return .green
+        case .atLimit, .down: return .orange
+        case .refused: return .red
+        }
+    }
+
+    /// The addon's own quality, under its name: a button of its own, since a tap on the row edits
+    /// the address.
+    private func qualityLine(_ quality: String) -> some View {
+        HStack(spacing: 4) {
+            Button(action: onChooseQuality) {
+                HStack(spacing: 4) {
+                    Text(L10n.addonQualityLine(quality))
+                        .multilineTextAlignment(.leading)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .imageScale(.small)
+                        .accessibilityHidden(true)
+                }
+                .font(.subheadline)
+                .foregroundStyle(Color.accentColor)
+                .frame(minHeight: 30)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("sources.quality.\(config.id)")
+            InfoButton(title: L10n.addonQuality, summary: L10n.addonQualityInfo,
+                       details: L10n.addonQualityInfoMore, tip: L10n.addonQualityInfoTip)
+        }
+        .padding(.leading, 24 + SettingsMetrics.iconSize + SettingsMetrics.iconGap)
+        .opacity(dimmed ? 0.4 : 1)
+    }
+
+    private var source: some View {
         let large = typeSize.isAccessibilitySize
-        HStack(spacing: 0) {
+        return HStack(spacing: 0) {
             HStack(spacing: 0) {
                 Text("\(position)")
                     .foregroundStyle(.secondary)
@@ -185,8 +297,6 @@ private struct SourceRow: View {
             }
         }
         .frame(minHeight: 40)
-        // Android's source rows: 60 pt tall, 10 above and below.
-        .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
     }
 
     private var symbol: String {

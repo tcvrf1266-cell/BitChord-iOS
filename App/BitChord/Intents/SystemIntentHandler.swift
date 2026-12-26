@@ -6,7 +6,29 @@ import WidgetKit
 /// player. Registered by its Objective-C name so the Shared intents can find it without the widget
 /// (which compiles the same intents) needing to know the app's types.
 @objc(BitChordSystemIntentHandler)
-final class SystemIntentHandler: NSObject, SystemIntentHandling {
+final class SystemIntentHandler: NSObject, SystemIntentHandling, SystemControlHandling {
+    @MainActor
+    static func openSearch() throws {
+        guard let model = SystemAppAccess.model() else { throw CocoaError(.featureUnsupported) }
+        DebugLog.i("Controls", "Control Center: open Search")
+        model.router.nowPlaying.close()
+        model.router.sheet = nil
+        model.router.select(.search)
+    }
+
+    @MainActor
+    static func setSleepTimer(enabled: Bool) throws {
+        guard let player = SystemAppAccess.model()?.player else { throw CocoaError(.featureUnsupported) }
+        DebugLog.i("Controls", "Control Center: sleep timer \(enabled ? "on" : "off")" + (enabled && player.sleepTimer != nil ? " (already running, kept)" : ""))
+        if enabled {
+            // A late request must not reset a timer already chosen in the player.
+            if player.sleepTimer == nil { player.startSleepTimer(minutes: 30) }
+        } else {
+            player.cancelSleepTimer()
+        }
+        if #available(iOS 18.0, *) { PlayerControlState.publishTimer(of: player) }
+    }
+
     @MainActor
     static func perform(_ action: WidgetTransportAction) async {
         guard let model = SystemAppAccess.model() else { return }
@@ -17,6 +39,32 @@ final class SystemIntentHandler: NSObject, SystemIntentHandling {
     static func play(request: String?) async -> SystemPlayOutcome {
         guard let model = SystemAppAccess.model() else { return .unavailable }
         return await VoicePlayback.play(request: request, player: model.player, router: model.router, search: VoicePlayback.searchSongs(model.repository))
+    }
+}
+
+/// Writes what the Control Center controls show, and asks them to redraw, only on a change.
+@available(iOS 18.0, *)
+@MainActor
+extension PlayerControlState {
+    static func publishPlayback(_ playing: Bool) {
+        guard let defaults = NowPlayingSnapshot.sharedDefaults,
+              defaults.object(forKey: playback.rawValue) as? Bool != playing else { return }
+        defaults.set(playing, forKey: playback.rawValue)
+        ControlCenter.shared.reloadControls(ofKind: playback.rawValue)
+    }
+
+    static func publishTimer(of player: PlayerController) {
+        guard let defaults = NowPlayingSnapshot.sharedDefaults else { return }
+        // The engine's deadline is on a monotonic clock local to this process; the control only
+        // needs a wall-clock date. "After this song" has no deadline: it counts as on until it fires.
+        let end = player.sleepTimer.map { timer in
+            timer.afterTrack ? Date.distantFuture : Date(timeIntervalSinceNow: player.sleepTimerRemaining ?? 0)
+        }
+        let previous = defaults.object(forKey: sleepTimer.rawValue) as? Date
+        if let end, let previous, abs(end.timeIntervalSince(previous)) < 1 { return }
+        guard end != previous else { return }
+        defaults.set(end, forKey: sleepTimer.rawValue)
+        ControlCenter.shared.reloadControls(ofKind: sleepTimer.rawValue)
     }
 }
 

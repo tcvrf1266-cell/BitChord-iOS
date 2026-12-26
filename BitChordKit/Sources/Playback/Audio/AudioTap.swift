@@ -1,6 +1,9 @@
 import AVFoundation
 import MediaToolbox
 import os
+#if targetEnvironment(macCatalyst)
+import CoreAudio // Where the Mac keeps UnsafeMutableAudioBufferListPointer.
+#endif
 
 /// One deck's processor, shared by every tap on that deck, with the bookkeeping that serialises
 /// preparation onto the render thread.
@@ -145,6 +148,7 @@ final class TapContext: @unchecked Sendable {
             }
             let timing = AudioTapTiming(
                 sourceFramePosition: reported ? Int64((start * format.sampleRate).rounded()) : nil,
+                sourceFrameCount: reported ? Int64((span * format.sampleRate).rounded()) : nil,
                 isEndOfStream: endOfStream
             )
             processor.process(buffers, frameCount: frames, format: format, timing: timing)

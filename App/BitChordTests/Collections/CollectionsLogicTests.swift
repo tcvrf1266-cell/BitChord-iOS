@@ -50,6 +50,9 @@ final class SortOptionsTests: XCTestCase {
         XCTAssertEqual(shelf.pinnedFirst(["VLc"]).sortedForLibrary(.titleAsc).items.map(\.title), ["Alpha", "beta", "Gamma"])
         XCTAssertEqual(shelf.sortedForLibrary(.titleDesc).items.map(\.title), ["Gamma", "beta", "Alpha"])
         XCTAssertEqual(shelf.sortedForLibrary(.default).items.map(\.title), ["beta", "Alpha", "Gamma"])
+        XCTAssertEqual(shelf.matching(" ALP ").items.map(\.title), ["Alpha"])
+        XCTAssertEqual(shelf.matching("alpha nothing").items.count, 0, "every word has to be there")
+        XCTAssertEqual(shelf.matching("  ").items.count, 3, "an empty search is the whole shelf")
     }
 }
 
@@ -101,6 +104,13 @@ final class DetailPageLogicTests: XCTestCase {
         let timed = DetailText.headerLines(subtitle: "Album • Daft Punk • 2001", type: .album, trackCount: 2,
                                            playtime: "41 min")
         XCTAssertEqual(timed.meta, "ALBUM • 2001 • 2 TRACKS • 41 MIN")
+
+        // An Italian single says so in Italian, after the artist's own line.
+        let italian = DetailText.headerLines(subtitle: "The Kolors • Singolo • 2023", type: .album, trackCount: 0)
+        XCTAssertEqual(italian.credit, "The Kolors")
+        XCTAssertEqual(italian.meta, "SINGOLO • 2023")
+        let named = DetailText.headerLines(subtitle: "Film • Album • 2023", type: .album, trackCount: 0)
+        XCTAssertEqual(named.credit, "Film")
 
         let bare = DetailText.headerLines(subtitle: "Travis Scott", type: .playlist, trackCount: 0)
         XCTAssertEqual(bare.credit, "Travis Scott")

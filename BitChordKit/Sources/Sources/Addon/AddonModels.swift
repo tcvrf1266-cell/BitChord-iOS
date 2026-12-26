@@ -49,6 +49,28 @@ public struct AddonManifest: Decodable, Hashable, Sendable {
 
     /// What to show when the user did not name the addon themselves.
     public var displayName: String { name.nonBlank ?? id }
+
+    /// The qualities the listener can choose between, from a declared `quality` setting, in the
+    /// addon's order. Empty when there is no choice to offer (Android `qualityOptions`).
+    public var qualityOptions: [AddonQualityOption] {
+        guard let setting = settings.first(where: { $0.key == AddonClient.qualityKey }) else { return [] }
+        var seen = Set<String>()
+        let options = setting.options.filter { seen.insert($0).inserted }
+            .map { AddonQualityOption(value: $0, label: setting.optionLabels[$0] ?? $0) }
+        return options.count > 1 ? options : []
+    }
+}
+
+/// One quality an addon offers: the value it is asked with, and its own name for it.
+public struct AddonQualityOption: Hashable, Sendable, Identifiable {
+    public let value: String
+    public let label: String
+    public var id: String { value }
+
+    public init(value: String, label: String) {
+        self.value = value
+        self.label = label
+    }
 }
 
 /// One declared setting, reduced to what the app uses: its default (sent) and its options (what a

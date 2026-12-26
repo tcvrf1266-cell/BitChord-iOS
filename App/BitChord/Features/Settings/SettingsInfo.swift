@@ -11,7 +11,9 @@ extension SettingsRowID {
         let summary = L10n.tr(key)
         guard summary != key else { return nil }
         let more = L10n.tr(key + "_more")
-        return SettingsInfo(summary: summary, details: more == key + "_more" ? nil : more)
+        let tip = L10n.tr(key + "_tip")
+        return SettingsInfo(summary: summary, details: more == key + "_more" ? nil : more,
+                            tip: tip == key + "_tip" ? nil : tip)
     }
 
     /// "onMobileData" → "on_mobile_data".

@@ -200,13 +200,18 @@ final class CrossfadeCurveTests: XCTestCase {
         XCTAssertTrue(host.deckA.playWhenReady)
     }
 
-    func testTheOutgoingTrackEndingFinishesTheFade() {
+    func testTheOutgoingTrackEndingLetsTheIncomingOneRiseTheRestOfTheWay() {
         let host = FakeCrossfadeHost.playing()
         let controller = CrossfadeController(host: host)
         startStandardFade(host, controller)
         host.deckB.position = 2
         controller.tick()
+        let partway = host.deckB.volume
         host.deckA.hasEnded = true
+        controller.tick()
+        XCTAssertEqual(controller.phase, .fading, "no jump to full volume where the outgoing track ran out")
+        XCTAssertEqual(host.deckB.volume, partway, accuracy: 0.001)
+        host.deckB.position = 1_000
         controller.tick()
         XCTAssertEqual(controller.phase, .idle)
         XCTAssertEqual(host.deckB.volume, 1)
@@ -278,6 +283,28 @@ final class CrossfadeInterruptionTests: XCTestCase {
         XCTAssertEqual(controller.phase, .idle)
     }
 
+    /// Offline, every arm fails at once; it used to be re-armed on the next tick, 214 times in 9
+    /// seconds (log of 2026-12-14), each a full resolve. The same pair now waits before retrying.
+    func testAFailedArmIsNotRetriedOnTheNextTick() {
+        let host = FakeCrossfadeHost.playing()
+        let controller = CrossfadeController(host: host)
+        host.deckA.position = 20
+        controller.tick()
+        XCTAssertEqual(host.armed.count, 1)
+        controller.onArmFailed(itemID: "two")
+        for _ in 0..<20 {
+            host.now += 0.05
+            controller.tick()
+        }
+        XCTAssertEqual(host.armed.count, 1, "the failed pair is left alone for a while")
+        XCTAssertEqual(controller.phase, .idle)
+
+        host.now += CrossfadeController.armRetryDelay
+        controller.tick()
+        XCTAssertEqual(host.armed.count, 2, "and tried again once the delay has passed")
+        XCTAssertEqual(controller.phase, .arming)
+    }
+
     func testArmFailureAndErrorsBail() {
         let host = FakeCrossfadeHost.playing()
         let controller = CrossfadeController(host: host)
@@ -288,6 +315,7 @@ final class CrossfadeInterruptionTests: XCTestCase {
         controller.onArmFailed(itemID: "two")
         XCTAssertEqual(controller.phase, .idle)
 
+        host.now += CrossfadeController.armRetryDelay
         controller.tick()
         XCTAssertEqual(controller.phase, .arming)
         controller.onError()

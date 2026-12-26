@@ -1,5 +1,8 @@
 import AudioDSP
 import AVFoundation
+#if targetEnvironment(macCatalyst)
+import CoreAudio // Where the Mac keeps UnsafeMutableAudioBufferListPointer.
+#endif
 
 /// The two players the engine plays through. Each has its own audio processor, because the DSP
 /// chain carries per-stream state (filter memory, a delay line) that two simultaneous streams
@@ -65,11 +68,14 @@ public struct AudioTapTiming: Hashable, Sendable {
     /// other than 1× each buffer's frame count is output frames while this position is source time,
     /// so consecutive positions advance by `frameCount × rate`.
     public var sourceFramePosition: Int64?
+    /// How many of the item's frames the buffer covers: `frameCount × rate`. Nil with the position.
+    public var sourceFrameCount: Int64?
     /// The item's audio ends with this buffer.
     public var isEndOfStream: Bool
 
-    public init(sourceFramePosition: Int64? = nil, isEndOfStream: Bool = false) {
+    public init(sourceFramePosition: Int64? = nil, sourceFrameCount: Int64? = nil, isEndOfStream: Bool = false) {
         self.sourceFramePosition = sourceFramePosition
+        self.sourceFrameCount = sourceFrameCount
         self.isEndOfStream = isEndOfStream
     }
 }

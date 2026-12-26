@@ -335,6 +335,19 @@ final class CommunityProviderTests: XCTestCase {
         XCTAssertNil(YouTubeMusicLyricsProvider.timedLines(inBrowse: LyricsJSON.parse(#"{"contents":{}}"#)))
     }
 
+    /// Android 1.12: a line of only music notes is a break, not a sung word.
+    func testALineOfOnlyNotesIsABreak() throws {
+        func page(_ lines: [(String, Int)]) -> LyricsJSON? {
+            let cues = lines.map { #"{"lyricLine":"\#($0.0)","cueRange":{"startTimeMilliseconds":"\#($0.1)"}}"# }
+            return LyricsJSON.parse(#"{"timedLyricsData":["# + cues.joined(separator: ",") + "]}")
+        }
+        let lines = try XCTUnwrap(YouTubeMusicLyricsProvider.timedLines(
+            inBrowse: page([("♪", 0), ("sung", 9_000), (" ♪ ♫ ", 12_000), ("🎶", 14_000), ("♪ la la ♪", 20_000)])))
+        XCTAssertEqual(lines.map(\.text), ["", "sung", "", "♪ la la ♪"])
+        XCTAssertEqual(lines.map(\.timeMs), [0, 9_000, 12_000, 20_000])
+        XCTAssertNil(YouTubeMusicLyricsProvider.timedLines(inBrowse: page([("♪", 0)])), "a song of only notes has no lyrics")
+    }
+
     func testReadsTranscriptCuesAsTimedLines() throws {
         let response = LyricsJSON.parse("""
         {"actions":[{"updateEngagementPanelAction":{"content":{"transcriptRenderer":{"body":{"transcriptBodyRenderer":{"cueGroups":[

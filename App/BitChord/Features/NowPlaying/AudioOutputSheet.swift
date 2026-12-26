@@ -1,4 +1,6 @@
 import AVKit
+import BitChordCore
+import Connect
 import PlaybackPolicy
 import SwiftUI
 
@@ -16,6 +18,10 @@ struct AudioOutputSheet: View {
     var isPlaying = false
 
     @State private var pipeline: PlayerPipelineSnapshot?
+    /// Optional: the sheet is also hosted on its own (tests, previews).
+    @Environment(AppSettings.self) private var settings: AppSettings?
+    @Environment(AppModel.self) private var app: AppModel?
+    @Environment(PlayerController.self) private var player: PlayerController?
 
     var body: some View {
         // Android's PlayerDrawer: a grab handle, a bold title, the rows; dragged down to put away.
@@ -28,15 +34,29 @@ struct AudioOutputSheet: View {
                     .padding(.leading, 4)
                     .padding(.bottom, 8)
                     .accessibilityAddTraits(.isHeader)
-                ForEach(shownOutputs) { device in
-                    OutputRow(device: device, label: PlayerOutputLabel.label(for: device, accountName: accountName))
+                if let remote = player?.remote {
+                    // Another device plays: the phone's outputs, volume and pipeline have nothing on them.
+                    Button {
+                        Haptics.shared.play(.select)
+                        app?.connect.hub.bringBack()
+                    } label: {
+                        ConnectOutputRow(symbol: ConnectDeviceLook.own, title: L10n.connectThisDevice, detail: L10n.connectTapForHere)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("output.thisDevice")
+                    if remote.peer?.takesVolume == true { RemoteVolumeRow(speaker: remote) }
+                } else {
+                    ForEach(shownOutputs) { device in
+                        OutputRow(device: device, label: PlayerOutputLabel.label(for: device, accountName: accountName))
+                    }
+                    Spacer().frame(height: 4)
+                    SystemVolumeRow()
+                    Spacer().frame(height: 0)
+                    PipelineRow(summary: AudioOutputStatus.shared.current.summary) {
+                        pipeline = PlayerPipelineSnapshot(pipeline: makePipeline())
+                    }
                 }
-                Spacer().frame(height: 4)
-                SystemVolumeRow()
-                Spacer().frame(height: 0)
-                PipelineRow(summary: AudioOutputStatus.shared.current.summary) {
-                    pipeline = PlayerPipelineSnapshot(pipeline: makePipeline())
-                }
+                if app != nil, settings != nil, player != nil { ConnectOutputSection() }
             }
             .padding(.horizontal, 16)
             .padding(.top, 22)
@@ -47,7 +67,7 @@ struct AudioOutputSheet: View {
         .sheet(item: $pipeline) { snapshot in
             AudioPipelineSheet(pipeline: snapshot.pipeline, isPlaying: isPlaying)
                 .presentationDetents([.large])
-                .presentationBackground(.ultraThinMaterial)
+                .presentationBackground(settings?.playerSheetBackground ?? AnyShapeStyle(.ultraThinMaterial))
                 // White-on-material like the sheet it opens from, whatever the system appearance.
                 .preferredColorScheme(.dark)
         }
@@ -163,6 +183,24 @@ private struct PipelineRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("output.pipeline")
+    }
+}
+
+/// The volume of the device that plays instead of this one, in the same card as the phone's.
+private struct RemoteVolumeRow: View {
+    let speaker: ConnectSpeaker
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "speaker.wave.2.fill")
+                .font(.body)
+                .foregroundStyle(.white.opacity(0.6))
+                .accessibilityHidden(true)
+            ConnectVolumeSlider(speaker: speaker)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.05)))
     }
 }
 

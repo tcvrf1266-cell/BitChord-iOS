@@ -11,17 +11,42 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Run only these tests (space-separated, e.g. PlaybackTests/CrossfadePlaybackTests BitChordTests/LyricsPanelShiftTests); empty runs them all"
+        required: false
+        default: ""
+      runner:
+        description: "Runner label. macos-15-intel (default) as pull requests do: the tests hang on xcode-27, which only the builds get through. Any label but xcode-27 takes the newest released Xcode on its image"
+        required: false
+        default: macos-15-intel
+      live:
+        description: "Also run the live tests (real downloads: BITCHORD_LIVE_TESTS=1)"
+        required: false
+        type: boolean
+        default: false
+      probe:
+        description: "Instead of the tests, run scripts/probes/<this>.swift in the simulator (a few minutes): how iOS itself behaves, measured without the app"
+        required: false
+        default: ""
+      tries:
+        description: "How many times to queue again while GitHub has no Mac for it (it gives up on a job after 15 minutes)"
+        required: false
+        default: "1"
 
 permissions:
   contents: read
 
+# Per label too: runners are scarce, so the same tests can queue on two labels and the one that
+# gets a machine first counts.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.runner || 'default' }}${{ inputs.probe && '-probe' }}
   cancel-in-progress: true
 
 env:
-  # The Xcode the tests are known to pass with. The xcode-27 image also has 27.1 and 27.2.
-  DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+  # The Xcode the tests are known to pass with on xcode-27 (that image also has 27.1 and 27.2);
+  # "Pick Xcode" below sets DEVELOPER_DIR, another label taking its newest released Xcode.
+  KNOWN_XCODE: /Applications/Xcode_27.0.app
   SIM_NAME: iPhone 16
   XCB_FLAGS: >-
     -workspace BitChord.xcworkspace -scheme BitChord
@@ -29,12 +54,60 @@ env:
     COMPILER_INDEX_STORE_ENABLE=NO
 
 jobs:
+  probe:
+    name: Probe
+    if: inputs.probe != ''
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run the probe
+        env:
+          PROBE: ${{ inputs.probe }}
+        run: |
+          set -o pipefail
+          XCODE=$(ls -d /Applications/Xcode_*.app | sed -nE 's#.*/Xcode_([0-9.]+)\.app$#\1#p' | sort -V | tail -1)
+          export DEVELOPER_DIR="/Applications/Xcode_${XCODE}.app/Contents/Developer"
+          VERSION=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          sw_vers -productVersion; echo "Xcode $XCODE, iOS $VERSION"
+          # The package's own files a probe names are built with it as one module, so the imports
+          # of the package's modules go.
+          mkdir -p "$RUNNER_TEMP/with"
+          for file in $(sed -n 's#^// with: ##p' "scripts/probes/$PROBE.swift"); do
+            grep -v '^import StreamResolution$' "$file" > "$RUNNER_TEMP/with/$(basename "$file")"
+          done
+          xcrun -sdk iphonesimulator swiftc -O -parse-as-library -swift-version 5 \
+            -target "$(uname -m)-apple-ios26.0-simulator" "scripts/probes/$PROBE.swift" \
+            $(ls "$RUNNER_TEMP"/with/*.swift 2>/dev/null) -o "$RUNNER_TEMP/probe"
+          # The newest iOS the image has a simulator for, which may be older than the newest Xcode's.
+          # Some are for one new iPhone only, so it has to run on the model made below.
+          RUNTIME=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and .platform == "iOS" and any(.supportedDeviceTypes[]?; .identifier | endswith(".iPhone-16")))] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
+          echo "simulator: $RUNTIME"
+          UDID=$(xcrun simctl create "$SIM_NAME" com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$RUNTIME")
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
+          xcrun simctl spawn "$UDID" "$RUNNER_TEMP/probe"
+
   test:
     name: Build and test
-    runs-on: xcode-27
+    if: inputs.probe == '' || !inputs.probe
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Pick Xcode
+        env:
+          RUNNER_LABEL: ${{ inputs.runner || 'macos-15-intel' }}
+        run: |
+          if [ "$RUNNER_LABEL" = "xcode-27" ] && [ -d "$KNOWN_XCODE" ]; then
+            APP="$KNOWN_XCODE"
+          else
+            # The newest released Xcode; a beta or release candidate only when nothing else is there.
+            XCODE=$(ls -d /Applications/Xcode_*.app | sed -nE 's#.*/Xcode_([0-9.]+)\.app$#\1#p' | sort -V | tail -1)
+            if [ -n "$XCODE" ]; then APP="/Applications/Xcode_${XCODE}.app"; else APP=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1); fi
+          fi
+          echo "DEVELOPER_DIR=$APP/Contents/Developer" >> "$GITHUB_ENV"
+          echo "using $APP on $RUNNER_LABEL"
 
       - name: Show tools
         run: |
@@ -49,6 +122,19 @@ jobs:
           key: spm-${{ runner.os }}-${{ hashFiles('BitChordKit/Package.resolved', 'BitChord.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
           restore-keys: spm-${{ runner.os }}-
 
+      - name: Cache ONNX Runtime
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            Vendor/onnxruntime/objectivec
+            Vendor/onnxruntime/onnxruntime.xcframework
+          key: onnxruntime-${{ hashFiles('scripts/vendor-onnxruntime.sh') }}
+
+      # The Automix models need ONNX Runtime, which is assembled locally (see build-ipa.yml):
+      # without it package resolution fails before anything builds.
+      - name: Fetch ONNX Runtime
+        run: scripts/vendor-onnxruntime.sh
+
       - name: Build for testing
         run: |
           set -o pipefail
@@ -56,7 +142,7 @@ jobs:
           xcodebuild build-for-testing $XCB_FLAGS \
             -destination "generic/platform=iOS Simulator" \
             -derivedDataPath .derived-ci -clonedSourcePackagesDirPath .spm \
-            -jobs "$(sysctl -n hw.ncpu)" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            -jobs "$(sysctl -n hw.ncpu)" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO \
             | xcbeautify --quiet --is-ci
 
       # The image ships no iPhone 16, so create one on the runtime that matches the selected Xcode.
@@ -87,23 +173,78 @@ jobs:
 
       # Each test may take 60 s (180 s at most); a failed test is retried once.
       - name: Test
+        env:
+          ONLY: ${{ inputs.only }}
+          # xcodebuild hands the test process TEST_RUNNER_ variables without the prefix.
+          TEST_RUNNER_BITCHORD_LIVE_TESTS: ${{ inputs.live && '1' || '0' }}
         run: |
           set -o pipefail
           XCTESTRUN=$(find .derived-ci/Build/Products -maxdepth 1 -name 'BitChord_BitChord_*.xctestrun' | head -1)
-          xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
-            -destination "id=$SIM_UDID" \
-            -resultBundlePath "$RUNNER_TEMP/BitChord.xcresult" \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
-            -maximum-test-execution-time-allowance 180 \
-            -retry-tests-on-failure -test-iterations 2 \
-            -collect-test-diagnostics never \
-            | xcbeautify --is-ci --renderer github-actions
+          FILTER=()
+          for test in $ONLY; do FILTER+=("-only-testing:$test"); done
+          run_tests() {
+            # shellcheck disable=SC2068 # an empty filter must expand to nothing
+            xcodebuild test-without-building -xctestrun "$XCTESTRUN" ${FILTER[@]} \
+              -destination "platform=iOS Simulator,id=$SIM_UDID" -destination-timeout 180 \
+              -resultBundlePath "$RUNNER_TEMP/BitChord.xcresult" \
+              -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
+              -maximum-test-execution-time-allowance 180 \
+              -retry-tests-on-failure -test-iterations 2 \
+              -collect-test-diagnostics never \
+              | xcbeautify --is-ci --renderer github-actions
+          }
+          STATUS=0
+          run_tests || STATUS=$?
+          # 70: a slow Mac hadn't listed its simulators yet, and no test has run (runs 51700813193
+          # and 51868184772). Asked again once the service answers; a failed test exits with 65.
+          if [ "$STATUS" = 70 ]; then
+            xcrun simctl list devices booted
+            xcrun simctl bootstatus "$SIM_UDID" -b > /dev/null
+            rm -rf "$RUNNER_TEMP/BitChord.xcresult"
+            STATUS=0
+            run_tests || STATUS=$?
+          fi
+          exit "$STATUS"
 
+      # Kept for focused runs too: that is where the pictures a test takes are looked at.
       - name: Upload test results
-        if: failure()
+        if: failure() || (success() && inputs.only != '')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: xcresult
           path: ${{ runner.temp }}/*.xcresult
           if-no-files-found: ignore
           retention-days: 7
+
+  # A job no Mac took ends by itself after 15 minutes. With `tries` left, the same run is queued
+  # again: only then, never after a failure of its own or a cancellation.
+  again:
+    name: Queue again
+    needs: [test, probe]
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.tries > 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      - name: Queue again if no Mac took it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIES: ${{ inputs.tries }}
+          ONLY: ${{ inputs.only }}
+          RUNNER_LABEL: ${{ inputs.runner }}
+          LIVE: ${{ inputs.live }}
+          PROBE: ${{ inputs.probe }}
+        run: |
+          REPO="repos/$GITHUB_REPOSITORY"
+          WAITED=no
+          for id in $(gh api "$REPO/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[] | select(.conclusion == "cancelled" or .conclusion == "failure") | .id'); do
+            if gh api "$REPO/check-runs/$id/annotations" --jq '.[].message' | grep -q "not acquired by Runner"; then WAITED=yes; fi
+          done
+          echo "no Mac took it: $WAITED, tries left: $((TRIES - 1))"
+          if [ "$WAITED" = yes ]; then
+            gh api -X POST "$REPO/actions/workflows/tests.yml/dispatches" -f "ref=$GITHUB_REF_NAME" \
+              -f "inputs[only]=$ONLY" -f "inputs[runner]=$RUNNER_LABEL" -f "inputs[live]=$LIVE" \
+              -f "inputs[probe]=$PROBE" -f "inputs[tries]=$((TRIES - 1))"
+          fi

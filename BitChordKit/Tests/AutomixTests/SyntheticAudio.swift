@@ -183,6 +183,13 @@ enum SyntheticAudio {
                 // 22.05 kHz, which is what most of these tests write.
                 AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
             ]
+        } else if url.pathExtension.lowercased() == "flac" {
+            settings = [
+                AVFormatIDKey: kAudioFormatFLAC,
+                AVSampleRateKey: sampleRate,
+                AVNumberOfChannelsKey: channels.count,
+                AVEncoderBitDepthHintKey: 24,
+            ]
         } else {
             settings = processing.settings
         }

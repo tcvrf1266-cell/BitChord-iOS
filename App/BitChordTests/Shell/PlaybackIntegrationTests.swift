@@ -933,6 +933,55 @@ final class QualityUpgradeWiringTests: XCTestCase {
         XCTAssertEqual(harness.player.currentSong?.videoId, song.videoId)
     }
 
+    /// A copy above YouTube that goes silent for want of bytes is left for YouTube's, and taken up
+    /// again from what is already known of it: nothing is refused, nothing is searched.
+    func testACopyLeftForYouTubesIsFetchedAgainWithoutASearch() async throws {
+        let youTube = FakeStreamResolver()
+        let harness = PlayerHarness(test: self, youTube: youTube)
+        let search = FakeUpgradeSearch()
+        let upgrades = controller(harness, search: search)
+        let id = "steppedDown1"
+        let better = try losslessCopy(harness, seconds: 12, name: "steppedDownFlac")
+        harness.resolver.serve(id, from: better.url, format: better.format, origin: .addon)
+        youTube.serve(id, from: try TestAudio.tone(seconds: 12, in: harness.directory, name: "steppedDown-youtube"), origin: .youtube)
+        harness.player.play([Song(videoId: id, title: "Stepped", artist: "A", durationText: "0:12")], startAt: 0)
+        await waitUntil("playing the better copy") { harness.engine.isPlaying && harness.player.currentStream?.origin == .addon }
+        let item = try XCTUnwrap(harness.engine.currentItem)
+
+        let take = await harness.engine.quickerCopy?(item)
+        XCTAssertEqual(harness.engine.currentItem?.id, item.id, "nothing moves until the engine takes it")
+        let taken = try XCTUnwrap(take)
+        let copy = taken()
+        let lighter = try XCTUnwrap(copy)
+        harness.engine.load(lighter, startingAt: 2, playWhenReady: nil)
+
+        await waitUntil("YouTube's copy plays") {
+            harness.engine.currentItem?.id.hasSuffix("#youtube") == true && harness.engine.isPlaying && harness.player.currentStream?.origin == .youtube
+        }
+        await waitUntil("its better copy is on the way", timeout: 20) {
+            switch upgrades.status?.phase {
+            case .proving(let format), .fetching(let format, _), .aligning(let format), .deferred(let format), .upgraded(_, let format):
+                return format.codec == "flac"
+            default: return false
+            }
+        }
+        XCTAssertTrue(search.searchedTitles.isEmpty, "the copy is known already")
+        let again = await harness.engine.quickerCopy?(lighter)
+        XCTAssertNil(again, "YouTube's copy has none lighter")
+    }
+
+    func testNoCopyIsLeftForOneThatCannotBeReached() async throws {
+        let harness = PlayerHarness(test: self, youTube: FakeStreamResolver())
+        let id = "noSignal1"
+        let better = try losslessCopy(harness, seconds: 8, name: "noSignalFlac")
+        harness.resolver.serve(id, from: better.url, format: better.format, origin: .addon)
+        harness.player.play([Song(videoId: id, title: "Tunnel", artist: "A", durationText: "0:08")], startAt: 0)
+        await waitUntil("playing") { harness.engine.isPlaying }
+        let item = try XCTUnwrap(harness.engine.currentItem)
+        let take = await harness.engine.quickerCopy?(item)
+        XCTAssertNil(take)
+    }
+
     func testATrackPinnedToTheOriginalIsNeverUpgraded() async throws {
         let harness = PlayerHarness(test: self)
         let search = FakeUpgradeSearch()
@@ -2039,6 +2088,82 @@ final class QualityUpgradeWiringTests: XCTestCase {
         ceiling.setCeilings(wifi: .high, cellular: .high)
 
         await waitUntil("the shelved copy is let go") { upgrades.upgrade.shelved(first.videoId) == nil }
+    }
+
+    /// Everything resolved and searched under `ceiling`, as the app wires it.
+    private func harness(under ceiling: PlaybackQualityCeiling, cache: AudioStreamCache? = nil) -> PlayerHarness {
+        PlayerHarness(test: self, cache: cache, request: { ceiling.currentRequest })
+    }
+
+    /// High to Lossless while an add-on's AAC plays. That copy met High, so nothing had marked it,
+    /// and it used to play to its end without the sources being asked for the FLAC.
+    func testARaisedCeilingAsksTheSourcesAgainForThePlayingTrack() async throws {
+        let ceiling = PlaybackQualityCeiling(network: FakeNetworkStatusProvider(.wifi), wifi: .high, cellular: .high)
+        let harness = harness(under: ceiling)
+        let search = FakeUpgradeSearch()
+        _ = controller(harness, search: search, ceiling: ceiling)
+        let song = try harness.song("ceilingUp001", seconds: 12)
+
+        harness.player.play([song], startAt: 0)
+        await waitUntil("playing under High") { harness.engine.isPlaying && harness.player.currentStream != nil }
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertTrue(search.searchedTitles.isEmpty, "High got what it asked for")
+
+        ceiling.setCeilings(wifi: .lossless, cellular: .lossless)
+
+        await waitUntil("the sources are asked again", timeout: 15) { search.searchedTitles == [song.title] }
+
+        // Once: neither the next checkpoints nor a connection that comes and goes ask again.
+        try await Task.sleep(for: .seconds(1.5))
+        ceiling.setCeilings(wifi: .high, cellular: .high)
+        try await Task.sleep(for: .milliseconds(300))
+        ceiling.setCeilings(wifi: .lossless, cellular: .lossless)
+        try await Task.sleep(for: .seconds(1.5))
+        XCTAssertEqual(search.searchedTitles, [song.title])
+    }
+
+    /// The row the engine opened ahead under High is on its AAC already when the setting goes back
+    /// to Lossless: reached, it gets its look too.
+    func testARowOpenedAheadUnderALowerCeilingIsLookedAtOnceReached() async throws {
+        let ceiling = PlaybackQualityCeiling(network: FakeNetworkStatusProvider(.wifi), wifi: .high, cellular: .high)
+        let harness = harness(under: ceiling)
+        let search = FakeUpgradeSearch()
+        _ = controller(harness, search: search, ceiling: ceiling)
+        let first = try harness.song("ceilingUp011", seconds: 12)
+        let second = try harness.song("ceilingUp012", seconds: 12)
+
+        harness.player.play([first, second], startAt: 0)
+        await waitUntil("the next row is opened ahead") { harness.engine.isPlaying && harness.resolver.requestedIds.contains(second.videoId) }
+        try await Task.sleep(for: .milliseconds(500))
+        ceiling.setCeilings(wifi: .lossless, cellular: .lossless)
+        XCTAssertTrue(harness.player.next())
+
+        await waitUntil("the sources are asked for the row opened ahead", timeout: 15) { search.searchedTitles.contains(second.title) }
+        XCTAssertEqual(harness.resolver.requestedIds.filter { $0 == second.videoId }.count, 1, "it plays the copy opened under High")
+    }
+
+    /// A track played whole off the disk, for which the sources had nothing better under High, is
+    /// asked about again under Lossless.
+    func testARaisedCeilingReopensTheVerdictOnACachedTrack() async throws {
+        let ceiling = PlaybackQualityCeiling(network: FakeNetworkStatusProvider(.wifi), wifi: .high, cellular: .high)
+        let cache = try makeTestCache(in: makeTemporaryDirectory(self))
+        let harness = harness(under: ceiling, cache: cache)
+        let search = FakeUpgradeSearch()
+        _ = controller(harness, search: search, ceiling: ceiling)
+        let song = try harness.song("ceilingUp021", seconds: 14)
+        let file = try TestAudio.tone(seconds: 14, in: harness.directory, name: "ceilingCachedBody")
+        let filled = await cache.fillFullyCachedYouTube(song.videoId, from: file)
+        XCTAssertTrue(filled)
+
+        harness.player.play([song], startAt: 0)
+        await waitUntil("High asks and finds nothing", timeout: 15) { search.searchedTitles.count == 1 }
+        try await Task.sleep(for: .seconds(1.5))
+        XCTAssertEqual(search.searchedTitles.count, 1, "asked once under High")
+        search.answer(song.title, with: try losslessCopy(harness, seconds: 14, name: "ceilingCachedFlac"))
+
+        ceiling.setCeilings(wifi: .lossless, cellular: .lossless)
+
+        await waitUntil("asked again under Lossless") { search.searchedTitles.count == 2 }
     }
 
     // MARK: The proof

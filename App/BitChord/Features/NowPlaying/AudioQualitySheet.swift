@@ -15,6 +15,7 @@ struct AudioQualitySheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var network: NetworkStatus?
+    @State private var hiRes: HiResCheck = .idle
 
     var body: some View {
         let snapshot = PlayerQuality.snapshot(player: player)
@@ -24,6 +25,12 @@ struct AudioQualitySheet: View {
                     nowPlaying(snapshot)
                 } header: {
                     Text(L10n.qualityNowPlaying)
+                }
+
+                Section {
+                    hiResRow(snapshot)
+                } header: {
+                    Text(L10n.hiresCheck)
                 }
 
                 Section {
@@ -90,11 +97,139 @@ struct AudioQualitySheet: View {
             }
         }
         .padding(.vertical, 4)
-        if let upgrade = PlayerQuality.upgradeLine(player: player) {
+        // Why this song isn't in a better copy, when it is the add-ons that can't be asked.
+        let limit = couldBeBetter(snapshot) ? PlayerQuality.addonLimitLine(app: app) : nil
+        if let upgrade = PlayerQuality.upgradeLine(player: player, app: app), upgrade.text != limit {
             Label(upgrade.text, systemImage: upgrade.working ? "arrow.up.circle" : "info.circle")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
+        if let limit {
+            HStack(spacing: 12) {
+                Image(systemName: "hourglass")
+                    .foregroundStyle(.orange)
+                    .frame(width: 32)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(limit).font(.body.weight(.semibold))
+                    Text(L10n.addonLimitExplained).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Whether an add-on could have more to give than what is playing: a compressed copy under
+    /// Lossless, or YouTube's own under High. A video, and what plays elsewhere, never.
+    private func couldBeBetter(_ snapshot: NerdStats.Snapshot?) -> Bool {
+        guard let snapshot, !NerdStats.isLosslessMime(snapshot.mimeType), !snapshot.isDolbyAtmos,
+              player.currentSong?.isVideo == false else { return false }
+        return app.qualityCeiling.effectiveQuality == .lossless || player.currentStream?.origin == .youtube
+    }
+
+    // MARK: Hi-Res check
+
+    /// The spectral check's state for one item: a result belongs to the song it was run on, so a
+    /// track change shows the button again instead of the last song's verdict.
+    private enum HiResCheck {
+        case idle
+        case running(itemID: String)
+        case done(itemID: String, verdict: SpectralVerdict)
+        case failed(itemID: String)
+
+        var itemID: String? {
+            switch self {
+            case .idle: nil
+            case let .running(id), let .done(id, _), let .failed(id): id
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func hiResRow(_ snapshot: NerdStats.Snapshot?) -> some View {
+        let playingID = player.engine.currentItem?.id
+        let state = hiRes.itemID == playingID ? hiRes : .idle
+        HStack(spacing: 12) {
+            Group {
+                if !NerdStats.isLosslessMime(snapshot?.mimeType) {
+                    Label(L10n.hiresCheckLosslessOnly, systemImage: "waveform.badge.magnifyingglass")
+                        .foregroundStyle(.secondary)
+                } else {
+                    switch state {
+                    case .idle:
+                        Button {
+                            runHiResCheck()
+                        } label: {
+                            Label(L10n.hiresCheckRun, systemImage: "waveform.badge.magnifyingglass")
+                        }
+                    case .running:
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text(L10n.hiresCheckRunning).foregroundStyle(.secondary)
+                        }
+                    case let .done(_, verdict):
+                        hiResVerdict(verdict)
+                    case .failed:
+                        Button {
+                            runHiResCheck()
+                        } label: {
+                            Label(L10n.hiresCheckFailed, systemImage: "arrow.clockwise")
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            InfoButton(title: L10n.hiresCheck, summary: L10n.hiresCheckInfo,
+                       details: L10n.hiresCheckInfoMore, tip: L10n.hiresCheckInfoTip)
+        }
+    }
+
+    @ViewBuilder
+    private func hiResVerdict(_ verdict: SpectralVerdict) -> some View {
+        let khz = Self.kilohertz(verdict.ceilingHz)
+        let (symbol, colour, title, detail): (String, Color, String, String) = switch verdict.kind {
+        case .fullBand: ("checkmark.seal.fill", .green, L10n.hiresCheckFullBand, L10n.hiresCheckFullBandDetail(khz))
+        case .lossyOrigin: ("exclamationmark.triangle.fill", .orange, L10n.hiresCheckLossy, L10n.hiresCheckLossyDetail(khz))
+        case .upsampledFromCD: ("exclamationmark.triangle.fill", .orange, L10n.hiresCheckUpsampled, L10n.hiresCheckUpsampledDetail(khz))
+        case .inconclusive: ("questionmark.circle", .secondary, L10n.hiresCheckInconclusive, L10n.hiresCheckInconclusiveDetail)
+        }
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .foregroundStyle(colour)
+                .frame(width: 32)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.body.weight(.semibold))
+                Text(detail).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Decodes three short excerpts of the playing song off the main actor; the answer is kept
+    /// against the song it was run on.
+    private func runHiResCheck() {
+        guard let target = player.engine.currentAssetForAnalysis() else { return }
+        let itemID = target.itemID
+        let asset = target.asset
+        let track = player.engine.currentItem?.trackID
+        hiRes = .running(itemID: itemID)
+        Task {
+            let started = ContinuousClock.now
+            let result = await Task.detached(priority: .userInitiated) {
+                try? await SpectralCheck.run(asset: asset)
+            }.value
+            // In the log, so a verdict the listener doubts can be read with the song's source.
+            if let verdict = result {
+                TrackLog.i("SpectralCheck", "Hi-Res check: \(verdict.kind) ceiling=\(Int(verdict.ceilingHz)) Hz rate=\(Int(verdict.sampleRate)) Hz in \(TrackLog.ms(since: started))ms", about: track)
+            } else {
+                TrackLog.w("SpectralCheck", "Hi-Res check could not read the song after \(TrackLog.ms(since: started))ms", about: track)
+            }
+            guard hiRes.itemID == itemID else { return }
+            hiRes = result.map { .done(itemID: itemID, verdict: $0) } ?? .failed(itemID: itemID)
+        }
+    }
+
+    /// "21.8 kHz" in the app's language.
+    static func kilohertz(_ hz: Double) -> String {
+        (hz / 1_000).formatted(.number.precision(.fractionLength(1)).locale(LanguageBundle.locale)) + " kHz"
     }
 
     // MARK: Dolby Atmos

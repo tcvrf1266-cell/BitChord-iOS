@@ -31,6 +31,10 @@ public enum TrackMatcher {
         public var isExplicit: Bool?
         /// Music-video timing includes visual intros/outros that catalogue audio omits.
         public var isVideo: Bool
+        /// The YouTube video this is a copy of, when it is one. An addon that files its catalogue
+        /// under YouTube ids can be asked for it straight away, with no search (see
+        /// ``DirectLookups``).
+        public var youTubeId: String?
 
         public init(
             _ title: String,
@@ -38,7 +42,8 @@ public enum TrackMatcher {
             durationSec: Int? = nil,
             album: String? = nil,
             isExplicit: Bool? = nil,
-            isVideo: Bool = false
+            isVideo: Bool = false,
+            youTubeId: String? = nil
         ) {
             self.title = title
             self.artist = artist
@@ -46,6 +51,7 @@ public enum TrackMatcher {
             self.album = album
             self.isExplicit = isExplicit
             self.isVideo = isVideo
+            self.youTubeId = youTubeId.flatMap(TrackMatcher.youTubeId(of:))
         }
     }
 
@@ -56,8 +62,22 @@ public enum TrackMatcher {
             durationSec: secondsOf(song.durationText),
             album: song.albumName,
             isExplicit: song.isExplicit,
-            isVideo: song.isVideo
+            isVideo: song.isVideo,
+            youTubeId: song.videoId
         )
+    }
+
+    /// `id` when it is a YouTube video id (eleven of `A–Z a–z 0–9 - _`), nil for anything else — a
+    /// source-backed track's packed key, a local file, an empty string.
+    public static func youTubeId(of id: String) -> String? {
+        guard id.utf8.count == 11, SourceRegistry.parseTrackKey(id) == nil else { return nil }
+        let allowed = id.unicodeScalars.allSatisfy { scalar in
+            switch scalar {
+            case "A"..."Z", "a"..."z", "0"..."9", "-", "_": return true
+            default: return false
+            }
+        }
+        return allowed ? id : nil
     }
 
     // MARK: Asking
@@ -74,7 +94,7 @@ public enum TrackMatcher {
     /// together match neither (hajimAIM/BitChord-iOS 35650cdc).
     public static func queries(_ target: Target) -> [String] {
         let parts = parseTitle(target.title, artist: target.artist)
-        let title = searchable(parts.words, parts.versions)
+        let title = searchable(parts.words, parts.languageWords + parts.versions)
         if title.nonBlank == nil { return [] }
         let artist = primaryArtist(target.artist)
         var out = artist.nonBlank == nil ? [title] : ["\(title) \(artist)", title]
@@ -86,7 +106,7 @@ public enum TrackMatcher {
     /// The title with the packaging taken off, version markers kept.
     static func searchableTitle(_ title: String, artist: String = "") -> String {
         let parts = parseTitle(title, artist: artist)
-        return searchable(parts.words, parts.versions)
+        return searchable(parts.words, parts.languageWords + parts.versions)
     }
 
     private static func searchable(_ words: [String], _ versions: [String]) -> String {
@@ -125,7 +145,7 @@ public enum TrackMatcher {
         guard !wanted.core.isEmpty else { return nil }
         let scored: [(Song, Int)] = candidates.compactMap { candidate in
             let got = parseTitle(candidate.title, artist: candidate.artist)
-            guard sameTitle(wanted, got), wanted.versions == got.versions,
+            guard sameTitle(wanted, got), wanted.versions == got.versions, wanted.languages == got.languages,
                   let artist = artistScore(target.artist, candidate.artist) else { return nil }
             var duration = 0
             if let expected = target.durationSec {
@@ -158,7 +178,7 @@ public enum TrackMatcher {
         let got = parseTitle(candidate.title, artist: candidate.artist)
         guard sameTitle(wanted, got) else { return nil }
         // Both directions: the album cut must not land on the live take, nor the reverse.
-        guard wanted.versions == got.versions else { return nil }
+        guard wanted.versions == got.versions, wanted.languages == got.languages else { return nil }
 
         let creditedArtist = artistScore(target.artist, candidate.artist)
         // A music video may carry a long visual intro. That drift is credible only when the row
@@ -244,6 +264,11 @@ public enum TrackMatcher {
         /// Markers meaning a different take: `remix`, `live`, `acoustic`. Sorted, like Kotlin's
         /// `sortedSetOf`, so the searchable title lists them in a stable order.
         var versions: [String]
+        /// The language a take is labelled with, `(Spanish Version)` or `(Versione spagnola)`, as an
+        /// ISO code: one song sung in two languages shares title, artist, album and length.
+        var languages: Set<String> = []
+        /// The label's own words, for the query.
+        var languageWords: [String] = []
         /// Words dropped with the packaging. A tie-break hint, never a veto.
         var context: Set<String>
         /// The two halves of a title printed in two scripts — `又三郎 - Matasaburo` — each as its
@@ -270,6 +295,11 @@ public enum TrackMatcher {
     static func parseTitle(_ raw: String, artist: String = "") -> TitleParts {
         var versions = Set<String>()
         var context = Set<String>()
+        var languages: [(word: [String], code: String)] = []
+        /// A dropped segment: a language label, or whatever ``classify(_:_:_:)`` makes of it.
+        func file(_ segment: String) {
+            if let label = languageLabel(segment) { languages.append(label) } else { classify(segment, &versions, &context) }
+        }
         var text = raw.lowercased().replacingOccurrences(of: "&", with: " and ")
 
         // Bracketed asides, innermost first: `(From "Satyamev Jayate")`, `[Official Audio]`.
@@ -281,7 +311,7 @@ public enum TrackMatcher {
             for match in matches {
                 guard let whole = Range(match.range, in: text), let inner = Range(match.range(at: 1), in: text) else { continue }
                 rebuilt += text[cursor..<whole.lowerBound]
-                classify(String(text[inner]), &versions, &context)
+                file(String(text[inner]))
                 rebuilt += " "
                 cursor = whole.upperBound
             }
@@ -290,7 +320,7 @@ public enum TrackMatcher {
         }
         // An unbalanced bracket — a title truncated mid-aside — takes the rest of the line with it.
         if let open = text.firstIndex(where: { $0 == "(" || $0 == "[" }) {
-            classify(String(text[open...]), &versions, &context)
+            file(String(text[open...]))
             text = String(text[..<open])
         }
 
@@ -311,10 +341,10 @@ public enum TrackMatcher {
             let head = String(text[..<range.lowerBound])
             let tail = String(text[range.upperBound...])
             if isArtistName(head, artist) {
-                classify(head, &versions, &context)
+                classify(head, &versions, &context) // a name, never a language label ("English Teacher - …")
                 text = tail
             } else {
-                classify(tail, &versions, &context)
+                file(tail)
                 text = head
             }
         }
@@ -328,8 +358,19 @@ public enum TrackMatcher {
         while words.count > 1, let last = words.last, trailingNoise.contains(last) {
             words.removeLast()
         }
-        return TitleParts(words: words, core: foldLatin(words.joined()), versions: versions.sorted(), context: context,
+        return TitleParts(words: words, core: foldLatin(words.joined()), versions: versions.sorted(),
+                          languages: Set(languages.map(\.code)), languageWords: languages.first?.word ?? [], context: context,
                           scriptHalves: scriptHalves)
+    }
+
+    /// The language a dropped segment names, when naming one is all it does: `Spanish Version`,
+    /// `Versione spagnola`, `en español`, `Korean Ver.`. Nil for `French Montana Remix`.
+    private static func languageLabel(_ segment: String) -> (word: [String], code: String)? {
+        let words = wordSplit.split(segment.lowercased()).map { foldLatin(alnum($0)) }.filter { !$0.isEmpty }
+        let codes = Set(words.compactMap { languageNames[$0] })
+        guard codes.count == 1, let code = codes.first,
+              words.allSatisfy({ languageNames[$0] != nil || languageLabelWords.contains($0) }) else { return nil }
+        return (words, code)
     }
 
     /// Files one dropped segment under versions or context. A segment naming a take is identity;
@@ -586,6 +627,26 @@ public enum TrackMatcher {
         "version", "mix", "dub", "vip", "session", "sessions",
         "sped", "slowed", "reverb", "nightcore", "lofi", "orchestral", "symphonic",
         "part", "pt", "chapter",
+    ]
+
+    /// Words a language label may carry besides the language.
+    private static let languageLabelWords: Set<String> = [
+        "version", "versione", "versao", "ver", "in", "en", "lingua", "language", "edition", "dubbed", "audio", "song",
+    ]
+
+    /// Languages as titles name them: in English, in Italian, and in the language itself.
+    private static let languageNames: [String: String] = [
+        "italian": "it", "italiano": "it", "italiana": "it",
+        "english": "en", "inglese": "en", "ingles": "en", "inglesa": "en",
+        "spanish": "es", "spagnolo": "es", "spagnola": "es", "espanol": "es", "espanola": "es", "castellano": "es",
+        "french": "fr", "francese": "fr", "francais": "fr", "francaise": "fr",
+        "german": "de", "tedesco": "de", "tedesca": "de", "deutsch": "de", "deutsche": "de",
+        "portuguese": "pt", "portoghese": "pt", "portugues": "pt", "portuguesa": "pt",
+        "arabic": "ar", "arabo": "ar", "araba": "ar",
+        "japanese": "ja", "giapponese": "ja", "korean": "ko", "coreano": "ko", "coreana": "ko",
+        "chinese": "zh", "cinese": "zh", "mandarin": "zh",
+        "hindi": "hi", "tamil": "ta", "telugu": "te", "kannada": "kn", "malayalam": "ml", "punjabi": "pa",
+        "marathi": "mr", "bengali": "bn", "bhojpuri": "bho", "gujarati": "gu", "urdu": "ur",
     ]
 
     /// Asides that read like a version and describe the ordinary release.

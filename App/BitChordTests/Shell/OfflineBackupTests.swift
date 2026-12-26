@@ -257,6 +257,20 @@ final class OfflineBackupTests: XCTestCase {
                        .youtube(videoId: "v"), "lossless not asked for: YouTube's own")
     }
 
+    /// High on mobile data leaves an add-on's AAC in the first upgrade slot. Back on Lossless with
+    /// Direct source stream on Always, the sources are asked for the FLAC before that plays.
+    func testACompressedUpgradeKeptUnderHighDoesNotStandInForLossless() {
+        let hifi = AudioCacheKey(trackID: "v", rendition: "hifi")
+        func pick(compressed: Bool, asksFirst: Bool, offline: Bool = false) -> AudioCacheKey? {
+            PlaybackSourceFactory.cachedCopy(among: [AudioCacheRendition(key: hifi, contentLength: 9, cachedPrefix: 9, maybeCompressed: compressed)],
+                                             videoId: "v", pinned: false, wantsLossless: true, atmosAllowed: true, offline: offline, asksSourcesFirst: asksFirst)
+        }
+        XCTAssertNil(pick(compressed: true, asksFirst: true))
+        XCTAssertEqual(pick(compressed: false, asksFirst: true), hifi, "a FLAC is what they would answer with")
+        XCTAssertEqual(pick(compressed: true, asksFirst: false), hifi, "it starts off the disk and the FLAC swaps in")
+        XCTAssertEqual(pick(compressed: true, asksFirst: true, offline: true), hifi)
+    }
+
     func testAHalfCachedUpgradeIsNotPlayedFromDisk() {
         let known = [rendition(AudioCacheKey(trackID: "v", rendition: "hifi"), whole: false)]
         XCTAssertNil(PlaybackSourceFactory.cachedCopy(among: known, videoId: "v", pinned: false, wantsLossless: true, atmosAllowed: true, offline: true))

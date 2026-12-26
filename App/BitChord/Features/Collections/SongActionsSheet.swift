@@ -6,6 +6,7 @@ import Playback
 import PlaybackPolicy
 import SwiftUI
 import Theming
+import UniformTypeIdentifiers
 
 private let songMenuQualityLog = Logger(subsystem: "com.music.bitchord", category: "DownloadQuality")
 
@@ -26,11 +27,16 @@ struct SongActionsSheet: View {
     @Environment(PlayerController.self) private var player
     @Environment(\.dismiss) private var dismiss
     @State private var pickingSleepTimer = false
+    @State private var pickingSpeed = false
     @State private var showingSongInfo = false
     @State private var viewingAudioQuality = false
     @State private var audioSpecs: DownloadedAudioSpecs?
     @State private var links: Song?
     @State private var resolvingLinks = false
+    /// The artists to choose from, once a joint credit has been looked up.
+    @State private var artistChoices: [ArtistLink] = []
+    @State private var resolvingArtists = false
+    @State private var visible = true
 
     private var localAudioURL: URL? {
         model.downloadLibrary.savedFileURL(for: song.videoId)
@@ -100,6 +106,17 @@ struct SongActionsSheet: View {
                 VStack(spacing: 0) {
                     if pickingSleepTimer {
                         SleepTimerPicker(accent: palette.accentColor, divider: palette.dividerColor) { pickingSleepTimer = false }
+                    } else if pickingSpeed {
+                        PlaybackSpeedPicker(accent: palette.accentColor, divider: palette.dividerColor) { pickingSpeed = false }
+                    } else if !artistChoices.isEmpty {
+                        SheetPanelHeader(title: L10n.openArtist, subtitle: song.title) { artistChoices = [] }
+                        SheetDivider(color: palette.dividerColor)
+                        ForEach(artistChoices, id: \.browseId) { artist in
+                            SheetActionRow(symbol: "person", label: artist.name, accent: palette.accentColor,
+                                           identifier: "songActions.artist.\(artist.browseId)") {
+                                openArtist(artist.browseId, name: artist.name)
+                            }
+                        }
                     } else if showingSongInfo {
                         SongInfoPanel(song: song, palette: palette) { showingSongInfo = false }
                     } else if viewingAudioQuality, let specs = resolvedAudioSpecs {
@@ -135,6 +152,7 @@ struct SongActionsSheet: View {
             await loadAudioQualityIfAvailable()
         }
         .onDisappear {
+            visible = false
             // A failure is worth stating once, not again next week.
             if case .failed = store.service.downloadState(song.videoId) { store.service.dismissDownloadFailure(song.videoId) }
         }
@@ -249,11 +267,11 @@ struct SongActionsSheet: View {
         } else if resolvingLinks {
             loadingRow(symbol: AppSymbol.album, label: L10n.openAlbum, palette: palette)
         }
-        if let artistId {
+        if resolvingArtists {
+            loadingRow(symbol: "person", label: L10n.openArtist, palette: palette)
+        } else if let artistId {
             SheetActionRow(symbol: "person", label: L10n.openArtist, accent: palette.accentColor, identifier: "songActions.openArtist") {
-                // Never the track's cover for an artist: that page loads its own picture.
-                openPage(.artist(browseId: artistId, seed: BrowseItem(browseId: artistId, title: song.artist, subtitle: L10n.artist,
-                                                                       thumbnailUrl: nil, type: .artist)))
+                chooseArtist(lead: artistId)
             }
         } else if resolvingLinks {
             loadingRow(symbol: "person", label: L10n.openArtist, palette: palette)
@@ -265,6 +283,11 @@ struct SongActionsSheet: View {
             SheetActionRow(symbol: AppSymbol.sleepTimer, label: L10n.sleepTimer, value: sleepTimerStatus,
                            accent: palette.accentColor, identifier: "songActions.sleepTimer") {
                 pickingSleepTimer = true
+            }
+            SheetActionRow(symbol: "gauge.with.dots.needle.50percent", label: L10n.playbackSpeed,
+                           value: PlaybackSpeedPicker.label(for: player.settings.playbackSpeed),
+                           accent: palette.accentColor, identifier: "songActions.playbackSpeed") {
+                pickingSpeed = true
             }
             // Local files use the same lyric clock, so this sits outside the online-only rows.
             SheetActionRow(symbol: "slider.horizontal.3", label: L10n.lyricsOffset, accent: palette.accentColor,
@@ -281,6 +304,12 @@ struct SongActionsSheet: View {
         }
         if fromPlayer {
             // Last, and only from the player: it is about the track playing now.
+            SheetActionRow(symbol: "exclamationmark.bubble", label: L10n.markProblem, accent: palette.accentColor,
+                           identifier: "songActions.markProblem") {
+                let number = ProblemMarker.mark(from: "song menu")
+                player.notice = QueueNotice(message: L10n.problemMarked(number), symbol: nil)
+                close()
+            }
             SheetActionRow(symbol: "ladybug", label: L10n.copyLog, accent: palette.accentColor, identifier: "songActions.copyLog") {
                 let text = TrackLog.shared.forTrack(song)
                 UIPasteboard.general.string = text
@@ -357,6 +386,34 @@ struct SongActionsSheet: View {
         resolvingLinks = false
     }
 
+    /// Opens the artist, or asks which one for a song by several (Android 1.11): a row only carries
+    /// the first one's page, so the others are looked up when they are wanted. A lookup that finds no
+    /// second page, or fails, opens the first as before.
+    private func chooseArtist(lead: String) {
+        guard !isOffline, song.artist != song.primaryArtist else {
+            openArtist(lead, name: song.artist)
+            return
+        }
+        resolvingArtists = true
+        Task {
+            let found = (try? await model.repository.artistLinks(videoId: song.videoId)) ?? []
+            resolvingArtists = false
+            // The sheet may have been closed while the answer was on its way.
+            guard visible else { return }
+            if found.count > 1 {
+                artistChoices = found
+            } else {
+                openArtist(lead, name: song.artist)
+            }
+        }
+    }
+
+    private func openArtist(_ browseId: String, name: String) {
+        // Never the track's cover for an artist: that page loads its own picture.
+        openPage(.artist(browseId: browseId, seed: BrowseItem(browseId: browseId, title: name, subtitle: L10n.artist,
+                                                              thumbnailUrl: nil, type: .artist)))
+    }
+
     private func close() {
         model.router.dismissSheet()
         dismiss()
@@ -385,8 +442,31 @@ struct SongDownloadRow: View {
     let accent: Color
 
     @Environment(AppModel.self) private var model
+    @State private var document: DownloadedAudioDocument?
+    @State private var exporting = false
+    @State private var exportError: String?
 
     var body: some View {
+        VStack(spacing: 0) { rows }
+            .fileExporter(isPresented: $exporting, document: document,
+                          contentTypes: document.map { [$0.type] } ?? [],
+                          defaultFilename: document?.filename) { result in
+                document = nil
+                if case .failure(let error) = result { report(error) }
+            } onCancellation: {
+                document = nil
+            }
+            .alert(L10n.exportToFiles, isPresented: Binding(
+                get: { exportError != nil },
+                set: { if !$0 { exportError = nil } }
+            )) {
+                Button(L10n.done, role: .cancel) {}
+            } message: {
+                Text(exportError ?? "")
+            }
+    }
+
+    @ViewBuilder private var rows: some View {
         let store = CollectionsStore.shared(for: model)
         let service = store.service
         switch service.downloadState(song.videoId) {
@@ -417,6 +497,11 @@ struct SongDownloadRow: View {
                                identifier: "songActions.download") {
                     service.deleteDownload(song.videoId)
                 }
+                // Only what the app downloaded: an imported file is already in Files.
+                if model.downloadLibrary.records[song.videoId]?.origin == .download {
+                    SheetActionRow(symbol: "square.and.arrow.up", label: L10n.exportToFiles, accent: accent,
+                                   identifier: "songActions.exportToFiles", action: exportSong)
+                }
             } else if !isOffline {
                 SheetActionRow(symbol: AppSymbol.download, label: L10n.download, accent: accent, identifier: "songActions.download") {
                     // Stays open: the row it turns into is the progress.
@@ -424,6 +509,60 @@ struct SongDownloadRow: View {
                 }
             }
         }
+    }
+
+    /// Hands Files the saved file as it is (tags and artwork included), from the download folder
+    /// only (from K007-K/BitChord 64de506).
+    private func exportSong() {
+        let library = model.downloadLibrary
+        do {
+            guard library.records[song.videoId]?.origin == .download,
+                  let url = library.savedFileURL(for: song.videoId),
+                  url.resolvingSymlinksInPath().deletingLastPathComponent().standardizedFileURL
+                    == library.store.tracksDirectory.resolvingSymlinksInPath().standardizedFileURL else {
+                throw CocoaError(.fileReadNoSuchFile)
+            }
+            document = try DownloadedAudioDocument(song: song, url: url)
+            exporting = true
+        } catch {
+            report(error)
+        }
+    }
+
+    private func report(_ error: Error) {
+        guard !(error is CancellationError), (error as? CocoaError)?.code != .userCancelled else { return }
+        songMenuQualityLog.warning("Audio export failed (\((error as NSError).code, privacy: .public))")
+        exportError = L10n.exportFailed(error.localizedDescription)
+    }
+}
+
+/// A saved download as Files sees it: the bytes on disk, never decoded or read into memory here.
+/// A format iOS has no audio type for (FLAC on some systems, DSD) still exports, as plain data
+/// under its own name.
+private struct DownloadedAudioDocument: FileDocument {
+    static let readableContentTypes: [UTType] = []
+    static let writableContentTypes: [UTType] = [.audio, .data]
+
+    let url: URL
+    let type: UTType
+    let filename: String
+
+    init(song: Song, url: URL) throws {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true, (values.fileSize ?? 0) > 0 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        self.url = url
+        type = UTType(filenameExtension: url.pathExtension) ?? .data
+        filename = DownloadStore.fileName(for: song, extension: url.pathExtension)
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        throw CocoaError(.featureUnsupported)
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        try FileWrapper(url: url, options: [])
     }
 }
 

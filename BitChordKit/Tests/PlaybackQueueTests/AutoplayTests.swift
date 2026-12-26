@@ -126,6 +126,22 @@ final class AutoplayQueueTests: XCTestCase {
         XCTAssertEqual(radio.requests, ["now", "r1"])
     }
 
+    /// The device that controls this one tops the queue up itself (BitChord Connect).
+    func testNothingIsLoadedWhileAnotherDeviceControlsThisOne() async {
+        let radio = FakeRadioSource()
+        radio.setStation("now", station("r", count: 12))
+        let (controller, settings) = makeController(radio: radio)
+        controller.isAutoplayHeldElsewhere = true
+        controller.setItems([testSong("now")], startIndex: 0)
+        await controller.waitForAutoplay()
+        XCTAssertEqual(controller.state.upcoming.count, 0)
+        XCTAssertTrue(settings.autoplay, "the listener's own switch is left alone")
+
+        controller.isAutoplayHeldElsewhere = false
+        await controller.waitForAutoplay()
+        XCTAssertEqual(controller.state.upcoming.count, 10, "its own AutoPlay again")
+    }
+
     func testNothingIsLoadedWhileTenAreAlreadyQueued() async {
         let radio = FakeRadioSource()
         let (controller, _) = makeController(radio: radio)

@@ -42,6 +42,9 @@ struct SearchScreen: View {
                     content
                         .padding(.bottom, 16)
                 }
+                // The last row scrolls clear of the mini player and the tab bar (on iPad too). On
+                // the list alone: the row of filters is a scroll view as well, and took the room too.
+                .collectionsListBottomInset()
                 // Android keeps the keyboard up while the list under it changes (recent searches
                 // give way to completions as you type); it never drops on a scroll or a content
                 // swap, so neither does this.

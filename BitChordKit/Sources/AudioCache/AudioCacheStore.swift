@@ -50,7 +50,11 @@ actor AudioCacheStore {
     /// How long touched-span timestamps wait before being written back.
     static let flushDelay: Duration = .seconds(2)
     private static let maxOpenFiles = 24
-    private static let recordVersion = 1
+    /// Stamped on every entry's record; an entry written under another version is dropped when the
+    /// store loads. The audio cache now survives app updates (VersionUpdateWipe no longer clears
+    /// it), so bump this for any incompatible change to cache keys, the audio layout or the records.
+    /// 2: the first build that keeps the cache, so nothing an older build wrote is trusted.
+    private static let recordVersion = 2
 
     struct Configuration: Sendable {
         var directory: URL
@@ -154,9 +158,17 @@ actor AudioCacheStore {
     private var fetches: [Int: Fetch] = [:]
     private var nextID = 0
     private var infoTasks: [AudioCacheKey: Task<AudioContentInfo, Error>] = [:]
+    /// How many lookups an opening has started per key: one that an opening overtook sees the count
+    /// move, and leaves what the opening recorded. ponytail: one Int per key ever opened, never
+    /// pruned; drop a key's count with its entry if this ever shows up in memory.
+    private var openingLookups: [AudioCacheKey: Int] = [:]
     private var capacityReading: (at: Date, available: Int64, cacheSize: Int64)?
     private var openFiles: [AudioCacheKey] = []
     private var flushTask: Task<Void, Never>?
+    /// See ``AudioStreamCache/setTrackNeedingLink(_:)``.
+    private var trackNeedingLink: (@Sendable () async -> String?)?
+    /// Its last answer, shared by every read that asks within a moment: each one is a main-thread look at the player.
+    private var linkAnswer: (at: ContinuousClock.Instant, track: String?)?
     /// The index load, started in ``init`` so construction never blocks on entry files. Every
     /// public method awaits it before touching state, so nobody sees a half-loaded index.
     private var loadTask: Task<Void, Never>? = nil
@@ -346,7 +358,8 @@ actor AudioCacheStore {
         for key in await keys(ofTrack: trackID) {
             let prefix = await cachedPrefixBytes(key)
             guard prefix > 0 else { continue }
-            found.append(AudioCacheRendition(key: key, contentLength: max(0, entries[key]?.contentLength ?? 0), cachedPrefix: prefix))
+            found.append(AudioCacheRendition(key: key, contentLength: max(0, entries[key]?.contentLength ?? 0), cachedPrefix: prefix,
+                                             maybeCompressed: entries[key]?.contentType.map(AudioContentType.compressedContainers.contains) ?? false))
         }
         return found.sorted { ($0.contentLength, $0.key) < ($1.contentLength, $1.key) }
     }
@@ -396,7 +409,7 @@ actor AudioCacheStore {
     // MARK: Content information
 
     /// What `key` is: from the index when it is known, otherwise from `source` (once, however many
-    /// callers ask at the same time). A source that disagrees with the recorded length means the key
+    /// callers ask at the same time, but an opening always asks its own). A source that disagrees with the recorded length means the key
     /// now names a different file; the old bytes are discarded.
     ///
     /// - Parameter opening: asked for a player opening this key afresh, the one asker that may replace
@@ -433,14 +446,19 @@ actor AudioCacheStore {
             }
         }
         guard let source else { throw AudioCacheError.notCached(key) }
+        let openingsBefore = openingLookups[key, default: 0]
         let task: Task<AudioContentInfo, Error>
-        if let running = infoTasks[key] {
+        // An opening asks its own source. The lookup under way may be another source's: read-ahead's
+        // placeholder for a row ahead, polling up to 25 s for a copy. Joined, the player waited out
+        // that poll and failed with its "no copy", and the copy it resolved was never asked.
+        if !opening, let running = infoTasks[key] {
             task = running
         } else {
             // Asked afresh: whatever length the source was told to expect no longer applies.
             source.expectContentLength(nil)
             task = Task { try await source.contentInfo() }
             infoTasks[key] = task
+            if opening { openingLookups[key, default: 0] += 1 }
         }
         let info: AudioContentInfo
         do {
@@ -454,6 +472,11 @@ actor AudioCacheStore {
             throw AudioCacheError.badResponse("\(key) reported no length")
         }
         if let existing = entries[key], let recorded = existing.contentLength, recorded != info.contentLength {
+            // An opening overtook this lookup and may have recorded the file the player reads: it
+            // stays, whatever this key held when the lookup began.
+            if !opening, openingLookups[key, default: 0] != openingsBefore {
+                throw AudioCacheError.contentChanged(key: key, expected: recorded, actual: info.contentLength)
+            }
             TrackLog.w(Self.category, "\(key) is now \(info.contentLength) bytes, not \(recorded); discarding the old copy", about: key.trackID)
             removeKey(key)
         }
@@ -479,7 +502,7 @@ actor AudioCacheStore {
         let wanted = min(16, length)
         if await cachedLength(key, position: 0, length: wanted) < wanted {
             guard source != nil else { return nil }
-            try await fill(key, range: 0..<wanted, source: source)
+            try await fill(key, range: 0..<wanted, source: source, player: true)
         }
         guard let prefix = readFromDisk(key, at: 0, length: wanted, touch: false) else { return nil }
         return AudioContentType.sniff(prefix)
@@ -778,14 +801,52 @@ actor AudioCacheStore {
         remove(evicted: evictor.spanAdded(span))
     }
 
+    // MARK: The playing track first
+
+    /// How often a read that gives way looks again.
+    static let yieldPoll: Duration = .milliseconds(250)
+
+    func setTrackNeedingLink(_ track: (@Sendable () async -> String?)?) {
+        trackNeedingLink = track
+        linkAnswer = nil
+    }
+
+    /// Whether the playing track needs the link more than `key` does: it is opening, or has only
+    /// seconds of audio in hand. What `player` reads for that track itself goes ahead; a warm-up or
+    /// an analysis never does, not even of another copy of the same song.
+    func givesWay(_ key: AudioCacheKey, player: Bool) async -> Bool {
+        guard let trackNeedingLink else { return false }
+        let answer: String?
+        if let last = linkAnswer, last.at.duration(to: .now) < Self.yieldPoll / 2 {
+            answer = last.track
+        } else {
+            answer = await trackNeedingLink()
+            linkAnswer = (.now, answer)
+        }
+        guard let track = answer else { return false }
+        return !player || track != key.trackID
+    }
+
+    /// Returns once `key` may use the link. Throws only on cancellation.
+    func waitForLink(_ key: AudioCacheKey, player: Bool) async throws {
+        guard await givesWay(key, player: player) else { return }
+        let started = ContinuousClock.now
+        repeat { try await Task.sleep(for: Self.yieldPoll) } while await givesWay(key, player: player)
+        let waited = started.duration(to: .now)
+        TrackLog.d(Self.category, "\(key) waited \(waited.formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1)))) for the playing track to have its audio", about: key.trackID)
+    }
+
     /// Fills `range` of `key` (skipping what is already there), for read-ahead and the analysis
     /// head. Throws what the fetch threw; cancellation stops it and whatever it started.
     ///
     /// With `exact` the fetches stop at the end of `range` instead of lingering on to a whole
     /// ``lingerBytes`` (a warm-up of a header or a swap point, where the bytes past it are not
     /// about to be read).
+    ///
+    /// Gives way to the playing track (see ``givesWay(_:player:)``): it waits before each fetch, and
+    /// stops one that is running, carrying on from the same byte later.
     func fill(_ key: AudioCacheKey, range: Range<Int64>, source: (any AudioRangeDataSource)?, info: AudioContentInfo? = nil,
-              exact: Bool = false) async throws {
+              exact: Bool = false, player: Bool = false) async throws {
         await ensureLoaded()
         var position = range.lowerBound
         while position < range.upperBound {
@@ -794,17 +855,27 @@ actor AudioCacheStore {
                 position = run.upperBound
                 continue
             }
+            try await waitForLink(key, player: player)
             let subscription = try await subscribe(key, at: position, wantEnd: range.upperBound, source: source, info: info, exact: exact, background: true)
+            var gaveWay = false
             do {
+                var looked = ContinuousClock.now
                 for try await piece in subscription.stream {
                     position += Int64(piece.count)
                     if position >= range.upperBound { break }
+                    if looked.duration(to: .now) >= Self.yieldPoll {
+                        looked = .now
+                        if await givesWay(key, player: player) {
+                            gaveWay = true
+                            break
+                        }
+                    }
                 }
             } catch {
                 await release(subscription, cancelled: Task.isCancelled)
                 throw error
             }
-            await release(subscription, cancelled: Task.isCancelled)
+            await release(subscription, cancelled: Task.isCancelled || gaveWay)
         }
     }
 
@@ -962,6 +1033,7 @@ actor AudioCacheStore {
         let names = (try? manager.contentsOfDirectory(atPath: directory.path(percentEncoded: false))) ?? []
         var loaded: [LoadedEntry] = []
         var described: Set<String> = []
+        var outdated = 0
         for name in names where name.hasSuffix(".json") {
             let base = String(name.dropLast(5))
             let recordURL = directory.appending(path: name)
@@ -970,6 +1042,7 @@ actor AudioCacheStore {
                   let record = try? JSONDecoder().decode(EntryRecord.self, from: data),
                   record.version == recordVersion else {
                 try? manager.removeItem(at: recordURL)
+                outdated += 1
                 continue
             }
             let size = (try? manager.attributesOfItem(atPath: dataURL.path(percentEncoded: false))[.size] as? NSNumber)?.int64Value
@@ -999,6 +1072,9 @@ actor AudioCacheStore {
         for name in names where name.hasSuffix(".audio") && !described.contains(String(name.dropLast(6))) {
             try? manager.removeItem(at: directory.appending(path: name))
         }
+        // The cache now survives app updates, so a log that starts with cold songs after an update
+        // should say whether a record-format change (recordVersion) is why.
+        DebugLog.i(category, "opened with \(loaded.count) cached songs" + (outdated > 0 ? "; dropped \(outdated) unreadable or older-format records" : ""))
         return loaded
     }
 

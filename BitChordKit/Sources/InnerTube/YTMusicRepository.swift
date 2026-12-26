@@ -22,6 +22,12 @@ extension SongVersionMatching {
     public func bestOfficialAudio(forVideo song: Song, among candidates: [Song]) -> Song? { nil }
 }
 
+/// One artist a track credits, and the page of theirs it links to.
+public struct ArtistLink: Hashable, Sendable {
+    public var browseId: String
+    public var name: String
+}
+
 /// The YouTube Music API as the app uses it: feeds, search, pages, library and account writes.
 ///
 /// Android returned `Result<T>` from every call so the UI could show a real error; here calls are
@@ -196,6 +202,32 @@ public final class YTMusicRepository: Sendable {
         return shelves
     }
 
+    /// The shelves of a mood category the app names itself, for a caller that picks among them by
+    /// title: asked in English whatever the app's language. YouTube renames a category's `params` now
+    /// and then (Sad's and Romance's by December 2026, the old ones answering 404), so `name`, its
+    /// English title on the Moods & genres page, finds it again.
+    public func moodGenreShelves(named name: String, params: String) async throws -> [HomeShelf] {
+        let category = "FEmusic_moods_and_genres_category"
+        let key = "en:\(name)"
+        if let cached = await caches.moodGenre(key) { return cached }
+        let shelves = try await call("mood:\(name)") { () async throws -> [HomeShelf] in
+            do {
+                let shelves = InnerTubeParser.parseHome(try await self.client.browse(category, params: params, language: "en"))
+                if !shelves.isEmpty { return shelves }
+            } catch InnerTubeError.httpStatus(let status, _) where status == 400 || status == 404 {
+                // Asked for under its new id below.
+            }
+            let sections = InnerTubeParser.parseMoodAndGenres(try await self.client.browse("FEmusic_moods_and_genres", language: "en"))
+            guard let found = sections.flatMap(\.items).first(where: { $0.title.caseInsensitiveCompare(name) == .orderedSame }) else {
+                throw InnerTubeError.missingData("YouTube Music lists no \(name) category")
+            }
+            DebugLog.w(Self.log, "mood \(name): \(params) no longer answers, its id is \(found.params ?? "none") now")
+            return InnerTubeParser.parseHome(try await self.client.browse(found.browseId, params: found.params, language: "en"))
+        }
+        if !shelves.isEmpty { await caches.storeMoodGenre(shelves, for: key) }
+        return shelves
+    }
+
     /// A category card borrows the first real cover from the playlists it opens.
     public func moodGenreArtwork(browseId: String, params: String?) async throws -> String? {
         try await moodGenreShelves(browseId: browseId, params: params)
@@ -212,6 +244,13 @@ public final class YTMusicRepository: Sendable {
                 try await self.client.search(query, params: filter.params),
                 includeVideos: filter == .videos
             ))
+        }
+    }
+
+    /// The songs that match a spoken request, best first, with how often each was played.
+    public func songMatches(query: String) async throws -> [SongMatch] {
+        try await call("search:\(SearchFilter.songs.rawValue)") {
+            InnerTubeParser.parseSongMatches(try await self.client.search(query, params: SearchFilter.songs.params))
         }
     }
 
@@ -326,10 +365,11 @@ public final class YTMusicRepository: Sendable {
     }
 
     /// What YouTube Music would suggest completing `input` to. Unfiltered on purpose: a suggestion
-    /// is a query, and which tab it runs against is the user's to pick afterwards.
-    public func searchSuggestions(input: String) async throws -> [String] {
+    /// is a query, and which tab it runs against is the user's to pick afterwards. The songs, artists
+    /// and albums it lists beside the completions come along.
+    public func searchSuggestions(input: String) async throws -> InnerTubeParser.SearchSuggestions {
         try await call("suggest") {
-            InnerTubeParser.parseSearchSuggestions(try await self.client.searchSuggestions(input))
+            InnerTubeParser.parseSearchSuggestionPage(try await self.client.searchSuggestions(input))
         }
     }
 
@@ -337,9 +377,14 @@ public final class YTMusicRepository: Sendable {
     /// the text completions. Deliberately unauthenticated (see
     /// ``InnerTubeClient/searchTypeahead(_:)``); confirmed searches go through
     /// ``searchPage(query:filter:)`` and are recorded properly.
+    ///
+    /// Music only, except a video YouTube Music puts before everything else: an upload with no
+    /// catalogue release was otherwise findable only by submitting the search.
     public func searchTypeahead(input: String) async throws -> InnerTubeParser.SearchPage {
         try await call("typeahead") {
-            Self.deduplicated(InnerTubeParser.parseSearchPage(try await self.client.searchTypeahead(input), includeVideos: false))
+            let page = Self.deduplicated(InnerTubeParser.parseSearchPage(try await self.client.searchTypeahead(input), videos: .alongside))
+            let rows = page.rows.enumerated().filter { index, row in index == 0 || row.song?.isVideo != true }.map(\.element)
+            return InnerTubeParser.SearchPage(rows: rows, continuation: page.continuation)
         }
     }
 
@@ -829,6 +874,13 @@ public final class YTMusicRepository: Sendable {
     /// back first, so callers filter what they already have.
     public func radio(videoId: String) async throws -> [Song] {
         try await call("radio:\(videoId)") { InnerTubeParser.parseWatchQueue(try await self.client.next(videoId: videoId)) }
+    }
+
+    /// Every artist a track credits that has a page, in the order it is billed.
+    public func artistLinks(videoId: String) async throws -> [ArtistLink] {
+        try await call("artists:\(videoId)") {
+            InnerTubeParser.parseArtistLinks(try await self.client.next(videoId: videoId), videoId: videoId)
+        }
     }
 
     /// The artist and album pages a track links out to. Search rows carry them, but home cards and

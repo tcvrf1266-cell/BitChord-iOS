@@ -3,19 +3,23 @@
   "strings" : {
     "offline_backup" : {
       "comment" : "Library card and page title: songs already whole on the device, playable with no connection.",
-      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Offline backup" } } }
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Offline backup" } },
+                          "it" : { "stringUnit" : { "state" : "translated", "value" : "Backup offline" } } }
     },
     "offline_backup_subtitle" : {
       "comment" : "Subtitle of the Offline backup card.",
-      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Plays without a connection" } } }
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Plays without a connection" } },
+                          "it" : { "stringUnit" : { "state" : "translated", "value" : "Si ascolta senza connessione" } } }
     },
     "offline_backup_empty" : {
       "comment" : "The Offline backup page with nothing in it.",
-      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Songs you play are kept here, so they still play without a connection." } } }
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Songs you play are kept here, so they still play without a connection." } },
+                          "it" : { "stringUnit" : { "state" : "translated", "value" : "I brani che ascolti restano qui, così li puoi riascoltare senza connessione." } } }
     },
     "no_downloaded_tracks" : {
       "comment" : "The Downloads folder with nothing in it. Android hard-coded this in MainViewModel's openDetail (\"No downloaded tracks\").",
-      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "No downloaded tracks" } } }
+      "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "No downloaded tracks" } },
+                          "it" : { "stringUnit" : { "state" : "translated", "value" : "Nessun brano scaricato" } } }
     }
   },
   "version" : "1.0"

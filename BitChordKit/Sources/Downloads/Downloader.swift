@@ -78,7 +78,7 @@ struct Downloader: Sendable {
     /// URLSession can't fetch that scheme ("unsupported URL", -1002). Nil for any other URL.
     var localPlaylist: (@Sendable (URL) -> String?)?
 
-    static let refusalCodes: Set<Int> = [403, 404, 410]
+    static let refusalCodes: Set<Int> = [401, 403, 404, 410]
 
     // MARK: Progressive, ranged (googlevideo)
 
@@ -152,7 +152,7 @@ struct Downloader: Sendable {
             }
             // A captive portal answers with its sign-in page, a 2xx that would be spliced into the
             // song as if it were audio.
-            if Self.isWebPage(contentType: result.header("Content-Type"), file: result.fileURL) {
+            if Self.isWebPage(contentType: result.header("Content-Type"), file: result.fileURL, isOpening: state.written == 0) {
                 throw DownloadError("The network sent a web page, not the song. Sign in to the Wi-Fi, then try again")
             }
             // A server that ignores Range answers 200 with the whole file. From the start that is
@@ -276,9 +276,13 @@ struct Downloader: Sendable {
     /// Whether a downloaded body is a web page (a captive portal's) rather than media: by its type,
     /// or, when that is missing or wrong, by its first byte. No audio file opens with `<` (ID3,
     /// an MPEG frame, `fLaC`, `RIFF`, an MP4 box size), and every page or XML document does.
-    static func isWebPage(contentType: String?, file: URL) -> Bool {
+    ///
+    /// `isOpening` is false for a later piece of a song: that can start with any byte, `<` too, and
+    /// one piece in a couple of hundred failed the whole download (fix from K007-K/BitChord).
+    static func isWebPage(contentType: String?, file: URL, isOpening: Bool = true) -> Bool {
         let type = contentType?.lowercased() ?? ""
         if type.hasPrefix("text/html") || type.hasPrefix("application/xhtml") { return true }
+        guard isOpening else { return false }
         guard let handle = try? FileHandle(forReadingFrom: file) else { return false }
         defer { try? handle.close() }
         let head = String(decoding: (try? handle.read(upToCount: 64)) ?? Data(), as: UTF8.self)

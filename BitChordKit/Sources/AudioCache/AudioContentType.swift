@@ -26,6 +26,9 @@ public enum AudioContentType {
     public static let ac3 = "public.ac3-audio"
     public static let eac3 = "public.enhanced-ac3-audio"
 
+    /// The containers AAC and MP3 come in.
+    static let compressedContainers: Set<String> = [mpeg4Audio, mpeg4, aac, mp3]
+
     /// The UTI for `mimeType` (parameters such as `codecs=` are ignored), falling back to
     /// `pathExtension`, or nil when neither says anything useful. `application/octet-stream` (what
     /// WebDAV servers and SMB listings usually claim) counts as saying nothing.

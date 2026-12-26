@@ -23,22 +23,37 @@ enum VoicePlayback {
             player.play()
             return .resumed
         }
-        if let top = await search(query).first {
+        let found = await search(query)
+        if let top = found.first {
+            // The runners-up tell a misheard title from a search that ranked the wrong song first.
+            let others = found.dropFirst().prefix(3).map(described).joined(separator: ", ")
+            TrackLog.d("Voice", "request '\(query)': playing \(described(top)), first of \(found.count) songs\(others.isEmpty ? "" : "; next \(others)")", about: top.videoId)
             player.playSong(top, source: QueueSource(title: L10n.search, type: .search))
             return .playing
         }
+        TrackLog.d("Voice", "request '\(query)': no song matched; showing the search", about: nil)
         router.handle(.search(query: query, play: false), player: player) { _ in nil }
         return .showedSearch
     }
 
-    /// Songs only, the way MainActivity searches for a spoken request (`SearchFilter.SONGS`).
+    /// The album and length tell two recordings of one song apart.
+    private static func described(_ song: Song) -> String {
+        let recording = [song.albumName, song.durationText].compactMap { $0 }.joined(separator: ", ")
+        return "'\(song.title)' by \(song.artist)\(recording.isEmpty ? "" : " (\(recording))")"
+    }
+
+    /// Songs only, the way MainActivity searches for a spoken request (`SearchFilter.SONGS`). Unlike
+    /// Android, an obscure recording YouTube puts first gives way to the well-known one of the same
+    /// title and artist: see ``SongMatch/spokenChoice(for:in:)``.
     static func searchSongs(_ repository: YTMusicRepository) -> SongSearch {
         { query in
-            let results = (try? await repository.search(query: query, filter: .songs)) ?? []
-            return results.compactMap { result in
-                if case .track(let song) = result { return song }
-                return nil
+            var matches = (try? await repository.songMatches(query: query)) ?? []
+            if let choice = SongMatch.spokenChoice(for: query, in: matches), choice > 0 {
+                let first = matches[0], chosen = matches.remove(at: choice)
+                matches.insert(chosen, at: 0)
+                TrackLog.d("Voice", "request '\(query)': \(described(chosen.song)) has \(chosen.plays ?? 0) plays against \(first.plays.map(String.init) ?? "no count") for YouTube's first, \(described(first.song))", about: chosen.song.videoId)
             }
+            return matches.map(\.song)
         }
     }
 }
