@@ -40,10 +40,10 @@ index 9f46bbd..60546a8 100644
          // startup path: a save interrupted by process death, or a re-download
          // whose directory moved, leaves the whole package — segments, lyrics
 diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
-index cf1df44..2944425 100644
+index cf1df44..aec3dfe 100644
 --- a/app/src/main/java/com/music/bitchord/MainActivity.kt
 +++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
-@@ -1,5 +1,16 @@
+@@ -1,5 +1,17 @@
  package com.music.bitchord
  
 +import com.music.bitchord.ui.remote.RemoteButtonsGone
@@ -52,6 +52,7 @@ index cf1df44..2944425 100644
 +import com.music.bitchord.ui.remote.remoteScrolling
 +import com.music.bitchord.ui.remote.RemoteBackToTabs
 +import com.music.bitchord.ui.remote.remoteLayer
++import com.music.bitchord.ui.remote.rememberPageListState
 +import com.music.bitchord.ui.remote.remoteAboveTabs
 +import com.music.bitchord.ui.remote.remoteBar
 +import com.music.bitchord.ui.remote.remotePage
@@ -60,6 +61,14 @@ index cf1df44..2944425 100644
  import android.Manifest
  import android.content.Context
  import android.content.Intent
+@@ -61,7 +73,6 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+ import androidx.compose.foundation.layout.windowInsetsTopHeight
+ import androidx.compose.foundation.lazy.LazyListState
+ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+-import androidx.compose.foundation.lazy.rememberLazyListState
+ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.foundation.isSystemInDarkTheme
+ import androidx.compose.foundation.gestures.animateScrollBy
 @@ -148,6 +159,7 @@ import com.music.bitchord.data.model.HomeLayout
  import com.music.bitchord.data.model.HomeSectionPref
  import com.music.bitchord.data.model.HomeShelf
@@ -110,7 +119,15 @@ index cf1df44..2944425 100644
  import com.music.bitchord.playback.setQueueDragActive
  import com.music.bitchord.ui.MainViewModel
  import com.music.bitchord.ui.SearchSource
-@@ -453,7 +476,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
+@@ -395,6 +418,7 @@ import com.music.bitchord.ui.replay.ReplayShareSheet
+ import com.music.bitchord.ui.replay.ReplayStories
+ import com.music.bitchord.ui.replay.ReplayStoryPage
+ import com.music.bitchord.ui.replay.rememberReplayState
++import com.music.bitchord.ui.theme.AccentPalette
+ import com.music.bitchord.ui.theme.BitChordTheme
+ import com.music.bitchord.ui.theme.rememberArtworkPalette
+ import com.music.bitchord.data.canvas.AppleArtistArtRepository
+@@ -453,7 +477,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
      if (continuation == null) songs else emptyList()
  
  
@@ -119,7 +136,19 @@ index cf1df44..2944425 100644
      override fun onCreate(savedInstanceState: Bundle?) {
          super.onCreate(savedInstanceState)
          enableEdgeToEdge()
-@@ -501,6 +524,7 @@ class MainActivity : AppCompatActivity() {
+@@ -479,7 +503,10 @@ class MainActivity : AppCompatActivity() {
+                 ThemeMode.LIGHT -> false
+                 ThemeMode.DARK -> true
+             }
+-            BitChordTheme(darkTheme = darkTheme, font = appFont) {
++            val palette by AppSettings.accentPalette.collectAsStateWithLifecycle()
++            val customAccent by AppSettings.customAccent.collectAsStateWithLifecycle()
++            val accent = AccentPalette.of(palette).color(customAccent, darkTheme)
++            BitChordTheme(darkTheme = darkTheme, font = appFont, accent = accent) {
+                 // The glass surfaces sample this layer, and a layer records only
+                 // what is drawn into it — which, for BitChord, is a page that
+                 // paints no background of its own. Everywhere a page is not
+@@ -501,6 +528,7 @@ class MainActivity : AppCompatActivity() {
                      LocalOverscrollFactory provides iosOverscrollFactory,
                      LocalLiquidGlassEnabled provides liquidGlassEnabled,
                      LocalAppBackdrop provides appBackdrop,
@@ -127,7 +156,7 @@ index cf1df44..2944425 100644
                  ) {
                  // The window's width, measured rather than asked for.
                  //
-@@ -628,7 +652,7 @@ private fun BitChordApp(
+@@ -628,7 +656,7 @@ private fun BitChordApp(
      // The Top Picks and mood artwork loop forever; nobody sees it with the
      // app in the background or Now Playing pulled up over the page.
      val appForeground = com.music.bitchord.ui.rememberIsForeground()
@@ -136,7 +165,7 @@ index cf1df44..2944425 100644
      // Top Picks turns over each hour; coming back to the app after a
      // turn-over is an open too.
      LaunchedEffect(appForeground) {
-@@ -921,13 +945,15 @@ private fun BitChordApp(
+@@ -921,13 +949,15 @@ private fun BitChordApp(
      val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
      val homeLayout by AppSettings.homeLayout.collectAsStateWithLifecycle()
      // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
@@ -155,7 +184,7 @@ index cf1df44..2944425 100644
          } else {
              homeState
          }
-@@ -943,9 +969,13 @@ private fun BitChordApp(
+@@ -943,9 +973,13 @@ private fun BitChordApp(
      val homeChipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
      val homeChipLoadingMore by viewModel.homeChipLoadingMore.collectAsStateWithLifecycle()
      // A chip's feed goes through the same video filter as the whole one.
@@ -171,7 +200,7 @@ index cf1df44..2944425 100644
      }
      val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
      val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
-@@ -973,7 +1003,10 @@ private fun BitChordApp(
+@@ -973,7 +1007,10 @@ private fun BitChordApp(
          }
      }
      val query by viewModel.query.collectAsStateWithLifecycle()
@@ -183,7 +212,30 @@ index cf1df44..2944425 100644
      val exploreState by viewModel.explore.collectAsStateWithLifecycle()
      val mixesState by viewModel.mixes.collectAsStateWithLifecycle()
      val selectedMoodGenre by viewModel.selectedMoodGenre.collectAsStateWithLifecycle()
-@@ -1726,6 +1759,27 @@ private fun BitChordApp(
+@@ -1304,15 +1341,15 @@ private fun BitChordApp(
+         }
+     }
+ 
+-    val homeListState = rememberLazyListState()
+-    val exploreListState = rememberLazyListState()
+-    val moodGenreListState = rememberLazyListState()
+-    val libraryListState = rememberLazyListState()
+-    val historyListState = rememberLazyListState()
++    val homeListState = rememberPageListState()
++    val exploreListState = rememberPageListState()
++    val moodGenreListState = rememberPageListState()
++    val libraryListState = rememberPageListState()
++    val historyListState = rememberPageListState()
+     val libraryShowAllGridState = rememberLazyGridState()
+     val moodsGridState = rememberLazyGridState()
+-    val searchListState = rememberLazyListState()
+-    val mixesListState = rememberLazyListState()
++    val searchListState = rememberPageListState()
++    val mixesListState = rememberPageListState()
+     val currentListState = when (selectedTab) {
+         TAB_HOME -> homeListState
+         TAB_EXPLORE -> if (selectedMoodGenre == null) exploreListState else moodGenreListState
+@@ -1726,6 +1763,27 @@ private fun BitChordApp(
          }
      }
  
@@ -211,7 +263,7 @@ index cf1df44..2944425 100644
      /**
       * A song picked on its own — off a home card or a search hit — starts a
       * station rather than queueing the list it was shown in. Searching
-@@ -1893,58 +1947,6 @@ private fun BitChordApp(
+@@ -1893,58 +1951,6 @@ private fun BitChordApp(
              title,
          )
      }
@@ -270,7 +322,7 @@ index cf1df44..2944425 100644
      val addToQueue: (Song) -> Unit = { song ->
          scope.launch {
              if (refusedByHost()) return@launch
-@@ -1959,8 +1961,16 @@ private fun BitChordApp(
+@@ -1959,8 +1965,16 @@ private fun BitChordApp(
                      }
                  }
                  val current = it.currentMediaItem?.toSong()
@@ -289,7 +341,7 @@ index cf1df44..2944425 100644
                  val at = QueueCoordinator.findUserQueueInsertionIndex(
                      timeline = timeline,
                      currentIndex = it.currentMediaItemIndex,
-@@ -1989,8 +1999,16 @@ private fun BitChordApp(
+@@ -1989,8 +2003,16 @@ private fun BitChordApp(
                      }
                  }
                  val current = it.currentMediaItem?.toSong()
@@ -308,7 +360,7 @@ index cf1df44..2944425 100644
                  val at = QueueCoordinator.findUserQueueInsertionIndex(
                      timeline = timeline,
                      currentIndex = it.currentMediaItemIndex,
-@@ -2096,7 +2114,7 @@ private fun BitChordApp(
+@@ -2096,7 +2118,7 @@ private fun BitChordApp(
                      // never gets round to it.
                      play(songs, 0)
                  } else {
@@ -317,7 +369,7 @@ index cf1df44..2944425 100644
                          val upcoming = (c.mediaItemCount - (c.currentMediaItemIndex + 1)).coerceAtLeast(0)
                          val slotsLeft = (25 - upcoming).coerceAtLeast(0)
                          if (slotsLeft <= 0) {
-@@ -2107,8 +2125,16 @@ private fun BitChordApp(
+@@ -2107,8 +2129,16 @@ private fun BitChordApp(
                      } else {
                          songs
                      }
@@ -336,7 +388,7 @@ index cf1df44..2944425 100644
                      val at = QueueCoordinator.findUserQueueInsertionIndex(
                          timeline = timeline,
                          currentIndex = c.currentMediaItemIndex,
-@@ -3106,6 +3132,16 @@ private fun BitChordApp(
+@@ -3106,6 +3136,16 @@ private fun BitChordApp(
          // drawn over a page, then the alerts drawn over everything. Each sheet
          // and dialog further down registers its own handler as it opens, and
          // so outranks all of these while it is up.
@@ -353,7 +405,7 @@ index cf1df44..2944425 100644
          BackHandler(enabled = canGoBack, onBack = goBack)
          // Replay's stories and its share sheet are drawn over everything, and
          // unwind in the order they were opened. Only while there is a summary
-@@ -3140,6 +3176,7 @@ private fun BitChordApp(
+@@ -3140,6 +3180,7 @@ private fun BitChordApp(
              Row(
                  Modifier
                      .fillMaxSize()
@@ -361,7 +413,7 @@ index cf1df44..2944425 100644
                      .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
              ) {
                  Box(Modifier.weight(1f).fillMaxHeight()) {
-@@ -3188,6 +3225,7 @@ private fun BitChordApp(
+@@ -3188,6 +3229,7 @@ private fun BitChordApp(
                              }
                          },
                          modifier = Modifier
@@ -369,7 +421,7 @@ index cf1df44..2944425 100644
                              .hazeSource(hazeState)
                              .then(
                                  if (glassActive) {
-@@ -3372,6 +3410,27 @@ private fun BitChordApp(
+@@ -3372,6 +3414,27 @@ private fun BitChordApp(
                                  WearOsScreen(contentPadding = listPadding)
                              } else if (pageRoute == AppRoute.Connect) {
                                  com.music.bitchord.ui.screens.ConnectScreen(contentPadding = listPadding)
@@ -397,7 +449,7 @@ index cf1df44..2944425 100644
                              } else if (pageRoute == AppRoute.DriveBackup) {
                                  DriveBackupScreen(
                                      contentPadding = listPadding,
-@@ -3435,12 +3494,15 @@ private fun BitChordApp(
+@@ -3435,12 +3498,15 @@ private fun BitChordApp(
                                      },
                                      onSignOut = { viewModel.signOut() },
                                      onAccountScrobbling = { navigator.push(AppRoute.AccountScrobbling) },
@@ -413,7 +465,7 @@ index cf1df44..2944425 100644
                                      onLyricsSources = { showLyricsSources = true },
                                      onCustomizeHome = { showHomeLayoutEditor = true },
                                      onTranslationLanguage = { showTranslationLanguage = true },
-@@ -3758,7 +3820,6 @@ private fun BitChordApp(
+@@ -3758,7 +3824,6 @@ private fun BitChordApp(
                                      artworkMotion = artworkMotion,
                                      replayYear = replayYearBadge,
                                      homeLayout = homeLayout,
@@ -421,7 +473,7 @@ index cf1df44..2944425 100644
                                      onTopPickLongPress = { pick ->
                                          pick.browseId?.let { browseId ->
                                              onShelfLongPress(
-@@ -3773,49 +3834,56 @@ private fun BitChordApp(
+@@ -3773,49 +3838,56 @@ private fun BitChordApp(
                                          }
                                      },
                                  )
@@ -519,7 +571,7 @@ index cf1df44..2944425 100644
                                  TAB_SEARCH -> SearchScreen(
                                      query = query,
                                      onQueryChange = viewModel::onQueryChange,
-@@ -3906,7 +3974,7 @@ private fun BitChordApp(
+@@ -3906,7 +3978,7 @@ private fun BitChordApp(
                                      },
                                      history = searchHistory,
                                      suggestions = searchSuggestions,
@@ -528,7 +580,7 @@ index cf1df44..2944425 100644
                                      onSubmit = viewModel::submitSearch,
                                      // Suggestions land in search history via searchFor → recordSearch.
                                      // History items (onHistoryClick) navigate/play without re-logging.
-@@ -4036,6 +4104,7 @@ private fun BitChordApp(
+@@ -4036,6 +4108,7 @@ private fun BitChordApp(
                                      onShelfItemLongPress = onBrowseLongPress,
                                      onNewPlaylist = { creatingPlaylist = true },
                                      onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
@@ -536,7 +588,7 @@ index cf1df44..2944425 100644
                                      onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
                                      replay = {
                                          LibraryReplayEntry(
-@@ -4063,17 +4132,18 @@ private fun BitChordApp(
+@@ -4063,17 +4136,18 @@ private fun BitChordApp(
                          // A pushed page keeps its saved state — a scroll position,
                          // a search typed into Settings — for as long as it is on
                          // the stack, so coming back to it finds it as it was left.
@@ -558,7 +610,7 @@ index cf1df44..2944425 100644
                                  pageStates.SaveableStateProvider(key, pageContent)
                              }
                          }
-@@ -4158,7 +4228,12 @@ private fun BitChordApp(
+@@ -4158,7 +4232,12 @@ private fun BitChordApp(
                              AppRoute.ListenTogether -> stringResource(R.string.listen_together)
                              AppRoute.WearOs -> stringResource(R.string.wear_os_page_title)
                              AppRoute.Connect -> stringResource(R.string.connect_to_pc)
@@ -572,7 +624,7 @@ index cf1df44..2944425 100644
                              AppRoute.DriveDevices -> stringResource(R.string.drive_devices_title)
                              AppRoute.Equalizer -> stringResource(R.string.equalizer)
                              AppRoute.Settings -> stringResource(R.string.settings)
-@@ -4203,7 +4278,7 @@ private fun BitChordApp(
+@@ -4203,7 +4282,7 @@ private fun BitChordApp(
                              route != null || detail != null || selectedMoodGenre != null -> goBack
                              else -> null
                          },
@@ -581,7 +633,7 @@ index cf1df44..2944425 100644
                          // Only on the Search tab itself, not on anything pushed over it.
                          accessory = if (
                              selectedTab == TAB_SEARCH && route == null && detail == null && selectedMoodGenre == null
-@@ -4216,7 +4291,7 @@ private fun BitChordApp(
+@@ -4216,7 +4295,7 @@ private fun BitChordApp(
                                  LaunchedEffect(searchFocusRequested) {
                                      if (searchFocusRequested) {
                                          searchFieldFocus.requestFocus()
@@ -590,7 +642,7 @@ index cf1df44..2944425 100644
                                          searchFocusRequested = false
                                      }
                                  }
-@@ -4440,7 +4515,7 @@ private fun BitChordApp(
+@@ -4440,7 +4519,7 @@ private fun BitChordApp(
                                  // Left of the account photo, on an artist page: iOS's
                                  // share glyph, sending the artist's channel link — the
                                  // one YouTube Music itself shares for an artist.
@@ -599,7 +651,7 @@ index cf1df44..2944425 100644
                                      detailActiveShelf == null && detail.browseId.startsWith("UC")
                                  ) {
                                      IconButton(
-@@ -4539,6 +4614,7 @@ private fun BitChordApp(
+@@ -4539,6 +4618,7 @@ private fun BitChordApp(
                      val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
                      if (glassActive) Column(
                          modifier = Modifier
@@ -607,7 +659,7 @@ index cf1df44..2944425 100644
                              .align(Alignment.BottomCenter)
                              .widthIn(max = FLOATING_BAR_MAX_WIDTH)
                              .fillMaxWidth()
-@@ -4578,6 +4654,7 @@ private fun BitChordApp(
+@@ -4578,6 +4658,7 @@ private fun BitChordApp(
                          )
                      } else Column(
                          modifier = Modifier
@@ -615,7 +667,7 @@ index cf1df44..2944425 100644
                              .align(Alignment.BottomCenter)
                              // Capped and centred rather than run to the page's edges
                              // — see [FLOATING_BAR_MAX_WIDTH]. It sits on the Column
-@@ -4612,7 +4689,7 @@ private fun BitChordApp(
+@@ -4612,7 +4693,7 @@ private fun BitChordApp(
                                  onBlockedControl = showHostOnlyNotice,
                                  dock = activeDock,
                                  pull = playerSheetMotion.takeIf { !reducePlayerMotion },
@@ -624,7 +676,7 @@ index cf1df44..2944425 100644
                                  autoMixArtwork = miniArtwork,
                              )
                              Spacer(Modifier.height(8.dp))
-@@ -4844,6 +4921,13 @@ private fun BitChordApp(
+@@ -4844,6 +4925,13 @@ private fun BitChordApp(
                  likeStatus = likeStatusOf(song),
                  onPlayNext = { playNext(song); songActions = null },
                  onAddToQueue = { addToQueue(song); songActions = null },
@@ -638,7 +690,7 @@ index cf1df44..2944425 100644
                  onStartRadio = { startRadio(song); songActions = null },
                  // Stays open: the row it replaces itself with is the
                  // progress, and closing the sheet would hide the only
-@@ -5024,8 +5108,18 @@ private fun BitChordApp(
+@@ -5024,8 +5112,18 @@ private fun BitChordApp(
                  // this row to build a link from — SongActionsMenu already
                  // drops it for a local file via `isOffline`, this catches
                  // the rest.
@@ -659,7 +711,7 @@ index cf1df44..2944425 100644
                      {
                          songActions = null
                          scope.launch {
-@@ -5538,23 +5632,7 @@ private fun BitChordApp(
+@@ -5538,23 +5636,7 @@ private fun BitChordApp(
                  hazeState = hazeState,
                  signedIn = signedIn,
                  onImported = { title, privacy, songs ->
@@ -684,7 +736,7 @@ index cf1df44..2944425 100644
                  },
                  onDismiss = { showSpotifyImportDialog = false },
              )
-@@ -5700,7 +5778,7 @@ private fun BitChordApp(
+@@ -5700,7 +5782,7 @@ private fun BitChordApp(
                  // channel link, not a release, and nobody asked for it)
                  // and off anything with no real browse id behind it.
                  onShare = target.browseId
@@ -693,7 +745,7 @@ index cf1df44..2944425 100644
                      ?.let { id ->
                          {
                              val url = if (target.type == BrowseType.PLAYLIST) {
-@@ -5882,6 +5960,13 @@ private fun BitChordApp(
+@@ -5882,6 +5964,13 @@ private fun BitChordApp(
  
          // ---- Google sign-in (full screen WebView) ----
          webSession?.let { mode ->
@@ -707,7 +759,7 @@ index cf1df44..2944425 100644
              BackHandler { webSession = null }
              // Raised by "Use this channel", read by the browser as "take the
              // session from the page as it now stands". A counter rather than a
-@@ -6387,7 +6472,7 @@ private fun BitChordApp(
+@@ -6387,7 +6476,7 @@ private fun BitChordApp(
                      // Off the stored config, not the one this list opened with:
                      // a probe may have refreshed it since.
                      SourceRegistry.config(config.id)?.let {
@@ -716,7 +768,7 @@ index cf1df44..2944425 100644
                      }
                      choosingSourceQuality = null
                  },
-@@ -6649,7 +6734,8 @@ private fun FrostedMenuPanel(
+@@ -6649,7 +6738,8 @@ private fun FrostedMenuPanel(
                          )
                      },
                  )
@@ -4360,10 +4412,10 @@ index 0000000..b2ea2d2
 +}
 diff --git a/app/src/main/java/com/music/bitchord/data/profile/ProfileValues.kt b/app/src/main/java/com/music/bitchord/data/profile/ProfileValues.kt
 new file mode 100644
-index 0000000..a89a216
+index 0000000..95b506f
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/data/profile/ProfileValues.kt
-@@ -0,0 +1,329 @@
+@@ -0,0 +1,330 @@
 +package com.music.bitchord.data.profile
 +
 +import com.music.bitchord.auth.AuthStore
@@ -4536,6 +4588,7 @@ index 0000000..a89a216
 +                scrobble_min_duration scrobble_delay_seconds
 +                """,
 +            )
++            all("string", "accent_palette custom_accent_hex")
 +            AiPlaylists.STRING_SETTINGS.forEach { put(it, "string") }
 +            AiPlaylists.INT_SETTINGS.forEach { put(it, "int") }
 +            AiPlaylists.BOOL_SETTINGS.forEach { put(it, "bool") }
@@ -4694,7 +4747,7 @@ index 0000000..a89a216
 +    }
 +}
 diff --git a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
-index 53f1189..53c0bf7 100644
+index 53f1189..80d17dc 100644
 --- a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
 +++ b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
 @@ -1,5 +1,6 @@
@@ -4721,7 +4774,18 @@ index 53f1189..53c0bf7 100644
      AudioQuality.MEDIUM, AudioQuality.LOW -> kind == SourceKind.YOUTUBE
  }
  
-@@ -620,6 +621,18 @@ object AppSettings {
+@@ -513,6 +514,10 @@ object AppSettings {
+     val themeMode = MutableStateFlow(ThemeMode.DARK)
+     val appFont = MutableStateFlow(AppFont.DEFAULT)
+ 
++    /** The colour palette by the name the iPhone gives it, and the colour of the custom one: see AccentPalette. */
++    val accentPalette = MutableStateFlow("")
++    val customAccent = MutableStateFlow("")
++
+     /** Keep playing similar music once the queue runs out. */
+     val autoplay = MutableStateFlow(true)
+ 
+@@ -620,6 +625,18 @@ object AppSettings {
      /** Home's Recents shelf. */
      val hideRecents = MutableStateFlow(false)
  
@@ -4740,7 +4804,7 @@ index 53f1189..53c0bf7 100644
      /** Music videos come off the Home feed, along with any shelf left with nothing else on it. */
      val hideHomeVideos = MutableStateFlow(false)
  
-@@ -1230,6 +1243,7 @@ object AppSettings {
+@@ -1230,6 +1247,7 @@ object AppSettings {
      private fun putSecret(key: String, value: String) = authStore.setSettingSecret(key, value)
  
      private fun readAll() {
@@ -4748,7 +4812,16 @@ index 53f1189..53c0bf7 100644
          proxyEnabled.value = prefs.getBoolean(KEY_PROXY_ENABLED, false)
          proxyProtocol.value = runCatching {
              ProxyProtocol.valueOf(prefs.getString(KEY_PROXY_PROTOCOL, null).orEmpty())
-@@ -1344,6 +1358,9 @@ object AppSettings {
+@@ -1311,6 +1329,8 @@ object AppSettings {
+         appFont.value = runCatching {
+             AppFont.valueOf(prefs.getString(KEY_APP_FONT, null) ?: AppFont.DEFAULT.name)
+         }.getOrDefault(AppFont.DEFAULT)
++        accentPalette.value = prefs.getString(KEY_ACCENT_PALETTE, null).orEmpty()
++        customAccent.value = prefs.getString(KEY_CUSTOM_ACCENT, null).orEmpty()
+         autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
+         autoPlayOnBluetoothConnection.value = prefs.getBoolean(KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION, false)
+         shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
+@@ -1344,6 +1364,9 @@ object AppSettings {
          dontRepeatSuggestions.value = prefs.getBoolean(KEY_DONT_REPEAT_SUGGESTIONS, false)
          preferMusicOnly.value = prefs.getBoolean(KEY_PREFER_MUSIC_ONLY, false)
          hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
@@ -4758,7 +4831,7 @@ index 53f1189..53c0bf7 100644
          hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
          hideTopPicks.value = prefs.getBoolean(KEY_HIDE_TOP_PICKS, false)
          homeSpeedDial.value = prefs.getBoolean(KEY_HOME_SPEED_DIAL, false)
-@@ -1552,9 +1569,12 @@ object AppSettings {
+@@ -1552,9 +1575,12 @@ object AppSettings {
       */
      private fun watchConnection(context: Context) {
          val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
@@ -4772,7 +4845,19 @@ index 53f1189..53c0bf7 100644
              }.getOrNull()
          }
          refresh()
-@@ -1876,6 +1896,12 @@ object AppSettings {
+@@ -1868,6 +1894,11 @@ object AppSettings {
+         prefs.edit().putString(KEY_APP_FONT, value.name).apply()
+     }
+ 
++    fun setAccentPalette(value: String) {
++        accentPalette.value = value
++        prefs.edit().putString(KEY_ACCENT_PALETTE, value).apply()
++    }
++
+     fun setReduceAnimation(value: Boolean) {
+         reduceAnimation.value = value
+         if (value) highPerformanceMode.value = false
+@@ -1876,6 +1907,12 @@ object AppSettings {
          editor.apply()
      }
  
@@ -4785,7 +4870,7 @@ index 53f1189..53c0bf7 100644
      fun setOnboardingComplete() {
          onboardingComplete.value = true
          prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETE, true).apply()
-@@ -1941,6 +1967,25 @@ object AppSettings {
+@@ -1941,6 +1978,25 @@ object AppSettings {
          prefs.edit().putBoolean(KEY_HIDE_RECENTS, value).apply()
      }
  
@@ -4811,7 +4896,7 @@ index 53f1189..53c0bf7 100644
      fun setHideHomeVideos(value: Boolean) {
          hideHomeVideos.value = value
          prefs.edit().putBoolean(KEY_HIDE_HOME_VIDEOS, value).apply()
-@@ -2778,6 +2823,29 @@ object AppSettings {
+@@ -2778,6 +2834,29 @@ object AppSettings {
          reload()
      }
  
@@ -4841,11 +4926,13 @@ index 53f1189..53c0bf7 100644
      /**
       * Preferences an export must not carry — credentials, not configuration.
       * See [exportPrefs].
-@@ -2912,6 +2980,10 @@ object AppSettings {
+@@ -2912,6 +2991,12 @@ object AppSettings {
      private const val KEY_DONT_REPEAT_SUGGESTIONS = "dont_repeat_suggestions"
      private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
      private const val KEY_HIDE_RECENTS = "hide_recents"
 +    private const val KEY_QUEUE_NO_DUPLICATES = "queue_no_duplicates"
++    private const val KEY_ACCENT_PALETTE = "accent_palette"
++    private const val KEY_CUSTOM_ACCENT = "custom_accent_hex"
 +    private const val KEY_PURE_BLACK = "pure_black"
 +    private const val KEY_PURE_BLACK_PLAYER = "pure_black_player"
 +    const val KEY_HIDDEN_SONGS = "hidden_songs_v1"
@@ -6828,6 +6915,29 @@ index c5eca0c..3af4209 100644
                      // Taps between rows land on the panel, not the scrim under it.
                      .pointerInput(Unit) {}
                      .iosMenuPanel(
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/IosSwitch.kt b/app/src/main/java/com/music/bitchord/ui/components/IosSwitch.kt
+index 1ab50a7..00e70af 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/IosSwitch.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/IosSwitch.kt
+@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.LayoutDirection
+ import androidx.compose.ui.unit.dp
+ import com.music.bitchord.ui.haptics.Haptic
+ import com.music.bitchord.ui.haptics.rememberHaptics
++import com.music.bitchord.ui.theme.LocalAccent
+ 
+ /**
+  * The iOS 26 switch: a wide green capsule and a white pill of a thumb, which
+@@ -80,8 +81,10 @@ fun IosSwitch(
+         animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
+         label = "iosSwitchStretch",
+     )
++    val accent = LocalAccent.current
+     val track by animateColorAsState(
+         targetValue = when {
++            checked && accent != null -> accent
+             checked && dark -> Color(0xFF30D158)
+             checked -> Color(0xFF34C759)
+             else -> Color(0xFF8E8E93).copy(alpha = if (dark) 0.36f else 0.22f)
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/LiquidGlass.kt b/app/src/main/java/com/music/bitchord/ui/components/LiquidGlass.kt
 index 6518099..c7845db 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/LiquidGlass.kt
@@ -8553,12 +8663,14 @@ index 0000000..375d7ad
 +    color = MaterialTheme.colorScheme.onSurfaceVariant,
 +)
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
-index 34cb7cc..64929f3 100644
+index 34cb7cc..abdc81f 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
-@@ -1,7 +1,10 @@
+@@ -1,7 +1,12 @@
  package com.music.bitchord.ui.screens
  
++import com.music.bitchord.ui.theme.AccentPalette
++import com.music.bitchord.ui.theme.AccentRed
 +import com.music.bitchord.ui.remote.remoteField
 +import com.music.bitchord.ui.remote.RemoteControl
  import com.music.bitchord.ui.icons.BitChordIcons
@@ -8567,7 +8679,15 @@ index 34cb7cc..64929f3 100644
  import com.music.bitchord.wear.WatchInstaller
  import android.content.Context
  import androidx.annotation.StringRes
-@@ -84,6 +87,7 @@ import androidx.compose.material.icons.rounded.Wifi
+@@ -46,6 +51,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
+ import androidx.compose.material.icons.rounded.BlurOff
+ import androidx.compose.material.icons.rounded.BlurOn
+ import androidx.compose.material.icons.rounded.Brightness4
++import androidx.compose.material.icons.rounded.Palette
+ import androidx.compose.material.icons.rounded.Cached
+ import androidx.compose.material.icons.rounded.Check
+ import androidx.compose.material.icons.rounded.ChevronRight
+@@ -84,6 +90,7 @@ import androidx.compose.material.icons.rounded.Wifi
  import androidx.activity.compose.rememberLauncherForActivityResult
  import androidx.activity.result.contract.ActivityResultContracts
  import androidx.appcompat.app.AppCompatDelegate
@@ -8575,7 +8695,15 @@ index 34cb7cc..64929f3 100644
  import com.music.bitchord.data.lyrics.translationLanguageName
  import androidx.compose.material3.AlertDialog
  import androidx.compose.material3.ExperimentalMaterial3Api
-@@ -199,10 +203,14 @@ fun SettingsScreen(
+@@ -122,6 +129,7 @@ import kotlin.math.abs
+ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.draw.scale
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.luminance
+ import androidx.compose.ui.graphics.painter.Painter
+ import androidx.compose.ui.graphics.vector.ImageVector
+ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+@@ -199,10 +207,14 @@ fun SettingsScreen(
      onSignIn: () -> Unit,
      onSignOut: () -> Unit,
      onAccountScrobbling: () -> Unit,
@@ -8590,7 +8718,7 @@ index 34cb7cc..64929f3 100644
      onLyricsSources: () -> Unit,
      /** Opens the Home order and visibility editor. */
      onCustomizeHome: () -> Unit,
-@@ -330,6 +338,8 @@ fun SettingsScreen(
+@@ -330,6 +342,8 @@ fun SettingsScreen(
      val preferMusicOnly by AppSettings.preferMusicOnly.collectAsStateWithLifecycle()
      val squareVideoThumbnails by AppSettings.squareVideoThumbnails.collectAsStateWithLifecycle()
      val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
@@ -8599,7 +8727,7 @@ index 34cb7cc..64929f3 100644
      val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
      val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
      val homeSpeedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
-@@ -462,7 +472,7 @@ fun SettingsScreen(
+@@ -462,7 +476,7 @@ fun SettingsScreen(
      val search = SettingsSearch(if (section == null) searchQuery else "", inPage = section != null)
      val searching = section == null && searchQuery.isNotBlank()
      fun shows(category: SettingsCategory) = section == category || searching
@@ -8608,7 +8736,7 @@ index 34cb7cc..64929f3 100644
  
      // What is left after a keystroke is a different list, and the offset the
      // last one was scrolled to means nothing in it.
-@@ -483,6 +493,7 @@ fun SettingsScreen(
+@@ -483,6 +497,7 @@ fun SettingsScreen(
      Column(
          modifier = modifier
              .fillMaxWidth()
@@ -8616,7 +8744,7 @@ index 34cb7cc..64929f3 100644
              .verticalScroll(scrollState)
              .padding(contentPadding),
      ) {
-@@ -521,6 +532,10 @@ fun SettingsScreen(
+@@ -521,6 +536,10 @@ fun SettingsScreen(
                          onClick = onAccountScrobbling,
                      )
                  }
@@ -8627,7 +8755,7 @@ index 34cb7cc..64929f3 100644
                  // Sits with the account rather than with Playback: a party is up to
                  // five signed-in people, and being signed in is the whole of what
                  // the row needs before it will do anything.
-@@ -588,7 +603,7 @@ fun SettingsScreen(
+@@ -588,7 +607,7 @@ fun SettingsScreen(
                      )
                  }
                  val onMobileDataTitle = stringResource(R.string.on_mobile_data)
@@ -8636,7 +8764,7 @@ index 34cb7cc..64929f3 100644
                      SettingsRow(
                          icon = SfIcons.SignalCellularAlt,
                          title = onMobileDataTitle,
-@@ -666,7 +681,7 @@ fun SettingsScreen(
+@@ -666,7 +685,7 @@ fun SettingsScreen(
              // of its own — same treatment as Play animated cover over
              // cellular gets under Animated cover art.
              val downloadWifiOnlyTitle = stringResource(R.string.download_wifi_only)
@@ -8645,7 +8773,7 @@ index 34cb7cc..64929f3 100644
                  SettingsSubRow(
                      title = downloadWifiOnlyTitle,
                      checked = wifiOnlyDownloads,
-@@ -1078,7 +1093,7 @@ fun SettingsScreen(
+@@ -1078,7 +1097,7 @@ fun SettingsScreen(
                  )
              }
              val hapticFeedbackTitle = stringResource(R.string.haptic_feedback)
@@ -8654,7 +8782,7 @@ index 34cb7cc..64929f3 100644
                  SettingsRow(
                      icon = SfIcons.SmartButton,
                      title = hapticFeedbackTitle,
-@@ -1222,6 +1237,10 @@ fun SettingsScreen(
+@@ -1222,6 +1241,10 @@ fun SettingsScreen(
                      onClick = { AppSettings.setHideRecents(!hideRecents) },
                  )
              }
@@ -8665,7 +8793,24 @@ index 34cb7cc..64929f3 100644
              val hideHomeVideosTitle = stringResource(R.string.hide_home_videos)
              row(hideHomeVideosTitle, "video", "music video", "feed", "home") {
                  SettingsRow(
-@@ -1363,7 +1382,8 @@ fun SettingsScreen(
+@@ -1307,6 +1330,16 @@ fun SettingsScreen(
+                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                 )
+             }
++            val paletteTitle = stringResource(R.string.color_palette)
++            row(paletteTitle, "colour", "color", "palette", "accent", "apple music", "spotify", "tidal", "claude") {
++                val palette by AppSettings.accentPalette.collectAsStateWithLifecycle()
++                SettingsRow(
++                    icon = Icons.Rounded.Palette,
++                    title = paletteTitle,
++                    value = stringResource(AccentPalette.of(palette).label),
++                    onClick = { onOpenChoice(SettingsChoiceKind.PALETTE) },
++                )
++            }
+             val fontTitle = stringResource(R.string.font)
+             row(fontTitle, "typeface", "sf pro", "legacy") {
+                 SettingsRow(
+@@ -1363,7 +1396,8 @@ fun SettingsScreen(
                  )
              }
              val liquidGlassTitle = stringResource(R.string.liquid_glass)
@@ -8675,7 +8820,7 @@ index 34cb7cc..64929f3 100644
                  SettingsRow(
                      icon = SfIcons.AutoAwesome,
                      title = liquidGlassTitle,
-@@ -1488,6 +1508,16 @@ fun SettingsScreen(
+@@ -1488,6 +1522,16 @@ fun SettingsScreen(
                      modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                  )
              }
@@ -8692,7 +8837,7 @@ index 34cb7cc..64929f3 100644
              val animatedCoverArtTitle = stringResource(R.string.animated_cover_art)
              // Carries the keywords of the rows that only appear once it is on,
              // so searching "spotify" with animated covers switched off turns up
-@@ -1526,7 +1556,7 @@ fun SettingsScreen(
+@@ -1526,7 +1570,7 @@ fun SettingsScreen(
              // is off. Defaults to off: a clip loops for as long as its track
              // plays, so on cellular this is not a one-time video cost but
              // that cost repeated on every loop — see AppSettings.canvasOverCellular.
@@ -8701,7 +8846,7 @@ index 34cb7cc..64929f3 100644
                  val coverCellularTitle = stringResource(R.string.animated_cover_cellular)
                  row(coverCellularTitle, "canvas", "cellular", divided = false) {
                      SettingsSubRow(
-@@ -1674,7 +1704,7 @@ fun SettingsScreen(
+@@ -1674,7 +1718,7 @@ fun SettingsScreen(
              }
          }
  
@@ -8710,7 +8855,7 @@ index 34cb7cc..64929f3 100644
              search,
              header = stringResource(R.string.lock_screen),
              footer = stringResource(R.string.lock_screen_footer),
-@@ -2086,9 +2116,15 @@ fun SettingsScreen(
+@@ -2086,9 +2130,15 @@ fun SettingsScreen(
                      onClick = { confirmImport = true },
                  )
              }
@@ -8729,7 +8874,7 @@ index 34cb7cc..64929f3 100644
              }
          }
  
-@@ -2096,7 +2132,7 @@ fun SettingsScreen(
+@@ -2096,7 +2146,7 @@ fun SettingsScreen(
          // which sits four rows above it and says the same thing in fewer words.
          if (shows(SettingsCategory.MISCELLANEOUS)) SearchableSettingsGroup(search, header = stringResource(R.string.miscellaneous)) {
              val playNextOnSwipeTitle = stringResource(R.string.play_next_on_swipe)
@@ -8738,7 +8883,7 @@ index 34cb7cc..64929f3 100644
                  SettingsRow(
                      icon = SfIcons.PlaylistPlay,
                      title = playNextOnSwipeTitle,
-@@ -2114,6 +2150,16 @@ fun SettingsScreen(
+@@ -2114,6 +2164,16 @@ fun SettingsScreen(
                      onClick = { AppSettings.setSwipeToPlayNext(!swipeToPlayNext) },
                  )
              }
@@ -8755,7 +8900,7 @@ index 34cb7cc..64929f3 100644
              val dontRepeatSongsTitle = stringResource(R.string.dont_repeat_songs)
              row(dontRepeatSongsTitle, "radio", "suggestions") {
                  SettingsRow(
-@@ -2205,7 +2251,7 @@ fun SettingsScreen(
+@@ -2205,7 +2265,7 @@ fun SettingsScreen(
                  )
              }
              val hideStatusBarTitle = stringResource(R.string.hide_status_bar_in_player)
@@ -8764,7 +8909,7 @@ index 34cb7cc..64929f3 100644
                  SettingsRow(
                      icon = SfIcons.WebAssetOff,
                      title = hideStatusBarTitle,
-@@ -2295,7 +2341,7 @@ fun SettingsScreen(
+@@ -2295,7 +2355,7 @@ fun SettingsScreen(
                  )
              }
              val appIconTitle = stringResource(R.string.app_icon)
@@ -8773,7 +8918,7 @@ index 34cb7cc..64929f3 100644
                  var selectedIcon by remember { mutableStateOf(AppIcon.current(context)) }
                  SettingsRow(icon = SfIcons.Apps, title = appIconTitle)
                  Row(
-@@ -2355,6 +2401,10 @@ fun SettingsScreen(
+@@ -2355,6 +2415,10 @@ fun SettingsScreen(
                      }
                  }
              }
@@ -8784,7 +8929,7 @@ index 34cb7cc..64929f3 100644
          }
  
          if (shows(SettingsCategory.LANGUAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
-@@ -2561,7 +2611,7 @@ fun SettingsScreen(
+@@ -2561,7 +2625,7 @@ fun SettingsScreen(
                      onValueChange = { tokenInput = it },
                      label = { Text(stringResource(R.string.api_token)) },
                      singleLine = true,
@@ -8793,7 +8938,7 @@ index 34cb7cc..64929f3 100644
                  )
              },
              confirmButton = {
-@@ -3440,6 +3490,10 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
+@@ -3440,6 +3504,10 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
              MISCELLANEOUS -> SfIcons.Miscellaneous
              LANGUAGE -> SfIcons.Language
          }
@@ -8804,7 +8949,14 @@ index 34cb7cc..64929f3 100644
  }
  
  /** The settings whose options are a page of their own — see [SettingsChoicePage]. */
-@@ -3456,7 +3510,7 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
+@@ -3450,13 +3518,14 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
+     AUTOMIX_PERFORMANCE(R.string.automix_performance),
+     BIT_PERFECT(R.string.bit_perfect_output),
+     FONT(R.string.font),
++    PALETTE(R.string.color_palette),
+ }
+ 
+ /** The main page's list of categories: a glyph and a name each, and a chevron into it. */
  @Composable
  private fun SettingsCategoryList(onOpen: (SettingsCategory) -> Unit) {
      SettingsGroup {
@@ -8813,7 +8965,7 @@ index 34cb7cc..64929f3 100644
              if (index > 0) RowDivider()
              SettingsRow(
                  icon = category.icon,
-@@ -3499,7 +3553,16 @@ fun SettingsChoicePage(
+@@ -3499,7 +3568,16 @@ fun SettingsChoicePage(
                      options = AudioQuality.entries.reversed(),
                      selected = if (wifi) wifiQuality else cellularQuality,
                      label = { it.localizedLabel() },
@@ -8831,6 +8983,50 @@ index 34cb7cc..64929f3 100644
                      footer = stringResource(
                          R.string.audio_quality_connection,
                          stringResource(if (wifi) R.string.wifi else R.string.mobile_data).lowercase(Locale.getDefault()),
+@@ -3569,6 +3647,23 @@ fun SettingsChoicePage(
+                 }
+             }
+ 
++            SettingsChoiceKind.PALETTE -> {
++                val selected by AppSettings.accentPalette.collectAsStateWithLifecycle()
++                val customAccent by AppSettings.customAccent.collectAsStateWithLifecycle()
++                val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
++                ChoiceGroup(
++                    options = AccentPalette.offered(customAccent),
++                    selected = AccentPalette.of(selected),
++                    label = { stringResource(it.label) },
++                    detail = { stringResource(it.detail) },
++                    footer = stringResource(R.string.palette_footer),
++                    swatch = { it.color(customAccent, dark) ?: AccentRed },
++                ) { palette ->
++                    AppSettings.setAccentPalette(palette.id)
++                    onChosen()
++                }
++            }
++
+             SettingsChoiceKind.FONT -> {
+                 val selected by AppSettings.appFont.collectAsStateWithLifecycle()
+                 ChoiceGroup(
+@@ -3602,6 +3697,8 @@ internal fun <T> ChoiceGroup(
+     enabled: (T) -> Boolean = { true },
+     /** Set where the card is one of several on its page rather than the whole of it. */
+     header: String? = null,
++    /** A dot of the option's own colour before its name. */
++    swatch: ((T) -> Color)? = null,
+     onSelect: (T) -> Unit,
+ ) {
+     val haptics = LocalHapticFeedback.current
+@@ -3631,6 +3728,10 @@ internal fun <T> ChoiceGroup(
+                     .padding(horizontal = ROW_INSET, vertical = 12.dp),
+                 verticalAlignment = Alignment.CenterVertically,
+             ) {
++                swatch?.let {
++                    Box(Modifier.size(24.dp).background(it(option), CircleShape))
++                    Spacer(Modifier.width(14.dp))
++                }
+                 Column(Modifier.weight(1f)) {
+                     Text(
+                         text = label(option),
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt
 index 6dd5a94..6e78d93 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt
@@ -9120,8 +9316,101 @@ index eb876c7..7a9a8b4 100644
              .verticalScroll(rememberScrollState())
              .padding(contentPadding),
      ) {
+diff --git a/app/src/main/java/com/music/bitchord/ui/theme/AccentPalette.kt b/app/src/main/java/com/music/bitchord/ui/theme/AccentPalette.kt
+new file mode 100644
+index 0000000..e3ae6ab
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/ui/theme/AccentPalette.kt
+@@ -0,0 +1,51 @@
++package com.music.bitchord.ui.theme
++
++import androidx.annotation.StringRes
++import androidx.compose.material3.ColorScheme
++import androidx.compose.runtime.staticCompositionLocalOf
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.luminance
++import com.music.bitchord.R
++
++/**
++ * The iPhone's colour palettes (AccentPalette.swift), under the names its setting has: the colour of
++ * the buttons, switches, progress bars and highlights. Apple Music's is this app's own look.
++ */
++enum class AccentPalette(
++    val id: String,
++    @param:StringRes val label: Int,
++    @param:StringRes val detail: Int,
++    private val light: Long? = null,
++    private val dark: Long? = null,
++) {
++    APPLE_MUSIC("apple_music", R.string.palette_apple_music, R.string.palette_apple_music_detail),
++    SPOTIFY("spotify", R.string.palette_spotify, R.string.palette_spotify_detail, 0xFF14A048, 0xFF1ED760),
++    TIDAL("tidal", R.string.palette_tidal, R.string.palette_tidal_detail, 0xFF00968F, 0xFF33FFEE),
++    CLAUDE("claude", R.string.palette_claude, R.string.palette_claude_detail, 0xFFC15F3C, 0xFFD97757),
++    MONOCHROME("monochrome", R.string.palette_monochrome, R.string.palette_monochrome_detail, 0xFF3A3A3C, 0xFF8E8E93),
++
++    /** A colour chosen on the iPhone or on the computer: offered here once there is one. */
++    CUSTOM("custom", R.string.palette_custom, R.string.palette_custom_detail),
++    ;
++
++    /** The accent, or null for the app's own. */
++    fun color(customHex: String, darkTheme: Boolean): Color? =
++        if (this == CUSTOM) colorOf(customHex) else (if (darkTheme) dark else light)?.let { Color(it) }
++
++    companion object {
++        fun of(id: String): AccentPalette = entries.firstOrNull { it.id == id } ?: APPLE_MUSIC
++
++        /** "#RRGGBB" or "RRGGBB"; null for anything else. */
++        fun colorOf(hex: String): Color? =
++            hex.trim().removePrefix("#").takeIf { it.length == 6 }?.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
++
++        fun offered(customHex: String): List<AccentPalette> =
++            entries.filter { it != CUSTOM || colorOf(customHex) != null }
++    }
++}
++
++/** The palette's colour for what isn't drawn in the scheme's primary; null under the app's own look. */
++val LocalAccent = staticCompositionLocalOf<Color?> { null }
++
++internal fun ColorScheme.accented(accent: Color?): ColorScheme =
++    if (accent == null) this else copy(primary = accent, onPrimary = if (accent.luminance() > 0.3f) Color.Black else Color.White)
+diff --git a/app/src/main/java/com/music/bitchord/ui/theme/Theme.kt b/app/src/main/java/com/music/bitchord/ui/theme/Theme.kt
+index 9f14d40..d61d97f 100644
+--- a/app/src/main/java/com/music/bitchord/ui/theme/Theme.kt
++++ b/app/src/main/java/com/music/bitchord/ui/theme/Theme.kt
+@@ -7,7 +7,9 @@ import androidx.compose.material3.darkColorScheme
+ import androidx.compose.material3.lightColorScheme
+ import androidx.compose.material3.Typography
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.SideEffect
++import androidx.compose.runtime.remember
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.platform.LocalConfiguration
+ import androidx.compose.ui.platform.LocalView
+@@ -167,17 +169,19 @@ private fun Typography.withFamily(family: FontFamily) = Typography(
+ fun BitChordTheme(
+     darkTheme: Boolean = isSystemInDarkTheme(),
+     font: AppFont = AppFont.DEFAULT,
++    /** The palette's colour, or null for the app's own: see [AccentPalette]. */
++    accent: Color? = null,
+     content: @Composable () -> Unit,
+ ) {
+     val isPersian = LocalConfiguration.current.locales.get(0)?.language == "fa"
+     MaterialTheme(
+-        colorScheme = if (darkTheme) DarkColors else LightColors,
++        colorScheme = remember(darkTheme, accent) { (if (darkTheme) DarkColors else LightColors).accented(accent) },
+         typography = when {
+             isPersian -> VazirmatnTypography
+             font == AppFont.LEGACY -> LegacyTypography
+             else -> BitChordTypography
+         },
+-        content = content,
++        content = { CompositionLocalProvider(LocalAccent provides accent, content = content) },
+     )
+ }
+ 
 diff --git a/app/src/main/res/values-it/strings.xml b/app/src/main/res/values-it/strings.xml
-index 7031ca0..9c95c39 100644
+index 7031ca0..7231cc8 100644
 --- a/app/src/main/res/values-it/strings.xml
 +++ b/app/src/main/res/values-it/strings.xml
 @@ -149,6 +149,13 @@
@@ -9498,7 +9787,7 @@ index 7031ca0..9c95c39 100644
      <string name="download_addon_left_out_title">Download senza %1$s</string>
      <string name="download_addon_not_allowed">%1$s non consente i download, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
      <string name="download_addon_needs_lossless_output">%1$s fornisce musica solo con cuffie cablate, USB o di classe LDAC collegate. I download lo saltano finché non ne colleghi una, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
-@@ -1718,4 +1729,156 @@
+@@ -1718,4 +1729,166 @@
      <string name="connect_footer">Funziona sulla stessa rete Wi-Fi o Ethernet, sull’hotspot di questo telefono e tramite tethering USB. Un PC associato si riconnette da solo, anche dopo un riavvio o un cambio di indirizzo IP.</string>
      <string name="connect_download_pc">Scarica BitChord per PC</string>
      <string name="connect_download_pc_subtitle">L’app desktop, gratis su GitHub</string>
@@ -9654,9 +9943,19 @@ index 7031ca0..9c95c39 100644
 +    <string name="queue_already_playing">Questo brano sta già suonando</string>
 +    <string name="black_player">Player nero</string>
 +    <string name="black_player_subtitle">Nero dietro al brano al posto dei colori della copertina. Chiede meno lavoro alla TV e, su uno schermo OLED, i pixel neri sono spenti</string>
++    <string name="color_palette">Palette colori</string>
++    <string name="palette_monochrome">Monocromatica</string>
++    <string name="palette_custom">Personalizzata</string>
++    <string name="palette_apple_music_detail">I colori dell’app (predefinita)</string>
++    <string name="palette_spotify_detail">Il verde di Spotify</string>
++    <string name="palette_tidal_detail">L’azzurro di Tidal</string>
++    <string name="palette_claude_detail">La terracotta calda di Claude</string>
++    <string name="palette_monochrome_detail">Grigio grafite al posto del colore, per un aspetto più sobrio</string>
++    <string name="palette_custom_detail">Il colore scelto sull’iPhone o sul computer</string>
++    <string name="palette_footer">Pulsanti, interruttori, barre di avanzamento ed evidenziazioni prendono il colore della palette. Chiaro o scuro dipende sempre da Tema.</string>
  </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index 167b1a4..1d90126 100644
+index 167b1a4..4acb5eb 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -34,8 +34,8 @@
@@ -9704,7 +10003,7 @@ index 167b1a4..1d90126 100644
      <string name="jiosaavn_mismatch_warning">May match the wrong version of a song. Enable at your own risk.</string>
      <string name="enable_jiosaavn">Enable JioSaavn?</string>
      <string name="enable_anyway">Enable anyway</string>
-@@ -1655,4 +1666,156 @@
+@@ -1655,4 +1666,170 @@
      <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
      <string name="connect_download_pc">Download BitChord for PC</string>
      <string name="connect_download_pc_subtitle">The desktop app, free on GitHub</string>
@@ -9860,6 +10159,20 @@ index 167b1a4..1d90126 100644
 +    <string name="queue_already_playing">This song is already playing</string>
 +    <string name="black_player">Black player</string>
 +    <string name="black_player_subtitle">Black behind the song instead of the cover’s colours. It asks less of the TV, and on an OLED screen black pixels are off</string>
++    <string name="color_palette">Colour palette</string>
++    <string name="palette_apple_music" translatable="false">Apple Music</string>
++    <string name="palette_spotify" translatable="false">Spotify</string>
++    <string name="palette_tidal" translatable="false">Tidal</string>
++    <string name="palette_claude" translatable="false">Claude</string>
++    <string name="palette_monochrome">Monochrome</string>
++    <string name="palette_custom">Custom</string>
++    <string name="palette_apple_music_detail">The app’s own colours (the default)</string>
++    <string name="palette_spotify_detail">Spotify’s green</string>
++    <string name="palette_tidal_detail">Tidal’s cyan</string>
++    <string name="palette_claude_detail">Claude’s warm terracotta</string>
++    <string name="palette_monochrome_detail">Graphite grey instead of a colour, for a quieter look</string>
++    <string name="palette_custom_detail">The colour you chose on the iPhone or the computer</string>
++    <string name="palette_footer">Buttons, switches, progress bars and highlights take the palette’s colour. Light or dark still comes from Theme.</string>
  </resources>
 diff --git a/app/src/main/res/xml/backup_rules.xml b/app/src/main/res/xml/backup_rules.xml
 index bf2d29c..f653c9e 100644
@@ -10524,7 +10837,7 @@ index 7e20a29..c419ee7 100644
 +    <string name="top_result">Top result</string>
  </resources>
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt
-index 601d109..2e3051a 100644
+index 601d109..4a5f1bb 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/Common.kt
 @@ -1,7 +1,9 @@
@@ -10537,7 +10850,15 @@ index 601d109..2e3051a 100644
  import com.music.bitchord.ui.AppUiHost
  import com.music.bitchord.ui.AppUi
  import com.music.bitchord.sharedui.resources.*
-@@ -57,6 +59,7 @@ import androidx.compose.ui.layout.onSizeChanged
+@@ -34,7 +36,6 @@ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.DownloadDone
+ import androidx.compose.material.icons.rounded.CheckCircle
+ import androidx.compose.material.icons.rounded.GraphicEq
+-import androidx.compose.material.icons.rounded.MoreVert
+ import androidx.compose.material.icons.rounded.PlayArrow
+ import androidx.compose.material.icons.rounded.PlaylistAdd
+ import androidx.compose.material.icons.rounded.PlaylistPlay
+@@ -57,6 +58,7 @@ import androidx.compose.ui.layout.onSizeChanged
  import androidx.lifecycle.compose.collectAsStateWithLifecycle
  import com.music.bitchord.ui.haptics.Haptic
  import com.music.bitchord.ui.haptics.rememberHaptics
@@ -10545,7 +10866,20 @@ index 601d109..2e3051a 100644
  import kotlin.math.abs
  import androidx.compose.foundation.layout.Arrangement
  import androidx.compose.foundation.layout.Box
-@@ -824,7 +827,8 @@ fun PullToRefresh(
+@@ -671,10 +673,9 @@ fun RowMoreButton(
+             .clickable(onClick = onClick),
+         contentAlignment = Alignment.Center,
+     ) {
+-        Icon(
+-            Icons.Rounded.MoreVert,
+-            contentDescription = stringResource(Res.string.more),
++        MoreDots(
+             tint = tint,
++            contentDescription = stringResource(Res.string.more),
+             modifier = Modifier.size(iconSize),
+         )
+     }
+@@ -824,7 +825,8 @@ fun PullToRefresh(
      modifier: Modifier = Modifier,
      content: @Composable () -> Unit,
  ) {
@@ -10555,7 +10889,7 @@ index 601d109..2e3051a 100644
          Box(modifier.fillMaxSize()) { content() }
          return
      }
-@@ -937,7 +941,7 @@ fun MessageState(
+@@ -937,7 +939,7 @@ fun MessageState(
              textAlign = TextAlign.Center,
          )
          if (actionLabel != null && onAction != null) {
@@ -10564,7 +10898,7 @@ index 601d109..2e3051a 100644
          }
      }
  }
-@@ -1004,7 +1008,7 @@ fun PillTextField(
+@@ -1004,7 +1006,7 @@ fun PillTextField(
              visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
              keyboardOptions = keyboardOptions,
              keyboardActions = keyboardActions,
@@ -10628,6 +10962,89 @@ index b3734f3..a50cca2 100644
                      },
                  contentAlignment = Alignment.Center,
              ) {
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/SharedGlyphs.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/SharedGlyphs.kt
+new file mode 100644
+index 0000000..78d0ceb
+--- /dev/null
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/SharedGlyphs.kt
+@@ -0,0 +1,77 @@
++package com.music.bitchord.ui.components
++
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawWithCache
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.Canvas
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.ColorFilter
++import androidx.compose.ui.graphics.ImageBitmap
++import androidx.compose.ui.graphics.Paint
++import androidx.compose.ui.graphics.vector.PathParser
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.role
++import androidx.compose.ui.semantics.semantics
++import kotlin.math.roundToInt
++
++/*
++ * The two glyphs a page repeats on every row and card. An Icon keeps a bitmap of its own for each
++ * place it is in, and fills it the first time that place is drawn: measured on a Fire TV, a dozen
++ * of them coming into view held a frame for 45 ms, which is the jerk the eye saw as Home moved.
++ */
++
++/** Rounded MoreVert: three dots, which need no bitmap at all. */
++@Composable
++fun MoreDots(tint: Color, contentDescription: String, modifier: Modifier = Modifier) {
++    Canvas(
++        modifier.semantics {
++            this.contentDescription = contentDescription
++            role = Role.Image
++        },
++    ) {
++        val unit = size.minDimension / 24f
++        for (y in intArrayOf(6, 12, 18)) drawCircle(tint, radius = 2f * unit, center = Offset(center.x, center.y + (y - 12) * unit))
++    }
++}
++
++/** The app's mark (ic_logo), one bitmap for all the cards of one size. */
++@Composable
++fun LogoMark(tint: Color, modifier: Modifier = Modifier) {
++    Spacer(
++        modifier.drawWithCache {
++            val mark = logoAt(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1))
++            val filter = ColorFilter.tint(tint)
++            onDrawBehind { drawImage(mark, colorFilter = filter) }
++        },
++    )
++}
++
++private const val LOGO_WIDTH = 730f
++private const val LOGO_HEIGHT = 484f
++
++private val logoPath by lazy { PathParser().parsePathString(LOGO_PATH).toPath() }
++
++/** A handful of sizes at most: a card's, a tile's, a mix's. Drawn on the main thread only. */
++private val logos = object : LinkedHashMap<Long, ImageBitmap>(8, 0.75f, true) {
++    override fun removeEldestEntry(eldest: Map.Entry<Long, ImageBitmap>) = size > 8
++}
++
++private fun logoAt(width: Int, height: Int): ImageBitmap =
++    logos.getOrPut((width.toLong() shl 32) or height.toLong()) {
++        ImageBitmap(width, height).also { bitmap ->
++            Canvas(bitmap).run {
++                scale(width / LOGO_WIDTH, height / LOGO_HEIGHT)
++                drawPath(logoPath, Paint().apply { color = Color.White; isAntiAlias = true })
++            }
++        }
++    }
++
++/** ic_logo.xml's own path. */
++private const val LOGO_PATH =
++    "M6.73729,316.937C20.201,294.159 49.6986,286.649 72.4033,300.174H72.4277C237.603,398.282 510.121,407.302 667.823,359.439C693.147,351.759 719.927,366.055 727.602,391.378C735.276,416.715 720.992,443.477 695.649,451.176C514.618,506.132 213.674,495.514 23.5058,382.622C0.678772,369.103 -6.78757,339.685 6.73729,316.937Z" +
++        "M77.8135,154.865C89.38,136.046 113.982,130.11 132.77,141.676C270.528,226.369 480.519,250.891 643.46,201.43C664.592,195.047 686.911,206.957 693.324,228.052C699.689,249.184 687.774,271.46 666.679,277.886C480.555,334.36 249.169,307.004 90.9707,209.79C72.1827,198.224 66.247,173.628 77.8135,154.865Z" +
++        "M140.542,15.3012C149.722,0.246392 169.428,-4.52761 184.482,4.71335C304.811,78.2128 456.29,94.8593 634.684,54.101C651.874,50.1843 669.01,60.9551 672.927,78.1518C676.862,95.3486 666.134,112.484 648.9,116.401C453.677,161.021 286.219,141.799 151.129,59.2417C136.074,50.0006 131.301,30.3561 140.542,15.3012Z"
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/ShelfRow.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/ShelfRow.kt
 index 05ddb5e..1b10775 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/ShelfRow.kt
@@ -11377,10 +11794,10 @@ index 0000000..63a2896
 +    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
 new file mode 100644
-index 0000000..53f7c39
+index 0000000..8f9164e
 --- /dev/null
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
-@@ -0,0 +1,504 @@
+@@ -0,0 +1,521 @@
 +package com.music.bitchord.ui.remote
 +
 +import androidx.compose.foundation.ExperimentalFoundationApi
@@ -11389,6 +11806,9 @@ index 0000000..53f7c39
 +import androidx.compose.foundation.gestures.BringIntoViewSpec
 +import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 +import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.lazy.LazyListState
++import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
++import androidx.compose.foundation.lazy.rememberLazyListState
 +import androidx.compose.runtime.Composable
 +import androidx.compose.runtime.DisposableEffect
 +import androidx.compose.runtime.LaunchedEffect
@@ -11780,6 +12200,20 @@ index 0000000..53f7c39
 +    }
 +}
 +
++/**
++ * A page's list. A remote goes a whole shelf at a time, so under it the next shelves are made ahead,
++ * in the idle time between two presses, and the ones just left are kept: on a slow TV making a shelf
++ * while the page moves is what the eye sees as a jerk.
++ */
++@OptIn(ExperimentalFoundationApi::class)
++@Composable
++fun rememberPageListState(): LazyListState =
++    if (RemoteControl.active) {
++        rememberLazyListState(cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 0.6f, behindFraction = 0.4f) })
++    } else {
++        rememberLazyListState()
++    }
++
 +/** Keeps the focused row clear of the top bar and of the tabs, which float over the page. */
 +@OptIn(ExperimentalFoundationApi::class)
 +private class RemoteBringIntoViewSpec(
@@ -12032,18 +12466,36 @@ index ad683e4..3972cf9 100644
              if (onNewPlaylist != null) {
                  item(key = "leading") {
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/MixesScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/MixesScreen.kt
-index ef07ed2..9be9968 100644
+index ef07ed2..02ff2a1 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/MixesScreen.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/MixesScreen.kt
-@@ -57,6 +57,7 @@ import com.music.bitchord.ui.components.contextClick
+@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyListState
+ import androidx.compose.foundation.lazy.items
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material3.ExperimentalMaterial3Api
+-import androidx.compose.material3.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.material3.pulltorefresh.PullToRefreshState
+@@ -48,6 +47,7 @@ import com.music.bitchord.sharedui.resources.ic_logo
+ import com.music.bitchord.sharedui.resources.mixes_none
+ import com.music.bitchord.sharedui.resources.mixes_yours
+ import com.music.bitchord.sharedui.resources.retry
++import com.music.bitchord.ui.components.LogoMark
+ import com.music.bitchord.ui.components.MessageState
+ import com.music.bitchord.ui.components.PAGE_GUTTER
+ import com.music.bitchord.ui.components.PullToRefresh
+@@ -57,8 +57,8 @@ import com.music.bitchord.ui.components.contextClick
  import com.music.bitchord.ui.components.feedSkeleton
  import com.music.bitchord.ui.components.longPressMenuClickable
  import com.music.bitchord.ui.components.thumbnailBorder
 +import com.music.bitchord.ui.remote.remoteList
  import com.music.bitchord.ui.theme.rememberArtworkPalette
- import org.jetbrains.compose.resources.painterResource
+-import org.jetbrains.compose.resources.painterResource
  import org.jetbrains.compose.resources.stringResource
-@@ -99,7 +100,7 @@ fun MixesScreen(
+ 
+ /**
+@@ -99,7 +99,7 @@ fun MixesScreen(
      ) {
          LazyColumn(
              state = listState,
@@ -12052,6 +12504,17 @@ index ef07ed2..9be9968 100644
              contentPadding = contentPadding,
          ) {
              if (title != null) {
+@@ -258,9 +258,7 @@ private fun StationTile(
+                     .fillMaxWidth(),
+                 contentAlignment = Alignment.Center,
+             ) {
+-                Icon(
+-                    painter = painterResource(Res.drawable.ic_logo),
+-                    contentDescription = null,
++                LogoMark(
+                     tint = Color.White,
+                     modifier = Modifier
+                         .fillMaxWidth(TILE_LOGO_FRACTION)
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SearchScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SearchScreen.kt
 index 7a6c2de..e261dda 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SearchScreen.kt
@@ -12188,18 +12651,46 @@ index d2abbb9..ec6b2cc 100644
          items(chips, key = { it.title }) { shelf ->
              val label = when (shelf.title.trim().lowercase()) {
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/TopPicksShelf.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/TopPicksShelf.kt
-index 975955b..e688b51 100644
+index 975955b..8caf6e4 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/TopPicksShelf.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/TopPicksShelf.kt
-@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
+@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyRow
+ import androidx.compose.foundation.lazy.itemsIndexed
+ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.foundation.shape.RoundedCornerShape
+-import androidx.compose.material3.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.foundation.lazy.LazyListLayoutInfo
+@@ -41,6 +40,8 @@ import androidx.compose.runtime.getValue
  import androidx.compose.runtime.produceState
  import androidx.compose.runtime.remember
  import androidx.compose.runtime.rememberUpdatedState
++import com.music.bitchord.ui.components.LogoMark
 +import com.music.bitchord.ui.remote.remoteList
  import kotlin.random.Random
  import androidx.compose.runtime.setValue
  import androidx.compose.runtime.snapshotFlow
-@@ -1605,9 +1606,9 @@ fun MoodGridPage(
+@@ -117,7 +118,6 @@ import com.music.bitchord.ui.components.ShimmerBox
+ import com.music.bitchord.ui.components.contextClick
+ import com.music.bitchord.ui.components.longPressMenuClickable
+ import com.music.bitchord.ui.components.thumbnailBorder
+-import org.jetbrains.compose.resources.painterResource
+ import org.jetbrains.compose.resources.stringResource
+ import kotlin.math.PI
+ import kotlin.math.abs
+@@ -359,9 +359,7 @@ private fun TopPickCard(
+             }
+         }
+         if (branded) {
+-            Icon(
+-                painter = painterResource(Res.drawable.ic_logo),
+-                contentDescription = null,
++            LogoMark(
+                 tint = Color.White,
+                 modifier = Modifier
+                     .align(Alignment.TopEnd)
+@@ -1605,9 +1603,9 @@ fun MoodGridPage(
              contentPadding = contentPadding,
              horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
              verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -12211,8 +12702,19 @@ index 975955b..e688b51 100644
                  MoodTile(mood, onClick, Modifier.fillMaxWidth())
              }
          }
+@@ -1631,9 +1629,7 @@ private fun MoodTile(mood: TopPickMood, onClick: (TopPickMood, String) -> Unit,
+             // it — for as long as the shelf was in view; the motion is Top
+             // Picks' own, one card at a time.
+             MoodArt(mood, mood.style(), Modifier.fillMaxSize(), square = true, still = true)
+-            Icon(
+-                painter = painterResource(Res.drawable.ic_logo),
+-                contentDescription = null,
++            LogoMark(
+                 tint = Color.White,
+                 modifier = Modifier
+                     .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index 6ce0870..a54638f 100644
+index f62b461..959f933 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,7 +88,7 @@ android {
@@ -12222,8 +12724,8 @@ index 6ce0870..a54638f 100644
 -        minSdk = 26
 +        minSdk = 28
          targetSdk = 36
-         versionCode = 20003
-         versionName = "2.0.3"
+         versionCode = 20004
+         versionName = "2.0.4"
 @@ -98,6 +98,12 @@ android {
          // Last.fm credentials are supplied locally and never committed.
          buildConfigField("String", "LASTFM_API_KEY", "\"${lastfmApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
@@ -15547,6 +16049,77 @@ index 0000000..f61aa2f
 +            "settings":[{"key":"quality","type":"select","default":"lossless","options":[{"value":"lossless","label":"Lossless"},{"value":"high","label":"High"}]}]}"""
 +    }
 +}
+diff --git a/tv/src/test/java/com/music/bitchord/ui/components/SharedGlyphsTest.kt b/tv/src/test/java/com/music/bitchord/ui/components/SharedGlyphsTest.kt
+new file mode 100644
+index 0000000..bfc5caf
+--- /dev/null
++++ b/tv/src/test/java/com/music/bitchord/ui/components/SharedGlyphsTest.kt
+@@ -0,0 +1,65 @@
++package com.music.bitchord.ui.components
++
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.view.View
++import androidx.activity.ComponentActivity
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.size
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.rounded.MoreVert
++import androidx.compose.material3.Icon
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.platform.ComposeView
++import androidx.compose.ui.res.painterResource
++import androidx.compose.ui.unit.dp
++import com.music.bitchord.R
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.Robolectric
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.Shadows.shadowOf
++import org.robolectric.annotation.Config
++import org.robolectric.annotation.GraphicsMode
++import kotlin.math.abs
++
++/** The shared glyphs stand in for the icons they replaced: the same picture, pixel for pixel or nearly. */
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [34], application = android.app.Application::class, qualifiers = "xhdpi")
++@GraphicsMode(GraphicsMode.Mode.NATIVE)
++class SharedGlyphsTest {
++    @Test
++    fun `the glyphs look like the icons`() {
++        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
++        val view = ComposeView(activity)
++        view.setContent {
++            Row(Modifier.background(Color.Black)) {
++                Icon(Icons.Rounded.MoreVert, null, Modifier.size(40.dp), Color.White)
++                MoreDots(Color.White, "", Modifier.size(40.dp))
++                // At the shape ic_logo.xml gives itself, or Icon would letterbox it.
++                Icon(painterResource(R.drawable.ic_logo), null, Modifier.size(42.dp, 27.dp), Color.White)
++                LogoMark(Color.White, Modifier.size(42.dp, 27.dp))
++            }
++        }
++        activity.setContentView(view)
++        shadowOf(activity.mainLooper).idle()
++        view.measure(View.MeasureSpec.makeMeasureSpec(328, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(80, View.MeasureSpec.EXACTLY))
++        view.layout(0, 0, 328, 80)
++        val picture = Bitmap.createBitmap(328, 80, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
++
++        fun light(x: Int, y: Int) = picture.getPixel(x, y) and 0xFF
++        for ((left, width) in listOf(0 to 80, 160 to 84)) {
++            var lit = 0L
++            var off = 0L
++            for (x in left until left + width) for (y in 0 until 80) {
++                lit += light(x, y)
++                off += abs(light(x, y) - light(x + width, y))
++            }
++            assertTrue("nothing drawn at $left", lit > 10_000)
++            assertTrue("$off of $lit differ at $left", off * 20 < lit)
++        }
++    }
++}
 diff --git a/tv/src/test/java/com/music/bitchord/ui/player/MeshShadeTest.kt b/tv/src/test/java/com/music/bitchord/ui/player/MeshShadeTest.kt
 new file mode 100644
 index 0000000..9efcbda
@@ -16280,5 +16853,41 @@ index 0000000..8755001
 +        const val LEFT = KeyEvent.KEYCODE_DPAD_LEFT
 +        const val RIGHT = KeyEvent.KEYCODE_DPAD_RIGHT
 +        const val OK = KeyEvent.KEYCODE_DPAD_CENTER
++    }
++}
+diff --git a/tv/src/test/java/com/music/bitchord/ui/theme/AccentPaletteTest.kt b/tv/src/test/java/com/music/bitchord/ui/theme/AccentPaletteTest.kt
+new file mode 100644
+index 0000000..dfdb2aa
+--- /dev/null
++++ b/tv/src/test/java/com/music/bitchord/ui/theme/AccentPaletteTest.kt
+@@ -0,0 +1,30 @@
++package com.music.bitchord.ui.theme
++
++import androidx.compose.ui.graphics.Color
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertNull
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class AccentPaletteTest {
++    @Test
++    fun `the iPhone's names are read, and an unknown one is the default`() {
++        assertEquals(AccentPalette.CLAUDE, AccentPalette.of("claude"))
++        assertEquals(AccentPalette.APPLE_MUSIC, AccentPalette.of(""))
++        assertEquals(AccentPalette.APPLE_MUSIC, AccentPalette.of("neon"))
++    }
++
++    @Test
++    fun `the default keeps the app's own colours`() {
++        assertNull(AccentPalette.APPLE_MUSIC.color("#123456", darkTheme = true))
++    }
++
++    @Test
++    fun `a custom colour is offered once another device chose one`() {
++        assertFalse(AccentPalette.CUSTOM in AccentPalette.offered(""))
++        assertTrue(AccentPalette.CUSTOM in AccentPalette.offered("#FF8800"))
++        assertEquals(Color(0xFFFF8800), AccentPalette.CUSTOM.color("#FF8800", darkTheme = true))
++        assertNull(AccentPalette.CUSTOM.color("red", darkTheme = true))
 +    }
 +}
