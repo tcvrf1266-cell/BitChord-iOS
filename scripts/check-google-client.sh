@@ -20,13 +20,5 @@ code=$(ask --data-urlencode "client_id=$CLIENT_ID" --data-urlencode "scope=https
 secret=$(ask --data-urlencode "client_id=$CLIENT_ID" --data-urlencode "client_secret=$CLIENT_SECRET" --data-urlencode "device_code=none" \
   --data-urlencode "grant_type=urn:ietf:params:oauth:grant-type:device_code" https://oauth2.googleapis.com/token | word)
 echo "sign-in code: $code; secret: $secret"
-if [ "$code" != ok ]; then
-  for scope in drive.appdata drive.appfolder drive.file "drive.appdata https://www.googleapis.com/auth/drive.file" youtube.readonly; do
-    printf '%s: ' "$scope"
-    ask --data-urlencode "client_id=$CLIENT_ID" --data-urlencode "scope=https://www.googleapis.com/auth/$scope" https://oauth2.googleapis.com/device/code |
-      "$python" -c 'import json,sys
-d = json.load(sys.stdin); print("ok" if "device_code" in d else (d.get("error"), d.get("error_description")))'
-  done
-fi
 [ "$code" = ok ] || { echo "::error::Google refuses the profile's client: $code"; exit 1; }
 [ "$secret" != invalid_client ] || { echo "::error::Google refuses the profile's client secret"; exit 1; }
