@@ -3899,6 +3899,18 @@ enum L10n {
     static var connectSourcesNo: String { tr("connect_sources_no") }
     /// Can use my sources
     static var connectSourcesToggle: String { tr("connect_sources_toggle") }
+    /// Share your profile with %1$@?
+    static func connectProfileTitle(_ a1: String) -> String { String(format: tr("connect_profile_title"), locale: LanguageBundle.locale, a1) }
+    /// It then has your settings, API keys, connected accounts, sources and Replay, kept the same as here. …
+    static var connectProfileText: String { tr("connect_profile_text") }
+    /// To take it back, hold the device in this list. It signs out the next time it connects, and your …
+    static var connectProfileUndo: String { tr("connect_profile_undo") }
+    /// Share my profile
+    static var connectProfileYes: String { tr("connect_profile_yes") }
+    /// Uses my profile
+    static var connectProfileToggle: String { tr("connect_profile_toggle") }
+    /// %1$@ isn't connected now, so it stays signed in to your profile. To sign it out too, connect it …
+    static func connectForgetProfileText(_ a1: String) -> String { String(format: tr("connect_forget_profile_text"), locale: LanguageBundle.locale, a1) }
     /// Forget this device
     static var connectForget: String { tr("connect_forget") }
     /// %1$@ will need a new code to connect again.

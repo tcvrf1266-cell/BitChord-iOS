@@ -59,7 +59,8 @@ struct ConnectDevicesSheet: View {
             Button(L10n.connectForget, role: .destructive) { hub.forget(device.id) }
             Button(L10n.cancel, role: .cancel) {}
         } message: { device in
-            Text(L10n.connectForgetText(device.name))
+            Text(device.sharesProfile == true && device.standing != .connected ? L10n.connectForgetProfileText(device.name)
+                : L10n.connectForgetText(device.name))
         }
         .accessibilityIdentifier("connect.sheet")
     }
@@ -149,7 +150,11 @@ struct ConnectDevicesSheet: View {
     private var devices: some View {
         let speaker = hub.speaker
         header(symbol: "tv.and.hifispeaker.fill", title: L10n.connectDeviceList)
-        if let device = app.connect.undecided { sourcesQuestion(device) }
+        if let device = app.connect.asksForProfile {
+            profileQuestion(device)
+        } else if let device = app.connect.undecided {
+            sourcesQuestion(device)
+        }
         title(L10n.connectThisDevice)
         card {
             Button { bringBack() } label: {
@@ -207,6 +212,11 @@ struct ConnectDevicesSheet: View {
                                 Toggle(L10n.connectSourcesToggle, systemImage: "waveform", isOn: Binding {
                                     device.sharesSources == true
                                 } set: { hub.setSharesSources(device.id, $0) })
+                                if let shares = device.sharesProfile {
+                                    Toggle(L10n.connectProfileToggle, systemImage: "checkmark.icloud", isOn: Binding {
+                                        shares
+                                    } set: { hub.setSharesProfile(device.id, $0) })
+                                }
                             }
                             Button(L10n.connectForget, systemImage: "trash", role: .destructive) { forgetting = device }
                         }
@@ -244,6 +254,33 @@ struct ConnectDevicesSheet: View {
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("connect.sources.yes")
                 Button { hub.setSharesSources(device.id, false) } label: {
+                    Text(L10n.connectSourcesNo).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+            .controlSize(.large)
+            .padding(16)
+        }
+    }
+
+    private func profileQuestion(_ device: ConnectHub.Device) -> some View {
+        card {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(L10n.connectProfileTitle(device.name))
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                text(L10n.connectProfileText)
+                note(L10n.connectProfileUndo)
+                Button {
+                    Haptics.shared.play(.toggleOn)
+                    hub.setSharesProfile(device.id, true)
+                } label: {
+                    Text(L10n.connectProfileYes).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("connect.profile.yes")
+                Button { hub.setSharesProfile(device.id, false) } label: {
                     Text(L10n.connectSourcesNo).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)

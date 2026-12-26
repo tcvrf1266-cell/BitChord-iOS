@@ -29,6 +29,10 @@ public enum ConnectProtocol {
     /// ``ConnectHello/features``: this device takes a ``ConnectQueue`` from its remote while it plays.
     public static let queueFeature = "queue"
 
+    /// ``ConnectHello/features``: this device gives its sign-in to the shared profile to one that asks
+    /// (``ConnectMessage/profileRequest(asked:)``), once its listener has said yes.
+    public static let profileFeature = "profile"
+
     /// A YouTube video id: the only kind of track another device can open by itself.
     public static func isPortable(_ id: String) -> Bool {
         id.utf8.count == 11 && id.utf8.allSatisfy {
@@ -436,6 +440,43 @@ public struct ConnectLyrics: Codable, Equatable, Sendable {
     }
 }
 
+/// The sign-in to the listener's shared profile, for a television or a computer: Google keeps the
+/// app's hidden folder from the sign-in made for screens without a browser.
+public struct ConnectProfileGrant: Codable, Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+    public var client: String
+    /// Opens the whole profile: only ever sent sealed, and never written in the log.
+    public var token: String
+
+    public init(client: String, token: String) {
+        self.client = client
+        self.token = token
+    }
+
+    public var description: String { "a profile sign-in" }
+    public var debugDescription: String { description }
+}
+
+public enum ConnectProfileAnswer: Equatable, Sendable {
+    case given(ConnectProfileGrant)
+    /// The listener is being asked, on this device's screen.
+    case asking
+    case declined
+    /// This device has no profile to share.
+    case unavailable
+    /// Given before, and taken back: the other device signs out of it.
+    case withdrawn
+
+    var word: String {
+        switch self {
+        case .given: "given"
+        case .asking: "asking"
+        case .declined: "declined"
+        case .unavailable: "unavailable"
+        case .withdrawn: "withdrawn"
+        }
+    }
+}
+
 public enum ConnectMessage: Equatable, Sendable {
     case hello(ConnectHello)
     /// Base64 X9.62 uncompressed P-256 point.
@@ -454,6 +495,9 @@ public enum ConnectMessage: Equatable, Sendable {
     case device(name: String)
     case addonsRequest
     case addons([ConnectAddon])
+    /// `asked`: by the listener just now, rather than by the device when it connected.
+    case profileRequest(asked: Bool)
+    case profile(ConnectProfileAnswer)
     /// A song liked or unliked on the other device, which has already told YouTube.
     case favorite(id: String, liked: Bool)
     case lyricsRequest(ConnectLyricsRequest)
@@ -464,7 +508,7 @@ public enum ConnectMessage: Equatable, Sendable {
 
 extension ConnectMessage: Codable {
     private enum Key: String, CodingKey {
-        case t, pub, name, code, message, at, stop, addons, id, liked
+        case t, pub, name, code, message, at, stop, addons, id, liked, asked, answer
     }
 
     public init(from decoder: Decoder) throws {
@@ -485,6 +529,15 @@ extension ConnectMessage: Codable {
         case "device": self = .device(name: String((try c.decode(String.self, forKey: .name)).prefix(80)))
         case "addonsRequest": self = .addonsRequest
         case "addons": self = .addons(c.lenient([ConnectAddon].self, .addons) ?? [])
+        case "profileRequest": self = .profileRequest(asked: c.lenient(Bool.self, .asked) ?? false)
+        case "profile":
+            switch c.lenient(String.self, .answer) {
+            case "given": self = .profile(.given(try ConnectProfileGrant(from: decoder)))
+            case "asking": self = .profile(.asking)
+            case "declined": self = .profile(.declined)
+            case "withdrawn": self = .profile(.withdrawn)
+            default: self = .profile(.unavailable)
+            }
         case "favorite": self = .favorite(id: try c.decode(String.self, forKey: .id), liked: c.lenient(Bool.self, .liked) ?? false)
         case "lyricsRequest": self = .lyricsRequest(try ConnectLyricsRequest(from: decoder))
         case "lyrics": self = .lyrics(try ConnectLyrics(from: decoder))
@@ -508,6 +561,8 @@ extension ConnectMessage: Codable {
         case .device: "device"
         case .addonsRequest: "addonsRequest"
         case .addons: "addons"
+        case .profileRequest: "profileRequest"
+        case .profile: "profile"
         case .favorite: "favorite"
         case .lyricsRequest: "lyricsRequest"
         case .lyrics: "lyrics"
@@ -534,6 +589,10 @@ extension ConnectMessage: Codable {
         case .device(let name): try c.encode(name, forKey: .name)
         case .addonsRequest, .unknown: break
         case .addons(let addons): try c.encode(addons, forKey: .addons)
+        case .profileRequest(let asked): try c.encode(asked, forKey: .asked)
+        case .profile(let answer):
+            try c.encode(answer.word, forKey: .answer)
+            if case .given(let grant) = answer { try grant.encode(to: encoder) }
         case .favorite(let id, let liked):
             try c.encode(id, forKey: .id)
             try c.encode(liked, forKey: .liked)
