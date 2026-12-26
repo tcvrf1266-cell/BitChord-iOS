@@ -96,24 +96,25 @@ export default function EqualizerPage() {
           speakers and headphones.
         </p>
 
-        <div inert={!eq.enabled} className={`transition-opacity duration-200 ${eq.enabled ? '' : 'opacity-40'}`}>
-          <section className={`${settingsUi.group} mt-5`}>
-            <div className={settingsUi.controlRow}>
-              <span className={settingsUi.rowIcon} aria-hidden="true">
-                <Headphones size={18} />
+        {/* Within reach while the equalizer is off: applying a correction turns it on. */}
+        <section className={`${settingsUi.group} mt-5`}>
+          <div className={settingsUi.controlRow}>
+            <span className={settingsUi.rowIcon} aria-hidden="true">
+              <Headphones size={18} />
+            </span>
+            <span className={settingsUi.rowText}>
+              <span>Headphone correction</span>
+              <span className={settingsUi.rowDetail}>
+                {corrected ? `${corrected} applied` : 'Find your headphones and apply their measured correction (AutoEq)'}
               </span>
-              <span className={settingsUi.rowText}>
-                <span>Headphone correction</span>
-                <span className={settingsUi.rowDetail}>
-                  {corrected ? `${corrected} applied` : 'Find your headphones and apply their measured correction (AutoEq)'}
-                </span>
-              </span>
-              <button type="button" className={settingsUi.inlineButton} onClick={() => setPicking(true)}>
-                Choose
-              </button>
-            </div>
-          </section>
+            </span>
+            <button type="button" className={settingsUi.inlineButton} onClick={() => setPicking(true)}>
+              Choose
+            </button>
+          </div>
+        </section>
 
+        <div inert={!eq.enabled} className={`transition-opacity duration-200 ${eq.enabled ? '' : 'opacity-40'}`}>
           <div className="mt-6 mb-3 flex justify-center">
             <SegmentedPills label="Equalizer" value={eq.mode} options={MODES} onChange={(mode) => setEqualizer({ mode })} />
           </div>

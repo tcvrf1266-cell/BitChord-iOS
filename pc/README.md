@@ -45,8 +45,16 @@ The iPhone's and the television's, on the same hidden Google Drive folder. `src/
 holds the rules (`merge.ts`), the spelling of each value (`values.ts`), Google Drive (`drive.ts`) and
 when to sync (`sync.ts`); `profile.ts` beside it says where each value lives in this app, and
 `src/app/src/profile.ts` does the same for the page. A new setting that the phones have too goes in
-`SETTINGS` and in `heldSettings`/`takeSettings`. The feature shows only in builds made with
-`BITCHORD_GOOGLE_CLIENT_ID` and `BITCHORD_GOOGLE_CLIENT_SECRET`.
+`SETTINGS` and in `heldSettings`/`takeSettings`. The sign-in comes from the listener's iPhone
+or iPad through Connect, once they say yes there (`connect/manager.ts`, messages `profileRequest` and
+`profile`): Google refuses the hidden folder to the sign-in it has for TVs and other limited devices
+(`invalid_scope`), whatever its documentation says.
+
+## The iPhone's own choices
+
+`src/app/src/state/preferences.ts` holds what the official app doesn't have: pure black, what Home leaves
+out, a queue without duplicates and the hidden songs. The hidden songs are kept as the iPhone writes
+them, so the profile carries one list (`values.ts` wraps it in the iPhone's property list).
 
 ## Replay
 
@@ -88,6 +96,80 @@ iPhone's 0.5× to 2×; Automix rests while it isn't 1×, Karaoke and Listen Toge
 -30 dBFS is a gap. Where it ends isn't known while a song streams, so `skipper.ts` runs through it
 four times as fast and unheard, then goes back to just before the sound. `gate.ts` listens beside
 the deck in an audio worklet. It stands back near a crossfade or an Automix blend.
+
+## YouTube's visitor id
+
+`playback/youtube/visitor.ts`: YouTube.js keeps the anonymous visitor id for good, but an id wears out and googlevideo
+then answers 403 partway into songs. A new one is asked for at the start when the last is older than three hours, and
+after a refusal, at most every ten minutes.
+
+When YouTube takes the anonymous visitor for a bot ("sign in to confirm you're not a bot"), nothing is held against the
+song: a signed-in listener's request goes out instead, as on the TV, and goes first for the next half hour; without an
+account the app goes on as a new visitor. See `BotWallError` in `playback/youtube/resolver.ts`.
+
+## Downloads that keep themselves up to date
+
+`playback/autoDownload.ts`: "Download liked songs" and "Keep playlists updated", as on the iPhone. The two switches belong
+to this computer (it is its disk they fill), so the profile doesn't carry them.
+
+## Adapt to the connection
+
+The phones' "Adatta alla connessione" (Settings > Playback, on from the start). `desktop/src/connectionSpeed.ts` times what the add-ons send, counting only the wait for the bytes, and `playback/adaptiveQuality.ts` turns it into the highest step the connection carries, with the iPhone's numbers: 3 Mbit/s for Lossless, 0.9 for High, 0.3 for Medium, and half as much again to climb back. It only lowers the chosen quality, only for the songs that haven't started, and tries the best again five minutes after the last measurement. YouTube's servers never count, because they pace what they send.
+
+## Top Picks and Find Your Mood
+
+Home's two shelves are the iPhone's. `app/src/data/music/topPicks.ts` builds the picks from the account's
+history and mixes, once per hour of the clock, and asks for a card's queue only when it is clicked. Moods
+come from YouTube Music's mood categories: their ids change now and then, so a refused id is looked up again
+by the category's English name.
+
+## Best Part
+
+`playback/bestPart.ts` is a port of the phones' BestPart, with the same test cases: YouTube's "Most replayed" curve, or
+else the first chorus in the synced lyrics. `shell/BestPartButton.tsx` shows it in the full-screen player.
+
+## Automix that respects the lyrics
+
+The iPhone's "Respect the lyrics", off until chosen there or here (`automix_lyric_safe`). `playback/automix/words.ts`
+says where a song is sung (synced lyrics, moved where the vocal model hears the voice, plus the model's own runs);
+`engine/wordGuard.ts` measures what a planned blend does to those words and, if it loses any, takes the nearest one that
+loses none: the same style moved by bars or shortened, a quick swap, a crossfade around the words, and last the next
+song whole on the last word. `playback/automixWords.ts` fetches the lyrics. Its tests hold 300 random pairs to no word lost.
+
+## When YouTube cuts a song off
+
+On some connections VISIONOS plays every song's first megabyte and is then refused (403). The song goes on through
+YTMUSIC with a gap; after two songs `noteRefusedMidSong` (`playback/youtube/resolver.ts`) puts YTMUSIC first for a week, and
+there is none. A music video's picture follows: refused, it comes over SABR with a session of its own. Several SABR
+sessions run at once (two decks, a picture), so `ShakaPlayerAdapter` marks each request with the adapter that made it.
+
+A live broadcast plays from its HLS playlist, in the smallest rendition with the full sound.
+
+## Listening quiz, tabs and sections
+
+`shell/ListeningQuiz.tsx` asks three of the iPhone's five questions (a computer has no mobile data) once after sign-in; Settings
+offers it again. `state/layout.ts` is the iPhone's `tab_layout_v1`, shared as it writes it: ids the iPhone doesn't know must
+never go in there, or it drops the whole layout. What only computers have (New) is in `state/preferences.ts`.
+
+## Pinned on Home
+
+`state/pins.ts` is the iPhone's `home_pins_v2` (HomePins.swift), at most 20. The iPhone reads the list all or nothing, so only
+its own two shapes are ever written, and a pin this app has no page for is kept and not shown.
+
+## Music on a server of your own
+
+`desktop/src/networkMusic.ts` is the iPhone's NetworkLibrary: a WebDAV folder (`network/webdav.ts`) or a folder shared on
+the network (`network/share.ts`, only on Windows, which opens `\\server\share` by itself once it knows the password). It is set
+up in Settings > Addons and shown as a library beside Downloads (`app/src/network`, `pages/NetworkLibraryPage.tsx`).
+
+Songs have the phones' ids (`webdav:…`, `smb:…`) and play through `bitchord-net:`, which adds the password in the main process
+and reaches only the server that was set up. The address travels in the shared profile as `webdav_url`, `smb_host`…, the
+password as `cred.webdav_password` and `cred.smb_password`; neither is in an exported file.
+
+## Export and import
+
+`desktop/src/backup.ts` writes and reads the phones' backup file (ReplayBackup.swift, Backup.kt). An import adds the months
+of listening instead of replacing them, and never counts a month twice.
 
 ## Build
 

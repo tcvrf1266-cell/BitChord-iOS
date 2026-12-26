@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { StreamFormat } from '@/addons/format';
 import { isDolbyAtmos, isLossless } from '@/addons/format';
+import { adaptiveCap, lowerStep } from '@/playback/adaptiveQuality';
 
 /**
  * The iPhone app's Audio quality: how good a copy a song is looked for.
@@ -39,7 +40,12 @@ export const useQuality = create<QualityState>()((set) => ({
   },
 }));
 
-export const qualityStep = () => useQuality.getState().step;
+/** The step songs are looked for on now: the one chosen, or what the connection carries when that is less. */
+export function qualityStep(): QualityStep {
+  const { step } = useQuality.getState();
+  const cap = adaptiveCap();
+  return cap ? lowerStep(step, cap) : step;
+}
 
 /** What the addons are asked for on this step; null when they aren't asked at all. */
 export function addonTier(step: QualityStep = qualityStep()): AddonTier | null {

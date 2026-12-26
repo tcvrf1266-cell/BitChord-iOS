@@ -2,8 +2,9 @@
  * The hidden folder Google Drive gives each app (`appDataFolder`), on the listener's own account.
  * Only this app's Google project can read it: the iPhone's and the television's folder is this one.
  *
- * The sign-in is Google's for other devices, as on the television: a short code to confirm on a
- * page of Google's, which this computer opens in the listener's own browser.
+ * The sign-in is the listener's iPhone's or iPad's, handed over through Connect once they said yes
+ * there (sync.ts): the one Google has for devices without a browser can't open this folder
+ * (`invalid_scope`). It is a public client's, so there is no secret to it.
  */
 export interface Owner {
   id: string;
@@ -29,10 +30,6 @@ export interface Remote {
 export type DriveProblem =
   /** No sign-in here, or Google no longer accepts it. */
   | 'signed-out'
-  /** The listener said no on Google's page. */
-  | 'declined'
-  /** The code ran out before anybody confirmed it. */
-  | 'code-expired'
   | 'storage-full'
   | 'offline'
   | 'refused';
@@ -47,14 +44,10 @@ export class DriveError extends Error {
   }
 }
 
-/** What to show while the listener confirms on Google's page. */
-export interface Code {
-  userCode: string;
-  /** Google's page with the code already in it. */
-  link: string;
-  deviceCode: string;
-  intervalMs: number;
-  expiresAt: number;
+/** A sign-in to the shared copy, and the Google client it was made with. */
+export interface Grant {
+  client: string;
+  token: string;
 }
 
 interface Reply {
@@ -64,11 +57,9 @@ interface Reply {
 
 type Json = Record<string, unknown>;
 
-const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const OAUTH = 'https://oauth2.googleapis.com';
 const DRIVE = 'https://www.googleapis.com';
 const TIMEOUT_MS = 60_000;
-const MAX_WAIT_MS = 30_000;
 
 const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
 
@@ -105,82 +96,32 @@ export class Drive implements Remote {
   private refreshing: Promise<string> | null = null;
 
   constructor(
-    private readonly clientId: string,
-    private readonly clientSecret: string,
     /** Kept sealed beside the listener's other keys. */
-    private readonly token: { load: () => string | null; save: (token: string | null) => void },
+    private readonly grant: { load: () => Grant | null; save: (grant: Grant | null) => void },
     private readonly fetch: (url: string, init: RequestInit) => Promise<Response>,
-    private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms)),
   ) {}
 
   get isSignedIn(): boolean {
-    return !!this.token.load();
+    return !!this.grant.load();
   }
 
   // ---- Sign-in ----------------------------------------------------------------
 
-  async requestCode(): Promise<Code> {
-    const reply = await this.form(`${OAUTH}/device/code`, { client_id: this.clientId, scope: SCOPE });
-    if (reply.status !== 200) throw refusal(reply);
-    const body = json(reply);
-    const userCode = text(body.user_code);
-    const deviceCode = text(body.device_code);
-    if (!userCode || !deviceCode) throw new DriveError('refused', 'Google gave no code');
-    const page = text(body.verification_url) ?? text(body.verification_uri) ?? 'https://www.google.com/device';
-    return {
-      userCode,
-      deviceCode,
-      link: `${page}?user_code=${encodeURIComponent(userCode)}`,
-      intervalMs: (Number(body.interval) || 5) * 1_000,
-      expiresAt: Date.now() + (Number(body.expires_in) || 1_800) * 1_000,
-    };
+  /** Whether this is the sign-in already kept here. */
+  holds({ client, token }: Grant): boolean {
+    const kept = this.grant.load();
+    return kept?.token === token && kept.client === client;
   }
 
-  /** Waits until [code] has been confirmed, and keeps the sign-in it gives. False when [cancelled] first. */
-  async awaitApproval(code: Code, cancelled: () => boolean): Promise<boolean> {
-    let wait = code.intervalMs;
-    for (;;) {
-      await this.sleep(wait);
-      if (cancelled()) return false;
-      if (Date.now() >= code.expiresAt) throw new DriveError('code-expired', 'The code ran out');
-      let reply: Reply;
-      try {
-        reply = await this.form(`${OAUTH}/token`, {
-          client_id: this.clientId,
-          client_secret: this.clientSecret,
-          device_code: code.deviceCode,
-          grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-        });
-      } catch {
-        // The network dropped while waiting: the code is still good.
-        wait = Math.min(wait * 2, MAX_WAIT_MS);
-        continue;
-      }
-      if (cancelled()) return false;
-      if (reply.status === 200) {
-        const body = json(reply);
-        // Google's page can come back without the folder when it was left unticked.
-        const scope = text(body.scope);
-        if (scope && !scope.split(' ').includes(SCOPE)) throw new DriveError('declined', 'The folder was left unticked');
-        const refresh = text(body.refresh_token);
-        if (!refresh) throw new DriveError('refused', 'Google gave no lasting sign-in');
-        this.token.save(refresh);
-        this.keep(body);
-        return true;
-      }
-      const reason = reasonOf(reply);
-      if (reason === 'authorization_pending') wait = code.intervalMs;
-      else if (reason === 'slow_down') wait += 5_000;
-      else if (reason === 'access_denied') throw new DriveError('declined', 'The listener declined');
-      else if (reason === 'expired_token' || reason === 'invalid_grant') throw new DriveError('code-expired', 'The code ran out');
-      else if (reply.status < 500) throw refusal(reply);
-    }
+  signIn(grant: Grant): void {
+    this.access = null;
+    this.grant.save(grant);
   }
 
   /** Forgets the sign-in here. Not revoked at Google: that would sign out every device of the profile. */
   signOut(): void {
     this.access = null;
-    this.token.save(null);
+    this.grant.save(null);
   }
 
   private keep(body: Json): string {
@@ -197,12 +138,11 @@ export class Drive implements Remote {
   }
 
   private async refresh(): Promise<string> {
-    const refresh = this.token.load();
-    if (!refresh) throw new DriveError('signed-out', 'No sign-in here');
+    const grant = this.grant.load();
+    if (!grant) throw new DriveError('signed-out', 'No sign-in here');
     const reply = await this.form(`${OAUTH}/token`, {
-      client_id: this.clientId,
-      client_secret: this.clientSecret,
-      refresh_token: refresh,
+      client_id: grant.client,
+      refresh_token: grant.token,
       grant_type: 'refresh_token',
     });
     if (reply.status === 200) return this.keep(json(reply));

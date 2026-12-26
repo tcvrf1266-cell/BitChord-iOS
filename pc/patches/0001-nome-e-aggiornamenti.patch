@@ -1,11 +1,11 @@
 diff --git a/app/src/pages/SettingsPage.tsx b/app/src/pages/SettingsPage.tsx
-index 4459c9e..b89cbaa 100644
+index 4459c9e..9e9c91e 100644
 --- a/app/src/pages/SettingsPage.tsx
 +++ b/app/src/pages/SettingsPage.tsx
-@@ -1,12 +1,14 @@
+@@ -1,12 +1,15 @@
  import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 -import { ChevronRight, Download, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
-+import { ChevronRight, CloudCog, Download, FileText, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, SlidersHorizontal, Sparkles, User, Users, Video, X } from 'lucide-react';
++import { ChevronRight, CloudCog, ListOrdered, Download, FileText, Headphones, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, SlidersHorizontal, Sparkles, User, Users, Video, X } from 'lucide-react';
  import { ensureAddonsLoaded, useAddons } from '@/addons/store';
  import { config } from '@/config';
  import { desktop } from '@/desktop';
@@ -15,10 +15,11 @@ index 4459c9e..b89cbaa 100644
  import { useParty } from '@/party/useParty';
  import { useConnect } from '@/connect/session';
 +import { profileOffered, useProfile } from '@/profile';
++import { openListeningQuiz } from '@/shell/ListeningQuiz';
  import { useSoftwareUpdate } from '@/shell/softwareUpdate';
  import { VersionNotesDialog } from '@/shell/VersionNotesDialog';
  import { settingsUi } from './settingsStyles';
-@@ -63,7 +65,8 @@ const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tra
+@@ -63,7 +66,8 @@ const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tra
  const DEVELOPER_HREF = 'https://github.com/kushagrasinghx';
  const DESKTOP_DEVELOPER_HREF = 'https://github.com/TeamBitChord/BitChord-PC/graphs/contributors';
  const COLOPHON_LINKS = [
@@ -28,7 +29,7 @@ index 4459c9e..b89cbaa 100644
    { label: 'Developer', href: desktop || config.desktop ? DESKTOP_DEVELOPER_HREF : DEVELOPER_HREF },
    { label: 'Discord', href: 'https://discord.gg/pDdKfrdHY6' },
    { label: 'Website', href: 'https://bitchord.kushagrasingh.in/' },
-@@ -77,20 +80,29 @@ export default function SettingsPage() {
+@@ -77,20 +81,29 @@ export default function SettingsPage() {
    const [notesOpen, setNotesOpen] = useState(false);
    const [query, setQuery] = useState('');
    const q = query.trim().toLowerCase();
@@ -39,7 +40,8 @@ index 4459c9e..b89cbaa 100644
 +  const profileMatch = profileOffered(profile) && match('Profile on every device');
    const listenTogetherMatch = match('Listen Together');
    const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
-   const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
+-  const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
++  const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar') || match('Export data') || match('Import data'));
 +  const aiMatch = !!desktop?.ai && (match('AI for playlists') || match('Gemini') || match('OpenRouter'));
 +  const logMatch = config.desktop && match('Diagnostic log');
    const playbackMatch =
@@ -54,14 +56,15 @@ index 4459c9e..b89cbaa 100644
 +    aiMatch ||
 +    logMatch ||
      playbackMatch ||
-     ['Downloads', 'Content Preference', 'Appearance'].some((title) => match(title));
+-    ['Downloads', 'Content Preference', 'Appearance'].some((title) => match(title));
++    ['Downloads', 'Content Preference', 'Appearance', 'Tabs and sections'].some((title) => match(title));
    const connectMatch = config.desktop && match('Connect to Phone');
 -  const anyMatch = accountMatch || listenTogetherMatch || connectMatch || generalMatch;
-+  const anyMatch = accountMatch || profileMatch || listenTogetherMatch || connectMatch || generalMatch;
++  const anyMatch = match('Redo the listening quiz') || accountMatch || profileMatch || listenTogetherMatch || connectMatch || generalMatch;
  
    return (
      <div className={settingsUi.centered}>
-@@ -123,13 +135,21 @@ export default function SettingsPage() {
+@@ -123,13 +136,21 @@ export default function SettingsPage() {
          </div>
  
          {/* Accounts */}
@@ -84,7 +87,7 @@ index 4459c9e..b89cbaa 100644
                {listenTogetherMatch && (
                  <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'} />
                )}
-@@ -145,6 +165,7 @@ export default function SettingsPage() {
+@@ -145,6 +166,7 @@ export default function SettingsPage() {
              {match('Downloads') && (
                <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value="Offline playback" />
              )}
@@ -92,7 +95,13 @@ index 4459c9e..b89cbaa 100644
              {playbackMatch && (
                <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Autoplay, crossfade, Automix, Karaoke" />
              )}
-@@ -157,6 +178,12 @@ export default function SettingsPage() {
+@@ -154,9 +176,18 @@ export default function SettingsPage() {
+             {match('Appearance') && (
+               <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title="Appearance" value="Theme and artwork" />
+             )}
++            {match('Tabs and sections') && (
++              <LinkRow to="/settings/layout" icon={<ListOrdered size={20} />} title="Tabs and sections" value="What the sidebar and Home show" />
++            )}
              {desktopMatch && (
                <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />
              )}
@@ -105,6 +114,39 @@ index 4459c9e..b89cbaa 100644
            </Card>
          )}
  
+@@ -164,6 +195,19 @@ export default function SettingsPage() {
+           <p className="py-10 text-center type-body text-secondary">No settings match “{query.trim()}”</p>
+         )}
+ 
++        {match('Redo the listening quiz') && (
++          <Card>
++            <button type="button" className={`${settingsUi.integration} ${settingsUi.linkRow}`} onClick={openListeningQuiz}>
++              <Headphones size={20} />
++              <span className={settingsUi.integrationName}>Redo the listening quiz</span>
++              <span className={settingsUi.value}>
++                Three quick questions
++                <ChevronRight size={16} />
++              </span>
++            </button>
++          </Card>
++        )}
++
+         {!q && (
+           <footer className="mt-6 mb-2 text-center type-caption-1 leading-[18px] text-secondary">
+             <p className="flex flex-wrap items-center justify-center gap-x-2">
+@@ -174,10 +218,10 @@ export default function SettingsPage() {
+                   className="cursor-pointer rounded-xs transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+                   title="What’s new in this version"
+                 >
+-                  BitChord Desktop v{appVersion}
++                  BitChord v{appVersion}
+                 </button>
+               ) : (
+-                <span>BitChord Desktop</span>
++                <span>BitChord</span>
+               )}
+               {COLOPHON_LINKS.map((link) => (
+                 <a
 diff --git a/desktop/build/installer.nsh b/desktop/build/installer.nsh
 index 0b13e11..034e9f4 100644
 --- a/desktop/build/installer.nsh
@@ -196,7 +238,7 @@ index c365dd8..1c9bddf 100644
  win:
    target:
 diff --git a/desktop/package.json b/desktop/package.json
-index 11aa54e..85b0546 100644
+index 11aa54e..393cb93 100644
 --- a/desktop/package.json
 +++ b/desktop/package.json
 @@ -1,8 +1,9 @@
@@ -206,13 +248,13 @@ index 11aa54e..85b0546 100644
    "private": true,
 -  "version": "1.12.0",
 -  "description": "BitChord for Windows, macOS and Linux",
-+  "version": "2.0.1",
++  "version": "2.0.19",
 +  "description": "BitChord for Windows and macOS",
    "author": "Kushagra Singh",
    "homepage": "https://bitchord.in",
    "main": "out/main.cjs",
 diff --git a/desktop/scripts/build.mjs b/desktop/scripts/build.mjs
-index ba3352e..7549d92 100644
+index ba3352e..53a28e1 100644
 --- a/desktop/scripts/build.mjs
 +++ b/desktop/scripts/build.mjs
 @@ -5,10 +5,11 @@
@@ -236,16 +278,7 @@ index ba3352e..7549d92 100644
    define: {
      __BRIDGE_VERSION__: JSON.stringify(extensionPackage.version),
      // The extension's lib code, as its Chromium build compiles it.
-@@ -57,6 +59,8 @@ const common = {
-     __ADDON_AUTH_URL__: JSON.stringify(addonAuthUrl),
-     __LASTFM_API_KEY__: JSON.stringify(lastfmApiKey),
-     __LASTFM_SECRET__: JSON.stringify(lastfmSecret),
-+    __GOOGLE_CLIENT_ID__: JSON.stringify((appEnv.BITCHORD_GOOGLE_CLIENT_ID ?? '').trim()),
-+    __GOOGLE_CLIENT_SECRET__: JSON.stringify((appEnv.BITCHORD_GOOGLE_CLIENT_SECRET ?? '').trim()),
-   },
- };
- 
-@@ -88,7 +92,7 @@ await build({
+@@ -88,7 +90,7 @@ await build({
    format: 'cjs',
  });
  
@@ -254,6 +287,39 @@ index ba3352e..7549d92 100644
  
  buildNativeAudio();
  
+diff --git a/desktop/src/addons.ts b/desktop/src/addons.ts
+index 4d3a3f1..7491f9a 100644
+--- a/desktop/src/addons.ts
++++ b/desktop/src/addons.ts
+@@ -12,6 +12,7 @@ import {
+   type BridgeRequest,
+   type BridgeResponse,
+ } from '@bitchord/shared/bridge';
++import { SpeedMeter } from './connectionSpeed';
+ 
+ /**
+  * Addons on the desktop app (AddonClient.kt and AddonAuth.kt on Android).
+@@ -467,9 +468,11 @@ function mirrorMediaBody(
+   const reader = upstreamBody.getReader();
+   let cancelled = false;
+   let cleaned = false;
++  const speed = new SpeedMeter();
+   const cleanup = () => {
+     if (cleaned) return;
+     cleaned = true;
++    speed.done();
+     signal?.removeEventListener('abort', onAbort);
+   };
+   const onAbort = () => {
+@@ -483,7 +486,7 @@ function mirrorMediaBody(
+   return new ReadableStream<Uint8Array>({
+     async pull(controller) {
+       try {
+-        const { done, value } = await reader.read();
++        const { done, value } = await speed.read(() => reader.read());
+         if (done) {
+           cleanup();
+           if (!cancelled) {
 diff --git a/desktop/src/appPaths.ts b/desktop/src/appPaths.ts
 index 317e429..ad60dcc 100644
 --- a/desktop/src/appPaths.ts
@@ -278,19 +344,139 @@ index 317e429..ad60dcc 100644
  }
  
  /** The subfolders created inside it on first run. */
+diff --git a/desktop/src/connect/manager.ts b/desktop/src/connect/manager.ts
+index d87f8c7..231d0b7 100644
+--- a/desktop/src/connect/manager.ts
++++ b/desktop/src/connect/manager.ts
+@@ -9,6 +9,7 @@ import {
+   type ConnectPairing,
+   type ConnectSnapshot,
+   type DeviceForm,
++  type ProfileAnswer,
+   type SessionMessage,
+   type State,
+ } from '@bitchord/shared/connect';
+@@ -70,6 +71,16 @@ interface Live {
+   addons: ConnectDevice['addons'];
+ }
+ 
++/** What the profile sync tells this about itself, and hears from it. */
++export interface ProfileAsker {
++  /** The listener is waiting on this computer's screen for the profile. */
++  readonly isAsking: boolean;
++  /** Worth asking for without them doing anything. */
++  readonly wantsProfile: boolean;
++  askedOn(name: string): void;
++  answered(from: string, name: string, answer: ProfileAnswer): void;
++}
++
+ type Emit = (event: ConnectEvent) => void;
+ 
+ export class ConnectManager {
+@@ -86,6 +97,31 @@ export class ConnectManager {
+ 
+   constructor(private readonly emit: Emit) {}
+ 
++  // ---- The profile -------------------------------------------------------------------
++
++  /** The profile sync (profile.ts), which gets its sign-in from the listener's iPhone or iPad. */
++  private profile: ProfileAsker | null = null;
++  /** The devices asked for the profile since they connected. */
++  private readonly askedForProfile = new Set<string>();
++
++  serveProfile(profile: ProfileAsker) {
++    this.profile = profile;
++    this.askForProfile();
++  }
++
++  /** Asks every connected iPhone and iPad: once each by itself, and again whenever the listener asks here. */
++  askForProfile() {
++    const { profile } = this;
++    if (!profile || (!profile.isAsking && !profile.wantsProfile)) return;
++    const asked = profile.isAsking;
++    for (const [id, { link }] of this.live) {
++      if (!link?.peer.features?.includes('profile') || (this.askedForProfile.has(id) && !asked)) continue;
++      this.askedForProfile.add(id);
++      link.send({ t: 'profileRequest', asked });
++      if (asked) profile.askedOn(link.peer.name);
++    }
++  }
++
+   // ---- Lifecycle ---------------------------------------------------------------------
+ 
+   start() {
+@@ -325,6 +361,7 @@ export class ConnectManager {
+       phone.name = link.peer.name;
+       this.savePhones();
+     }
++    this.askedForProfile.delete(id);
+     link.onClosed(() => {
+       if (entry.link !== link) return;
+       entry.link = null;
+@@ -335,6 +372,7 @@ export class ConnectManager {
+       setTimeout(() => this.scanSoon(), 2000);
+     });
+     link.send({ t: 'addonsRequest' });
++    this.askForProfile();
+     this.changed();
+   }
+ 
+@@ -372,6 +410,12 @@ export class ConnectManager {
+       case 'ping':
+         entry.link?.send({ t: 'pong', at: message.at });
+         return;
++      case 'profile':
++        // Taken back: a yes given later there is asked for again.
++        if (message.answer === 'withdrawn') this.askedForProfile.delete(id);
++        this.profile?.answered(id, entry.hello?.name ?? entry.link?.peer.name ?? '', message);
++        // Not for the page: it carries a sign-in.
++        return;
+       case 'addonsRequest':
+         // Answered by the page, which owns the addon list.
+         break;
+diff --git a/desktop/src/downloads.ts b/desktop/src/downloads.ts
+index d0dd6b2..fda97a0 100644
+--- a/desktop/src/downloads.ts
++++ b/desktop/src/downloads.ts
+@@ -141,7 +141,7 @@ export interface ResolvedLocalAudio {
+   sizeBytes: number;
+ }
+ 
+-const AUDIO_MIME_BY_EXT: Record<string, string> = {
++export const AUDIO_MIME_BY_EXT: Record<string, string> = {
+   '.flac': 'audio/flac',
+   '.m4a': 'audio/mp4',
+   '.mp4': 'audio/mp4',
+@@ -215,7 +215,7 @@ function parseByteRange(header: string, sizeBytes: number): { start: number; end
+ }
+ 
+ /** Serves a validated local file with HTTP 200/206 byte ranges and CORS headers. */
+-async function serveRangeRequest(
++export async function serveRangeRequest(
+   request: Request,
+   resolve: (fileName: string) => Promise<ResolvedLocalAudio | null>,
+ ): Promise<Response> {
 diff --git a/desktop/src/main.ts b/desktop/src/main.ts
-index 9c11ae4..da31c1c 100644
+index 9c11ae4..eef9643 100644
 --- a/desktop/src/main.ts
 +++ b/desktop/src/main.ts
 @@ -1,4 +1,6 @@
 -// First: the `browser` global the extension's lib code expects.
 +// The system's language, for the texts of the menus (app/src/i18n/t.ts).
-+import './language';
++import { setLanguage } from './language';
 +// The `browser` global the extension's lib code expects.
  import { chromeUserAgent, EXTENSION_ORIGIN, extensionStorage, setTabsHost } from './browserShim';
  
  import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
-@@ -13,10 +15,12 @@ import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
+@@ -6,6 +8,7 @@ import { existsSync, statSync } from 'node:fs';
+ import { join, normalize, sep } from 'node:path';
+ import { pathToFileURL } from 'node:url';
+ import { errorResponse, isBridgeRequest, type BridgeEvent, type BridgeRequest, type BridgeResponse, type Capability } from '@bitchord/shared/bridge';
++import { onSpeedSample } from './connectionSpeed';
+ import { handleAddonRequest, isAddonRequest, mediaScheme, serveAddonMedia } from './addons';
+ import * as discord from '../../extension/lib/discord';
+ import { createCookieWatcher, createDispatcher } from '../../extension/lib/dispatch';
+@@ -13,10 +16,12 @@ import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
  import { installRules } from '../../extension/lib/rules';
  import { installEngine, type RequestContext } from './dnr';
  import { releaseMemoryWhileHidden } from './memory';
@@ -304,16 +490,30 @@ index 9c11ae4..da31c1c 100644
  import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
  import { configFlush, configGet, configSet } from './configStore';
  import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
-@@ -38,6 +42,8 @@ import {
+@@ -38,6 +43,10 @@ import {
  import { serveConnect } from './connect/ipc';
  import { serveUpdates } from './updates';
  import { handleModelRequest, MODEL_SCHEME, serveModels } from './models';
++import { serveBackup } from './backup';
 +import { serveListening } from './listening';
++import { handleNetworkRequest, NETWORK_SCHEME, serveNetworkMusic } from './networkMusic';
 +import { noteSpotifySignOut, serveProfile } from './profile';
  import { serveScrobbling } from './scrobble';
  
  
-@@ -104,6 +110,9 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
+@@ -80,6 +89,11 @@ protocol.registerSchemesAsPrivileged([
+     scheme: THUMB_SCHEME,
+     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+   },
++  // The listener's own server (networkMusic.ts).
++  {
++    scheme: NETWORK_SCHEME,
++    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
++  },
+   // Automix's and Karaoke's models, downloaded on first use (models.ts).
+   {
+     scheme: MODEL_SCHEME,
+@@ -104,6 +118,9 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
  // minutes. Measured: 273 MB → 123 MB in the page's process.
  app.commandLine.appendSwitch('js-flags', '--expose-gc');
  
@@ -323,7 +523,7 @@ index 9c11ae4..da31c1c 100644
  if (!app.requestSingleInstanceLock()) app.quit();
  
  let mainWindow: BrowserWindow | null = null;
-@@ -261,6 +270,7 @@ async function handleBridge(message: BridgeRequest): Promise<BridgeResponse> {
+@@ -261,6 +278,7 @@ async function handleBridge(message: BridgeRequest): Promise<BridgeResponse> {
      await forgetSession('discord');
      return response;
    }
@@ -331,7 +531,17 @@ index 9c11ae4..da31c1c 100644
    await forgetSession(service);
    // Nothing is left to be connected to, so "connected" goes back to its
    // default: the next sign-in is used at once, with no extra Connect step.
-@@ -340,6 +350,7 @@ function createMainWindow(): void {
+@@ -313,7 +331,8 @@ function createMainWindow(): void {
+   mainWindow = new BrowserWindow({
+     width: 1280,
+     height: 820,
+-    minWidth: 760,
++    // Narrower, the song in the player would lie under its buttons.
++    minWidth: 900,
+     minHeight: 560,
+     title: 'BitChord',
+     show: false,
+@@ -340,6 +359,7 @@ function createMainWindow(): void {
    mainWindow.once('ready-to-show', () => mainWindow?.show());
    thumbar?.attach(mainWindow);
    attachTrayWindow(mainWindow);
@@ -339,23 +549,28 @@ index 9c11ae4..da31c1c 100644
  
    // Tell the page when the window enters or leaves OS full screen, so the
    // full-screen player can show or hide its own toggle accordingly.
-@@ -404,9 +415,12 @@ async function serveDesktopSettings(): Promise<void> {
+@@ -404,9 +424,17 @@ async function serveDesktopSettings(): Promise<void> {
    const update = await setUpTray(() => mainWindow, createMainWindow);
    const deviceHeading = detectDesktopLogHeading(app.getVersion());
    ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? settingsNow() : null));
 -  ipcMain.handle('bitchord-desktop:set-settings', (event, change: unknown) =>
 -    fromPage(event) && change && typeof change === 'object' ? update(change) : null,
 -  );
++  // Asked by the page before its first text (preload.ts), so it can't be a promise.
++  ipcMain.on('bitchord-desktop:language', (event) => {
++    event.returnValue = globalThis.BITCHORD_LANGUAGE ?? '';
++  });
 +  ipcMain.handle('bitchord-desktop:set-settings', async (event, change: unknown) => {
 +    if (!fromPage(event) || !change || typeof change !== 'object') return null;
 +    const settings = await update(change);
++    if ('language' in change) setLanguage(settings.language);
 +    if ('diagnosticLog' in change) await setDiagnosticLog(settings.diagnosticLog);
 +    return settings;
 +  });
    ipcMain.handle('bitchord-desktop:device-heading', (event) => (fromPage(event) ? deviceHeading : null));
  }
  
-@@ -433,6 +447,8 @@ function serveDownloadedCovers(): void {
+@@ -433,6 +461,8 @@ function serveDownloadedCovers(): void {
  }
  
  app.whenReady().then(async () => {
@@ -364,37 +579,267 @@ index 9c11ae4..da31c1c 100644
    try {
      ensureAppFolders();
    } catch (error) {
-@@ -449,12 +465,18 @@ app.whenReady().then(async () => {
+@@ -440,21 +470,35 @@ app.whenReady().then(async () => {
+   }
+   serveRenderer();
+   serveAddonMedia(PAGE_ORIGIN);
++  onSpeedSample((sample) => {
++    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bitchord-connection:speed', sample);
++  });
+   serveDownloadedCovers();
+   protocol.handle(LOCAL_SCHEME, (request) => handleLocalAudioRequest(request));
+   protocol.handle(THUMB_SCHEME, (request) => handleLocalThumbRequest(request));
++  protocol.handle(NETWORK_SCHEME, (request) => handleNetworkRequest(request));
+   protocol.handle(MODEL_SCHEME, (request) => handleModelRequest(request));
+   installHeaderRules();
+   serveBridge();
    await serveDesktopSettings();
    // BitChord Connect: phones running BitChord on this network (connect/manager.ts).
-   serveConnect(() => mainWindow, fromPage);
+-  serveConnect(() => mainWindow, fromPage);
 -  // Software updates from TeamBitChord/BitChord-PC's releases (updates.ts).
++  const phones = serveConnect(() => mainWindow, fromPage);
 +  // Software updates from BitChord's releases (updates.ts).
    serveUpdates(() => mainWindow, fromPage);
    // Automix's and Karaoke's models, from the BitChord (Android) release on first use (models.ts).
    serveModels(() => mainWindow, fromPage);
    // Last.fm, ListenBrainz and Resonance scrobbling, with its queue on disk (scrobble.ts).
    serveScrobbling(() => mainWindow, fromPage);
++  // Music on a WebDAV server or a shared folder (networkMusic.ts).
++  serveNetworkMusic(() => mainWindow, fromPage);
 +  // The AIs that make playlists, asked with the listener's own keys (ai.ts).
 +  serveAi(fromPage);
 +  // What was listened to, for the Replay (listening.ts).
 +  const listening = serveListening(() => mainWindow, fromPage);
 +  // Settings, keys, add-ons and listening, the same as on the listener's other devices (profile.ts).
-+  serveProfile(() => mainWindow, fromPage, listening);
++  serveProfile(() => mainWindow, fromPage, listening, phones);
++  // The same as a file, to keep or to take to another device (backup.ts).
++  serveBackup(() => mainWindow, fromPage, listening.store);
  
    // The app's own folder in the user's Music directory, and its JSON config.
    ipcMain.handle('bitchord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));
-@@ -589,4 +611,5 @@ app.on('before-quit', () => {
+@@ -589,4 +633,5 @@ app.on('before-quit', () => {
    extensionStorage().flush();
    flushDesktopSettings();
    configFlush();
 +  sayGoodbye();
  });
+diff --git a/desktop/src/mediaTags.ts b/desktop/src/mediaTags.ts
+index 6d71d6e..afcabe9 100644
+--- a/desktop/src/mediaTags.ts
++++ b/desktop/src/mediaTags.ts
+@@ -1,4 +1,9 @@
+-import { open, type FileHandle } from 'node:fs/promises';
++import { open } from 'node:fs/promises';
++
++/** A file to read pieces of: one on the disk, or one on a server (networkMusic.ts). */
++export interface MediaReader {
++  read(into: Buffer, offset: number, length: number, position: number): Promise<{ bytesRead: number }>;
++}
+ 
+ export interface MediaFileTags {
+   title: string | null;
+@@ -16,7 +21,7 @@ export interface EmbeddedCover {
+ const MAX_METADATA_CHUNK = 16 * 1024 * 1024;
+ const EMPTY_TAGS: MediaFileTags = { title: null, artist: null, album: null, durationSec: 0, hasCover: false };
+ 
+-async function readRange(handle: FileHandle, offset: number, length: number): Promise<Buffer> {
++async function readRange(handle: MediaReader, offset: number, length: number): Promise<Buffer> {
+   const buf = Buffer.allocUnsafe(length);
+   const { bytesRead } = await handle.read(buf, 0, length, offset);
+   return buf.subarray(0, bytesRead);
+@@ -71,7 +76,7 @@ function parseFlacPicture(payload: Buffer): EmbeddedCover | null {
+   return { bytes: payload.subarray(pos, pos + dataLen), mime };
+ }
+ 
+-async function readFlac(handle: FileHandle, wantCover: boolean): Promise<{ tags: MediaFileTags; cover: EmbeddedCover | null }> {
++async function readFlac(handle: MediaReader, wantCover: boolean): Promise<{ tags: MediaFileTags; cover: EmbeddedCover | null }> {
+   const tags: MediaFileTags = { ...EMPTY_TAGS };
+   let cover: EmbeddedCover | null = null;
+   let pos = 4;
+@@ -145,7 +150,7 @@ function scanChildBoxes(buf: Buffer, start: number, end: number): BoxSpan[] {
+   return out;
+ }
+ 
+-async function findTopLevelBox(handle: FileHandle, fileSize: number, targetType: string): Promise<BoxSpan | null> {
++async function findTopLevelBox(handle: MediaReader, fileSize: number, targetType: string): Promise<BoxSpan | null> {
+   let pos = 0;
+   while (pos + 8 <= fileSize) {
+     const hdr = await readRange(handle, pos, 16);
+@@ -186,7 +191,7 @@ function parseMvhdDuration(buf: Buffer, content: number, end: number): number {
+ }
+ 
+ async function readMp4(
+-  handle: FileHandle,
++  handle: MediaReader,
+   fileSize: number,
+   wantCover: boolean,
+ ): Promise<{ tags: MediaFileTags; cover: EmbeddedCover | null }> {
+@@ -236,23 +241,113 @@ async function readMp4(
+   return { tags, cover };
+ }
+ 
++// ── MP3 (ID3v2) ───────────────────────────────────────────────────────────────
++
++const syncSafe = (buf: Buffer, at: number) => ((buf[at]! & 0x7f) << 21) | ((buf[at + 1]! & 0x7f) << 14) | ((buf[at + 2]! & 0x7f) << 7) | (buf[at + 3]! & 0x7f);
++
++/** Takes out the zeros put after each 0xFF so that a tag never looks like sound. */
++function resynced(buf: Buffer): Buffer {
++  const out = Buffer.allocUnsafe(buf.length);
++  let length = 0;
++  for (let at = 0; at < buf.length; at++) {
++    out[length++] = buf[at]!;
++    if (buf[at] === 0xff && buf[at + 1] === 0) at++;
++  }
++  return out.subarray(0, length);
++}
++
++/** The picture of an APIC frame, or of a PIC one of the oldest tags, whose format is three letters long. */
++function parseId3Picture(frame: Buffer, oldest: boolean): { cover: EmbeddedCover; front: boolean } | null {
++  const wide = frame[0] === 1 || frame[0] === 2;
++  let pos = 1;
++  let format: string;
++  if (oldest) {
++    format = frame.toString('latin1', 1, 4);
++    pos = 4;
++  } else {
++    const end = frame.indexOf(0, 1);
++    if (end < 0) return null;
++    format = frame.toString('latin1', 1, end);
++    pos = end + 1;
++  }
++  const front = frame[pos] === 3;
++  pos += 1;
++  if (wide) {
++    while (pos + 1 < frame.length && (frame[pos] || frame[pos + 1])) pos += 2;
++    pos += 2;
++  } else {
++    const end = frame.indexOf(0, pos);
++    if (end < 0) return null;
++    pos = end + 1;
++  }
++  const bytes = frame.subarray(pos);
++  if (bytes.length < 16) return null;
++  return { cover: { bytes, mime: /png/i.test(format) || bytes.readUInt32BE(0) === 0x89504e47 ? 'image/png' : 'image/jpeg' }, front };
++}
++
++async function readId3Cover(handle: MediaReader, head: Buffer): Promise<EmbeddedCover | null> {
++  const version = head[3]!;
++  const size = syncSafe(head, 6);
++  if (version < 2 || version > 4 || !size || size > MAX_METADATA_CHUNK) return null;
++  let tag = await readRange(handle, 10, size);
++  if (head[5]! & 0x80 && version < 4) tag = resynced(tag);
++  const oldest = version === 2;
++  const header = oldest ? 6 : 10;
++  let pos = head[5]! & 0x40 && !oldest ? (version === 4 ? syncSafe(tag, 0) : tag.readUInt32BE(0) + 4) : 0;
++  let found: EmbeddedCover | null = null;
++  while (pos + header <= tag.length && tag[pos]) {
++    const name = tag.toString('latin1', pos, pos + (oldest ? 3 : 4));
++    const length = oldest ? tag.readUIntBE(pos + 3, 3) : version === 4 ? syncSafe(tag, pos + 4) : tag.readUInt32BE(pos + 4);
++    if (!length || pos + header + length > tag.length) break;
++    if (name === (oldest ? 'PIC' : 'APIC')) {
++      let frame = tag.subarray(pos + header, pos + header + length);
++      if (version === 4) {
++        const flags = tag[pos + 9]!;
++        if (flags & 0x01) frame = frame.subarray(4);
++        if (flags & 0x02) frame = resynced(frame);
++      }
++      const picture = parseId3Picture(frame, oldest);
++      if (picture?.front) return picture.cover;
++      found ??= picture?.cover ?? null;
++    }
++    pos += header + length;
++  }
++  return found;
++}
++
++async function inspect(
++  handle: MediaReader,
++  size: () => Promise<number>,
++  wantCover: boolean,
++): Promise<{ tags: MediaFileTags; cover: EmbeddedCover | null }> {
++  const head = await readRange(handle, 0, 12);
++  if (head.byteLength < 10) return { tags: { ...EMPTY_TAGS }, cover: null };
++
++  if (head.subarray(0, 4).toString('ascii') === 'fLaC') {
++    return await readFlac(handle, wantCover);
++  }
++  if (head.subarray(4, 8).toString('ascii') === 'ftyp') {
++    return await readMp4(handle, await size(), wantCover);
++  }
++  if (head.subarray(0, 3).toString('ascii') === 'ID3') {
++    const cover = await readId3Cover(handle, head);
++    return { tags: { ...EMPTY_TAGS, hasCover: !!cover }, cover: wantCover ? cover : null };
++  }
++  return { tags: { ...EMPTY_TAGS }, cover: null };
++}
++
++/** The picture inside a song that [handle] reads. */
++export async function coverIn(handle: MediaReader, size: () => Promise<number>): Promise<EmbeddedCover | null> {
++  return (await inspect(handle, size, true)).cover;
++}
++
+ async function inspectFile(
+   filePath: string,
+   wantCover: boolean,
+ ): Promise<{ tags: MediaFileTags; cover: EmbeddedCover | null }> {
+   const handle = await open(filePath, 'r');
+   try {
+-    const stats = await handle.stat();
+-    const head = await readRange(handle, 0, 12);
+-    if (head.byteLength < 8) return { tags: { ...EMPTY_TAGS }, cover: null };
+-
+-    if (head.subarray(0, 4).toString('ascii') === 'fLaC') {
+-      return await readFlac(handle, wantCover);
+-    }
+-    if (head.subarray(4, 8).toString('ascii') === 'ftyp') {
+-      return await readMp4(handle, stats.size, wantCover);
+-    }
+-    return { tags: { ...EMPTY_TAGS }, cover: null };
++    return await inspect(handle, async () => (await handle.stat()).size, wantCover);
+   } catch {
+     return { tags: { ...EMPTY_TAGS }, cover: null };
+   } finally {
+@@ -265,7 +360,7 @@ export async function readMediaTags(filePath: string): Promise<MediaFileTags> {
+   return (await inspectFile(filePath, false)).tags;
+ }
+ 
+-/** Extracts the embedded front-cover image from a downloaded FLAC or M4A file. */
++/** Extracts the embedded front-cover image from a downloaded FLAC, M4A or MP3 file. */
+ export async function readEmbeddedCover(filePath: string): Promise<EmbeddedCover | null> {
+   return (await inspectFile(filePath, true)).cover;
+ }
 diff --git a/desktop/src/preload.ts b/desktop/src/preload.ts
-index 52adf74..a4c9786 100644
+index 52adf74..e5fb275 100644
 --- a/desktop/src/preload.ts
 +++ b/desktop/src/preload.ts
-@@ -51,6 +51,24 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
+@@ -24,6 +24,7 @@ import {
+  */
+ contextBridge.exposeInMainWorld('bitchordDesktop', {
+   platform: process.platform,
++  language: ipcRenderer.sendSync('bitchord-desktop:language') as string,
+   deviceHeading: () => ipcRenderer.invoke('bitchord-desktop:device-heading'),
+   settings: {
+     get: () => ipcRenderer.invoke('bitchord-desktop:settings'),
+@@ -47,10 +48,43 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
+     remove: (path: string) => ipcRenderer.invoke('bitchord-downloads:remove', path),
+     reveal: (path: string | null) => ipcRenderer.invoke('bitchord-downloads:reveal', path),
+   },
++  network: {
++    state: () => ipcRenderer.invoke('bitchord-network:state'),
++    test: (kind: string, values: unknown) => ipcRenderer.invoke('bitchord-network:test', kind, values),
++    save: (kind: string, values: unknown) => ipcRenderer.invoke('bitchord-network:save', kind, values),
++    clear: (kind: string) => ipcRenderer.invoke('bitchord-network:clear', kind),
++    kept: (kind: string) => ipcRenderer.invoke('bitchord-network:kept', kind),
++    list: (kind: string) => ipcRenderer.invoke('bitchord-network:list', kind),
++    upload: (path: string, title: string, artist: string, onClash: string) =>
++      ipcRenderer.invoke('bitchord-network:upload', path, title, artist, onClash),
++    onState: (callback: (state: unknown) => void) => {
++      const handler = (_event: unknown, state: unknown) => callback(state);
++      ipcRenderer.on('bitchord-network:state', handler);
++      return () => ipcRenderer.removeListener('bitchord-network:state', handler);
++    },
++  },
+   config: {
      get: () => ipcRenderer.invoke('bitchord-config:get'),
      set: (patch: unknown) => ipcRenderer.invoke('bitchord-config:set', patch),
    },
@@ -419,7 +864,7 @@ index 52adf74..a4c9786 100644
    playback: {
      get: () => ipcRenderer.invoke('bitchord-playback:get'),
      set: (state: unknown) => ipcRenderer.invoke('bitchord-playback:set', state),
-@@ -162,6 +180,41 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
+@@ -162,6 +196,53 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
        return () => ipcRenderer.removeListener('bitchord-models:event', handler);
      },
    },
@@ -437,6 +882,18 @@ index 52adf74..a4c9786 100644
 +      ipcRenderer.on('bitchord-profile:write', handler);
 +      return () => ipcRenderer.removeListener('bitchord-profile:write', handler);
 +    },
++  },
++  connection: {
++    onSpeed: (callback: (sample: unknown) => void) => {
++      const handler = (_event: unknown, sample: unknown) => callback(sample);
++      ipcRenderer.on('bitchord-connection:speed', handler);
++      return () => ipcRenderer.removeListener('bitchord-connection:speed', handler);
++    },
++  },
++  backup: {
++    save: (settings: unknown) => ipcRenderer.invoke('bitchord-backup:save', settings),
++    open: () => ipcRenderer.invoke('bitchord-backup:open'),
++    restore: () => ipcRenderer.invoke('bitchord-backup:restore'),
 +  },
 +  listening: {
 +    heard: (song: unknown, ms: number, play: boolean) => ipcRenderer.send('bitchord-listening:heard', song, ms, play),
@@ -582,31 +1039,35 @@ index 485e807..38da592 100644
  
  function readTrack(raw: unknown): ScrobbleTrack | null {
 diff --git a/desktop/src/tray.ts b/desktop/src/tray.ts
-index 660bb17..a9d9ec8 100644
+index 660bb17..f94a75f 100644
 --- a/desktop/src/tray.ts
 +++ b/desktop/src/tray.ts
-@@ -26,6 +26,8 @@ export interface DesktopSettings {
+@@ -26,6 +26,10 @@ export interface DesktopSettings {
    bitPerfectAudio: boolean;
    bitPerfectDeviceId: string | null;
    bitPerfectAutoExternalOnly: boolean;
 +  /** Whether a diagnostic log is kept (diagnostics.ts). */
 +  diagnosticLog: boolean;
++  /** The language of the interface, or null for the system's (language.ts). */
++  language: 'it' | 'en' | null;
  }
  
  export type TrayRepeatMode = 'off' | 'all' | 'one';
-@@ -82,6 +84,7 @@ const DEFAULTS: DesktopSettings = {
+@@ -82,6 +86,8 @@ const DEFAULTS: DesktopSettings = {
    bitPerfectAudio: false,
    bitPerfectDeviceId: null,
    bitPerfectAutoExternalOnly: true,
 +  diagnosticLog: true,
++  language: null,
  };
  const TRAY_POPUP_WIDTH = 268;
  const TRAY_POPUP_DEFAULT_HEIGHT = 290;
-@@ -568,6 +571,7 @@ export async function setUpTray(
+@@ -568,6 +574,8 @@ export async function setUpTray(
      current = {
        ...current,
        ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }),
 +      ...(typeof change.diagnosticLog === 'boolean' && { diagnosticLog: change.diagnosticLog }),
++      ...('language' in change && { language: change.language === 'it' || change.language === 'en' ? change.language : null }),
        ...(typeof change.bitPerfectAudio === 'boolean' && { bitPerfectAudio: change.bitPerfectAudio }),
        ...(typeof change.bitPerfectAutoExternalOnly === 'boolean' && {
          bitPerfectAutoExternalOnly: change.bitPerfectAutoExternalOnly,
@@ -745,3 +1206,48 @@ index 008d329..9ddff91 100644
        if (next?.version === available?.version && next?.asset?.url === available?.asset?.url) return;
        // A newer release than the one being downloaded, or none at all any more.
        if (download.state !== 'idle') cancelDownload();
+diff --git a/shared/src/connect/protocol.ts b/shared/src/connect/protocol.ts
+index b81bc72..71bd8da 100644
+--- a/shared/src/connect/protocol.ts
++++ b/shared/src/connect/protocol.ts
+@@ -30,6 +30,8 @@ export interface Hello {
+   nonce: string;
+   /** Listener only: it holds a pairing key for the dialler. */
+   known?: boolean;
++  /** What this side does beyond version 1: `profile`, gives its sign-in to the listener's profile to a device that asks. */
++  features?: string[];
+ }
+ 
+ export interface PairOffer {
+@@ -157,6 +159,22 @@ export interface Addons {
+   addons: ConnectAddon[];
+ }
+ 
++/** Ask an iPhone or iPad for its sign-in to the listener's profile (desktop/src/profile/drive.ts says why). */
++export interface ProfileRequest {
++  t: 'profileRequest';
++  /** By the listener just now, rather than by this device when it connected. */
++  asked: boolean;
++}
++
++export interface ProfileAnswer {
++  t: 'profile';
++  /** asking: the listener is, on that device. withdrawn: given before, and taken back. */
++  answer: 'given' | 'asking' | 'declined' | 'unavailable' | 'withdrawn' | string;
++  client?: string;
++  /** Opens the whole profile: only ever sent sealed, never written in the log, and never told to the page. */
++  token?: string;
++}
++
+ /** A song liked or unliked on one device, so the other's star follows at once. */
+ export interface Favorite {
+   t: 'favorite';
+@@ -207,6 +225,8 @@ export type SessionMessage =
+   | DeviceInfo
+   | AddonsRequest
+   | Addons
++  | ProfileRequest
++  | ProfileAnswer
+   | Favorite
+   | LyricsRequest
+   | LyricsAnswer;

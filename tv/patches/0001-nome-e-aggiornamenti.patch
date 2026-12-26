@@ -27,7 +27,7 @@ index 261a8a94..ef1b10d2 100644
      /** Newest first; how far back the TV app looks for the last release that shipped it. */
      private fun recentReleasesUrl(repo: String) = "${releasesUrl(repo)}?per_page=30"
 -    private const val TV_APK_PREFIX = "BitChordTV-"
-+    private const val TV_APK_PREFIX = "BitChordPlusTV-"
++    private const val TV_APK_PREFIX = "BitChordTV-"
  
      private val json = Json { ignoreUnknownKeys = true }
  
@@ -50,8 +50,8 @@ index 0fd80cf5..5d86fd8c 100644
          targetSdk = 36
 -        versionCode = 48
 -        versionName = "1.12"
-+        versionCode = 4813
-+        versionName = "1.12.0.13"
++        versionCode = 20004
++        versionName = "2.0.4"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
@@ -60,7 +60,7 @@ index 0fd80cf5..5d86fd8c 100644
          // the updater installs the TV app here, never the phone app. See
          // AppUpdateChecker.apkAssetUrl.
 -        buildConfigField("String", "UPDATE_APK_PREFIX", "\"BitChordTV-\"")
-+        buildConfigField("String", "UPDATE_APK_PREFIX", "\"BitChordPlusTV-\"")
++        buildConfigField("String", "UPDATE_APK_PREFIX", "\"BitChordTV-\"")
      }
  
      splits {
@@ -72,7 +72,7 @@ index 0fd80cf5..5d86fd8c 100644
 +        create("plus") {
 +            dimension = "env"
 +            applicationId = "com.music.bitchord.tv.plus"
-+            resValue("string", "app_name", "BitChord Plus")
++            resValue("string", "app_name", "BitChord")
 +        }
      }
  

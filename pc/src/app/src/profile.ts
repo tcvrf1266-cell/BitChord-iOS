@@ -1,3 +1,4 @@
+import { hexColor, isPalette } from '@/lib/accentPalette';
 import { create } from 'zustand';
 import { addonsEditor, ensureAddonsLoaded, MAX_LENGTH_SLACK_SEC, MIN_LENGTH_SLACK_SEC, useAddons, type AddonConfig } from '@/addons/store';
 import { changeAi, useAi, type AiSettings } from '@/ai/store';
@@ -12,6 +13,9 @@ import { useReplaySettings } from '@/playback/listening';
 import { QUALITY_STEPS, useQuality, type QualityStep } from '@/playback/quality';
 import { useSkipSilence } from '@/playback/skipSilence/store';
 import { CROSSFADE_CHOICES, isRemote, usePlayer, type RepeatMode } from '@/state/player';
+import { useHidden, usePreferences } from '@/state/preferences';
+import { useLayout } from '@/state/layout';
+import { usePins } from '@/state/pins';
 import { useUi, type ThemePreference } from '@/state/ui';
 
 /**
@@ -34,11 +38,29 @@ export function heldSettings(): Record<string, string | number | boolean> {
   const addons = useAddons.getState();
   const lyrics = useLyricsSettings.getState();
   const ai = useAi.getState().settings;
+  const preferences = usePreferences.getState();
   return {
     audio_quality_wifi: useQuality.getState().step,
     theme_mode: useUi.getState().theme.toUpperCase(),
     crossfade_seconds: player.crossfadeSec,
     skip_silence: useSkipSilence.getState().on,
+    pure_black: preferences.pureBlack,
+    pure_black_player: preferences.pureBlackPlayer,
+    hide_recents: preferences.hideRecents,
+    hide_home_videos: preferences.hideHomeVideos,
+    hide_top_picks: preferences.hideTopPicks,
+    hide_home_moods: preferences.hideHomeMoods,
+    queue_no_duplicates: preferences.noDuplicates,
+    shuffle_library_when_empty: preferences.shuffleWhenEmpty,
+    show_best_part: preferences.bestPart,
+    adaptive_audio_quality: preferences.adaptiveQuality,
+    automix_lyric_safe: preferences.automixLyricSafe,
+    onboarding_done: preferences.onboardingDone,
+    accent_palette: preferences.palette,
+    ...(preferences.customAccent && { custom_accent_hex: preferences.customAccent.toUpperCase() }),
+    hidden_songs_v1: useHidden.getState().text,
+    tab_layout_v1: useLayout.getState().text,
+    home_pins_v2: usePins.getState().text,
     smart_fade_enabled: player.automix,
     autoplay: player.autoplay,
     prefer_music_only: player.preferMusicOnly,
@@ -85,6 +107,29 @@ export function takeSettings(settings: ProfileChanges['settings']): void {
   if (usePlayer.getState().automix !== automix) player.setAutomix(automix);
 
   on('skip_silence', useSkipSilence.getState().setOn, useSkipSilence.getState().on);
+  const { change } = usePreferences.getState();
+  on('pure_black', (pureBlack) => change({ pureBlack }));
+  on('pure_black_player', (pureBlackPlayer) => change({ pureBlackPlayer }));
+  on('hide_recents', (hideRecents) => change({ hideRecents }));
+  on('hide_home_videos', (hideHomeVideos) => change({ hideHomeVideos }));
+  on('hide_top_picks', (hideTopPicks) => change({ hideTopPicks }));
+  on('hide_home_moods', (hideHomeMoods) => change({ hideHomeMoods }));
+  on('queue_no_duplicates', (noDuplicates) => change({ noDuplicates }));
+  on('shuffle_library_when_empty', (shuffleWhenEmpty) => change({ shuffleWhenEmpty }));
+  on('show_best_part', (bestPart) => change({ bestPart }));
+  on('adaptive_audio_quality', (adaptiveQuality) => change({ adaptiveQuality }));
+  on('automix_lyric_safe', (automixLyricSafe) => change({ automixLyricSafe }));
+  on('onboarding_done', (onboardingDone) => change({ onboardingDone }));
+  const palette = has('accent_palette', 'string');
+  if (isPalette(palette)) change({ palette });
+  const customAccent = hexColor(has('custom_accent_hex', 'string') ?? '');
+  if (customAccent) change({ customAccent });
+  const hidden = has('hidden_songs_v1', 'string');
+  if (hidden !== undefined) useHidden.getState().take(hidden);
+  const layout = has('tab_layout_v1', 'string');
+  if (layout !== undefined) useLayout.getState().take(layout);
+  const pins = has('home_pins_v2', 'string');
+  if (pins !== undefined) usePins.getState().take(pins);
   on('autoplay', player.setAutoplay, player.autoplay);
   on('prefer_music_only', player.setPreferMusicOnly, player.preferMusicOnly);
   on('show_nerd_stats', player.setShowNerdStats);
@@ -181,7 +226,7 @@ export function startProfile(): (() => void) | undefined {
         if (addons) takeAddons(addons);
         report(id);
       }),
-      ...[usePlayer, useQuality, useUi, useAddons, useLyricsSettings, useAppleSettings, useSpotifySettings, useAi, useReplaySettings].map((store) => store.subscribe(look)),
+      ...[usePlayer, useQuality, useUi, useAddons, useLyricsSettings, useAppleSettings, useSpotifySettings, useAi, useReplaySettings, useSkipSilence, usePreferences, useHidden, useLayout, usePins].map((store) => store.subscribe(look)),
       queryClient.getQueryCache().subscribe((event) => {
         if (event.type === 'updated' && event.query.queryHash === JSON.stringify(ytAuthQueryKey)) look();
       }),
