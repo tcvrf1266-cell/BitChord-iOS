@@ -11,6 +11,7 @@ on:
     paths:
       - 'tv/**'
       - '.github/workflows/tv.yml'
+      - 'scripts/check-google-client.sh'
 
 concurrency:
   group: tv-${{ github.ref }}
