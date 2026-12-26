@@ -56,6 +56,9 @@ protocol CrossfadeHost: AnyObject {
     func mixInProgressChanged(_ inProgress: Bool)
     func transitionWindowChanged(_ window: TransitionWindow?)
 
+    /// What state a deck's item is in, for the log.
+    func describe(_ deck: TransitionDeck) -> String
+
     // The loop mix (see ``LoopMixSplice``). Defaults below keep a host without one on blends.
 
     /// Whether a loop mix may run now: 1x speed, no skip silence.
@@ -89,6 +92,7 @@ extension CrossfadeHost {
         armIncoming(item, cue: cue, rate: rate)
     }
     func loopMixInfo(of deck: TransitionDeck) -> LoopMixDeckInfo? { nil }
+    func describe(_ deck: TransitionDeck) -> String { "" }
     @discardableResult
     func setLoopSplice(_ splice: LoopMixSplice?, on deck: TransitionDeck) -> Bool { false }
     func startInStep(_ deck: TransitionDeck, with other: TransitionDeck, at otherTime: TimeInterval) -> Bool { false }
@@ -535,7 +539,10 @@ final class CrossfadeController {
         // open against a stopped player is worse than arming again on resume.
         guard out.playWhenReady else { return bail() }
         let ready = into.isReadyToPlay
-        if host.now > armDeadline, !ready { return bail() }
+        if host.now > armDeadline, !ready {
+            PlaybackLog.debug("the incoming track wasn't ready \(Int(Self.armTimeout))s after it was armed: \(host.describe(into))")
+            return bail()
+        }
         // Early by the start latency, converted to the outgoing track's own time.
         let lead = startLatency * Double(max(host.playbackSpeed, 0))
         let atFadePoint = spec.endTime <= 0 || spec.endTime - out.position <= spec.overlap + lead

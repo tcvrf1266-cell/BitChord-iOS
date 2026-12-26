@@ -950,7 +950,9 @@ final class QualityUpgradeWiringTests: XCTestCase {
 
         let take = await harness.engine.quickerCopy?(item)
         XCTAssertEqual(harness.engine.currentItem?.id, item.id, "nothing moves until the engine takes it")
-        let lighter = try XCTUnwrap(try XCTUnwrap(take)())
+        let taken = try XCTUnwrap(take)
+        let copy = taken()
+        let lighter = try XCTUnwrap(copy)
         harness.engine.load(lighter, startingAt: 2, playWhenReady: nil)
 
         await waitUntil("YouTube's copy plays") {
@@ -975,7 +977,8 @@ final class QualityUpgradeWiringTests: XCTestCase {
         harness.resolver.serve(id, from: better.url, format: better.format, origin: .addon)
         harness.player.play([Song(videoId: id, title: "Tunnel", artist: "A", durationText: "0:08")], startAt: 0)
         await waitUntil("playing") { harness.engine.isPlaying }
-        let take = await harness.engine.quickerCopy?(try XCTUnwrap(harness.engine.currentItem))
+        let item = try XCTUnwrap(harness.engine.currentItem)
+        let take = await harness.engine.quickerCopy?(item)
         XCTAssertNil(take)
     }
 

@@ -80,6 +80,11 @@ extension AudioPlayerEngine: CrossfadeHost {
         entryBecameCurrent(entry)
     }
 
+    func describe(_ deck: TransitionDeck) -> String {
+        guard let deck = deck as? PlaybackDeck else { return "" }
+        return deck.current.map(deck.bufferReport) ?? "still being opened"
+    }
+
     func retire(_ deck: TransitionDeck) {
         guard let deck = deck as? PlaybackDeck else { return }
         if deck === standby { armTask?.cancel() }

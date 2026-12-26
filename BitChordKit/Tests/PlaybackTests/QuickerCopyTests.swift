@@ -48,7 +48,10 @@ final class QuickerCopyTests: EngineTestCase {
         let (song, _) = try arrivingFLAC(id: "waiting")
         let lighter = try tone(30, frequency: 440, name: "waiting-lighter")
         let h = harness(queue: [song])
-        h.engine.quickerCopy = { item in item.id == song.id ? { lighter } : nil }
+        h.engine.quickerCopy = { item in
+            guard item.id == song.id else { return nil }
+            return { lighter }
+        }
         h.engine.load(song, playWhenReady: true)
         await waitUntil("playing", timeout: 20) { h.engine.isPlaying && h.engine.position > 0.3 }
 
@@ -90,7 +93,10 @@ final class QuickerCopyTests: EngineTestCase {
         let (song, _) = try arrivingFLAC(id: "dry")
         let lighter = try tone(30, frequency: 440, name: "dry-lighter")
         let h = harness(queue: [song])
-        h.engine.quickerCopy = { item in item.id == song.id ? { lighter } : nil }
+        h.engine.quickerCopy = { item in
+            guard item.id == song.id else { return nil }
+            return { lighter }
+        }
         h.engine.load(song, playWhenReady: true)
 
         await waitUntil("the lighter copy plays", timeout: 40) { h.engine.currentItem?.id == lighter.id && h.engine.isPlaying }

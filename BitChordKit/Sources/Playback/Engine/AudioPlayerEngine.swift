@@ -280,6 +280,7 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var stallWatch: Task<Void, Never>?
     /// The wait before another copy is asked for (``watchSilentSeek(_:at:)``).
     @ObservationIgnored var silenceWatch: Task<Void, Never>?
+    @ObservationIgnored var endWatch = EndWatch()
     /// The last seek asked of the playing entry, until its player reports it done.
     @ObservationIgnored var awaitedSeek: UUID?
     /// How long a song plays before that starts.
@@ -353,6 +354,7 @@ public final class AudioPlayerEngine {
                 do {
                     guard let engine = self else { return }
                     step = engine.crossfade.tick()
+                    engine.watchEnd()
                 }
                 try? await Task.sleep(for: .seconds(step))
             }

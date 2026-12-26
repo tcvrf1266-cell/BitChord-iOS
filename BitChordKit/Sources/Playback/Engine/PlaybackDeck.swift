@@ -755,6 +755,9 @@ final class PlaybackDeck: TransitionDeck {
 
     var isPlaying: Bool { player.timeControlStatus == .playing }
 
+    /// Playing as far as the player says, with nothing under way that would hold its clock.
+    var isPlayingUnhindered: Bool { isPlaying && !isHeldForBytes && pendingSeek == nil && !hasEnded }
+
     var isWaiting: Bool { isHeldForBytes || player.timeControlStatus == .waitingToPlayAtSpecifiedRate }
 
     /// Loaded and buffered enough at its position to start at once — what arming waits for.
@@ -876,8 +879,12 @@ final class PlaybackDeck: TransitionDeck {
         onEvent?(self, .itemFailed(entry, error))
     }
 
+    /// The current item stood at its end unreported (``EndWatch``): ended, whatever the player says
+    /// later.
+    func markEnded() { hasEnded = true }
+
     private func playedToEnd(_ entry: DeckEntry) {
-        guard entry === current else { return }
+        guard entry === current, !hasEnded else { return }
         // With a queued entry and automatic advance on, the queue player is already moving on and
         // `currentItemChanged` reports it; otherwise the deck has stopped at the end.
         if queued != nil, advancesAutomatically { return }
