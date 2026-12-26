@@ -72,6 +72,7 @@ try {
     ['contenuti', '/settings/content', 1200],
     ['aspetto', '/settings/appearance', 1200],
     ['computer', '/settings/desktop', 1200],
+    ['profilo', '/settings/profile', 1200],
     ['registro', '/settings/diagnostic-log', 1200],
     ['playlist-ai', '/ai-playlist', 1200],
     ['replay', '/replay', 1200],
