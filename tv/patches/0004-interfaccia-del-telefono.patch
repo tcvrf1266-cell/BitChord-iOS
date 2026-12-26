@@ -3082,6 +3082,26 @@ index 0000000..4cd1d10
 +        return null
 +    }
 +}
+diff --git a/app/src/main/java/com/music/bitchord/data/canvas/TidalCanvas.kt b/app/src/main/java/com/music/bitchord/data/canvas/TidalCanvas.kt
+index 6b6e462..12faff6 100644
+--- a/app/src/main/java/com/music/bitchord/data/canvas/TidalCanvas.kt
++++ b/app/src/main/java/com/music/bitchord/data/canvas/TidalCanvas.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.data.canvas
+ 
++import com.music.bitchord.ui.player.CanvasPlaybackLimits
+ import com.music.bitchord.data.DebugLog as Log
+ import kotlinx.serialization.json.Json
+ import kotlinx.serialization.json.JsonObject
+@@ -156,6 +157,7 @@ object TidalCanvas {
+     internal fun coverUrl(id: String): String? {
+         val parts = id.split("-")
+         if (parts.size != 5) return null
+-        return "https://resources.tidal.com/videos/${parts.joinToString("/")}/1280x1280.mp4"
++        val size = if (CanvasPlaybackLimits.modest) "640x640" else "1280x1280"
++        return "https://resources.tidal.com/videos/${parts.joinToString("/")}/$size.mp4"
+     }
+ }
 diff --git a/app/src/main/java/com/music/bitchord/data/diagnostics/DiagnosticLog.kt b/app/src/main/java/com/music/bitchord/data/diagnostics/DiagnosticLog.kt
 new file mode 100644
 index 0000000..aecbd35
@@ -7541,7 +7561,7 @@ index b4a9dad..f0abd09 100644
          val mix = if (seam != null) MixPlanner.plan(input.copy(seamReason = seam)) else natural
          val plan = MixPlanner.toTransitionPlan(mix)
 diff --git a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
-index d052ae3..791bb01 100644
+index d052ae3..ef396c8 100644
 --- a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
 @@ -15,6 +15,7 @@ import android.widget.Toast
@@ -7907,7 +7927,7 @@ index d052ae3..791bb01 100644
          withContext(Dispatchers.Main) {
              val now = swapPointFor(mediaId)
              if (crossfade?.isTransitioning() == true) {
-@@ -6544,67 +6648,211 @@ class PlaybackService : MediaLibraryService() {
+@@ -6544,67 +6648,212 @@ class PlaybackService : MediaLibraryService() {
              val previousFormat = NerdStats.declaredFormat(mediaId)
              swappingMediaId = mediaId
              swapCutAt = SystemClock.elapsedRealtime()
@@ -8016,7 +8036,6 @@ index d052ae3..791bb01 100644
 -            if (!ListenTogether.state.value.inParty && !StreamContainer.isManifest(stream.url)) {
 -                launch(Dispatchers.IO) {
 -                    AudioCache.warmRange(Uri.parse(upgradedUri), 0, ANALYSIS_HEAD_BYTES)
--                }
 +        }
 +        // The opening again, this time sized for Automix rather than for
 +        // a container header.
@@ -8126,15 +8145,17 @@ index d052ae3..791bb01 100644
 +            // is only known once it has been paid: measured, and given as a head start to the next.
 +            var lead = 0L
 +            var behind = 0L
-+            for (attempt in 1..OVERLAP_ALIGNMENTS) {
-+                into.seekTo(index, out.currentPosition + lead)
++            for (attempt in 1..SameSongBlend.ALIGNMENTS) {
++                into.seekTo(index, (out.currentPosition + lead).coerceAtLeast(0L))
 +                into.play()
 +                if (!until(OVERLAP_READY_MS) { into.isPlaying }) return false
 +                delay(OVERLAP_SETTLE_MS)
 +                behind = out.currentPosition - into.currentPosition
-+                if (abs(behind) <= OVERLAP_LEVEL_MS) break
-+                if (attempt < OVERLAP_ALIGNMENTS) lead = (lead + behind).coerceIn(0L, OVERLAP_MAX_LEAD_MS)
++                if (SameSongBlend.level(behind)) break
++                if (attempt < SameSongBlend.ALIGNMENTS) lead = SameSongBlend.nextLead(lead, behind)
 +            }
++            // Two copies further apart than that are heard as an echo.
++            val together = SameSongBlend.level(behind)
 +
 +            val fadeStart = SystemClock.elapsedRealtime()
 +            while (true) {
@@ -8143,10 +8164,9 @@ index d052ae3..791bb01 100644
 +                    abs(out.currentPosition - into.currentPosition) > OVERLAP_LOST_MS
 +                ) {
 +                    return false
-+                }
+                 }
 +                val progress = ((SystemClock.elapsedRealtime() - fadeStart).toFloat() / OVERLAP_FADE_MS).coerceAtMost(1f)
-+                val inGain = sin(progress * (PI / 2.0)).toFloat()
-+                val outGain = cos(progress * (PI / 2.0)).toFloat()
++                val (inGain, outGain) = SameSongBlend.gains(progress, together)
 +                into.volume = inGain
 +                out.volume = outGain
 +                val trim = 1f / sqrt((inGain + outGain).coerceAtLeast(1f))
@@ -8161,7 +8181,7 @@ index d052ae3..791bb01 100644
 +            landed = true
 +            TrackLog.d(
 +                "BitChord",
-+                "swap seam: 0ms, blended ${SystemClock.elapsedRealtime() - startedAt}ms after it was proved, ${behind}ms apart",
++                "swap seam: 0ms, ${if (together) "blended" else "in turn"} ${SystemClock.elapsedRealtime() - startedAt}ms after it was proved, ${behind}ms apart",
 +                about = target.mediaId,
 +            )
 +            return true
@@ -8177,7 +8197,7 @@ index d052ae3..791bb01 100644
              }
          }
      }
-@@ -6743,6 +6991,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -6743,6 +6992,7 @@ class PlaybackService : MediaLibraryService() {
                          }
                          is Audition.Waiting -> {
                              waitingFor = verdict.reason
@@ -8185,7 +8205,7 @@ index d052ae3..791bb01 100644
                              delay(UPGRADE_PROVE_STEP_MS)
                          }
                      }
-@@ -6904,6 +7153,21 @@ class PlaybackService : MediaLibraryService() {
+@@ -6904,6 +7154,21 @@ class PlaybackService : MediaLibraryService() {
          return Audition.Waiting("buffer_coverage")
      }
  
@@ -8207,7 +8227,7 @@ index d052ae3..791bb01 100644
      /**
       * The throwaway player an upgrade is proved on.
       *
-@@ -6936,7 +7200,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -6936,7 +7201,7 @@ class PlaybackService : MediaLibraryService() {
                      /* bufferForPlaybackMs = */ START_PLAYBACK_MS,
                      /* bufferForPlaybackAfterRebufferMs = */ START_PLAYBACK_MS,
                  )
@@ -8216,7 +8236,7 @@ index d052ae3..791bb01 100644
                  .build(),
          )
          .build()
-@@ -7936,8 +8200,9 @@ class PlaybackService : MediaLibraryService() {
+@@ -7936,8 +8201,9 @@ class PlaybackService : MediaLibraryService() {
      }
  
      /**
@@ -8228,7 +8248,7 @@ index d052ae3..791bb01 100644
       *
       * [SourceRegistry.activeForPlayback] already keeps those sources out of
       * every resolve from here on, but a lot of playback is never resolved
-@@ -7957,23 +8222,14 @@ class PlaybackService : MediaLibraryService() {
+@@ -7957,23 +8223,14 @@ class PlaybackService : MediaLibraryService() {
       */
      private fun onCeilingLowered(ceiling: AudioQuality, lost: List<SourceKind>) {
          val exoPlayer = player ?: return
@@ -8256,7 +8276,7 @@ index d052ae3..791bb01 100644
          cancelStaleUpgradeJob()
          cancelPrefetch()
          StreamChoice.forgetWhere(keep) { !permitted(it) }
-@@ -7983,6 +8239,46 @@ class PlaybackService : MediaLibraryService() {
+@@ -7983,6 +8240,46 @@ class PlaybackService : MediaLibraryService() {
          lookForBetterCopy(exoPlayer)
      }
  
@@ -8303,7 +8323,7 @@ index d052ae3..791bb01 100644
      /**
       * Hands the cache the queue ahead of the one playing: [AudioCache.QUEUE_DEPTH]
       * tracks is more than it does anything with, but it decides that, not this.
-@@ -8295,7 +8591,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8295,7 +8592,7 @@ class PlaybackService : MediaLibraryService() {
          val nextIndex = exoPlayer.nextMediaItemIndex
          if (nextIndex == C.INDEX_UNSET) return
          val next = exoPlayer.getMediaItemAt(nextIndex)
@@ -8312,7 +8332,7 @@ index d052ae3..791bb01 100644
          val duration = exoPlayer.duration
          if (duration == C.TIME_UNSET || duration <= 0L) return
          val boundary = crossfade?.plannedTransitionFor(current.mediaId) ?: duration
-@@ -8319,6 +8615,21 @@ class PlaybackService : MediaLibraryService() {
+@@ -8319,6 +8616,21 @@ class PlaybackService : MediaLibraryService() {
          AudioCache.cancel()
      }
  
@@ -8334,7 +8354,7 @@ index d052ae3..791bb01 100644
      /**
       * Feeds played-seconds to [PlaybackTracker]. The tracker can't read the
       * player itself — ExoPlayer is confined to this thread — and a history
-@@ -8336,7 +8647,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8336,7 +8648,7 @@ class PlaybackService : MediaLibraryService() {
                  // has been silent since the last crossfade.
                  val player = this@PlaybackService.player
                  if (player != null && player.isPlaying) {
@@ -8343,7 +8363,7 @@ index d052ae3..791bb01 100644
                      player.currentMediaItem?.mediaId?.let {
                          PlaybackTracker.onProgress(it, lastPositionSeconds)
                      }
-@@ -8490,7 +8801,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8490,7 +8802,7 @@ class PlaybackService : MediaLibraryService() {
          .setBufferDurationsMs(
              DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
              /* maxBufferMs = */ FAR_BUFFER_MS,
@@ -8352,7 +8372,7 @@ index d052ae3..791bb01 100644
              /* bufferForPlaybackAfterRebufferMs = */ RESUME_PLAYBACK_MS,
          )
          .setTargetBufferBytes(FAR_BUFFER_BYTES)
-@@ -8552,6 +8863,15 @@ class PlaybackService : MediaLibraryService() {
+@@ -8552,6 +8864,15 @@ class PlaybackService : MediaLibraryService() {
              enableAudioTrackPlaybackParams: Boolean,
          ): AudioSink {
              val defaultSink = DefaultAudioSink.Builder(context)
@@ -8368,7 +8388,7 @@ index d052ae3..791bb01 100644
                  .setEnableFloatOutput(enableFloatOutput)
                  // Speed handled by the AudioTrack itself on a float-capable
                  // route, rather than by Sonic. `DefaultAudioSink.configure`
-@@ -8840,6 +9160,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8840,6 +9161,7 @@ class PlaybackService : MediaLibraryService() {
          crossfade?.release()
          oldActive.removeListener(playbackListener)
          oldActive.removeAnalyticsListener(formatListener)
@@ -8376,7 +8396,7 @@ index d052ae3..791bb01 100644
  
          configuredFloatOutput = enableFloat
          activeFilter = transitionFilterA
-@@ -8879,6 +9200,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -8879,6 +9201,8 @@ class PlaybackService : MediaLibraryService() {
          }
          newActive.addListener(playbackListener)
          newActive.addAnalyticsListener(formatListener)
@@ -8385,7 +8405,7 @@ index d052ae3..791bb01 100644
  
          val newCrossfade = createCrossfadeController()
          crossfade = newCrossfade
-@@ -9733,7 +10056,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -9733,7 +10057,7 @@ class PlaybackService : MediaLibraryService() {
          // fires STATE_ENDED, and the tracker's own scope outlives this service,
          // so the ping still goes out after the service scope is cancelled.
          PlaybackTracker.onPlaybackFinished(
@@ -8394,7 +8414,7 @@ index d052ae3..791bb01 100644
          )
          // Also the last chance to close out the track that was playing — a
          // swipe-away or stop never fires STATE_ENDED, so the session would
-@@ -9816,8 +10139,10 @@ class PlaybackService : MediaLibraryService() {
+@@ -9816,8 +10140,10 @@ class PlaybackService : MediaLibraryService() {
          if (StableSessionPlayer.running === sessionFacade) StableSessionPlayer.running = null
          player?.removeListener(playbackListener)
          player?.removeAnalyticsListener(formatListener)
@@ -8405,7 +8425,7 @@ index d052ae3..791bb01 100644
          // Released too, and not conditionally: mid-crossfade it is holding a
          // decoder and an open audio track of its own, and the service going away
          // is not a reason to leave either behind.
-@@ -12344,6 +12669,16 @@ class PlaybackService : MediaLibraryService() {
+@@ -12344,6 +12670,16 @@ class PlaybackService : MediaLibraryService() {
          /** Enough to cover the decoder's own latency, not seconds of dead air. */
          const val START_PLAYBACK_MS = 500
  
@@ -8422,7 +8442,7 @@ index d052ae3..791bb01 100644
          /** More room after a stall than at the start — see the load control. */
          const val RESUME_PLAYBACK_MS = 2_000
  
-@@ -12453,7 +12788,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -12453,7 +12789,7 @@ class PlaybackService : MediaLibraryService() {
           * this feature exists to fetch and exactly the one the old
           * cut-then-wait order threw away.
           */
@@ -8431,7 +8451,7 @@ index d052ae3..791bb01 100644
  
          /**
           * How far past the listener an upgrade has to be buffered before it is
-@@ -12511,6 +12846,30 @@ class PlaybackService : MediaLibraryService() {
+@@ -12511,6 +12847,25 @@ class PlaybackService : MediaLibraryService() {
  
          const val AUDITION_BUFFER_BYTES = 24 * 1024 * 1024
  
@@ -8447,13 +8467,8 @@ index d052ae3..791bb01 100644
 +        /** See [overlapSameSong]: the longest wait for the idle player to load, or to start after a seek. */
 +        const val OVERLAP_READY_MS = 6_000L
 +
-+        /** How often the idle player is put level with the one being heard, and how level is level. */
-+        const val OVERLAP_ALIGNMENTS = 4
-+        const val OVERLAP_LEVEL_MS = 40L
-+
 +        /** What a player just started takes to report a position worth comparing. */
 +        const val OVERLAP_SETTLE_MS = 400L
-+        const val OVERLAP_MAX_LEAD_MS = 3_000L
 +
 +        /** Further apart than this mid-fade, someone has sought. */
 +        const val OVERLAP_LOST_MS = 1_500L
@@ -8462,7 +8477,7 @@ index d052ae3..791bb01 100644
          /**
           * The pause between releasing the audition player and swapping onto
           * what it cached. Same reason as [RECOVERY_DELAY_MS] — Media3 lets go
-@@ -12555,6 +12914,12 @@ class PlaybackService : MediaLibraryService() {
+@@ -12555,6 +12910,12 @@ class PlaybackService : MediaLibraryService() {
           */
          const val RECOVERY_DELAY_MS = 350L
  
@@ -8693,6 +8708,43 @@ index 0c2199b..b42aa17 100644
      /** @see QueueTimeline.findUserQueueInsertionIndex */
      fun findUserQueueInsertionIndex(
          timeline: List<Song>,
+diff --git a/app/src/main/java/com/music/bitchord/playback/SameSongBlend.kt b/app/src/main/java/com/music/bitchord/playback/SameSongBlend.kt
+new file mode 100644
+index 0000000..e7b1964
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/playback/SameSongBlend.kt
+@@ -0,0 +1,31 @@
++package com.music.bitchord.playback
++
++import kotlin.math.PI
++import kotlin.math.abs
++import kotlin.math.cos
++import kotlin.math.sin
++
++/** The arithmetic of passing one song from a player to another without a gap: see `overlapSameSong`. */
++internal object SameSongBlend {
++    /** Starts tried before the two copies are taken to be as close as they will get. */
++    const val ALIGNMENTS = 5
++    private const val LEVEL_MS = 40L
++    private const val MAX_LEAD_MS = 3_000L
++
++    /** [behind]: how far the new copy trails the one being heard, below zero when it is ahead. */
++    fun level(behind: Long): Boolean = abs(behind) <= LEVEL_MS
++
++    /** Where to start the new copy next, from where the old one is; below zero to hold it back. */
++    fun nextLead(lead: Long, behind: Long): Long = (lead + behind).coerceIn(-MAX_LEAD_MS, MAX_LEAD_MS)
++
++    /**
++     * How loud the new copy and the old one are, [progress] of the way through. Copies that
++     * run [together] cross over; two that don't would be heard as an echo, so the old one
++     * goes first and the new one comes in after it.
++     */
++    fun gains(progress: Float, together: Boolean): Pair<Float, Float> {
++        val p = progress.coerceIn(0f, 1f)
++        if (together) return sin(p * (PI / 2)).toFloat() to cos(p * (PI / 2)).toFloat()
++        return (p * 2 - 1).coerceAtLeast(0f) to (1 - p * 2).coerceAtLeast(0f)
++    }
++}
 diff --git a/app/src/main/java/com/music/bitchord/playback/SmartTrackBuffer.kt b/app/src/main/java/com/music/bitchord/playback/SmartTrackBuffer.kt
 index 6763aa2..f46e74c 100644
 --- a/app/src/main/java/com/music/bitchord/playback/SmartTrackBuffer.kt
@@ -8982,7 +9034,7 @@ index d031602..7c729a4 100644
  
      private fun MediaFormat.intOrNull(key: String): Int? = if (containsKey(key)) getInteger(key) else null
 diff --git a/app/src/main/java/com/music/bitchord/playback/smart/TrackAnalyzer.kt b/app/src/main/java/com/music/bitchord/playback/smart/TrackAnalyzer.kt
-index fe1189a..55922bc 100644
+index fe1189a..33f3baf 100644
 --- a/app/src/main/java/com/music/bitchord/playback/smart/TrackAnalyzer.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/smart/TrackAnalyzer.kt
 @@ -36,6 +36,7 @@ import com.music.bitchord.data.YtMusicRepository
@@ -8993,7 +9045,7 @@ index fe1189a..55922bc 100644
  import com.music.bitchord.data.settings.AppSettings
  import com.music.bitchord.data.settings.AutomixPerformanceMode
  import com.music.bitchord.data.sources.SourceResolver
-@@ -72,18 +73,35 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+@@ -72,18 +73,64 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
              java.io.File(context.filesDir, BeatTracker.RETIRED_MODEL_ASSET).delete()
              AutomixModels.path(AutomixModels.BEAT)
          },
@@ -9008,8 +9060,37 @@ index fe1189a..55922bc 100644
      )
  
 +    /** Never more than two on a slow device, whose other cores are busy playing. */
-+    private fun modelThreads(): Int = AppSettings.automixPerformanceMode.value.inferenceThreads
-+        .let { if (shortOfMemory) minOf(it, 2) else it }
++    private fun modelThreads(): Int {
++        // Asked for before each window, on the thread that then opens or runs the model.
++        if (Thread.currentThread().name == ANALYSIS_THREAD) yieldToPlayback()
++        return AppSettings.automixPerformanceMode.value.inferenceThreads
++            .let { if (shortOfMemory) minOf(it, 2) else it }
++    }
++
++    /** What the analysis thread was found back at, when something had raised it. */
++    @Volatile private var raisedTo: Int? = null
++
++    /**
++     * Efficient mode yields to decoding and playback rather than competing for a core. Thread
++     * count remains the speed knob.
++     *
++     * Asked again as the work goes on, because it does not last: on a Fire TV the thread was back
++     * at the ordinary priority by the end of a song, having read it through the system's codec.
++     */
++    private fun yieldToPlayback(starting: Boolean = false) {
++        val wanted = when {
++            AppSettings.automixPerformanceMode.value == AutomixPerformanceMode.EFFICIENT ->
++                Process.THREAD_PRIORITY_BACKGROUND
++            // On a slow device the decoder and the picture come first: at the
++            // same priority as them a song's first seconds came out with gaps.
++            // The models' own threads take this one's priority when they start.
++            shortOfMemory -> SLOW_DEVICE_PRIORITY
++            else -> Process.THREAD_PRIORITY_DEFAULT
++        }
++        val found = Process.getThreadPriority(Process.myTid())
++        if (starting) raisedTo = null else if (found < wanted) raisedTo = found
++        if (found != wanted) runCatching { Process.setThreadPriority(wanted) }
++    }
 +
 +    /** Under about 2.5 GB in all, or counted as low-memory by Android: most Fire TVs and older boxes. */
 +    private val shortOfMemory: Boolean by lazy {
@@ -9032,26 +9113,33 @@ index fe1189a..55922bc 100644
          AutomixModels.install(context)
      }
  
-@@ -413,10 +431,14 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
-                 // Efficient mode yields to decoding and playback rather than
-                 // competing for a core. Thread count remains the speed knob.
-                 Process.setThreadPriority(
+@@ -234,7 +281,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+     private fun discardsOf(key: String): Int = discarded[key] ?: 0
+ 
+     private val executor = Executors.newSingleThreadExecutor { runnable ->
+-        Thread(runnable, "bitchord-smart-analysis").apply {
++        Thread(runnable, ANALYSIS_THREAD).apply {
+             isDaemon = true
+             priority = Thread.NORM_PRIORITY
+         }
+@@ -410,15 +457,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+ 
+         executor.execute {
+             try {
+-                // Efficient mode yields to decoding and playback rather than
+-                // competing for a core. Thread count remains the speed knob.
+-                Process.setThreadPriority(
 -                    if (AppSettings.automixPerformanceMode.value == AutomixPerformanceMode.EFFICIENT) {
 -                        Process.THREAD_PRIORITY_BACKGROUND
 -                    } else {
 -                        Process.THREAD_PRIORITY_DEFAULT
-+                    when {
-+                        AppSettings.automixPerformanceMode.value == AutomixPerformanceMode.EFFICIENT ->
-+                            Process.THREAD_PRIORITY_BACKGROUND
-+                        // On a slow device the decoder and the picture come first: at the
-+                        // same priority as them a song's first seconds came out with gaps.
-+                        // The models' own threads take this one's priority when they start.
-+                        shortOfMemory -> SLOW_DEVICE_PRIORITY
-+                        else -> Process.THREAD_PRIORITY_DEFAULT
-                     },
-                 )
+-                    },
+-                )
++                yieldToPlayback(starting = true)
                  // [restoreOnce] queues onto this same single-threaded executor,
-@@ -433,8 +455,16 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+                 // so a stored result for this track has landed by now if there
+                 // was one — but the decision to get here was taken a tick
+@@ -433,8 +472,16 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                  // task behind that one turns into this return, which drains the
                  // backlog without needing to reach into the executor's queue.
                  if (stopped) return@execute
@@ -9061,14 +9149,14 @@ index fe1189a..55922bc 100644
 +                    Diagnostics.i(
 +                        "Automix",
 +                        "measured in ${(SystemClock.elapsedRealtime() - startedAt) / 1000} s, " +
-+                            "at priority ${Process.getThreadPriority(Process.myTid())}, result ${outcome.analysis != null}, " +
++                            "at priority ${Process.getThreadPriority(Process.myTid())}${raisedTo?.let { " (found at $it)" }.orEmpty()}, result ${outcome.analysis != null}, " +
 +                            "heap ${Runtime.getRuntime().run { (totalMemory() - freeMemory()) shr 20 }} of ${Runtime.getRuntime().maxMemory() shr 20} MB",
 +                        trackId,
 +                    )
                      val whole = outcome.analysis
                      if (whole != null) {
                          results[trackId] = whole
-@@ -956,7 +986,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+@@ -956,7 +1003,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
          effectiveDuration: Double,
      ): Structural {
          val structRate = TrackFeatures.sampleRate
@@ -9077,7 +9165,15 @@ index fe1189a..55922bc 100644
              ?: return Structural(null)
          val (pcm, _) = decoded
  
-@@ -1528,6 +1558,11 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+@@ -1101,6 +1148,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
+             // standing in. A result assembled out of a half-finished analysis
+             // is worse than none.
+             if (stopped) return WholeTrack(null)
++            yieldToPlayback()
+             region(openSource, from, to, features)?.let(regions::add)
+         }
+         if (stopped) return WholeTrack(null)
+@@ -1528,6 +1576,12 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
      }
  
      private companion object {
@@ -9085,6 +9181,7 @@ index fe1189a..55922bc 100644
 +
 +        /** Nice value half way to a background thread's 10, which Android would also keep to a core or two. */
 +        private const val SLOW_DEVICE_PRIORITY = 5
++        private const val ANALYSIS_THREAD = "bitchord-smart-analysis"
 +
          const val TAG = "BitChordTrackAnalyzer"
  
@@ -10094,10 +10191,63 @@ index cabc3c3..da4eb3a 100644
  }
  
  /**
+diff --git a/app/src/main/java/com/music/bitchord/ui/player/AndroidAutoMixCanvas.kt b/app/src/main/java/com/music/bitchord/ui/player/AndroidAutoMixCanvas.kt
+index 0c6b32c..06d5a48 100644
+--- a/app/src/main/java/com/music/bitchord/ui/player/AndroidAutoMixCanvas.kt
++++ b/app/src/main/java/com/music/bitchord/ui/player/AndroidAutoMixCanvas.kt
+@@ -10,18 +10,18 @@ import kotlinx.coroutines.flow.first
+ 
+ /** The attached Now Playing slots share these two leases. Main only. */
+ internal object NowPlayingCanvasDecoders {
+-    private const val MAX_DECODERS = 2
++    private val maxDecoders get() = if (CanvasPlaybackLimits.modest) 1 else 2
+     /** See CanvasArtworkPlayer's DEFERRED_RELEASE_MS: release() blocks main for 40-50ms. */
+     private const val DEFERRED_RELEASE_MS = 1_000L
+     private val inUse = MutableStateFlow(0)
+     private val mainHandler = Handler(Looper.getMainLooper())
+ 
+     suspend fun awaitCapacity() {
+-        inUse.first { it < MAX_DECODERS }
++        inUse.first { it < maxDecoders }
+     }
+ 
+     fun open(context: Context): Lease? {
+-        if (inUse.value >= MAX_DECODERS) return null
++        if (inUse.value >= maxDecoders) return null
+         val player = runCatching { newCanvasDecoder(context) }.getOrNull() ?: return null
+         inUse.value++
+         return Lease(player) { inUse.value-- }
+@@ -47,7 +47,8 @@ internal object NowPlayingCanvasDecoders {
+             try {
+                 runCatching { player.stop() }
+             } finally {
+-                returnSlot()
++                // stop() only asks: a slow TV must see the codec gone before the next one opens.
++                if (!CanvasPlaybackLimits.modest) returnSlot()
+             }
+             pendingRelease = afterRelease
+             mainHandler.postDelayed(::releaseWhenIdle, DEFERRED_RELEASE_MS)
+@@ -64,6 +65,7 @@ internal object NowPlayingCanvasDecoders {
+             }
+             runCatching { player.release() }
+             released = true
++            if (CanvasPlaybackLimits.modest) returnSlot()
+             pendingRelease()
+         }
+     }
 diff --git a/app/src/main/java/com/music/bitchord/ui/player/AndroidPlayerHost.kt b/app/src/main/java/com/music/bitchord/ui/player/AndroidPlayerHost.kt
-index 89dc9e6..20a53a8 100644
+index 89dc9e6..9bb40ee 100644
 --- a/app/src/main/java/com/music/bitchord/ui/player/AndroidPlayerHost.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/player/AndroidPlayerHost.kt
+@@ -73,7 +73,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
+         blur: Boolean,
+     ): Modifier = androidAutoMixIncomingReveal(eased, reducedMotion, generation, blur)
+ 
+-    override val supportsAutoMixCanvas: Boolean get() = true
++    override val supportsAutoMixCanvas: Boolean get() = !CanvasPlaybackLimits.modest
+ 
+ 
+     override val settings: PlayerSettingsSource = object : PlayerSettingsSource {
 @@ -93,6 +93,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
          override val hideStatusBar get() = AppSettings.hideStatusBarInPlayer
          override val lastPlayerScreen get() = AppSettings.lastPlayerScreen
@@ -10107,22 +10257,50 @@ index 89dc9e6..20a53a8 100644
          override val lyricsOffsetMs get() = AppSettings.lyricsOffsetMs
          override val lyricsSourceOrder get() = AppSettings.lyricsSourceOrder
 diff --git a/app/src/main/java/com/music/bitchord/ui/player/CanvasArtworkPlayer.kt b/app/src/main/java/com/music/bitchord/ui/player/CanvasArtworkPlayer.kt
-index 314961c..4b7c122 100644
+index 314961c..262ac2e 100644
 --- a/app/src/main/java/com/music/bitchord/ui/player/CanvasArtworkPlayer.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/player/CanvasArtworkPlayer.kt
-@@ -59,9 +59,11 @@ import androidx.media3.common.Player
+@@ -59,14 +59,20 @@ import androidx.media3.common.Player
  import androidx.media3.common.VideoSize
  import androidx.media3.common.util.UnstableApi
  import androidx.media3.datasource.okhttp.OkHttpDataSource
 +import androidx.media3.exoplayer.DefaultLoadControl
++import androidx.media3.exoplayer.DefaultRenderersFactory
  import androidx.media3.exoplayer.ExoPlayer
  import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
  import com.music.bitchord.ui.graphics.smootherStep
 +import com.music.bitchord.ui.remote.RemoteControl
  import com.music.bitchord.ui.rememberIsForeground
++import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
  import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
++import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
  import com.music.bitchord.data.Http
-@@ -390,8 +392,10 @@ internal fun AndroidCanvasArtworkPlayer(
+ import com.music.bitchord.data.canvas.CanvasArtwork
+ import com.music.bitchord.data.canvas.CanvasCache
++import com.music.bitchord.data.diagnostics.Diagnostics
+ import com.music.bitchord.data.settings.AppSettings
+ import kotlinx.coroutines.awaitCancellation
+ import kotlinx.coroutines.delay
+@@ -100,6 +106,9 @@ private class ResumeGate {
+ 
+     /** Whether the frame on screen is one a caller holds a still of. */
+     var holdingStill = false
++
++    /** Pictures the clip has put on the screen, for [ClipHealth]. */
++    var frames = 0
+ }
+ 
+ /** What a clip's player needs to leave the screen without blocking it. */
+@@ -233,6 +242,8 @@ internal fun AndroidCanvasArtworkPlayer(
+     onStillCaptured: (ImageBitmap?, Long) -> Unit = { _, _ -> },
+     onResumed: () -> Unit = {},
+     nowPlaying: Boolean = false,
++    /** The device can't show this clip properly; asked only where [CanvasPlaybackLimits.modest]. */
++    onUnfit: () -> Unit = {},
+ ) {
+     val context = LocalContext.current
+     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+@@ -390,8 +401,10 @@ internal fun AndroidCanvasArtworkPlayer(
      // regardless of playback state, so coming back from background always has
      // a surface ready and `onRenderedFirstFrame()` fires naturally.
      val foreground = rememberIsForeground()
@@ -10135,7 +10313,38 @@ index 314961c..4b7c122 100644
          val afterTransition = gate.heldForTransition
          gate.heldForTransition = pausedForTransition
          // Held a moment longer on the way out of a transition, if asked: the
-@@ -475,11 +479,11 @@ internal fun AndroidCanvasArtworkPlayer(
+@@ -464,6 +477,30 @@ internal fun AndroidCanvasArtworkPlayer(
+             ?.let { reportFrame(it.asImageBitmap()) }
+     }
+ 
++    // A slow TV short of memory shows a clip a picture a second, or green where
++    // the decoder never wrote. The still sleeve is better than either.
++    val reportUnfit by rememberUpdatedState(onUnfit)
++    LaunchedEffect(rendered, player) {
++        if (!CanvasPlaybackLimits.modest || !rendered) return@LaunchedEffect
++        val health = ClipHealth()
++        while (isActive) {
++            val before = gate.frames
++            val steady = player.isPlaying
++            delay(ClipHealth.EVERY_MS)
++            val view = textureView ?: continue
++            val sample = view.captureAt(ClipHealth.SAMPLE_PX, clipAspect, contentMode, alignPortraitTop) ?: continue
++            val pixels = IntArray(sample.width * sample.height)
++            sample.getPixels(pixels, 0, sample.width, 0, 0, sample.width, sample.height)
++            sample.recycle()
++            val shown = if (steady && player.isPlaying) gate.frames - before else null
++            if (health.unfit(shown, pixels)) {
++                Diagnostics.i("Canvas", "clip given up: $shown pictures in ${ClipHealth.EVERY_MS} ms, blank ${ClipHealth.unwritten(pixels)}")
++                reportUnfit()
++                break
++            }
++        }
++    }
++
+     // The opt-in follow-up to the capture above, for a caller that asked for
+     // one — see [refreshFrameEveryMs]. A separate effect rather than a loop
+     // folded into the one above: that one is keyed on [rendered] so it fires
+@@ -475,11 +512,11 @@ internal fun AndroidCanvasArtworkPlayer(
      // it stopping there left the two out of step.
      LaunchedEffect(
          rendered, refreshFrameEveryMs, frameCapturePx, clipAspect, contentMode, alignPortraitTop,
@@ -10149,7 +10358,15 @@ index 314961c..4b7c122 100644
          while (isActive) {
              delay(interval)
              val view = textureView ?: continue
-@@ -1172,9 +1176,29 @@ internal fun mimeTypeOf(url: String): String? {
+@@ -591,6 +628,7 @@ internal fun AndroidCanvasArtworkPlayer(
+ 
+                     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+                         delegate?.onSurfaceTextureUpdated(surface)
++                        gate.frames++
+                         if (!confirmTextureFrame(surface) && nowPlaying && !rendered && owned?.closed != true) {
+                             pendingTextureFrame = surface
+                         }
+@@ -1172,9 +1210,41 @@ internal fun mimeTypeOf(url: String): String? {
      }
  }
  
@@ -10174,11 +10391,131 @@ index 314961c..4b7c122 100644
 +
  /** Shared by the displayed clip and the AutoMix standby; silent and no audio focus. */
  internal fun newCanvasDecoder(context: Context): ExoPlayer {
-     val player = ExoPlayer.Builder(context)
+-    val player = ExoPlayer.Builder(context)
++    val renderers = DefaultRenderersFactory(context)
++    if (CanvasPlaybackLimits.modest) {
++        renderers.setMediaCodecSelector { mimeType, secure, tunneling ->
++            if (mimeType == MimeTypes.VIDEO_H264) MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, secure, tunneling)
++            else emptyList()
++        }
++    }
++    val tracks = DefaultTrackSelector(context)
++    if (CanvasPlaybackLimits.modest) {
++        tracks.setParameters(tracks.buildUponParameters().setExceedVideoConstraintsIfNecessary(false))
++    }
++    val player = ExoPlayer.Builder(context, renderers)
++        .setTrackSelector(tracks)
 +        .setLoadControl(silentVideoLoadControl(CANVAS_BUFFER_BYTES, CANVAS_BUFFER_MS))
          .setMediaSourceFactory(
              DefaultMediaSourceFactory(CanvasCache.dataSourceFactory(OkHttpDataSource.Factory(Http.client))),
          )
+@@ -1184,7 +1254,13 @@ internal fun newCanvasDecoder(context: Context): ExoPlayer {
+         player.repeatMode = Player.REPEAT_MODE_ONE
+         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+-            .apply { CanvasPlaybackLimits.maxFrameRate?.let(::setMaxVideoFrameRate) }
++            .apply {
++                CanvasPlaybackLimits.maxFrameRate?.let(::setMaxVideoFrameRate)
++                if (CanvasPlaybackLimits.modest) {
++                    // Anything larger stays a still: the decoder's own memory is what ran out.
++                    setMaxVideoSize(MODEST_WIDTH, MODEST_HEIGHT)
++                }
++            }
+             .build()
+         return player
+     } catch (e: Exception) {
+@@ -1215,13 +1291,36 @@ private fun rememberNowPlayingDecoder(context: Context, teardown: Teardown): Now
+ /** The phone's decoder behind [CanvasArtworkPlayer] — see [PlayerHost.CanvasVideo]. */
+ @Composable
+ internal fun AndroidCanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) {
++    if (!CanvasPlaybackLimits.modest) {
++        key(spec.canvas.url.takeIf { spec.nowPlaying }) {
++            AndroidCanvasVideoContents(spec, modifier)
++        }
++        return
++    }
++    // A paused clip still holds its decoder. Where there are few of them it is given back once
++    // the music rests or the app is left, and the still sleeve stands there until it plays on.
++    var unfit by remember(spec.canvas.url) { mutableStateOf(false) }
++    val foreground = rememberIsForeground()
++    var wanted by remember { mutableStateOf(false) }
++    LaunchedEffect(foreground, spec.isPlaying) {
++        if (foreground && !spec.isPlaying) delay(MODEST_REST_MS)
++        wanted = foreground && spec.isPlaying
++    }
++    if (!wanted || unfit) return
+     key(spec.canvas.url.takeIf { spec.nowPlaying }) {
+-        AndroidCanvasVideoContents(spec, modifier)
++        AndroidCanvasVideoContents(spec, modifier) { unfit = true }
+     }
+ }
+ 
++/** The largest picture asked of a slow TV's decoder: a square sleeve, or an upright clip. */
++private const val MODEST_WIDTH = 832
++private const val MODEST_HEIGHT = 1280
++
++/** Longer than the gap between two songs. */
++private const val MODEST_REST_MS = 5_000L
++
+ @Composable
+-private fun AndroidCanvasVideoContents(spec: CanvasVideoSpec, modifier: Modifier) {
++private fun AndroidCanvasVideoContents(spec: CanvasVideoSpec, modifier: Modifier, onUnfit: () -> Unit = {}) {
+     AndroidCanvasArtworkPlayer(
+         canvas = spec.canvas,
+         isPlaying = spec.isPlaying,
+@@ -1248,9 +1347,39 @@ private fun AndroidCanvasVideoContents(spec: CanvasVideoSpec, modifier: Modifier
+         onStillCaptured = spec.onStillCaptured,
+         onResumed = spec.onResumed,
+         nowPlaying = spec.nowPlaying,
++        onUnfit = onUnfit,
+     )
+ }
+ 
++/** Whether a clip is worth showing on a slow device: see where it is used. */
++internal class ClipHealth {
++    private var slow = 0
++
++    /** [shown] pictures since the last time, null where the clip was not playing all along. */
++    fun unfit(shown: Int?, pixels: IntArray): Boolean {
++        if (unwritten(pixels)) return true
++        if (shown != null) slow = if (shown < FEWEST) slow + 1 else 0
++        return slow >= SLOW_IN_A_ROW
++    }
++
++    companion object {
++        const val EVERY_MS = 3_000L
++        const val SAMPLE_PX = 24
++
++        /** Under four a second it is not movement any more. */
++        private const val FEWEST = 12
++        private const val SLOW_IN_A_ROW = 2
++
++        /** Memory the decoder never wrote comes out as one flat green, whatever the clip is. */
++        fun unwritten(pixels: IntArray): Boolean {
++            val solid = pixels.filter { it ushr 24 > 200 }
++            if (solid.size < 32) return false
++            val green = solid.count { (it shr 16 and 0xff) < 24 && (it and 0xff) < 24 && (it shr 8 and 0xff) in 60..165 }
++            return green * 2 > solid.size
++        }
++    }
++}
++
+ /**
+  * A ceiling on the frame rate canvas videos are decoded at, or null for none.
+  * Left unset on the phone; the Android TV app sets it, where a looping 60 fps
+@@ -1259,4 +1388,12 @@ private fun AndroidCanvasVideoContents(spec: CanvasVideoSpec, modifier: Modifier
+ object CanvasPlaybackLimits {
+     @Volatile
+     var maxFrameRate: Int? = null
++
++    /**
++     * Set on a TV with little memory. One clip at a time, in H.264 and no larger than the sleeve:
++     * a Fire TV's decoders ran out of memory on the large HEVC ones and stopped, for every app,
++     * until the TV was restarted.
++     */
++    @Volatile
++    var modest = false
+ }
 diff --git a/app/src/main/java/com/music/bitchord/ui/player/MusicVideoPlayer.kt b/app/src/main/java/com/music/bitchord/ui/player/MusicVideoPlayer.kt
 index c473a07..fdc0b54 100644
 --- a/app/src/main/java/com/music/bitchord/ui/player/MusicVideoPlayer.kt
@@ -14152,6 +14489,82 @@ index adadcaf..309b772 100644
 +        assertNull(StreamLengthProbe.flacSecondsOf(SourceStream(url, format = flac)))
 +    }
  }
+diff --git a/app/src/test/java/com/music/bitchord/playback/SameSongBlendTest.kt b/app/src/test/java/com/music/bitchord/playback/SameSongBlendTest.kt
+new file mode 100644
+index 0000000..98f4b0b
+--- /dev/null
++++ b/app/src/test/java/com/music/bitchord/playback/SameSongBlendTest.kt
+@@ -0,0 +1,34 @@
++package com.music.bitchord.playback
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class SameSongBlendTest {
++    @Test
++    fun aCopyThatRunsAheadIsHeldBack() {
++        // Measured on a Fire TV: it started 320 ms ahead and stayed there, every time.
++        assertEquals(-320L, SameSongBlend.nextLead(0L, -320L))
++        assertEquals(180L, SameSongBlend.nextLead(500L, -320L))
++        assertEquals(708L, SameSongBlend.nextLead(500L, 208L))
++        assertEquals(3_000L, SameSongBlend.nextLead(2_900L, 900L))
++    }
++
++    @Test
++    fun onlyCopiesThatRunTogetherAreHeardTogether() {
++        assertTrue(SameSongBlend.level(-40L))
++        assertFalse(SameSongBlend.level(208L))
++        for (step in 0..100) {
++            val (new, old) = SameSongBlend.gains(step / 100f, together = false)
++            assertTrue("both heard at $step%", new == 0f || old == 0f)
++            val (a, b) = SameSongBlend.gains(step / 100f, together = true)
++            assertEquals(1f, a * a + b * b, 0.001f)
++        }
++        for (together in listOf(true, false)) {
++            assertEquals(0f to 1f, SameSongBlend.gains(0f, together))
++            assertEquals(1f, SameSongBlend.gains(1f, together).first, 0.001f)
++            assertEquals(0f, SameSongBlend.gains(1f, together).second, 0.001f)
++        }
++    }
++}
+diff --git a/app/src/test/java/com/music/bitchord/ui/player/ClipHealthTest.kt b/app/src/test/java/com/music/bitchord/ui/player/ClipHealthTest.kt
+new file mode 100644
+index 0000000..f85b90d
+--- /dev/null
++++ b/app/src/test/java/com/music/bitchord/ui/player/ClipHealthTest.kt
+@@ -0,0 +1,30 @@
++package com.music.bitchord.ui.player
++
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class ClipHealthTest {
++    private fun flat(color: Long) = IntArray(24 * 24) { color.toInt() }
++
++    @Test
++    fun aGreenPictureTheDecoderNeverWroteIsGivenUp() {
++        assertTrue(ClipHealth().unfit(60, flat(0xFF008700)))
++        assertTrue(ClipHealth().unfit(null, flat(0xFF009A00)))
++        // A green sleeve is somebody's sleeve.
++        assertFalse(ClipHealth().unfit(60, flat(0xFF2E8B57)))
++        assertFalse(ClipHealth().unfit(60, flat(0xFF000000)))
++        assertFalse(ClipHealth().unfit(60, flat(0x00000000)))
++    }
++
++    @Test
++    fun aClipThatStaysSlowIsGivenUpButNotForOneHiccup() {
++        val fine = flat(0xFF884422)
++        val health = ClipHealth()
++        assertFalse(health.unfit(3, fine))
++        assertFalse(health.unfit(70, fine))
++        assertFalse(health.unfit(3, fine))
++        assertFalse(health.unfit(null, fine))
++        assertTrue(health.unfit(2, fine))
++    }
++}
 diff --git a/shared/src/commonMain/kotlin/com/music/bitchord/data/model/HomeLayout.kt b/shared/src/commonMain/kotlin/com/music/bitchord/data/model/HomeLayout.kt
 index 0fba2f2..869effa 100644
 --- a/shared/src/commonMain/kotlin/com/music/bitchord/data/model/HomeLayout.kt
@@ -18096,7 +18509,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..721fc4b 100644
+index f62b461..db68364 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,10 +88,10 @@ android {
@@ -18108,8 +18521,8 @@ index f62b461..721fc4b 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20012
-+        versionName = "2.0.12"
++        versionCode = 20013
++        versionName = "2.0.13"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
@@ -18147,7 +18560,7 @@ index f62b461..721fc4b 100644
      // "what does this app send, and what does it do with what comes back", and
      // a hand-rolled fake of the client would be a test of the fake. Pinned to
 diff --git a/tv/src/main/AndroidManifest.xml b/tv/src/main/AndroidManifest.xml
-index cdf6dab..0937c16 100644
+index cdf6dab..9dc39a9 100644
 --- a/tv/src/main/AndroidManifest.xml
 +++ b/tv/src/main/AndroidManifest.xml
 @@ -160,7 +160,7 @@
@@ -18177,10 +18590,15 @@ index cdf6dab..0937c16 100644
  
          <service
              android:name=".playback.PlaybackService"
-@@ -346,6 +346,14 @@
-           are sent with this app's own identity. Exporting them would only make
-           the update broadcast reachable by anything on the device.
-         -->
+@@ -336,6 +336,19 @@
+             android:foregroundServiceType="dataSync"
+             tools:node="merge" />
+ 
++        <service
++            android:name="com.music.bitchord.data.TvCompileJob"
++            android:exported="false"
++            android:permission="android.permission.BIND_JOB_SERVICE" />
++
 +        <receiver
 +            android:name="com.music.bitchord.data.TvUpdated"
 +            android:exported="false">
@@ -18189,9 +18607,9 @@ index cdf6dab..0937c16 100644
 +            </intent-filter>
 +        </receiver>
 +
-         <receiver
-             android:name=".widget.MediaWidgetSquare"
-             android:exported="false"
+         <!--
+           Home-screen widgets. Two providers so the picker lists a 2×2 and a 4×2,
+           both of which are the same widget resized — see MediaWidget.
 diff --git a/tv/src/main/baseline-prof.txt b/tv/src/main/baseline-prof.txt
 new file mode 100644
 index 0000000..7455bf1
@@ -18211,7 +18629,7 @@ index 0000000..7455bf1
 +HSPLdev/chrisbanes/haze/**->**(**)**
 diff --git a/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt b/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt
 new file mode 100644
-index 0000000..b568810
+index 0000000..b796336
 --- /dev/null
 +++ b/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt
 @@ -0,0 +1,127 @@
@@ -18318,12 +18736,12 @@ index 0000000..b568810
 +
 +    override fun onStart() {
 +        super.onStart()
-+        TvCompile.opened = true
++        TvCompile.shown()
 +    }
 +
 +    override fun onStop() {
 +        super.onStop()
-+        TvCompile.afterUse(applicationContext)
++        TvCompile.left(applicationContext)
 +    }
 +
 +    override fun onDestroy() {
@@ -18344,13 +18762,18 @@ index 0000000..b568810
 +}
 diff --git a/tv/src/main/java/com/music/bitchord/data/TvCompile.kt b/tv/src/main/java/com/music/bitchord/data/TvCompile.kt
 new file mode 100644
-index 0000000..c3dfd2d
+index 0000000..4657bbd
 --- /dev/null
 +++ b/tv/src/main/java/com/music/bitchord/data/TvCompile.kt
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,121 @@
 +package com.music.bitchord.data
 +
++import android.app.job.JobInfo
++import android.app.job.JobParameters
++import android.app.job.JobScheduler
++import android.app.job.JobService
 +import android.content.BroadcastReceiver
++import android.content.ComponentName
 +import android.content.Context
 +import android.content.Intent
 +import android.media.AudioManager
@@ -18368,79 +18791,104 @@ index 0000000..c3dfd2d
 + * store is left to run interpreted until a night the TV is on and idle: measured on a Fire TV, it
 + * opened in 7 seconds until then and in 2 after, and the first song came out in pieces (162 gaps in
 + * 6 seconds, none once compiled). Android 10 closed this door and is quicker anyway.
++ *
++ * It takes that TV about two minutes. A receiver is given one, and is killed for it, so this is a
++ * job: those have ten.
 + */
 +object TvCompile {
-+    /** Whether the app has been on the screen since this process began. */
++    /** Whether the app has been on the screen since this process began, and whether it is now. */
 +    @Volatile
-+    var opened = false
++    private var opened = false
++
++    @Volatile
++    private var onScreen = false
 +
 +    private val due get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && TvSettings.compiledVersion != BuildConfig.VERSION_CODE
++
++    fun shown() {
++        opened = true
++        onScreen = true
++    }
++
++    /** It is work for when the app has just been left, or was never opened since its update. */
++    fun left(context: Context) {
++        onScreen = false
++        ask(context)
++    }
++
++    fun ask(context: Context) {
++        if (!due) return
++        val job = JobInfo.Builder(JOB_ID, ComponentName(context, TvCompileJob::class.java))
++            .setMinimumLatency(SETTLE_MS)
++            .setOverrideDeadline(SETTLE_MS * 2)
++            .build()
++        // One already at work is left alone: asked again, it would be stopped halfway.
++        if (running) return
++        runCatching { context.getSystemService(JobScheduler::class.java).schedule(job) }
++            .onFailure { Diagnostics.i("Startup", "can't ask to be compiled: $it") }
++    }
 +
 +    @Volatile
 +    private var running = false
 +
-+    /** Takes a couple of minutes of the TV's time, so it is for when the app has just been left. */
-+    fun afterUse(context: Context) {
-+        // The list of what to compile is put in place some seconds after the first start.
-+        if (!due || SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime() < 60_000) return
-+        if (playing(context)) return
-+        thread(name = "compile", priority = Thread.MIN_PRIORITY) { compile(context) }
-+    }
-+
-+    /** Straight after an update, before anyone opens it: [done] once compiled, or once waiting longer isn't allowed. */
-+    fun afterUpdate(context: Context, done: () -> Unit) {
-+        if (!due) return done()
-+        val work = thread(name = "compile", priority = Thread.MIN_PRIORITY) {
-+            // The list comes with the app; without this it is put in place at the first start only.
-+            ProfileInstaller.writeProfile(context, { it.run() }, object : ProfileInstaller.DiagnosticsCallback {
-+                override fun onDiagnosticReceived(code: Int, data: Any?) = Unit
-+                override fun onResultReceived(code: Int, data: Any?) = Diagnostics.i("Startup", "what to compile: result $code")
-+            })
-+            compile(context, again = true)
-+        }
-+        thread(name = "compile-wait") {
-+            work.join(MAX_WAIT_MS)
-+            done()
-+            work.join()
++    /** False when now is not the time: the app being left is what asks again. */
++    internal fun work(context: Context, done: () -> Unit): Boolean {
++        if (!due || running || onScreen || playing(context)) return false
++        running = true
++        thread(name = "compile") {
++            try {
++                // The list comes with the app; without this it is put in place at the first start only.
++                ProfileInstaller.writeProfile(context, { it.run() }, object : ProfileInstaller.DiagnosticsCallback {
++                    override fun onDiagnosticReceived(code: Int, data: Any?) = Unit
++                    override fun onResultReceived(code: Int, data: Any?) = Diagnostics.i("Startup", "what to compile: result $code")
++                })
++                compile(context)
++            } finally {
++                running = false
++                done()
++            }
 +            // What runs now is the uncompiled app: the first opening gets a process of its own.
-+            if (TvSettings.compiledVersion == BuildConfig.VERSION_CODE && !opened && !playing(context)) Process.killProcess(Process.myPid())
++            Thread.sleep(2_000)
++            if (!due && !opened && !playing(context)) Process.killProcess(Process.myPid())
 +        }
++        return true
 +    }
 +
-+    /** [again]: refused now, it is asked once more after the first use. */
-+    private fun compile(context: Context, again: Boolean = false) {
-+        synchronized(this) {
-+            if (running) return
-+            running = true
-+        }
++    private fun compile(context: Context) {
 +        val startedAt = SystemClock.elapsedRealtime()
 +        val answer = runCatching {
 +            ProcessBuilder("/system/bin/cmd", "package", "compile", "-m", "speed-profile", "-f", context.packageName)
 +                .redirectErrorStream(true).start()
 +                .run { inputStream.bufferedReader().readText().trim().also { waitFor() } }
 +        }.getOrElse { it.toString() }
-+        // Asked once a version after use, whatever it said: a refusal would be the same the next time.
-+        if (!again || "Success" in answer) TvSettings.compiledVersion = BuildConfig.VERSION_CODE
-+        running = false
++        // Asked once a version, whatever it said: a refusal would be the same the next time.
++        TvSettings.compiledVersion = BuildConfig.VERSION_CODE
 +        Diagnostics.i("Startup", "compiled now, in ${(SystemClock.elapsedRealtime() - startedAt) / 1000} s: ${answer.take(200)}")
 +    }
 +
 +    private fun playing(context: Context) = context.getSystemService(AudioManager::class.java).isMusicActive
 +
-+    /** A receiver that was started for an update may work for a minute. */
-+    private const val MAX_WAIT_MS = 50_000L
++    /** After an update the TV has work of its own to finish. */
++    private const val SETTLE_MS = 5_000L
++    private const val JOB_ID = 2_013_001
 +}
 +
-+/** The app has just been updated: see [TvCompile.afterUpdate]. */
++class TvCompileJob : JobService() {
++    override fun onStartJob(params: JobParameters): Boolean =
++        TvCompile.work(applicationContext) { jobFinished(params, false) }
++
++    /** Out of time. The system goes on with what it was asked; if not, the next time the app is left. */
++    override fun onStopJob(params: JobParameters): Boolean = false
++}
++
++/** The app has just been updated: see [TvCompile]. */
 +class TvUpdated : BroadcastReceiver() {
 +    override fun onReceive(context: Context, intent: Intent) {
-+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-+        val held = goAsync()
-+        TvCompile.afterUpdate(context.applicationContext) { held.finish() }
++        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) TvCompile.ask(context.applicationContext)
 +    }
 +}
 diff --git a/tv/src/main/java/com/music/bitchord/data/TvStartup.kt b/tv/src/main/java/com/music/bitchord/data/TvStartup.kt
-index dda5411..7864fa4 100644
+index dda5411..f8a75f5 100644
 --- a/tv/src/main/java/com/music/bitchord/data/TvStartup.kt
 +++ b/tv/src/main/java/com/music/bitchord/data/TvStartup.kt
 @@ -2,6 +2,7 @@ package com.music.bitchord.data
@@ -18451,11 +18899,14 @@ index dda5411..7864fa4 100644
  import com.music.bitchord.data.settings.TvSettings
  import com.music.bitchord.ui.player.CanvasPlaybackLimits
  import com.music.bitchord.ui.tv.DeviceType
-@@ -17,6 +18,7 @@ class TvStartup : Initializer<Unit> {
+@@ -17,6 +18,10 @@ class TvStartup : Initializer<Unit> {
          TvUsbMusic.install()
          // A looping canvas clip at 24 fps is plenty behind the player and spares the TV GPU.
          if (DeviceType.isTv(context)) CanvasPlaybackLimits.maxFrameRate = 24
-+        if (DeviceType.isWeak(context)) InnerTubeXResolver.warmDelayMs = 12_000L
++        if (DeviceType.isWeak(context)) {
++            InnerTubeXResolver.warmDelayMs = 12_000L
++            CanvasPlaybackLimits.modest = true
++        }
      }
  
      override fun dependencies(): List<Class<out Initializer<*>>> = emptyList()
