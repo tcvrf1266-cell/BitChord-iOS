@@ -1739,7 +1739,7 @@ index 2b0482f..68885e4 100644
  export async function timed<T>(label: string, about: string | null, block: () => Promise<T>): Promise<T> {
    const start = performance.now();
 diff --git a/app/src/playback/youtube/engine.ts b/app/src/playback/youtube/engine.ts
-index 31617b1..7af4f4b 100644
+index 31617b1..78c488a 100644
 --- a/app/src/playback/youtube/engine.ts
 +++ b/app/src/playback/youtube/engine.ts
 @@ -9,6 +9,8 @@ import { botguard } from './botguard';
@@ -1760,7 +1760,15 @@ index 31617b1..7af4f4b 100644
  import { mimeTypeFor, MEDIA_SCHEME, proxied } from '@/addons/media';
  import { addonStreamFor, clearAddonLookups, isAddonKey, streamForKey, type ResolvedAddonStream } from '@/addons/resolve';
  import { activeAddons, ensureAddonsLoaded, lengthSlackSec, useAddons } from '@/addons/store';
-@@ -101,6 +103,9 @@ export interface TrackMeta {
+@@ -51,6 +53,7 @@ import {
+   type ResolvedPlayer,
+ } from './resolver';
+ import { ShakaPlayerAdapter } from './ShakaPlayerAdapter';
++import { STALL_MS, watchStall } from './stallWatch';
+ 
+ /** What the engine knows about the track it loaded. */
+ export interface LoadedTrack {
+@@ -101,6 +104,9 @@ export interface TrackMeta {
   */
  const LOOKUP_TIMEOUT_MS = 15_000;
  
@@ -1770,7 +1778,7 @@ index 31617b1..7af4f4b 100644
  export interface LoadOptions {
    startSec?: number;
    autoplay?: boolean;
-@@ -219,6 +224,7 @@ export class YouTubeEngine {
+@@ -219,6 +225,7 @@ export class YouTubeEngine {
    private proxyMedia = false;
    /** The addon stream playing, for recovering from its failure. */
    private addonPlaying: { key: string; meta: TrackMeta | null; retried: boolean } | null = null;
@@ -1778,7 +1786,7 @@ index 31617b1..7af4f4b 100644
    /** A YouTube Music track playing YouTube's own copy: what a second look searches with, and the bitrate it has to beat. */
    private onYouTube: { videoId: string; meta: TrackMeta; kbps: number | null } | null = null;
    /** A local downloaded audio file is attached directly to this.audio (Shaka detached). */
-@@ -252,6 +258,9 @@ export class YouTubeEngine {
+@@ -252,6 +259,9 @@ export class YouTubeEngine {
    private trackAbort: AbortController | null = null;
    private preferredCodecs: string[];
  
@@ -1788,7 +1796,20 @@ index 31617b1..7af4f4b 100644
    /** Raised when a track can't be played at all, after every fallback. */
    onFatal: (videoId: string, message: string, permanent: boolean) => void = () => {};
    /** Raised when the engine moved a track to another client mid-playback. */
-@@ -457,6 +466,7 @@ export class YouTubeEngine {
+@@ -382,6 +392,12 @@ export class YouTubeEngine {
+     // otherwise, which is Safari: unsupported, but it must not crash.
+     const opus = typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported('audio/webm; codecs="opus"');
+     this.preferredCodecs = opus ? ['opus', 'mp4a'] : ['mp4a'];
++    watchStall(audio, () => {
++      // YouTube's own stream paces itself and has its own retries (failureCallback).
++      if (!this.addonPlaying || this.exclusiveSession) return;
++      const { Severity, Category, Code } = shaka.util.Error;
++      this.recoverAddon(new shaka.util.Error(Severity.CRITICAL, Category.NETWORK, Code.TIMEOUT, `no data for ${STALL_MS / 1000} s`));
++    });
+   }
+ 
+   private async ensurePlayer(): Promise<shaka.Player> {
+@@ -457,6 +473,7 @@ export class YouTubeEngine {
    ): Promise<LoadedTrack> {
      const generation = ++this.generation;
      this.loading = true;
@@ -1796,7 +1817,7 @@ index 31617b1..7af4f4b 100644
      this.allowExclusive = allowExclusive;
      this.abandonTrack();
      const started = performance.now();
-@@ -661,10 +671,25 @@ export class YouTubeEngine {
+@@ -661,10 +678,25 @@ export class YouTubeEngine {
        }
        throw error;
      } finally {
@@ -1823,7 +1844,7 @@ index 31617b1..7af4f4b 100644
    private checkCurrent(generation: number) {
      if (generation !== this.generation) throw new SupersededError('Replaced by a newer load');
    }
-@@ -834,6 +859,7 @@ export class YouTubeEngine {
+@@ -834,6 +866,7 @@ export class YouTubeEngine {
    ): Promise<LoadedTrack> {
      const generation = ++this.generation;
      this.loading = true;
@@ -1831,7 +1852,7 @@ index 31617b1..7af4f4b 100644
      this.allowExclusive = allowExclusive;
      this.abandonTrack();
      try {
-@@ -886,6 +912,7 @@ export class YouTubeEngine {
+@@ -886,6 +919,7 @@ export class YouTubeEngine {
        this.direct = null;
        this.onYouTube = null;
        this.addonPlaying = { key, meta, retried: false };
@@ -1839,7 +1860,7 @@ index 31617b1..7af4f4b 100644
  
        const nativeState = exclusive.state;
        const durationSec = meta?.durationSec ?? stream.durationSec ?? Math.round(nativeState.durationSec || 0);
-@@ -1041,6 +1068,43 @@ export class YouTubeEngine {
+@@ -1041,6 +1075,43 @@ export class YouTubeEngine {
      return swapped;
    }
  
@@ -1883,7 +1904,7 @@ index 31617b1..7af4f4b 100644
    /**
     * "Revert to original": the playing substitute back to YouTube's own
     * upload, where it is, and kept there (no lookup or second look) until the
-@@ -1099,6 +1163,7 @@ export class YouTubeEngine {
+@@ -1099,6 +1170,7 @@ export class YouTubeEngine {
      this.proxyMedia = true;
      this.onYouTube = null;
      this.addonPlaying = { key, meta, retried: this.addonPlaying?.key === key ? this.addonPlaying.retried : false };
@@ -1891,7 +1912,7 @@ index 31617b1..7af4f4b 100644
      // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
      this.audio.muted = !autoplay;
  
-@@ -1388,7 +1453,7 @@ export class YouTubeEngine {
+@@ -1388,7 +1460,7 @@ export class YouTubeEngine {
        addon: null,
        format,
        stream: { ...selected.stats, mode },
@@ -1900,7 +1921,7 @@ index 31617b1..7af4f4b 100644
      };
    }
  
-@@ -1517,8 +1582,13 @@ export class YouTubeEngine {
+@@ -1517,8 +1589,13 @@ export class YouTubeEngine {
      });
    }
  
@@ -1915,7 +1936,7 @@ index 31617b1..7af4f4b 100644
      const tracks = player.getVariantTracks().filter((t) => !/drc/i.test(t.originalAudioId ?? ''));
      const statsOf = (t: shaka.extern.Track) => ({
        codec: codecName(t.audioCodec),
-@@ -1528,9 +1598,8 @@ export class YouTubeEngine {
+@@ -1528,9 +1605,8 @@ export class YouTubeEngine {
        channels: t.channelsCount,
      });
      for (const codec of this.preferredCodecs) {
