@@ -71,6 +71,7 @@ public struct AppleMusicCanvas: Sendable {
                 return (score, song)
             }
             .sorted { $0.0 > $1.0 }
+        let standsForSingle = Self.isSingle(album, title: title, among: ranked.map(\.1))
 
         for (score, song) in ranked {
             if score < Self.minimumScore {
@@ -90,13 +91,14 @@ public struct AppleMusicCanvas: Sendable {
                 canvasLogDebug("AppleMusicCanvas: inline motion artwork for '\(songName ?? "?")'")
                 return CanvasArtwork(
                     url: primary, fallbackUrl: alternate, tallUrl: tall,
-                    title: songName, artist: songArtist, album: albumName)
+                    title: songName, artist: songArtist, album: albumName, standsForSingle: standsForSingle)
             }
 
             guard let albumId = Self.albumID(song) else { continue }
-            if let found = await fetchAlbum(
+            if var found = await fetchAlbum(
                 albumId, storefront: searchStorefront, bearer: bearer, songTitle: songName, songArtist: songArtist
             ) {
+                found.standsForSingle = standsForSingle
                 return found
             }
         }
@@ -143,6 +145,18 @@ public struct AppleMusicCanvas: Sendable {
                 artist: attributes["artistName"]?.string, album: name)
         }
         return nil
+    }
+
+    /// Whether `album` is the song's own single rather than an album it gives the name to: YouTube
+    /// calls both by the title alone, and Apple's hits tell them apart. "Easy On Me" is only on
+    /// "30" and on a single; "Master of Puppets" is on an album of that name, and the soundtrack
+    /// that has it too brings a clip of its own.
+    static func isSingle(_ album: String?, title: String, among hits: [[String: CanvasJSON]]) -> Bool {
+        guard let album, CanvasText.isNamedAfterSong(album: album, title: title) else { return false }
+        return !hits.contains { hit in
+            guard let name = hit["attributes"]?.object?["albumName"]?.string else { return false }
+            return !CanvasText.isMarkedSingle(name) && CanvasText.isNamedAfterSong(album: name, title: title)
+        }
     }
 
     // MARK: - Search scoring

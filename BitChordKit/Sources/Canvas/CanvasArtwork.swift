@@ -32,6 +32,10 @@ public struct CanvasArtwork: Codable, Hashable, Sendable {
     public var artist: String?
     public var album: String?
     public var source: CanvasSource
+    /// The track asked about was filed under a release of its own name, and the provider's results
+    /// hold no full album called that: the release is the song's single, and the clip of the album
+    /// the song is on is the right one for it. Nil from a provider that can't tell.
+    public var standsForSingle: Bool?
 
     public init(
         url: String,
@@ -40,7 +44,8 @@ public struct CanvasArtwork: Codable, Hashable, Sendable {
         title: String? = nil,
         artist: String? = nil,
         album: String? = nil,
-        source: CanvasSource = .other
+        source: CanvasSource = .other,
+        standsForSingle: Bool? = nil
     ) {
         self.url = url
         self.fallbackUrl = fallbackUrl
@@ -49,19 +54,22 @@ public struct CanvasArtwork: Codable, Hashable, Sendable {
         self.artist = artist
         self.album = album
         self.source = source
+        self.standsForSingle = standsForSingle
     }
 
     /// Whether this clip really belongs to the track we asked about.
     ///
     /// Title and artists must match exactly once punctuation, case and accents are stripped —
     /// a near miss here is a different song by the same artist, which is the one failure mode
-    /// users notice. The album is only held to that standard when both sides know it:
+    /// users notice. A label's wording is not one: "Dreams (2004 Remaster)" is "Dreams", and
+    /// "30 (Deluxe Edition)" is "30" (``CanvasText/sameTitle(_:_:)``, ``CanvasText/sameAlbum(_:_:)``).
+    /// The album is only held to that standard when both sides know it:
     /// BitChord resolves a track's album asynchronously after the player opens, and a track
     /// queued from search may never get one, so requiring it outright would mean no canvas
     /// at all for most of a session.
     public func matches(title wantTitle: String, artist wantArtist: String, album wantAlbum: String?) -> Bool {
         let titleOk = title == nil || wantTitle.isBlankForCanvas ||
-            title!.normalizedForCanvasMatch == wantTitle.normalizedForCanvasMatch
+            CanvasText.sameTitle(title!, wantTitle)
 
         let titleArtists = wantArtist.canvasArtists
         let ourArtists = (artist ?? "").canvasArtists
@@ -70,7 +78,8 @@ public struct CanvasArtwork: Codable, Hashable, Sendable {
                 titleArtists.allSatisfy { want in ourArtists.contains(want) })
 
         let albumOk = album.isNullOrBlankForCanvas || wantAlbum.isNullOrBlankForCanvas ||
-            album!.normalizedForCanvasMatch == wantAlbum!.normalizedForCanvasMatch
+            CanvasText.sameAlbum(album!, wantAlbum!) ||
+            (standsForSingle == true && CanvasText.isNamedAfterSong(album: wantAlbum!, title: wantTitle))
 
         return titleOk && artistOk && albumOk
     }
@@ -154,6 +163,79 @@ enum CanvasText {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return collapsed.isEmpty ? value : collapsed
     }
+
+    // MARK: A label's wording
+
+    /// The same song title, whatever the label added about its remaster or its guests. Live, Remix
+    /// and any other word stay part of the title.
+    static func sameTitle(_ one: String, _ other: String) -> Bool {
+        same(one, other) { plain($0, noteWords: remasterWords, dropping: remasterNotes) }
+    }
+
+    /// The same for an album, whose deluxe and anniversary editions share their artwork.
+    static func sameAlbum(_ one: String, _ other: String) -> Bool {
+        same(one, other, plainAlbum)
+    }
+
+    /// Whether `album` is called what the song is: its single, or the album it gives the name to.
+    static func isNamedAfterSong(album: String, title: String) -> Bool {
+        plainAlbum(album) == plain(title, noteWords: remasterWords, dropping: remasterNotes)
+    }
+
+    /// Apple ends the name of every single and EP with what it is.
+    static func isMarkedSingle(_ album: String) -> Bool {
+        guard let dash = dashes(in: album).last else { return false }
+        return releaseKinds.contains(album[dash.upperBound...].trimmingCharacters(in: .whitespaces).lowercased())
+    }
+
+    private static func same(_ one: String, _ other: String, _ plain: (String) -> String) -> Bool {
+        one.normalizedForCanvasMatch == other.normalizedForCanvasMatch || plain(one) == plain(other)
+    }
+
+    private static func plainAlbum(_ album: String) -> String {
+        var name = album
+        if isMarkedSingle(album), let dash = dashes(in: album).last { name = String(album[..<dash.lowerBound]) }
+        return plain(name, noteWords: remasterWords.union(editionWords), dropping: remasterNotes.union(editionNotes))
+    }
+
+    /// `name` without its bracketed or dashed notes, a note being one made only of `noteWords` and
+    /// numbers with at least one of `dropping`: "(2012 Remaster)" goes, "(Live / 2012 Remaster)"
+    /// stays. A bracket naming the guests or the film goes too. A name with nothing left is compared whole.
+    private static func plain(_ name: String, noteWords: Set<String>, dropping: Set<String>) -> String {
+        func isNote(_ text: Substring) -> Bool {
+            let words = String(text).normalizedForCanvasMatch.split(separator: " ").map(String.init)
+            return words.contains(where: dropping.contains) &&
+                words.allSatisfy { noteWords.contains($0) || $0.first?.isNumber == true }
+        }
+        func isCredit(_ text: Substring) -> Bool {
+            guard let first = String(text).normalizedForCanvasMatch.split(separator: " ").first else { return false }
+            return ["feat", "ft", "featuring", "from"].contains(first)
+        }
+        var text = name
+        for match in brackets.matches(in: name, range: NSRange(name.startIndex..., in: name)).reversed() {
+            guard let whole = Range(match.range, in: name), let inside = Range(match.range(at: 1), in: name),
+                  isNote(name[inside]) || isCredit(name[inside]) else { continue }
+            text.replaceSubrange(whole, with: " ")
+        }
+        if let dash = dashes(in: text).first(where: { isNote(text[$0.upperBound...]) }) { text = String(text[..<dash.lowerBound]) }
+        // "÷" has no letter to compare by.
+        let left = text.normalizedForCanvasMatch
+        if !left.isEmpty { return left }
+        let bare = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return bare.isEmpty ? name.normalizedForCanvasMatch : bare
+    }
+
+    private static func dashes(in text: String) -> [Range<String.Index>] {
+        dash.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text) }
+    }
+
+    private static let brackets = try! NSRegularExpression(pattern: "[(\\[]([^()\\[\\]]*)[)\\]]")
+    private static let dash = try! NSRegularExpression(pattern: "\\s+[-–—]\\s+")
+    private static let releaseKinds: Set<String> = ["single", "ep"]
+    private static let remasterNotes: Set<String> = ["remaster", "remastered"]
+    private static let remasterWords = remasterNotes.union(["digital", "digitally", "in", "the", "album", "version", "edition", "anniversary"])
+    private static let editionNotes: Set<String> = ["deluxe", "expanded", "anniversary", "edition"]
+    private static let editionWords = editionNotes.union(["super", "special", "limited", "collector", "collectors", "s", "box", "set", "bonus", "track", "tracks"])
 
     private static let noise: NSRegularExpression = {
         try! NSRegularExpression(
