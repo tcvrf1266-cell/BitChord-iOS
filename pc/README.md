@@ -130,6 +130,15 @@ says where a song is sung (synced lyrics, moved where the vocal model hears the 
 loses none: the same style moved by bars or shortened, a quick swap, a crossfade around the words, and last the next
 song whole on the last word. `playback/automixWords.ts` fetches the lyrics. Its tests hold 300 random pairs to no word lost.
 
+## When YouTube cuts a song off
+
+On some connections VISIONOS plays every song's first megabyte and is then refused (403). The song goes on through
+YTMUSIC with a gap; after two songs `noteRefusedMidSong` (`playback/youtube/resolver.ts`) puts YTMUSIC first for a week, and
+there is none. A music video's picture follows: refused, it comes over SABR with a session of its own. Several SABR
+sessions run at once (two decks, a picture), so `ShakaPlayerAdapter` marks each request with the adapter that made it.
+
+A live broadcast plays from its HLS playlist, in the smallest rendition with the full sound.
+
 ## Export and import
 
 `desktop/src/backup.ts` writes and reads the phones' backup file (ReplayBackup.swift, Backup.kt). An import adds the months

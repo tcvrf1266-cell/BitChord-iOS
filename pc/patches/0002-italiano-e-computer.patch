@@ -2497,6 +2497,48 @@ index 479a331..0a8bbd8 100644
    });
  
    let t0 = from.timeline.ctxTimeAt(mix.mixOutTrackTime, now);
+diff --git a/app/src/playback/automix/fetchAudio.test.ts b/app/src/playback/automix/fetchAudio.test.ts
+index 946772d..3bd1ada 100644
+--- a/app/src/playback/automix/fetchAudio.test.ts
++++ b/app/src/playback/automix/fetchAudio.test.ts
+@@ -43,6 +43,7 @@ vi.mock('@/playback/youtube/resolver', () => {
+     resolvePlayer: (...args: unknown[]) => mockResolvePlayer(...args),
+     excludeClient: (...args: unknown[]) => mockExcludeClient(...args),
+     playerRequest: (...args: unknown[]) => mockPlayerRequest(...args),
++    isDemoted: () => false,
+     usesWebPo: (client: string) => client === 'YTMUSIC' || client === 'WEB' || client === 'MWEB',
+   };
+ });
+diff --git a/app/src/playback/automix/fetchAudio.ts b/app/src/playback/automix/fetchAudio.ts
+index 2019c35..56a4de8 100644
+--- a/app/src/playback/automix/fetchAudio.ts
++++ b/app/src/playback/automix/fetchAudio.ts
+@@ -8,7 +8,7 @@ import { fetchManifestAudio } from '@/playback/manifestFile';
+ import { trackLog } from '@/playback/trackLog';
+ import { botguard } from '@/playback/youtube/botguard';
+ import { getInnertube, getSignedInnertube } from '@/playback/youtube/innertube';
+-import { excludeClient, playerRequest, resolvePlayer, UnplayableError, usesWebPo, type PlayerClientName, type ResolvedPlayer } from '@/playback/youtube/resolver';
++import { excludeClient, isDemoted, playerRequest, resolvePlayer, UnplayableError, usesWebPo, type PlayerClientName, type ResolvedPlayer } from '@/playback/youtube/resolver';
+ 
+ /**
+  * A picture wider than this is a music video; a square one is YouTube's art
+@@ -146,6 +146,7 @@ async function resolveDirectOrSabr(
+         break;
+       }
+ 
++      if (resolved.info.basic_info.is_live) throw new Error('a live broadcast has no whole file to read');
+       const format = pickDirectFormat(resolved.info, itag, preferM4a, maxBitrate);
+       if (format && resolved.yt.session.player) {
+         try {
+@@ -173,6 +174,8 @@ async function resolveDirectOrSabr(
+ 
+       if (resolved.info.streaming_data?.server_abr_streaming_url) {
+         sabrFallbacks.push(resolved);
++        // The only client left with direct URLs is cut off after the first megabyte here.
++        if (!attempt.signed && usesWebPo(resolved.client) && isDemoted('VISIONOS')) break;
+       }
+       if (itag !== undefined) break;
+       attempt.skip.add(resolved.client);
 diff --git a/app/src/playback/automix/index.ts b/app/src/playback/automix/index.ts
 index 2cf25ca..161b397 100644
 --- a/app/src/playback/automix/index.ts
@@ -2684,8 +2726,98 @@ index 2b0482f..68885e4 100644
  /** Runs [block], logging how long it took whatever the outcome (StreamResolver's `timed`). */
  export async function timed<T>(label: string, about: string | null, block: () => Promise<T>): Promise<T> {
    const start = performance.now();
+diff --git a/app/src/playback/youtube/ShakaPlayerAdapter.test.ts b/app/src/playback/youtube/ShakaPlayerAdapter.test.ts
+index 1405f5e..6369d2f 100644
+--- a/app/src/playback/youtube/ShakaPlayerAdapter.test.ts
++++ b/app/src/playback/youtube/ShakaPlayerAdapter.test.ts
+@@ -27,7 +27,7 @@ vi.mock('shaka-player/dist/shaka-player.compiled', () => ({
+ }));
+ 
+ import shaka from 'shaka-player/dist/shaka-player.compiled';
+-import { ShakaPlayerAdapter } from './ShakaPlayerAdapter';
++import { adapterFor, ShakaPlayerAdapter } from './ShakaPlayerAdapter';
+ 
+ function fakePlayer() {
+   const engine = {
+@@ -72,3 +72,14 @@ describe('ShakaPlayerAdapter scheme lifecycle', () => {
+     expect(schemes.get('https')?.plugin).toBe(shaka.net.HttpFetchPlugin.parse);
+   });
+ });
++
++describe('several players streaming at once', () => {
++  it('sends each request to the adapter that prepared it, and any other to the last one in', () => {
++    const all = new Map([['sabr-1', 'sound'], ['sabr-2', 'picture']]);
++    expect(adapterFor('https://r1.googlevideo.com/videoplayback?rn=3#sabr-1', all)).toBe('sound');
++    expect(adapterFor('https://r1.googlevideo.com/videoplayback?rn=3#sabr-2', all)).toBe('picture');
++    expect(adapterFor('https://r1.googlevideo.com/videoplayback?rn=3', all)).toBe('picture');
++    expect(adapterFor('https://r1.googlevideo.com/videoplayback?rn=3#sabr-9', all)).toBe('picture');
++    expect(adapterFor('https://r1.googlevideo.com/videoplayback', new Map())).toBeUndefined();
++  });
++});
+diff --git a/app/src/playback/youtube/ShakaPlayerAdapter.ts b/app/src/playback/youtube/ShakaPlayerAdapter.ts
+index 9117251..c5781f3 100644
+--- a/app/src/playback/youtube/ShakaPlayerAdapter.ts
++++ b/app/src/playback/youtube/ShakaPlayerAdapter.ts
+@@ -38,13 +38,24 @@ interface ShakaResponseArgs {
+   arrayBuffer?: Uint8Array | ArrayBuffer;
+ }
+ 
+-let activeAdapter: ShakaPlayerAdapter | null = null;
++/**
++ * Shaka's schemes are shared by every player on the page, and BitChord has several streaming at once:
++ * two decks through a crossfade, and a music video's picture. Each request carries, in its fragment
++ * (which never leaves the page), the adapter that prepared it; the last one in answers for the rest.
++ */
++const adapters = new Map<string, ShakaPlayerAdapter>();
++let nextAdapter = 0;
++
++export function adapterFor<T>(uri: string, all: ReadonlyMap<string, T>): T | undefined {
++  return all.get(/#(sabr-\d+)$/.exec(uri)?.[1] ?? '') ?? [...all.values()].at(-1);
++}
+ 
+ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
+   protected player: shaka.Player | null = null;
+   private requestMetadataManager?: RequestMetadataManager;
+   private cacheManager?: CacheManager;
+   private readonly abortControllers = new Set<AbortController>();
++  private readonly id = `sabr-${nextAdapter++}`;
+ 
+   private requestFilter?: (type: shaka.net.NetworkingEngine.RequestType, request: shaka.extern.Request, context?: shaka.extern.RequestContext) => Promise<void>;
+   private responseFilter?: (type: shaka.net.NetworkingEngine.RequestType, response: shaka.extern.Response, context?: shaka.extern.RequestContext) => Promise<void>;
+@@ -64,10 +75,10 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
+     if (!shaka.net.HttpFetchPlugin.isSupported())
+       throw new Error('The Fetch API is not supported in this browser.');
+ 
+-    activeAdapter = this;
++    adapters.set(this.id, this);
+     schemes.forEach((scheme) => {
+       networkingEngine.registerScheme(
+-        scheme, this.parseRequest.bind(this),
++        scheme, (uri, ...rest) => (adapterFor(uri, adapters) ?? this).parseRequest(uri, ...rest),
+         networkingEngine.PluginPriority.PREFERRED
+       );
+     });
+@@ -426,7 +437,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
+       });
+ 
+       if (modifiedRequest) {
+-        request.uris = modifiedRequest.url ? [ modifiedRequest.url ] : request.uris;
++        request.uris = modifiedRequest.url ? [ `${modifiedRequest.url.split('#')[0]}#${this.id}` ] : request.uris;
+         request.method = modifiedRequest.method || request.method;
+         request.headers = modifiedRequest.headers || request.headers;
+         request.body = modifiedRequest.body || request.body;
+@@ -499,8 +510,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
+         networkingEngine.unregisterResponseFilter(this.responseFilter);
+       }
+ 
+-      if (activeAdapter === this) {
+-        activeAdapter = null;
++      if (adapters.delete(this.id) && adapters.size === 0) {
+         shaka.net.NetworkingEngine.unregisterScheme('http');
+         shaka.net.NetworkingEngine.unregisterScheme('https');
+         shaka.net.NetworkingEngine.registerScheme(
 diff --git a/app/src/playback/youtube/engine.ts b/app/src/playback/youtube/engine.ts
-index 31617b1..9b67a9e 100644
+index 31617b1..497df69 100644
 --- a/app/src/playback/youtube/engine.ts
 +++ b/app/src/playback/youtube/engine.ts
 @@ -9,6 +9,8 @@ import { botguard } from './botguard';
@@ -2706,7 +2838,7 @@ index 31617b1..9b67a9e 100644
  import { mimeTypeFor, MEDIA_SCHEME, proxied } from '@/addons/media';
  import { addonStreamFor, clearAddonLookups, isAddonKey, streamForKey, type ResolvedAddonStream } from '@/addons/resolve';
  import { activeAddons, ensureAddonsLoaded, lengthSlackSec, useAddons } from '@/addons/store';
-@@ -38,7 +40,7 @@ import {
+@@ -38,12 +40,14 @@ import {
    useUpgrades,
    worthSwapping,
  } from '@/addons/upgrade';
@@ -2715,15 +2847,23 @@ index 31617b1..9b67a9e 100644
  import { premiumRouteActive } from './premium';
  import {
    CLIENT_ATTEMPTS,
-@@ -51,6 +53,7 @@ import {
+   usesWebPo,
+   excludeClient,
++  isDemoted,
++  noteRefusedMidSong,
+   playerRequest,
+   resolvePlayer,
+   UnplayableError,
+@@ -51,6 +55,8 @@ import {
    type ResolvedPlayer,
  } from './resolver';
  import { ShakaPlayerAdapter } from './ShakaPlayerAdapter';
++import { isRefusal } from './shakaHelpers';
 +import { STALL_MS, watchStall } from './stallWatch';
  
  /** What the engine knows about the track it loaded. */
  export interface LoadedTrack {
-@@ -101,6 +104,9 @@ export interface TrackMeta {
+@@ -101,6 +107,9 @@ export interface TrackMeta {
   */
  const LOOKUP_TIMEOUT_MS = 15_000;
  
@@ -2733,7 +2873,26 @@ index 31617b1..9b67a9e 100644
  export interface LoadOptions {
    startSec?: number;
    autoplay?: boolean;
-@@ -219,6 +225,7 @@ export class YouTubeEngine {
+@@ -133,6 +142,8 @@ const targetOf = (meta: TrackMeta) => ({ title: meta.title, artist: meta.artist,
+ export interface VideoStream {
+   videoId: string;
+   manifest: string;
++  /** For a picture that only comes over SABR: joins its session to the player, until the returned call. */
++  attach?: (player: shaka.Player) => Promise<() => void>;
+   /** Width over height of the largest rendition, e.g. 16/9. */
+   aspect: number;
+   /** Every height the response offers, largest first: what the quality switcher lists. */
+@@ -213,12 +224,15 @@ export class YouTubeEngine {
+   private loading = false;
+   private reverting = false;
+   private current: { videoId: string; client: PlayerClientName; signed: boolean } | null = null;
+-  /** The response the playing track streams from, when it has direct URLs; the video picture comes from it too. */
+-  private direct: ResolvedPlayer | null = null;
++  /** The response the playing track streams from; the video's picture starts from it too. */
++  private streaming: ResolvedPlayer | null = null;
++  /** Music videos whose picture wasn't served by its own URLs. */
++  private readonly pictureRefused = new Set<string>();
+   /** An addon stream is loaded: Shaka's requests go through bitchord-media:// (addons/media.ts). */
    private proxyMedia = false;
    /** The addon stream playing, for recovering from its failure. */
    private addonPlaying: { key: string; meta: TrackMeta | null; retried: boolean } | null = null;
@@ -2741,7 +2900,7 @@ index 31617b1..9b67a9e 100644
    /** A YouTube Music track playing YouTube's own copy: what a second look searches with, and the bitrate it has to beat. */
    private onYouTube: { videoId: string; meta: TrackMeta; kbps: number | null } | null = null;
    /** A local downloaded audio file is attached directly to this.audio (Shaka detached). */
-@@ -252,6 +259,9 @@ export class YouTubeEngine {
+@@ -252,6 +266,9 @@ export class YouTubeEngine {
    private trackAbort: AbortController | null = null;
    private preferredCodecs: string[];
  
@@ -2751,7 +2910,7 @@ index 31617b1..9b67a9e 100644
    /** Raised when a track can't be played at all, after every fallback. */
    onFatal: (videoId: string, message: string, permanent: boolean) => void = () => {};
    /** Raised when the engine moved a track to another client mid-playback. */
-@@ -382,6 +392,12 @@ export class YouTubeEngine {
+@@ -382,6 +399,12 @@ export class YouTubeEngine {
      // otherwise, which is Safari: unsupported, but it must not crash.
      const opus = typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported('audio/webm; codecs="opus"');
      this.preferredCodecs = opus ? ['opus', 'mp4a'] : ['mp4a'];
@@ -2764,7 +2923,7 @@ index 31617b1..9b67a9e 100644
    }
  
    private async ensurePlayer(): Promise<shaka.Player> {
-@@ -457,6 +473,7 @@ export class YouTubeEngine {
+@@ -457,6 +480,7 @@ export class YouTubeEngine {
    ): Promise<LoadedTrack> {
      const generation = ++this.generation;
      this.loading = true;
@@ -2772,7 +2931,7 @@ index 31617b1..9b67a9e 100644
      this.allowExclusive = allowExclusive;
      this.abandonTrack();
      const started = performance.now();
-@@ -661,10 +678,25 @@ export class YouTubeEngine {
+@@ -661,10 +685,25 @@ export class YouTubeEngine {
        }
        throw error;
      } finally {
@@ -2799,7 +2958,7 @@ index 31617b1..9b67a9e 100644
    private checkCurrent(generation: number) {
      if (generation !== this.generation) throw new SupersededError('Replaced by a newer load');
    }
-@@ -834,6 +866,7 @@ export class YouTubeEngine {
+@@ -834,6 +873,7 @@ export class YouTubeEngine {
    ): Promise<LoadedTrack> {
      const generation = ++this.generation;
      this.loading = true;
@@ -2807,15 +2966,19 @@ index 31617b1..9b67a9e 100644
      this.allowExclusive = allowExclusive;
      this.abandonTrack();
      try {
-@@ -886,6 +919,7 @@ export class YouTubeEngine {
-       this.direct = null;
+@@ -883,9 +923,10 @@ export class YouTubeEngine {
+       this.adapter?.dispose();
+       this.adapter = null;
+       this.current = null;
+-      this.direct = null;
++      this.streaming = null;
        this.onYouTube = null;
        this.addonPlaying = { key, meta, retried: false };
 +      this.addonFormat = stream.format;
  
        const nativeState = exclusive.state;
        const durationSec = meta?.durationSec ?? stream.durationSec ?? Math.round(nativeState.durationSec || 0);
-@@ -1041,6 +1075,43 @@ export class YouTubeEngine {
+@@ -1041,6 +1082,43 @@ export class YouTubeEngine {
      return swapped;
    }
  
@@ -2859,7 +3022,16 @@ index 31617b1..9b67a9e 100644
    /**
     * "Revert to original": the playing substitute back to YouTube's own
     * upload, where it is, and kept there (no lookup or second look) until the
-@@ -1099,6 +1170,7 @@ export class YouTubeEngine {
+@@ -1091,7 +1169,7 @@ export class YouTubeEngine {
+     this.adapter?.dispose();
+     this.adapter = null;
+     this.current = null;
+-    this.direct = null;
++    this.streaming = null;
+     // The SABR adapter's dispose() unregisters Shaka's http(s) schemes; the addon's go through ours too.
+     for (const scheme of ['http', 'https', MEDIA_SCHEME]) {
+       shaka.net.NetworkingEngine.registerScheme(scheme, shaka.net.HttpFetchPlugin.parse, shaka.net.NetworkingEngine.PluginPriority.FALLBACK);
+@@ -1099,6 +1177,7 @@ export class YouTubeEngine {
      this.proxyMedia = true;
      this.onYouTube = null;
      this.addonPlaying = { key, meta, retried: this.addonPlaying?.key === key ? this.addonPlaying.retried : false };
@@ -2867,7 +3039,43 @@ index 31617b1..9b67a9e 100644
      // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
      this.audio.muted = !autoplay;
  
-@@ -1388,7 +1460,7 @@ export class YouTubeEngine {
+@@ -1344,24 +1423,29 @@ export class YouTubeEngine {
+     this.adapter?.dispose();
+     this.adapter = null;
+     this.current = { videoId, client, signed };
+-    this.direct = null;
++    this.streaming = null;
+     this.proxyMedia = false;
+     this.addonPlaying = null;
+     // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
+     this.audio.muted = !autoplay;
+ 
+-    const direct = hasDirectAudio(info);
+-    const manifest = direct ? await this.directManifest(resolved) : await this.sabrManifest(player, resolved);
++    const live = liveManifest(info);
++    if (info.basic_info.is_live && !live) throw new Error('a live broadcast, and no playlist for it');
++    const direct = !!live || hasDirectAudio(info);
++    const manifest = live ? null : direct ? await this.directManifest(resolved) : await this.sabrManifest(player, resolved);
+     this.checkCurrent(generation);
+     const mode = direct ? 'direct' : 'SABR';
++    this.streaming = resolved;
+ 
+     await timed(`${client} ${mode} load`, videoId, () =>
+-      player.load(`data:application/dash+xml;base64,${btoa(manifest)}`, startSec, 'application/dash+xml'),
++      manifest === null
++        ? // A broadcast starts from now, wherever the queue had left it.
++          player.load(live!.url, null, live!.mime)
++        : player.load(`data:application/dash+xml;base64,${btoa(manifest)}`, startSec, 'application/dash+xml'),
+     );
+     this.checkCurrent(generation);
+-    const selected = this.selectAudio(player);
++    const selected = live ? selectLive(player) : this.selectAudio(player);
+     const format = `${selected.label} ${mode}`;
+-    if (direct) this.direct = resolved;
+ 
+     if (autoplay) {
+       this.audio.muted = false;
+@@ -1388,7 +1472,7 @@ export class YouTubeEngine {
        addon: null,
        format,
        stream: { ...selected.stats, mode },
@@ -2876,8 +3084,111 @@ index 31617b1..9b67a9e 100644
      };
    }
  
-@@ -1517,8 +1589,13 @@ export class YouTubeEngine {
+@@ -1435,35 +1519,81 @@ export class YouTubeEngine {
+    * manifest cut down to them.
+    */
+   async videoStream(height: number | null = null, maxHeight: number | null = null): Promise<VideoStream | null> {
+-    const resolved = this.direct;
++    const resolved = this.streaming;
+     if (!resolved) return null;
+     const { videoId, client, info } = resolved;
+-    const pictures = (info.streaming_data?.adaptive_formats ?? []).filter(
+-      (f) => f.has_video && !f.has_audio && f.width && f.height && (f.url || f.signature_cipher || f.cipher),
++    // A client that is cut off after its first megabyte has a second or two of picture to give.
++    const direct = hasDirectAudio(info) && !this.pictureRefused.has(videoId) && (usesWebPo(client) || !isDemoted(client));
++    const from = direct ? resolved : await this.sabrPicture(resolved);
++    const pictures = (from?.info.streaming_data?.adaptive_formats ?? []).filter(
++      (f) => f.has_video && !f.has_audio && f.width && f.height && (!direct || f.url || f.signature_cipher || f.cipher),
+     );
+     const largest = pictures.sort((a, b) => b.width! * b.height! - a.width! * a.height!)[0];
+-    if (!largest || largest.width! / largest.height! < MIN_VIDEO_ASPECT) return null;
++    if (!from || !largest || largest.width! / largest.height! < MIN_VIDEO_ASPECT) return null;
+     const heights = [...new Set(pictures.map((f) => f.height!))].sort((a, b) => b - a);
+     let wanted = height !== null && heights.includes(height) ? height : null;
+     if (wanted === null && maxHeight !== null && heights.length > 0) {
+       const capped = heights.filter((h) => h <= maxHeight);
+       wanted = capped.length > 0 ? capped[0]! : heights[heights.length - 1]!;
+     }
+-    const pot = usesWebPo(client) ? await botguard.mint(videoId) : undefined;
+-    const manifest = await info.toDash({
++    const pot = direct && usesWebPo(client) ? await botguard.mint(videoId) : undefined;
++    const manifest = await from.info.toDash({
+       // YouTube.js drops the formats this returns true for.
+       format_filter: (format) => !format.has_video || format.has_audio || (wanted !== null && format.height !== wanted),
+       url_transformer: (url) => {
+         if (pot) url.searchParams.set('pot', pot);
+         return url;
+       },
+-      manifest_options: { include_thumbnails: false },
++      manifest_options: { include_thumbnails: false, is_sabr: !direct },
      });
+-    return { videoId, manifest, aspect: largest.width! / largest.height!, heights };
++    return {
++      videoId,
++      manifest,
++      aspect: largest.width! / largest.height!,
++      heights,
++      ...(!direct && {
++        attach: async (player: shaka.Player) => {
++          const adapter = await this.sabrSession(player, from);
++          return () => adapter.dispose();
++        },
++      }),
++    };
++  }
++
++  /** googlevideo refused the picture's own URLs: from now on this video's come over SABR. */
++  refusePicture(videoId: string): boolean {
++    const resolved = this.streaming;
++    if (resolved?.videoId !== videoId || !hasDirectAudio(resolved.info) || this.pictureRefused.has(videoId)) return false;
++    trackLog.w(`${resolved.client} refused the picture; asking for it over SABR`, videoId);
++    this.pictureRefused.add(videoId);
++    if (!resolved.signed && !usesWebPo(resolved.client)) noteRefusedMidSong(resolved.client, videoId);
++    return true;
++  }
++
++  /**
++   * A player response of the picture's own to stream over SABR: the sound's session counts its
++   * requests and carries its own cookie, and two players can't share one.
++   */
++  private async sabrPicture({ videoId, client, info, yt, signed }: ResolvedPlayer): Promise<ResolvedPlayer | null> {
++    // A square one is a song's art track: nothing to ask for.
++    const widest = Math.max(0, ...(info.streaming_data?.adaptive_formats ?? []).map((f) => (f.has_video && f.height ? f.width! / f.height : 0)));
++    if (widest > 0 && widest < MIN_VIDEO_ASPECT) return null;
++    const asking = usesWebPo(client) ? client : 'YTMUSIC';
++    const response = await playerRequest(yt, videoId, asking);
++    const own = new YT.VideoInfo([response], yt.actions, Utils.generateRandomString(16));
++    if (!own.streaming_data?.server_abr_streaming_url) return null;
++    return { videoId, client: asking, info: own, yt, signed };
+   }
+ 
+   /** The SABR session: googlevideo's adapter in front of Shaka (Kira, googlevideo's example). */
+-  private async sabrManifest(player: shaka.Player, { videoId, client, info, yt }: ResolvedPlayer): Promise<string> {
++  private async sabrManifest(player: shaka.Player, resolved: ResolvedPlayer): Promise<string> {
++    this.adapter = await this.sabrSession(player, resolved);
++    return resolved.info.toDash({
++      manifest_options: { is_sabr: true, captions_format: 'vtt', include_thumbnails: false },
++    });
++  }
++
++  private async sabrSession(player: shaka.Player, { videoId, client, info, yt }: ResolvedPlayer): Promise<SabrStreamingAdapter> {
+     const streaming = info.streaming_data!;
+     const sessionClient = yt.session.context.client;
+     // Kira and googlevideo's example describe the session's own client here.
+@@ -1506,19 +1636,20 @@ export class YouTubeEngine {
+     });
+ 
+     adapter.attach(player);
+-    this.adapter = adapter;
+ 
+     adapter.setStreamingURL(await yt.session.player!.decipher(streaming.server_abr_streaming_url));
+     adapter.setUstreamerConfig(info.player_config?.media_common_config.media_ustreamer_request_config?.video_playback_ustreamer_config);
+     adapter.setServerAbrFormats(streaming.adaptive_formats.map(buildSabrFormat));
+-
+-    return info.toDash({
+-      manifest_options: { is_sabr: true, captions_format: 'vtt', include_thumbnails: false },
+-    });
++    return adapter;
    }
  
 -  /** Picks Opus 251 (else AAC 140): the preferred codec's highest bitrate, avoiding DRC renditions. */
@@ -2891,7 +3202,7 @@ index 31617b1..9b67a9e 100644
      const tracks = player.getVariantTracks().filter((t) => !/drc/i.test(t.originalAudioId ?? ''));
      const statsOf = (t: shaka.extern.Track) => ({
        codec: codecName(t.audioCodec),
-@@ -1528,9 +1605,8 @@ export class YouTubeEngine {
+@@ -1528,9 +1659,8 @@ export class YouTubeEngine {
        channels: t.channelsCount,
      });
      for (const codec of this.preferredCodecs) {
@@ -2903,15 +3214,76 @@ index 31617b1..9b67a9e 100644
        if (best) {
          if (!best.active) player.selectVariantTrack(best, true);
          const itag = (best.originalAudioId ?? '').split('-')[0];
-@@ -1581,6 +1657,8 @@ export class YouTubeEngine {
+@@ -1581,6 +1711,11 @@ export class YouTubeEngine {
      // Recover once per track and client; later errors from the same stream are echoes.
      this.current = null;
      excludeClient(current.videoId, current.client, `stream error ${error.code}`, current.signed);
 +    // A client with no token of its own is refused for the visitor it speaks for.
-+    if (!current.signed && !usesWebPo(current.client)) void visitorRefused();
++    if (!current.signed && !usesWebPo(current.client)) {
++      void visitorRefused();
++      noteRefusedMidSong(current.client, current.videoId);
++    }
      const resumeAt = this.audio.currentTime;
      const wasPlaying = !this.audio.paused;
      this.load(current.videoId, { startSec: resumeAt, autoplay: wasPlaying })
+@@ -1619,7 +1754,7 @@ export class YouTubeEngine {
+     this.adapter?.dispose();
+     this.adapter = null;
+     this.current = null;
+-    this.direct = null;
++    this.streaming = null;
+     this.proxyMedia = false;
+     this.addonPlaying = null;
+     this.onYouTube = null;
+@@ -1723,7 +1858,7 @@ export class YouTubeEngine {
+     this.allowExclusive = true;
+     this.abandonTrack();
+     this.current = null;
+-    this.direct = null;
++    this.streaming = null;
+     this.addonPlaying = null;
+     await this.clearExclusiveSessionAsync();
+     this.audio.muted = false;
+@@ -1753,16 +1888,31 @@ function codecName(codec: string | null): string | null {
+ }
+ 
+ /** Whether the response carries audio URLs to fetch directly (VISIONOS does; the web clients only offer SABR). */
+-function hasDirectAudio(info: YT.VideoInfo): boolean {
+-  return !!info.streaming_data?.adaptive_formats.some((f) => f.has_audio && !f.has_video && (f.url || f.signature_cipher || f.cipher));
++/** A broadcast on the air has no files to read by range: YouTube gives a playlist that grows instead. */
++function liveManifest(info: YT.VideoInfo): { url: string; mime: string } | null {
++  if (!info.basic_info.is_live) return null;
++  const { hls_manifest_url: hls, dash_manifest_url: dash } = info.streaming_data ?? {};
++  if (hls) return { url: hls, mime: 'application/x-mpegurl' };
++  if (dash) return { url: dash, mime: 'application/dash+xml' };
++  return null;
+ }
+ 
+-/** googlevideo saying no to this client, as opposed to pacing or a network blip. */
+-function isRefusal(error: shaka.util.Error): boolean {
+-  const status = error.data?.[1];
+-  if (error.code === shaka.util.Error.Code.BAD_HTTP_STATUS && (status === 401 || status === 403)) return true;
+-  // The adapter's "Server streaming error": stream protection status 3, a token is required.
+-  return error.code === shaka.util.Error.Code.HTTP_ERROR && error.data?.[0] === 'Server streaming error';
++/**
++ * A broadcast's sound comes with its picture, which nobody sees here. The smallest rendition with the
++ * full sound (AAC LC; the ones under it carry a thinner HE-AAC) is a tenth of the largest.
++ */
++function selectLive(player: shaka.Player): { label: string; stats: Omit<StreamStats, 'mode'> } {
++  const tracks = player.getVariantTracks().sort((a, b) => a.bandwidth - b.bandwidth);
++  const pick = tracks.find((t) => t.audioCodec === 'mp4a.40.2') ?? tracks[0];
++  if (pick && !pick.active) player.selectVariantTrack(pick, true);
++  return {
++    label: `live ${pick?.audioCodec ?? '?'} in ${Math.round((pick?.bandwidth ?? 0) / 1000)}kbps`,
++    stats: { codec: codecName(pick?.audioCodec ?? null), itag: null, bitrateKbps: null, sampleRateHz: pick?.audioSamplingRate ?? null, channels: pick?.channelsCount ?? null },
++  };
++}
++
++function hasDirectAudio(info: YT.VideoInfo): boolean {
++  return !!info.streaming_data?.adaptive_formats.some((f) => f.has_audio && !f.has_video && (f.url || f.signature_cipher || f.cipher));
+ }
+ 
+ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 diff --git a/app/src/playback/youtube/innertube.ts b/app/src/playback/youtube/innertube.ts
 index e5a4464..d0a0ec3 100644
 --- a/app/src/playback/youtube/innertube.ts
@@ -3000,7 +3372,7 @@ index 535689a..52b7289 100644
 +  return useYoutubePremium.getState().enabled && youtubeMaxKbps() === null && ytAuthSnapshot().signedIn;
  }
 diff --git a/app/src/playback/youtube/resolver.ts b/app/src/playback/youtube/resolver.ts
-index 469b19c..5e4f5d2 100644
+index 469b19c..2fb0c88 100644
 --- a/app/src/playback/youtube/resolver.ts
 +++ b/app/src/playback/youtube/resolver.ts
 @@ -1,4 +1,5 @@
@@ -3009,7 +3381,74 @@ index 469b19c..5e4f5d2 100644
  import { trackLog } from '../trackLog';
  import { botguard } from './botguard';
  
-@@ -181,7 +182,7 @@ export async function playerRequest(
+@@ -114,6 +115,57 @@ export function excludeClient(videoId: string, client: PlayerClientName, why: st
+   entries.set(client, Date.now() + EXCLUDE_MS);
+ }
+ 
++// ---- Clients refused in the middle of songs ---------------------------------------
++
++const REFUSED_KEY = 'bitchord:youtube:refused-mid-song';
++/** Two songs, not one: a single refusal can be that song's, or a moment's. */
++const SONGS_BEFORE_DEMOTION = 2;
++const SONGS_COUNTED_FOR_MS = 24 * 3_600_000;
++const DEMOTED_FOR_MS = 7 * 24 * 3_600_000;
++
++interface Refused {
++  songs: { id: string; at: number }[];
++  until: number;
++}
++
++function refusedClients(): Partial<Record<PlayerClientName, Refused>> {
++  try {
++    const saved: unknown = JSON.parse(localStorage.getItem(REFUSED_KEY) ?? '{}');
++    return saved && typeof saved === 'object' ? (saved as Partial<Record<PlayerClientName, Refused>>) : {};
++  } catch {
++    return {};
++  }
++}
++
++/**
++ * On some connections YouTube lets a client start every song and cuts it off after its first
++ * megabyte. The song goes on through another client, with a gap; once it has happened to
++ * [SONGS_BEFORE_DEMOTION] songs, the others go first and there is no gap to hear.
++ */
++export function noteRefusedMidSong(client: PlayerClientName, videoId: string, now = Date.now()) {
++  const all = refusedClients();
++  const before = all[client];
++  const songs = [...(before?.songs ?? []).filter((s) => s.id !== videoId && now - s.at < SONGS_COUNTED_FOR_MS), { id: videoId, at: now }].slice(-SONGS_BEFORE_DEMOTION);
++  const demoted = songs.length >= SONGS_BEFORE_DEMOTION;
++  if (demoted && !isDemoted(client, now)) trackLog.w(`${client} is cut off mid-song on this connection: the other clients go first for a week`, videoId);
++  all[client] = { songs, until: demoted ? now + DEMOTED_FOR_MS : (before?.until ?? 0) };
++  try {
++    localStorage.setItem(REFUSED_KEY, JSON.stringify(all));
++  } catch {
++    // Remembered for nothing, then: each song recovers by itself.
++  }
++}
++
++export function isDemoted(client: PlayerClientName, now = Date.now()): boolean {
++  return (refusedClients()[client]?.until ?? 0) > now;
++}
++
++/** The first client that plays songs to the end goes in front; the rest keep their order. */
++function trustedFirst(order: readonly PlayerClientName[]): readonly PlayerClientName[] {
++  const first = order.find((client) => !isDemoted(client));
++  return first ? [first, ...order.filter((client) => client !== first)] : order;
++}
++
+ /** Debug override (Debug page): localStorage "bitchord:debug:clients" = "YTMUSIC,WEB". */
+ export const DEBUG_CLIENTS_KEY = 'bitchord:debug:clients';
+ 
+@@ -122,7 +174,7 @@ function clientOrder(): readonly PlayerClientName[] {
+     ?.split(',')
+     .map((c) => c.trim())
+     .filter((c): c is PlayerClientName => (CLIENT_ORDER as readonly string[]).includes(c));
+-  return forced?.length ? forced : CLIENT_ORDER;
++  return forced?.length ? forced : trustedFirst(CLIENT_ORDER);
+ }
+ 
+ /**
+@@ -181,7 +233,7 @@ export async function playerRequest(
  }
  
  /** Why a playability status is a verdict on the track rather than on the client, or null if it isn't. */
@@ -3018,7 +3457,7 @@ index 469b19c..5e4f5d2 100644
  
  function permanentReason(status: string | undefined, reason: string | undefined, signedIn: boolean): string | null {
    const text = (reason ?? '').toLowerCase();
-@@ -190,14 +191,24 @@ function permanentReason(status: string | undefined, reason: string | undefined,
+@@ -190,14 +242,24 @@ function permanentReason(status: string | undefined, reason: string | undefined,
        ? 'YouTube won’t serve this age-restricted track to this account. Check the account’s age is verified on YouTube.'
        : 'This track is age-restricted. Sign in to YouTube Music in this browser to play it.';
    }
@@ -3047,7 +3486,7 @@ index 469b19c..5e4f5d2 100644
  /**
   * Walks the clients until one answers OK. Each refusal is logged; if every
   * client refuses for a reason that is about the track, the verdict is
-@@ -231,7 +242,9 @@ export async function resolvePlayer(
+@@ -231,7 +293,9 @@ export async function resolvePlayer(
        const streaming = info.streaming_data;
        const playable = !!streaming?.server_abr_streaming_url || !!streaming?.adaptive_formats.some((f) => f.has_audio && !f.has_video);
        if (status === 'OK' && playable) {
@@ -3058,23 +3497,84 @@ index 469b19c..5e4f5d2 100644
          return { videoId, client, info, yt, signed };
        }
        const reason = info.playability_status?.reason ?? (status === 'OK' ? 'no audio stream in the response' : status ?? 'no status');
+diff --git a/app/src/playback/youtube/shakaHelpers.ts b/app/src/playback/youtube/shakaHelpers.ts
+index ccac6d1..3e77607 100644
+--- a/app/src/playback/youtube/shakaHelpers.ts
++++ b/app/src/playback/youtube/shakaHelpers.ts
+@@ -76,3 +76,11 @@ export function makeResponse(
+     responseURL || uri,
+   );
+ }
++
++/** googlevideo saying no to this client, as opposed to pacing or a network blip. */
++export function isRefusal(error: shaka.util.Error): boolean {
++  const status = error.data?.[1];
++  if (error.code === shaka.util.Error.Code.BAD_HTTP_STATUS && (status === 401 || status === 403)) return true;
++  // The adapter's "Server streaming error": stream protection status 3, a token is required.
++  return error.code === shaka.util.Error.Code.HTTP_ERROR && error.data?.[0] === 'Server streaming error';
++}
 diff --git a/app/src/playback/youtube/videoDeck.ts b/app/src/playback/youtube/videoDeck.ts
-index 90a2745..9225874 100644
+index 90a2745..b42675c 100644
 --- a/app/src/playback/youtube/videoDeck.ts
 +++ b/app/src/playback/youtube/videoDeck.ts
-@@ -1,6 +1,6 @@
+@@ -1,7 +1,8 @@
  import shaka from 'shaka-player/dist/shaka-player.compiled';
  import { collectGarbage } from '@/lib/gc';
 -import { getVideoElement, qualityLabel, setVideoQuality, useVideo, type VideoQuality } from '@/state/video';
 +import { getVideoElement, pictureStarted, qualityLabel, setVideoQuality, useVideo, type VideoQuality } from '@/state/video';
  import { trackLog } from '../trackLog';
++import { isRefusal } from './shakaHelpers';
  import type { YouTubeEngine } from './engine';
  
-@@ -161,7 +161,13 @@ async function refresh(): Promise<void> {
+ /**
+@@ -35,6 +36,8 @@ let source: { engine: YouTubeEngine; audio: HTMLAudioElement } | null = null;
+ let loaded: string | null = null;
+ let loadedQuality: VideoQuality | null = null;
+ let loadedMini: boolean | null = null;
++/** Ends the SABR session of the loaded picture, when that is how it comes. */
++let endSession: (() => void) | null = null;
+ let generation = 0;
+ let timer: ReturnType<typeof setInterval> | null = null;
+ let listening: HTMLAudioElement | null = null;
+@@ -59,7 +62,12 @@ async function ensurePlayer(): Promise<shaka.Player> {
+   await created.attach(getVideoElement());
+   created.addEventListener('error', (event) => {
+     const error = (event as unknown as { detail: shaka.util.Error }).detail;
+-    trackLog.d(`video: Shaka error ${error.code} (severity ${error.severity})`, loaded);
++    trackLog.d(`video: Shaka error ${error.code} (severity ${error.severity}) ${error.data?.filter((d: unknown) => typeof d !== 'object').join(' ').slice(0, 200) ?? ''}`, loaded);
++    if (error.severity === shaka.util.Error.Severity.CRITICAL && isRefusal(error) && loaded && source?.engine.refusePicture(loaded)) {
++      // Loaded again in place, over its last frame.
++      loadedQuality = null;
++      void refresh();
++    }
+   });
+   // Auto moves between renditions as it measures the connection; the switcher shows where it landed.
+   for (const event of ['adaptation', 'variantchanged'] as const) {
+@@ -152,7 +160,16 @@ async function refresh(): Promise<void> {
+   try {
+     const shakaPlayer = await ensurePlayer();
+     configureQuality(shakaPlayer, quality, miniOnly);
+-    await shakaPlayer.load(`data:application/dash+xml;base64,${btoa(stream.manifest)}`, resumeAt, 'application/dash+xml');
++    if (stream.attach) {
++      const end = await stream.attach(shakaPlayer);
++      if (run !== generation) {
++        end();
++        return;
++      }
++      endSession = end;
++    }
++    const at = stream.attach ? wanted!.audio.currentTime : resumeAt;
++    await shakaPlayer.load(`data:application/dash+xml;base64,${btoa(stream.manifest)}`, at, 'application/dash+xml');
+     if (run !== generation) return;
+     if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+       await new Promise<void>((resolve) => video.addEventListener('loadeddata', () => resolve(), { once: true }));
+@@ -160,8 +177,14 @@ async function refresh(): Promise<void> {
+     if (run !== generation) return;
      const active = shakaPlayer.getVariantTracks().find((t) => t.active);
      const label = miniOnly ? `mini ${active?.height ?? '?'}p` : quality === 'auto' ? 'auto' : qualityLabel(quality);
-     trackLog.i(`video: ${active?.height ?? '?'}p ${active?.videoCodec ?? ''} (${label})`, stream.videoId);
+-    trackLog.i(`video: ${active?.height ?? '?'}p ${active?.videoCodec ?? ''} (${label})`, stream.videoId);
 -    useVideo.setState({ videoId: stream.videoId, aspect: stream.aspect, heights: stream.heights, activeHeight: active?.height ?? null });
++    trackLog.i(`video: ${active?.height ?? '?'}p ${active?.videoCodec ?? ''} (${label}${stream.attach ? ', SABR' : ''})`, stream.videoId);
 +    useVideo.setState({
 +      videoId: stream.videoId,
 +      started: pictureStarted(wanted!.audio),
@@ -3085,7 +3585,7 @@ index 90a2745..9225874 100644
      sync();
      timer ??= setInterval(sync, SYNC_EVERY_MS);
    } catch (error) {
-@@ -170,7 +176,7 @@ async function refresh(): Promise<void> {
+@@ -170,7 +193,7 @@ async function refresh(): Promise<void> {
      loaded = null;
      loadedQuality = null;
      loadedMini = null;
@@ -3094,16 +3594,48 @@ index 90a2745..9225874 100644
      // A height this machine can't decode shouldn't cost the picture: back to Auto, which is H.264.
      if (!miniOnly && quality !== 'auto') {
        trackLog.w(`video: ${qualityLabel(quality)} wouldn't play; back to Auto`, stream.videoId);
-@@ -187,7 +193,7 @@ async function unload(keepPicture = false): Promise<void> {
+@@ -186,13 +209,17 @@ async function unload(keepPicture = false): Promise<void> {
+   loaded = null;
    loadedQuality = null;
    loadedMini = null;
++  if (keepPicture) holdLastFrame();
++  endSession?.();
++  endSession = null;
    if (!keepPicture) {
 -    useVideo.setState({ videoId: null, heights: [], activeHeight: null });
 +    useVideo.setState({ videoId: null, started: false, heights: [], activeHeight: null });
      if (player) {
        await player.destroy().catch(() => {});
        player = null;
-@@ -221,6 +227,7 @@ function sync() {
+     }
+     const video = getVideoElement();
++    video.removeAttribute('poster');
+     if (video.getAttribute('src') || video.src) {
+       video.removeAttribute('src');
+       video.load();
+@@ -203,6 +230,21 @@ async function unload(keepPicture = false): Promise<void> {
+   await player?.unload().catch(() => {});
+ }
+ 
++/** What is on screen stays there while the same picture loads again: an element with nothing loaded is black. */
++function holdLastFrame() {
++  const video = getVideoElement();
++  if (!video.videoWidth || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
++  const still = document.createElement('canvas');
++  still.width = video.videoWidth;
++  still.height = video.videoHeight;
++  try {
++    still.getContext('2d')?.drawImage(video, 0, 0);
++    video.poster = still.toDataURL('image/jpeg', 0.85);
++  } catch {
++    // Black for a moment, then.
++  }
++}
++
+ function listen(audio: HTMLAudioElement) {
+   if (listening === audio) return;
+   for (const type of ['play', 'pause', 'seeked', 'ratechange'] as const) {
+@@ -221,6 +263,7 @@ function sync() {
      if (!video.paused) video.pause();
      return;
    }
@@ -3630,6 +4162,43 @@ index 082a84f..dbdaaa8 100644
    const stated = linked?.artists.find((a) => a.id && isExactArtistMatch(a.name, credit.name));
    if (stated) return artistHref(stated.id)!;
    const found = await queryClient
+diff --git a/app/src/shell/useScrubber.ts b/app/src/shell/useScrubber.ts
+index 4f3a53b..eb969c0 100644
+--- a/app/src/shell/useScrubber.ts
++++ b/app/src/shell/useScrubber.ts
+@@ -60,6 +60,8 @@ export function useScrubber(pausedByHost = false, { hideTimestampsDuringMix = tr
+     let lastRemaining = '';
+     let lastMixActive = false;
+     const reducedMotion = prefersReducedMotion();
++    // A broadcast has no length to count down, and no beginning anyone heard.
++    const live = !!nowPlaying?.format?.startsWith('live ');
+     const draw = () => {
+       const duration =
+         audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (nowPlaying?.durationSec ?? 0);
+@@ -111,12 +113,12 @@ export function useScrubber(pausedByHost = false, { hideTimestampsDuringMix = tr
+         }
+         lastMixActive = mix.active;
+       }
+-      const nextElapsed = clock(time);
++      const nextElapsed = live ? '' : clock(time);
+       if (elapsed.current && nextElapsed !== lastElapsed) {
+         lastElapsed = nextElapsed;
+         elapsed.current.textContent = nextElapsed;
+       }
+-      const nextRemaining = `-${clock((duration || 0) - time)}`;
++      const nextRemaining = live ? 'On air' : `-${clock((duration || 0) - time)}`;
+       if (remaining.current && nextRemaining !== lastRemaining) {
+         lastRemaining = nextRemaining;
+         remaining.current.textContent = nextRemaining;
+@@ -162,7 +164,7 @@ export function useScrubber(pausedByHost = false, { hideTimestampsDuringMix = tr
+       audio.removeEventListener('seeked', onSeeked);
+       resetMixStyles();
+     };
+-  }, [status, deck, dragging, mixing, exclusiveActive, pausedByHost, hideTimestampsDuringMix, nowPlaying?.videoId, nowPlaying?.durationSec]);
++  }, [status, deck, dragging, mixing, exclusiveActive, pausedByHost, hideTimestampsDuringMix, nowPlaying?.videoId, nowPlaying?.durationSec, nowPlaying?.format]);
+ 
+   const fractionAt = (event: React.PointerEvent<HTMLElement>) => {
+     const rect = event.currentTarget.getBoundingClientRect();
 diff --git a/app/src/state/player.ts b/app/src/state/player.ts
 index 10bfb24..224575a 100644
 --- a/app/src/state/player.ts
