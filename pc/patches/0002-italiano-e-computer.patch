@@ -316,14 +316,15 @@ index 8727e22..9f89cf0 100644
    addonName: (s: AddonConfig) => s.label,
    clientFor: () => ({ manifest, search, clearCompletedTrackCalls: () => {} }),
 diff --git a/app/src/addons/resolve.ts b/app/src/addons/resolve.ts
-index 36f92a7..823ab03 100644
+index 36f92a7..4afddf8 100644
 --- a/app/src/addons/resolve.ts
 +++ b/app/src/addons/resolve.ts
-@@ -1,9 +1,10 @@
+@@ -1,9 +1,11 @@
  import { queries, ranked, sharesArtist, withinSeconds, type MatchTarget } from '@/data/match/trackMatcher';
 +import { addonTier, withinBudget, type AddonTier } from '@/playback/quality';
  import { trackLog } from '@/playback/trackLog';
  import { AddonNotFound } from './client';
++import { flacSecondsOf } from './flacLength';
  import { formatOf, isBetter, isLossless, qualityTier, statesNothingLossy, summary, unplayable, type StreamFormat } from './format';
  import type { AddonStream, AddonTrack } from './models';
 -import { activeAddons, addonById, addonName, clientFor, ensureAddonsLoaded, lengthSlackSec, recordPolicy, useAddons, type AddonConfig } from './store';
@@ -331,7 +332,7 @@ index 36f92a7..823ab03 100644
  
  /**
   * From a queued track to an addon's copy of it (SourceResolver.kt). The
-@@ -102,7 +103,7 @@ function openable(source: AddonConfig, trackId: string, answer: AddonStream, url
+@@ -102,7 +104,7 @@ function openable(source: AddonConfig, trackId: string, answer: AddonStream, url
  }
  
  /** The stream for one of [source]'s own ids: `/stream`, else the search row's own URL (AddonSource.stream). */
@@ -340,7 +341,7 @@ index 36f92a7..823ab03 100644
    const name = addonName(source);
    const client = clientFor(source);
    const fromRow = () => {
-@@ -113,7 +114,7 @@ async function streamOf(source: AddonConfig, trackId: string, stereoOnly = false
+@@ -113,7 +115,7 @@ async function streamOf(source: AddonConfig, trackId: string, stereoOnly = false
    };
    let answer: AddonStream;
    try {
@@ -349,7 +350,39 @@ index 36f92a7..823ab03 100644
    } catch (error) {
      if (!(error instanceof AddonNotFound)) trackLog.w(`${name}: stream failed for ${trackId}: ${describe(error)}`);
      return fromRow();
-@@ -176,8 +177,8 @@ async function downloadPermitted(source: AddonConfig): Promise<boolean> {
+@@ -172,12 +174,40 @@ async function downloadPermitted(source: AddonConfig): Promise<boolean> {
+   }
+ }
+ 
++/** Rows with no stated length whose files are opened to read it: the best two, a request each. */
++const MEASURED_ROWS = 2;
++
++/** The first of [unmeasured] whose FLAC says it lasts as long as [target], give or take [slack] seconds. */
++async function measuredStream(
++  source: AddonConfig,
++  unmeasured: AddonTrack[],
++  target: MatchTarget,
++  slack: number,
++  opts: { tier: AddonTier; forDownload?: boolean },
++  signal: AbortSignal | undefined,
++): Promise<ResolvedAddonStream | null> {
++  const name = addonName(source);
++  for (const match of preferred(unmeasured, target, SAME_RECORDING_SEC).slice(0, MEASURED_ROWS)) {
++    if (signal?.aborted) return null;
++    const stream = await streamOf(source, match.id, opts.tier);
++    if (!stream || !withinBudget(stream.format, opts.tier)) continue;
++    const durationSec = stream.transport || isLossless(stream.format) !== true ? null : await flacSecondsOf(stream.url, signal);
++    if (durationSec != null && withinSeconds({ ...candidate(match), durationSec }, target, slack)) {
++      trackLog.d(`${name} matched '${match.title}' by '${match.artist}' (${durationSec}s by its file) → ${summary(stream.format)}`);
++      return { ...stream, durationSec };
++    }
++    const said = durationSec == null ? `doesn't say it (${summary(stream.format)})` : `lasts ${durationSec}s, not ${target.durationSec}s`;
++    trackLog.d(`${name}: '${match.title}' states no length and its file ${said}`);
++  }
++  return null;
++}
++
+ /** One addon's copy of [target], held to the direct-stream bar (SourceResolver.matchAndStream + streamBest). */
  async function matchAndStream(
    source: AddonConfig,
    target: MatchTarget,
@@ -360,7 +393,7 @@ index 36f92a7..823ab03 100644
  ): Promise<ResolvedAddonStream | null> {
    const client = clientFor(source);
    const name = addonName(source);
-@@ -187,7 +188,7 @@ async function matchAndStream(
+@@ -187,7 +217,7 @@ async function matchAndStream(
      if (signal?.aborted) return null;
      let found: AddonTrack[];
      try {
@@ -369,7 +402,20 @@ index 36f92a7..823ab03 100644
      } catch (error) {
        trackLog.w(`${name}: search failed: ${describe(error)}`);
        return null;
-@@ -211,12 +212,16 @@ async function matchAndStream(
+@@ -204,19 +234,29 @@ async function matchAndStream(
+       if (outside.length) {
+         trackLog.d(`${name}: ${outside.length} match(es) for '${target.title}' outside ±${slack}s of ${target.durationSec}s`);
+       }
++      const unmeasured = matches.filter((m) => m.durationSec == null);
+       matches = matches.filter((m) => withinSeconds(candidate(m), target, slack));
++      // An addon that names the song and not its length: the file itself can say it.
++      if (!matches.length && unmeasured.length) {
++        const found = await measuredStream(source, unmeasured, target, slack, opts, signal);
++        if (found) return found;
++      }
+     }
+     if (!matches.length) continue;
+ 
      let floor: ResolvedAddonStream | null = null;
      for (const match of preferred(matches, target, strict ? Math.max(SAME_RECORDING_SEC, slack) : SAME_RECORDING_SEC).slice(0, STREAM_ATTEMPTS)) {
        if (signal?.aborted) return null;
@@ -388,7 +434,7 @@ index 36f92a7..823ab03 100644
          trackLog.d(`${name} matched '${match.title}' by '${match.artist}' (${match.durationSec ?? '?'}s) → ${summary(served)}`);
          return stream;
        }
-@@ -246,15 +251,35 @@ export async function addonStreamFor(
+@@ -246,15 +286,35 @@ export async function addonStreamFor(
    }: { exclude?: string | null; forDownload?: boolean; requireLossless?: boolean } = {},
  ): Promise<ResolvedAddonStream | null> {
    await ensureAddonsLoaded();
@@ -428,7 +474,7 @@ index 36f92a7..823ab03 100644
    const answers: (ResolvedAddonStream | null | undefined)[] = sources.map(() => undefined);
    return new Promise((resolve) => {
      const settle = () => {
-@@ -281,13 +306,14 @@ export async function addonStreamFor(
+@@ -281,13 +341,14 @@ export async function addonStreamFor(
  export async function streamForKey(key: string, opts: { fresh?: boolean; forDownload?: boolean } = {}): Promise<ResolvedAddonStream | null> {
    await ensureAddonsLoaded();
    const parsed = parseTrackKey(key);
@@ -445,7 +491,7 @@ index 36f92a7..823ab03 100644
  }
  
  /** Rows for the Addons search: every enabled addon at once, each addon's rows in its own order. */
-@@ -318,10 +344,11 @@ export async function searchAddons(query: string): Promise<{ key: string; row: A
+@@ -318,10 +379,11 @@ export async function searchAddons(query: string): Promise<{ key: string; row: A
   */
  export async function warmAddonSearch(target: MatchTarget): Promise<void> {
    await ensureAddonsLoaded();
