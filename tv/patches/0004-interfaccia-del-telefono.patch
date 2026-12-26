@@ -40,7 +40,7 @@ index 9f46bbd..60546a8 100644
          // startup path: a save interrupted by process death, or a re-download
          // whose directory moved, leaves the whole package — segments, lyrics
 diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
-index cf1df44..ef5ad5b 100644
+index cf1df44..b63876e 100644
 --- a/app/src/main/java/com/music/bitchord/MainActivity.kt
 +++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
 @@ -1,5 +1,17 @@
@@ -91,7 +91,7 @@ index cf1df44..ef5ad5b 100644
  import com.music.bitchord.data.model.UserPlaylist
  import com.music.bitchord.data.model.EntityType
  import com.music.bitchord.data.model.SearchHistoryEntity
-@@ -180,11 +193,26 @@ import com.music.bitchord.ui.components.handleDacVolumeKey
+@@ -180,11 +193,27 @@ import com.music.bitchord.ui.components.handleDacVolumeKey
  import com.music.bitchord.ui.components.VolumeHud
  import com.music.bitchord.ui.navigation.AppDestination
  import com.music.bitchord.ui.navigation.AppRoute
@@ -110,6 +110,7 @@ index cf1df44..ef5ad5b 100644
 +import com.music.bitchord.ui.screens.TabLayoutScreen
 +import com.music.bitchord.ui.screens.arranged
 +import com.music.bitchord.ui.screens.rememberHomeRows
++import com.music.bitchord.ui.screens.rememberPinnedShelf
 +import com.music.bitchord.ui.screens.rememberTabLayout
 +import com.music.bitchord.ui.components.ListeningQuizHost
 +import com.music.bitchord.ui.screens.AiPlaylistActions
@@ -118,7 +119,7 @@ index cf1df44..ef5ad5b 100644
  import com.music.bitchord.ui.screens.DriveDevicesScreen
  import com.music.bitchord.ui.screens.DriveBackupAlerts
  import com.music.bitchord.ui.screens.DriveBackupAlertsHost
-@@ -220,7 +248,6 @@ import com.music.bitchord.playback.QueueBuilder
+@@ -220,7 +249,6 @@ import com.music.bitchord.playback.QueueBuilder
  import com.music.bitchord.playback.QueueCoordinator
  import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
  import com.music.bitchord.playback.QueueShuffle
@@ -126,7 +127,7 @@ index cf1df44..ef5ad5b 100644
  import com.music.bitchord.ui.screens.isSpeedDialSource
  import com.music.bitchord.playback.QueueSource
  import com.music.bitchord.playback.cast.CastController
-@@ -277,6 +304,7 @@ import androidx.media3.session.MediaController
+@@ -277,6 +305,7 @@ import androidx.media3.session.MediaController
  import com.music.bitchord.playback.QualityUpgrade
  import com.music.bitchord.playback.rememberMediaController
  import com.music.bitchord.playback.rememberPlayerState
@@ -134,7 +135,7 @@ index cf1df44..ef5ad5b 100644
  import com.music.bitchord.playback.setQueueDragActive
  import com.music.bitchord.ui.MainViewModel
  import com.music.bitchord.ui.SearchSource
-@@ -320,7 +348,6 @@ import com.music.bitchord.ui.components.topBarContentPadding
+@@ -320,7 +349,6 @@ import com.music.bitchord.ui.components.topBarContentPadding
  import com.music.bitchord.ui.components.topBarHeight
  import com.music.bitchord.ui.components.AppLanguageDialog
  import com.music.bitchord.ui.components.TranslationLanguageDialog
@@ -142,7 +143,7 @@ index cf1df44..ef5ad5b 100644
  import com.music.bitchord.ui.components.LyricsSourcesDialog
  import com.music.bitchord.ui.components.ServerEditorHost
  import com.music.bitchord.ui.components.UpdateAvailableDialog
-@@ -395,6 +422,7 @@ import com.music.bitchord.ui.replay.ReplayShareSheet
+@@ -395,6 +423,7 @@ import com.music.bitchord.ui.replay.ReplayShareSheet
  import com.music.bitchord.ui.replay.ReplayStories
  import com.music.bitchord.ui.replay.ReplayStoryPage
  import com.music.bitchord.ui.replay.rememberReplayState
@@ -150,7 +151,7 @@ index cf1df44..ef5ad5b 100644
  import com.music.bitchord.ui.theme.BitChordTheme
  import com.music.bitchord.ui.theme.rememberArtworkPalette
  import com.music.bitchord.data.canvas.AppleArtistArtRepository
-@@ -453,7 +481,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
+@@ -453,7 +482,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
      if (continuation == null) songs else emptyList()
  
  
@@ -159,7 +160,7 @@ index cf1df44..ef5ad5b 100644
      override fun onCreate(savedInstanceState: Bundle?) {
          super.onCreate(savedInstanceState)
          enableEdgeToEdge()
-@@ -479,7 +507,10 @@ class MainActivity : AppCompatActivity() {
+@@ -479,7 +508,10 @@ class MainActivity : AppCompatActivity() {
                  ThemeMode.LIGHT -> false
                  ThemeMode.DARK -> true
              }
@@ -171,7 +172,7 @@ index cf1df44..ef5ad5b 100644
                  // The glass surfaces sample this layer, and a layer records only
                  // what is drawn into it — which, for BitChord, is a page that
                  // paints no background of its own. Everywhere a page is not
-@@ -501,6 +532,7 @@ class MainActivity : AppCompatActivity() {
+@@ -501,6 +533,7 @@ class MainActivity : AppCompatActivity() {
                      LocalOverscrollFactory provides iosOverscrollFactory,
                      LocalLiquidGlassEnabled provides liquidGlassEnabled,
                      LocalAppBackdrop provides appBackdrop,
@@ -179,7 +180,7 @@ index cf1df44..ef5ad5b 100644
                  ) {
                  // The window's width, measured rather than asked for.
                  //
-@@ -615,6 +647,7 @@ private fun BitChordApp(
+@@ -615,6 +648,7 @@ private fun BitChordApp(
      LaunchedEffect(selectedTab) {
          if (selectedTab == TAB_EXPLORE) viewModel.onExploreShown()
      }
@@ -187,7 +188,7 @@ index cf1df44..ef5ad5b 100644
      /**
       * Whether the player's sheet is up. The player is always a full-screen
       * take-over raised over the page, on every window size — the library
-@@ -628,7 +661,7 @@ private fun BitChordApp(
+@@ -628,7 +662,7 @@ private fun BitChordApp(
      // The Top Picks and mood artwork loop forever; nobody sees it with the
      // app in the background or Now Playing pulled up over the page.
      val appForeground = com.music.bitchord.ui.rememberIsForeground()
@@ -196,7 +197,7 @@ index cf1df44..ef5ad5b 100644
      // Top Picks turns over each hour; coming back to the app after a
      // turn-over is an open too.
      LaunchedEffect(appForeground) {
-@@ -730,7 +763,6 @@ private fun BitChordApp(
+@@ -730,7 +764,6 @@ private fun BitChordApp(
      var editingSignatureApi by remember { mutableStateOf(false) }
      var librarySortMenuOpen by remember { mutableStateOf(false) }
      var showLyricsSources by remember { mutableStateOf(false) }
@@ -204,7 +205,7 @@ index cf1df44..ef5ad5b 100644
      var showAppLanguage by remember { mutableStateOf(false) }
      var showTranslationLanguage by remember { mutableStateOf(false) }
      var showAccountSelector by remember { mutableStateOf(false) }
-@@ -919,15 +951,17 @@ private fun BitChordApp(
+@@ -919,15 +952,17 @@ private fun BitChordApp(
      val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
      val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
      val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
@@ -226,7 +227,7 @@ index cf1df44..ef5ad5b 100644
          } else {
              homeState
          }
-@@ -943,9 +977,13 @@ private fun BitChordApp(
+@@ -943,9 +978,13 @@ private fun BitChordApp(
      val homeChipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
      val homeChipLoadingMore by viewModel.homeChipLoadingMore.collectAsStateWithLifecycle()
      // A chip's feed goes through the same video filter as the whole one.
@@ -242,7 +243,7 @@ index cf1df44..ef5ad5b 100644
      }
      val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
      val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
-@@ -973,7 +1011,10 @@ private fun BitChordApp(
+@@ -973,7 +1012,10 @@ private fun BitChordApp(
          }
      }
      val query by viewModel.query.collectAsStateWithLifecycle()
@@ -254,7 +255,7 @@ index cf1df44..ef5ad5b 100644
      val exploreState by viewModel.explore.collectAsStateWithLifecycle()
      val mixesState by viewModel.mixes.collectAsStateWithLifecycle()
      val selectedMoodGenre by viewModel.selectedMoodGenre.collectAsStateWithLifecycle()
-@@ -1304,15 +1345,15 @@ private fun BitChordApp(
+@@ -1304,15 +1346,15 @@ private fun BitChordApp(
          }
      }
  
@@ -277,7 +278,7 @@ index cf1df44..ef5ad5b 100644
      val currentListState = when (selectedTab) {
          TAB_HOME -> homeListState
          TAB_EXPLORE -> if (selectedMoodGenre == null) exploreListState else moodGenreListState
-@@ -1726,6 +1767,27 @@ private fun BitChordApp(
+@@ -1726,6 +1768,27 @@ private fun BitChordApp(
          }
      }
  
@@ -305,7 +306,7 @@ index cf1df44..ef5ad5b 100644
      /**
       * A song picked on its own — off a home card or a search hit — starts a
       * station rather than queueing the list it was shown in. Searching
-@@ -1893,58 +1955,6 @@ private fun BitChordApp(
+@@ -1893,58 +1956,6 @@ private fun BitChordApp(
              title,
          )
      }
@@ -364,7 +365,7 @@ index cf1df44..ef5ad5b 100644
      val addToQueue: (Song) -> Unit = { song ->
          scope.launch {
              if (refusedByHost()) return@launch
-@@ -1959,8 +1969,16 @@ private fun BitChordApp(
+@@ -1959,8 +1970,16 @@ private fun BitChordApp(
                      }
                  }
                  val current = it.currentMediaItem?.toSong()
@@ -383,7 +384,7 @@ index cf1df44..ef5ad5b 100644
                  val at = QueueCoordinator.findUserQueueInsertionIndex(
                      timeline = timeline,
                      currentIndex = it.currentMediaItemIndex,
-@@ -1989,8 +2007,16 @@ private fun BitChordApp(
+@@ -1989,8 +2008,16 @@ private fun BitChordApp(
                      }
                  }
                  val current = it.currentMediaItem?.toSong()
@@ -402,7 +403,7 @@ index cf1df44..ef5ad5b 100644
                  val at = QueueCoordinator.findUserQueueInsertionIndex(
                      timeline = timeline,
                      currentIndex = it.currentMediaItemIndex,
-@@ -2096,7 +2122,7 @@ private fun BitChordApp(
+@@ -2096,7 +2123,7 @@ private fun BitChordApp(
                      // never gets round to it.
                      play(songs, 0)
                  } else {
@@ -411,7 +412,7 @@ index cf1df44..ef5ad5b 100644
                          val upcoming = (c.mediaItemCount - (c.currentMediaItemIndex + 1)).coerceAtLeast(0)
                          val slotsLeft = (25 - upcoming).coerceAtLeast(0)
                          if (slotsLeft <= 0) {
-@@ -2107,8 +2133,16 @@ private fun BitChordApp(
+@@ -2107,8 +2134,16 @@ private fun BitChordApp(
                      } else {
                          songs
                      }
@@ -430,7 +431,16 @@ index cf1df44..ef5ad5b 100644
                      val at = QueueCoordinator.findUserQueueInsertionIndex(
                          timeline = timeline,
                          currentIndex = c.currentMediaItemIndex,
-@@ -3106,6 +3140,16 @@ private fun BitChordApp(
+@@ -2239,7 +2274,7 @@ private fun BitChordApp(
+     val onBrowseLongPress: (ShelfItem) -> Unit = { item ->
+         val id = item.browseId
+         val type = id?.let { viewModel.browseTypeOf(it) }
+-        if (id != null && type != BrowseType.ARTIST) {
++        if (id != null) {
+             openBrowseMenu(
+                 BrowseTarget(
+                     browseId = id,
+@@ -3106,6 +3141,16 @@ private fun BitChordApp(
          // drawn over a page, then the alerts drawn over everything. Each sheet
          // and dialog further down registers its own handler as it opens, and
          // so outranks all of these while it is up.
@@ -447,7 +457,7 @@ index cf1df44..ef5ad5b 100644
          BackHandler(enabled = canGoBack, onBack = goBack)
          // Replay's stories and its share sheet are drawn over everything, and
          // unwind in the order they were opened. Only while there is a summary
-@@ -3140,6 +3184,7 @@ private fun BitChordApp(
+@@ -3140,6 +3185,7 @@ private fun BitChordApp(
              Row(
                  Modifier
                      .fillMaxSize()
@@ -455,7 +465,7 @@ index cf1df44..ef5ad5b 100644
                      .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
              ) {
                  Box(Modifier.weight(1f).fillMaxHeight()) {
-@@ -3188,6 +3233,7 @@ private fun BitChordApp(
+@@ -3188,6 +3234,7 @@ private fun BitChordApp(
                              }
                          },
                          modifier = Modifier
@@ -463,7 +473,7 @@ index cf1df44..ef5ad5b 100644
                              .hazeSource(hazeState)
                              .then(
                                  if (glassActive) {
-@@ -3372,6 +3418,29 @@ private fun BitChordApp(
+@@ -3372,6 +3419,29 @@ private fun BitChordApp(
                                  WearOsScreen(contentPadding = listPadding)
                              } else if (pageRoute == AppRoute.Connect) {
                                  com.music.bitchord.ui.screens.ConnectScreen(contentPadding = listPadding)
@@ -493,7 +503,7 @@ index cf1df44..ef5ad5b 100644
                              } else if (pageRoute == AppRoute.DriveBackup) {
                                  DriveBackupScreen(
                                      contentPadding = listPadding,
-@@ -3406,7 +3475,10 @@ private fun BitChordApp(
+@@ -3406,7 +3476,10 @@ private fun BitChordApp(
                                  EqualizerScreen(
                                      contentPadding = listPadding,
                                      onOpenPresets = { navigator.push(AppRoute.EqualizerPresets) },
@@ -504,7 +514,7 @@ index cf1df44..ef5ad5b 100644
                              } else if (pageRoute == AppRoute.EqualizerPresets) {
                                  EqualizerPresetPage(
                                      onChosen = { navigator.pop() },
-@@ -3435,14 +3507,17 @@ private fun BitChordApp(
+@@ -3435,14 +3508,17 @@ private fun BitChordApp(
                                      },
                                      onSignOut = { viewModel.signOut() },
                                      onAccountScrobbling = { navigator.push(AppRoute.AccountScrobbling) },
@@ -523,15 +533,16 @@ index cf1df44..ef5ad5b 100644
                                      onTranslationLanguage = { showTranslationLanguage = true },
                                      onSources = { navigator.push(AppRoute.Sources) },
                                      onListenTogether = { navigator.push(AppRoute.ListenTogether) },
-@@ -3758,7 +3833,6 @@ private fun BitChordApp(
+@@ -3758,7 +3834,7 @@ private fun BitChordApp(
                                      artworkMotion = artworkMotion,
                                      replayYear = replayYearBadge,
                                      homeLayout = homeLayout,
 -                                    onSantaCapTap = playChristmas,
++                                    pinned = rememberPinnedShelf(),
                                      onTopPickLongPress = { pick ->
                                          pick.browseId?.let { browseId ->
                                              onShelfLongPress(
-@@ -3773,49 +3847,56 @@ private fun BitChordApp(
+@@ -3773,49 +3849,56 @@ private fun BitChordApp(
                                          }
                                      },
                                  )
@@ -629,7 +640,32 @@ index cf1df44..ef5ad5b 100644
                                  TAB_SEARCH -> SearchScreen(
                                      query = query,
                                      onQueryChange = viewModel::onQueryChange,
-@@ -3906,7 +3987,7 @@ private fun BitChordApp(
+@@ -3891,22 +3974,20 @@ private fun BitChordApp(
+                                     onBrowseLongPress = { item ->
+                                         // A search row does say what it is, so its own type is
+                                         // better than what the browse id can be read to mean.
+-                                        if (item.type != BrowseType.ARTIST) {
+-                                            openBrowseMenu(
+-                                                BrowseTarget(
+-                                                    browseId = item.browseId,
+-                                                    title = item.title,
+-                                                    subtitle = item.subtitle,
+-                                                    thumbnailUrl = item.thumbnailUrl,
+-                                                    type = item.type,
+-                                                    downloadId = downloadIdFor(item.browseId),
+-                                                ),
+-                                            )
+-                                        }
++                                        openBrowseMenu(
++                                            BrowseTarget(
++                                                browseId = item.browseId,
++                                                title = item.title,
++                                                subtitle = item.subtitle,
++                                                thumbnailUrl = item.thumbnailUrl,
++                                                type = item.type,
++                                                downloadId = downloadIdFor(item.browseId),
++                                            ),
++                                        )
                                      },
                                      history = searchHistory,
                                      suggestions = searchSuggestions,
@@ -758,7 +794,7 @@ index cf1df44..ef5ad5b 100644
  
          // ---- The page's still, for a menu hung over it ----
          // Taken as a ⋮ or ⋯ menu opens over a page, let go once it has played
-@@ -4844,6 +4938,13 @@ private fun BitChordApp(
+@@ -4844,6 +4938,14 @@ private fun BitChordApp(
                  likeStatus = likeStatusOf(song),
                  onPlayNext = { playNext(song); songActions = null },
                  onAddToQueue = { addToQueue(song); songActions = null },
@@ -769,10 +805,11 @@ index cf1df44..ef5ad5b 100644
 +                    showQueueNotice(context.getString(if (hide) R.string.song_hidden else R.string.song_unhidden))
 +                    songActions = null
 +                },
++                onHomePinned = { showQueueNotice(it); songActions = null },
                  onStartRadio = { startRadio(song); songActions = null },
                  // Stays open: the row it replaces itself with is the
                  // progress, and closing the sheet would hide the only
-@@ -5024,8 +5125,18 @@ private fun BitChordApp(
+@@ -5024,8 +5126,18 @@ private fun BitChordApp(
                  // this row to build a link from — SongActionsMenu already
                  // drops it for a local file via `isOffline`, this catches
                  // the rest.
@@ -793,7 +830,7 @@ index cf1df44..ef5ad5b 100644
                      {
                          songActions = null
                          scope.launch {
-@@ -5538,23 +5649,7 @@ private fun BitChordApp(
+@@ -5538,23 +5650,7 @@ private fun BitChordApp(
                  hazeState = hazeState,
                  signedIn = signedIn,
                  onImported = { title, privacy, songs ->
@@ -818,7 +855,7 @@ index cf1df44..ef5ad5b 100644
                  },
                  onDismiss = { showSpotifyImportDialog = false },
              )
-@@ -5700,7 +5795,7 @@ private fun BitChordApp(
+@@ -5700,7 +5796,7 @@ private fun BitChordApp(
                  // channel link, not a release, and nobody asked for it)
                  // and off anything with no real browse id behind it.
                  onShare = target.browseId
@@ -827,7 +864,15 @@ index cf1df44..ef5ad5b 100644
                      ?.let { id ->
                          {
                              val url = if (target.type == BrowseType.PLAYLIST) {
-@@ -5882,6 +5977,13 @@ private fun BitChordApp(
+@@ -5716,6 +5812,7 @@ private fun BitChordApp(
+                             browseActions = null
+                         }
+                     },
++                onHomePinned = { showQueueNotice(it); browseActions = null },
+                 isPinned = pinnableId != null && pinnableId in pinnedPlaylists,
+                 onTogglePin = pinnableId?.let { id ->
+                     {
+@@ -5882,6 +5979,13 @@ private fun BitChordApp(
  
          // ---- Google sign-in (full screen WebView) ----
          webSession?.let { mode ->
@@ -841,7 +886,7 @@ index cf1df44..ef5ad5b 100644
              BackHandler { webSession = null }
              // Raised by "Use this channel", read by the browser as "take the
              // session from the page as it now stands". A counter rather than a
-@@ -5987,16 +6089,6 @@ private fun BitChordApp(
+@@ -5987,16 +6091,6 @@ private fun BitChordApp(
              )
          }
  
@@ -858,7 +903,7 @@ index cf1df44..ef5ad5b 100644
          if (songSortMenuOpen) {
              BackHandler { songSortMenuOpen = false }
              FrostedSortMenu(
-@@ -6387,7 +6479,7 @@ private fun BitChordApp(
+@@ -6387,7 +6481,7 @@ private fun BitChordApp(
                      // Off the stored config, not the one this list opened with:
                      // a probe may have refreshed it since.
                      SourceRegistry.config(config.id)?.let {
@@ -867,7 +912,7 @@ index cf1df44..ef5ad5b 100644
                      }
                      choosingSourceQuality = null
                  },
-@@ -6649,7 +6741,8 @@ private fun FrostedMenuPanel(
+@@ -6649,7 +6743,8 @@ private fun FrostedMenuPanel(
                          )
                      },
                  )
@@ -877,7 +922,7 @@ index cf1df44..ef5ad5b 100644
          ) {
              Column(Modifier.padding(vertical = 8.dp), content = content)
          }
-@@ -7017,13 +7110,6 @@ private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
+@@ -7017,13 +7112,6 @@ private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
      )
  }
  
@@ -891,7 +936,7 @@ index cf1df44..ef5ad5b 100644
  /**
   * The stream ceiling addon rows in search are dimmed against. Collected rather
   * than read once, so they re-dim the moment the quality setting, the connection
-@@ -7037,76 +7123,3 @@ private fun collectAddonCeiling() = AppSettings.ceilingFor(
+@@ -7037,76 +7125,3 @@ private fun collectAddonCeiling() = AppSettings.ceilingFor(
      metered = AppSettings.meteredConnection.collectAsStateWithLifecycle().value,
      override = AppSettings.streamCeilingOverride.collectAsStateWithLifecycle().value,
  )
@@ -1377,12 +1422,123 @@ index 0000000..0360848
 +        is SearchResult.Browse -> false
 +    }
 +}
+diff --git a/app/src/main/java/com/music/bitchord/data/HomePins.kt b/app/src/main/java/com/music/bitchord/data/HomePins.kt
+new file mode 100644
+index 0000000..3d42993
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/data/HomePins.kt
+@@ -0,0 +1,105 @@
++package com.music.bitchord.data
++
++import com.music.bitchord.data.model.BrowseType
++import com.music.bitchord.data.model.HomeShelf
++import com.music.bitchord.data.model.ShelfItem
++import com.music.bitchord.data.model.Song
++import com.music.bitchord.data.settings.AppSettings
++import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
++import kotlinx.serialization.json.Json
++import kotlinx.serialization.json.JsonArray
++import kotlinx.serialization.json.JsonElement
++import kotlinx.serialization.json.JsonObject
++import kotlinx.serialization.json.JsonPrimitive
++import kotlinx.serialization.json.booleanOrNull
++import kotlinx.serialization.json.buildJsonObject
++import kotlinx.serialization.json.contentOrNull
++import kotlinx.serialization.json.put
++
++/**
++ * What is pinned to the top of Home from a song's or a card's menu, in the order it was pinned: the
++ * iPhone's HomePins.swift. The profile carries the list as Swift writes an enum, and the iPhone reads
++ * it all or nothing: only its two shapes may ever go in, and one this app can't open is kept as it came.
++ */
++object HomePins {
++
++    enum class Outcome { PINNED, UNPINNED, FULL }
++
++    /** A shelf's worth, with room for every kind. */
++    const val LIMIT = 20
++    private val OPENED = listOf("UC", "MPREb", "VL", "PL", "OLAK", SPOTIFY_PAGE_PREFIX)
++
++    @Volatile
++    private var read: Pair<String, List<ShelfItem>> = "" to emptyList()
++
++    /** The cards [text] holds that this app can open or play. */
++    fun cards(text: String = AppSettings.homePins.value): List<ShelfItem> {
++        read.let { (from, cards) -> if (from == text) return cards }
++        return stored(text).mapNotNull(::cardOf).distinctBy(::keyOf).also { read = text to it }
++    }
++
++    /** Home's shelf of them, or null with nothing pinned. */
++    fun shelf(title: String, text: String): HomeShelf? = cards(text).takeIf { it.isNotEmpty() }?.let { HomeShelf(title, it) }
++
++    fun canPin(browseId: String?): Boolean = browseId != null && OPENED.any(browseId::startsWith)
++
++    fun holds(item: ShelfItem, text: String = AppSettings.homePins.value): Boolean = cards(text).any { keyOf(it) == keyOf(item) }
++
++    /** Pins [item], or unpins it. Refused past the limit: a pin was made on purpose, so none is pushed out. */
++    fun toggle(item: ShelfItem, type: BrowseType = BrowseType.OTHER): Outcome {
++        val list = stored(AppSettings.homePins.value)
++        val others = list.filterNot { raw -> cardOf(raw)?.let(::keyOf) == keyOf(item) }
++        return when {
++            others.size < list.size -> Outcome.UNPINNED.also { keep(others) }
++            list.size >= LIMIT -> Outcome.FULL
++            else -> Outcome.PINNED.also { keep(list + storedOf(item, type)) }
++        }
++    }
++
++    fun cardOf(song: Song) = ShelfItem(song.title, song.artist, song.thumbnailUrl, song.videoId, browseId = null, isVideo = song.isVideo)
++
++    private fun keep(list: List<JsonElement>) = AppSettings.setHomePins(JsonArray(list).toString())
++
++    private fun stored(text: String): List<JsonElement> =
++        runCatching { Json.parseToJsonElement(text) as? JsonArray }.getOrNull().orEmpty()
++
++    /** A playlist is the same one with its "VL" and without. */
++    private fun keyOf(item: ShelfItem): String = item.videoId?.let { "track:$it" } ?: item.browseId.orEmpty().removePrefix("VL")
++
++    private fun cardOf(raw: JsonElement): ShelfItem? {
++        val page = raw.inside("page")
++        val held = page ?: raw.inside("track") ?: return null
++        val title = held.text("title") ?: return null
++        val browseId = page?.text("browseId")
++        val videoId = if (page == null) held.text("videoId")?.takeIf { it.isNotEmpty() } else null
++        if (videoId == null && !canPin(browseId)) return null
++        return ShelfItem(
++            title = title,
++            subtitle = held.text("subtitle").orEmpty(),
++            thumbnailUrl = held.text("thumbnailUrl"),
++            videoId = videoId,
++            browseId = browseId,
++            isVideo = videoId != null && (held["isVideo"] as? JsonPrimitive)?.booleanOrNull == true,
++        )
++    }
++
++    private fun storedOf(item: ShelfItem, type: BrowseType): JsonObject {
++        val held = buildJsonObject {
++            put("title", item.title)
++            put("subtitle", item.subtitle)
++            item.thumbnailUrl?.let { put("thumbnailUrl", it) }
++            if (item.videoId != null) {
++                put("videoId", item.videoId)
++                if (item.isVideo) put("isVideo", true)
++            } else {
++                put("browseId", item.browseId.orEmpty())
++                put("type", type.name)
++            }
++        }
++        return JsonObject(mapOf((if (item.videoId != null) "track" else "page") to JsonObject(mapOf("_0" to held))))
++    }
++
++    private fun JsonElement.inside(case: String): JsonObject? = ((this as? JsonObject)?.get(case) as? JsonObject)?.get("_0") as? JsonObject
++
++    private fun JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
++}
 diff --git a/app/src/main/java/com/music/bitchord/data/TabLayout.kt b/app/src/main/java/com/music/bitchord/data/TabLayout.kt
 new file mode 100644
-index 0000000..c10a44a
+index 0000000..3e7db8c
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/data/TabLayout.kt
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,113 @@
 +package com.music.bitchord.data
 +
 +import com.music.bitchord.data.model.MoodGenreSection
@@ -1414,7 +1570,7 @@ index 0000000..c10a44a
 +
 +    /** [shelves], the order of the feed's own rows, under the blocks above it. */
 +    fun homeRows(shelves: HomeLayout): HomeLayout = HomeLayout(
-+        home.mapNotNull { HOME[it.id] }.map { HomeSectionPref(it, "") } + shelves.sections.filter { HomeLayout.isShelfKey(it.key) },
++        home.mapNotNull { item -> HOME[item.id]?.let { HomeSectionPref(it, "", visible = item.id != PINNED || item.visible) } } + shelves.sections.filter { HomeLayout.isShelfKey(it.key) },
 +    )
 +
 +    val libraryBlocks: List<String> get() = library.filter { it.visible || it.id == ACCOUNT }.map { it.id }
@@ -1449,12 +1605,13 @@ index 0000000..c10a44a
 +        val REQUIRED = setOf(0, 3)
 +
 +        /** The iPhone's blocks of Home that this app has, under the feed's own rows. */
-+        val HOME = linkedMapOf("recents" to HomeLayout.RECENTS, "topPicks" to HomeLayout.TOP_PICKS, "moods" to HomeLayout.FIND_YOUR_MOOD)
++        val HOME = linkedMapOf(PINNED to HomeLayout.PINNED, "recents" to HomeLayout.RECENTS, "topPicks" to HomeLayout.TOP_PICKS, "moods" to HomeLayout.FIND_YOUR_MOOD)
 +
 +        /** Home's feed never ends: nothing under it would ever be reached. */
 +        const val FEED = "feed"
++        const val PINNED = "pinned"
 +        const val ACCOUNT = "account"
-+        private val HOME_BLOCKS = listOf("replay", "pinned", "recents", "topPicks", "moods", FEED)
++        private val HOME_BLOCKS = listOf("replay", PINNED, "recents", "topPicks", "moods", FEED)
 +        private val LIBRARY_BLOCKS = listOf("replay", "onDevice", ACCOUNT)
 +
 +        private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -4934,7 +5091,7 @@ index 0000000..b2ea2d2
 +}
 diff --git a/app/src/main/java/com/music/bitchord/data/profile/ProfileValues.kt b/app/src/main/java/com/music/bitchord/data/profile/ProfileValues.kt
 new file mode 100644
-index 0000000..c875bc0
+index 0000000..fd89272
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/data/profile/ProfileValues.kt
 @@ -0,0 +1,330 @@
@@ -5134,7 +5291,7 @@ index 0000000..c875bc0
 +        }
 +
 +        /** The iPhone's lists shared as they are, held here as the text inside them. */
-+        private val LISTS = setOf(AppSettings.KEY_HIDDEN_SONGS, AppSettings.KEY_TAB_LAYOUT)
++        private val LISTS = setOf(AppSettings.KEY_HIDDEN_SONGS, AppSettings.KEY_TAB_LAYOUT, AppSettings.KEY_HOME_PINS)
 +
 +        // ---- Coding ---------------------------------------------------------
 +
@@ -5477,7 +5634,7 @@ index 0000000..c7f4067
 +    }
 +}
 diff --git a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
-index 53f1189..e1dea3d 100644
+index 53f1189..c6a26ab 100644
 --- a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
 +++ b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
 @@ -1,5 +1,6 @@
@@ -5525,7 +5682,7 @@ index 53f1189..e1dea3d 100644
      /** Keep playing similar music once the queue runs out. */
      val autoplay = MutableStateFlow(true)
  
-@@ -620,6 +628,24 @@ object AppSettings {
+@@ -620,6 +628,27 @@ object AppSettings {
      /** Home's Recents shelf. */
      val hideRecents = MutableStateFlow(false)
  
@@ -5537,6 +5694,9 @@ index 53f1189..e1dea3d 100644
 +
 +    /** The tabs and the pages' sections as the listener arranged them, as the iPhone writes them: see TabLayout. */
 +    val tabLayout = MutableStateFlow("")
++
++    /** What is pinned to the top of Home, as the iPhone writes it: see [com.music.bitchord.data.HomePins]. */
++    val homePins = MutableStateFlow("")
 +
 +    /** The listening quiz was answered or skipped, on this device or another of the same profile. */
 +    val onboardingDone = MutableStateFlow(false)
@@ -5550,7 +5710,7 @@ index 53f1189..e1dea3d 100644
      /** Music videos come off the Home feed, along with any shelf left with nothing else on it. */
      val hideHomeVideos = MutableStateFlow(false)
  
-@@ -1108,7 +1134,14 @@ object AppSettings {
+@@ -1108,7 +1137,14 @@ object AppSettings {
              cellular = audioQualityCellular.value,
              metered = meteredConnection.value,
              override = streamCeilingOverride.value,
@@ -5566,7 +5726,7 @@ index 53f1189..e1dea3d 100644
  
      /**
       * [effectiveAudioQuality] from values a caller already holds — a screen
-@@ -1230,6 +1263,7 @@ object AppSettings {
+@@ -1230,6 +1266,7 @@ object AppSettings {
      private fun putSecret(key: String, value: String) = authStore.setSettingSecret(key, value)
  
      private fun readAll() {
@@ -5574,7 +5734,7 @@ index 53f1189..e1dea3d 100644
          proxyEnabled.value = prefs.getBoolean(KEY_PROXY_ENABLED, false)
          proxyProtocol.value = runCatching {
              ProxyProtocol.valueOf(prefs.getString(KEY_PROXY_PROTOCOL, null).orEmpty())
-@@ -1263,6 +1297,7 @@ object AppSettings {
+@@ -1263,6 +1300,7 @@ object AppSettings {
          )
          sleepTimerFadeOut.value = prefs.getBoolean(KEY_SLEEP_TIMER_FADE_OUT, true)
          automixSameAlbum.value = prefs.getBoolean(KEY_AUTOMIX_SAME_ALBUM, false)
@@ -5582,7 +5742,7 @@ index 53f1189..e1dea3d 100644
          automixPerformanceMode.value = runCatching {
              AutomixPerformanceMode.valueOf(
                  prefs.getString(KEY_AUTOMIX_PERFORMANCE_MODE, null) ?: AutomixPerformanceMode.BALANCED.name,
-@@ -1311,6 +1346,8 @@ object AppSettings {
+@@ -1311,6 +1349,8 @@ object AppSettings {
          appFont.value = runCatching {
              AppFont.valueOf(prefs.getString(KEY_APP_FONT, null) ?: AppFont.DEFAULT.name)
          }.getOrDefault(AppFont.DEFAULT)
@@ -5591,7 +5751,7 @@ index 53f1189..e1dea3d 100644
          autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
          autoPlayOnBluetoothConnection.value = prefs.getBoolean(KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION, false)
          shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
-@@ -1344,6 +1381,12 @@ object AppSettings {
+@@ -1344,6 +1384,13 @@ object AppSettings {
          dontRepeatSuggestions.value = prefs.getBoolean(KEY_DONT_REPEAT_SUGGESTIONS, false)
          preferMusicOnly.value = prefs.getBoolean(KEY_PREFER_MUSIC_ONLY, false)
          hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
@@ -5599,12 +5759,13 @@ index 53f1189..e1dea3d 100644
 +        adaptiveQuality.value = prefs.getBoolean(KEY_ADAPTIVE_QUALITY, true)
 +        hiddenSongs.value = prefs.getString(KEY_HIDDEN_SONGS, null).orEmpty()
 +        tabLayout.value = prefs.getString(KEY_TAB_LAYOUT, null).orEmpty()
++        homePins.value = prefs.getString(KEY_HOME_PINS, null).orEmpty()
 +        onboardingDone.value = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
 +        blackPlayer.value = prefs.getBoolean(KEY_PURE_BLACK, false) && prefs.getBoolean(KEY_PURE_BLACK_PLAYER, true)
          hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
          hideTopPicks.value = prefs.getBoolean(KEY_HIDE_TOP_PICKS, false)
          homeSpeedDial.value = prefs.getBoolean(KEY_HOME_SPEED_DIAL, false)
-@@ -1552,9 +1595,12 @@ object AppSettings {
+@@ -1552,9 +1599,12 @@ object AppSettings {
       */
      private fun watchConnection(context: Context) {
          val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
@@ -5618,7 +5779,7 @@ index 53f1189..e1dea3d 100644
              }.getOrNull()
          }
          refresh()
-@@ -1562,7 +1608,10 @@ object AppSettings {
+@@ -1562,7 +1612,10 @@ object AppSettings {
              manager.registerDefaultNetworkCallback(
                  object : ConnectivityManager.NetworkCallback() {
                      override fun onAvailable(network: Network) = refresh()
@@ -5630,7 +5791,7 @@ index 53f1189..e1dea3d 100644
                      override fun onCapabilitiesChanged(
                          network: Network,
                          capabilities: NetworkCapabilities,
-@@ -1674,6 +1723,11 @@ object AppSettings {
+@@ -1674,6 +1727,11 @@ object AppSettings {
          prefs.edit().putBoolean(KEY_SLEEP_TIMER_FADE_OUT, value).apply()
      }
  
@@ -5642,7 +5803,7 @@ index 53f1189..e1dea3d 100644
      fun setAutomixSameAlbum(value: Boolean) {
          automixSameAlbum.value = value
          prefs.edit().putBoolean(KEY_AUTOMIX_SAME_ALBUM, value).apply()
-@@ -1774,6 +1828,18 @@ object AppSettings {
+@@ -1774,6 +1832,18 @@ object AppSettings {
          setEqualizerBands(preset.bands)
      }
  
@@ -5661,7 +5822,7 @@ index 53f1189..e1dea3d 100644
      private fun readEqualizerBands(): List<Float> {
          val stored = prefs.getString(KEY_EQ_BANDS, null)
              ?.split(",")
-@@ -1868,6 +1934,11 @@ object AppSettings {
+@@ -1868,6 +1938,11 @@ object AppSettings {
          prefs.edit().putString(KEY_APP_FONT, value.name).apply()
      }
  
@@ -5673,7 +5834,7 @@ index 53f1189..e1dea3d 100644
      fun setReduceAnimation(value: Boolean) {
          reduceAnimation.value = value
          if (value) highPerformanceMode.value = false
-@@ -1876,6 +1947,12 @@ object AppSettings {
+@@ -1876,6 +1951,12 @@ object AppSettings {
          editor.apply()
      }
  
@@ -5686,7 +5847,7 @@ index 53f1189..e1dea3d 100644
      fun setOnboardingComplete() {
          onboardingComplete.value = true
          prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETE, true).apply()
-@@ -1941,6 +2018,40 @@ object AppSettings {
+@@ -1941,6 +2022,45 @@ object AppSettings {
          prefs.edit().putBoolean(KEY_HIDE_RECENTS, value).apply()
      }
  
@@ -5710,6 +5871,11 @@ index 53f1189..e1dea3d 100644
 +        prefs.edit().putString(KEY_TAB_LAYOUT, value).apply()
 +    }
 +
++    fun setHomePins(value: String) {
++        homePins.value = value
++        prefs.edit().putString(KEY_HOME_PINS, value).apply()
++    }
++
 +    fun setOnboardingDone() {
 +        onboardingDone.value = true
 +        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()
@@ -5727,7 +5893,7 @@ index 53f1189..e1dea3d 100644
      fun setHideHomeVideos(value: Boolean) {
          hideHomeVideos.value = value
          prefs.edit().putBoolean(KEY_HIDE_HOME_VIDEOS, value).apply()
-@@ -2778,6 +2889,29 @@ object AppSettings {
+@@ -2778,6 +2898,29 @@ object AppSettings {
          reload()
      }
  
@@ -5757,7 +5923,7 @@ index 53f1189..e1dea3d 100644
      /**
       * Preferences an export must not carry — credentials, not configuration.
       * See [exportPrefs].
-@@ -2853,6 +2987,7 @@ object AppSettings {
+@@ -2853,6 +2996,7 @@ object AppSettings {
      private const val KEY_AUTOMIX_MINI_ART_TRANSITION = "automix_mini_art_transition"
      private const val KEY_SLEEP_TIMER_FADE_OUT = "sleep_timer_fade_out"
      private const val KEY_AUTOMIX_SAME_ALBUM = "automix_same_album"
@@ -5765,7 +5931,7 @@ index 53f1189..e1dea3d 100644
      private const val KEY_AUTOMIX_PERFORMANCE_MODE = "automix_performance_mode"
      private const val KEY_SKIP_SILENCE = "skip_silence"
      private const val KEY_OUTPUT_PCM_MODE = "output_pcm_mode"
-@@ -2912,6 +3047,17 @@ object AppSettings {
+@@ -2912,6 +3056,18 @@ object AppSettings {
      private const val KEY_DONT_REPEAT_SUGGESTIONS = "dont_repeat_suggestions"
      private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
      private const val KEY_HIDE_RECENTS = "hide_recents"
@@ -5779,6 +5945,7 @@ index 53f1189..e1dea3d 100644
 +    private const val KEY_PURE_BLACK_PLAYER = "pure_black_player"
 +    const val KEY_HIDDEN_SONGS = "hidden_songs_v1"
 +    const val KEY_TAB_LAYOUT = "tab_layout_v1"
++    const val KEY_HOME_PINS = "home_pins_v2"
 +    private const val KEY_ONBOARDING_DONE = "onboarding_done"
      private const val KEY_HIDE_HOME_VIDEOS = "hide_home_videos"
      private const val KEY_HIDE_TOP_PICKS = "hide_top_picks"
@@ -8037,6 +8204,57 @@ index 462a7fb..134b78b 100644
          ) {
              Column(
                  modifier = Modifier
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/BrowseActionsMenu.kt b/app/src/main/java/com/music/bitchord/ui/components/BrowseActionsMenu.kt
+index dc97db0..6778e00 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/BrowseActionsMenu.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/BrowseActionsMenu.kt
+@@ -17,6 +17,8 @@ import androidx.compose.ui.res.stringResource
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import com.music.bitchord.R
+ import com.music.bitchord.data.model.BrowseType
++import com.music.bitchord.data.HomePins
++import com.music.bitchord.data.model.ShelfItem
+ import com.music.bitchord.data.model.Song
+ import com.music.bitchord.data.model.UserPlaylist
+ import com.music.bitchord.download.DownloadState
+@@ -128,6 +130,8 @@ fun BrowseActionsMenu(
+      */
+     isPinned: Boolean = false,
+     onTogglePin: (() -> Unit)? = null,
++    /** The release or artist was pinned to the top of Home or taken off it, and the words for it. */
++    onHomePinned: (String) -> Unit,
+     onRename: ((String) -> Unit)? = null,
+     /**
+      * Opens the reorder page for one of the account's own playlists — set
+@@ -167,6 +171,20 @@ fun BrowseActionsMenu(
+         return
+     }
+ 
++    val card = remember(target) { ShelfItem(target.title, target.subtitle, target.thumbnailUrl, videoId = null, browseId = target.browseId) }
++    val pinRow: @Composable () -> Unit = { if (HomePins.canPin(target.browseId)) HomePinRow(card, target.type, onDone = onHomePinned) }
++
++    // An artist's card has no list of songs to queue or keep.
++    if (target.type == BrowseType.ARTIST) {
++        CompositionLocalProvider(LocalActionRowStyle provides ActionRowStyle.Menu) {
++            Column(modifier.fillMaxWidth()) {
++                onOpen?.let { ActionRow(SfIcons.Open, target.type.localizedOpenLabel(), onClick = it) }
++                pinRow()
++            }
++        }
++        return
++    }
++
+     CompositionLocalProvider(LocalActionRowStyle provides ActionRowStyle.Menu) {
+         Column(
+             modifier
+@@ -254,6 +272,7 @@ fun BrowseActionsMenu(
+             onShare?.let {
+                 ActionRow(SfIcons.Share, stringResource(R.string.share), onClick = it)
+             }
++            pinRow()
+             onTogglePin?.let {
+                 ActionRow(
+                     SfIcons.Pin,
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/DownloadManagerSheet.kt b/app/src/main/java/com/music/bitchord/ui/components/DownloadManagerSheet.kt
 index c89d0b3..d58b4e3 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/DownloadManagerSheet.kt
@@ -8155,6 +8373,48 @@ index a528865..1e9eeef 100644
          ) {
              Column(
                  modifier = Modifier
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/HomePinRow.kt b/app/src/main/java/com/music/bitchord/ui/components/HomePinRow.kt
+new file mode 100644
+index 0000000..b532506
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/ui/components/HomePinRow.kt
+@@ -0,0 +1,36 @@
++package com.music.bitchord.ui.components
++
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.music.bitchord.R
++import com.music.bitchord.data.HomePins
++import com.music.bitchord.data.model.BrowseType
++import com.music.bitchord.data.model.ShelfItem
++import com.music.bitchord.data.settings.AppSettings
++import com.music.bitchord.ui.icons.SfIcons
++
++/** The menu row that pins a song or a page to the top of Home, or takes it off; [onDone] closes the menu and says which. */
++@Composable
++fun HomePinRow(item: ShelfItem, type: BrowseType, accent: Color = MaterialTheme.colorScheme.primary, onDone: (String) -> Unit) {
++    val text by AppSettings.homePins.collectAsStateWithLifecycle()
++    val context = LocalContext.current
++    ActionRow(
++        icon = SfIcons.Pin,
++        label = stringResource(if (HomePins.holds(item, text)) R.string.unpin_from_home else R.string.pin_to_home),
++        accent = accent,
++        onClick = {
++            onDone(
++                when (HomePins.toggle(item, type)) {
++                    HomePins.Outcome.PINNED -> context.getString(R.string.pinned_to_home)
++                    HomePins.Outcome.UNPINNED -> context.getString(R.string.removed_from_home)
++                    HomePins.Outcome.FULL -> context.getString(R.string.home_pin_limit, HomePins.LIMIT)
++                },
++            )
++        },
++    )
++}
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/IosMenu.kt b/app/src/main/java/com/music/bitchord/ui/components/IosMenu.kt
 index c5eca0c..3af4209 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/IosMenu.kt
@@ -8504,20 +8764,32 @@ index fd09eda..f24b0de 100644
          }
          Button(
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/SongActionsMenu.kt b/app/src/main/java/com/music/bitchord/ui/components/SongActionsMenu.kt
-index 66ddb71..df5ab1b 100644
+index 66ddb71..6925725 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/SongActionsMenu.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/components/SongActionsMenu.kt
-@@ -110,6 +110,9 @@ fun SongActionsMenu(
+@@ -59,7 +59,9 @@ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import coil3.compose.AsyncImage
++import com.music.bitchord.data.HomePins
+ import com.music.bitchord.data.model.ArtistRef
++import com.music.bitchord.data.model.BrowseType
+ import com.music.bitchord.data.model.LikeStatus
+ import com.music.bitchord.data.model.ROW_ART_PX
+ import com.music.bitchord.data.model.Song
+@@ -110,6 +112,11 @@ fun SongActionsMenu(
      onPlayNext: () -> Unit,
      onAddToQueue: () -> Unit,
      onStartRadio: () -> Unit,
 +    /** Whether the song is kept out of Home, search and radio, and the way to change it: see HiddenSongs. */
 +    hidden: Boolean,
 +    onToggleHidden: () -> Unit,
++    /** The song was pinned to the top of Home or taken off it, and the words for it. */
++    onHomePinned: (String) -> Unit,
      onDownload: () -> Unit,
      /**
       * Copies this track to the WebDAV server. Null hides the row — the caller
-@@ -177,6 +180,7 @@ fun SongActionsMenu(
+@@ -177,6 +184,7 @@ fun SongActionsMenu(
       * except the player, where "this track" means something.
       */
      onCopyLog: (() -> Unit)? = null,
@@ -8525,12 +8797,13 @@ index 66ddb71..df5ab1b 100644
      /** Opens the timing control offered only by the main player's menu. */
      onLyricsOffset: (() -> Unit)? = null,
      /**
-@@ -357,6 +361,15 @@ fun SongActionsMenu(
+@@ -357,6 +365,16 @@ fun SongActionsMenu(
              )
          }
          DownloadRow(song, palette, isOffline, onDownload)
 +        // A file of this device isn't suggested anywhere to begin with.
 +        if (!isOffline) {
++            HomePinRow(HomePins.cardOf(song), BrowseType.OTHER, palette.accent, onHomePinned)
 +            ActionRow(
 +                icon = SfIcons.VisibilityOff,
 +                label = stringResource(if (hidden) R.string.unhide_song else R.string.hide_song),
@@ -8541,7 +8814,7 @@ index 66ddb71..df5ab1b 100644
          onRemoveFromCache?.let {
              ActionRow(
                  icon = SfIcons.Trash,
-@@ -399,7 +412,7 @@ fun SongActionsMenu(
+@@ -399,7 +417,7 @@ fun SongActionsMenu(
  
          // The player's own: about the track playing right now rather than
          // about the song as a thing in a library.
@@ -8550,7 +8823,7 @@ index 66ddb71..df5ab1b 100644
              if (startsGroup()) IosMenuSeparator()
              if (showSleepTimer) {
                  ActionRow(
-@@ -431,6 +444,9 @@ fun SongActionsMenu(
+@@ -431,6 +449,9 @@ fun SongActionsMenu(
                  )
              }
              // Last: the one row here nobody reaches for by accident.
@@ -11144,10 +11417,10 @@ index ab3a23d..6ee16f6 100644
          item {
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/TabLayoutScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/TabLayoutScreen.kt
 new file mode 100644
-index 0000000..6bca27a
+index 0000000..8cb554f
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/TabLayoutScreen.kt
-@@ -0,0 +1,268 @@
+@@ -0,0 +1,287 @@
 +package com.music.bitchord.ui.screens
 +
 +import androidx.compose.foundation.clickable
@@ -11179,6 +11452,7 @@ index 0000000..6bca27a
 +import androidx.compose.ui.unit.dp
 +import androidx.lifecycle.compose.collectAsStateWithLifecycle
 +import com.music.bitchord.R
++import com.music.bitchord.data.HomePins
 +import com.music.bitchord.data.TabLayout
 +import com.music.bitchord.data.YtMusicRepository
 +import com.music.bitchord.data.model.HomeLayout
@@ -11207,6 +11481,14 @@ index 0000000..6bca27a
 +    val layout = rememberTabLayout()
 +    val shelves by AppSettings.homeLayout.collectAsStateWithLifecycle()
 +    return remember(layout, shelves) { layout.homeRows(shelves) }
++}
++
++/** What was pinned to the top of Home, or null with nothing there. */
++@Composable
++fun rememberPinnedShelf(): HomeShelf? {
++    val text by AppSettings.homePins.collectAsStateWithLifecycle()
++    val title = stringResource(R.string.pinned_on_home)
++    return remember(text, title) { HomePins.shelf(title, text) }
 +}
 +
 +/** Leaves the open tab for Home when it is put away. */
@@ -11286,6 +11568,7 @@ index 0000000..6bca27a
 +    )
 +    val feedTitle = stringResource(R.string.layout_recommendations)
 +    val homeTitles = mapOf(
++        TabLayout.PINNED to stringResource(R.string.pinned_on_home),
 +        "recents" to stringResource(R.string.shelf_recents), "topPicks" to stringResource(R.string.home_section_top_picks),
 +        "moods" to stringResource(R.string.find_your_mood), TabLayout.FEED to feedTitle,
 +    )
@@ -11303,9 +11586,17 @@ index 0000000..6bca27a
 +        locked = { it == TabLayout.FEED },
 +        still = { it == TabLayout.FEED },
 +        // Their own switches in Content preferences, which every device of the profile reads.
-+        visible = { !(if (it.id == "recents") hideRecents else if (it.id == "topPicks") hideTopPicks else hideMoods) },
++        visible = {
++            when (it.id) {
++                TabLayout.PINNED -> it.visible
++                "recents" -> !hideRecents
++                "topPicks" -> !hideTopPicks
++                else -> !hideMoods
++            }
++        },
 +        onShow = { id, on ->
 +            when (id) {
++                TabLayout.PINNED -> TabLayout.of().let { TabLayout.save(it.copy(home = it.show(it.home, id, on))) }
 +                "recents" -> AppSettings.setHideRecents(!on)
 +                "topPicks" -> AppSettings.setHideTopPicks(!on)
 +                else -> AppSettings.setHideHomeMoods(!on)
@@ -11352,6 +11643,7 @@ index 0000000..6bca27a
 +    3 to BitChordIcons.TabSearch,
 +)
 +private val BLOCK_ICONS = mapOf(
++    TabLayout.PINNED to SfIcons.Pin,
 +    "recents" to SfIcons.History, "topPicks" to SfIcons.AutoAwesome, "moods" to SfIcons.Star, TabLayout.FEED to SfIcons.MusicNote,
 +    "replay" to SfIcons.BarChart, "onDevice" to SfIcons.Download, TabLayout.ACCOUNT to SfIcons.LibraryMusic,
 +)
@@ -11530,7 +11822,7 @@ index 9f14d40..d61d97f 100644
  }
  
 diff --git a/app/src/main/res/values-it/strings.xml b/app/src/main/res/values-it/strings.xml
-index 7031ca0..b00900c 100644
+index 7031ca0..9b63f01 100644
 --- a/app/src/main/res/values-it/strings.xml
 +++ b/app/src/main/res/values-it/strings.xml
 @@ -127,10 +127,10 @@
@@ -11931,7 +12223,7 @@ index 7031ca0..b00900c 100644
      <string name="download_addon_left_out_title">Download senza %1$s</string>
      <string name="download_addon_not_allowed">%1$s non consente i download, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
      <string name="download_addon_needs_lossless_output">%1$s fornisce musica solo con cuffie cablate, USB o di classe LDAC collegate. I download lo saltano finché non ne colleghi una, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
-@@ -1718,4 +1731,224 @@
+@@ -1718,4 +1731,230 @@
      <string name="connect_footer">Funziona sulla stessa rete Wi-Fi o Ethernet, sull’hotspot di questo telefono e tramite tethering USB. Un PC associato si riconnette da solo, anche dopo un riavvio o un cambio di indirizzo IP.</string>
      <string name="connect_download_pc">Scarica BitChord per PC</string>
      <string name="connect_download_pc_subtitle">L’app desktop, gratis su GitHub</string>
@@ -12082,6 +12374,12 @@ index 7031ca0..b00900c 100644
 +    <string name="unhide_song">Mostra di nuovo il brano</string>
 +    <string name="song_hidden">Brano nascosto. Trovi l’elenco nelle Impostazioni</string>
 +    <string name="song_unhidden">Il brano compare di nuovo</string>
++    <string name="pinned_on_home">Fissati</string>
++    <string name="pin_to_home">Fissa in Home</string>
++    <string name="unpin_from_home">Togli dalla Home</string>
++    <string name="pinned_to_home">Fissato in cima alla Home</string>
++    <string name="removed_from_home">Tolto dalla Home</string>
++    <string name="home_pin_limit">La Home può avere al massimo %1$d elementi fissati: togline uno prima</string>
 +    <string name="layout_title">Schede e sezioni</string>
 +    <string name="layout_subtitle">Riordina o nascondi le schede e le sezioni di Home, Libreria ed Esplora</string>
 +    <string name="layout_footer">OK mostra o nasconde una riga. Per spostarla, vai a destra sulle frecce e premi OK. Non viene eliminato nulla, e con il profilo condiviso telefono e computer si adeguano.</string>
@@ -12157,7 +12455,7 @@ index 7031ca0..b00900c 100644
 +    <string name="colophon_website">Sito</string>
  </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index 167b1a4..66c4534 100644
+index 167b1a4..ccd7a40 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -34,8 +34,8 @@
@@ -12229,7 +12527,7 @@ index 167b1a4..66c4534 100644
      <string name="jiosaavn_mismatch_warning">May match the wrong version of a song. Enable at your own risk.</string>
      <string name="enable_jiosaavn">Enable JioSaavn?</string>
      <string name="enable_anyway">Enable anyway</string>
-@@ -1655,4 +1668,228 @@
+@@ -1655,4 +1668,234 @@
      <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
      <string name="connect_download_pc">Download BitChord for PC</string>
      <string name="connect_download_pc_subtitle">The desktop app, free on GitHub</string>
@@ -12380,6 +12678,12 @@ index 167b1a4..66c4534 100644
 +    <string name="unhide_song">Show song again</string>
 +    <string name="song_hidden">Song hidden. Settings has the list</string>
 +    <string name="song_unhidden">The song shows again</string>
++    <string name="pinned_on_home">Pinned</string>
++    <string name="pin_to_home">Pin to Home</string>
++    <string name="unpin_from_home">Remove from Home</string>
++    <string name="pinned_to_home">Pinned to the top of Home</string>
++    <string name="removed_from_home">Removed from Home</string>
++    <string name="home_pin_limit">Home holds up to %1$d pins: remove one first</string>
 +    <string name="layout_title">Tabs and sections</string>
 +    <string name="layout_subtitle">Reorder or hide the tabs and the sections of Home, Library and Explore</string>
 +    <string name="layout_footer">OK shows or hides a row. To move it, press right for its arrows and OK on one. Nothing is deleted, and with the shared profile your phone and computers follow.</string>
@@ -12512,6 +12816,20 @@ index 299b48f..638be11 100644
          assertTrue(AudioQuality.HIGH.permits(SourceKind.JIOSAAVN))
          assertTrue(AudioQuality.HIGH.permits(SourceKind.YOUTUBE))
      }
+diff --git a/shared/src/commonMain/kotlin/com/music/bitchord/data/model/HomeLayout.kt b/shared/src/commonMain/kotlin/com/music/bitchord/data/model/HomeLayout.kt
+index 0fba2f2..869effa 100644
+--- a/shared/src/commonMain/kotlin/com/music/bitchord/data/model/HomeLayout.kt
++++ b/shared/src/commonMain/kotlin/com/music/bitchord/data/model/HomeLayout.kt
+@@ -40,6 +40,9 @@ data class HomeLayout(
+     companion object {
+         val Default = HomeLayout()
+ 
++        /** What the listener pinned to the top of Home. */
++        const val PINNED = "pinned"
++
+         /** Home's Top Picks for You row. */
+         const val TOP_PICKS = "top_picks"
+ 
 diff --git a/shared/src/commonMain/kotlin/com/music/bitchord/data/model/TopPicks.kt b/shared/src/commonMain/kotlin/com/music/bitchord/data/model/TopPicks.kt
 index ce1860a..e9cc5ae 100644
 --- a/shared/src/commonMain/kotlin/com/music/bitchord/data/model/TopPicks.kt
@@ -15723,7 +16041,7 @@ index e0e2cfc..c79675a 100644
          item {
              Text(
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt
-index 4a0faeb..9f34478 100644
+index 4a0faeb..87f84ad 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt
 @@ -4,6 +4,8 @@ import com.music.bitchord.ui.components.trackArtSize
@@ -15735,7 +16053,16 @@ index 4a0faeb..9f34478 100644
  import org.jetbrains.compose.resources.painterResource
  import org.jetbrains.compose.resources.DrawableResource
  import androidx.compose.foundation.Image
-@@ -248,7 +250,7 @@ fun HomeScreen(
+@@ -204,6 +206,8 @@ fun HomeScreen(
+      * feed, which is YouTube's category page rather than the listener's Home.
+      */
+     homeLayout: HomeLayout = HomeLayout.Default,
++    /** What was pinned to the top of Home: it needs no feed, so it is there from the start. */
++    pinned: HomeShelf? = null,
+     /**
+      * Over the holidays the wordmark wears a Santa cap, and tapping it calls
+      * this (the caller plays something festive) while snow falls over Home.
+@@ -248,7 +252,7 @@ fun HomeScreen(
      ) {
          LazyColumn(
              state = listState,
@@ -15744,7 +16071,24 @@ index 4a0faeb..9f34478 100644
              // The heading sits higher than the other tabs' first row: pull the
              // whole feed up by [HOME_TITLE_LIFT] with it.
              contentPadding = if (title != null) {
-@@ -284,6 +286,11 @@ fun HomeScreen(
+@@ -279,11 +283,28 @@ fun HomeScreen(
+                     HomeChipRow(chips, selectedChip, onChipSelect)
+                 }
+             }
++            if (state !is UiState.Success && pinned != null && !chipFeed && homeLayout.isVisible(HomeLayout.PINNED)) {
++                item(key = HomeLayout.PINNED) {
++                    Shelf(
++                        shelf = pinned,
++                        onItemClick = { onItemClick(it, pinned.title) },
++                        onItemLongPress = onItemLongPress,
++                        currentSong = currentSong,
++                        isPlaying = isPlaying,
++                        largeHeader = true,
++                    )
++                }
++            }
+             // Speed dial leads Home once the feed lands (see
+             // [withSpeedDialLeading]), so its grid holds that place meanwhile.
              if (state is UiState.Loading && speedDialOn && !chipFeed) {
                  speedDialSkeleton()
              }
@@ -15756,7 +16100,7 @@ index 4a0faeb..9f34478 100644
              // Top Picks can paint before the feed lands. Once it has, every
              // row — Top Picks, moods and shelves alike — is drawn in the
              // listener's own order by [homeRows].
-@@ -304,7 +311,7 @@ fun HomeScreen(
+@@ -304,7 +325,7 @@ fun HomeScreen(
              }
              when (state) {
                  is UiState.Loading -> {
@@ -15765,7 +16109,15 @@ index 4a0faeb..9f34478 100644
                          recentlyPlayedSkeleton()
                      }
                      feedSkeleton()
-@@ -385,7 +392,7 @@ private fun HomeChipRow(
+@@ -324,6 +345,7 @@ fun HomeScreen(
+                     // imposed on shelves it was never arranged for.
+                     homeRows(
+                         shelves = state.data,
++                        pinned = pinned.takeUnless { chipFeed },
+                         layout = if (chipFeed) HomeLayout.Default else homeLayout,
+                         topPicks = topPicks,
+                         topPicksLoading = topPicksLoading,
+@@ -385,7 +407,7 @@ private fun HomeChipRow(
  ) {
      val haptics = LocalHapticFeedback.current
      LazyRow(
@@ -15774,6 +16126,45 @@ index 4a0faeb..9f34478 100644
          contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
          horizontalArrangement = Arrangement.spacedBy(CHIP_SPACING),
      ) {
+@@ -445,6 +467,7 @@ private const val CHIP_FILL_ALPHA = 0.1f
+  */
+ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
+     shelves: List<HomeShelf>,
++    pinned: HomeShelf?,
+     layout: HomeLayout,
+     topPicks: List<TopPick>?,
+     topPicksLoading: Boolean,
+@@ -467,6 +490,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
+         null
+     }
+     val natural = buildList {
++        if (pinned != null) add(HomeSectionPref(HomeLayout.PINNED, pinned.title))
+         if (onTopPickClick != null) {
+             add(HomeSectionPref(HomeLayout.TOP_PICKS, "Top Picks"))
+         }
+@@ -484,7 +508,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
+     // The feed already avoids repeat titles, but a duplicate key must never
+     // reach the lazy list: two items with one key would crash on scroll.
+     val shelfByKey = shelves.distinctBy { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
+-        .associateBy { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) }
++        .associateBy { HomeLayout.keyForShelf(it.title, RECENTS_TITLE) } + listOfNotNull(pinned?.let { HomeLayout.PINNED to it })
+     layout.arrange(natural).withSpeedDialLeading(speedDialKey, layout).forEach { section ->
+         when (section.key) {
+             HomeLayout.TOP_PICKS -> when {
+@@ -551,9 +575,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeRows(
+  */
+ private fun List<HomeSectionPref>.withSpeedDialLeading(key: String?, layout: HomeLayout): List<HomeSectionPref> {
+     if (key == null || layout.sections.any { it.key == key }) return this
++    // Under what was pinned to the very top.
++    val head = if (firstOrNull()?.key == HomeLayout.PINNED) 1 else 0
+     val at = indexOfFirst { it.key == key }
+-    if (at <= 0) return this
+-    return toMutableList().also { it.add(0, it.removeAt(at)) }
++    if (at <= head) return this
++    return toMutableList().also { it.add(head, it.removeAt(at)) }
+ }
+ 
+ /** The same four-rows-per-page treatment used by an artist's Top songs. */
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/LibraryScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/LibraryScreen.kt
 index ad683e4..41b2282 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/LibraryScreen.kt
@@ -16261,7 +16652,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..7eb3bc7 100644
+index f62b461..afeb2a1 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,16 +88,22 @@ android {
@@ -16273,8 +16664,8 @@ index f62b461..7eb3bc7 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20008
-+        versionName = "2.0.8"
++        versionCode = 20009
++        versionName = "2.0.9"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
@@ -18627,6 +19018,91 @@ index 0000000..ca19832
 +        assertNull(ProfileValues.textOfPlist("YnBsaXN0MDBxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXFxcXE="))
 +    }
 +}
+diff --git a/tv/src/test/java/com/music/bitchord/data/HomePinsTest.kt b/tv/src/test/java/com/music/bitchord/data/HomePinsTest.kt
+new file mode 100644
+index 0000000..719e500
+--- /dev/null
++++ b/tv/src/test/java/com/music/bitchord/data/HomePinsTest.kt
+@@ -0,0 +1,79 @@
++package com.music.bitchord.data
++
++import com.music.bitchord.auth.AuthStore
++import com.music.bitchord.data.model.BrowseType
++import com.music.bitchord.data.model.HomeLayout
++import com.music.bitchord.data.model.HomeSectionPref
++import com.music.bitchord.data.model.ShelfItem
++import com.music.bitchord.data.model.arrange
++import com.music.bitchord.data.settings.AppSettings
++import kotlinx.serialization.json.Json
++import kotlinx.serialization.json.jsonArray
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Before
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.RuntimeEnvironment
++import org.robolectric.annotation.Config
++
++/** The pins of Home as the iPhone writes them, and what this app adds to them. */
++@RunWith(RobolectricTestRunner::class)
++@Config(sdk = [28], application = android.app.Application::class)
++class HomePinsTest {
++
++    @Before
++    fun setUp() {
++        RuntimeEnvironment.getApplication().let { AppSettings.init(it, AuthStore(it)) }
++        AppSettings.setHomePins("")
++    }
++
++    private fun page(id: String) = ShelfItem("T $id", "S", "https://i", videoId = null, browseId = id)
++    private fun track(id: String, video: Boolean = false) = ShelfItem("T $id", "S", null, videoId = id, browseId = null, isVideo = video)
++    private val text get() = AppSettings.homePins.value
++
++    @Test
++    fun `they are written as Swift writes them, and read back`() {
++        assertEquals(HomePins.Outcome.PINNED, HomePins.toggle(page("MPREb_1"), BrowseType.ALBUM))
++        HomePins.toggle(track("v1", video = true))
++        HomePins.toggle(track("s1"))
++        assertEquals(
++            Json.parseToJsonElement(
++                """[{"page":{"_0":{"title":"T MPREb_1","subtitle":"S","thumbnailUrl":"https://i","browseId":"MPREb_1","type":"ALBUM"}}},
++                {"track":{"_0":{"title":"T v1","subtitle":"S","videoId":"v1","isVideo":true}}},
++                {"track":{"_0":{"title":"T s1","subtitle":"S","videoId":"s1"}}}]""",
++            ),
++            Json.parseToJsonElement(text),
++        )
++        assertEquals(listOf(page("MPREb_1"), track("v1", video = true), track("s1")), HomePins.cards())
++    }
++
++    @Test
++    fun `a playlist is known by either spelling of its id`() {
++        AppSettings.setHomePins("""[{"page":{"_0":{"browseId":"PLx","title":"P","subtitle":"","type":"PLAYLIST"}}}]""")
++        assertEquals(HomePins.Outcome.UNPINNED, HomePins.toggle(page("VLPLx")))
++        assertEquals("[]", text)
++        assertNull(HomePins.shelf("Pinned", text))
++    }
++
++    @Test
++    fun `what only the phone can open is kept, and no pin is pushed out`() {
++        val phones = """{"page":{"_0":{"browseId":"local:playlist:1","title":"Mine","subtitle":"","type":"PLAYLIST"}}}"""
++        AppSettings.setHomePins("[$phones]")
++        assertEquals(emptyList<ShelfItem>(), HomePins.cards())
++        for (n in 1 until HomePins.LIMIT) assertEquals(HomePins.Outcome.PINNED, HomePins.toggle(track("s$n")))
++        assertEquals(HomePins.Outcome.FULL, HomePins.toggle(track("more")))
++        assertEquals(Json.parseToJsonElement(phones), Json.parseToJsonElement(text).jsonArray.first())
++        assertEquals(emptyList<ShelfItem>(), HomePins.cards("nonsense"))
++    }
++
++    @Test
++    fun `the shelf leads Home, and can be put away`() {
++        val feed = listOf(HomeLayout.PINNED, HomeLayout.TOP_PICKS, HomeLayout.RECENTS).map { HomeSectionPref(it, it) }
++        fun shown(layout: TabLayout) = layout.homeRows(HomeLayout.Default).arrange(feed).map { it.key }
++        val layout = TabLayout.of("")
++        assertEquals(listOf(HomeLayout.PINNED, HomeLayout.RECENTS, HomeLayout.TOP_PICKS), shown(layout))
++        assertEquals(listOf(HomeLayout.RECENTS, HomeLayout.TOP_PICKS), shown(layout.copy(home = layout.show(layout.home, TabLayout.PINNED, false))))
++    }
++}
 diff --git a/tv/src/test/java/com/music/bitchord/data/TabLayoutTest.kt b/tv/src/test/java/com/music/bitchord/data/TabLayoutTest.kt
 new file mode 100644
 index 0000000..8b28087
@@ -19968,10 +20444,10 @@ index 0000000..9efcbda
 +}
 diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
 new file mode 100644
-index 0000000..60be726
+index 0000000..ca13c3d
 --- /dev/null
 +++ b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-@@ -0,0 +1,786 @@
+@@ -0,0 +1,862 @@
 +package com.music.bitchord.ui.remote
 +
 +import android.app.Application
@@ -20025,15 +20501,22 @@ index 0000000..60be726
 +import androidx.core.view.children
 +import com.music.bitchord.R
 +import com.music.bitchord.auth.AuthStore
++import com.music.bitchord.data.HomePins
 +import com.music.bitchord.data.TabLayout
 +import com.music.bitchord.data.ai.AiAttempt
 +import com.music.bitchord.data.ai.AiPlaylists
 +import com.music.bitchord.data.ai.AiProvider
++import com.music.bitchord.data.model.BrowseType
++import com.music.bitchord.data.model.HomeShelf
 +import com.music.bitchord.data.model.ShelfItem
 +import com.music.bitchord.data.model.Song
 +import com.music.bitchord.data.model.UiState
 +import com.music.bitchord.data.settings.AppSettings
 +import com.music.bitchord.data.settings.AudioQuality
++import com.music.bitchord.ui.AndroidAppUiHost
++import com.music.bitchord.ui.AppUi
++import com.music.bitchord.ui.components.BrowseActionsMenu
++import com.music.bitchord.ui.components.BrowseTarget
 +import com.music.bitchord.ui.components.HeldContextMenu
 +import com.music.bitchord.ui.components.HeldItem
 +import com.music.bitchord.ui.components.ListeningQuizCard
@@ -20041,18 +20524,20 @@ index 0000000..60be726
 +import com.music.bitchord.ui.components.MessageState
 +import com.music.bitchord.ui.components.SongRow
 +import com.music.bitchord.ui.components.longPressMenuClickable
-+import com.music.bitchord.ui.tv.remote.timed
-+import com.music.bitchord.ui.AndroidAppUiHost
-+import com.music.bitchord.ui.AppUi
 +import com.music.bitchord.ui.icons.BitChordIcons
 +import com.music.bitchord.ui.player.AndroidPlayerHost
 +import com.music.bitchord.ui.player.PlayerPlatform
 +import com.music.bitchord.ui.screens.AiPlaylistActions
 +import com.music.bitchord.ui.screens.AiPlaylistScreen
++import com.music.bitchord.ui.screens.HomeScreen
 +import com.music.bitchord.ui.screens.LibraryLink
 +import com.music.bitchord.ui.screens.LibraryScreen
 +import com.music.bitchord.ui.screens.TabLayoutScreen
++import com.music.bitchord.ui.screens.rememberHomeRows
++import com.music.bitchord.ui.screens.rememberPinnedShelf
++import com.music.bitchord.ui.tv.remote.timed
 +import dev.chrisbanes.haze.HazeState
++import java.time.Duration
 +import java.util.concurrent.TimeUnit
 +import kotlinx.coroutines.delay
 +import org.junit.Assert.assertEquals
@@ -20062,6 +20547,7 @@ index 0000000..60be726
 +import org.robolectric.Robolectric
 +import org.robolectric.RobolectricTestRunner
 +import org.robolectric.annotation.Config
++import org.robolectric.shadows.ShadowChoreographer
 +import org.robolectric.shadows.ShadowLooper
 +
 +/** The remote's way through pages that run under a bar at the top and one at the bottom. */
@@ -20078,6 +20564,7 @@ index 0000000..60be726
 +    private var tab by mutableStateOf(0)
 +    private var menu by mutableStateOf(false)
 +    private var held by mutableStateOf<HeldItem?>(null)
++    private var pinned by mutableStateOf<ShelfItem?>(null)
 +    private var alert by mutableStateOf(false)
 +    private var story by mutableStateOf<Int?>(null)
 +    private var quiz by mutableStateOf(false)
@@ -20113,7 +20600,12 @@ index 0000000..60be726
 +        anAiPlaylistIsAskedForLookedAtAndKept(activity)
 +        theLibraryLeadsToTheAiCard(activity)
 +        retryLeadsToWhatItLoaded(activity)
++        // These two pages scroll by a hair, which never ends with the frames of an animation all at once and no layout between.
++        ShadowChoreographer.setPaused(true)
++        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
 +        aTabMovesUnderItsArrow(activity)
++        aPinTakenOffHomeLeavesTheRemoteOnTheShelf(activity)
++        ShadowChoreographer.setPaused(false)
 +        theQuizStartsOnSkipAndGoesByAnswers(activity)
 +        holdingOkOnASongStaysOnTheSong()
 +    }
@@ -20303,7 +20795,7 @@ index 0000000..60be726
 +        AppSettings.init(activity, AuthStore(activity))
 +        page = "home"
 +        settle()
-+        while (!RemoteControl.pageFocused) press(UP)
++        intoThePage()
 +        page = "layout"
 +        settle(3000)
 +        assertEquals("Home", texts(activity))
@@ -20321,11 +20813,38 @@ index 0000000..60be726
 +        assertEquals("Library", texts(activity))
 +        assertEquals(listOf(1, 2, 0, 4), TabLayout.of().bar)
 +        val rows = listOf(
-+            "Search", "Recents", "Top Picks", "Find Your Mood", "Recommendations", "Replay", "On Device", "Your library", "Reset to default",
++            "Search", "Pinned", "Recents", "Top Picks", "Find Your Mood", "Recommendations", "Replay", "On Device", "Your library", "Reset to default",
 +        )
 +        assertEquals(rows, rows.map { press(DOWN); texts(activity) })
 +        press(OK)
 +        assertEquals(listOf(0, 1, 2, 3, 4), TabLayout.of().bar)
++    }
++
++    private fun aPinTakenOffHomeLeavesTheRemoteOnTheShelf(activity: ComponentActivity) {
++        for (n in 1..3) HomePins.toggle(ShelfItem("Artist $n", "", null, videoId = null, browseId = "UC$n"), BrowseType.ARTIST)
++        page = "home"
++        settle()
++        intoThePage()
++        page = "pins"
++        settle(3000)
++        assertEquals("Artist 1", texts(activity))
++        assertEquals("Artist 2", press(RIGHT).let { texts(activity) })
++        val left = List(3) {
++            repeat(20) { count ->
++                window.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, OK, count))
++                settle(50)
++            }
++            window.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, OK))
++            settle(200)
++            assertEquals("Open artist", texts(activity))
++            assertEquals("Remove from Home", press(DOWN).let { texts(activity) })
++            press(OK)
++            settle(2500)
++            texts(activity)
++        }
++        assertEquals(listOf("Artist 3", "Artist 1", "Song 1"), left)
++        assertEquals("[]", AppSettings.homePins.value)
++        pinned = null
 +    }
 +
 +    private fun theQuizStartsOnSkipAndGoesByAnswers(activity: ComponentActivity) {
@@ -20489,6 +21008,12 @@ index 0000000..60be726
 +        assertEquals("source1", press(DOWN))
 +    }
 +
++    /** From wherever the walk before left the remote: a bar under the page, or the one above it. */
++    private fun intoThePage() {
++        for (key in List(6) { UP } + List(6) { DOWN }) if (!RemoteControl.pageFocused) press(key)
++        assertEquals(true, RemoteControl.pageFocused)
++    }
++
 +    private fun press(key: Int): String {
 +        window.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
 +        window.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
@@ -20512,6 +21037,7 @@ index 0000000..60be726
 +    private fun Modifier.stop(name: String) =
 +        onFocusChanged { if (it.isFocused) focused = name else if (focused == name) focused = "" }
 +
++    @OptIn(ExperimentalMaterial3Api::class)
 +    @Composable
 +    private fun App() {
 +        val slots = rememberSaveableStateHolder()
@@ -20544,6 +21070,24 @@ index 0000000..60be726
 +                            }
 +                        }
 +                        "layout" -> TabLayoutScreen(UiState.Loading, PaddingValues(top = 80.dp, bottom = 200.dp))
++                        "pins" -> HomeScreen(
++                            state = UiState.Success(listOf(HomeShelf("Songs", List(9) { ShelfItem("Song ${it + 1}", "", null, "s$it", null) }))),
++                            listState = lists.getOrPut(page) { LazyListState() },
++                            onItemClick = { _, _ -> },
++                            onRetry = {},
++                            refreshing = false,
++                            onRefresh = {},
++                            pullState = rememberPullToRefreshState(),
++                            contentPadding = PaddingValues(top = 80.dp, bottom = 200.dp),
++                            title = null,
++                            onItemLongPress = {
++                                held = LongPressOrigin.consume()
++                                pinned = it
++                                menu = true
++                            },
++                            pinned = rememberPinnedShelf(),
++                            homeLayout = rememberHomeRows(),
++                        )
 +                        "library" -> Library(lists.getOrPut(page) { LazyListState() })
 +                        "songs" -> Songs(lists.getOrPut(page) { LazyListState() })
 +                        "artist" -> Artist(lists.getOrPut(page) { LazyListState() })
@@ -20602,7 +21146,15 @@ index 0000000..60be726
 +            onDismiss = { menu = false },
 +            onPreviewClick = { page = "album" },
 +        ) {
-+            repeat(3) { n ->
++            pinned?.let { card ->
++                BrowseActionsMenu(
++                    BrowseTarget(card.browseId, card.title, card.subtitle, type = BrowseType.ARTIST),
++                    onPlayNext = {},
++                    onAddToQueue = {},
++                    onOpen = {},
++                    onHomePinned = { menu = false },
++                )
++            } ?: repeat(3) { n ->
 +                val choose = Modifier.clickable {
 +                    chosen = "menu$n"
 +                    menu = false
