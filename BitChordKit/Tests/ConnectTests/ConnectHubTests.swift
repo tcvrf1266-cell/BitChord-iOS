@@ -288,6 +288,78 @@ final class ConnectHubTests: XCTestCase {
         XCTAssertTrue(phone.connectPlayback.isLoaded && !phone.hub.speaker.isActive)
     }
 
+    // MARK: An Android that follows by itself
+
+    /// An idle Android becomes the remote of a device it finds playing. Handed the music at that very
+    /// moment, it passes the queue it is given on to the device it follows: the one that sent it.
+    func testAQueueHandedStraightBackIsSentAgain() async throws {
+        let house = House()
+        let phone = home("a-phone", in: house, secret: secret)
+        phone.playSongs(1...4)
+        let identity = ConnectIdentity(id: "tv", name: "TV", platform: "android", form: "tv", app: "1")
+        let tv = try await ConnectHandshake.dial(house.dial(from: "tv", to: "a-phone"), as: identity, keys: ConnectKeys(accountSecret: secret))
+        let loads = Loads()
+        Task {
+            while let message = try? await tv.receive() {
+                if case .load(let load) = message { loads.append(load) }
+            }
+        }
+        await wait("connected") { standing(phone, "tv") == .connected }
+        phone.connectPlayback.positionMs = 90_000
+        phone.hub.select("tv")
+        await wait("handed over") { loads.all.count == 1 }
+
+        var echo = loads.all[0]
+        echo.positionMs = 0
+        tv.send(.load(echo))
+        tv.send(.control(ConnectControl("play")))
+        tv.send(.control(ConnectControl("seek", positionMs: 0)))
+        await wait("sent again") { loads.all.count == 2 }
+        XCTAssertEqual(loads.all[1].index, loads.all[0].index)
+        XCTAssertGreaterThanOrEqual(loads.all[1].positionMs, 90_000)
+        XCTAssertTrue(loads.all[1].playing)
+        XCTAssertEqual(phone.hub.speaker.peer?.id, "tv")
+        XCTAssertFalse(phone.connectPlayback.isPlaying, "nothing starts here")
+
+        // It plays now: from here on, a queue it sends is somebody's choice over there.
+        let track = loads.all[1].tracks[loads.all[1].index]
+        tv.send(.state(ConnectState(active: true, playing: true, track: track, positionMs: 90_000, durationMs: 200_000)))
+        await wait("playing there") { phone.hub.speaker.isPlaying }
+        tv.send(.load(echo))
+        await wait("playing here") { phone.connectPlayback.isPlaying }
+        XCTAssertFalse(phone.hub.speaker.isActive)
+        tv.close(reason: "done")
+    }
+
+    func testADeviceThatKeepsHandingItBackHasItsWay() async throws {
+        let house = House()
+        let phone = home("a-phone", in: house, secret: secret)
+        phone.playSongs(1...4)
+        let identity = ConnectIdentity(id: "tv", name: "TV", platform: "android", form: "tv", app: "1")
+        let tv = try await ConnectHandshake.dial(house.dial(from: "tv", to: "a-phone"), as: identity, keys: ConnectKeys(accountSecret: secret))
+        let loads = Loads()
+        Task {
+            while let message = try? await tv.receive() {
+                if case .load(let load) = message {
+                    loads.append(load)
+                    tv.send(.load(load))
+                }
+            }
+        }
+        await wait("connected") { standing(phone, "tv") == .connected }
+        phone.hub.select("tv")
+        await wait("back here") { !phone.hub.speaker.isActive && phone.connectPlayback.isPlaying }
+        XCTAssertEqual(loads.all.count, 2, "sent again once, not for ever")
+        tv.close(reason: "done")
+    }
+
+    private final class Loads: @unchecked Sendable {
+        private let lock = NSLock()
+        private var loads: [ConnectLoad] = []
+        func append(_ load: ConnectLoad) { lock.withLock { loads.append(load) } }
+        var all: [ConnectLoad] { lock.withLock { loads } }
+    }
+
     // MARK: Sources
 
     /// A television's side of a session: connected to `home`, listing the add-ons it was given.

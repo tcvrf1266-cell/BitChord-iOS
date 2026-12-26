@@ -11,6 +11,9 @@ public final class ConnectLocalNetwork: ConnectNetwork, @unchecked Sendable {
     private var browser: NWBrowser?
     private var events: AsyncStream<ConnectNetworkEvent>.Continuation?
     private var endpoints: [String: NWEndpoint] = [:]
+    /// The listener before this one, holding its port until iOS says it is gone, and who to announce then.
+    private var closing: NWListener?
+    private var waitingToListen: ConnectIdentity?
 
     /// kDNSServiceErr_PolicyDenied: Local Network is off for BitChord in iOS Settings.
     private static let policyDenied: Int32 = -65_570
@@ -22,7 +25,7 @@ public final class ConnectLocalNetwork: ConnectNetwork, @unchecked Sendable {
         queue.async { [self] in
             close()
             events = continuation
-            listen(as: identity, on: NWEndpoint.Port(rawValue: ConnectProtocol.defaultPort) ?? .any)
+            if closing == nil { listen(as: identity, on: Self.usualPort) } else { waitingToListen = identity }
             browse()
         }
         return stream
@@ -33,7 +36,16 @@ public final class ConnectLocalNetwork: ConnectNetwork, @unchecked Sendable {
     }
 
     private func close() {
-        listener?.cancel()
+        waitingToListen = nil
+        if let listener {
+            closing = listener
+            listener.stateUpdateHandler = { [weak self, weak listener] state in
+                if case .cancelled = state { self?.closed(listener) }
+            }
+            listener.cancel()
+            // Never without a listener for want of a word from the old one.
+            queue.asyncAfter(deadline: .now() + 1) { [weak self, weak listener] in self?.closed(listener) }
+        }
         listener = nil
         browser?.cancel()
         browser = nil
@@ -41,6 +53,24 @@ public final class ConnectLocalNetwork: ConnectNetwork, @unchecked Sendable {
         events = nil
         endpoints = [:]
     }
+
+    /// The old listener let go of its port.
+    private func closed(_ old: NWListener?) {
+        guard closing === old else { return }
+        closing = nil
+        guard let identity = waitingToListen else { return }
+        waitingToListen = nil
+        listen(as: identity, on: Self.usualPort)
+    }
+
+    /// The port others reach this device on; nil while it doesn't listen.
+    func listeningPort() async -> UInt16? {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in continuation.resume(returning: listener?.state == .ready ? listener?.port?.rawValue : nil) }
+        }
+    }
+
+    private static var usualPort: NWEndpoint.Port { NWEndpoint.Port(rawValue: ConnectProtocol.defaultPort) ?? .any }
 
     // MARK: Being found
 
@@ -131,7 +161,10 @@ public final class ConnectLocalNetwork: ConnectNetwork, @unchecked Sendable {
         let endpoint = await withCheckedContinuation { continuation in
             queue.async { [self] in continuation.resume(returning: endpoints[id]) }
         }
-        guard let endpoint else { throw ConnectFailure.unreachable }
+        guard let endpoint else {
+            DebugLog.d("Connect", "not dialled: no address on the network any more")
+            throw ConnectFailure.unreachable
+        }
         // Android's listener answers only on its own path, and a path needs an address: the service is
         // resolved by connecting to it once.
         let probe = ConnectNetworkSocket(NWConnection(to: endpoint, using: Self.tcp(ipv4Only: true)))
@@ -142,6 +175,7 @@ public final class ConnectLocalNetwork: ConnectNetwork, @unchecked Sendable {
             probe.close(reason: "")
         } catch {
             probe.close(reason: "")
+            DebugLog.d("Connect", "its announced address doesn't answer (\(error))")
             throw ConnectFailure.unreachable
         }
         guard case .hostPort(let host, let port)? = address, case .ipv4(let ip) = host,
@@ -152,6 +186,7 @@ public final class ConnectLocalNetwork: ConnectNetwork, @unchecked Sendable {
             try await socket.open(on: queue, within: 5)
         } catch {
             socket.close(reason: "")
+            DebugLog.d("Connect", "port \(port.rawValue) answers, but not as BitChord Connect (\(error))")
             throw ConnectFailure.unreachable
         }
         return socket

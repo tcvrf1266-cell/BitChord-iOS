@@ -60,6 +60,8 @@ public final class ConnectSpeaker {
     public private(set) var volume: Double = 1
     /// The connection dropped and is being looked for; the other device may well still be playing.
     public private(set) var isReconnecting = false
+    /// Handed the queue and not heard playing it yet.
+    var isHandingOver: Bool { pending?.isLoad == true }
     /// It played its last track and stopped.
     public var hasEnded: Bool { pending == nil && status?.ended == true }
 
@@ -126,6 +128,12 @@ public final class ConnectSpeaker {
     public func reload(atMs positionMs: Int64) {
         guard isActive else { return }
         load(at: positionMs, play: playWhenReady)
+    }
+
+    /// Hands the queue over once more: what was sent didn't take.
+    func handAgain() {
+        guard isActive else { return }
+        load(at: positionMs(), play: playWhenReady)
     }
 
     /// Becomes the remote of a device already playing music of its own: its queue takes the place of
