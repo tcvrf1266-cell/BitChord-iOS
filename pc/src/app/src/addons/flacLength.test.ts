@@ -40,7 +40,7 @@ const row = (durationSec: number | null): AddonTrack => ({
 });
 
 const answer = {
-  url: 'https://cdn.example/a.flac', format: 'flac', qualityText: 'LOSSLESS', statedCodec: 'flac', statedContainer: null, mimeType: null,
+  url: 'https://cdn.example/a.flac', urls: [], format: 'flac', qualityText: 'LOSSLESS', statedCodec: 'flac', statedContainer: null, mimeType: null,
   transport: null, isEncrypted: false, sampleRateHz: null, bits: null, kbps: null, isDolbyAtmos: false, error: null,
 };
 

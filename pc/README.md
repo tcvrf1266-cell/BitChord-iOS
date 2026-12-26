@@ -193,3 +193,9 @@ am-lyrics translates only into English. `app/src/lyrics/translate.ts` is the iPh
 (same service, same retry for Hindi written in Latin letters); `shell/LyricsPanel.tsx` writes its answer
 into am-lyrics' lines. The language is the app's unless Settings > Appearance says otherwise, and that
 choice is in the shared profile as `translation_language`.
+
+## The iPhone's add-ons
+
+An iPhone that shares its sources lends them through Connect, as it does to the TV: they are added by themselves, follow the phone's order and go when it no longer lists them (`app/src/connect/sharedSources.ts`). One added by hand is never touched, except once: versions up to 2.0.19 needed a click on "Add" and kept no note of it, so the first list a phone sends replaces the add-ons of the same name it no longer has. With the profile connected the profile brings them instead.
+
+What is left of a Muzo account's day comes from the `X-RateLimit-*` headers of its answers and from its free account API (`app/src/addons/client.ts`). A file whose address is signed, or that several servers hold, is asked for its first bytes before it plays, so a server that refuses it costs a moment and the next one is tried (`app/src/addons/file.ts`; the TV does the same in `AddonFile.kt`). The log says who refused and why, never the id, key or signature.

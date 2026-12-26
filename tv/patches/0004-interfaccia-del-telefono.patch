@@ -6156,10 +6156,10 @@ index 53f1189..c6a26ab 100644
      private const val KEY_HIDE_TOP_PICKS = "hide_top_picks"
      private const val KEY_HOME_SPEED_DIAL = "home_speed_dial"
 diff --git a/app/src/main/java/com/music/bitchord/data/sources/AddonSource.kt b/app/src/main/java/com/music/bitchord/data/sources/AddonSource.kt
-index 9120dea..235b865 100644
+index 9120dea..64912ea 100644
 --- a/app/src/main/java/com/music/bitchord/data/sources/AddonSource.kt
 +++ b/app/src/main/java/com/music/bitchord/data/sources/AddonSource.kt
-@@ -4,6 +4,7 @@ import com.music.bitchord.data.TrackLog
+@@ -4,9 +4,11 @@ import com.music.bitchord.data.TrackLog
  import com.music.bitchord.data.model.Song
  import com.music.bitchord.data.proxy.ProxyRouter
  import com.music.bitchord.data.settings.AppSettings
@@ -6167,7 +6167,38 @@ index 9120dea..235b865 100644
  import com.music.bitchord.data.sources.addon.AddonAuth
  import com.music.bitchord.data.sources.addon.AddonClient
  import com.music.bitchord.data.sources.addon.AddonException
-@@ -494,6 +495,20 @@ class AddonSource(
++import com.music.bitchord.data.sources.addon.AddonFile
+ import com.music.bitchord.data.sources.addon.AddonManifest
+ import com.music.bitchord.data.sources.addon.AddonNotFound
+ import com.music.bitchord.data.sources.addon.AddonStream
+@@ -350,7 +352,7 @@ class AddonSource(
+                 return@withContext fromRow(trackId, tier)
+             }
+ 
+-            openable(url, answer, trackId, tier).also { stream ->
++            openable(standing(url, answer, trackId) ?: return@withContext null, answer, trackId, tier).also { stream ->
+                 if (stereoOnly && stream?.format?.isDolbyAtmos == true) {
+                     TrackLog.w(
+                         TAG,
+@@ -361,6 +363,17 @@ class AddonSource(
+             }
+         }
+ 
++    /** The address among [answer]'s whose server sends the file, or null when it was refused; see [AddonFile]. */
++    private fun standing(url: String, answer: AddonStream, trackId: String): String? {
++        val urls = answer.everyUrl.filterNot(ModuleSource::malformed)
++        if (urls.isEmpty() || answer.transport != null || answer.isEncrypted || !AddonFile.shouldAsk(urls)) return url
++        urls.forEach { ProxyRouter.rememberStreamHost(config.id, it) }
++        return when (val found = AddonFile.firstOpen(urls, config.displayName)) {
++            is AddonFile.Answer.Open -> found.url.also { if (found.proven) client.noteFile(trackId, opened = true) }
++            AddonFile.Answer.Refused -> null.also { client.noteFile(trackId, opened = false) }
++        }
++    }
++
+     /**
+      * The stream the search row carried, when the `/stream` call had nothing.
+      *
+@@ -494,6 +507,20 @@ class AddonSource(
                  if (maxKbps <= ModuleSource.LOW_CEILING_KBPS) AddonClient.TIER_LOW else AddonClient.TIER_HIGH
          }
  
@@ -6711,10 +6742,10 @@ index 96b2874..a14533b 100644
       * give or take [slackSec].
 diff --git a/app/src/main/java/com/music/bitchord/data/sources/addon/AddonActivity.kt b/app/src/main/java/com/music/bitchord/data/sources/addon/AddonActivity.kt
 new file mode 100644
-index 0000000..feab035
+index 0000000..6785d8e
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/data/sources/addon/AddonActivity.kt
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,47 @@
 +package com.music.bitchord.data.sources.addon
 +
 +import kotlinx.serialization.Serializable
@@ -6733,23 +6764,37 @@ index 0000000..feab035
 +    val downUntilMs: Long? = null,
 +    /** What is left of the day's requests, for an addon that says. */
 +    val allowance: AddonAllowance? = null,
++    /** It finds songs, but the servers holding their files refused the last few, one song after another. */
++    val filesRefused: Boolean = false,
 +)
 +
 +/**
-+ * An account's daily quota, as `/usage` on the addon tells it. Not part of the
-+ * addon protocol: Muzo's own setup page reads it, and an addon without it
-+ * answers 404.
++ * An account's daily quota. Not part of the addon protocol: Muzo tells it at an
++ * address of its own ([AddonUsage]) and in its answers' headers ([dailyAllowance]).
 + */
-+@Serializable
 +data class AddonAllowance(val remainingToday: Double, val dailyLimit: Double) {
 +    val isSpent: Boolean get() = remainingToday <= 0
++}
++
++/** The quota as a document: `/usage` says what is left, the account's own address may say only what was used. */
++@Serializable
++internal data class AddonUsage(
++    val remainingToday: Double? = null,
++    val usageToday: Double? = null,
++    val dailyLimit: Double = 0.0,
++) {
++    val allowance: AddonAllowance?
++        get() {
++            val left = remainingToday ?: usageToday?.let { dailyLimit - it } ?: return null
++            return if (dailyLimit > 0) AddonAllowance(left.coerceAtLeast(0.0), dailyLimit) else null
++        }
 +}
 +
 +/** The `error` an addon wrote in a refusal. */
 +@Serializable
 +internal data class AddonRefusal(val error: String = "")
 diff --git a/app/src/main/java/com/music/bitchord/data/sources/addon/AddonClient.kt b/app/src/main/java/com/music/bitchord/data/sources/addon/AddonClient.kt
-index ded4b09..ea237cf 100644
+index ded4b09..94e7221 100644
 --- a/app/src/main/java/com/music/bitchord/data/sources/addon/AddonClient.kt
 +++ b/app/src/main/java/com/music/bitchord/data/sources/addon/AddonClient.kt
 @@ -16,6 +16,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -6773,7 +6818,7 @@ index ded4b09..ea237cf 100644
  
      /** Where this addon lives, with `/manifest.json` and trailing slashes off. */
      val baseUrl: String = normalizeBase(rawBaseUrl)
-@@ -69,6 +74,127 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -69,6 +74,163 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
      @Volatile
      private var quietUntilMs = 0L
  
@@ -6823,21 +6868,40 @@ index ded4b09..ea237cf 100644
 +    @Volatile
 +    private var offersUsage = true
 +
-+    /** Its last word was a rate limit that, as far as anyone said, still stands. */
++    /** Its last word was a rate limit that, as far as anyone said, still stands; or the day's quota is gone. */
 +    val isAtLimit: Boolean
-+        get() = limited && (isResting || limitEndsMs.let { it == null || it > nowMs() })
++        get() = limited && (isResting || limitEndsMs.let { it == null || it > nowMs() }) || allowanceToday()?.isSpent == true
++
++    /** What was told of today's quota; yesterday's says nothing. */
++    private fun allowanceToday(): AddonAllowance? =
++        allowance?.takeIf { it.first / DAY_MS == nowMs() / DAY_MS }?.second
++
++    /** The files refused since one last opened, see [noteFile]. */
++    private val refusedFiles = java.util.Collections.synchronizedSet(HashSet<String>())
++
++    /**
++     * Notes whether the file this addon named for [trackId] was there. A few
++     * refusals with nothing opened in between say the trouble isn't one song's.
++     */
++    fun noteFile(trackId: String, opened: Boolean) {
++        if (opened) refusedFiles.clear() else refusedFiles.add(trackId)
++    }
 +
 +    /** How it has been answering, without asking it anything. */
 +    fun activity(): AddonActivity {
 +        val now = nowMs()
-+        val left = allowance?.takeIf { it.first / DAY_MS == now / DAY_MS }?.second
++        val left = allowanceToday()
 +        val stated = limitEndsMs?.takeIf { it > now }
 +        val rest = restUntilMs.takeIf { it > now }
 +        return when {
 +            rest != null && restReason == SERVER_DOWN -> AddonActivity(downUntilMs = rest, allowance = left)
 +            limited && (rest != null || stated != null) ->
 +                AddonActivity(atLimit = true, limitEndsMs = maxOf(stated ?: 0L, rest ?: 0L), allowance = left)
-+            else -> AddonActivity(atLimit = left?.isSpent == true, allowance = left)
++            else -> AddonActivity(
++                atLimit = left?.isSpent == true,
++                allowance = left,
++                filesRefused = refusedFiles.size >= REFUSED_FILES_TO_TELL,
++            )
 +        }
 +    }
 +
@@ -6846,6 +6910,8 @@ index ded4b09..ea237cf 100644
 +     * again (until the source is edited) once the addon said it has no such
 +     * thing. Outside [body]: it is asked while searches are refused too, which
 +     * is when it matters, and its own failure says nothing about searches.
++     * Muzo's second version has no `/usage`, and answers on its account's own
++     * address instead, see [accountUsage].
 +     */
 +    suspend fun refreshAllowance() {
 +        val now = nowMs()
@@ -6853,28 +6919,43 @@ index ded4b09..ea237cf 100644
 +        allowanceAskedMs = now
 +        withContext(Dispatchers.IO) {
 +            runCatching {
-+                val request = Request.Builder().url(endpoint(listOf("usage"), emptyMap()))
-+                    .header("Accept", "application/json")
-+                    .header("User-Agent", USER_AGENT)
-+                    .build()
-+                usageClient.newCall(request).execute().use { response ->
-+                    if (response.code == 429 || response.code >= 500) return@runCatching
-+                    val told = response.takeIf { it.isSuccessful }?.body?.string()
-+                        ?.let { runCatching { json.decodeFromString<AddonAllowance>(it) }.getOrNull() }
-+                        ?.takeIf { it.dailyLimit > 0 }
-+                    allowance = told?.let { nowMs() to it.copy(remainingToday = it.remainingToday.coerceAtLeast(0.0)) }
-+                    offersUsage = told != null
-+                    TrackLog.d(
-+                        TAG,
-+                        "addon ${redact(baseUrl)}: " + if (told == null) {
-+                            "doesn't say what is left of the day (HTTP ${response.code})"
-+                        } else {
-+                            "${told.remainingToday} of ${told.dailyLimit} left today"
-+                        },
-+                    )
++                val first = Request.Builder().url(endpoint(listOf("usage"), emptyMap())).build()
++                for (request in listOfNotNull(first, accountUsage(baseUrl))) {
++                    val asked = request.newBuilder()
++                        .header("Accept", "application/json")
++                        .header("User-Agent", USER_AGENT)
++                        .build()
++                    val (code, told) = usageClient.newCall(asked).execute().use { response ->
++                        if (response.code == 429 || response.code >= 500) return@runCatching
++                        response.code to response.takeIf { it.isSuccessful }?.body?.string()?.let(::allowanceIn)
++                    }
++                    if (told != null) {
++                        allowance = nowMs() to told
++                        TrackLog.d(TAG, "addon ${redact(baseUrl)}: ${told.remainingToday} of ${told.dailyLimit} left today")
++                        return@runCatching
++                    }
++                    TrackLog.d(TAG, "addon ${redact(baseUrl)}: doesn't say what is left of the day (HTTP $code)")
 +                }
++                // What its answers' headers said, if anything, still stands.
++                offersUsage = false
 +            }.onFailure { if (it is CancellationException) throw it }
 +        }
++    }
++
++    private fun allowanceIn(body: String): AddonAllowance? =
++        runCatching { json.decodeFromString<AddonUsage>(body) }.getOrNull()?.allowance
++
++    /** The day's count as an answer carries it, so it is known without asking; see [dailyAllowance]. */
++    private fun noteAllowance(response: okhttp3.Response) {
++        val told = dailyAllowance(response::header) ?: return
++        if (allowance?.second != told) {
++            TrackLog.d(
++                TAG,
++                "addon ${redact(baseUrl)}: ${told.remainingToday} of ${told.dailyLimit} left today " +
++                    "(HTTP ${response.code}, cost ${response.header("X-RateLimit-Cost") ?: "not stated"})",
++            )
++        }
++        allowance = nowMs() to told
 +    }
 +
 +    /**
@@ -6901,7 +6982,7 @@ index ded4b09..ea237cf 100644
      /**
       * Whether this addon only answers the genuine app, so every request has to
       * carry [AddonAuth]'s token and proof.
-@@ -258,7 +384,9 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -258,7 +420,9 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
              }
              params[QUALITY_KEY] = chosen ?: tier
          }
@@ -6912,7 +6993,7 @@ index ded4b09..ea237cf 100644
              // Asked for the stereo mix by name, so nothing that lets the addon
              // swap in an immersive one: no hint, and a declared `atmos`
              // setting pinned to its "off" value rather than its default.
-@@ -362,7 +490,9 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -362,7 +526,9 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
       * caller above this reads a failure as "this addon does not have the
       * track", which is a different and wrong conclusion. `Retry-After` is
       * believed when sent; otherwise the wait doubles. Both are capped, so a
@@ -6923,7 +7004,7 @@ index ded4b09..ea237cf 100644
       *
       * A 404 is deliberately its own exception. On `/stream/{id}` it is the
       * protocol's way of saying this addon does not hold that recording, which
-@@ -384,15 +514,9 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -384,15 +550,9 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
          var rejectedToken: String? = null
          while (true) {
              while (true) {
@@ -6941,7 +7022,15 @@ index ded4b09..ea237cf 100644
                  delay(waitMs)
              }
  
-@@ -418,9 +542,18 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -405,6 +565,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+ 
+             var redirect: String? = null
+             val wait = client.newCall(request).execute().use { response ->
++                noteAllowance(response)
+                 if (response.code in 300..399) {
+                     // Followed by hand because OkHttp strips only Authorization;
+                     // the addon's token and proof are custom headers and would
+@@ -418,9 +579,18 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                          ?.header("WWW-Authenticate")
                          ?.takeIf { it.trimStart().startsWith("BitChord", ignoreCase = true) }
                      when {
@@ -6961,7 +7050,7 @@ index ded4b09..ea237cf 100644
                          authChallenge != null -> {
                              if (!authAllowed) {
                                  throw AddonException("Addon redirected to another host and asked for credentials")
-@@ -435,16 +568,32 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -435,16 +605,32 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                              authRetries++
                              RETRY_NOW
                          }
@@ -7002,7 +7091,7 @@ index ded4b09..ea237cf 100644
                      }
                  }
              }
-@@ -456,7 +605,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -456,7 +642,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                  continue
              }
              if (wait == RETRY_NOW) continue
@@ -7011,7 +7100,7 @@ index ded4b09..ea237cf 100644
              if (next > quietUntilMs) quietUntilMs = next
              attempt++
          }
-@@ -489,22 +638,20 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -489,22 +675,20 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
          runCatching { authHeaders(baseUrl, rejectedToken = null); Unit }
              .onFailure { if (it is CancellationException) throw it }
  
@@ -7038,7 +7127,7 @@ index ded4b09..ea237cf 100644
      }
  
      // ── Lifecycle ─────────────────────────────────────────────────────────
-@@ -521,6 +668,14 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -521,6 +705,15 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
          searches.clear()
          streams.clear()
          quietUntilMs = 0L
@@ -7049,11 +7138,12 @@ index ded4b09..ea237cf 100644
 +        limitEndsMs = null
 +        allowance = null
 +        allowanceAskedMs = null
++        refusedFiles.clear()
 +        offersUsage = true
          authRequired = false
      }
  
-@@ -638,12 +793,24 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -638,12 +831,27 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
          /** The `error="..."` parameter of a `WWW-Authenticate: BitChord` challenge. */
          private val AUTH_ERROR = Regex("""error="([^"]*)"""")
          private const val BACKOFF_BASE_MS = 500L
@@ -7070,6 +7160,9 @@ index ded4b09..ea237cf 100644
 +        private const val MAX_REST_STRIKES = 4
 +        private const val ALLOWANCE_INTERVAL_MS = 60_000L
 +
++        /** Songs in a row whose file was refused before the Sources screen says so. */
++        private const val REFUSED_FILES_TO_TELL = 3
++
 +        /** Quotas are counted by the UTC day. */
 +        private const val DAY_MS = 86_400_000L
 +        private const val RATE_LIMITED = "This addon is rate limiting BitChord"
@@ -7081,7 +7174,7 @@ index ded4b09..ea237cf 100644
          private val USER_AGENT = "BitChord/v${com.music.bitchord.BuildConfig.VERSION_NAME}"
  
          /**
-@@ -682,6 +849,11 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -682,9 +890,38 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                  .callTimeout(45, TimeUnit.SECONDS)
                  .build()
          }
@@ -7093,6 +7186,149 @@ index ded4b09..ea237cf 100644
      }
  }
  
++/**
++ * What a Muzo answer's headers say is left of the day. Plenty of servers count
++ * a minute or an hour under the same names, with a `Reset` beside them, so it
++ * is read only next to one of the two that are Muzo's own.
++ */
++internal fun dailyAllowance(header: (String) -> String?): AddonAllowance? {
++    if (header("X-RateLimit-Reset") != null) return null
++    if (header("X-RateLimit-Cost") == null && header("X-RateLimit-Stream") == null) return null
++    val limit = header("X-RateLimit-Limit")?.toDoubleOrNull()?.takeIf { it > 0 } ?: return null
++    val left = header("X-RateLimit-Remaining")?.toDoubleOrNull() ?: return null
++    return AddonAllowance(left.coerceAtLeast(0.0), limit)
++}
++
++/**
++ * The free question about an account's day behind an address of the form
++ * `https://host/addon/muzo_…`, asked of that same host; null for any other form.
++ */
++internal fun accountUsage(baseUrl: String): Request? {
++    val base = baseUrl.toHttpUrlOrNull()?.takeIf { it.isHttps } ?: return null
++    val key = base.pathSegments.takeIf { it.size == 2 && it[0] == "addon" }?.get(1)?.takeIf { it.startsWith("muzo_") } ?: return null
++    val url = base.newBuilder().encodedPath("/api/v1/user/usage").query(null).fragment(null).build()
++    return Request.Builder().url(url).header("X-API-Key", key).build()
++}
++
+ /** Resolve a redirect against the URL that produced it; null when unusable. */
+ internal fun addonRedirectTarget(currentUrl: String, location: String): String? =
+     currentUrl.toHttpUrlOrNull()?.resolve(location)?.toString()
+diff --git a/app/src/main/java/com/music/bitchord/data/sources/addon/AddonFile.kt b/app/src/main/java/com/music/bitchord/data/sources/addon/AddonFile.kt
+new file mode 100644
+index 0000000..98abdcf
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/data/sources/addon/AddonFile.kt
+@@ -0,0 +1,77 @@
++package com.music.bitchord.data.sources.addon
++
++import com.music.bitchord.data.Http
++import com.music.bitchord.data.TrackLog
++import okhttp3.HttpUrl
++import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
++import okhttp3.OkHttpClient
++import okhttp3.Request
++import java.io.IOException
++import java.util.concurrent.TimeUnit
++
++/**
++ * Whether the file an addon named is really there. Muzo signs its files'
++ * addresses and names several servers for each, and one can refuse what the
++ * next one sends: asked here, with a first small range, a refusal costs a few
++ * hundred milliseconds before the song instead of a song that stops.
++ */
++internal object AddonFile {
++
++    sealed interface Answer {
++        /** [url] sent sound, or nobody could say: the player finds out. */
++        data class Open(val url: String, val proven: Boolean) : Answer
++        data object Refused : Answer
++    }
++
++    /** Only an address that is signed, or one of several, is asked: any other plays as it always has. */
++    fun shouldAsk(urls: List<String>): Boolean =
++        urls.size > 1 || urls.any { it.toHttpUrlOrNull()?.queryParameter("sig") != null }
++
++    /** The first of [urls] whose server sends the file; blocking. */
++    fun firstOpen(urls: List<String>, name: String): Answer {
++        val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TOTAL_MS)
++        var refused = 0
++        for (url in urls) {
++            if (System.nanoTime() > until) break
++            val address = url.toHttpUrlOrNull() ?: continue
++            try {
++                val request = Request.Builder().url(address).header("Range", "bytes=0-${FIRST_BYTES - 1}").build()
++                client.newCall(request).execute().use { response ->
++                    val type = response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
++                    if (response.isSuccessful && !type.startsWith("text/") && type != "application/json") {
++                        TrackLog.d(TAG, "$name: file opens, HTTP ${response.code} $type from ${place(address)}")
++                        return Answer.Open(url, proven = true)
++                    }
++                    refused++
++                    TrackLog.w(TAG, "$name: file refused, HTTP ${response.code} $type from ${place(address)}${words(response, address)}")
++                }
++            } catch (e: IOException) {
++                TrackLog.w(TAG, "$name: no answer about a file from ${place(address)} (${e.javaClass.simpleName})")
++            }
++        }
++        return if (refused > 0) Answer.Refused else Answer.Open(urls.first(), proven = false)
++    }
++
++    /** The server and the kind of path, without the file's id, its signature or anything long enough to be a key. */
++    internal fun place(url: HttpUrl): String =
++        url.host + url.pathSegments.dropLast(1).joinToString("") { "/" + if (it.length > 16) "***" else it } + "/***"
++
++    private fun words(response: okhttp3.Response, address: HttpUrl): String = runCatching {
++        val said = ERROR.find(response.peekBody(2_048).string())?.groupValues?.get(1).orEmpty()
++        val challenge = response.header("WWW-Authenticate")?.substringBefore(',')
++        listOfNotNull(said.replace(address.pathSegments.last(), "***").take(120).ifBlank { null }, challenge?.take(60))
++            .joinToString("; ", prefix = "; it said: ").takeIf { it.length > 13 }.orEmpty()
++    }.getOrDefault("")
++
++    private val ERROR = Regex(""""error"\s*:\s*"([^"]*)"""")
++
++    /** As the player asks: without the saved WebDAV credential, which no other server may see. */
++    private val client: OkHttpClient by lazy {
++        Http.transportClient.newBuilder().callTimeout(ONE_MS, TimeUnit.MILLISECONDS).build()
++    }
++
++    private const val TAG = "BitChord"
++    private const val FIRST_BYTES = 1_024
++    private const val ONE_MS = 4_000L
++    private const val TOTAL_MS = 7_000L
++}
+diff --git a/app/src/main/java/com/music/bitchord/data/sources/addon/AddonModels.kt b/app/src/main/java/com/music/bitchord/data/sources/addon/AddonModels.kt
+index cfb2730..b3e62d3 100644
+--- a/app/src/main/java/com/music/bitchord/data/sources/addon/AddonModels.kt
++++ b/app/src/main/java/com/music/bitchord/data/sources/addon/AddonModels.kt
+@@ -2,6 +2,7 @@ package com.music.bitchord.data.sources.addon
+ 
+ import kotlinx.serialization.SerialName
+ import kotlinx.serialization.Serializable
++import kotlinx.serialization.json.JsonArray
+ import kotlinx.serialization.json.JsonElement
+ import kotlinx.serialization.json.JsonNull
+ import kotlinx.serialization.json.JsonPrimitive
+@@ -276,6 +277,8 @@ private val ATMOS_HINT = Regex("""atmos|dolby|eac3[_-]?joc|ec-?3""", RegexOption
+ @Serializable
+ data class AddonStream(
+     @SerialName("url") val url: String = "",
++    /** The same file on other servers (Muzo's `urls`), to move to when the first refuses it. */
++    @SerialName("urls") val urls: JsonElement? = null,
+     /** Free text: `mp3`, `flac`, `dash`. Describes the audio, not the transport. */
+     @SerialName("format") val format: String = "",
+     @SerialName("quality") val quality: String = "",
+@@ -317,6 +320,11 @@ data class AddonStream(
+      */
+     @SerialName("error") val error: String? = null,
+ ) {
++    /** [url] and the other servers' addresses of the same file, first choice first. */
++    val everyUrl: List<String>
++        get() = (listOf(url) + (urls as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content })
++            .filter { it.isNotBlank() }.distinct()
++
+     /** Whichever codec field the addon filled in, lowercased. */
+     val statedCodec: String?
+         get() = (codec?.ifBlank { null } ?: fileCodec?.ifBlank { null })?.lowercase()
 diff --git a/app/src/main/java/com/music/bitchord/data/stats/Backup.kt b/app/src/main/java/com/music/bitchord/data/stats/Backup.kt
 index e574464..d2532c3 100644
 --- a/app/src/main/java/com/music/bitchord/data/stats/Backup.kt
@@ -12882,7 +13118,7 @@ index 34cb7cc..f2da2a8 100644
                      Text(
                          text = label(option),
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt
-index 6dd5a94..6e78d93 100644
+index 6dd5a94..a5bc00d 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt
 @@ -1,20 +1,16 @@
@@ -13064,7 +13300,7 @@ index 6dd5a94..6e78d93 100644
              // The addon's own `allowDownloads`, on a line of its own and both
              // ways round, so whether downloads come from it is answered here
              // rather than found out from where a downloaded file came from.
-@@ -1086,6 +1125,44 @@ private fun SourceRow(
+@@ -1086,6 +1125,45 @@ private fun SourceRow(
      }
  }
  
@@ -13082,12 +13318,13 @@ index 6dd5a94..6e78d93 100644
 +            Triple(R.string.addon_state_refused, null, MaterialTheme.colorScheme.error)
 +        activity.atLimit -> Triple(R.string.addon_state_limited, activity.limitEndsMs, StateOrange)
 +        down -> Triple(R.string.addon_state_down, activity.downUntilMs, StateOrange)
++        activity.filesRefused -> Triple(R.string.addon_state_files_refused, null, StateOrange)
 +        health == null -> Triple(R.string.checking, null, MaterialTheme.colorScheme.onSurfaceVariant)
 +        else -> Triple(R.string.addon_state_active, null, StateGreen)
 +    }
 +    val parts = mutableListOf(stringResource(words))
 +    until?.let { parts += stringResource(R.string.addon_state_retry, time(it)) }
-+    activity.allowance?.takeIf { words == R.string.addon_state_active || it.isSpent }?.let {
++    activity.allowance?.takeIf { words == R.string.addon_state_active || activity.filesRefused || it.isSpent }?.let {
 +        parts += stringResource(R.string.addon_state_left, it.remainingToday.toInt(), it.dailyLimit.toInt())
 +    }
 +    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -13557,7 +13794,7 @@ index 9f14d40..d61d97f 100644
  }
  
 diff --git a/app/src/main/res/values-it/strings.xml b/app/src/main/res/values-it/strings.xml
-index 7031ca0..6009cde 100644
+index 7031ca0..1c096a0 100644
 --- a/app/src/main/res/values-it/strings.xml
 +++ b/app/src/main/res/values-it/strings.xml
 @@ -127,10 +127,10 @@
@@ -13575,7 +13812,7 @@ index 7031ca0..6009cde 100644
      <string name="download_now">Scarica ora</string>
      <string name="install_now">Installa ora</string>
      <string name="later">Più tardi</string>
-@@ -149,6 +149,13 @@
+@@ -149,6 +149,14 @@
      <string name="play_next">Riproduci dopo</string>
      <string name="queue">Coda</string>
      <string name="source_setup_required">Tocca per completare la configurazione</string>
@@ -13583,13 +13820,14 @@ index 7031ca0..6009cde 100644
 +    <string name="addon_state_limited">Limite di richieste raggiunto</string>
 +    <string name="addon_state_retry">riprova alle %1$s</string>
 +    <string name="addon_state_down">Non risponde</string>
++    <string name="addon_state_files_refused">Trova i brani, ma i loro file non si aprono</string>
 +    <string name="addon_state_refused">Rifiuta questo indirizzo</string>
-+    <string name="addon_state_left">%1$d ricerche rimaste oggi su %2$d</string>
-+    <string name="addon_state_footer">Alcuni add-on accettano solo un certo numero di ricerche al giorno. Finite quelle, i brani suonano da YouTube, in AAC, finché il conteggio non riparte. Con un secondo account sullo stesso add-on, BitChord passa a quello da solo.</string>
++    <string name="addon_state_left">%1$d richieste rimaste oggi su %2$d</string>
++    <string name="addon_state_footer">Alcuni add-on accettano solo un certo numero di richieste al giorno, e un brano può usarne più di una. Finite quelle, i brani suonano da YouTube, in AAC, finché il conteggio non riparte. Con più account sullo stesso add-on, BitChord passa da solo al successivo.</string>
      <string name="source_unreachable">Non raggiungibile al momento · %1$s</string>
      <string name="checking">Verifica in corso…</string>
      <string name="failed">Non riuscito</string>
-@@ -237,6 +244,8 @@
+@@ -237,6 +245,8 @@
      <string name="automix_performance_subtitle">Imposta quanta CPU può usare l\'analisi in background</string>
      <string name="automix_same_album">Mixa brani dell\'album</string>
      <string name="automix_same_album_subtitle">Mixa anche brani consecutivi dello stesso album invece di riprodurli senza pause</string>
@@ -13598,7 +13836,7 @@ index 7031ca0..6009cde 100644
      <string name="automix_performance_warning">Prestazioni più elevate analizzano i brani più velocemente, ma possono usare più batteria e scaldare il telefono.</string>
      <string name="automix_mode_efficient">Efficiente</string>
      <string name="automix_mode_efficient_subtitle">1 thread · minimo calore e consumo batteria · l\'analisi può richiedere più tempo</string>
-@@ -247,8 +256,8 @@
+@@ -247,8 +257,8 @@
      <string name="skip_silence">Salta i silenzi</string>
      <string name="skip_silence_subtitle">Taglia le pause più lunghe di un secondo</string>
      <string name="skip_silence_float_subtitle">Non disponibile con uscita float a 32 bit</string>
@@ -13609,7 +13847,7 @@ index 7031ca0..6009cde 100644
      <string name="equalizer">Equalizzatore</string>
      <string name="equalizer_subtitle">Il pannello di sistema del tuo dispositivo</string>
      <string name="show_nerd_stats">Mostra statistiche per nerd</string>
-@@ -377,7 +386,7 @@
+@@ -377,7 +387,7 @@
      <string name="discord_token_warning">Discord non offre un\'API che permetta alle app di impostare la tua presenza, quindi questa funzione accede come il tuo account e usa il protocollo di Discord. Il tuo token resta cifrato su questo dispositivo e viene inviato solo a Discord. Concede accesso all\'intero account e l\'automazione dell\'account viola i termini di Discord. Usala solo se accetti questo rischio.</string>
      <string name="dislike">Non mi piace</string>
      <string name="done">Fatto</string>
@@ -13618,7 +13856,7 @@ index 7031ca0..6009cde 100644
      <string name="download_quality_dialog_subtitle">Per i file conservati su questo dispositivo</string>
      <string name="downloaded">Scaricato</string>
      <string name="drag_to_reorder">Trascina per riordinare</string>
-@@ -506,6 +515,10 @@
+@@ -506,6 +516,10 @@
      <string name="preview">Anteprima</string>
      <string name="prioritize_syllable_lyrics">Dai priorità ai testi sillabici</string>
      <string name="prioritize_syllable_lyrics_subtitle">Continua a cercare oltre una corrispondenza sincronizzata per riga per trovare testi parola per parola</string>
@@ -13629,7 +13867,7 @@ index 7031ca0..6009cde 100644
      <string name="quality_hourly">%1$s · %2$s</string>
      <string name="quality_per_track">%1$s · %2$s per brano</string>
      <string name="queued">In coda</string>
-@@ -555,7 +568,7 @@
+@@ -555,7 +569,7 @@
      <string name="sources_no_lossless">Nessuna sorgente attiva può fornire audio lossless. Aggiungi un modulo personalizzato per riprodurre i file lossless disponibili senza transcodifica.</string>
      <string name="sources_order_footer">Se una sorgente non ha un brano o non è raggiungibile, BitChord prova la successiva. Le sorgenti sopra YouTube possono sostituire la sua registrazione quando restituiscono una versione migliore.</string>
      <string name="sources_order_header">Sorgenti, provate in quest\'ordine</string>
@@ -13638,7 +13876,7 @@ index 7031ca0..6009cde 100644
      <string name="jiosaavn_mismatch_warning">Potrebbe trovare la versione sbagliata di un brano. Attivalo a tuo rischio.</string>
      <string name="enable_jiosaavn">Attivare JioSaavn?</string>
      <string name="enable_anyway">Attiva comunque</string>
-@@ -862,7 +875,7 @@
+@@ -862,7 +876,7 @@
      <string name="listen_together_listening">In ascolto · %1$d di %2$d</string>
      <string name="listen_together_members_footer">Un party ospita %1$d dispositivi. Chiunque ci sia dentro può controllare la musica.</string>
      <string name="listen_together_you">Tu</string>
@@ -13647,7 +13885,7 @@ index 7031ca0..6009cde 100644
      <string name="listen_together_away">Assente — il posto è tenuto</string>
      <string name="listen_together_landing_title">Avvia un party</string>
      <string name="listen_together_landing_subtitle">Perché la musica suona meglio in compagnia. Invita gli amici ad ascoltare e aggiungere brani in tempo reale, ovunque si trovino.</string>
-@@ -980,7 +993,7 @@
+@@ -980,7 +994,7 @@
      <string name="pipeline_loudness">Intensità</string>
      <string name="pipeline_loudness_gain">Guadagno</string>
      <string name="pipeline_loudness_measured">Misurata</string>
@@ -13656,7 +13894,7 @@ index 7031ca0..6009cde 100644
      <string name="loudness_measuring">Misurazione…</string>
      <string name="loudness_gain_db">%1$s dB</string>
      <string name="loudness_lufs">%1$s LUFS</string>
-@@ -1085,100 +1098,100 @@
+@@ -1085,100 +1099,100 @@
      <string name="upgrade_quality">Migliora qualità</string>
  
  
@@ -13800,7 +14038,7 @@ index 7031ca0..6009cde 100644
  
      <string name="eq_preset_rock">Rock</string>
  
-@@ -1186,91 +1199,91 @@
+@@ -1186,91 +1200,91 @@
  
      <string name="eq_preset_jazz">Jazz</string>
  
@@ -13935,7 +14173,7 @@ index 7031ca0..6009cde 100644
      <string name="song_added_to_playlist">Aggiunto alla playlist</string>
      <string name="song_already_in_playlist">Già nella playlist</string>
      <plurals name="add_to_playlists_count">
-@@ -1422,9 +1435,9 @@
+@@ -1422,9 +1436,9 @@
      <string name="song_info_unavailable">Non disponibile</string>
      <string name="song_info_error">Impossibile caricare alcune informazioni.</string>
      <string name="song_info_retry">Riprova</string>
@@ -13948,7 +14186,7 @@ index 7031ca0..6009cde 100644
      <string name="opened_file">File aperto</string>
      <string name="folders">Cartelle</string>
      <string name="folder">Cartella</string>
-@@ -1440,8 +1453,8 @@
+@@ -1440,8 +1454,8 @@
      <string name="remove_from_history">Rimuovi dalla cronologia</string>
      <string name="remove_from_history_failed">Impossibile rimuovere dalla cronologia</string>
      <string name="addon_blocked_title">Impossibile riprodurre questo brano</string>
@@ -13959,7 +14197,7 @@ index 7031ca0..6009cde 100644
      <string name="download_addon_left_out_title">Download senza %1$s</string>
      <string name="download_addon_not_allowed">%1$s non consente i download, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
      <string name="download_addon_needs_lossless_output">%1$s fornisce musica solo con cuffie cablate, USB o di classe LDAC collegate. I download lo saltano finché non ne colleghi una, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
-@@ -1718,4 +1731,231 @@
+@@ -1718,4 +1732,231 @@
      <string name="connect_footer">Funziona sulla stessa rete Wi-Fi o Ethernet, sull’hotspot di questo telefono e tramite tethering USB. Un PC associato si riconnette da solo, anche dopo un riavvio o un cambio di indirizzo IP.</string>
      <string name="connect_download_pc">Scarica BitChord per PC</string>
      <string name="connect_download_pc_subtitle">L’app desktop, gratis su GitHub</string>
@@ -14192,7 +14430,7 @@ index 7031ca0..6009cde 100644
 +    <string name="colophon_website">Sito</string>
  </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index 167b1a4..c3ed128 100644
+index 167b1a4..ea967c6 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -34,8 +34,8 @@
@@ -14221,7 +14459,7 @@ index 167b1a4..c3ed128 100644
      <string name="download_now">Download Now</string>
      <string name="install_now">Install Now</string>
      <string name="later">Later</string>
-@@ -179,6 +179,13 @@
+@@ -179,6 +179,14 @@
      <string name="source_already_added">Already added as %1$s</string>
      <string name="source_setup_required">Tap to finish setting up</string>
      <string name="source_skipped_by_quality">Not used on %1$s · quality is set to %2$s</string>
@@ -14229,13 +14467,14 @@ index 167b1a4..c3ed128 100644
 +    <string name="addon_state_limited">Request limit reached</string>
 +    <string name="addon_state_retry">tries again at %1$s</string>
 +    <string name="addon_state_down">Not answering</string>
++    <string name="addon_state_files_refused">Finds songs, but their files don’t open</string>
 +    <string name="addon_state_refused">Refuses this address</string>
-+    <string name="addon_state_left">%1$d of %2$d searches left today</string>
-+    <string name="addon_state_footer">Some add-ons take only a certain number of searches a day. Past that, songs play from YouTube, in AAC, until the count starts again. With a second account on the same add-on, BitChord moves to it by itself.</string>
++    <string name="addon_state_left">%1$d of %2$d requests left today</string>
++    <string name="addon_state_footer">Some add-ons take only a certain number of requests a day, and one song can use more than one. Past that, songs play from YouTube, in AAC, until the count starts again. With more accounts on the same add-on, BitChord moves to the next one by itself.</string>
      <string name="source_unreachable">Can’t reach it right now · %1$s</string>
      <string name="checking">Checking…</string>
      <string name="failed">Failed</string>
-@@ -281,6 +288,8 @@
+@@ -281,6 +289,8 @@
      <string name="automix_performance_subtitle">Sets how much CPU background analysis may use</string>
      <string name="automix_same_album">Mix album tracks</string>
      <string name="automix_same_album_subtitle">Blend songs in a row from the same album too, instead of playing them gapless</string>
@@ -14244,7 +14483,7 @@ index 167b1a4..c3ed128 100644
      <string name="automix_performance_warning">Higher performance analyses tracks faster, but can use more battery and make the phone warmer.</string>
      <string name="automix_mode_efficient">Efficient</string>
      <string name="automix_mode_efficient_subtitle">1 thread · lowest heat and battery use · analysis may take longer</string>
-@@ -733,6 +742,10 @@
+@@ -733,6 +743,10 @@
      <string name="preview">Preview</string>
      <string name="prioritize_syllable_lyrics">Prioritize syllable lyrics</string>
      <string name="prioritize_syllable_lyrics_subtitle">Keep searching past a line-synced match for word-by-word lyrics</string>
@@ -14255,7 +14494,7 @@ index 167b1a4..c3ed128 100644
      <string name="quality_hourly">%1$s · %2$s</string>
      <string name="quality_per_track">%1$s · %2$s per track</string>
      <string name="queued">Queued</string>
-@@ -784,7 +797,7 @@
+@@ -784,7 +798,7 @@
      <string name="sources_no_lossless">No enabled source can provide lossless audio. Add an addon to play lossless files without transcoding.</string>
      <string name="sources_order_footer">If a source does not have a track or cannot be reached, BitChord tries the next one. Sources above YouTube can replace its recording when they return a better version.</string>
      <string name="sources_order_header">Sources, tried in this order</string>
@@ -14264,7 +14503,7 @@ index 167b1a4..c3ed128 100644
      <string name="jiosaavn_mismatch_warning">May match the wrong version of a song. Enable at your own risk.</string>
      <string name="enable_jiosaavn">Enable JioSaavn?</string>
      <string name="enable_anyway">Enable anyway</string>
-@@ -1655,4 +1668,235 @@
+@@ -1655,4 +1669,235 @@
      <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
      <string name="connect_download_pc">Download BitChord for PC</string>
      <string name="connect_download_pc_subtitle">The desktop app, free on GitHub</string>
@@ -14529,6 +14768,149 @@ index f3329f3..123074f 100644
 +        <exclude domain="external" path="log/" />
      </device-transfer>
  </data-extraction-rules>
+diff --git a/app/src/test/java/com/music/bitchord/AddonAllowanceTest.kt b/app/src/test/java/com/music/bitchord/AddonAllowanceTest.kt
+new file mode 100644
+index 0000000..e847144
+--- /dev/null
++++ b/app/src/test/java/com/music/bitchord/AddonAllowanceTest.kt
+@@ -0,0 +1,107 @@
++package com.music.bitchord
++
++import com.music.bitchord.data.sources.DeviceCodecs
++import com.music.bitchord.data.sources.addon.AddonAllowance
++import com.music.bitchord.data.sources.addon.AddonClient
++import com.music.bitchord.data.sources.addon.accountUsage
++import com.music.bitchord.data.sources.addon.dailyAllowance
++import kotlinx.coroutines.runBlocking
++import okhttp3.mockwebserver.Dispatcher
++import okhttp3.mockwebserver.MockResponse
++import okhttp3.mockwebserver.MockWebServer
++import okhttp3.mockwebserver.RecordedRequest
++import org.junit.After
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Before
++import org.junit.Test
++
++/** What is left of an account's day, however the addon tells it. */
++class AddonAllowanceTest {
++
++    private lateinit var server: MockWebServer
++    private var search = MockResponse()
++    private var usage = MockResponse().setResponseCode(404)
++
++    @Before
++    fun setUp() {
++        server = MockWebServer()
++        server.dispatcher = object : Dispatcher() {
++            override fun dispatch(request: RecordedRequest): MockResponse = when (request.requestUrl?.pathSegments?.last()) {
++                "manifest.json" -> MockResponse().setBody("""{"id":"t","name":"T","resources":["search","stream"]}""")
++                "search" -> search
++                "usage" -> usage
++                else -> MockResponse().setResponseCode(404)
++            }
++        }
++        server.start()
++        DeviceCodecs.forced = true
++    }
++
++    @After
++    fun tearDown() {
++        server.shutdown()
++        DeviceCodecs.forced = null
++    }
++
++    private fun client() = AddonClient(server.url("/addon/key").toString())
++
++    private fun counted(vararg more: Pair<String, String>) = MockResponse().setBody("""{"tracks":[]}""")
++        .setHeader("X-RateLimit-Limit", "100").setHeader("X-RateLimit-Remaining", "87.75")
++        .apply { more.forEach { (name, value) -> setHeader(name, value) } }
++
++    @Test
++    fun `the headers of a search tell the day, only on a server that counts days`() = runBlocking {
++        val client = client()
++        search = counted()
++        client.search("a", "LOSSLESS")
++        assertNull(client.activity().allowance)
++        search = counted("X-RateLimit-Cost" to "0.25")
++        client.search("b", "LOSSLESS")
++        assertEquals(AddonAllowance(87.75, 100.0), client.activity().allowance)
++    }
++
++    @Test
++    fun `an addon without a count of its own keeps what its headers said`() = runBlocking {
++        val client = client()
++        search = counted("X-RateLimit-Stream" to "unlimited")
++        client.search("a", "LOSSLESS")
++        client.refreshAllowance()
++        assertEquals(AddonAllowance(87.75, 100.0), client.activity().allowance)
++    }
++
++    @Test
++    fun `what was used is as good as what is left`() = runBlocking {
++        val client = client()
++        usage = MockResponse().setBody("""{"usageToday":12.5,"dailyLimit":100,"tier":"free"}""")
++        client.refreshAllowance()
++        assertEquals(AddonAllowance(87.5, 100.0), client.activity().allowance)
++    }
++
++    @Test
++    fun `the account is asked on its own host, with the key in a header`() {
++        val request = accountUsage("https://addon.example/addon/muzo_1")!!
++        assertEquals("https://addon.example/api/v1/user/usage", request.url.toString())
++        assertEquals("muzo_1", request.header("X-API-Key"))
++        assertNull(accountUsage("http://addon.example/addon/muzo_1"))
++        assertNull(accountUsage("https://addon.example/muzo_1"))
++        assertNull(accountUsage("https://addon.example/addon/other"))
++    }
++
++    @Test
++    fun `an account that spent its day gives way before it is refused`() = runBlocking {
++        val client = client()
++        search = counted("X-RateLimit-Remaining" to "0", "X-RateLimit-Cost" to "0.25")
++        client.search("a", "LOSSLESS")
++        assertEquals(true, client.isAtLimit)
++        search = counted("X-RateLimit-Remaining" to "3", "X-RateLimit-Cost" to "0.25", "X-RateLimit-Reset" to "60")
++        client.search("b", "LOSSLESS")
++        assertEquals("a count with a reset is not of the day", true, client.isAtLimit)
++    }
++
++    @Test
++    fun `an unlimited account has no count to show`() {
++        val headers = mapOf("X-RateLimit-Stream" to "unlimited", "X-RateLimit-Limit" to "unlimited", "X-RateLimit-Remaining" to "unlimited")
++        assertNull(dailyAllowance(headers::get))
++    }
++}
+diff --git a/app/src/test/java/com/music/bitchord/AddonSourceTest.kt b/app/src/test/java/com/music/bitchord/AddonSourceTest.kt
+index 16a60e5..f7007d9 100644
+--- a/app/src/test/java/com/music/bitchord/AddonSourceTest.kt
++++ b/app/src/test/java/com/music/bitchord/AddonSourceTest.kt
+@@ -1349,4 +1349,25 @@ class AddonSourceTest {
+         )
+         assertFalse(AddonClient.normalizeBase("https://a.example.com/").endsWith("/"))
+     }
++
++    @Test
++    fun `a file its server refuses is asked of the next one, and three songs refused are told`() = runBlocking {
++        val source = AddonSource(SourceConfig(id = "a", kind = SourceKind.ADDON, label = "Muzo", baseUrl = server.url("/").toString().trimEnd('/')))
++        routes["/manifest.json"] = MockResponse().setBody("""{"id":"t","name":"T","resources":["search","stream"],"bitchordAuth":true}""")
++        val file = { path: String -> server.url("/cnd/2/flac/$path?exp=1&sig=s").toString() }
++        fun named(id: String) {
++            routes["/stream/$id"] = MockResponse().setBody("""{"url":"${file("bad")}","urls":["${file("bad")}","${file(id)}"],"format":"flac"}""")
++        }
++        routes["/cnd/2/flac/bad"] = MockResponse().setResponseCode(401).setHeader("Content-Type", "application/json").setBody("""{"error":"Missing bearer token"}""")
++        for (id in listOf("1", "2", "3")) {
++            assertFalse(source.activity.filesRefused)
++            named(id)
++            assertNull(source.stream(id, StreamRequest.Lossless))
++        }
++        assertTrue(source.activity.filesRefused)
++        routes["/cnd/2/flac/4"] = MockResponse().setResponseCode(206).setHeader("Content-Type", "audio/flac").setBody("fLaC")
++        named("4")
++        assertEquals(file("4"), source.stream("4", StreamRequest.Lossless)?.url)
++        assertFalse(source.activity.filesRefused)
++    }
+ }
 diff --git a/app/src/test/java/com/music/bitchord/AudioQualityCeilingTest.kt b/app/src/test/java/com/music/bitchord/AudioQualityCeilingTest.kt
 index 299b48f..638be11 100644
 --- a/app/src/test/java/com/music/bitchord/AudioQualityCeilingTest.kt
@@ -18833,7 +19215,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..854741b 100644
+index f62b461..5ed0f08 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,10 +88,10 @@ android {
@@ -18845,8 +19227,8 @@ index f62b461..854741b 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20016
-+        versionName = "2.0.16"
++        versionCode = 20017
++        versionName = "2.0.17"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  

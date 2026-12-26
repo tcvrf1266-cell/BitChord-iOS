@@ -238,7 +238,7 @@ index c365dd8..1c9bddf 100644
  win:
    target:
 diff --git a/desktop/package.json b/desktop/package.json
-index 11aa54e..393cb93 100644
+index 11aa54e..e5b28af 100644
 --- a/desktop/package.json
 +++ b/desktop/package.json
 @@ -1,8 +1,9 @@
@@ -248,7 +248,7 @@ index 11aa54e..393cb93 100644
    "private": true,
 -  "version": "1.12.0",
 -  "description": "BitChord for Windows, macOS and Linux",
-+  "version": "2.0.19",
++  "version": "2.0.20",
 +  "description": "BitChord for Windows and macOS",
    "author": "Kushagra Singh",
    "homepage": "https://bitchord.in",
@@ -345,7 +345,7 @@ index 317e429..ad60dcc 100644
  
  /** The subfolders created inside it on first run. */
 diff --git a/desktop/src/connect/manager.ts b/desktop/src/connect/manager.ts
-index d87f8c7..231d0b7 100644
+index d87f8c7..e588ea8 100644
 --- a/desktop/src/connect/manager.ts
 +++ b/desktop/src/connect/manager.ts
 @@ -9,6 +9,7 @@ import {
@@ -405,7 +405,15 @@ index d87f8c7..231d0b7 100644
    // ---- Lifecycle ---------------------------------------------------------------------
  
    start() {
-@@ -325,6 +361,7 @@ export class ConnectManager {
+@@ -143,6 +179,7 @@ export class ConnectManager {
+         stateAt: entry?.stateAt ?? 0,
+         queue: entry?.queue ?? null,
+         addons: entry?.addons ?? null,
++        givesSources: entry?.link?.peer.features?.includes('sources') === true,
+       };
+     });
+     return { enabled: this.enabled, name: this.own().name, form: this.own().form as DeviceForm, devices, pairing: this.pairing };
+@@ -325,16 +362,20 @@ export class ConnectManager {
        phone.name = link.peer.name;
        this.savePhones();
      }
@@ -413,7 +421,12 @@ index d87f8c7..231d0b7 100644
      link.onClosed(() => {
        if (entry.link !== link) return;
        entry.link = null;
-@@ -335,6 +372,7 @@ export class ConnectManager {
+       entry.state = null;
+       entry.queue = null;
++      // What it lent before is asked for again: an old list would undo what changed there meanwhile.
++      entry.addons = null;
+       this.changed();
+       // Straight back, in case it was a blip; the timer covers the rest.
        setTimeout(() => this.scanSoon(), 2000);
      });
      link.send({ t: 'addonsRequest' });
@@ -421,7 +434,7 @@ index d87f8c7..231d0b7 100644
      this.changed();
    }
  
-@@ -372,6 +410,12 @@ export class ConnectManager {
+@@ -372,6 +413,12 @@ export class ConnectManager {
        case 'ping':
          entry.link?.send({ t: 'pong', at: message.at });
          return;
@@ -1207,7 +1220,7 @@ index 008d329..9ddff91 100644
        // A newer release than the one being downloaded, or none at all any more.
        if (download.state !== 'idle') cancelDownload();
 diff --git a/shared/src/connect/protocol.ts b/shared/src/connect/protocol.ts
-index b81bc72..71bd8da 100644
+index b81bc72..d2c548c 100644
 --- a/shared/src/connect/protocol.ts
 +++ b/shared/src/connect/protocol.ts
 @@ -30,6 +30,8 @@ export interface Hello {
@@ -1219,7 +1232,16 @@ index b81bc72..71bd8da 100644
  }
  
  export interface PairOffer {
-@@ -157,6 +159,22 @@ export interface Addons {
+@@ -150,6 +152,8 @@ export interface ConnectAddon {
+   name: string;
+   /** addon, or module (a source only the phone can run). */
+   kind?: 'addon' | 'module' | string;
++  /** The quality picked for it there, by the addon's own name for it. */
++  quality?: string | null;
+ }
+ 
+ export interface Addons {
+@@ -157,6 +161,22 @@ export interface Addons {
    addons: ConnectAddon[];
  }
  
@@ -1242,7 +1264,7 @@ index b81bc72..71bd8da 100644
  /** A song liked or unliked on one device, so the other's star follows at once. */
  export interface Favorite {
    t: 'favorite';
-@@ -207,6 +225,8 @@ export type SessionMessage =
+@@ -207,6 +227,8 @@ export type SessionMessage =
    | DeviceInfo
    | AddonsRequest
    | Addons
@@ -1251,3 +1273,12 @@ index b81bc72..71bd8da 100644
    | Favorite
    | LyricsRequest
    | LyricsAnswer;
+@@ -231,6 +253,8 @@ export interface ConnectDevice {
+   stateAt: number;
+   queue: Queue | null;
+   addons: ConnectAddon[] | null;
++  /** It lends its sources, and only on its listener's yes: they are taken by themselves. */
++  givesSources: boolean;
+ }
+ 
+ /** A pairing in progress, started from this desktop. */

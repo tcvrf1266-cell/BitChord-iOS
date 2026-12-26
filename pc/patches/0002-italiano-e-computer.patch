@@ -1,5 +1,5 @@
 diff --git a/app/src/addons/client.ts b/app/src/addons/client.ts
-index 93c565d..692542d 100644
+index 93c565d..be265e1 100644
 --- a/app/src/addons/client.ts
 +++ b/app/src/addons/client.ts
 @@ -1,5 +1,6 @@
@@ -27,7 +27,7 @@ index 93c565d..692542d 100644
  /** The main process gives an addon 45 s; this waits a little longer for its answer. */
  const CALL_TIMEOUT_MS = 50_000;
  /** An ordinary word, so a working addon usually answers with rows (AddonClient.PROBE_QUERY). */
-@@ -119,6 +131,49 @@ class SharedCalls<T> {
+@@ -119,6 +131,80 @@ class SharedCalls<T> {
    }
  }
  
@@ -52,32 +52,63 @@ index 93c565d..692542d 100644
 +  downUntil: number | null;
 +  /** What is left of the day's requests, for an addon that says. */
 +  allowance: AddonAllowance | null;
++  /** It finds songs, but the servers holding their files refused the last few, one song after another. */
++  filesRefused: boolean;
 +}
 +
-+/** An account's daily quota, from `/usage`: not part of the addon protocol, but Muzo's own setup page reads it. */
++/** An account's daily quota: not part of the addon protocol, but Muzo tells it at an address of its own and in its answers' headers. */
 +export interface AddonAllowance {
 +  remainingToday: number;
 +  dailyLimit: number;
 +}
 +
++/** `/usage` says what is left; the account's own address may say only what was used. */
 +function parseAllowance(body: string): AddonAllowance | null {
 +  try {
-+    const { remainingToday, dailyLimit } = JSON.parse(body) as Partial<Record<keyof AddonAllowance, unknown>>;
-+    if (typeof remainingToday !== 'number' || typeof dailyLimit !== 'number' || !(dailyLimit > 0)) return null;
-+    return { remainingToday: Math.max(0, remainingToday), dailyLimit };
++    const { remainingToday, usageToday, dailyLimit } = JSON.parse(body) as Partial<Record<string, unknown>>;
++    if (typeof dailyLimit !== 'number' || !(dailyLimit > 0)) return null;
++    const left = typeof remainingToday === 'number' ? remainingToday : typeof usageToday === 'number' ? dailyLimit - usageToday : null;
++    return left === null ? null : { remainingToday: Math.max(0, left), dailyLimit };
++  } catch {
++    return null;
++  }
++}
++
++/**
++ * What a Muzo answer's headers say is left of the day. Plenty of servers count
++ * a minute or an hour under the same names, with a reset beside them, so it is
++ * read only next to one of the two that are Muzo's own.
++ */
++export function dailyAllowance(headers: Record<string, string>): AddonAllowance | null {
++  if (headers['x-ratelimit-reset'] !== undefined) return null;
++  if (headers['x-ratelimit-cost'] === undefined && headers['x-ratelimit-stream'] === undefined) return null;
++  const dailyLimit = Number.parseFloat(headers['x-ratelimit-limit'] ?? '');
++  const left = Number.parseFloat(headers['x-ratelimit-remaining'] ?? '');
++  return dailyLimit > 0 && Number.isFinite(left) ? { remainingToday: Math.max(0, left), dailyLimit } : null;
++}
++
++/** The free question about an account's day behind `https://host/addon/muzo_…`, asked of that same host; null for any other form. */
++export function accountUsage(baseUrl: string): { url: string; headers: Record<string, string> } | null {
++  try {
++    const { protocol, origin, pathname } = new URL(baseUrl);
++    const key = /^\/addon\/(muzo_[^/]+)$/.exec(pathname)?.[1];
++    if (protocol !== 'https:' || !key) return null;
++    return { url: `${origin}/api/v1/user/usage`, headers: { 'X-API-Key': decodeURIComponent(key) } };
 +  } catch {
 +    return null;
 +  }
 +}
 +
 +const ALLOWANCE_INTERVAL_MS = 60_000;
++/** Songs in a row whose file was refused before the addon's row says so. */
++const REFUSED_FILES_TO_TELL = 3;
 +/** Quotas are counted by the UTC day. */
 +const utcDay = (at: number) => Math.floor(at / 86_400_000);
 +
  const keyOf = (...parts: string[]) => parts.map((p) => `${p.length}:${p}`).join('|');
  
  export class AddonClient {
-@@ -130,6 +185,29 @@ export class AddonClient {
+@@ -130,6 +216,31 @@ export class AddonClient {
    private quietUntil = 0;
    /** Learned from the manifest or a `401 WWW-Authenticate: BitChord`; until then nothing is sent. */
    private authRequired = false;
@@ -102,12 +133,14 @@ index 93c565d..692542d 100644
 +  private limitEnds: number | null = null;
 +  private allowance: { at: number; value: AddonAllowance } | null = null;
 +  private allowanceAskedAt = -Infinity;
++  /** The files refused since one last opened, see [noteFile]. */
++  private readonly refusedFiles = new Set<string>();
 +  /** False once the addon said it keeps no count. */
 +  private offersUsage = true;
  
    /** [pickedQuality]: the `quality` value chosen for this addon, or null for its first option. */
    constructor(
-@@ -139,6 +217,71 @@ export class AddonClient {
+@@ -139,6 +250,105 @@ export class AddonClient {
      this.baseUrl = normalizeBase(rawBaseUrl);
    }
  
@@ -115,28 +148,47 @@ index 93c565d..692542d 100644
 +    return this.restUntil > Date.now();
 +  }
 +
-+  /** Its last word was a rate limit that, as far as anyone said, still stands. */
++  /** Its last word was a rate limit that, as far as anyone said, still stands; or the day's quota is gone. */
 +  get isAtLimit(): boolean {
-+    return this.limited && (this.isResting || this.limitEnds === null || this.limitEnds > Date.now());
++    return (
++      (this.limited && (this.isResting || this.limitEnds === null || this.limitEnds > Date.now())) ||
++      this.allowanceToday()?.remainingToday === 0
++    );
++  }
++
++  /** What was told of today's quota; yesterday's says nothing. */
++  private allowanceToday(): AddonAllowance | null {
++    return this.allowance && utcDay(this.allowance.at) === utcDay(Date.now()) ? this.allowance.value : null;
++  }
++
++  /**
++   * Notes whether the file this addon named for [trackId] was there. A few
++   * refusals with nothing opened in between say the trouble isn't one song's.
++   */
++  noteFile(trackId: string, opened: boolean): void {
++    if (opened) this.refusedFiles.clear();
++    else this.refusedFiles.add(trackId);
 +  }
 +
 +  /** How it has been answering, without asking it anything. */
 +  activity(): AddonActivity {
 +    const now = Date.now();
-+    const allowance = this.allowance && utcDay(this.allowance.at) === utcDay(now) ? this.allowance.value : null;
++    const allowance = this.allowanceToday();
++    const filesRefused = this.refusedFiles.size >= REFUSED_FILES_TO_TELL;
 +    const rest = this.restUntil > now ? this.restUntil : null;
 +    const stated = this.limitEnds !== null && this.limitEnds > now ? this.limitEnds : null;
-+    if (rest !== null && this.restReason === SERVER_DOWN) return { atLimit: false, limitEnds: null, downUntil: rest, allowance };
++    if (rest !== null && this.restReason === SERVER_DOWN) return { atLimit: false, limitEnds: null, downUntil: rest, allowance, filesRefused };
 +    if (this.limited && (rest !== null || stated !== null)) {
-+      return { atLimit: true, limitEnds: Math.max(rest ?? 0, stated ?? 0), downUntil: null, allowance };
++      return { atLimit: true, limitEnds: Math.max(rest ?? 0, stated ?? 0), downUntil: null, allowance, filesRefused };
 +    }
-+    return { atLimit: allowance?.remainingToday === 0, limitEnds: null, downUntil: null, allowance };
++    return { atLimit: allowance?.remainingToday === 0, limitEnds: null, downUntil: null, allowance, filesRefused };
 +  }
 +
 +  /**
 +   * Asks `/usage` what is left of the day, at most once a minute, and never
 +   * again once the addon said it has no such thing. Apart from [fetchJson]: it
-+   * is asked while searches are refused too, which is when it matters.
++   * is asked while searches are refused too, which is when it matters. Muzo's
++   * second version has no `/usage` and answers at its account's own address.
 +   */
 +  async refreshAllowance(): Promise<void> {
 +    const bridge = getBridge();
@@ -144,15 +196,30 @@ index 93c565d..692542d 100644
 +    if (!bridge || !this.offersUsage || now - this.allowanceAskedAt < ALLOWANCE_INTERVAL_MS) return;
 +    this.allowanceAskedAt = now;
 +    try {
-+      const { status, body } = await bridge.call('addon.fetch', { url: endpoint(this.baseUrl, ['usage']), auth: false }, { timeoutMs: 10_000 });
-+      if (status === 429 || status >= 500) return;
-+      const told = status >= 200 && status < 300 ? parseAllowance(body) : null;
-+      this.offersUsage = told !== null;
-+      this.allowance = told && { at: Date.now(), value: told };
-+      trackLog.d(`addon ${redact(this.baseUrl)}: ${told ? `${told.remainingToday} of ${told.dailyLimit} left today` : `no daily count (HTTP ${status})`}`);
++      for (const asked of [{ url: endpoint(this.baseUrl, ['usage']) }, accountUsage(this.baseUrl)]) {
++        if (!asked) continue;
++        const { status, body } = await bridge.call('addon.fetch', { ...asked, auth: false }, { timeoutMs: 10_000 });
++        if (status === 429 || status >= 500) return;
++        const told = status >= 200 && status < 300 ? parseAllowance(body) : null;
++        if (told) {
++          this.noteAllowance(told, true);
++          return;
++        }
++        trackLog.d(`addon ${redact(this.baseUrl)}: no daily count (HTTP ${status})`);
++      }
++      // What its answers' headers said, if anything, still stands.
++      this.offersUsage = false;
 +    } catch {
 +      // Says nothing about searches.
 +    }
++  }
++
++  private noteAllowance(told: AddonAllowance | null, asked = false): void {
++    if (!told) return;
++    if (asked || this.allowance?.value.remainingToday !== told.remainingToday) {
++      trackLog.d(`addon ${redact(this.baseUrl)}: ${told.remainingToday} of ${told.dailyLimit} left today`);
++    }
++    this.allowance = { at: Date.now(), value: told };
 +  }
 +
 +  /** What the addon wrote in a refusal, for the log, without the parts of its path, which carry the key. */
@@ -179,7 +246,7 @@ index 93c565d..692542d 100644
    /** What the addon says it is, or a failure saying why it can't be used. */
    manifest(): Promise<AddonManifest> {
      return this.manifests.get(this.baseUrl, async () => {
-@@ -167,10 +310,10 @@ export class AddonClient {
+@@ -167,10 +377,10 @@ export class AddonClient {
    }
  
    /** Tracks the addon holds for [query]; [title] and [artist] go along apart so it can tell them from `q`. */
@@ -192,7 +259,7 @@ index 93c565d..692542d 100644
      if (title.trim()) params.title = title.trim();
      if (artist.trim()) params.artist = artist.trim();
      return this.searches.get(keyOf(q, JSON.stringify(params)), async () => {
-@@ -180,8 +323,8 @@ export class AddonClient {
+@@ -180,8 +390,8 @@ export class AddonClient {
    }
  
    /** A playable URL for one of the addon's own ids. [stereoOnly]: a stereo row picked by hand. */
@@ -203,7 +270,7 @@ index 93c565d..692542d 100644
      return this.streams.get(keyOf(trackId, JSON.stringify(params)), async () =>
        parseStream(await this.fetchJson(endpoint(this.baseUrl, ['stream', trackId], params))),
      );
-@@ -190,20 +333,22 @@ export class AddonClient {
+@@ -190,20 +400,22 @@ export class AddonClient {
    /**
     * The query parameters every request carries (AddonClient.settingsFor): the
     * addon's declared defaults first, then `quality` set to the listener's pick
@@ -231,7 +298,7 @@ index 93c565d..692542d 100644
      if (stereoOnly) {
        const atmos = declared.find((s) => s.key === ATMOS_KEY);
        if (!atmos) delete params[ATMOS_KEY];
-@@ -217,6 +362,7 @@ export class AddonClient {
+@@ -217,6 +429,7 @@ export class AddonClient {
      const bridge = getBridge();
      if (!bridge) throw new AddonUnavailable('Addons need the BitChord desktop app');
      for (let attempt = 0; ; attempt++) {
@@ -239,8 +306,11 @@ index 93c565d..692542d 100644
        const wait = this.quietUntil - Date.now();
        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
        let response;
-@@ -232,6 +378,13 @@ export class AddonClient {
+@@ -230,8 +443,16 @@ export class AddonClient {
+         throw error;
+       }
        if (response.authed) this.authRequired = true;
++      this.noteAllowance(dailyAllowance(response.headers));
        const { status } = response;
        if (status >= 200 && status < 300) {
 +        this.downStrikes = 0;
@@ -253,7 +323,7 @@ index 93c565d..692542d 100644
          if (!response.body.trim()) throw new AddonRejected('Empty response');
          try {
            return JSON.parse(response.body) as unknown;
-@@ -239,13 +392,29 @@ export class AddonClient {
+@@ -239,13 +460,29 @@ export class AddonClient {
            throw new AddonRejected('The addon didn’t answer with JSON');
          }
        }
@@ -288,7 +358,7 @@ index 93c565d..692542d 100644
        this.quietUntil = Date.now() + backoff;
      }
    }
-@@ -273,6 +442,14 @@ export class AddonClient {
+@@ -273,6 +510,15 @@ export class AddonClient {
      this.searches.clear();
      this.streams.clear();
      this.quietUntil = 0;
@@ -298,6 +368,7 @@ index 93c565d..692542d 100644
 +    this.limited = false;
 +    this.limitEnds = null;
 +    this.allowance = null;
++    this.refusedFiles.clear();
 +    this.allowanceAskedAt = -Infinity;
 +    this.offersUsage = true;
      this.authRequired = false;
@@ -315,15 +386,37 @@ index 8727e22..9f89cf0 100644
    addonById: (id: string) => (id === source.id ? source : null),
    addonName: (s: AddonConfig) => s.label,
    clientFor: () => ({ manifest, search, clearCompletedTrackCalls: () => {} }),
+diff --git a/app/src/addons/models.ts b/app/src/addons/models.ts
+index ed9eee1..28607aa 100644
+--- a/app/src/addons/models.ts
++++ b/app/src/addons/models.ts
+@@ -155,6 +155,8 @@ export function parseSearch(raw: unknown): AddonTrack[] {
+ 
+ export interface AddonStream {
+   url: string;
++  /** The same file on other servers (Muzo's `urls`), to move to when the first refuses it. */
++  urls: string[];
+   format: string;
+   /** Every free-text quality field at once (quality, streamQuality, audioQuality, format). */
+   qualityText: string;
+@@ -214,6 +216,7 @@ export function parseStream(raw: unknown): AddonStream {
+ 
+   return {
+     url: str(o.url),
++    urls: strList(o.urls),
+     format,
+     qualityText,
+     statedCodec,
 diff --git a/app/src/addons/resolve.ts b/app/src/addons/resolve.ts
-index 36f92a7..4afddf8 100644
+index 36f92a7..44788db 100644
 --- a/app/src/addons/resolve.ts
 +++ b/app/src/addons/resolve.ts
-@@ -1,9 +1,11 @@
+@@ -1,9 +1,12 @@
  import { queries, ranked, sharesArtist, withinSeconds, type MatchTarget } from '@/data/match/trackMatcher';
 +import { addonTier, withinBudget, type AddonTier } from '@/playback/quality';
  import { trackLog } from '@/playback/trackLog';
  import { AddonNotFound } from './client';
++import { firstOpen, shouldAsk } from './file';
 +import { flacSecondsOf } from './flacLength';
  import { formatOf, isBetter, isLossless, qualityTier, statesNothingLossy, summary, unplayable, type StreamFormat } from './format';
  import type { AddonStream, AddonTrack } from './models';
@@ -332,7 +425,7 @@ index 36f92a7..4afddf8 100644
  
  /**
   * From a queued track to an addon's copy of it (SourceResolver.kt). The
-@@ -102,7 +104,7 @@ function openable(source: AddonConfig, trackId: string, answer: AddonStream, url
+@@ -102,7 +105,7 @@ function openable(source: AddonConfig, trackId: string, answer: AddonStream, url
  }
  
  /** The stream for one of [source]'s own ids: `/stream`, else the search row's own URL (AddonSource.stream). */
@@ -341,7 +434,7 @@ index 36f92a7..4afddf8 100644
    const name = addonName(source);
    const client = clientFor(source);
    const fromRow = () => {
-@@ -113,7 +115,7 @@ async function streamOf(source: AddonConfig, trackId: string, stereoOnly = false
+@@ -113,7 +116,7 @@ async function streamOf(source: AddonConfig, trackId: string, stereoOnly = false
    };
    let answer: AddonStream;
    try {
@@ -350,7 +443,25 @@ index 36f92a7..4afddf8 100644
    } catch (error) {
      if (!(error instanceof AddonNotFound)) trackLog.w(`${name}: stream failed for ${trackId}: ${describe(error)}`);
      return fromRow();
-@@ -172,12 +174,40 @@ async function downloadPermitted(source: AddonConfig): Promise<boolean> {
+@@ -123,11 +126,16 @@ async function streamOf(source: AddonConfig, trackId: string, stereoOnly = false
+     trackLog.w(`${name}: no stream for ${trackId}${answer.error ? `: ${answer.error}` : ''}`);
+     return fromRow();
+   }
+-  return openable(source, trackId, answer, answer.url);
++  const urls = [...new Set([answer.url, ...answer.urls])].filter((url) => !malformed(url));
++  if (!urls.length || answer.transport || answer.isEncrypted || !shouldAsk(urls)) return openable(source, trackId, answer, answer.url);
++  const found = await firstOpen(urls, name);
++  if (found.proven || !found.url) client.noteFile(trackId, found.url !== null);
++  return found.url ? openable(source, trackId, answer, found.url) : null;
+ }
+ 
+ const emptyStream: AddonStream = {
+   url: '',
++  urls: [],
+   format: '',
+   qualityText: '',
+   statedCodec: null,
+@@ -172,12 +180,40 @@ async function downloadPermitted(source: AddonConfig): Promise<boolean> {
    }
  }
  
@@ -393,7 +504,7 @@ index 36f92a7..4afddf8 100644
  ): Promise<ResolvedAddonStream | null> {
    const client = clientFor(source);
    const name = addonName(source);
-@@ -187,7 +217,7 @@ async function matchAndStream(
+@@ -187,7 +223,7 @@ async function matchAndStream(
      if (signal?.aborted) return null;
      let found: AddonTrack[];
      try {
@@ -402,7 +513,7 @@ index 36f92a7..4afddf8 100644
      } catch (error) {
        trackLog.w(`${name}: search failed: ${describe(error)}`);
        return null;
-@@ -204,19 +234,29 @@ async function matchAndStream(
+@@ -204,19 +240,29 @@ async function matchAndStream(
        if (outside.length) {
          trackLog.d(`${name}: ${outside.length} match(es) for '${target.title}' outside ±${slack}s of ${target.durationSec}s`);
        }
@@ -434,7 +545,7 @@ index 36f92a7..4afddf8 100644
          trackLog.d(`${name} matched '${match.title}' by '${match.artist}' (${match.durationSec ?? '?'}s) → ${summary(served)}`);
          return stream;
        }
-@@ -246,15 +286,35 @@ export async function addonStreamFor(
+@@ -246,15 +292,35 @@ export async function addonStreamFor(
    }: { exclude?: string | null; forDownload?: boolean; requireLossless?: boolean } = {},
  ): Promise<ResolvedAddonStream | null> {
    await ensureAddonsLoaded();
@@ -474,7 +585,7 @@ index 36f92a7..4afddf8 100644
    const answers: (ResolvedAddonStream | null | undefined)[] = sources.map(() => undefined);
    return new Promise((resolve) => {
      const settle = () => {
-@@ -281,13 +341,14 @@ export async function addonStreamFor(
+@@ -281,13 +347,14 @@ export async function addonStreamFor(
  export async function streamForKey(key: string, opts: { fresh?: boolean; forDownload?: boolean } = {}): Promise<ResolvedAddonStream | null> {
    await ensureAddonsLoaded();
    const parsed = parseTrackKey(key);
@@ -491,7 +602,7 @@ index 36f92a7..4afddf8 100644
  }
  
  /** Rows for the Addons search: every enabled addon at once, each addon's rows in its own order. */
-@@ -318,10 +379,11 @@ export async function searchAddons(query: string): Promise<{ key: string; row: A
+@@ -318,10 +385,11 @@ export async function searchAddons(query: string): Promise<{ key: string; row: A
   */
  export async function warmAddonSearch(target: MatchTarget): Promise<void> {
    await ensureAddonsLoaded();
@@ -1329,6 +1440,76 @@ index 1b5fd77..31c7954 100644
    /**
     * Running in the desktop app (desktop), whose preload sets this flag.
     * The app is its own bridge there, so nothing asks for the extension.
+diff --git a/app/src/connect/session.mute.test.ts b/app/src/connect/session.mute.test.ts
+index 9126efb..2da7472 100644
+--- a/app/src/connect/session.mute.test.ts
++++ b/app/src/connect/session.mute.test.ts
+@@ -71,6 +71,7 @@ function makePhoneDevice(volume: number): ConnectDevice {
+     stateAt: Date.now(),
+     queue: { t: 'queue', tracks: [{ id: 'vid-1', title: 'Song', artist: 'Artist', durationMs: 200_000 }], index: 0 },
+     addons: null,
++    givesSources: false,
+   };
+ }
+ 
+diff --git a/app/src/connect/session.playbackStop.test.ts b/app/src/connect/session.playbackStop.test.ts
+index 5b79596..075736a 100644
+--- a/app/src/connect/session.playbackStop.test.ts
++++ b/app/src/connect/session.playbackStop.test.ts
+@@ -134,6 +134,7 @@ function makePhoneDevice({ active, playing }: { active: boolean; playing: boolea
+     stateAt: Date.now(),
+     queue: { t: 'queue', tracks: [{ id: 'vid-phone-1', title: 'Phone Song', artist: 'Artist', durationMs: 200_000 }], index: 0 },
+     addons: null,
++    givesSources: false,
+   };
+ }
+ 
+diff --git a/app/src/connect/session.ts b/app/src/connect/session.ts
+index c927404..e4dccb9 100644
+--- a/app/src/connect/session.ts
++++ b/app/src/connect/session.ts
+@@ -22,6 +22,7 @@ import type { LyricLine } from '@/lyrics/model';
+ import { setPeerLyrics, sharedResult, type LyricsResult, type LyricsTrack } from '@/lyrics/repository';
+ import type { LyricsSourceId } from '@/lyrics/sources';
+ import type { Track } from '@/data/music/types';
++import { receivedSources } from '@/connect/sharedSources';
+ import { desktop } from '@/desktop';
+ import type { QueueSource } from '@/playback/queue/timeline';
+ import { trackLog } from '@/playback/trackLog';
+@@ -449,8 +450,25 @@ export const hasAddon = (url: string) => !!duplicateOf(url);
+ 
+ // ---- Start --------------------------------------------------------------------------------------
+ 
++/** The list last taken from each phone, so a snapshot that says the same again does nothing. */
++const takenFrom = new Map<string, string>();
++
++/** From the snapshot and not the message: a phone can be in session before this page is up. */
++function takeSources({ devices }: ConnectSnapshot) {
++  for (const { id, connected, givesSources, addons } of devices) {
++    if (!connected || !givesSources || !addons) takenFrom.delete(id);
++    else {
++      const list = JSON.stringify(addons);
++      if (takenFrom.get(id) === list) continue;
++      takenFrom.set(id, list);
++      void receivedSources(id, addons);
++    }
++  }
++}
++
+ function onEvent(event: ConnectEvent) {
+   if (event.kind === 'snapshot') {
++    takeSources(event.snapshot);
+     syncConnectedTimestamps(event.snapshot);
+     const remote = useConnect.getState().remote;
+     // The phone this computer was the remote of left the network: the music
+@@ -600,6 +618,7 @@ export function startConnect(): () => void {
+     if (!snapshot) return;
+     syncConnectedTimestamps(snapshot);
+     useConnect.setState({ snapshot });
++    takeSources(snapshot);
+   });
+   const off = api.onEvent(onEvent);
+   // A star tapped here repaints the phone's at once.
 diff --git a/app/src/data/apple/motion.test.ts b/app/src/data/apple/motion.test.ts
 index b282740..185e30c 100644
 --- a/app/src/data/apple/motion.test.ts
@@ -2202,7 +2383,7 @@ index ec53c0d..0d0d815 100644
    { path: '/settings/discord', load: () => import('@/pages/DiscordSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/scrobbling', load: () => import('@/pages/ScrobblingSettingsPage'), skeleton: <PlainSkeleton /> },
 diff --git a/app/src/pages/AddonsPage.tsx b/app/src/pages/AddonsPage.tsx
-index b2c86a6..c038ed7 100644
+index b2c86a6..6495d25 100644
 --- a/app/src/pages/AddonsPage.tsx
 +++ b/app/src/pages/AddonsPage.tsx
 @@ -12,6 +12,7 @@ import {
@@ -2222,13 +2403,13 @@ index b2c86a6..c038ed7 100644
  import { Toggle } from './IntegrationSettings';
  import { settingsUi } from './settingsStyles';
  
-@@ -102,11 +105,27 @@ export default function AddonsPage() {
+@@ -102,11 +105,28 @@ export default function AddonsPage() {
            An addon is a server you host or were given a link to. BitChord asks it for songs over plain HTTP; no code is downloaded or run.
            Addons are asked in this order, before YouTube Music.
          </p>
 +        <p className={settingsUi.footer}>
-+          Some addons take only a certain number of searches a day. Past that, songs play from YouTube, in AAC, until the count
-+          starts again. With a second account on the same addon, BitChord moves to it by itself.
++          Some addons take only a certain number of requests a day, and one song can use more than one. Past that, songs play from
++          YouTube, in AAC, until the count starts again. With more accounts on the same addon, BitChord moves to the next one by itself.
 +        </p>
 +        <ServerSettings />
        </div>
@@ -2242,15 +2423,16 @@ index b2c86a6..c038ed7 100644
 + * What an addon answered to the last real request, when that outranks its
 + * manifest: at its limit, or its server down. Null leaves the word to [healthLine].
 + */
-+function limitLine({ atLimit, limitEnds, downUntil }: AddonActivity): string | null {
++function limitLine({ atLimit, limitEnds, downUntil, filesRefused }: AddonActivity): string | null {
 +  if (atLimit) return limitEnds ? `Request limit reached · tries again at ${clock(limitEnds)}` : 'Request limit reached';
-+  return downUntil ? `Not answering · tries again at ${clock(downUntil)}` : null;
++  if (downUntil) return `Not answering · tries again at ${clock(downUntil)}`;
++  return filesRefused ? 'Finds songs, but their files don’t open' : null;
 +}
 +
  function healthLine(health: AddonHealth | undefined, pending: boolean): { text: string; tone: string } {
    if (pending || !health) return { text: 'Checking…', tone: 'text-secondary' };
    if (health.kind === 'ok') return { text: health.detail ? `Working · ${health.detail}` : 'Working', tone: 'text-secondary' };
-@@ -122,8 +141,24 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
+@@ -122,8 +142,24 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
      staleTime: 60_000,
      enabled: source.enabled,
    });
@@ -2277,13 +2459,13 @@ index b2c86a6..c038ed7 100644
    let host = '';
    try {
      host = new URL(source.baseUrl).host;
-@@ -139,6 +174,11 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
+@@ -139,6 +175,11 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
            <span className="truncate">{addonName(source)}</span>
            <span className={`${settingsUi.rowDetail} truncate`}>{host}</span>
            <span className={`${settingsUi.rowDetail} ${line.tone}`}>{line.text}</span>
 +          {left && (
 +            <span className={settingsUi.rowDetail}>
-+              {`${Math.floor(left.remainingToday)} of ${left.dailyLimit} searches left today`}
++              {`${Math.floor(left.remainingToday)} of ${left.dailyLimit} requests left today`}
 +            </span>
 +          )}
            {source.bitchordAuth === true && <span className={settingsUi.rowDetail}>Asks for BitChord verification</span>}
