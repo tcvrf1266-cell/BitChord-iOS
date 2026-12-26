@@ -67,7 +67,7 @@ export const SETTINGS: ReadonlyMap<string, SettingType> = new Map<string, Settin
   ...ofType(
     'string',
     `audio_quality_wifi theme_mode lastfm_username translation_language
-     ai_playlist_provider ai_playlist_model_gemini ai_playlist_model_groq ai_playlist_model_openrouter`,
+     accent_palette custom_accent_hex ai_playlist_provider ai_playlist_model_gemini ai_playlist_model_groq ai_playlist_model_openrouter`,
   ),
   ...ofType(
     'int',
@@ -77,7 +77,8 @@ export const SETTINGS: ReadonlyMap<string, SettingType> = new Map<string, Settin
   ...ofType('float', 'scrobble_delay_percent'),
   ...ofType(
     'bool',
-    `direct_source_stream smart_fade_enabled skip_silence autoplay pure_black pure_black_player hide_recents hide_home_videos queue_no_duplicates shuffle_enabled prefer_music_only show_nerd_stats
+    `direct_source_stream smart_fade_enabled skip_silence autoplay pure_black pure_black_player hide_recents hide_home_videos queue_no_duplicates shuffle_library_when_empty
+     shuffle_enabled prefer_music_only show_nerd_stats
      animated_canvas disable_spotify_canvas prioritize_syllable_sync replay_genres
      lastfm_scrobble_enabled lastfm_now_playing lastfm_primary_artist_only listenbrainz_enabled listenbrainz_primary_artist_only
      ai_playlist_auto_retry ai_playlist_fast_answers ai_playlist_use_taste ai_playlist_by_minutes`,

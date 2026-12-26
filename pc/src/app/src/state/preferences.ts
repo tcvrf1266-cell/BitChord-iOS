@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { MusicItem, Shelf, Track } from '@/data/music/types';
+import { isPalette, paintAccent, type Palette } from '@/lib/accentPalette';
 
 /**
  * The iPhone's choices that official BitChord for PC doesn't have: pure black, what Home leaves
@@ -15,9 +16,23 @@ export interface Preferences {
   hideHomeVideos: boolean;
   /** A song that is queued again moves there instead of playing twice. */
   noDuplicates: boolean;
+  /** Play with nothing queued shuffles the downloads, or else Liked Music. */
+  shuffleWhenEmpty: boolean;
+  palette: Palette;
+  /** The colour of the custom palette, "#rrggbb"; '' until one is chosen. */
+  customAccent: string;
 }
 
-const DEFAULTS: Preferences = { pureBlack: false, pureBlackPlayer: true, hideRecents: false, hideHomeVideos: false, noDuplicates: false };
+const DEFAULTS: Preferences = {
+  pureBlack: false,
+  pureBlackPlayer: true,
+  hideRecents: false,
+  hideHomeVideos: false,
+  noDuplicates: false,
+  shuffleWhenEmpty: false,
+  palette: 'apple_music',
+  customAccent: '',
+};
 
 const KEY = 'bitchord:preferences';
 const HIDDEN_KEY = 'bitchord:hidden-songs';
@@ -48,9 +63,12 @@ function parse(text: string): unknown {
 
 function storedPreferences(): Preferences {
   const saved = (parse(read(KEY)) ?? {}) as Partial<Record<keyof Preferences, unknown>>;
-  const out = { ...DEFAULTS };
-  for (const name of Object.keys(DEFAULTS) as (keyof Preferences)[]) if (typeof saved[name] === 'boolean') out[name] = saved[name];
-  return out;
+  const kept = Object.entries(DEFAULTS).map(([name, value]) => {
+    const was = saved[name as keyof Preferences];
+    return [name, typeof was === typeof value ? was : value];
+  });
+  const out = Object.fromEntries(kept) as Preferences;
+  return isPalette(out.palette) ? out : { ...out, palette: DEFAULTS.palette };
 }
 
 export const usePreferences = create<Preferences & { change: (changes: Partial<Preferences>) => void }>()((set, get) => ({
@@ -62,11 +80,16 @@ export const usePreferences = create<Preferences & { change: (changes: Partial<P
   },
 }));
 
-/** tokens.css paints the dark theme black under this mark. */
-const paint = ({ pureBlack }: Preferences) => document.documentElement.toggleAttribute('data-black', pureBlack);
+/** tokens.css paints the dark theme black under the mark; the palette goes over its accent. */
+function paint({ pureBlack, palette, customAccent }: Preferences): void {
+  document.documentElement.toggleAttribute('data-black', pureBlack);
+  paintAccent(palette, customAccent);
+}
 if (typeof document !== 'undefined') {
   paint(usePreferences.getState());
   usePreferences.subscribe(paint);
+  // Each palette has a colour for the light theme and one for the dark.
+  new MutationObserver(() => paint(usePreferences.getState())).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 }
 
 /** A hidden song as the iPhone keeps it (HiddenSongs.swift): the id, and what the list shows. */

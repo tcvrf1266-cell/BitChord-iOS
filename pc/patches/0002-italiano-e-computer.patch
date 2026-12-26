@@ -608,6 +608,19 @@ index 67796f6..7bbe10d 100644
  
  const variants = {
    // On the page: the same quiet grey circle as the artwork actions.
+diff --git a/app/src/components/LiquidSwitch.tsx b/app/src/components/LiquidSwitch.tsx
+index 797287f..53c759f 100644
+--- a/app/src/components/LiquidSwitch.tsx
++++ b/app/src/components/LiquidSwitch.tsx
+@@ -130,7 +130,7 @@ export function LiquidSwitch({ checked, onChange, disabled = false }: LiquidSwit
+         aria-hidden="true"
+         className="absolute inset-0 rounded-pill transition-[background-color,box-shadow] duration-250 ease-out"
+         style={{
+-          backgroundColor: visualOn ? 'var(--systemGreen)' : 'var(--systemQuaternary)',
++          backgroundColor: visualOn ? 'var(--switchOn, var(--systemGreen))' : 'var(--systemQuaternary)',
+           boxShadow: visualOn
+             ? 'inset 0 1px 2px rgba(0, 0, 0, 0.14)'
+             : 'inset 0 1px 2px rgba(0, 0, 0, 0.18)',
 diff --git a/app/src/components/Menu.tsx b/app/src/components/Menu.tsx
 index c651483..d5dadac 100644
 --- a/app/src/components/Menu.tsx
@@ -1505,24 +1518,27 @@ index b2c86a6..40356ee 100644
          </div>
        </div>
 diff --git a/app/src/pages/AppearanceSettingsPage.tsx b/app/src/pages/AppearanceSettingsPage.tsx
-index 4e1c340..700757f 100644
+index 4e1c340..4459ac0 100644
 --- a/app/src/pages/AppearanceSettingsPage.tsx
 +++ b/app/src/pages/AppearanceSettingsPage.tsx
 @@ -1,7 +1,8 @@
 -﻿import { lazy, Suspense, useEffect, useState } from 'react';
 -import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
 +﻿import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-+import { AudioLines, ChevronRight, Gauge, Languages, Layers, Link2, Maximize2, Moon, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
++import { AudioLines, ChevronRight, Gauge, Languages, Layers, Link2, Maximize2, Moon, Palette, PenTool, Quote, ShieldCheck, SwatchBook } from 'lucide-react';
  import { config } from '@/config';
  import { PageHeader } from '@/components/PageHeader';
 +import { Select } from '@/components/Select';
  import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
  import {
    checkSignatureHealth,
-@@ -11,9 +12,11 @@ import {
+@@ -10,10 +11,14 @@ import {
+   useArtistSignatureSettings,
  } from '@/data/artistSignature';
  import { useExtension } from '@/extension/useExtension';
++import { swatch, type Palette as AccentPalette } from '@/lib/accentPalette';
  import { queryClient } from '@/lib/queryClient';
++import { useIsDarkTheme } from '@/lib/usePageTint';
 +import { appLanguage, languageName, translationLanguages } from '@/lyrics/languages';
  import { useLyricsSettings } from '@/lyrics/settings';
  import { AppleMusicToggles, LyricSourcesAccess, Toggle } from './IntegrationSettings';
@@ -1531,16 +1547,60 @@ index 4e1c340..700757f 100644
  import { useUi, type FullScreenTheme, type ThemePreference } from '@/state/ui';
  
  const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
-@@ -35,7 +38,7 @@ const MOTION_QUALITY_OPTIONS: { value: MotionQuality; label: string }[] = [
+@@ -24,6 +29,15 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
+   { value: 'light', label: 'Light' },
+ ];
+ 
++const PALETTE_OPTIONS: { value: AccentPalette; label: string }[] = [
++  { value: 'apple_music', label: 'Apple Music' },
++  { value: 'spotify', label: 'Spotify' },
++  { value: 'tidal', label: 'Tidal' },
++  { value: 'claude', label: 'Claude' },
++  { value: 'monochrome', label: 'Monochrome' },
++  { value: 'custom', label: 'Custom colour' },
++];
++
+ const FULLSCREEN_THEME_OPTIONS: { value: FullScreenTheme; label: string }[] = [
+   { value: 'simple', label: 'Simple' },
+   { value: 'glassy', label: 'Glassy' },
+@@ -35,7 +49,35 @@ const MOTION_QUALITY_OPTIONS: { value: MotionQuality; label: string }[] = [
    { value: 'low', label: 'Low' },
  ];
  
 -function SegmentedPills<T extends string>({
++/** The accent of the whole app, with a colour of one's own for the custom palette. */
++function PaletteRow() {
++  const { palette, customAccent, change } = usePreferences();
++  const dark = useIsDarkTheme();
++  const shown = swatch(palette, customAccent, dark);
++  return (
++    <div className={`${settingsUi.row} gap-4`}>
++      <span className={settingsUi.rowIcon} aria-hidden="true"><SwatchBook size={18} /></span>
++      <span className={settingsUi.rowText}>
++        <span>Colour palette</span>
++        <span className={settingsUi.rowDetail}>Buttons, switches, progress bars and highlights take the palette’s colour.</span>
++      </span>
++      {palette === 'custom' ? (
++        <input
++          type="color"
++          aria-label="Colour"
++          value={shown}
++          onChange={(e) => change({ customAccent: e.target.value })}
++          className="size-[22px] flex-none cursor-pointer appearance-none border-0 bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
++        />
++      ) : (
++        <span className="size-4 flex-none rounded-full" style={{ background: shown }} aria-hidden="true" />
++      )}
++      <Select label="Colour palette" value={palette} options={PALETTE_OPTIONS} onChange={(next) => change({ palette: next })} />
++    </div>
++  );
++}
++
 +export function SegmentedPills<T extends string>({
    label,
    value,
    options,
-@@ -186,13 +189,18 @@ export default function AppearanceSettingsPage() {
+@@ -186,13 +228,18 @@ export default function AppearanceSettingsPage() {
    const present = extension.state === 'present';
    const [lyrics, setLyrics] = useState(false);
    const theme = useUi((s) => s.theme);
@@ -1560,10 +1620,11 @@ index 4e1c340..700757f 100644
  
    return (
      <div className={settingsUi.centered}>
-@@ -204,6 +212,24 @@ export default function AppearanceSettingsPage() {
+@@ -204,6 +251,25 @@ export default function AppearanceSettingsPage() {
              <span className={settingsUi.rowLabel}>Theme</span>
              <SegmentedPills label="Theme" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
            </div>
++          <PaletteRow />
 +          {theme !== 'light' && (
 +            <Toggle
 +              label="Pure black (OLED)"
@@ -1585,7 +1646,7 @@ index 4e1c340..700757f 100644
          </section>
  
          <section className={`${settingsUi.group} mt-3`}>
-@@ -269,6 +295,14 @@ export default function AppearanceSettingsPage() {
+@@ -269,6 +335,14 @@ export default function AppearanceSettingsPage() {
              checked={preferSyllables}
              onChange={setPreferSyllables}
            />
@@ -1827,12 +1888,12 @@ index 10424f4..7ac7d3b 100644
        <div ref={sentinel} />
        {home.isFetchingNextPage && <ShelfSkeleton kind="square" />}
 diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
-index f373a9d..739cd9d 100644
+index f373a9d..6bbf622 100644
 --- a/app/src/pages/PlaybackSettingsPage.tsx
 +++ b/app/src/pages/PlaybackSettingsPage.tsx
 @@ -1,4 +1,4 @@
 -import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
-+import { AudioLines, AudioWaveform, Disc3, Gauge, ListChecks, ListMusic, MonitorSmartphone, Music4, RefreshCw, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
++import { AudioLines, AudioWaveform, Disc3, Gauge, ListChecks, ListMusic, MonitorSmartphone, Music4, RefreshCw, Shuffle, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
  import { useEffect, useMemo } from 'react';
  import { PageHeader } from '@/components/PageHeader';
  import { Select } from '@/components/Select';
@@ -1868,11 +1929,12 @@ index f373a9d..739cd9d 100644
  const AUTO_EXTERNAL_VALUE = '__auto__';
  
  function formatRateKhz(hz: number): string {
-@@ -35,15 +50,21 @@ function formatRateKhz(hz: number): string {
+@@ -35,15 +50,22 @@ function formatRateKhz(hz: number): string {
  /** Playback settings: autoplay, crossfade, automix, nerd stats, and experimental direct DAC output. */
  export default function PlaybackSettingsPage() {
    const autoplay = usePlayer((s) => s.autoplay);
 +  const noDuplicates = usePreferences((s) => s.noDuplicates);
++  const shuffleWhenEmpty = usePreferences((s) => s.shuffleWhenEmpty);
    const crossfadeSec = usePlayer((s) => s.crossfadeSec);
    const automix = usePlayer((s) => s.automix);
    const automixBars = usePlayer((s) => s.automixBars);
@@ -1890,7 +1952,7 @@ index f373a9d..739cd9d 100644
  
    const settings = useDesktopSettings();
    const set = useSetDesktopSettings();
-@@ -127,6 +148,40 @@ export default function PlaybackSettingsPage() {
+@@ -127,6 +149,40 @@ export default function PlaybackSettingsPage() {
        <PageHeader title="Playback" back fallback="/settings" />
        <div className={settingsUi.body}>
          <section className={settingsUi.group}>
@@ -1931,7 +1993,7 @@ index f373a9d..739cd9d 100644
            <Toggle
              label="AutoPlay"
              detail="When the queue ends, keep playing similar music."
-@@ -134,6 +189,13 @@ export default function PlaybackSettingsPage() {
+@@ -134,6 +190,20 @@ export default function PlaybackSettingsPage() {
              checked={autoplay}
              onChange={setAutoplay}
            />
@@ -1942,10 +2004,17 @@ index f373a9d..739cd9d 100644
 +            checked={noDuplicates}
 +            onChange={(on) => usePreferences.getState().change({ noDuplicates: on })}
 +          />
++          <Toggle
++            label="Play with an empty queue shuffles"
++            detail="With nothing queued, Play shuffles your downloads or, if you have none, Liked Music."
++            icon={<Shuffle size={18} />}
++            checked={shuffleWhenEmpty}
++            onChange={(on) => usePreferences.getState().change({ shuffleWhenEmpty: on })}
++          />
            <label
              className={`${settingsUi.controlRow} ${crossfadeHeld ? 'cursor-not-allowed opacity-50 hover:bg-transparent' : ''}`}
            >
-@@ -163,6 +225,8 @@ export default function PlaybackSettingsPage() {
+@@ -163,6 +233,8 @@ export default function PlaybackSettingsPage() {
              detail={
                karaokeOn && automix
                  ? 'Stopped while Karaoke is on.'
@@ -2028,6 +2097,19 @@ index 518efde..2da1a1c 100644
      expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/TeamBitChord/BitChord-PC');
  
      const devLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'Developer')!;
+diff --git a/app/src/pages/settingsStyles.ts b/app/src/pages/settingsStyles.ts
+index 33f270e..4d25192 100644
+--- a/app/src/pages/settingsStyles.ts
++++ b/app/src/pages/settingsStyles.ts
+@@ -52,7 +52,7 @@ export const settingsUi = {
+   inlineLink: 'text-key',
+ 
+   switch: [
+-    'relative h-[22px] w-[38px] flex-none cursor-pointer appearance-none rounded-[11px] bg-quaternary transition-[background-color] duration-200 checked:bg-green',
++    'relative h-[22px] w-[38px] flex-none cursor-pointer appearance-none rounded-[11px] bg-quaternary transition-[background-color] duration-200 checked:bg-(--switchOn,var(--systemGreen))',
+     'after:absolute after:top-0.5 after:left-0.5 after:size-[18px] after:rounded-full after:bg-white after:shadow-[0_1px_3px_rgb(0_0_0/0.3)] after:transition-[translate] after:duration-200 checked:after:translate-x-4',
+   ].join(' '),
+   input: field,
 diff --git a/app/src/playback/queue/queue.test.ts b/app/src/playback/queue/queue.test.ts
 index 3f88318..127fa4c 100644
 --- a/app/src/playback/queue/queue.test.ts
@@ -2706,10 +2788,27 @@ index 483445e..3d6791b 100644
      const next = state?.nextKey ?? nextInQueue;
      text = `Automix · this song: ${label(videoId, true)} · next: ${next ? label(next, false) : 'none'}`;
 diff --git a/app/src/shell/PlayerBar.tsx b/app/src/shell/PlayerBar.tsx
-index 1058a12..702b7ef 100644
+index 1058a12..aa189a1 100644
 --- a/app/src/shell/PlayerBar.tsx
 +++ b/app/src/shell/PlayerBar.tsx
-@@ -156,7 +156,7 @@ export function PlayerBar() {
+@@ -15,6 +15,8 @@ import { PillLoader } from '@/components/PillLoader';
+ import { TrackMenu } from '@/components/music/TrackMenu';
+ import { highestArtwork } from '@/lib/artwork';
+ import { meshPalette } from '@/lib/meshPalette';
++import '@/playback/emptyQueue';
++import { usePreferences } from '@/state/preferences';
+ import { usePlayer } from '@/state/player';
+ import { DevicesButton } from '@/connect/DevicesButton';
+ import { useUi } from '@/state/ui';
+@@ -44,6 +46,7 @@ export function PlayerBar() {
+   const setFullScreen = useUi((s) => s.setFullScreen);
+   // While a phone plays (BitChord Connect) the store mirrors it, so this is the phone's track then.
+   const hasTrack = usePlayer((s) => s.nowPlaying !== null);
++  const shuffleWhenEmpty = usePreferences((s) => s.shuffleWhenEmpty);
+   const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? null);
+   const artworkUrl = usePlayer((s) => s.nowPlaying?.artworkUrl ?? null);
+   // The queue's entry for what's playing: the track menu needs the full track.
+@@ -156,7 +159,7 @@ export function PlayerBar() {
    return (
      // The side panel overlays the page; shift the pill left via transform on wide screens.
      <div
@@ -2718,6 +2817,15 @@ index 1058a12..702b7ef 100644
        data-panel-open={sidePanel !== null}
      >
        {/* Untransformed wrapper so FullScreenPlayer always measures the resting pill bounds. */}
+@@ -246,7 +249,7 @@ export function PlayerBar() {
+             >
+               <BackwardIcon size={26} pulse={prevPulse} />
+             </button>
+-            <button className={transport} disabled={!hasTrack} aria-label={loading ? 'Loading' : playing ? 'Pause' : 'Play'} onClick={togglePlay}>
++            <button className={transport} disabled={!hasTrack && !shuffleWhenEmpty} aria-label={loading ? 'Loading' : playing ? 'Pause' : 'Play'} onClick={togglePlay}>
+               {loading ? <PillLoader size={22} /> : <PlayPauseIcon playing={playing} size={28} />}
+             </button>
+             <button
 diff --git a/app/src/shell/SidePanel.tsx b/app/src/shell/SidePanel.tsx
 index fb067db..de48cb5 100644
 --- a/app/src/shell/SidePanel.tsx
@@ -2902,7 +3010,7 @@ index 082a84f..dbdaaa8 100644
    if (stated) return artistHref(stated.id)!;
    const found = await queryClient
 diff --git a/app/src/state/player.ts b/app/src/state/player.ts
-index 10bfb24..95cbb4f 100644
+index 10bfb24..cec2f6a 100644
 --- a/app/src/state/player.ts
 +++ b/app/src/state/player.ts
 @@ -4,7 +4,8 @@ import type { Track } from '@/data/music/types';
@@ -3152,7 +3260,20 @@ index 10bfb24..95cbb4f 100644
      void g.ctx.resume();
      g.dj.transitionBars = current.automixBars;
      g.dj.mixSameAlbum = current.automixSameAlbum;
-@@ -964,7 +1116,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -860,6 +1012,12 @@ export interface RemoteHooks {
+   shuffleForPhone(on: boolean): boolean;
+ }
+ 
++/** What Play does with nothing queued (playback/emptyQueue.ts). */
++let emptyQueueHook: (() => void) | null = null;
++export function setEmptyQueueHook(hook: () => void): void {
++  emptyQueueHook = hook;
++}
++
+ let remoteHooks: RemoteHooks | null = null;
+ export function setRemoteHooks(hooks: RemoteHooks | null): void {
+   remoteHooks = hooks;
+@@ -964,7 +1122,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
      if (activeRemote) {
        const { fetchRadio } = await import('@/data/music/api');
        const { candidates, seedIsVideo } = await fetchRadio(track.videoId).catch(() => ({ candidates: [], seedIsVideo: false }));
@@ -3161,7 +3282,7 @@ index 10bfb24..95cbb4f 100644
        const stillRemote = remote();
        if (stillRemote) {
          stillRemote.playTracks([track, ...extra], 0);
-@@ -995,7 +1147,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -995,7 +1153,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
        if (myRadioToken !== radioToken || !now.radioActive || now.queue[now.index]?.track.videoId !== track.videoId) return;
        const extra = extendStation(
          now.queue.map((e) => e.track),
@@ -3170,7 +3291,19 @@ index 10bfb24..95cbb4f 100644
          RADIO_LENGTH,
          seedIsVideo && !musicOnlyActive(),
        );
-@@ -1198,6 +1350,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -1131,7 +1289,10 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+     const audio = front?.audio ?? null;
+     const exclusive = front?.engine.isExclusiveActive() ?? false;
+     const { nowPlaying, status, index } = get();
+-    if (!nowPlaying) return;
++    if (!nowPlaying) {
++      if (!inParty()) emptyQueueHook?.();
++      return;
++    }
+     if (prefetching && prefetching.videoId === nowPlaying.videoId) {
+       prefetching.startPlay = !prefetching.startPlay;
+       usePlayer.setState({ status: prefetching.startPlay ? 'loading' : 'paused' });
+@@ -1198,6 +1359,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
      cancelCrossfade();
      const limit = front.engine.durationSec();
      const clamped = Math.max(0, limit > 0 ? Math.min(seconds, limit) : seconds);
@@ -3178,7 +3311,7 @@ index 10bfb24..95cbb4f 100644
      front.engine.seekControl(clamped);
      graph?.dj.noteSeek(clamped);
      updatePositionState();
-@@ -1352,9 +1505,14 @@ function positions(queue: readonly QueueEntry[]): Map<string, number> {
+@@ -1352,9 +1514,14 @@ function positions(queue: readonly QueueEntry[]): Map<string, number> {
    return new Map(queue.map((e, i) => [e.entryId, i]));
  }
  
@@ -3194,7 +3327,7 @@ index 10bfb24..95cbb4f 100644
    const entries = tracks.map((t) => asEntry(t, 'user', source));
    if (index < 0) {
      usePlayer.setState({ queue: entries });
-@@ -1754,7 +1912,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
+@@ -1754,7 +1921,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
        const current = usePlayer.getState();
        const extra = extendStation(
          current.queue.map((e) => e.track),
@@ -3203,7 +3336,7 @@ index 10bfb24..95cbb4f 100644
          needed,
          // Music-only stations stay on catalogue cuts even when a video seeded them.
          seedIsVideo && !musicOnlyActive(),
-@@ -2300,7 +2458,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
+@@ -2300,7 +2467,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
      streamInfo: `${track.format} via ${track.client}`,
      stream: { ...track.stream, client: track.client },
      format: track.format,
@@ -3212,7 +3345,7 @@ index 10bfb24..95cbb4f 100644
    };
    usePlayer.setState({ nowPlaying, error: null });
    updateMediaSession(nowPlaying);
-@@ -2452,13 +2610,29 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
+@@ -2452,13 +2619,29 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
  function bindElement(deck: Deck, n: number) {
    const element = deck.audio;
    const inFront = () => active === n;
@@ -3243,7 +3376,7 @@ index 10bfb24..95cbb4f 100644
    element.addEventListener('playing', () => {
      set('playing');
      if (inFront() && !remote() && automixDeferred) syncAutomix();
-@@ -2472,6 +2646,7 @@ function bindElement(deck: Deck, n: number) {
+@@ -2472,6 +2655,7 @@ function bindElement(deck: Deck, n: number) {
      handleFrontEnded();
    });
    element.addEventListener('timeupdate', () => {
@@ -3251,7 +3384,7 @@ index 10bfb24..95cbb4f 100644
      if (!inFront()) return;
      maybeCrossfade();
      ensureAutoplay();
-@@ -2834,6 +3009,20 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2834,6 +3018,20 @@ export async function prefetchRestoredTrack(): Promise<void> {
    }
  }
  

@@ -1,3 +1,4 @@
+import { hexColor, isPalette } from '@/lib/accentPalette';
 import { create } from 'zustand';
 import { addonsEditor, ensureAddonsLoaded, MAX_LENGTH_SLACK_SEC, MIN_LENGTH_SLACK_SEC, useAddons, type AddonConfig } from '@/addons/store';
 import { changeAi, useAi, type AiSettings } from '@/ai/store';
@@ -46,6 +47,9 @@ export function heldSettings(): Record<string, string | number | boolean> {
     hide_recents: preferences.hideRecents,
     hide_home_videos: preferences.hideHomeVideos,
     queue_no_duplicates: preferences.noDuplicates,
+    shuffle_library_when_empty: preferences.shuffleWhenEmpty,
+    accent_palette: preferences.palette,
+    ...(preferences.customAccent && { custom_accent_hex: preferences.customAccent.toUpperCase() }),
     hidden_songs_v1: useHidden.getState().text,
     smart_fade_enabled: player.automix,
     autoplay: player.autoplay,
@@ -99,6 +103,11 @@ export function takeSettings(settings: ProfileChanges['settings']): void {
   on('hide_recents', (hideRecents) => change({ hideRecents }));
   on('hide_home_videos', (hideHomeVideos) => change({ hideHomeVideos }));
   on('queue_no_duplicates', (noDuplicates) => change({ noDuplicates }));
+  on('shuffle_library_when_empty', (shuffleWhenEmpty) => change({ shuffleWhenEmpty }));
+  const palette = has('accent_palette', 'string');
+  if (isPalette(palette)) change({ palette });
+  const customAccent = hexColor(has('custom_accent_hex', 'string') ?? '');
+  if (customAccent) change({ customAccent });
   const hidden = has('hidden_songs_v1', 'string');
   if (hidden !== undefined) useHidden.getState().take(hidden);
   on('autoplay', player.setAutoplay, player.autoplay);
