@@ -145,6 +145,11 @@ A live broadcast plays from its HLS playlist, in the smallest rendition with the
 offers it again. `state/layout.ts` is the iPhone's `tab_layout_v1`, shared as it writes it: ids the iPhone doesn't know must
 never go in there, or it drops the whole layout. What only computers have (New) is in `state/preferences.ts`.
 
+## Pinned on Home
+
+`state/pins.ts` is the iPhone's `home_pins_v2` (HomePins.swift), at most 20. The iPhone reads the list all or nothing, so only
+its own two shapes are ever written, and a pin this app has no page for is kept and not shown.
+
 ## Export and import
 
 `desktop/src/backup.ts` writes and reads the phones' backup file (ReplayBackup.swift, Backup.kt). An import adds the months

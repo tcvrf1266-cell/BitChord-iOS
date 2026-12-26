@@ -60,7 +60,7 @@ const ofType = (type: SettingType, names: string) =>
     .map((name) => [name, type] as const);
 
 /** The iPhone's lists shared as they are, held here as the text inside them. '' is a list never made. */
-const LISTS = new Set(['hidden_songs_v1', 'tab_layout_v1']);
+const LISTS = new Set(['hidden_songs_v1', 'tab_layout_v1', 'home_pins_v2']);
 
 /** The settings this app shares, with the type the phones store them as: a value of another type isn't taken. */
 export const SETTINGS: ReadonlyMap<string, SettingType> = new Map<string, SettingType>([

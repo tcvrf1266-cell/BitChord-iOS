@@ -99,6 +99,7 @@ export default function LayoutSettingsPage() {
 
   const blocks: Record<string, Omit<Row, 'id'>> = {
     // The same choices as in Content Preference.
+    pinned: { title: 'Pinned', visible: shown(home, 'pinned'), onShow: (on) => show('home', 'pinned', on) },
     recents: { title: 'Recently Played', visible: !hideRecents, onShow: (on) => change({ hideRecents: !on }) },
     topPicks: { title: 'Top Picks for You', visible: !hideTopPicks, onShow: (on) => change({ hideTopPicks: !on }) },
     moods: { title: 'Find Your Mood', visible: !hideHomeMoods, onShow: (on) => change({ hideHomeMoods: !on }) },

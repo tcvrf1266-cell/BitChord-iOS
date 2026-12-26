@@ -15,6 +15,7 @@ import { useSkipSilence } from '@/playback/skipSilence/store';
 import { CROSSFADE_CHOICES, isRemote, usePlayer, type RepeatMode } from '@/state/player';
 import { useHidden, usePreferences } from '@/state/preferences';
 import { useLayout } from '@/state/layout';
+import { usePins } from '@/state/pins';
 import { useUi, type ThemePreference } from '@/state/ui';
 
 /**
@@ -59,6 +60,7 @@ export function heldSettings(): Record<string, string | number | boolean> {
     ...(preferences.customAccent && { custom_accent_hex: preferences.customAccent.toUpperCase() }),
     hidden_songs_v1: useHidden.getState().text,
     tab_layout_v1: useLayout.getState().text,
+    home_pins_v2: usePins.getState().text,
     smart_fade_enabled: player.automix,
     autoplay: player.autoplay,
     prefer_music_only: player.preferMusicOnly,
@@ -126,6 +128,8 @@ export function takeSettings(settings: ProfileChanges['settings']): void {
   if (hidden !== undefined) useHidden.getState().take(hidden);
   const layout = has('tab_layout_v1', 'string');
   if (layout !== undefined) useLayout.getState().take(layout);
+  const pins = has('home_pins_v2', 'string');
+  if (pins !== undefined) usePins.getState().take(pins);
   on('autoplay', player.setAutoplay, player.autoplay);
   on('prefer_music_only', player.setPreferMusicOnly, player.preferMusicOnly);
   on('show_nerd_stats', player.setShowNerdStats);
@@ -222,7 +226,7 @@ export function startProfile(): (() => void) | undefined {
         if (addons) takeAddons(addons);
         report(id);
       }),
-      ...[usePlayer, useQuality, useUi, useAddons, useLyricsSettings, useAppleSettings, useSpotifySettings, useAi, useReplaySettings, useSkipSilence, usePreferences, useHidden, useLayout].map((store) => store.subscribe(look)),
+      ...[usePlayer, useQuality, useUi, useAddons, useLyricsSettings, useAppleSettings, useSpotifySettings, useAi, useReplaySettings, useSkipSilence, usePreferences, useHidden, useLayout, usePins].map((store) => store.subscribe(look)),
       queryClient.getQueryCache().subscribe((event) => {
         if (event.type === 'updated' && event.query.queryHash === JSON.stringify(ytAuthQueryKey)) look();
       }),

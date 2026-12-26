@@ -720,10 +720,23 @@ index 07bd6b9..4f2a2b9 100644
  export const SlidersIcon = strokeIcon('0 0 24 24', () => (
    <>
 diff --git a/app/src/components/music/AlbumActions.tsx b/app/src/components/music/AlbumActions.tsx
-index 63d712c..b6f8cb8 100644
+index 63d712c..0ad01b3 100644
 --- a/app/src/components/music/AlbumActions.tsx
 +++ b/app/src/components/music/AlbumActions.tsx
-@@ -24,6 +24,7 @@ import {
+@@ -12,10 +12,11 @@ import {
+   SortIcon,
+ } from '@/components/icons/MenuIcons';
+ import { detailButton } from '@/components/music/DetailHeader';
++import { PinItem } from '@/components/music/PinItem';
+ import { PlaylistChoices } from '@/components/music/TrackMenu';
+ import { prepareTracks, type ListContext } from '@/components/music/play';
+ import { useSignedIn } from '@/data/music/queries';
+-import type { Track } from '@/data/music/types';
++import type { MusicItem, Track } from '@/data/music/types';
+ import {
+   cancelAlbumDownload,
+   collectionDownloadProgress,
+@@ -24,6 +25,7 @@ import {
    useDownloads,
    verifyDownloadedTrack,
  } from '@/playback/download';
@@ -731,7 +744,7 @@ index 63d712c..b6f8cb8 100644
  import { usePlayer } from '@/state/player';
  import { copyText, toast } from '@/state/toast';
  
-@@ -177,6 +178,7 @@ function AlbumDownloadMenuRow({
+@@ -177,6 +179,7 @@ function AlbumDownloadMenuRow({
          trailing={<span className="type-caption-1 font-medium text-primary">Remove</span>}
          onSelect={() => {
            onClose();
@@ -739,7 +752,7 @@ index 63d712c..b6f8cb8 100644
            void removeAlbumDownloads(albumTitle, uniqueTracks);
          }}
        >
-@@ -190,7 +192,10 @@ function AlbumDownloadMenuRow({
+@@ -190,7 +193,10 @@ function AlbumDownloadMenuRow({
        icon={<DownloadIcon size={17} />}
        description={downloadedCount > 0 ? `${remainingCount} of ${uniqueTracks.length} remaining` : null}
        disabled={uniqueTracks.length === 0}
@@ -751,6 +764,55 @@ index 63d712c..b6f8cb8 100644
      >
        Download all
      </MenuItem>
+@@ -203,6 +209,7 @@ function AlbumMenuItems({
+   playableTracks,
+   context,
+   shareUrl,
++  pin,
+   onClose,
+ }: {
+   albumId: string;
+@@ -210,6 +217,7 @@ function AlbumMenuItems({
+   playableTracks: Track[];
+   context: ListContext;
+   shareUrl: string | null;
++  pin: MusicItem | null;
+   onClose: () => void;
+ }) {
+   const [view, setView] = useState<'main' | 'playlists'>('main');
+@@ -269,6 +277,7 @@ function AlbumMenuItems({
+         playableTracks={playableTracks}
+         onClose={onClose}
+       />
++      {pin && <PinItem item={pin} onClose={onClose} />}
+       {shareUrl && (
+         <>
+           <MenuSeparator />
+@@ -307,6 +316,7 @@ export function AlbumActions({
+   onCloseSearch,
+   kind = 'album',
+   shareUrl = albumShareUrl(albumId),
++  pin = null,
+ }: {
+   albumId: string;
+   albumTitle: string;
+@@ -323,6 +333,8 @@ export function AlbumActions({
+   onCloseSearch: () => void;
+   kind?: 'album' | 'playlist';
+   shareUrl?: string | null;
++  /** The page as a card of Home's pinned shelf. */
++  pin?: MusicItem | null;
+ }) {
+   const [sortAnchor, setSortAnchor] = useState<HTMLElement | null>(null);
+   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
+@@ -505,6 +517,7 @@ export function AlbumActions({
+             playableTracks={playableTracks}
+             context={context}
+             shareUrl={shareUrl}
++            pin={pin}
+             onClose={closeMore}
+           />
+         </Menu>
 diff --git a/app/src/components/music/CategoryTiles.tsx b/app/src/components/music/CategoryTiles.tsx
 index 9557929..805d617 100644
 --- a/app/src/components/music/CategoryTiles.tsx
@@ -796,7 +858,7 @@ index 4c8f065..4c5bd1b 100644
            placeholder="Artists, Songs, Lyrics, and More"
            aria-label="Search"
 diff --git a/app/src/components/music/TrackMenu.tsx b/app/src/components/music/TrackMenu.tsx
-index 8deac82..c50c230 100644
+index 8deac82..65c334b 100644
 --- a/app/src/components/music/TrackMenu.tsx
 +++ b/app/src/components/music/TrackMenu.tsx
 @@ -1,5 +1,5 @@
@@ -840,17 +902,19 @@ index 8deac82..c50c230 100644
  import { useTrackLog } from '@/playback/trackLog';
  import { useVersionSwitch, versionsOf } from '@/playback/versionSwitch';
  import { PillLoader } from '@/components/PillLoader';
-@@ -91,7 +95,8 @@ import { ArtistChoices } from './ArtistChoices';
+@@ -91,7 +95,10 @@ import { ArtistChoices } from './ArtistChoices';
  import { describeStream } from '@/shell/NerdStats';
  import { albumPageFor, artistPageFor } from '@/shell/nowPlayingLinks';
  import { openSongInfo } from '@/shell/SongInfoDialog';
 -import { convertVersion, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
 +import { convertVersion, getPlayhead, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
++import { trackPin } from '@/state/pins';
++import { PinItem } from './PinItem';
 +import { useHidden } from '@/state/preferences';
  import { copyText, toast } from '@/state/toast';
  import { useUi } from '@/state/ui';
  
-@@ -253,6 +258,47 @@ function SleepTimerChoices({ onBack, onDone }: { onBack: () => void; onDone: ()
+@@ -253,6 +260,47 @@ function SleepTimerChoices({ onBack, onDone }: { onBack: () => void; onDone: ()
    );
  }
  
@@ -898,7 +962,7 @@ index 8deac82..c50c230 100644
  /** Android's LyricsOffsetSheet as a subpage of the player's three-dot menu. */
  function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
    const offsetMs = useLyricsSettings((s) => s.offsetMs);
-@@ -539,6 +585,14 @@ function copyLog(track: Track) {
+@@ -539,6 +587,14 @@ function copyLog(track: Track) {
    void copyText(text, `Copied ${lineCount} log line${lineCount === 1 ? '' : 's'}`);
  }
  
@@ -913,7 +977,7 @@ index 8deac82..c50c230 100644
  /** Android-parity Download row: stays open to show live progress ring + %, flips to Downloaded, then auto-collapses. */
  function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void }) {
    const downloading = useDownloads((s) => s.active[track.videoId]);
-@@ -631,12 +685,13 @@ function TrackMenuItems({
+@@ -631,12 +687,13 @@ function TrackMenuItems({
    source?: QueueSource | null;
    onClose: () => void;
  }) {
@@ -928,7 +992,7 @@ index 8deac82..c50c230 100644
    const navigate = useNavigate();
    const removeFromPlaylist = useRemoveFromPlaylist();
    const removeFromHistory = useRemoveFromHistory();
-@@ -657,6 +712,9 @@ function TrackMenuItems({
+@@ -657,6 +714,9 @@ function TrackMenuItems({
    if (view === 'playlists') {
      return <PlaylistChoices videoId={track.videoId} onDone={onClose} onBack={() => setView('main')} />;
    }
@@ -938,7 +1002,7 @@ index 8deac82..c50c230 100644
    if (view === 'sleep-timer') {
      return <SleepTimerChoices onBack={() => setView('main')} onDone={onClose} />;
    }
-@@ -674,6 +732,7 @@ function TrackMenuItems({
+@@ -674,6 +734,7 @@ function TrackMenuItems({
    }
  
    const { playNext, addToQueue, startRadio } = usePlayer.getState();
@@ -946,10 +1010,11 @@ index 8deac82..c50c230 100644
    const nowPlaying = variant === 'now-playing';
    const isAddonTrack = isAddonKey(track.videoId);
    const removal = !nowPlaying && signedIn && !isAddonTrack ? (track.removal ?? null) : null;
-@@ -744,6 +803,19 @@ function TrackMenuItems({
+@@ -744,6 +805,20 @@ function TrackMenuItems({
          Add to queue
        </MenuItem>
        <DownloadMenuRow track={track} onClose={onClose} />
++      {!isAddonTrack && <PinItem item={trackPin(track)} onClose={onClose} />}
 +      {!isAddonTrack && (
 +        <MenuItem
 +          icon={<HideIcon size={17} />}
@@ -966,7 +1031,7 @@ index 8deac82..c50c230 100644
        {historyToken && (
          <MenuItem
            icon={<HistoryIcon size={17} />}
-@@ -808,6 +880,14 @@ function TrackMenuItems({
+@@ -808,6 +883,14 @@ function TrackMenuItems({
            >
              Sleep timer
            </MenuItem>
@@ -981,7 +1046,7 @@ index 8deac82..c50c230 100644
            {automix && (
              <MenuItem icon={<AutomixIcon size={17} />} onSelect={() => (onClose(), useUi.getState().setAutomixOverviewOpen(true))}>
                Automix overview
-@@ -816,6 +896,11 @@ function TrackMenuItems({
+@@ -816,6 +899,11 @@ function TrackMenuItems({
            <MenuItem icon={<CopyLogIcon size={17} />} onSelect={() => (onClose(), copyLog(track))}>
              Copy log
            </MenuItem>
@@ -1646,6 +1711,18 @@ index b2c86a6..40356ee 100644
            {source.bitchordAuth === true && <span className={settingsUi.rowDetail}>Asks for BitChord verification</span>}
          </div>
        </div>
+diff --git a/app/src/pages/AlbumPage.tsx b/app/src/pages/AlbumPage.tsx
+index b0e3d6f..e4a0178 100644
+--- a/app/src/pages/AlbumPage.tsx
++++ b/app/src/pages/AlbumPage.tsx
+@@ -53,6 +53,7 @@ export default function AlbumPage() {
+           <AlbumActions
+             albumId={data.id}
+             albumTitle={data.title}
++            pin={{ kind: 'album', id: data.id, title: data.title, subtitle: data.artists.map((artist) => artist.name).join(', ') || data.subtitle, artists: [], album: null, thumbnail: data.thumbnail, wide: false, durationSec: null, explicit: data.explicit }}
+             tracks={controls.sortedTracks}
+             context={context}
+             sort={controls.sortOrder}
 diff --git a/app/src/pages/AppearanceSettingsPage.tsx b/app/src/pages/AppearanceSettingsPage.tsx
 index 4e1c340..4459ac0 100644
 --- a/app/src/pages/AppearanceSettingsPage.tsx
@@ -1791,10 +1868,41 @@ index 4e1c340..4459ac0 100644
        </div>
        {lyrics && (
 diff --git a/app/src/pages/ArtistPage.tsx b/app/src/pages/ArtistPage.tsx
-index 85bdaa8..77dc465 100644
+index 85bdaa8..eba9362 100644
 --- a/app/src/pages/ArtistPage.tsx
 +++ b/app/src/pages/ArtistPage.tsx
-@@ -140,7 +140,7 @@ function pickLatestRelease(shelves: Shelf[]): MusicItem | null {
+@@ -1,4 +1,5 @@
+ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
++import { Pin, PinOff } from 'lucide-react';
+ import { useMemo, useState, type CSSProperties } from 'react';
+ import { useParams } from 'react-router';
+ import { PrefetchLink } from '@/components/PrefetchLink';
+@@ -12,6 +13,7 @@ import { ExplicitBadge } from '@/components/music/ExplicitBadge';
+ import { TrackLockup } from '@/components/music/Lockups';
+ import { MotionArtwork } from '@/components/music/MotionArtwork';
+ import { browseHref, hrefFor } from '@/components/music/links';
++import { togglePin, usePinned } from '@/components/music/PinItem';
+ import { playList, playTrack } from '@/components/music/play';
+ import {
+   ShelfArrows,
+@@ -37,6 +39,16 @@ import { ArtistSkeleton } from '@/skeletons/PageSkeletons';
+ import { copyText } from '@/state/toast';
+ import { useUi } from '@/state/ui';
+ 
++function PinArtistButton({ artist, className }: { artist: MusicItem; className: string }) {
++  const pinned = usePinned(artist);
++  const label = pinned ? 'Unpin from Home' : 'Pin to Home';
++  return (
++    <button type="button" className={className} style={{ WebkitAppRegion: 'no-drag' } as CSSProperties} aria-label={label} title={label} onClick={() => togglePin(artist)}>
++      {pinned ? <PinOff size={17} /> : <Pin size={17} />}
++    </button>
++  );
++}
++
+ function upgradeSquareYoutubeHero(url: string | null | undefined): string | null {
+   if (!url) return null;
+   if (!/googleusercontent\.com|ggpht\.com/.test(url)) return url;
+@@ -140,7 +152,7 @@ function pickLatestRelease(shelves: Shelf[]): MusicItem | null {
  }
  
  function extractSongCount(meta: string | undefined, trackCount: number | undefined): string | null {
@@ -1803,6 +1911,17 @@ index 85bdaa8..77dc465 100644
    if (match) {
      const count = Number(match[1]);
      return `${count} ${count === 1 ? 'song' : 'songs'}`;
+@@ -546,6 +558,10 @@ export default function ArtistPage() {
+         >
+           <ShareIcon size={17} />
+         </button>
++        <PinArtistButton
++          artist={{ kind: 'artist', id: data.id, title: data.name, subtitle: 'Artist', artists: [], album: null, thumbnail: data.heroImage, wide: false, durationSec: null, explicit: false }}
++          className={`${overlayGlassButtonClass} absolute ${hasWindowControls ? 'top-[52px]' : 'top-4'} right-[calc(var(--body-gutter)+44px)] z-2`}
++        />
+         <div className="relative size-full">
+           {ytHeroSrc && (
+             <img
 diff --git a/app/src/pages/ContentSettingsPage.tsx b/app/src/pages/ContentSettingsPage.tsx
 index b0a509b..c00d39a 100644
 --- a/app/src/pages/ContentSettingsPage.tsx
@@ -2039,25 +2158,38 @@ index 257c092..3a7123b 100644
      </div>
    );
 diff --git a/app/src/pages/HomePage.tsx b/app/src/pages/HomePage.tsx
-index 10424f4..0d667e6 100644
+index 10424f4..cbb0b80 100644
 --- a/app/src/pages/HomePage.tsx
 +++ b/app/src/pages/HomePage.tsx
-@@ -1,10 +1,13 @@
+@@ -1,10 +1,14 @@
 -import { useEffect, useRef } from 'react';
 +import { Fragment, useEffect, useRef } from 'react';
  import { PageHeader } from '@/components/PageHeader';
- import { Shelves, TrackShelf } from '@/components/music/ShelfView';
+-import { Shelves, TrackShelf } from '@/components/music/ShelfView';
++import { Shelves, ShelfView, TrackShelf } from '@/components/music/ShelfView';
 +import { MoodShelf, TopPicksShelf } from '@/components/music/TopPicks';
  import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
  import { useHome, useLibrary, useYouTubeReady } from '@/data/music/queries';
  import type { Track } from '@/data/music/types';
  import { HomeSkeleton } from '@/skeletons/PageSkeletons';
 +import { useHidden, usePreferences, visibleShelves } from '@/state/preferences';
-+import { useLayout } from '@/state/layout';
++import { shown, useLayout } from '@/state/layout';
++import { usePins } from '@/state/pins';
  import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
  
  const RECENT_TITLE = 'Recently Played';
-@@ -28,6 +31,9 @@ export default function HomePage() {
+@@ -23,11 +27,20 @@ function useRecentlyPlayed(): Track[] {
+   return first.filter((t) => !seen.has(t.videoId) && seen.add(t.videoId)).slice(0, RECENT_LIMIT);
+ }
+ 
++/** What was pinned to the top of Home, from a song's or a page's menu. */
++function PinnedShelf() {
++  const items = usePins((s) => s.cards);
++  return items.length > 0 && <ShelfView shelf={{ title: 'Pinned', strapline: null, layout: 'square', items, seeAll: null }} />;
++}
++
+ /** YouTube Music's home feed, as Apple's Home: shelf after shelf, more as you scroll. */
+ export default function HomePage() {
    const { missing } = useYouTubeReady();
    const home = useHome();
    const recent = useRecentlyPlayed();
@@ -2067,7 +2199,7 @@ index 10424f4..0d667e6 100644
    const sentinel = useRef<HTMLDivElement>(null);
  
    // Loads the next shelves before the bottom comes into view; after a failed
-@@ -65,13 +71,24 @@ export default function HomePage() {
+@@ -65,13 +78,25 @@ export default function HomePage() {
    if (!home.data) return <HomeSkeleton />;
  
    // YouTube's feed can carry its own, older Recently Played; the history wins, as on the phone.
@@ -2089,6 +2221,7 @@ index 10424f4..0d667e6 100644
 +      {blocks.map(({ id }) => (
 +        <Fragment key={id}>
 +          {id === 'recents' && recents.length > 0 && <TrackShelf title={RECENT_TITLE} to="/library/recent" tracks={recents} source={RECENT_SOURCE} />}
++          {id === 'pinned' && shown(blocks, 'pinned') && <PinnedShelf />}
 +          {id === 'topPicks' && <TopPicksShelf />}
 +          {id === 'moods' && <MoodShelf />}
 +        </Fragment>
@@ -2272,6 +2405,18 @@ index f373a9d..8a65175 100644
            <KaraokeToggle />
            <ModelsRow />
            <Toggle
+diff --git a/app/src/pages/PlaylistPage.tsx b/app/src/pages/PlaylistPage.tsx
+index a7dd8ac..7f7538e 100644
+--- a/app/src/pages/PlaylistPage.tsx
++++ b/app/src/pages/PlaylistPage.tsx
+@@ -53,6 +53,7 @@ export default function PlaylistPage() {
+           <AlbumActions
+             albumId={id}
+             albumTitle={header.title}
++            pin={{ kind: 'playlist', id: id, title: header.title, subtitle: header.subtitle, artists: [], album: null, thumbnail: header.thumbnail, wide: false, durationSec: null, explicit: false }}
+             tracks={controls.sortedTracks}
+             context={context}
+             sort={controls.sortOrder}
 diff --git a/app/src/pages/SearchPage.tsx b/app/src/pages/SearchPage.tsx
 index d1a6bbe..a2eef12 100644
 --- a/app/src/pages/SearchPage.tsx
@@ -2355,6 +2500,18 @@ index 518efde..ee6d8f7 100644
      expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/TeamBitChord/BitChord-PC');
  
      const devLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'Developer')!;
+diff --git a/app/src/pages/SpotifyPlaylistPage.tsx b/app/src/pages/SpotifyPlaylistPage.tsx
+index 2052197..92d93c5 100644
+--- a/app/src/pages/SpotifyPlaylistPage.tsx
++++ b/app/src/pages/SpotifyPlaylistPage.tsx
+@@ -73,6 +73,7 @@ export default function SpotifyPlaylistPage() {
+           <AlbumActions
+             albumId={`spotify:${id}`}
+             albumTitle={info.data.name}
++            pin={{ kind: 'spotify-playlist', id: id, title: info.data.name, subtitle: headerInfo.subtitle, artists: [], album: null, thumbnail: headerInfo.thumbnail, wide: false, durationSec: null, explicit: false }}
+             tracks={controls.sortedTracks}
+             context={context}
+             sort={controls.sortOrder}
 diff --git a/app/src/pages/settingsStyles.ts b/app/src/pages/settingsStyles.ts
 index 33f270e..4d25192 100644
 --- a/app/src/pages/settingsStyles.ts
