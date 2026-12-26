@@ -117957,13 +117957,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "It covers settings, API keys, Spotify and Discord sign-ins, music sources, pinned and hidden items, search history and Replay. You connect each device once with \"Continue with Google\"; from then on a change made on one goes up within moments and reaches the others when you open the app. If two devices change the same thing, the later change wins. Replay adds up what you play on each device, without counting anything twice. Everything is kept in a hidden folder of your own Google Drive that only BitChord uses: it takes very little space, nobody else can get to it, and BitChord can't see your other files. Downloaded songs, the song cache and the diagnostic log stay on each device."
+            "value" : "It covers settings, API keys, Spotify and Discord sign-ins, music sources, pinned and hidden items, search history and Replay. You connect each device once with \"Continue with Google\"; a TV or a Windows PC asks this device for it, through Connect, and you say yes here. From then on a change made on one goes up within moments and reaches the others when you open the app. If two devices change the same thing, the later change wins. Replay adds up what you play on each device, without counting anything twice. Everything is kept in a hidden folder of your own Google Drive that only BitChord uses: it takes very little space, nobody else can get to it, and BitChord can't see your other files. Downloaded songs, the song cache and the diagnostic log stay on each device."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Comprende impostazioni, chiavi API, accessi a Spotify e Discord, sorgenti musicali, elementi fissati e nascosti, cronologia delle ricerche e Replay. Colleghi ogni dispositivo una volta sola con «Continua con Google»; da lì in poi una modifica fatta su uno parte entro pochi istanti e arriva agli altri quando apri l'app. Se due dispositivi cambiano la stessa cosa, vince la modifica più recente. Replay somma ciò che ascolti su ogni dispositivo, senza contare nulla due volte. Tutto resta in una cartella nascosta del tuo Google Drive usata solo da BitChord: occupa pochissimo spazio, nessun altro può accedervi e BitChord non può vedere gli altri tuoi file. Brani scaricati, cache dei brani e log diagnostico restano su ciascun dispositivo."
+            "value" : "Comprende impostazioni, chiavi API, accessi a Spotify e Discord, sorgenti musicali, elementi fissati e nascosti, cronologia delle ricerche e Replay. Colleghi ogni dispositivo una volta sola con «Continua con Google»; una TV o un PC Windows lo chiede a questo dispositivo, attraverso Connect, e tu dici sì da qui. Da lì in poi una modifica fatta su uno parte entro pochi istanti e arriva agli altri quando apri l'app. Se due dispositivi cambiano la stessa cosa, vince la modifica più recente. Replay somma ciò che ascolti su ogni dispositivo, senza contare nulla due volte. Tutto resta in una cartella nascosta del tuo Google Drive usata solo da BitChord: occupa pochissimo spazio, nessun altro può accedervi e BitChord non può vedere gli altri tuoi file. Brani scaricati, cache dei brani e log diagnostico restano su ciascun dispositivo."
           }
         }
       }
@@ -119315,13 +119315,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose the same Google account on every device. It's needed only once on each."
+            "value" : "Choose the same Google account on every device. It's needed only once on each. A TV or a Windows PC takes it from this device, through Connect."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scegli lo stesso account Google su ogni dispositivo. Serve una volta sola su ciascuno."
+            "value" : "Scegli lo stesso account Google su ogni dispositivo. Serve una volta sola su ciascuno. Una TV o un PC Windows lo riceve da questo dispositivo, attraverso Connect."
           }
         }
       }
@@ -161246,6 +161246,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Può usare le mie fonti"
+          }
+        }
+      }
+    },
+    "connect_profile_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share your profile with %1$@?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vuoi condividere il profilo con %1$@?"
+          }
+        }
+      }
+    },
+    "connect_profile_text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It then has your settings, API keys, connected accounts, sources and Replay, kept the same as here. It gets this device's sign-in to your profile, encrypted: say yes only for a device of yours."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Così avrà le tue impostazioni, chiavi API, account collegati, fonti e Replay, sempre uguali a qui. Riceve, cifrato, l'accesso di questo dispositivo al tuo profilo: accetta solo se il dispositivo è tuo."
+          }
+        }
+      }
+    },
+    "connect_profile_undo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To take it back, hold the device in this list. It signs out the next time it connects, and your other devices stay as they are."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per toglierlo, tieni premuto il dispositivo in questo elenco. Esce dal profilo appena si ricollega e gli altri tuoi dispositivi restano come sono."
+          }
+        }
+      }
+    },
+    "connect_profile_yes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share my profile"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condividi il profilo"
+          }
+        }
+      }
+    },
+    "connect_profile_toggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uses my profile"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa il mio profilo"
+          }
+        }
+      }
+    },
+    "connect_forget_profile_text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ isn't connected now, so it stays signed in to your profile. To sign it out too, connect it first or disconnect the profile in its own settings."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ora non è collegato, quindi resta nel tuo profilo. Per farlo uscire, prima ricollegalo oppure scollega il profilo dalle sue impostazioni."
           }
         }
       }

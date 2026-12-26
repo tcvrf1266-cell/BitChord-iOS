@@ -127,7 +127,7 @@ public struct GoogleDriveOwner: Codable, Hashable, Sendable {
 
 /// The app's hidden folder on one Google account: sign-in, and the four calls the sync makes.
 public actor GoogleDriveAppFolder {
-    static let credentialKey = "google_drive_refresh_token"
+    public static let credentialKey = "google_drive_refresh_token"
 
     private let clientID: String
     private let session: URLSession

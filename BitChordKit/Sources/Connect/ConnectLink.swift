@@ -56,7 +56,7 @@ public struct ConnectIdentity: Equatable, Sendable {
 
     func hello(nonce: Data, known: Bool? = nil, account: String?) -> ConnectHello {
         ConnectHello(id: id, name: name, platform: platform, form: form, app: app, nonce: nonce.base64EncodedString(),
-                     known: known, account: account, features: [ConnectProtocol.queueFeature, ConnectProtocol.sourcesFeature])
+                     known: known, account: account, features: [ConnectProtocol.queueFeature, ConnectProtocol.sourcesFeature, ConnectProtocol.profileFeature])
     }
 }
 

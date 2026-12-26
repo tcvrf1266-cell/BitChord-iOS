@@ -1,6 +1,7 @@
 import BitChordCore
 import Connect
 import Foundation
+import Integrations
 import Lyrics
 import PlaybackQueue
 import Sources
@@ -46,6 +47,10 @@ final class DeviceConnect {
         hub.onFavorite = { [likeState = app.likeState] id, liked in likeState.set(liked ? .like : .indifferent, for: id) }
         hub.lyrics = { [weak self] in await self?.lyrics(for: $0) ?? ConnectLyrics(id: $0.id, found: false) }
         hub.sources = { [registry = app.sourceRegistry] in Self.shared(registry) }
+        hub.profile = { [sync = app.profileSync] in Self.profile(sync, credentials) }
+        hub.onProfileAsked = { [weak self, router = app.router] in
+            if self?.screens == 0 { router.presentAfterTransition(.connectDevices) }
+        }
         app.player.remoteSpeaker = hub.speaker
     }
 
@@ -65,6 +70,7 @@ final class DeviceConnect {
             },
             ChangeTracker.track({ settings.connectDeviceName }, initial: false) { _ in hub.identityChanged() },
             ChangeTracker.track({ Self.shared(registry) }, initial: false) { _ in hub.sourcesChanged() },
+            ChangeTracker.track({ sync.status == .connected ? sync.connection : nil }, initial: false) { if $0 != nil { hub.profileChanged() } },
             // The profile's secret is made once a sync has shown there is none yet.
             ChangeTracker.track({ settings.connectDevices && sync.connection != nil && sync.lastSync != nil }) { [weak self] ready in
                 if ready { self?.makeSecretIfNeeded() }
@@ -131,8 +137,20 @@ final class DeviceConnect {
     /// A device paired by code whose use of the sources the listener hasn't decided yet.
     var undecided: ConnectHub.Device? {
         guard Self.shared(app.sourceRegistry)?.isEmpty == false else { return nil }
-        return hub.devices.first { $0.standing == .connected && $0.sharesSources == nil && $0.platform != "ios" }
+        // The profile brings the sources with it.
+        return hub.devices.first { $0.standing == .connected && $0.sharesSources == nil && $0.sharesProfile != true && $0.platform != "ios" }
     }
+
+    // MARK: The profile
+
+    /// This device's sign-in to the listener's profile, for a television or a computer of theirs.
+    private static func profile(_ sync: ProfileSync, _ credentials: any CredentialStoring) -> ConnectProfileGrant? {
+        guard sync.status == .connected, let token = try? credentials.string(forKey: GoogleDriveAppFolder.credentialKey) else { return nil }
+        return ConnectProfileGrant(client: ProfileSync.clientID, token: token)
+    }
+
+    /// A device waiting to hear whether it may use the listener's profile.
+    var asksForProfile: ConnectHub.Device? { hub.devices.first(where: \.asksForProfile) }
 
     // MARK: The profile's secret
 

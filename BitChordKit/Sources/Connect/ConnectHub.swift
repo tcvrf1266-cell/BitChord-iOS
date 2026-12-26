@@ -44,6 +44,10 @@ public final class ConnectHub {
         public var playing: ConnectTrack?
         /// Whether it uses this device's sources; nil while the listener hasn't been asked.
         public var sharesSources: Bool?
+        /// Whether it is signed in to the listener's profile through this device; nil while they haven't been asked.
+        public var sharesProfile: Bool?
+        /// It is waiting for the listener to say whether it may.
+        public var asksForProfile = false
     }
 
     public enum Pairing: Equatable, Sendable {
@@ -81,6 +85,10 @@ public final class ConnectHub {
     @ObservationIgnored public var onFavorite: (@MainActor (_ id: String, _ liked: Bool) -> Void)?
     /// The add-ons played from here, in the listener's order; nil while they can't be read.
     @ObservationIgnored public var sources: (@MainActor () -> [ConnectAddon]?)?
+    /// This device's sign-in to the listener's profile; nil while it has none.
+    @ObservationIgnored public var profile: (@MainActor () -> ConnectProfileGrant?)?
+    /// The listener asked for their profile on another device just now, and has to say yes on this one.
+    @ObservationIgnored public var onProfileAsked: (@MainActor () -> Void)?
     @ObservationIgnored public let store: ConnectDeviceStore
     @ObservationIgnored private let queue: PlaybackQueueController
     @ObservationIgnored private let receiver: ConnectReceiver
@@ -115,6 +123,7 @@ public final class ConnectHub {
     @ObservationIgnored private var retries: [String: (count: Int, due: TimeInterval)] = [:]
     /// Said it doesn't know this device: only a code helps.
     @ObservationIgnored private var strangers: Set<String> = []
+    @ObservationIgnored private var askingForProfile: Set<String> = []
     @ObservationIgnored private var events: Task<Void, Never>?
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var pairingAnswer: CheckedContinuation<Bool, Never>?
@@ -385,6 +394,8 @@ public final class ConnectHub {
             }
         }
         link.send(.control(ConnectControl("sync")))
+        // Taken back while it was away. It only heeds the device that gave it the sign-in.
+        if store.record(id)?.sharesProfile == false { link.send(.profile(.withdrawn)) }
         publish(to: session)
         if speaker.peer?.id == id {
             lostAt = nil
@@ -469,9 +480,11 @@ public final class ConnectHub {
         if speaker.peer?.id == id { letGo() }
         if let session = sessions.removeValue(forKey: id) {
             if sharesSources(id) == true { session.link.send(.addons([])) }
+            if store.record(id)?.sharesProfile == true { session.link.send(.profile(.withdrawn)) }
             end(session, reason: "forgotten")
         }
         if servedBy == id { serve(nil) }
+        askingForProfile.remove(id)
         store.forget(id)
         strangers.insert(id)
         refreshDevices()
@@ -505,6 +518,49 @@ public final class ConnectHub {
     /// The add-ons here changed: the devices that use them follow.
     public func sourcesChanged() {
         for (id, session) in sessions where sharesSources(id) == true { sendSources(to: id, session) }
+    }
+
+    // MARK: - The profile
+
+    /// Never by itself, not even to a device of the same profile: whoever holds the sign-in reads all
+    /// of the profile, keys included, until it is taken back.
+    private func answerProfileRequest(from id: String, asked: Bool, _ session: Session) {
+        let answer = store.record(id)?.sharesProfile
+        guard let grant = profile?() else { return session.link.send(.profile(.unavailable)) }
+        if answer == true {
+            session.link.send(.profile(.given(grant)))
+            log("\(name(of: id)) was given the profile's sign-in")
+        } else if answer == false, !asked {
+            session.link.send(.profile(.declined))
+        } else {
+            askingForProfile.insert(id)
+            session.link.send(.profile(.asking))
+            refreshDevices()
+            if asked { onProfileAsked?() }
+        }
+    }
+
+    /// The listener's answer for a device. A no after a yes signs it out of the profile, at once when
+    /// it is connected and otherwise the next time it is.
+    public func setSharesProfile(_ id: String, _ shares: Bool) {
+        let before = store.record(id)?.sharesProfile
+        store.setSharesProfile(id, shares)
+        askingForProfile.remove(id)
+        log("\(name(of: id)) \(shares ? "may" : "may not") use the listener's profile")
+        if let session = sessions[id] {
+            if !shares {
+                session.link.send(.profile(before == true ? .withdrawn : .declined))
+            } else {
+                answerProfileRequest(from: id, asked: false, session)
+            }
+        }
+        refreshDevices()
+    }
+
+    /// This device signed in to the profile again, perhaps with another account: the ones it shares it with follow.
+    public func profileChanged() {
+        guard profile?() != nil else { return }
+        for (id, session) in sessions where store.record(id)?.sharesProfile == true { answerProfileRequest(from: id, asked: false, session) }
     }
 
     // MARK: - Choosing where the music plays
@@ -662,6 +718,8 @@ public final class ConnectHub {
             refreshDevices()
         case .addonsRequest:
             sendSources(to: id, session)
+        case .profileRequest(let asked):
+            answerProfileRequest(from: id, asked: asked, session)
         case .favorite(let song, let liked):
             if ConnectProtocol.isPortable(song) { onFavorite?(song, liked) }
         case .lyricsRequest(let request):
@@ -670,7 +728,7 @@ public final class ConnectHub {
                 return
             }
             Task { session.link.send(.lyrics(await lyrics(request))) }
-        case .hello, .pair, .ready, .pong, .addons, .lyrics, .unknown:
+        case .hello, .pair, .ready, .pong, .addons, .profile, .lyrics, .unknown:
             break
         }
     }
@@ -860,7 +918,8 @@ public final class ConnectHub {
             list.append(Device(id: id, name: name(of: id), platform: hello?.platform ?? record?.platform ?? found?.platform ?? "",
                                form: hello?.form ?? record?.form ?? found?.form ?? "", standing: standing,
                                playing: state?.active == true && state?.playing == true ? state?.track : nil,
-                               sharesSources: sharesSources(id)))
+                               sharesSources: sharesSources(id), sharesProfile: record?.sharesProfile,
+                               asksForProfile: hello != nil && askingForProfile.contains(id)))
         }
         func rank(_ device: Device) -> Int {
             switch device.standing {

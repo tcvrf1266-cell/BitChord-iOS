@@ -421,6 +421,89 @@ final class ConnectHubTests: XCTestCase {
         link.close(reason: "done")
     }
 
+    // MARK: The profile
+
+    private final class Answers: @unchecked Sendable {
+        private let lock = NSLock()
+        private var answers: [ConnectProfileAnswer] = []
+        func append(_ answer: ConnectProfileAnswer) { lock.withLock { answers.append(answer) } }
+        var all: [ConnectProfileAnswer] { lock.withLock { answers } }
+    }
+
+    private func answers(on link: ConnectLink) -> Answers {
+        let answers = Answers()
+        Task {
+            while let message = try? await link.receive() {
+                if case .profile(let answer) = message { answers.append(answer) }
+            }
+        }
+        return answers
+    }
+
+    private func dialled(by home: Home, in house: House) async throws -> ConnectLink {
+        let tv = ConnectIdentity(id: "tv", name: "TV", platform: "android", form: "tv", app: "1")
+        async let link = ConnectHandshake.dial(house.dial(from: "tv", to: "a-phone"), as: tv, keys: ConnectKeys(accountSecret: secret), pairing: { _ in })
+        return try await link
+    }
+
+    func testTheProfileIsGivenOnlyOnceTheListenerSaysSoAndTakenBack() async throws {
+        let house = House()
+        let phone = home("a-phone", in: house, secret: secret)
+        var grant: ConnectProfileGrant?
+        var asked = 0
+        phone.hub.profile = { grant }
+        phone.hub.onProfileAsked = { asked += 1 }
+        func device() -> ConnectHub.Device? { phone.hub.devices.first { $0.id == "tv" } }
+
+        let link = try await dialled(by: phone, in: house), heard = answers(on: link)
+        XCTAssertEqual(link.peer.features?.contains(ConnectProtocol.profileFeature), true)
+        link.send(.profileRequest(asked: true))
+        await wait("nothing to give") { heard.all == [.unavailable] }
+        XCTAssertEqual(device()?.asksForProfile, false)
+
+        let mine = ConnectProfileGrant(client: "client", token: "token")
+        grant = mine
+        link.send(.profileRequest(asked: false))
+        await wait("the question, even for a device of the same profile") { heard.all.last == .asking && device()?.asksForProfile == true }
+        XCTAssertEqual(asked, 0, "it connected by itself: nothing comes up on the screen")
+
+        phone.hub.setSharesProfile("tv", false)
+        await wait("the no") { heard.all.last == .declined }
+        link.send(.profileRequest(asked: false))
+        await wait("the same no") { heard.all.count == 4 }
+        XCTAssertEqual(heard.all.last, .declined)
+        XCTAssertEqual(device()?.asksForProfile, false)
+
+        link.send(.profileRequest(asked: true))
+        await wait("asked again by hand") { asked == 1 && device()?.asksForProfile == true }
+        phone.hub.setSharesProfile("tv", true)
+        await wait("the sign-in") { heard.all.last == .given(mine) }
+        XCTAssertEqual(device()?.asksForProfile, false)
+
+        let newer = ConnectProfileGrant(client: "client", token: "newer")
+        grant = newer
+        phone.hub.profileChanged()
+        await wait("the new sign-in") { heard.all.last == .given(newer) }
+
+        link.close(reason: "away")
+        await wait("gone") { device()?.standing != .connected }
+        phone.hub.setSharesProfile("tv", false)
+        let back = try await dialled(by: phone, in: house), later = answers(on: back)
+        await wait("taken back when it returns") { later.all == [.withdrawn] }
+        back.close(reason: "done")
+    }
+
+    func testTheProfileOnTheWire() throws {
+        let given = ConnectMessage.profile(.given(ConnectProfileGrant(client: "c", token: "hidden")))
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: ConnectProtocol.encode(given)) as? [String: String])
+        XCTAssertEqual(fields, ["t": "profile", "answer": "given", "client": "c", "token": "hidden"])
+        for message: ConnectMessage in [given, .profile(.asking), .profile(.declined), .profile(.unavailable), .profile(.withdrawn),
+                                        .profileRequest(asked: true)] {
+            XCTAssertEqual(ConnectProtocol.decode(try ConnectProtocol.encode(message)), message)
+        }
+        XCTAssertFalse("\(given)".contains("hidden"), "a sign-in must not reach the log")
+    }
+
     func testOffMeansNoNetworkAtAll() async {
         let house = House()
         let phone = Home("a-phone", in: house, secret: secret)
