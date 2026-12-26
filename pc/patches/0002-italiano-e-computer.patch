@@ -1514,7 +1514,7 @@ index 2eb0fea..fac26e0 100644
            browseId: browse.browseId,
            ...(typeof browse.params === 'string' ? { params: browse.params } : {}),
 diff --git a/app/src/desktop.ts b/app/src/desktop.ts
-index c534702..076b75a 100644
+index c534702..7a5ec0e 100644
 --- a/app/src/desktop.ts
 +++ b/app/src/desktop.ts
 @@ -18,6 +18,10 @@ export interface DesktopSettings {
@@ -1607,7 +1607,7 @@ index c534702..076b75a 100644
    /** Last.fm, ListenBrainz and Resonance scrobbling (desktop/src/scrobble.ts). */
    scrobbling?: {
      snapshot(): Promise<ScrobbleSnapshot | null>;
-@@ -307,6 +376,79 @@ interface DesktopApi {
+@@ -307,6 +376,80 @@ interface DesktopApi {
  
  export type ScrobbleService = 'lastfm' | 'listenbrainz' | 'resonance';
  
@@ -1636,9 +1636,10 @@ index c534702..076b75a 100644
 +  lastSync: number | null;
 +  problem: 'offline' | 'storage-full' | 'newer-version' | 'refused' | null;
 +  signIn:
-+    | { state: 'idle' | 'asking' | 'joining' }
-+    | { state: 'code'; code: string; link: string }
-+    | { state: 'refused'; declined: boolean };
++    | { state: 'idle' | 'looking' | 'joining' }
++    /** The iPhone or iPad where the listener says yes. */
++    | { state: 'asking'; name: string }
++    | { state: 'refused'; reason: 'declined' | 'unavailable' | 'no-connection' };
 +}
 +
 +export interface HeardSong {
@@ -1687,7 +1688,7 @@ index c534702..076b75a 100644
  export interface ScrobbleTrack {
    title: string;
    artist: string;
-@@ -574,3 +716,32 @@ export function useSetDesktopSettings() {
+@@ -574,3 +717,32 @@ export function useSetDesktopSettings() {
      onError: (_error, _change, before) => before && queryClient.setQueryData(settingsKey, before),
    });
  }

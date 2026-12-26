@@ -36,11 +36,6 @@ jobs:
           key: tv-gradle-${{ github.run_id }}
           restore-keys: tv-gradle-
       - name: Build
-        # Google's keys for the TV's own sign-in to the shared profile. Without them the app leaves
-        # that page out.
-        env:
-          PROFILE_CLIENT_ID: ${{ secrets.TV_GOOGLE_CLIENT_ID }}
-          PROFILE_CLIENT_SECRET: ${{ secrets.TV_GOOGLE_CLIENT_SECRET }}
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true

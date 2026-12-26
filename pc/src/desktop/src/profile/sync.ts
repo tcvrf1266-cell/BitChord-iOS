@@ -1,5 +1,6 @@
+import type { ProfileAnswer } from '@bitchord/shared/connect';
 import { packState, unpackState, fingerprint } from './coding';
-import { DriveError, type Code, type Drive, type DriveProblem, type Remote, type RemoteFile } from './drive';
+import { DriveError, type Drive, type DriveProblem, type Grant, type Remote, type RemoteFile } from './drive';
 import { agreed, forget, mergeStates, noteChanges, plan, SCHEMA_VERSION, type Shadow, type State } from './merge';
 import { changesOf, snapshotOf, type Changes, type Holding } from './values';
 
@@ -9,12 +10,12 @@ import { changesOf, snapshotOf, type Changes, type Holding } from './values';
  * hidden folder Google Drive gives each app, on the listener's own Google account, so nobody else
  * (the app's makers included) can read it. The iPhone's ProfileSync, sharing one copy with it.
  *
- * One confirmation on Google's page, then nothing to press: a change made here goes up within
+ * One yes on the iPhone, which hands its sign-in over through Connect, then nothing to press: a change made here goes up within
  * moments, and one made elsewhere is brought in when the window comes to the front and while it
  * stays open. Every value carries the time it was changed and the later change wins (merge.ts).
  */
 export type Status =
-  /** This build has no Google client: the feature doesn't show. */
+  /** Not started yet. */
   | 'unavailable'
   /** Not connected for the account signed in now. */
   | 'off'
@@ -26,12 +27,14 @@ export type Problem = 'offline' | 'storage-full' | 'newer-version' | 'refused';
 
 export type SignIn =
   | { state: 'idle' }
-  | { state: 'asking' }
-  /** The code is on Google's page, waiting to be confirmed. */
-  | { state: 'code'; code: string; link: string }
-  /** Confirmed: the first sync is running. */
+  /** No iPhone or iPad that can give the profile is connected yet. */
+  | { state: 'looking' }
+  /** The one called [name] has been asked: the listener says yes there. */
+  | { state: 'asking'; name: string }
+  /** Given: the first sync is running. */
   | { state: 'joining' }
-  | { state: 'refused'; declined: boolean };
+  /** unavailable: that iPhone or iPad isn't connected to a profile itself. */
+  | { state: 'refused'; reason: 'declined' | 'unavailable' | 'no-connection' };
 
 export interface ProfileView {
   status: Status;
@@ -54,6 +57,10 @@ export interface Kept {
   /** Which YouTube Music account goes with which Drive. */
   connection: { account: string; ownerId: string; email: string } | null;
   shadow: Shadow;
+  /** The iPhone or iPad the sign-in came from: only that one can take it back. */
+  giver?: string | null;
+  /** The listener disconnected the profile here: only they bring it back. */
+  left?: boolean;
 }
 
 export interface Host {
@@ -64,7 +71,8 @@ export interface Host {
   /** Everything here that belongs to the profile; null while the page isn't ready to say. */
   read(): Promise<{ account: string | null; held: Holding } | null>;
   write(changes: Changes): Promise<void>;
-  openLink(link: string): void;
+  /** Asks the connected iPhones and iPads for the profile (connect/manager.ts). */
+  askPhones(): void;
   /** The months of listening, which have files of their own in the shared copy (listening/shared.ts). */
   listening?: {
     sync(remote: Remote, files: RemoteFile[], device: string): Promise<{ sent: number; fetched: number }>;
@@ -93,7 +101,7 @@ export class ProfileSync {
   private kept: Kept;
   private account: string | null = null;
   private signIn: SignIn = { state: 'idle' };
-  private attempt: object | null = null;
+  private joinProblem: string | null = null;
   private expired = false;
   private syncing = false;
   private lastSync: number | null = null;
@@ -105,7 +113,7 @@ export class ProfileSync {
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
-    private readonly remote: Remote & Partial<Pick<Drive, 'isSignedIn' | 'requestCode' | 'awaitApproval' | 'signOut'>>,
+    private readonly remote: Remote & Partial<Pick<Drive, 'isSignedIn' | 'holds' | 'signIn' | 'signOut'>>,
     private readonly host: Host,
   ) {
     this.kept = host.load() ?? { device: newDevice(), owner: null, connection: null, shadow: EMPTY };
@@ -148,41 +156,79 @@ export class ProfileSync {
 
   // ---- Connecting ----------------------------------------------------------------
 
-  /** Opens Google's page to confirm on, and syncs for the first time once it has been. */
-  async startSignIn(): Promise<void> {
-    const { requestCode, awaitApproval } = this.remote;
-    if (!requestCode || !awaitApproval || this.attempt || !this.account) return;
-    const attempt = (this.attempt = {});
-    const show = (signIn: SignIn) => {
-      if (this.attempt !== attempt) return;
-      this.signIn = signIn;
-      this.say();
-    };
-    show({ state: 'asking' });
-    try {
-      const code: Code = await requestCode.call(this.remote);
-      if (this.attempt !== attempt) return;
-      show({ state: 'code', code: code.userCode, link: code.link });
-      this.host.openLink(code.link);
-      if (!(await awaitApproval.call(this.remote, code, () => this.attempt !== attempt))) return;
-      show({ state: 'joining' });
-      await this.connect();
-      show({ state: 'idle' });
-    } catch (error) {
-      const problem = error instanceof DriveError ? error.problem : null;
-      if (problem !== 'code-expired') this.host.log('W', `couldn't connect: ${describe(error)}`);
-      show(problem === 'code-expired' ? { state: 'idle' } : { state: 'refused', declined: problem === 'declined' });
-    } finally {
-      if (this.attempt === attempt) this.attempt = null;
-    }
+  /** Whether to ask an iPhone or iPad that connects for the profile, without the listener doing anything. */
+  get wantsProfile(): boolean {
+    const { connection, left } = this.kept;
+    return !!this.account && !left && (!connection || this.status() === 'reconnect');
   }
 
-  /** The page with the code was left. A sign-in already confirmed goes on. */
-  cancelSignIn(): void {
-    if (this.signIn.state === 'joining') return;
-    this.attempt = null;
-    this.signIn = { state: 'idle' };
+  /** Whether the listener is waiting on the page for the profile. */
+  get isAsking(): boolean {
+    return this.signIn.state === 'looking' || this.signIn.state === 'asking';
+  }
+
+  private show(signIn: SignIn): void {
+    this.signIn = signIn;
     this.say();
+  }
+
+  /** Asks the listener's iPhone or iPad for the profile, now or as soon as one connects. */
+  startSignIn(): void {
+    if (!this.account || this.isAsking || this.signIn.state === 'joining') return;
+    this.keep({ left: false });
+    this.show({ state: 'looking' });
+    this.host.askPhones();
+  }
+
+  /** The page was left. A sign-in already given goes on. */
+  cancelSignIn(): void {
+    if (this.signIn.state !== 'joining') this.show({ state: 'idle' });
+  }
+
+  /** The iPhone or iPad called [name] was asked, for the listener looking at the page. */
+  askedOn(name: string): void {
+    if (this.isAsking) this.show({ state: 'asking', name });
+  }
+
+  /** What an iPhone or iPad says about the profile. */
+  async answered(from: string, name: string, { answer, client, token }: Omit<ProfileAnswer, 't'>): Promise<void> {
+    const { giver } = this.kept;
+    if (answer === 'given') {
+      // Never from a device nobody asked: a guest's phone would bring the guest's profile.
+      if (client && token && (this.isAsking || this.wantsProfile || giver === from)) await this.join(from, name, { client, token });
+    } else if (answer === 'asking') this.askedOn(name);
+    else if (answer === 'withdrawn') {
+      if (giver !== from) return;
+      this.host.log('I', `${name} took the profile back`);
+      await this.leave(false);
+    } else if (this.isAsking) this.show({ state: 'refused', reason: answer === 'declined' ? 'declined' : 'unavailable' });
+  }
+
+  private async join(from: string, name: string, grant: Grant): Promise<void> {
+    // The phone says it again every time it connects.
+    if (this.status() === 'connected' && this.remote.holds?.(grant)) return this.cancelSignIn();
+    this.remote.signIn?.(grant);
+    this.keep({ giver: from, left: false });
+    this.host.log('I', `${name} gave the profile's sign-in`);
+    await this.finishJoining();
+  }
+
+  /** The first sync with a sign-in just given, or given while Google couldn't be reached. */
+  private async finishJoining(): Promise<void> {
+    const watched = this.isAsking;
+    if (watched) this.show({ state: 'joining' });
+    try {
+      await this.connect();
+      this.joinProblem = null;
+      this.show({ state: 'idle' });
+    } catch (error) {
+      const said = describe(error);
+      // Tried twice a minute while there is no network: said once.
+      if (watched || this.joinProblem !== said) this.host.log('W', `couldn't connect: ${said}`);
+      this.joinProblem = said;
+      if (error instanceof DriveError && error.problem === 'signed-out') this.remote.signOut?.();
+      this.show(watched ? { state: 'refused', reason: 'no-connection' } : { state: 'idle' });
+    }
   }
 
   /** Joins the profile of the Google account just signed in to, and syncs for the first time. */
@@ -216,10 +262,15 @@ export class ProfileSync {
 
   /** Stops the sync here. Everything stays as it is, on this computer and in the shared copy. */
   disconnect(): Promise<void> {
+    // The iPhone would bring it back at once.
+    return this.leave(true);
+  }
+
+  private leave(byHand: boolean): Promise<void> {
     return this.exclusively(async () => {
       this.remote.signOut?.();
       // Coming back, this computer takes the profile as it is then.
-      this.keep({ connection: null, shadow: EMPTY });
+      this.keep({ connection: null, shadow: EMPTY, giver: null, left: byHand });
       this.expired = false;
       this.seen = null;
       this.problem = null;
@@ -239,6 +290,13 @@ export class ProfileSync {
   /** Called twice a minute, and when the window comes to the [front]. */
   async tick(front: boolean, justNow = false): Promise<void> {
     if (this.syncing) return;
+    if (!this.kept.connection && this.remote.isSignedIn && this.account) {
+      // Given while Google couldn't be reached.
+      if (this.signIn.state !== 'joining') await this.finishJoining();
+      return;
+    }
+    // Signed in to YouTube Music after the iPhone connected, or refused by Google since.
+    if (this.wantsProfile) this.host.askPhones();
     const waited = this.host.now() - this.lastAttempt;
     if (waited >= (justNow ? FRONT_SPACING_MS : front ? REMOTE_INTERVAL_MS : BACKGROUND_INTERVAL_MS)) await this.sync();
   }

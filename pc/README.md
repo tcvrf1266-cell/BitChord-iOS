@@ -45,8 +45,10 @@ The iPhone's and the television's, on the same hidden Google Drive folder. `src/
 holds the rules (`merge.ts`), the spelling of each value (`values.ts`), Google Drive (`drive.ts`) and
 when to sync (`sync.ts`); `profile.ts` beside it says where each value lives in this app, and
 `src/app/src/profile.ts` does the same for the page. A new setting that the phones have too goes in
-`SETTINGS` and in `heldSettings`/`takeSettings`. The feature shows only in builds made with
-`BITCHORD_GOOGLE_CLIENT_ID` and `BITCHORD_GOOGLE_CLIENT_SECRET`.
+`SETTINGS` and in `heldSettings`/`takeSettings`. The sign-in comes from the listener's iPhone
+or iPad through Connect, once they say yes there (`connect/manager.ts`, messages `profileRequest` and
+`profile`): Google refuses the hidden folder to the sign-in it has for TVs and other limited devices
+(`invalid_scope`), whatever its documentation says.
 
 ## The iPhone's own choices
 

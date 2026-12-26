@@ -238,7 +238,7 @@ index c365dd8..1c9bddf 100644
  win:
    target:
 diff --git a/desktop/package.json b/desktop/package.json
-index 11aa54e..2709532 100644
+index 11aa54e..26c1a54 100644
 --- a/desktop/package.json
 +++ b/desktop/package.json
 @@ -1,8 +1,9 @@
@@ -248,13 +248,13 @@ index 11aa54e..2709532 100644
    "private": true,
 -  "version": "1.12.0",
 -  "description": "BitChord for Windows, macOS and Linux",
-+  "version": "2.0.15",
++  "version": "2.0.16",
 +  "description": "BitChord for Windows and macOS",
    "author": "Kushagra Singh",
    "homepage": "https://bitchord.in",
    "main": "out/main.cjs",
 diff --git a/desktop/scripts/build.mjs b/desktop/scripts/build.mjs
-index ba3352e..7549d92 100644
+index ba3352e..53a28e1 100644
 --- a/desktop/scripts/build.mjs
 +++ b/desktop/scripts/build.mjs
 @@ -5,10 +5,11 @@
@@ -278,16 +278,7 @@ index ba3352e..7549d92 100644
    define: {
      __BRIDGE_VERSION__: JSON.stringify(extensionPackage.version),
      // The extension's lib code, as its Chromium build compiles it.
-@@ -57,6 +59,8 @@ const common = {
-     __ADDON_AUTH_URL__: JSON.stringify(addonAuthUrl),
-     __LASTFM_API_KEY__: JSON.stringify(lastfmApiKey),
-     __LASTFM_SECRET__: JSON.stringify(lastfmSecret),
-+    __GOOGLE_CLIENT_ID__: JSON.stringify((appEnv.BITCHORD_GOOGLE_CLIENT_ID ?? '').trim()),
-+    __GOOGLE_CLIENT_SECRET__: JSON.stringify((appEnv.BITCHORD_GOOGLE_CLIENT_SECRET ?? '').trim()),
-   },
- };
- 
-@@ -88,7 +92,7 @@ await build({
+@@ -88,7 +90,7 @@ await build({
    format: 'cjs',
  });
  
@@ -353,6 +344,96 @@ index 317e429..ad60dcc 100644
  }
  
  /** The subfolders created inside it on first run. */
+diff --git a/desktop/src/connect/manager.ts b/desktop/src/connect/manager.ts
+index d87f8c7..231d0b7 100644
+--- a/desktop/src/connect/manager.ts
++++ b/desktop/src/connect/manager.ts
+@@ -9,6 +9,7 @@ import {
+   type ConnectPairing,
+   type ConnectSnapshot,
+   type DeviceForm,
++  type ProfileAnswer,
+   type SessionMessage,
+   type State,
+ } from '@bitchord/shared/connect';
+@@ -70,6 +71,16 @@ interface Live {
+   addons: ConnectDevice['addons'];
+ }
+ 
++/** What the profile sync tells this about itself, and hears from it. */
++export interface ProfileAsker {
++  /** The listener is waiting on this computer's screen for the profile. */
++  readonly isAsking: boolean;
++  /** Worth asking for without them doing anything. */
++  readonly wantsProfile: boolean;
++  askedOn(name: string): void;
++  answered(from: string, name: string, answer: ProfileAnswer): void;
++}
++
+ type Emit = (event: ConnectEvent) => void;
+ 
+ export class ConnectManager {
+@@ -86,6 +97,31 @@ export class ConnectManager {
+ 
+   constructor(private readonly emit: Emit) {}
+ 
++  // ---- The profile -------------------------------------------------------------------
++
++  /** The profile sync (profile.ts), which gets its sign-in from the listener's iPhone or iPad. */
++  private profile: ProfileAsker | null = null;
++  /** The devices asked for the profile since they connected. */
++  private readonly askedForProfile = new Set<string>();
++
++  serveProfile(profile: ProfileAsker) {
++    this.profile = profile;
++    this.askForProfile();
++  }
++
++  /** Asks every connected iPhone and iPad: once each by itself, and again whenever the listener asks here. */
++  askForProfile() {
++    const { profile } = this;
++    if (!profile || (!profile.isAsking && !profile.wantsProfile)) return;
++    const asked = profile.isAsking;
++    for (const [id, { link }] of this.live) {
++      if (!link?.peer.features?.includes('profile') || (this.askedForProfile.has(id) && !asked)) continue;
++      this.askedForProfile.add(id);
++      link.send({ t: 'profileRequest', asked });
++      if (asked) profile.askedOn(link.peer.name);
++    }
++  }
++
+   // ---- Lifecycle ---------------------------------------------------------------------
+ 
+   start() {
+@@ -325,6 +361,7 @@ export class ConnectManager {
+       phone.name = link.peer.name;
+       this.savePhones();
+     }
++    this.askedForProfile.delete(id);
+     link.onClosed(() => {
+       if (entry.link !== link) return;
+       entry.link = null;
+@@ -335,6 +372,7 @@ export class ConnectManager {
+       setTimeout(() => this.scanSoon(), 2000);
+     });
+     link.send({ t: 'addonsRequest' });
++    this.askForProfile();
+     this.changed();
+   }
+ 
+@@ -372,6 +410,12 @@ export class ConnectManager {
+       case 'ping':
+         entry.link?.send({ t: 'pong', at: message.at });
+         return;
++      case 'profile':
++        // Taken back: a yes given later there is asked for again.
++        if (message.answer === 'withdrawn') this.askedForProfile.delete(id);
++        this.profile?.answered(id, entry.hello?.name ?? entry.link?.peer.name ?? '', message);
++        // Not for the page: it carries a sign-in.
++        return;
+       case 'addonsRequest':
+         // Answered by the page, which owns the addon list.
+         break;
 diff --git a/desktop/src/downloads.ts b/desktop/src/downloads.ts
 index d0dd6b2..fda97a0 100644
 --- a/desktop/src/downloads.ts
@@ -376,7 +457,7 @@ index d0dd6b2..fda97a0 100644
    resolve: (fileName: string) => Promise<ResolvedLocalAudio | null>,
  ): Promise<Response> {
 diff --git a/desktop/src/main.ts b/desktop/src/main.ts
-index 9c11ae4..2355858 100644
+index 9c11ae4..eef9643 100644
 --- a/desktop/src/main.ts
 +++ b/desktop/src/main.ts
 @@ -1,4 +1,6 @@
@@ -514,8 +595,9 @@ index 9c11ae4..2355858 100644
    serveBridge();
    await serveDesktopSettings();
    // BitChord Connect: phones running BitChord on this network (connect/manager.ts).
-   serveConnect(() => mainWindow, fromPage);
+-  serveConnect(() => mainWindow, fromPage);
 -  // Software updates from TeamBitChord/BitChord-PC's releases (updates.ts).
++  const phones = serveConnect(() => mainWindow, fromPage);
 +  // Software updates from BitChord's releases (updates.ts).
    serveUpdates(() => mainWindow, fromPage);
    // Automix's and Karaoke's models, from the BitChord (Android) release on first use (models.ts).
@@ -529,7 +611,7 @@ index 9c11ae4..2355858 100644
 +  // What was listened to, for the Replay (listening.ts).
 +  const listening = serveListening(() => mainWindow, fromPage);
 +  // Settings, keys, add-ons and listening, the same as on the listener's other devices (profile.ts).
-+  serveProfile(() => mainWindow, fromPage, listening);
++  serveProfile(() => mainWindow, fromPage, listening, phones);
 +  // The same as a file, to keep or to take to another device (backup.ts).
 +  serveBackup(() => mainWindow, fromPage, listening.store);
  
@@ -1124,3 +1206,48 @@ index 008d329..9ddff91 100644
        if (next?.version === available?.version && next?.asset?.url === available?.asset?.url) return;
        // A newer release than the one being downloaded, or none at all any more.
        if (download.state !== 'idle') cancelDownload();
+diff --git a/shared/src/connect/protocol.ts b/shared/src/connect/protocol.ts
+index b81bc72..71bd8da 100644
+--- a/shared/src/connect/protocol.ts
++++ b/shared/src/connect/protocol.ts
+@@ -30,6 +30,8 @@ export interface Hello {
+   nonce: string;
+   /** Listener only: it holds a pairing key for the dialler. */
+   known?: boolean;
++  /** What this side does beyond version 1: `profile`, gives its sign-in to the listener's profile to a device that asks. */
++  features?: string[];
+ }
+ 
+ export interface PairOffer {
+@@ -157,6 +159,22 @@ export interface Addons {
+   addons: ConnectAddon[];
+ }
+ 
++/** Ask an iPhone or iPad for its sign-in to the listener's profile (desktop/src/profile/drive.ts says why). */
++export interface ProfileRequest {
++  t: 'profileRequest';
++  /** By the listener just now, rather than by this device when it connected. */
++  asked: boolean;
++}
++
++export interface ProfileAnswer {
++  t: 'profile';
++  /** asking: the listener is, on that device. withdrawn: given before, and taken back. */
++  answer: 'given' | 'asking' | 'declined' | 'unavailable' | 'withdrawn' | string;
++  client?: string;
++  /** Opens the whole profile: only ever sent sealed, never written in the log, and never told to the page. */
++  token?: string;
++}
++
+ /** A song liked or unliked on one device, so the other's star follows at once. */
+ export interface Favorite {
+   t: 'favorite';
+@@ -207,6 +225,8 @@ export type SessionMessage =
+   | DeviceInfo
+   | AddonsRequest
+   | Addons
++  | ProfileRequest
++  | ProfileAnswer
+   | Favorite
+   | LyricsRequest
+   | LyricsAnswer;
