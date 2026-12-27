@@ -105,11 +105,15 @@ public final class DiscordPresenceClient: Sendable {
         await socket.isAuthenticationRejected()
     }
 
-    /// Tells the gateway conditions changed and it is worth trying again now
-    /// (typically: the network came back).
-    public func wakeUp() async {
-        await socket.connect()
-        await socket.retryNow()
+    /// Ends the wait before the next attempt (up to a minute after a few failed ones) whenever the
+    /// network comes back or moves to another connection. Dials nothing that isn't already being
+    /// dialled: with no presence published yet there is nothing to reconnect. Runs until cancelled.
+    public func reconnect(following network: any NetworkStatusProviding) async {
+        var last = network.status
+        for await status in network.statusUpdates() {
+            if status.isOnline, status.interface != last.interface { await socket.retryNow() }
+            last = status
+        }
     }
 
     /// Clears the card by publishing a presence with no activities.

@@ -325,6 +325,49 @@ final class DiscordGatewayBackoffTests: XCTestCase {
         timers.fireAll()
     }
 
+    /// After a few failed attempts the wait is up to a minute long, and the card stayed away that
+    /// long after the network was back.
+    func testTheNetworkComingBackEndsTheWaitAndStartsTheBackoffOver() async throws {
+        let timers = HandFiredTimers()
+        let attempts = AttemptCounter()
+        let socket = DiscordGatewaySocket(
+            token: "TEST-TOKEN",
+            makeTransport: { _ in
+                attempts.record()
+                throw URLError(.notConnectedToInternet)
+            },
+            backoffSleep: { await timers.sleep($0) }
+        )
+        let network = FakeNetworkMonitor(.offline)
+        let client = DiscordPresenceClient(token: "TEST-TOKEN", socket: socket)
+        let following = Task { await client.reconnect(following: network) }
+        defer { following.cancel() }
+
+        network.send(.wifi)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(attempts.value, 0, "nothing was published, so there is nothing to reconnect")
+        network.send(.offline)
+
+        await socket.connect()
+        for wait in 0..<3 {
+            try await waitFor(timers.started == wait + 1, "attempt \(wait + 1) fails and waits")
+            if wait < 2 { timers.fire(wait) }
+        }
+        XCTAssertEqual(attempts.value, 3)
+
+        network.send(.offline)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(attempts.value, 3, "still offline: no attempt")
+
+        network.send(.wifi)
+        try await waitFor(timers.started == 4, "the network is back: tried at once")
+        XCTAssertEqual(attempts.value, 4)
+        XCTAssertEqual(timers.lengths, [1, 2, 4, 1].map { $0 * 1_000_000_000 }, "and again soon if it wasn't quite ready")
+
+        await socket.close()
+        timers.fireAll()
+    }
+
     private func waitFor(
         _ condition: @autoclosure () -> Bool, _ what: String, file: StaticString = #filePath, line: UInt = #line
     ) async throws {
@@ -340,12 +383,18 @@ final class DiscordGatewayBackoffTests: XCTestCase {
 private final class HandFiredTimers: @unchecked Sendable {
     private let lock = NSLock()
     private var timers: [CheckedContinuation<Void, Never>?] = []
+    private var asked: [UInt64] = []
 
     var started: Int { lock.withLock { timers.count } }
+    /// How long each wait was asked to be.
+    var lengths: [UInt64] { lock.withLock { asked } }
 
     func sleep(_ nanoseconds: UInt64) async {
         await withCheckedContinuation { continuation in
-            lock.withLock { timers.append(continuation) }
+            lock.withLock {
+                timers.append(continuation)
+                asked.append(nanoseconds)
+            }
         }
     }
 

@@ -642,6 +642,7 @@ final class AppModel {
             ScrobblingObserver(settings: settings),
             DiscordPresenceObserver(
                 settings: settings,
+                network: network,
                 speed: { [weak self] in self?.player.speed ?? 1 },
                 stats: { [weak self] song in
                     // Only the figures measured on this row's own copy: after a track change the

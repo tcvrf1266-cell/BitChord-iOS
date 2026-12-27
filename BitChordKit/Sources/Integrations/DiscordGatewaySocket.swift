@@ -141,7 +141,7 @@ public actor DiscordGatewaySocket {
     private var heartbeatTask: Task<Void, Never>?
     /// The backoff wait in progress, tagged so a timer from an earlier wait can never resume a
     /// later one (that double resume aborted the app when Wi-Fi dropped).
-    private var retryWaiter: (id: UUID, continuation: CheckedContinuation<Void, Never>)?
+    private var retryWaiter: (id: UUID, continuation: CheckedContinuation<Bool, Never>)?
     private var sessionWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
 
     private var closed = false
@@ -209,7 +209,7 @@ public actor DiscordGatewaySocket {
         guard !closed else { return }
         if let waiter = retryWaiter {
             retryWaiter = nil
-            waiter.continuation.resume()
+            waiter.continuation.resume(returning: false)
         }
     }
 
@@ -221,7 +221,7 @@ public actor DiscordGatewaySocket {
         heartbeatTask = nil
         loopTask?.cancel()
         loopTask = nil
-        if let waiter = retryWaiter { retryWaiter = nil; waiter.continuation.resume() }
+        if let waiter = retryWaiter { retryWaiter = nil; waiter.continuation.resume(returning: false) }
         for (_, waiter) in sessionWaiters { waiter.resume(returning: false) }
         sessionWaiters.removeAll()
         await currentTransport?.close()
@@ -314,8 +314,10 @@ public actor DiscordGatewaySocket {
                 immediateRetry = false
                 continue
             }
-            await waitBackoff(backoff)
-            backoff = min(backoff * 2, configuration.maxBackoffNanoseconds)
+            // A wait someone ended has a reason to expect an answer now: if the network that has just
+            // come back needs a moment more, the next attempt isn't a minute away.
+            let ranOut = await waitBackoff(backoff)
+            backoff = ranOut ? min(backoff * 2, configuration.maxBackoffNanoseconds) : configuration.initialBackoffNanoseconds
         }
     }
 
@@ -376,9 +378,10 @@ public actor DiscordGatewaySocket {
         // The pump observes the close and returns, ending this attempt.
     }
 
-    private func waitBackoff(_ nanoseconds: UInt64) async {
+    /// Whether the wait ran its whole time, rather than being ended by retryNow() or close().
+    private func waitBackoff(_ nanoseconds: UInt64) async -> Bool {
         let id = UUID()
-        await withCheckedContinuation { continuation in
+        return await withCheckedContinuation { continuation in
             retryWaiter = (id, continuation)
             Task {
                 await self.backoffSleep(nanoseconds)
@@ -393,7 +396,7 @@ public actor DiscordGatewaySocket {
     private func finishBackoff(_ id: UUID) {
         guard let waiter = retryWaiter, waiter.id == id else { return }
         retryWaiter = nil
-        waiter.continuation.resume()
+        waiter.continuation.resume(returning: true)
     }
 
     private func waitForSession(timeoutNanoseconds: UInt64) async -> Bool {
