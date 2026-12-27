@@ -768,6 +768,86 @@ index 67796f6..7bbe10d 100644
  
  const variants = {
    // On the page: the same quiet grey circle as the artwork actions.
+diff --git a/app/src/components/ConfirmDialog.test.tsx b/app/src/components/ConfirmDialog.test.tsx
+index a592011..2157b34 100644
+--- a/app/src/components/ConfirmDialog.test.tsx
++++ b/app/src/components/ConfirmDialog.test.tsx
+@@ -2,7 +2,7 @@
+ import { act } from 'react';
+ import { createRoot, type Root } from 'react-dom/client';
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+-import { ConfirmDialog, useRememberedConfirm } from './ConfirmDialog';
++import { AskFirstButton, ConfirmDialog, useRememberedConfirm } from './ConfirmDialog';
+ 
+ (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+ 
+@@ -92,3 +92,20 @@ describe('useRememberedConfirm', () => {
+     expect(action).toHaveBeenCalledTimes(3);
+   });
+ });
++
++it('AskFirstButton acts only after the answer', () => {
++  const onConfirm = vi.fn();
++  act(() =>
++    root.render(
++      <AskFirstButton label="Forget" className="" title="Forget it?" onConfirm={onConfirm}>
++        Body
++      </AskFirstButton>,
++    ),
++  );
++  click(button('Forget'));
++  expect(dialog()?.textContent).toContain('Forget it?');
++  expect(onConfirm).not.toHaveBeenCalled();
++  click([...dialog()!.querySelectorAll('button')].find((b) => b.textContent === 'Forget')!);
++  expect(onConfirm).toHaveBeenCalledOnce();
++  expect(dialog()).toBeNull();
++});
+diff --git a/app/src/components/ConfirmDialog.tsx b/app/src/components/ConfirmDialog.tsx
+index 8462899..284e23c 100644
+--- a/app/src/components/ConfirmDialog.tsx
++++ b/app/src/components/ConfirmDialog.tsx
+@@ -105,3 +105,41 @@ function writeFlag(key: string): void {
+     // Private mode or full storage: it asks again next time.
+   }
+ }
++
++/** A button whose action loses something the listener typed or paired: it asks first. */
++export function AskFirstButton({
++  label,
++  className,
++  title,
++  children,
++  onConfirm,
++}: {
++  label: string;
++  className: string;
++  title: string;
++  /** What is lost, and how to get it back. */
++  children: ReactNode;
++  onConfirm: () => void;
++}) {
++  const [asking, setAsking] = useState(false);
++  return (
++    <>
++      <button type="button" className={className} onClick={() => setAsking(true)}>
++        {label}
++      </button>
++      {asking && (
++        <ConfirmDialog
++          title={title}
++          confirmLabel={label}
++          onConfirm={() => {
++            setAsking(false);
++            onConfirm();
++          }}
++          onCancel={() => setAsking(false)}
++        >
++          {children}
++        </ConfirmDialog>
++      )}
++    </>
++  );
++}
 diff --git a/app/src/components/Dialog.tsx b/app/src/components/Dialog.tsx
 index 53b2aba..60217f9 100644
 --- a/app/src/components/Dialog.tsx
@@ -2700,6 +2780,31 @@ index 85bdaa8..eba9362 100644
          <div className="relative size-full">
            {ytHeroSrc && (
              <img
+diff --git a/app/src/pages/ConnectSettingsPage.tsx b/app/src/pages/ConnectSettingsPage.tsx
+index d5ed7c6..5ebdb26 100644
+--- a/app/src/pages/ConnectSettingsPage.tsx
++++ b/app/src/pages/ConnectSettingsPage.tsx
+@@ -1,6 +1,7 @@
+ import { Laptop, Monitor, Plus, Smartphone, Wifi } from 'lucide-react';
+ import { useEffect, useState } from 'react';
+ import type { ConnectAddon, ConnectDevice } from '@bitchord/shared/connect';
++import { AskFirstButton } from '@/components/ConfirmDialog';
+ import { ensureAddonsLoaded, useAddons } from '@/addons/store';
+ import { PageHeader } from '@/components/PageHeader';
+ import { forgetDevice, hasAddon, installAddon, pairWith, rescan, setConnect, useConnect } from '@/connect/session';
+@@ -146,9 +147,9 @@ function PhoneRow({ device }: { device: ConnectDevice }) {
+               : 'Not on this network'}
+           </span>
+         </span>
+-        <button className={settingsUi.secondaryButton} onClick={() => void forgetDevice(device.id)}>
+-          Forget
+-        </button>
++        <AskFirstButton label="Forget" className={settingsUi.secondaryButton} title={`Forget ${device.name}?`} onConfirm={() => void forgetDevice(device.id)}>
++          The add-ons it shared with this computer go too. To control this computer from it again you’ll need a new code.
++        </AskFirstButton>
+       </div>
+       {addons.length > 0 && (
+         <div className="px-4 pb-3">
 diff --git a/app/src/pages/ContentSettingsPage.tsx b/app/src/pages/ContentSettingsPage.tsx
 index b0a509b..c00d39a 100644
 --- a/app/src/pages/ContentSettingsPage.tsx
@@ -3195,6 +3300,63 @@ index a7dd8ac..7f7538e 100644
              tracks={controls.sortedTracks}
              context={context}
              sort={controls.sortOrder}
+diff --git a/app/src/pages/ScrobblingSettingsPage.tsx b/app/src/pages/ScrobblingSettingsPage.tsx
+index 942e26f..9275b97 100644
+--- a/app/src/pages/ScrobblingSettingsPage.tsx
++++ b/app/src/pages/ScrobblingSettingsPage.tsx
+@@ -1,6 +1,7 @@
+ import { useState, type FormEvent } from 'react';
+ import { SiLastdotfm } from 'react-icons/si';
+ import { AudioLines, Waves } from 'lucide-react';
++import { AskFirstButton } from '@/components/ConfirmDialog';
+ import { PageHeader } from '@/components/PageHeader';
+ import { Select } from '@/components/Select';
+ import { desktop, type ScrobbleService, type ScrobbleSettingsChange } from '@/desktop';
+@@ -45,16 +46,16 @@ function LastfmSection() {
+           <span className={settingsUi.integrationName}>Last.fm</span>
+           <span className={settingsUi.value}>
+             {text}
+-            {lastfm.available && (
+-              <button
+-                className={settingsUi.inlineButton}
+-                onClick={() =>
+-                  void (lastfm.connected ? disconnect('lastfm') : lastfm.signingIn ? api?.cancelLastfm() : api?.connectLastfm())
+-                }
+-              >
+-                {lastfm.connected ? 'Disconnect' : lastfm.signingIn ? 'Cancel' : 'Connect'}
+-              </button>
+-            )}
++            {lastfm.available &&
++              (lastfm.connected ? (
++                <AskFirstButton label="Disconnect" className={settingsUi.inlineButton} title="Disconnect Last.fm?" onConfirm={() => void disconnect('lastfm')}>
++                  Songs stop being sent there until you connect it again.
++                </AskFirstButton>
++              ) : (
++                <button className={settingsUi.inlineButton} onClick={() => void (lastfm.signingIn ? api?.cancelLastfm() : api?.connectLastfm())}>
++                  {lastfm.signingIn ? 'Cancel' : 'Connect'}
++                </button>
++              ))}
+           </span>
+         </div>
+         {lastfm.connected && (
+@@ -117,9 +118,14 @@ function ListenBrainzSection() {
+               <span className={settingsUi.integrationName}>ListenBrainz</span>
+               <span className={settingsUi.value}>
+                 {lb.username ?? 'Connected'}
+-                <button className={settingsUi.inlineButton} onClick={() => disconnect('listenbrainz')}>
+-                  Disconnect
+-                </button>
++                <AskFirstButton
++                  label="Disconnect"
++                  className={settingsUi.inlineButton}
++                  title="Disconnect ListenBrainz?"
++                  onConfirm={() => void disconnect('listenbrainz')}
++                >
++                  Songs stop being sent there. To connect it again you’ll have to paste your token again.
++                </AskFirstButton>
+               </span>
+             </div>
+             <Toggle
 diff --git a/app/src/pages/SearchPage.tsx b/app/src/pages/SearchPage.tsx
 index d1a6bbe..a2eef12 100644
 --- a/app/src/pages/SearchPage.tsx
