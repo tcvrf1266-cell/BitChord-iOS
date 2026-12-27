@@ -2701,7 +2701,7 @@ enum L10n {
     static var saveOrder: String { tr("save_order") }
     /// Saved on this device
     static var savedOnThisDevice: String { tr("saved_on_this_device") }
-    /// No addons are enabled. Add one in Settings → Sources.
+    /// No addons are enabled. Add one in Settings → Audio quality → Sources.
     static var searchAddonsNone: String { tr("search_addons_none") }
     /// Addons
     static var searchSourceAddons: String { tr("search_source_addons") }
@@ -3987,4 +3987,34 @@ enum L10n {
     static func connectPlayingHereNow(_ a1: String) -> String { String(format: tr("connect_playing_here_now"), locale: LanguageBundle.locale, a1) }
     /// %1$@ can't play on %2$@ and was skipped
     static func connectPassedOver(_ a1: String, _ a2: String) -> String { String(format: tr("connect_passed_over"), locale: LanguageBundle.locale, a1, a2) }
+    /// Theme & colours
+    static var settingsPageTheme: String { tr("settings_page_theme") }
+    /// Player
+    static var settingsPagePlayer: String { tr("settings_page_player") }
+    /// Covers & lyrics
+    static var settingsPageCoversLyrics: String { tr("settings_page_covers_lyrics") }
+    /// Covers
+    static var settingsCovers: String { tr("settings_covers") }
+    /// Lyrics
+    static var settingsLyrics: String { tr("settings_lyrics") }
+    /// Sources, streaming quality, Dolby Atmos
+    static var settingsPageAudioQualitySubtitle: String { tr("settings_page_audio_quality_subtitle") }
+    /// Automix, equalizer, sleep timer, queue
+    static var settingsPagePlaybackSubtitle: String { tr("settings_page_playback_subtitle") }
+    /// Quality, Wi-Fi only, liked songs
+    static var settingsPageDownloadsSubtitle: String { tr("settings_page_downloads_subtitle") }
+    /// Dark mode, colours, tabs, animations
+    static var settingsPageThemeSubtitle: String { tr("settings_page_theme_subtitle") }
+    /// Background, cover size, volume bar
+    static var settingsPagePlayerSubtitle: String { tr("settings_page_player_subtitle") }
+    /// Animated covers, videos, synced lyrics
+    static var settingsPageCoversLyricsSubtitle: String { tr("settings_page_covers_lyrics_subtitle") }
+    /// What Home shows, hidden songs
+    static var settingsPageContentSubtitle: String { tr("settings_page_content_subtitle") }
+    /// Song cache, freeing up space
+    static var settingsPageStorageSubtitle: String { tr("settings_page_storage_subtitle") }
+    /// Sync, Replay, backup
+    static var settingsPageYourDataSubtitle: String { tr("settings_page_your_data_subtitle") }
+    /// Best part, statistics, diagnostic log
+    static var settingsPageAdvancedSubtitle: String { tr("settings_page_advanced_subtitle") }
 }
