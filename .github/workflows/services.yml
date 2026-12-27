@@ -1,0 +1,27 @@
+# Once a day, whether the outside services the apps use still answer as they need (YouTube, lyrics,
+# covers, our own downloads): scripts/check-services.py, about a minute on a free Linux machine.
+# Red means that something that worked has stopped; the table is in the run's summary. What was down
+# already is listed as such and doesn't make it red.
+name: Services
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "remote/**"
+      - "scripts/check-services.py"
+      - ".github/workflows/services.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Ask every service
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 scripts/check-services.py

@@ -178,7 +178,7 @@ enum SettingsCatalog {
         .songCacheLimit: ["spazio", "memoria", "archiviazione"],
         .clearSongCache: ["spazio", "memoria", "cancella", "libera", "elimina"],
         .clearImageCache: ["spazio", "memoria", "cancella", "libera", "elimina", "copertine"],
-        .replay: ["statistiche", "ascolti", "classifica", "riepilogo"],
+        .replay: ["statistiche", "ascolti", "classifica"],
         .workOutGenres: ["genere", "statistiche"],
         .exportData: ["backup", "salva", "copia di sicurezza"],
         .importData: ["backup", "ripristina", "carica", "copia di sicurezza"],
