@@ -1,0 +1,113 @@
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
+@@ -105,6 +105,7 @@
+ fun Modifier.remoteScreen(): Modifier =
+     if (RemoteControl.active) {
+         onPreviewKeyEvent {
++            println("TRACE key ${it.key} ${it.type} bar=${RemoteControl.barFocused} page=${RemoteControl.pageFocused} tab=${RemoteControl.focusedTab != null}")
+             if (it.type == KeyEventType.KeyDown) RemoteControl.keys++
+             noteOk(it)
+             // OK can replace the page, and a list that goes away with the focus in it isn't asked
+@@ -140,7 +141,7 @@
+  */
+ fun Modifier.remotePage(): Modifier =
+     if (RemoteControl.active) {
+-        onFocusChanged { RemoteControl.pageFocused = it.hasFocus }
++        onFocusChanged { println("TRACE page $it"); RemoteControl.pageFocused = it.hasFocus }
+             .remembers(RemoteControl.page, keeps = setOf(FocusDirection.Left, FocusDirection.Right))
+     } else {
+         this
+@@ -207,7 +208,7 @@
+ @Composable
+ fun Modifier.remoteBar(): Modifier =
+     if (RemoteControl.active) {
+-        onFocusChanged { RemoteControl.barFocused = it.hasFocus }.leadsToPage(FocusDirection.Up)
++        onFocusChanged { println("TRACE bar $it"); RemoteControl.barFocused = it.hasFocus }.leadsToPage(FocusDirection.Up)
+     } else {
+         this
+     }
+@@ -232,7 +233,7 @@
+ }
+ 
+ /** To the row the page was left on, or to what it was opened for, or to its first row. */
+-private fun toPage(): Boolean =
++private fun toPage(): Boolean = println("TRACE toPage").let { false } ||
+     runCatching { RemoteControl.page.restoreFocusedChild() }.getOrDefault(false) ||
+         runCatching { RemoteControl.first.requestFocus() }.getOrDefault(false) ||
+         runCatching { RemoteControl.page.requestFocus(FocusDirection.Down) }.getOrDefault(false)
+--- a/app/src/main/java/com/music/bitchord/ui/components/MiniPlayer.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/MiniPlayer.kt
+@@ -42,6 +42,7 @@
+ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.graphics.vector.rememberVectorPainter
+ import androidx.compose.ui.input.pointer.PointerInputChange
++import androidx.compose.ui.focus.onFocusChanged
+ import androidx.compose.ui.input.pointer.pointerInput
+ import androidx.compose.ui.input.pointer.positionChange
+ import androidx.compose.ui.input.pointer.util.VelocityTracker
+@@ -417,6 +418,7 @@
+             // Deliberately silent: the whole bar is the target, so it catches
+             // stray taps meant for the page behind it, and the sheet rising is
+             // its own confirmation. The glyphs on it still buzz.
++            .androidx_trace()
+             .clickable(onClick = onExpand),
+     ) {
+         Row(
+@@ -557,3 +559,5 @@
+ }
+ 
+ private val NEXT_GLYPH_SIZE = 25.dp
++
++private fun Modifier.androidx_trace() = this.then(Modifier.onFocusChanged { println("TRACE mini $it") })
+--- a/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt
+@@ -44,6 +44,7 @@
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.graphics.vector.ImageVector
++import androidx.compose.ui.focus.onFocusChanged
+ import androidx.compose.ui.input.pointer.pointerInput
+ import androidx.compose.ui.layout.onSizeChanged
+ import androidx.compose.ui.platform.LocalDensity
+@@ -403,6 +404,7 @@
+         modifier = modifier
+             .clip(RoundedCornerShape(percent = 50))
+             .remoteCurrentTab(selected)
++            .onFocusChanged { println("TRACE tab ${tab.label} $it") }
+             .clickable(
+                 interactionSource = remember { MutableInteractionSource() },
+                 indication = null,
+--- a/app/src/main/java/com/music/bitchord/ui/player/PlayerSheetMotion.kt
++++ b/app/src/main/java/com/music/bitchord/ui/player/PlayerSheetMotion.kt
+@@ -170,6 +170,7 @@
+ 
+     /** A tap on the mini player. */
+     fun open() {
++        println("TRACE sheet open shown=${shown()} holding=$holding")
+         if (shown()) {
+             // Tapped while still on its way down: back up from where it is.
+             if (closing && holding) {
+@@ -254,6 +255,7 @@
+ 
+     /** From the sheet: whatever asked for it to hide, this is how it goes. */
+     fun close() {
++        println("TRACE sheet close shown=${shown()} closing=$closing")
+         if (!shown() || closing) return
+         closing = true
+         quietWindow()
+@@ -272,6 +274,7 @@
+     }
+ 
+     override fun drag(delta: Float) {
++        println("TRACE sheet drag $delta")
+         if (!holding) {
+             // Only upwards starts one, and only from a closed player: a
+             // downward drag on the bar has nothing to pull.
+@@ -319,6 +322,7 @@
+ 
+     /** From the host, once the sheet has left composition. */
+     fun onSheetGone() {
++        println("TRACE sheet gone")
+         closing = false
+         sheetSampleAt = Float.NaN
+         sheetVelocity = 0f
