@@ -1,3 +1,4 @@
+import BitChordCore
 import XCTest
 @testable import StreamResolution
 
@@ -406,5 +407,45 @@ final class ClientCatalogWalkTests: XCTestCase {
         XCTAssertEqual(cpn.count, 16)
         XCTAssertNotNil(cpn.range(of: #"^[A-Za-z0-9_-]{16}$"#, options: .regularExpression))
         XCTAssertNotEqual(InnerTubeStreamExtractor.newCpn(), InnerTubeStreamExtractor.newCpn())
+    }
+}
+
+/// The order and versions `remote/youtube.json` can give (`RemoteValues.streamClients`).
+final class RemoteCatalogTests: XCTestCase {
+    private let builtIn = StreamClientProfile.defaultCatalog
+
+    func testWithoutAListTheWalkIsTheBuiltInOne() {
+        XCTAssertEqual(StreamClientProfile.catalog([]), builtIn)
+    }
+
+    func testTheNamedOnesGoFirstAndTheOthersFollow() {
+        let walk = StreamClientProfile.catalog([.init(id: "web_embedded"), .init(id: "ios_producer")])
+        XCTAssertEqual(walk.map(\.id), ["web_embedded", "ios_producer", "visionos", "android_vr", "web_remix", "tv_simply", "mweb"])
+        XCTAssertEqual(Set(walk), Set(builtIn), "only the order changed")
+    }
+
+    func testAnUnknownOrRepeatedIdCountsForNothing() {
+        let walk = StreamClientProfile.catalog([.init(id: "nobody"), .init(id: "mweb"), .init(id: "mweb", version: "9.0")])
+        XCTAssertEqual(walk.count, builtIn.count)
+        XCTAssertEqual(walk.first, .mweb)
+    }
+
+    func testOnlyANewerVersionReplacesTheBuiltInOne() throws {
+        for version in ["0.147.945", "0.147.9", "0.99", "x", ""] {
+            XCTAssertEqual(StreamClientProfile.catalog([.init(id: "ios_producer", version: version)]).first, .iosProducer, version)
+        }
+        let newer = try XCTUnwrap(StreamClientProfile.catalog([.init(id: "ios_producer", version: "0.148.1")]).first)
+        XCTAssertEqual(newer.clientVersion, "0.148.1")
+        XCTAssertTrue(newer.userAgent.hasPrefix("com.google.ios.youtubeproducer/0.148.1 ("), newer.userAgent)
+    }
+
+    /// Google compares the version of the audio request with the one that asked for the song.
+    func testTheAudioRequestNamesTheSameVersion() throws {
+        for (id, version) in [("ios_producer", "0.148.1"), ("visionos", "1.03"), ("android_vr", "1.66.2")] {
+            let profile = try XCTUnwrap(StreamClientProfile.catalog([.init(id: id, version: version)]).first)
+            XCTAssertTrue(profile.userAgent.contains("/\(version)"), profile.userAgent)
+            let url = "https://rr1---sn-abc.googlevideo.com/videoplayback?c=\(profile.clientName)&cver=\(version)"
+            XCTAssertEqual(StreamPlayerClient.forStreamURL(url).mediaHeaders, profile.mediaHeaders)
+        }
     }
 }
