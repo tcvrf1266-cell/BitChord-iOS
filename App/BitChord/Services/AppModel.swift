@@ -556,10 +556,8 @@ final class AppModel {
         return configuration
     }
 
-    /// StreamResolution's default walk, in its order.
-    nonisolated static var streamCatalog: [StreamClientProfile] {
-        StreamClientProfile.defaultCatalog
-    }
+    /// StreamResolution's default walk, in its order unless `remote/youtube.json` gives another.
+    nonisolated static let streamCatalog = StreamClientProfile.catalog(RemoteValues.atLaunch.streamClients)
 
     // MARK: - Startup
 
@@ -587,6 +585,16 @@ final class AppModel {
                 TrackLog.i("Network", (last == nil ? "connection: " : "connection changed: ") + described, about: nil)
                 last = described
             }
+        }
+
+        // What YouTube changes now and then, for the next launch. Well after this one, so it never
+        // stands beside the first song.
+        let remote = RemoteValues.atLaunch
+        let walk = Self.streamCatalog.map { "\($0.id) \($0.clientVersion)" }.joined(separator: ", ")
+        TrackLog.i("RemoteValues", "\(remote.moods.count) moods; YouTube asked as \(walk)" + (remote.streamClients.isEmpty ? "" : " (order from youtube.json)"), about: nil)
+        Task.detached(priority: .utility) {
+            try? await Task.sleep(for: .seconds(60))
+            await RemoteValuesStore.shared.refresh()
         }
 
         // Automix measures nothing while it is off or a party is on (every device then moves

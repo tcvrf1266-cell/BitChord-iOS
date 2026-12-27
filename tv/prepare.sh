@@ -1,5 +1,6 @@
 #!/bin/bash
-# The complete source of our TV app: the official commit in upstream.txt with our patches on top.
+# The complete source of our TV app: the official commit in upstream.txt with our patches on top,
+# and the test cases every device shares.
 #   tv/prepare.sh <new folder>
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -13,3 +14,5 @@ for patch in "$here"/patches/*.patch; do
   echo "applying $(basename "$patch")"
   git -C "$dest" apply --index "$patch"
 done
+mkdir -p "$dest/tv/src/test/resources"
+cp "$here/../BitChordKit/Tests/SourcesTests/Fixtures/same_recording.json" "$dest/tv/src/test/resources/"

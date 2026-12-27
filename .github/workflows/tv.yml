@@ -11,6 +11,7 @@ on:
     branches: [main]
     paths:
       - 'tv/**'
+      - 'BitChordKit/Tests/SourcesTests/Fixtures/same_recording.json'
       - '.github/workflows/tv.yml'
 
 concurrency:
