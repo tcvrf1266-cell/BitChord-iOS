@@ -7,7 +7,7 @@ name: TV
 on:
   push:
     # Published from this branch alone, so the others don't take a machine or put a build out.
-    branches: [claude/project-thread-lsvf86]
+    branches: [claude/tv-no-phone-sign-in-trial]
     paths:
       - 'tv/**'
       - '.github/workflows/tv.yml'
