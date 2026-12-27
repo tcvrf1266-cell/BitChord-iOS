@@ -1,4 +1,5 @@
 import BitChordCore
+import BitChordTestSupport
 import Integrations
 import XCTest
 @testable import BitChord
@@ -41,7 +42,7 @@ final class DiscordPresenceObserverTests: XCTestCase {
 
     /// Offline, the wait between attempts grows to a minute; the network coming back ends it.
     func testTheNetworkComingBackPutsTheCardUpAtOnce() async throws {
-        let network = FakeNetworkStatusProvider(.offline)
+        let network = FakeNetworkMonitor(.offline)
         let (observer, _, gateway) = makeObserver(network: network)
         gateway.reachable = false
         observer.playback(didStart: song, durationMs: 180_000, isPlaying: true, previous: nil, previousListened: false, previousPositionMs: 0)
@@ -56,7 +57,7 @@ final class DiscordPresenceObserverTests: XCTestCase {
         XCTAssertEqual(gateway.dials, failed + 1)
     }
 
-    private func makeObserver(network: FakeNetworkStatusProvider = FakeNetworkStatusProvider(.wifi)) -> (DiscordPresenceObserver, AppSettings, FakeDiscord) {
+    private func makeObserver(network: FakeNetworkMonitor = FakeNetworkMonitor()) -> (DiscordPresenceObserver, AppSettings, FakeDiscord) {
         let settings = makeTestSettings()
         settings.discordRpcEnabled = true
         settings.discordToken = "one"
