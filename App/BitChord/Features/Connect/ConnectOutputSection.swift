@@ -12,6 +12,7 @@ struct ConnectOutputSection: View {
     @Environment(AppSettings.self) private var settings
     @Environment(PlayerController.self) private var player
     @State private var showsDevices = false
+    @State private var picks = ConnectPicks()
 
     private var hub: ConnectHub { app.connect.hub }
 
@@ -27,6 +28,7 @@ struct ConnectOutputSection: View {
                 ForEach(shown) { device in
                     Button {
                         Haptics.shared.play(.select)
+                        picks.last = device.id
                         hub.select(device.id)
                     } label: {
                         ConnectOutputRow(symbol: ConnectDeviceLook.symbol(device), title: device.name,
@@ -53,8 +55,14 @@ struct ConnectOutputSection: View {
         .onDisappear { app.connect.screenDisappeared() }
         // The code to compare takes the whole sheet, whoever asked.
         .onChange(of: hub.pairing) { _, pairing in if pairing != nil { showsDevices = true } }
+        // So does what the device just picked needs to know. One nobody picked waits for the full list.
+        .onChange(of: picks.asking { app.connect.question(about: $0) != nil }) { _, asking in
+            guard let asking else { return }
+            picks.asked.insert(asking)
+            showsDevices = true
+        }
         .sheet(isPresented: $showsDevices) {
-            ConnectDevicesSheet()
+            ConnectDevicesSheet(picked: picks.last)
                 .oledSheetBackground()
                 .preferredColorScheme(.dark)
         }
@@ -74,6 +82,19 @@ struct ConnectOutputSection: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("output.devices")
+    }
+}
+
+/// The devices picked while the output sheet is up, and which of them opened the full list with a question.
+struct ConnectPicks {
+    var last: String?
+    var asked: Set<String> = []
+
+    /// The device picked last, when it has a question that hasn't been put to the listener yet:
+    /// closing the list without answering isn't asked over again.
+    func asking(_ hasQuestion: (String) -> Bool) -> String? {
+        guard let last, !asked.contains(last), hasQuestion(last) else { return nil }
+        return last
     }
 }
 

@@ -134,12 +134,6 @@ final class DeviceConnect {
             .map { ConnectAddon(url: $0.baseUrl, name: $0.displayName, quality: $0.pickedQuality) }
     }
 
-    /// A device paired by code whose use of the sources the listener hasn't decided yet.
-    var undecided: ConnectHub.Device? {
-        guard Self.shared(app.sourceRegistry)?.isEmpty == false else { return nil }
-        // The profile brings the sources with it.
-        return hub.devices.first { $0.standing == .connected && $0.sharesSources == nil && $0.sharesProfile != true && $0.platform != "ios" }
-    }
 
     // MARK: The profile
 
@@ -149,8 +143,28 @@ final class DeviceConnect {
         return ConnectProfileGrant(client: ProfileSync.clientID, token: token)
     }
 
-    /// A device waiting to hear whether it may use the listener's profile.
-    var asksForProfile: ConnectHub.Device? { hub.devices.first(where: \.asksForProfile) }
+    // MARK: What the listener has yet to answer
+
+    enum Question: Equatable {
+        /// It is waiting to hear whether it may use the listener's profile.
+        case profile(ConnectHub.Device)
+        /// Paired by code, and not yet told whether it may use the sources.
+        case sources(ConnectHub.Device)
+    }
+
+    /// What is still to be answered about the device with this id, and with none about any of them.
+    func question(about id: String? = nil) -> Question? {
+        let devices = id.map { id in hub.devices.filter { $0.id == id } } ?? hub.devices
+        return Self.question(devices, hasSources: Self.shared(app.sourceRegistry)?.isEmpty == false)
+    }
+
+    static func question(_ devices: [ConnectHub.Device], hasSources: Bool) -> Question? {
+        if let device = devices.first(where: \.asksForProfile) { return .profile(device) }
+        guard hasSources else { return nil }
+        // The profile brings the sources with it.
+        return devices.first { $0.standing == .connected && $0.sharesSources == nil && $0.sharesProfile != true && $0.platform != "ios" }
+            .map(Question.sources)
+    }
 
     // MARK: The profile's secret
 

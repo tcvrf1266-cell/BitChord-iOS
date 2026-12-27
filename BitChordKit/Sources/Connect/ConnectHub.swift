@@ -48,6 +48,19 @@ public final class ConnectHub {
         public var sharesProfile: Bool?
         /// It is waiting for the listener to say whether it may.
         public var asksForProfile = false
+
+        public init(id: String, name: String, platform: String, form: String, standing: Standing, playing: ConnectTrack? = nil,
+                    sharesSources: Bool? = nil, sharesProfile: Bool? = nil, asksForProfile: Bool = false) {
+            self.id = id
+            self.name = name
+            self.platform = platform
+            self.form = form
+            self.standing = standing
+            self.playing = playing
+            self.sharesSources = sharesSources
+            self.sharesProfile = sharesProfile
+            self.asksForProfile = asksForProfile
+        }
     }
 
     public enum Pairing: Equatable, Sendable {
