@@ -160961,6 +160961,23 @@
         }
       }
     },
+    "addon_state_files_refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finds songs, but their files don’t open"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trova i brani, ma i loro file non si aprono"
+          }
+        }
+      }
+    },
     "addon_state_refused" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -160984,13 +161001,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ of %2$@ searches left today"
+            "value" : "%1$@ of %2$@ requests left today"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ ricerche rimaste oggi su %2$@"
+            "value" : "%1$@ richieste rimaste oggi su %2$@"
           }
         }
       }
@@ -161018,13 +161035,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Some add-ons take only a certain number of searches a day. Past that they refuse the others until the count starts again, and those songs play from YouTube, in AAC. If you have a second account on the same add-on, BitChord moves to it by itself. The searches left appear only for add-ons that say how many there are, and count those made by all your devices."
+            "value" : "Some add-ons take only a certain number of requests a day, and one song can use more than one. Past that they refuse the others until the count starts again, and those songs play from YouTube, in AAC. If you have more accounts on the same add-on, BitChord moves to the next one by itself. The requests left appear only for add-ons that say how many there are, and count those made by all your devices. If an add-on finds songs but their files don’t open, the server that holds them is refusing them: those songs play from YouTube too, and BitChord goes on trying."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alcuni add-on accettano solo un certo numero di ricerche al giorno. Finite quelle, rifiutano le altre finché il conteggio non riparte, e quei brani suonano da YouTube, in AAC. Se hai un secondo account sullo stesso add-on, BitChord passa a quello da solo. Le ricerche rimaste compaiono solo per gli add-on che dicono quante sono, e contano quelle fatte da tutti i tuoi dispositivi."
+            "value" : "Alcuni add-on accettano solo un certo numero di richieste al giorno, e un brano può usarne più di una. Finite quelle, rifiutano le altre finché il conteggio non riparte, e quei brani suonano da YouTube, in AAC. Se hai altri account sullo stesso add-on, BitChord passa al successivo da solo. Le richieste rimaste compaiono solo per gli add-on che dicono quante sono, e contano quelle fatte da tutti i tuoi dispositivi. Se un add-on trova i brani ma i loro file non si aprono, è il server che li conserva a rifiutarli: anche quei brani suonano da YouTube, e BitChord continua a provare."
           }
         }
       }
@@ -161035,13 +161052,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "At the limit there is nothing to do: wait for the time shown. If it says the address doesn’t work, copy the add-on’s address again and paste it here."
+            "value" : "At the limit, or when files don’t open, there is nothing to do: BitChord tries again by itself. If it says the address doesn’t work, copy the add-on’s address again and paste it here."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Al limite non devi fare nulla: aspetta l’orario indicato. Se dice che l’indirizzo non funziona, copia di nuovo l’indirizzo dell’add-on e incollalo qui."
+            "value" : "Al limite, o quando i file non si aprono, non devi fare nulla: BitChord riprova da solo. Se dice che l’indirizzo non funziona, copia di nuovo l’indirizzo dell’add-on e incollalo qui."
           }
         }
       }

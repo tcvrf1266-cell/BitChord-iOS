@@ -14,18 +14,23 @@ public struct AddonActivity: Equatable, Sendable {
     public var downUntil: Date?
     /// What is left of the day's requests, for an addon that says.
     public var allowance: AddonAllowance?
+    /// It finds songs, but the servers it sends to for their audio refused the last few files, one
+    /// song after another: to the listener that looks just like an addon that has nothing.
+    public var filesRefused = false
 
-    public init(atLimit: Bool = false, limitEnds: Date? = nil, downUntil: Date? = nil, allowance: AddonAllowance? = nil) {
+    public init(atLimit: Bool = false, limitEnds: Date? = nil, downUntil: Date? = nil, allowance: AddonAllowance? = nil,
+                filesRefused: Bool = false) {
         self.atLimit = atLimit
         self.limitEnds = limitEnds
         self.downUntil = downUntil
         self.allowance = allowance
+        self.filesRefused = filesRefused
     }
 }
 
-/// An account's daily quota, as `/usage` on the addon tells it: `{"remainingToday": 61, "dailyLimit":
-/// 100}`. Not part of the addon protocol: Muzo Data's own setup page reads it ("Check key and
-/// quota"), and an addon without it answers 404.
+/// An account's daily quota. Not part of the addon protocol; Muzo Data has told it three ways:
+/// `/usage` on the addon (`{"remainingToday": 61, "dailyLimit": 100}`, gone since its 2.0.0), the
+/// same from its account API, and the `X-RateLimit-*` headers of the searches and streams it answers.
 public struct AddonAllowance: Equatable, Sendable, Decodable {
     public var remainingToday: Double
     public var dailyLimit: Double
@@ -33,6 +38,17 @@ public struct AddonAllowance: Equatable, Sendable, Decodable {
     public init(remainingToday: Double, dailyLimit: Double) {
         self.remainingToday = remainingToday
         self.dailyLimit = dailyLimit
+    }
+
+    /// From the headers of an answer, or nil when they don't speak of a day. `X-RateLimit-Limit` and
+    /// `-Remaining` alone usually count a minute or an hour, with a `-Reset` beside them; Muzo Data's
+    /// come with what the request cost, or with what streaming is allowed.
+    init?(headers response: HTTPURLResponse) {
+        func value(_ name: String) -> String? { response.value(forHTTPHeaderField: "X-RateLimit-" + name) }
+        guard value("Reset") == nil, value("Cost") != nil || value("Stream") != nil,
+              let limit = value("Limit").flatMap(Double.init), limit.isFinite, limit > 0,
+              let remaining = value("Remaining").flatMap(Double.init), remaining.isFinite else { return nil }
+        self.init(remainingToday: max(remaining, 0), dailyLimit: limit)
     }
 
     public init(from decoder: Decoder) throws {

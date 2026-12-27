@@ -213,7 +213,7 @@ private struct SourceRow: View {
         case .checking: return "ellipsis.circle"
         case .working: return "checkmark.circle.fill"
         case .atLimit: return "hourglass"
-        case .down: return "exclamationmark.triangle.fill"
+        case .down, .filesRefused: return "exclamationmark.triangle.fill"
         case .refused: return "xmark.octagon.fill"
         }
     }
@@ -222,7 +222,7 @@ private struct SourceRow: View {
         switch kind {
         case .checking: return .secondary
         case .working: return .green
-        case .atLimit, .down: return .orange
+        case .atLimit, .down, .filesRefused: return .orange
         case .refused: return .red
         }
     }
