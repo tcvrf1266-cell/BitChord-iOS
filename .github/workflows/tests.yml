@@ -29,6 +29,14 @@ on:
         description: "Instead of the tests, run scripts/probes/<this>.swift in the simulator (a few minutes): how iOS itself behaves, measured without the app"
         required: false
         default: ""
+      plan:
+        description: "Test plan: BitChord, or BitChordE2E for the ones that drive the app (with `only`, e.g. BitChordUITests/ScreenTourTests: every screen photographed)"
+        required: false
+        default: BitChord
+      device:
+        description: "Simulator model, as CoreSimulator names it (iPhone-16, iPad-Pro-11-inch-M4-8GB)"
+        required: false
+        default: iPhone-16
       tries:
         description: "How many times to queue again while GitHub has no Mac for it (it gives up on a job after 15 minutes)"
         required: false
@@ -40,7 +48,7 @@ permissions:
 # Per label too: runners are scarce, so the same tests can queue on two labels and the one that
 # gets a machine first counts.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.runner || 'default' }}${{ inputs.probe && '-probe' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.runner || 'default' }}-${{ inputs.device || 'default' }}${{ inputs.probe && '-probe' }}
   cancel-in-progress: true
 
 env:
@@ -136,10 +144,12 @@ jobs:
         run: scripts/vendor-onnxruntime.sh
 
       - name: Build for testing
+        env:
+          PLAN: ${{ inputs.plan || 'BitChord' }}
         run: |
           set -o pipefail
           # shellcheck disable=SC2086 # XCB_FLAGS is a list of flags
-          xcodebuild build-for-testing $XCB_FLAGS \
+          xcodebuild build-for-testing $XCB_FLAGS -testPlan "$PLAN" \
             -destination "generic/platform=iOS Simulator" \
             -derivedDataPath .derived-ci -clonedSourcePackagesDirPath .spm \
             -jobs "$(sysctl -n hw.ncpu)" ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO \
@@ -147,10 +157,12 @@ jobs:
 
       # The image ships no iPhone 16, so create one on the runtime that matches the selected Xcode.
       - name: Create and boot the simulator
+        env:
+          DEVICE: ${{ inputs.device || 'iPhone-16' }}
         run: |
           VERSION=$(xcrun --sdk iphonesimulator --show-sdk-version)
           RUNTIME="com.apple.CoreSimulator.SimRuntime.iOS-${VERSION//./-}"
-          UDID=$(xcrun simctl create "$SIM_NAME" com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$RUNTIME")
+          UDID=$(xcrun simctl create "$SIM_NAME" "com.apple.CoreSimulator.SimDeviceType.$DEVICE" "$RUNTIME")
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID"
 
@@ -175,11 +187,12 @@ jobs:
       - name: Test
         env:
           ONLY: ${{ inputs.only }}
+          PLAN: ${{ inputs.plan || 'BitChord' }}
           # xcodebuild hands the test process TEST_RUNNER_ variables without the prefix.
           TEST_RUNNER_BITCHORD_LIVE_TESTS: ${{ inputs.live && '1' || '0' }}
         run: |
           set -o pipefail
-          XCTESTRUN=$(find .derived-ci/Build/Products -maxdepth 1 -name 'BitChord_BitChord_*.xctestrun' | head -1)
+          XCTESTRUN=$(find .derived-ci/Build/Products -maxdepth 1 -name "BitChord_${PLAN}_*.xctestrun" | head -1)
           FILTER=()
           for test in $ONLY; do FILTER+=("-only-testing:$test"); done
           run_tests() {
@@ -236,6 +249,8 @@ jobs:
           RUNNER_LABEL: ${{ inputs.runner }}
           LIVE: ${{ inputs.live }}
           PROBE: ${{ inputs.probe }}
+          PLAN: ${{ inputs.plan }}
+          DEVICE: ${{ inputs.device }}
         run: |
           REPO="repos/$GITHUB_REPOSITORY"
           WAITED=no
@@ -246,5 +261,5 @@ jobs:
           if [ "$WAITED" = yes ]; then
             gh api -X POST "$REPO/actions/workflows/tests.yml/dispatches" -f "ref=$GITHUB_REF_NAME" \
               -f "inputs[only]=$ONLY" -f "inputs[runner]=$RUNNER_LABEL" -f "inputs[live]=$LIVE" \
-              -f "inputs[probe]=$PROBE" -f "inputs[tries]=$((TRIES - 1))"
+              -f "inputs[probe]=$PROBE" -f "inputs[plan]=$PLAN" -f "inputs[device]=$DEVICE" -f "inputs[tries]=$((TRIES - 1))"
           fi
