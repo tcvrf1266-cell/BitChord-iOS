@@ -42,10 +42,10 @@ final class AppIconPickerTests: XCTestCase {
         XCTAssertEqual(AppIconChoice(alternateName: "AppIconRetired"), .default)
     }
 
-    func testTheRowSitsInAdvancedAndAnswersAndroidsKeywords() {
+    func testTheRowSitsUnderThemeAndAnswersAndroidsKeywords() {
         for query in ["app icon", "launcher", "logo"] {
             let groups = SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(query))
-            XCTAssertEqual(groups.map(\.id), ["advanced"], query)
+            XCTAssertEqual(groups.map(\.id), ["theme"], query)
             XCTAssertEqual(groups.first?.rows.map(\.id), [.appIcon], query)
         }
     }

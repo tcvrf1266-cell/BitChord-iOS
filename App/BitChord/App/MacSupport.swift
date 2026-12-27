@@ -22,7 +22,7 @@ struct MacCommands: Commands {
                 guard let app = AppModel.current else { return }
                 app.router.nowPlaying.close()
                 app.router.dismissSheet()
-                if app.router.path(for: app.router.selectedTab).last != .settings { app.router.open(.settings) }
+                if !app.router.path(for: app.router.selectedTab).contains(.settings) { app.router.open(.settings) }
             }
             .keyboardShortcut(",", modifiers: .command)
         }

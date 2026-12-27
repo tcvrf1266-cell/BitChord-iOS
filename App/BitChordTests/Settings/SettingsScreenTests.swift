@@ -32,14 +32,51 @@ final class SettingsSearchTests: XCTestCase {
 
     func testABlankQueryShowsEveryGroupInOrder() {
         let groups = SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(""))
-        XCTAssertEqual(groups.map(\.id), ["account", "audioQuality", "downloads", "playback", "appearance", "content",
-                                          "storage", "yourData", "miscellaneous", "language", "advanced", "quiz"])
+        XCTAssertEqual(groups.map(\.id), ["account", "audioQuality", "downloads", "playback", "queue", "theme", "player", "covers", "lyrics",
+                                          "content", "storage", "yourData", "language", "advanced", "quiz"])
         func rows(_ id: String) -> [SettingsRowID] { groups.first { $0.id == id }?.rows.map(\.id) ?? [] }
         XCTAssertEqual(rows("account"), [.account, .listenTogether, .connectDevices])
         XCTAssertEqual(rows("audioQuality"), [.source, .onWifi, .onMobileData, .adaptiveQuality, .dolbyAtmos, .directSourceStream])
         XCTAssertEqual(rows("playback").last, .equalizer)
         XCTAssertEqual(rows("storage"), [.songCacheLimit, .clearSongCache, .clearImageCache])
         XCTAssertEqual(rows("yourData"), [.settingsSync, .replay, .workOutGenres, .exportData, .importData])
+    }
+
+    /// Every setting is on exactly one page or on the first screen, and every page is reached from there.
+    func testTheFirstScreenLeadsToEverySetting() {
+        let all = SettingsVisibility(automix: true, pureBlack: true, karaokeModel: true, profileSync: true, connectDevices: true)
+        let groups = SettingsCatalog.allGroups(visibility: all)
+        XCTAssertEqual(Set(ids(groups)).count, ids(groups).count, "a row listed twice")
+        let entries = SettingsCatalog.rootSections.flatMap(\.entries)
+        XCTAssertEqual(entries.count, Set(entries).count)
+        for page in SettingsPage.allCases {
+            XCTAssertTrue(entries.contains(.page(page)), page.rawValue)
+            XCTAssertFalse(SettingsCatalog.groups(on: page, visibility: all).isEmpty, page.rawValue)
+        }
+        for group in groups where group.page == nil { XCTAssertTrue(entries.contains(.group(group.id)), group.id) }
+    }
+
+    /// The headings the rows had when Settings was one list, and the pages' own names, find them.
+    func testTheOldHeadingsStillFindTheirRows() {
+        func found(_ query: String) -> [SettingsRowID] { ids(SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(query))) }
+        for row in [SettingsRowID.theme, .playerTheme, .animatedCoverArt, .syncedLyrics] {
+            XCTAssertTrue(found(L10n.appearance).contains(row), row.rawValue)
+        }
+        XCTAssertTrue(found(L10n.miscellaneous).contains(.playNextOnSwipe))
+        XCTAssertTrue(found(L10n.settingsPageCoversLyrics).contains(.lyricsSources))
+    }
+
+    func testALinkOpensAPageOfSettings() throws {
+        XCTAssertEqual(DeepLink.parse(try XCTUnwrap(URL(string: "bitchord://settings/storage"))), .route(.settingsPage(.storage)))
+        XCTAssertEqual(DeepLink.parse(try XCTUnwrap(URL(string: "bitchord://settings"))), .route(.settings))
+        XCTAssertEqual(DeepLink.parse(try XCTUnwrap(URL(string: "bitchord://settings/nowhere"))), .route(.settings))
+    }
+
+    func testEveryPageRenders() {
+        let app = makeSettingsTestApp(settings: makeSettingsTestSettings())
+        for page in SettingsPage.allCases {
+            settingsHostAndLayOut(NavigationStack { SettingsScreen(page: page) }.settingsTestEnvironment(app))
+        }
     }
 
     /// Searching a group's header turns up the group entire.
@@ -141,9 +178,9 @@ final class SettingsThemeTests: XCTestCase {
         XCTAssertNil(settings.themeMode.colorScheme)
     }
 
-    func testTheAppearanceGroupCarriesTheThemeSwitches() {
-        let appearance = SettingsCatalog.allGroups(visibility: .init()).first { $0.id == "appearance" }!.rows.map(\.id)
-        XCTAssertEqual(Array(appearance.prefix(7)), [.theme, .pureBlack, .tabLayout, .accentPalette, .reduceAnimation, .reduceDynamicBlur, .fullScreenCoverArt])
+    func testTheThemePageCarriesTheThemeSwitches() {
+        let theme = SettingsCatalog.groups(on: .theme, visibility: .init()).flatMap(\.rows).map(\.id)
+        XCTAssertEqual(theme, [.theme, .pureBlack, .tabLayout, .accentPalette, .reduceAnimation, .reduceDynamicBlur, .appIcon])
     }
 
     func testTheScreenRendersInDarkAndLight() {

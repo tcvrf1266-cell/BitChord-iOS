@@ -80,7 +80,7 @@ enum DeepLink: Hashable {
             guard let q = query("q") ?? (path.isEmpty ? nil : path), !q.isEmpty else { return nil }
             return .search(query: q, play: query("play") == "1" || query("play") == "true")
         case "resume": return .resume
-        case "settings": return .route(.settings)
+        case "settings": return .route(SettingsPage(rawValue: path).map { .settingsPage($0) } ?? .settings)
         case "equalizer": return .route(.equalizer)
         case "downloads": return .route(.downloads)
         case "history": return .route(.history)
