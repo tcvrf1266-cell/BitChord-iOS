@@ -16,7 +16,7 @@ final class QueueHistoryVerifyTests: XCTestCase {
         // The setting persists, so restore it off whatever happens: even an assertion on the
         // condition this drive exists to check must not leave it on for a rerun.
         addTeardownBlock {
-            app.open(URL(string: "bitchord://settings")!)
+            app.open(URL(string: "bitchord://settings/player")!)
             let row = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Show queue history")).firstMatch
             var swipes = 0
             while !row.exists && swipes < 14 {
@@ -58,8 +58,8 @@ final class QueueHistoryVerifyTests: XCTestCase {
         capture(app, "5-queue-history-off")
         XCTAssertFalse(app.staticTexts["Previously played"].exists, "history is listed while the setting is off")
 
-        // Settings: turn "Show queue history" on (it sits under Playback, so scroll to it).
-        app.open(URL(string: "bitchord://settings")!)
+        // Settings: turn "Show queue history" on (on the Player page).
+        app.open(URL(string: "bitchord://settings/player")!)
         let historyRow = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Show queue history")).firstMatch
         var swipes = 0
         while !historyRow.exists && swipes < 12 {

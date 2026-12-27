@@ -121,10 +121,16 @@ final class ScreenTourTests: XCTestCase {
         let app = tour(["-accountDemo"])
         settle(3)
         visit(app, "settings", "30-settings-00")
-        for page in 1...11 {
+        app.swipeUp()
+        settle(1)
+        capture(app, "30-settings-01")
+        let pages = ["audioQuality", "playback", "downloads", "theme", "player", "coversAndLyrics", "content", "storage", "yourData", "advanced"]
+        for (index, page) in pages.enumerated() {
+            let name = String(format: "31-settings-%02d-%@", index, page)
+            visit(app, "settings/\(page)", name)
             app.swipeUp()
             settle(1)
-            capture(app, String(format: "30-settings-%02d", page))
+            capture(app, name + "-below")
         }
     }
 
