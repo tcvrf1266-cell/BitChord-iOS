@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - 'pc/**'
+      - 'BitChordKit/Tests/SourcesTests/Fixtures/same_recording.json'
       - '.github/workflows/pc.yml'
 
 concurrency:

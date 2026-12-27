@@ -1804,6 +1804,148 @@ index 7280106..e08536b 100644
    }
    return null;
  }
+diff --git a/app/src/data/match/trackMatcher.ts b/app/src/data/match/trackMatcher.ts
+index 5067d1d..7bbc9af 100644
+--- a/app/src/data/match/trackMatcher.ts
++++ b/app/src/data/match/trackMatcher.ts
+@@ -36,6 +36,10 @@ interface TitleParts {
+   core: string;
+   versions: Set<string>;
+   context: Set<string>;
++  /** Languages the title says it is sung in: "(Spanish Version)" and "(Versione spagnola)" are both `es`. */
++  languages: Set<string>;
++  /** The first of those labels as printed, for the search box. */
++  languageWords: string[];
+ }
+ 
+ // ── Weights ─────────────────────────────────────────────────────────────
+@@ -60,6 +64,7 @@ const BRACKETED = /[([]([^()[\]]*)[)\]]/g;
+ const BRACKETED_TEST = /[([]([^()[\]]*)[)\]]/;
+ const DASH = /\s+[-–—|]+\s+/;
+ const FEATURING = /\b(feat|ft|featuring|with)\b.*/g;
++const PT_BR_FEATURING = /\bpart\.\s+(?!(?:\d|[ivx]+\b))[^)\]]*[)\]]?|\bpart\s+(?:esp\.?|especial)\b[^)\]]*[)\]]?/giu;
+ const WORD_SPLIT = /[\s.·~〜]+/u;
+ const NON_ALNUM = /[^\p{L}\p{N}]/gu;
+ const LATIN = /[a-z0-9]/;
+@@ -87,6 +92,24 @@ const VERSION_WORDS = new Set([
+   '커버', '라이브', '리믹스',
+ ]);
+ const TRAILING_TAKES = new Set(['instrumental', 'karaoke', 'acapella', 'acappella', 'remix', 'rmx', 'nightcore']);
++/** Words a language label may carry besides the language. */
++const LANGUAGE_LABEL_WORDS = new Set([
++  'version', 'versione', 'versao', 'ver', 'in', 'en', 'lingua', 'language', 'edition', 'dubbed', 'audio', 'song',
++]);
++/** Languages as titles name them: in English, in Italian, and in the language itself. */
++const LANGUAGE_NAMES = new Map(Object.entries({
++  italian: 'it', italiano: 'it', italiana: 'it',
++  english: 'en', inglese: 'en', ingles: 'en', inglesa: 'en',
++  spanish: 'es', spagnolo: 'es', spagnola: 'es', espanol: 'es', espanola: 'es', castellano: 'es',
++  french: 'fr', francese: 'fr', francais: 'fr', francaise: 'fr',
++  german: 'de', tedesco: 'de', tedesca: 'de', deutsch: 'de', deutsche: 'de',
++  portuguese: 'pt', portoghese: 'pt', portugues: 'pt', portuguesa: 'pt',
++  arabic: 'ar', arabo: 'ar', araba: 'ar',
++  japanese: 'ja', giapponese: 'ja', korean: 'ko', coreano: 'ko', coreana: 'ko',
++  chinese: 'zh', cinese: 'zh', mandarin: 'zh',
++  hindi: 'hi', tamil: 'ta', telugu: 'te', kannada: 'kn', malayalam: 'ml', punjabi: 'pa',
++  marathi: 'mr', bengali: 'bn', bhojpuri: 'bho', gujarati: 'gu', urdu: 'ur',
++}));
+ const NOVOCAL_TAKES = new Set(['instrumental', 'karaoke', 'acapella', 'acappella', 'backing', 'stems', 'stem']);
+ const NEUTRAL_SEGMENTS = new Set([
+   'albumversion', 'originalversion', 'originalmix', 'singleversion',
+@@ -161,7 +184,7 @@ export function queries(target: MatchTarget): string[] {
+ 
+ export function searchableTitle(title: string, artist = ''): string {
+   const parts = parseTitle(title, artist);
+-  return [...parts.words, ...parts.versions].join(' ');
++  return [...parts.words, ...parts.languageWords, ...parts.versions].join(' ');
+ }
+ 
+ export function primaryArtist(artist: string): string {
+@@ -198,14 +221,14 @@ export function score(candidate: MatchCandidate, target: MatchTarget): number |
+   const isTitleMatch =
+     wanted.core === got.core ||
+     romajiOf(wanted.core) === romajiOf(got.core) ||
+-    isTranslationMatch(wanted, got) ||
+-    (!([...wanted.core].length <= 3 || [...got.core].length <= 3) &&
+-      (wanted.core.includes(got.core) || got.core.includes(wanted.core)));
++    isTranslationMatch(wanted, got);
+   if (!isTitleMatch) return null;
+ 
+   const albumMarks = albumVersionMarkers(candidate.album);
+   const effectiveVersions = union(got.versions, intersect(albumMarks, NOVOCAL_TAKES), intersect(albumMarks, wanted.versions));
+   if (!sameSet(wanted.versions, effectiveVersions)) return null;
++  // One song sung in two languages shares title, artist, album and length.
++  if (!sameSet(wanted.languages, got.languages)) return null;
+ 
+   const creditedArtist = artistScore(target.artist ?? '', candidate.artist);
+   const duration = durationScore(target.durationSec ?? null, positive(candidate.durationSec), creditedArtist !== null);
+@@ -265,18 +288,26 @@ function positive(seconds: number | null | undefined): number | null {
+ export function parseTitle(raw: string, artist = ''): TitleParts {
+   const versions = new Set<string>();
+   const context = new Set<string>();
+-  let text = normalize(raw);
++  const languages: { words: string[]; code: string }[] = [];
++  /** A dropped segment: a language label, or whatever `classify` makes of it. */
++  const file = (segment: string): void => {
++    const label = languageLabel(segment);
++    if (label) languages.push(label);
++    else classify(segment, versions, context);
++  };
++  // "(part. Clara Lima)" is a guest credit as YouTube Music Brazil prints it, not a part of the song.
++  let text = normalize(raw).replace(PT_BR_FEATURING, ' ');
+ 
+   for (let pass = 0; pass < BRACKET_PASSES; pass++) {
+     if (!BRACKETED_TEST.test(text)) continue;
+     text = text.replace(BRACKETED, (_, inner: string) => {
+-      classify(inner, versions, context);
++      file(inner);
+       return ' ';
+     });
+   }
+   const open = text.search(/[([]/);
+   if (open >= 0) {
+-    classify(text.slice(open), versions, context);
++    file(text.slice(open));
+     text = text.slice(0, open);
+   }
+ 
+@@ -292,7 +323,7 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
+       classify(head, versions, context);
+       text = tail;
+     } else {
+-      classify(tail, versions, context);
++      file(tail);
+       text = head;
+     }
+   }
+@@ -311,7 +342,26 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
+   }
+ 
+   const core = containsCJK ? text.replace(CJK_CORE_STRIP, '') : foldLatin(words.join(''));
+-  return { words, core, versions, context };
++  return {
++    words,
++    core,
++    versions,
++    context,
++    languages: new Set(languages.map((label) => label.code)),
++    languageWords: languages[0]?.words ?? [],
++  };
++}
++
++/**
++ * The language a dropped segment names, when naming one is all it does: "Spanish Version",
++ * "Versione spagnola", "en español". Null for "French Montana Remix".
++ */
++function languageLabel(segment: string): { words: string[]; code: string } | null {
++  const words = wordsOf(segment).map(foldLatin);
++  const codes = new Set(words.flatMap((w) => LANGUAGE_NAMES.get(w) ?? []));
++  const [code] = codes;
++  if (codes.size !== 1 || !code) return null;
++  return words.every((w) => LANGUAGE_NAMES.has(w) || LANGUAGE_LABEL_WORDS.has(w)) ? { words, code } : null;
+ }
+ 
+ function classify(segment: string, versions: Set<string>, context: Set<string>): void {
 diff --git a/app/src/data/music/api.ts b/app/src/data/music/api.ts
 index 6f7f382..eaec02e 100644
 --- a/app/src/data/music/api.ts

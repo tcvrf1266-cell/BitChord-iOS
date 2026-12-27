@@ -1,0 +1,229 @@
+diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/sources/TrackMatcher.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/sources/TrackMatcher.kt
+index 94674fd..455590f 100644
+--- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/sources/TrackMatcher.kt
++++ b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/sources/TrackMatcher.kt
+@@ -102,7 +102,7 @@ object TrackMatcher {
+ 
+     /** The title with the packaging taken off, version markers kept. */
+     internal fun searchableTitle(title: String, artist: String = ""): String =
+-        parseTitle(title, artist).let { (it.words + it.versions).joinToString(" ") }
++        parseTitle(title, artist).let { (it.words + it.languageWords + it.versions).joinToString(" ") }
+ 
+     /** The first credited artist — who a catalogue is most likely to file the track under. */
+     internal fun primaryArtist(artist: String): String {
+@@ -157,7 +157,9 @@ object TrackMatcher {
+         return candidates
+             .mapNotNull { candidate ->
+                 val got = parseTitle(candidate.title, candidate.artist)
+-                if (wanted.core != got.core || wanted.versions != got.versions) return@mapNotNull null
++                if (wanted.core != got.core || wanted.versions != got.versions ||
++                    wanted.languages != got.languages
++                ) return@mapNotNull null
+                 val artist = artistScore(target.artist, candidate.artist) ?: return@mapNotNull null
+                 val duration = target.durationSec?.let { expected ->
+                     secondsOf(candidate.durationText)?.let { actual -> -abs(expected - actual) }
+@@ -210,8 +212,7 @@ object TrackMatcher {
+         if (wanted.core.isBlank() || got.core.isBlank()) return null
+         // Same word, different script: katakana vs romaji is bridged by
+         // Hepburn transliteration; kanji has no algorithmic reading and stays
+-        // exact-only. Past that, a guarded containment absorbs minor
+-        // punctuation and symbol differences. A bracketed translation is the
++        // exact-only. A bracketed translation is the
+         // same title in another script: the bracket word lives in
+         // [TitleParts.context], so a core appearing verbatim as the other
+         // side's context is accepted — but only across scripts (CJK-only vs
+@@ -219,9 +220,8 @@ object TrackMatcher {
+         val isTitleMatch = when {
+             wanted.core == got.core -> true
+             romajiOf(wanted.core) == romajiOf(got.core) -> true
+-            isTranslationMatch(wanted, got) -> true
+-            wanted.core.length <= 3 || got.core.length <= 3 -> false
+-            else -> wanted.core.contains(got.core) || got.core.contains(wanted.core)
++            // Never one title inside the other: "Hello Goodbye" is not "Hello".
++            else -> isTranslationMatch(wanted, got)
+         }
+         if (!isTitleMatch) return null
+         // Direction matters both ways round: asking for the album cut must not
+@@ -242,6 +242,8 @@ object TrackMatcher {
+         val effectiveVersions = got.versions + (albumMarks intersect NOVOCAL_TAKES) +
+             (albumMarks intersect wanted.versions)
+         if (wanted.versions != effectiveVersions) return null
++        // One song sung in two languages shares title, artist, album and length.
++        if (wanted.languages != got.languages) return null
+ 
+         val creditedArtist = artistScore(target.artist, candidate.artist)
+         val duration = durationScore(
+@@ -374,11 +376,20 @@ object TrackMatcher {
+         val versions: Set<String>,
+         /** Words dropped with the packaging. A hint for scoring, never a veto. */
+         val context: Set<String>,
++        /** Languages the title says it is sung in: `(Spanish Version)` and `(Versione spagnola)` are both `es`. */
++        val languages: Set<String> = emptySet(),
++        /** The first of those labels as printed, for the search box. */
++        val languageWords: List<String> = emptyList(),
+     )
+ 
+     internal fun parseTitle(raw: String, artist: String = ""): TitleParts {
+         val versions = sortedSetOf<String>()
+         val context = mutableSetOf<String>()
++        val languages = mutableListOf<Pair<List<String>, String>>()
++        // A dropped segment: a language label, or whatever [classify] makes of it.
++        fun file(segment: String) {
++            languageLabel(segment)?.let { languages += it } ?: classify(segment, versions, context)
++        }
+         var text = normalize(raw)
+ 
+         // A guest credit printed in Portuguese — YouTube Music Brazil writes
+@@ -395,14 +406,14 @@ object TrackMatcher {
+         repeat(BRACKET_PASSES) {
+             if (!BRACKETED.containsMatchIn(text)) return@repeat
+             text = BRACKETED.replace(text) { match ->
+-                classify(match.groupValues[1], versions, context)
++                file(match.groupValues[1])
+                 " "
+             }
+         }
+         // An unbalanced bracket — a title truncated mid-aside — takes the rest
+         // of the line with it rather than leaving half an aside in the core.
+         text.indexOfFirst { it == '(' || it == '[' }.takeIf { it >= 0 }?.let { open ->
+-            classify(text.substring(open), versions, context)
++            file(text.substring(open))
+             text = text.substring(0, open)
+         }
+ 
+@@ -428,7 +439,7 @@ object TrackMatcher {
+                 classify(head, versions, context)
+                 tail
+             } else {
+-                classify(tail, versions, context)
++                file(tail)
+                 head
+             }
+         }
+@@ -475,9 +486,23 @@ object TrackMatcher {
+             core = coreString,
+             versions = versions,
+             context = context,
++            languages = languages.map { it.second }.toSet(),
++            languageWords = languages.firstOrNull()?.first.orEmpty(),
+         )
+     }
+ 
++    /**
++     * The language a dropped segment names, when naming one is all it does: `Spanish Version`,
++     * `Versione spagnola`, `en español`. Null for `French Montana Remix`.
++     */
++    private fun languageLabel(segment: String): Pair<List<String>, String>? {
++        val words = segment.lowercase(Locale.ROOT).split(WORD_SPLIT)
++            .map { foldLatin(it.replace(NON_ALNUM, "")) }
++            .filter { it.isNotEmpty() }
++        val code = words.mapNotNull { LANGUAGE_NAMES[it] }.distinct().singleOrNull() ?: return null
++        return if (words.all { it in LANGUAGE_NAMES || it in LANGUAGE_LABEL_WORDS }) words to code else null
++    }
++
+     /**
+      * Files one dropped segment under [versions] or [context].
+      *
+@@ -963,6 +988,26 @@ object TrackMatcher {
+         "커버", "라이브", "리믹스",
+     )
+ 
++    /** Words a language label may carry besides the language. */
++    private val LANGUAGE_LABEL_WORDS = setOf(
++        "version", "versione", "versao", "ver", "in", "en", "lingua", "language", "edition", "dubbed", "audio", "song",
++    )
++
++    /** Languages as titles name them: in English, in Italian, and in the language itself. */
++    private val LANGUAGE_NAMES = mapOf(
++        "italian" to "it", "italiano" to "it", "italiana" to "it",
++        "english" to "en", "inglese" to "en", "ingles" to "en", "inglesa" to "en",
++        "spanish" to "es", "spagnolo" to "es", "spagnola" to "es", "espanol" to "es", "espanola" to "es", "castellano" to "es",
++        "french" to "fr", "francese" to "fr", "francais" to "fr", "francaise" to "fr",
++        "german" to "de", "tedesco" to "de", "tedesca" to "de", "deutsch" to "de", "deutsche" to "de",
++        "portuguese" to "pt", "portoghese" to "pt", "portugues" to "pt", "portuguesa" to "pt",
++        "arabic" to "ar", "arabo" to "ar", "araba" to "ar",
++        "japanese" to "ja", "giapponese" to "ja", "korean" to "ko", "coreano" to "ko", "coreana" to "ko",
++        "chinese" to "zh", "cinese" to "zh", "mandarin" to "zh",
++        "hindi" to "hi", "tamil" to "ta", "telugu" to "te", "kannada" to "kn", "malayalam" to "ml", "punjabi" to "pa",
++        "marathi" to "mr", "bengali" to "bn", "bhojpuri" to "bho", "gujarati" to "gu", "urdu" to "ur",
++    )
++
+     /**
+      * The [VERSION_WORDS] that are a take even printed bare at the end of a
+      * title ("Kizuna No Kiseki Instrumental"). The rest are real title words
+diff --git a/tv/src/test/java/com/music/bitchord/data/sources/SameRecordingTest.kt b/tv/src/test/java/com/music/bitchord/data/sources/SameRecordingTest.kt
+new file mode 100644
+index 0000000..4205e97
+--- /dev/null
++++ b/tv/src/test/java/com/music/bitchord/data/sources/SameRecordingTest.kt
+@@ -0,0 +1,70 @@
++package com.music.bitchord.data.sources
++
++import com.music.bitchord.data.model.Song
++import kotlinx.serialization.json.Json
++import kotlinx.serialization.json.JsonNull
++import kotlinx.serialization.json.JsonObject
++import kotlinx.serialization.json.boolean
++import kotlinx.serialization.json.int
++import kotlinx.serialization.json.jsonArray
++import kotlinx.serialization.json.jsonObject
++import kotlinx.serialization.json.jsonPrimitive
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++/**
++ * The cases the iPhone and the Windows app answer too, from the same file: tv/prepare.sh copies it
++ * into the test resources from BitChordKit/Tests/SourcesTests/Fixtures/same_recording.json.
++ */
++class SameRecordingTest {
++    private val cases = Json.parseToJsonElement(
++        checkNotNull(javaClass.getResource("/same_recording.json")).readText(),
++    ).jsonObject
++
++    private fun JsonObject.text(key: String) = this[key]?.jsonPrimitive?.content
++    private fun JsonObject.row(key: String) = getValue(key).jsonObject
++    private fun JsonObject.rows(key: String) = getValue(key).jsonArray.map { it.jsonObject }
++
++    private fun song(row: JsonObject, id: String = "x") = Song(
++        videoId = id,
++        title = row.text("title")!!,
++        artist = row.text("artist")!!,
++        thumbnailUrl = null,
++        durationText = row["seconds"]?.jsonPrimitive?.int?.let { "%d:%02d".format(it / 60, it % 60) },
++        albumName = row.text("album"),
++        isExplicit = row["explicit"]?.jsonPrimitive?.boolean,
++    )
++
++    private fun target(row: JsonObject) = TrackMatcher.targetOf(song(row))
++
++    /** Fails with every case that answers otherwise, not with the first alone. */
++    private fun <T> check(cases: List<JsonObject>, expected: (JsonObject) -> T, answer: (JsonObject) -> T) = assertEquals(
++        emptyList<String>(),
++        cases.filter { answer(it) != expected(it) }.map { "${it.text("why")}: ${it["wanted"]} got ${answer(it)}" },
++    )
++
++    @Test
++    fun `the same songs match`() = check(
++        cases.rows("same"),
++        expected = { it.getValue("same").jsonPrimitive.boolean },
++        answer = { TrackMatcher.score(song(it.row("found")), target(it.row("wanted"))) != null },
++    )
++
++    @Test
++    fun `the same copy is picked`() = check(
++        cases.rows("picks"),
++        expected = { it.getValue("pick").takeIf { pick -> pick != JsonNull }?.jsonPrimitive?.content },
++        answer = { pick ->
++            val found = pick.rows("found").mapIndexed { index, row -> song(row, "$index") }
++            TrackMatcher.best(found, target(pick.row("wanted")))?.videoId
++        },
++    )
++
++    @Test
++    fun `the same searches are made`() = cases.rows("queries").forEach { query ->
++        assertEquals(
++            query.getValue("queries").jsonArray.map { it.jsonPrimitive.content },
++            TrackMatcher.queries(target(query.row("wanted"))),
++        )
++    }
++}

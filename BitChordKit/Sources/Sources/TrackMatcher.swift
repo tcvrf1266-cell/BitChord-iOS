@@ -177,8 +177,13 @@ public enum TrackMatcher {
         let wanted = parseTitle(target.title, artist: target.artist)
         let got = parseTitle(candidate.title, artist: candidate.artist)
         guard sameTitle(wanted, got) else { return nil }
-        // Both directions: the album cut must not land on the live take, nor the reverse.
-        guard wanted.versions == got.versions, wanted.languages == got.languages else { return nil }
+        // Both directions: the album cut must not land on the live take, nor the reverse. The release
+        // can name the take instead of the row: a plain title on "(Karaoke Version)" is the karaoke,
+        // and one on "Kalyani (Remix)" completes a request for the remix, never the other way round,
+        // because "Party Mix 2024" says nothing about the song.
+        let albumMarks = Set(candidate.albumName?.nonBlank.map { parseTitle($0).versions } ?? [])
+        let takes = Set(got.versions).union(albumMarks.intersection(noVocalTakes)).union(albumMarks.intersection(wanted.versions))
+        guard Set(wanted.versions) == takes, wanted.languages == got.languages else { return nil }
 
         let creditedArtist = artistScore(target.artist, candidate.artist)
         // A music video may carry a long visual intro. That drift is credible only when the row
@@ -300,7 +305,8 @@ public enum TrackMatcher {
         func file(_ segment: String) {
             if let label = languageLabel(segment) { languages.append(label) } else { classify(segment, &versions, &context) }
         }
-        var text = raw.lowercased().replacingOccurrences(of: "&", with: " and ")
+        // `(part. Clara Lima)` is a guest credit as YouTube Music Brazil prints it, not a part of the song.
+        var text = brazilianFeaturing.replacing(in: raw.lowercased().replacingOccurrences(of: "&", with: " and "), with: " ")
 
         // Bracketed asides, innermost first: `(From "Satyamev Jayate")`, `[Official Audio]`.
         for _ in 0..<bracketPasses {
@@ -354,8 +360,10 @@ public enum TrackMatcher {
 
         var words = wordsOf(text)
         // "Paniyon Sa Full Song", "Tum Hi Ho Audio": an unbracketed trailing label. Never stripped
-        // to nothing — a track really called "Song" keeps its name.
-        while words.count > 1, let last = words.last, trailingNoise.contains(last) {
+        // to nothing — a track really called "Song" keeps its name. A take that can't be a title word
+        // counts as one without brackets too: "Kizuna No Kiseki Instrumental".
+        while words.count > 1, let last = words.last, trailingNoise.contains(last) || trailingTakes.contains(last) {
+            if trailingTakes.contains(last) { versions.insert(last) }
             words.removeLast()
         }
         return TitleParts(words: words, core: foldLatin(words.joined()), versions: versions.sorted(),
@@ -607,6 +615,8 @@ public enum TrackMatcher {
     // U+3000 is the ideographic space Japanese titles use; U+FF0D a full-width hyphen.
     private static let dash = Pattern(#"[\s　]+[-–—|－]+[\s　]+"#)
     private static let featuring = Pattern(#"\b(feat|ft|featuring|with)\b.*"#)
+    private static let brazilianFeaturing =
+        Pattern(#"\bpart\.\s+(?!(?:\d|[ivx]+\b))[^)\]]*[)\]]?|\bpart\s+(?:esp\.?|especial)\b[^)\]]*[)\]]?"#)
     private static let wordSplit = Pattern(#"[\s　.·]+"#)
     private static let artistSeparators =
         Pattern(#"\s*(?:[,&/;·|]|\band\b|\bx\b|\bvs\.?\b|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b)\s*"#)
@@ -669,6 +679,17 @@ public enum TrackMatcher {
     private static let trailingNoise: Set<String> = [
         "song", "songs", "video", "audio", "lyrics", "lyric", "lyrical",
         "official", "full", "hd", "hq", "4k", "mp3", "ost", "soundtrack",
+    ]
+
+    /// The version words that are a take even at the end of a title with no brackets. The others are
+    /// title words often enough ("Let Me Live", "Take Cover").
+    private static let trailingTakes: Set<String> = [
+        "instrumental", "karaoke", "acapella", "acappella", "remix", "rmx", "nightcore",
+    ]
+
+    /// Takes with the voice, or the band, missing: an album that names one says so of all its rows.
+    private static let noVocalTakes: Set<String> = [
+        "instrumental", "karaoke", "acapella", "acappella", "backing", "stems", "stem",
     ]
 
     /// Dropped from the core so "Jack and Jill" and "Jack & Jill" are one title.

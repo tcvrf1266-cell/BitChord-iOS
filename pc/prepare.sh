@@ -1,6 +1,6 @@
 #!/bin/bash
 # The complete source of our app for the computer: the official commit in upstream.txt, our patches
-# on top, then the files of our own in src/.
+# on top, then the files of our own in src/ and the test cases every device shares.
 #   pc/prepare.sh <new folder>
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -17,3 +17,4 @@ for patch in "$here"/patches/*.patch; do
   git -C "$dest" apply --index "$patch"
 done
 cp -R "$here/src/." "$dest/"
+cp "$here/../BitChordKit/Tests/SourcesTests/Fixtures/same_recording.json" "$dest/app/src/data/match/"
