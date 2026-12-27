@@ -104,7 +104,7 @@ final class AppModel {
     @ObservationIgnored let launch: AppLaunchOptions
 
     /// Lyrics from the sixteen providers, with InnerTube's signed-in client behind the two YouTube ones.
-    @ObservationIgnored private(set) lazy var lyrics = LyricsRepository(
+    @ObservationIgnored lazy var lyrics = LyricsRepository(
         session: BitChordHTTP.session,
         innerTube: InnerTubeLyricsClient(client: innerTube),
         store: launch.integratesWithSystem && !launch.isUITest ? .standard : nil

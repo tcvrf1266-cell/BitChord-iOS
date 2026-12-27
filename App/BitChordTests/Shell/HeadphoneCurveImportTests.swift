@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import BitChord
 
@@ -24,5 +25,18 @@ final class HeadphoneCurveImportTests: XCTestCase {
 
     func testAnotherFileIsRefused() throws {
         XCTAssertNil(AutoEqProfile.correction(inFileAt: try file("notes.txt", "buy milk")))
+    }
+
+    /// The choice of a file comes before the list, which the test does without.
+    @MainActor
+    func testTheSheetOffersAFile() async {
+        await enableAccessibilityTree()
+        LanguageBundle.override = "it"
+        addTeardownBlock { @MainActor in LanguageBundle.override = nil }
+        let app = makeSettingsTestApp(settings: makeSettingsTestSettings())
+        let host = hostInScene(AutoEqSheet().settingsTestEnvironment(app), test: self)
+        try? await Task.sleep(for: .seconds(1))
+        attachPicture(of: host.view, named: "headphone-curve-sheet")
+        XCTAssertTrue(host.view.renderedLabels.contains { $0.contains(L10n.autoEqFile) }, "\(host.view.renderedLabels)")
     }
 }

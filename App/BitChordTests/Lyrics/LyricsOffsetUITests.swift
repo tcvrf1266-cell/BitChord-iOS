@@ -58,6 +58,36 @@ final class LyricsOffsetUITests: XCTestCase {
         renderLyricsView(LyricsOffsetSheet(), settings: settings)
     }
 
+    private struct DemoProvider: LyricsProvider {
+        func lyrics(for request: LyricsProviderRequest) async throws -> LyricsProviderAnswer? { LyricsProviderAnswer(lines: LyricsDemo.wordSynced) }
+    }
+
+    /// With timed lyrics on screen the sheet moves this song's, and says what every song adds.
+    func testTheSheetOffersTheSongPlaying() async {
+        await enableAccessibilityTree()
+        LanguageBundle.override = "it"
+        addTeardownBlock { @MainActor in LanguageBundle.override = nil }
+        let settings = makeSettingsTestSettings()
+        settings.syncedLyrics = true
+        settings.lyricsSources = [BitChordCore.LyricsSource.lrcLib]
+        settings.lyricsOffsetMs = 200
+        let app = makeSettingsTestApp(settings: settings)
+        app.lyrics = LyricsRepository(overrides: [.lrcLib: DemoProvider()])
+        let song = Song(videoId: "delaySong01", title: "Song", artist: "Artist", durationText: "3:20")
+        _ = app.player.play([song])
+        app.currentLyrics.update(song: song, playerDuration: 200, settings: settings)
+        await waitUntil("the song's lyrics") { app.currentLyrics.session.lines != nil }
+        app.lyricsDelay.setSong(-250, videoId: song.videoId, source: app.currentLyrics.session.source)
+
+        let host = hostInScene(LyricsOffsetSheet().background(Color(red: 0.2, green: 0.14, blue: 0.28)).settingsTestEnvironment(app),
+                               test: self, size: CGSize(width: 393, height: 420))
+        try? await Task.sleep(for: .milliseconds(500))
+        let labels = host.view.renderedLabels
+        attachPicture(of: host.view, named: "lyrics-delay-this-song")
+        XCTAssertTrue(labels.contains { $0.contains(LyricsOffset.formatted(-250, decimals: 2, locale: LanguageBundle.locale)) }, "\(labels)")
+        XCTAssertTrue(labels.contains(L10n.lyricsOffsetPlusAll(LyricsOffset.formatted(200, locale: LanguageBundle.locale))), "\(labels)")
+    }
+
     /// A song's own delay is added to the one of every song, and only for that song's lyrics.
     func testASongsOwnDelayIsAddedToTheOneOfEverySong() {
         let settings = makeTestSettings()
