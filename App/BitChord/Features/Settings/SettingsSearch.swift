@@ -13,21 +13,33 @@ struct SettingsSearch {
     /// Trimmed, because a trailing space is a typo rather than a search for something ending in one
     /// — and on a phone keyboard it is one keystroke away from every word typed.
     let needle: String
+    /// The words of the query, each of which has to turn up somewhere in the row: "tema scuro" finds
+    /// a row that says "tema" in its title and "scuro" among its other words. The small ones ("di",
+    /// "the") only count when there is nothing else to go by.
+    private let words: [String]
+
+    private static let smallWords: Set<String> = [
+        "a", "ai", "al", "alla", "alle", "con", "da", "dal", "dalla", "dei", "del", "dell", "della", "delle", "degli", "di", "e",
+        "gli", "i", "il", "in", "l", "la", "le", "lo", "nel", "nella", "per", "su", "sul", "sulla", "un", "una", "uno",
+        "an", "and", "for", "from", "my", "of", "on", "the", "to", "with",
+    ]
 
     init(_ query: String) {
         needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let all = needle.split { $0.isWhitespace || $0 == "'" || $0 == "’" }.map(String.init)
+        let telling = all.filter { !Self.smallWords.contains($0.lowercased()) }
+        words = telling.isEmpty ? all : telling
     }
 
     var isBlank: Bool { needle.isEmpty }
 
-    /// Whether any of `keywords` contains the query, ignoring case (and, as iOS search does,
+    /// Whether `keywords` hold every word of the query, ignoring case (and, as iOS search does,
     /// diacritics). The group header counts for every row beneath it: searching "playback" turns up
     /// the playback group entire, not nothing at all.
     func matches(_ keywords: [String?]) -> Bool {
         guard !needle.isEmpty else { return true }
-        return keywords.contains { keyword in
-            guard let keyword else { return false }
-            return keyword.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        return words.allSatisfy { word in
+            keywords.contains { $0?.range(of: word, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
         }
     }
 }
@@ -114,6 +126,71 @@ struct SettingsVisibility: Hashable {
 
 /// The Settings screen's rows, grouped and filtered.
 enum SettingsCatalog {
+    /// What an Italian listener types looking for a row whose title says it another way. The words
+    /// beside each row below came from Android and are mostly English.
+    private static let italianWords: [SettingsRowID: [String]] = [
+        .account: ["accesso", "accedi", "esci", "profilo", "intelligenza artificiale", "ai", "chiave", "discord", "spotify"],
+        .listenTogether: ["party", "amici", "festa"],
+        .source: ["fonti", "server", "nas", "cartella di rete", "muzo", "jiosaavn", "youtube"],
+        .onWifi: ["qualità streaming", "ascolto"],
+        .onMobileData: ["cellulare", "consumo", "traffico", "qualità streaming"],
+        .adaptiveQuality: ["automatica", "segnale", "rete", "lenta", "velocità"],
+        .dolbyAtmos: ["3d", "immersivo", "spaziale"],
+        .directSourceStream: ["subito", "attesa", "partenza"],
+        .downloadQuality: ["scaricare", "scaricati", "offline"],
+        .downloadWifiOnly: ["dati mobili", "cellulare", "consumo"],
+        .downloadLikedSongs: ["preferiti", "mi piace", "automatico"],
+        .syncDownloadedPlaylists: ["scaricate", "aggiorna", "sincronizza"],
+        .preferMusicOnly: ["video musicali", "canzoni"],
+        .loudnessNormalization: ["normalizza", "livello", "forte", "piano"],
+        .crossfade: ["sfumare", "passaggio", "transizione", "pausa tra i brani"],
+        .automix: ["dissolvenza", "transizione", "passaggio", "dj", "mixare"],
+        .automixPerformance: ["batteria", "consumo", "velocità"],
+        .skipSilence: ["pause", "vuoti", "silenzio"],
+        .sleepTimerFadeOut: ["timer", "spegnimento", "dormire", "sonno", "notte"],
+        .spatialAudio: ["surround", "ampio", "cuffie", "stereo"],
+        .equalizer: ["bassi", "alti", "acuti", "medi", "toni", "suono", "cuffie", "preimpostazione"],
+        .theme: ["scuro", "chiaro", "notte", "aspetto"],
+        .tabLayout: ["barra", "menu", "libreria", "radio", "sposta", "nascondi"],
+        .reduceAnimation: ["movimento", "fluido", "transizioni"],
+        .reduceDynamicBlur: ["trasparenza", "vetro", "prestazioni", "leggibile"],
+        .fullScreenCoverArt: ["immagine", "player", "intero"],
+        .showTotalDuration: ["tempo", "rimanente", "minuti"],
+        .playerTheme: ["sfondo", "colori", "sfumatura"],
+        .animatedCoverArt: ["video", "movimento", "canvas"],
+        .animatedCoverCellular: ["cellulare", "consumo"],
+        .musicVideoQuality: ["risoluzione", "video musicali", "definizione"],
+        .syncedLyrics: ["parole", "karaoke", "traduzione", "testo"],
+        .hideLyricsPreview: ["parole", "riga", "anteprima", "testi"],
+        .lyricsBlur: ["parole", "sfocatura"],
+        .lyricsSources: ["parole", "fonti", "servizi"],
+        .translationLanguage: ["testi", "tradurre", "parole"],
+        .hideRecents: ["ascoltati", "privacy"],
+        .hideTopPicks: ["consigli", "consigliati", "scelti per te"],
+        .hideHomeMoods: ["generi", "umore"],
+        .hideHomeVideos: ["video musicali"],
+        .songCacheLimit: ["spazio", "memoria", "archiviazione"],
+        .clearSongCache: ["spazio", "memoria", "cancella", "libera", "elimina"],
+        .clearImageCache: ["spazio", "memoria", "cancella", "libera", "elimina", "copertine"],
+        .replay: ["statistiche", "ascolti", "classifica", "riepilogo"],
+        .workOutGenres: ["genere", "statistiche"],
+        .exportData: ["backup", "salva", "copia di sicurezza"],
+        .importData: ["backup", "ripristina", "carica", "copia di sicurezza"],
+        .playNextOnSwipe: ["scorri", "trascina", "gesto", "coda"],
+        .dontRepeatSongs: ["ripetizione", "consigliati", "ripetuti"],
+        .hideVolumeBar: ["cursore", "audio"],
+        .showQueueHistory: ["ascoltati", "precedenti"],
+        .hideSongStatus: ["in riproduzione da"],
+        .appLanguage: ["italiano", "inglese", "traduzione"],
+        .smartVersionAlignment: ["sincronizza", "salto", "cambio versione"],
+        .showBestPart: ["ritornello"],
+        .showNerdStats: ["bitrate", "formato", "dettagli tecnici"],
+        .keepDiagnosticLog: ["log", "errori", "problema", "segnala"],
+        .shareDiagnosticLog: ["log", "errori", "problema", "segnala", "invia"],
+        .appIcon: ["logo", "schermata home"],
+        .listeningQuiz: ["gusti", "benvenuto", "iniziale"],
+    ]
+
     /// Every group that has a row answering `search`, with only those rows, in Android's order. An
     /// empty result is the "no settings match" state.
     static func groups(visibility: SettingsVisibility, search: SettingsSearch) -> [SettingsGroupSpec] {
@@ -127,7 +204,7 @@ enum SettingsCatalog {
     /// Every group and row that exists for these switches, before any search.
     static func allGroups(visibility v: SettingsVisibility) -> [SettingsGroupSpec] {
         func row(_ id: SettingsRowID, _ title: String, _ extra: String..., sub: Bool = false) -> SettingsRowSpec {
-            SettingsRowSpec(id: id, keywords: [title] + extra, isSubRow: sub)
+            SettingsRowSpec(id: id, keywords: [title] + extra + (italianWords[id] ?? []), isSubRow: sub)
         }
         var playback = [
             row(.preferMusicOnly, L10n.preferMusicOnly, "video", "audio", "music video"),

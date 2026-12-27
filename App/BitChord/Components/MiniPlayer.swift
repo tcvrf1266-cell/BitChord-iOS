@@ -70,6 +70,7 @@ struct MiniPlayer: View {
                         .accessibilityIdentifier("miniPlayer.title")
                     if song.isExplicit == true {
                         Image(systemName: AppSymbol.explicit).font(.caption2).foregroundStyle(.secondary)
+                            .accessibilityLabel(L10n.explicitBadge)
                     }
                 }
                 HStack(spacing: 5) {

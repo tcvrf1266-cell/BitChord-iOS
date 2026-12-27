@@ -17,6 +17,7 @@ struct AccountScreen: View {
     @State private var alert: AccountAlert?
     @State private var signingInSpotify = false
     @State private var openingAI = false
+    @State private var confirmingSignOut = false
     @State private var aiAccounts = AIPlaylistAccounts.shared
 
     var body: some View {
@@ -48,9 +49,13 @@ struct AccountScreen: View {
                                 action: switchChannel)
                 }
                 SettingsGroup {
-                    SettingsCenteredActionRow(label: L10n.signOut) {
-                        Task { await model.accounts.signOut() }
-                    }
+                    SettingsCenteredActionRow(label: L10n.signOut) { confirmingSignOut = true }
+                        .confirmationDialog(L10n.signOut, isPresented: $confirmingSignOut, titleVisibility: .visible) {
+                            Button(L10n.signOut, role: .destructive) { Task { await model.accounts.signOut() } }
+                            Button(L10n.cancel, role: .cancel) {}
+                        } message: {
+                            Text(L10n.signOutConfirm)
+                        }
                 }
             }
 
@@ -86,7 +91,7 @@ struct AccountScreen: View {
                 }
             }
 
-            // AI playlists: the listener's own Gemini, OpenAI or Anthropic key.
+            // AI playlists: the listener's own Gemini, Groq or OpenRouter key.
             SettingsGroup(header: L10n.aiAccountsTitle, footer: L10n.aiAccountsFooter) {
                 let names = AIProvider.allCases.filter { aiAccounts.isConnected($0) }.map(\.shortName)
                 SettingsRow(symbol: "sparkles", title: L10n.aiAccountsTitle,

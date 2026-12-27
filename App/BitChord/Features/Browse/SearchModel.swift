@@ -32,6 +32,10 @@ final class SearchModel {
     /// Bumped for every new request, so the list returns to the top.
     private(set) var scrollResetTrigger = 0
 
+    /// Whether what is on screen is a search that failed to get an answer, so asking again can help
+    /// (unlike "no results", which is an answer).
+    private(set) var canRetry = false
+
     @ObservationIgnored var catalog: BrowseCatalog?
     /// Whether a YouTube Music account is signed in, for the Library filter, which has nothing to
     /// search without one.
@@ -133,6 +137,13 @@ final class SearchModel {
         searchFor(term)
     }
 
+    /// Runs the search that failed once more.
+    func retry() {
+        guard canRetry else { return }
+        searchSubmitted = true
+        runSearch()
+    }
+
     func onFilterChange(_ value: SearchFilter) {
         guard value != filter else { return }
         filter = value
@@ -144,6 +155,7 @@ final class SearchModel {
 
     private func runSearch() {
         let query = self.query
+        canRetry = false
         guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             newestRequestId += 1
             session = nil
@@ -223,6 +235,7 @@ final class SearchModel {
             case .failure(let error):
                 if local.isEmpty {
                     results = .error(BrowseErrorText.friendly(error))
+                    canRetry = true
                 } else {
                     results = .success(local)
                     resultsAreFinal = true

@@ -359,6 +359,8 @@ enum L10n {
     static var directSourceStreamSubtitle: String { tr("direct_source_stream_subtitle") }
     /// Disconnect
     static var disconnect: String { tr("disconnect") }
+    /// To connect it again you will need its address and sign-in.
+    static var disconnectServerConfirm: String { tr("disconnect_server_confirm") }
     /// Discord
     static var discord: String { tr("discord") }
     /// Discord account
@@ -1349,6 +1351,8 @@ enum L10n {
     static var removeFromQueue: String { tr("remove_from_queue") }
     /// Remove this source
     static var removeSource: String { tr("remove_source") }
+    /// To use it again you will need its address.
+    static var removeSourceConfirm: String { tr("remove_source_confirm") }
     /// Rename
     static var rename: String { tr("rename") }
     /// Rename playlist
@@ -1611,6 +1615,8 @@ enum L10n {
     static var signInYoutubeMusic: String { tr("sign_in_youtube_music") }
     /// Sign out
     static var signOut: String { tr("sign_out") }
+    /// To come back you will need to sign in again.
+    static var signOutConfirm: String { tr("sign_out_confirm") }
     /// Signed in
     static var signedIn: String { tr("signed_in") }
     /// Signed in as %1$s
@@ -2720,6 +2726,8 @@ enum L10n {
     static var reset: String { tr("reset") }
     /// Export to Files
     static var exportToFiles: String { tr("export_to_files") }
+    /// Explicit
+    static var explicitBadge: String { tr("explicit_badge") }
     /// Gradually lowers volume over the last 30 seconds
     static var sleepTimerFadeOutSubtitle: String { tr("sleep_timer_fade_out_subtitle") }
     /// Resume when the car reconnects

@@ -1537,7 +1537,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aggiungi un componente aggiuntivo"
+            "value" : "Aggiungi un add-on"
           }
         },
         "ja" : {
@@ -1638,7 +1638,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Collega BitChord a un server di componenti aggiuntivi che gestisci o di cui hai un link"
+            "value" : "Collega BitChord a un server di add-on che gestisci o di cui hai un link"
           }
         },
         "ja" : {
@@ -2996,7 +2996,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Incolla l'URL del componente aggiuntivo — radice o manifest.json. BitChord leggerà i contenuti disponibili."
+            "value" : "Incolla l'URL dell'add-on — radice o manifest.json. BitChord leggerà i contenuti disponibili."
           }
         },
         "ja" : {
@@ -4394,13 +4394,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connect an AI first: you need your own API key from Google Gemini, OpenAI or Anthropic. Gemini’s API has a free tier."
+            "value" : "Connect an AI first: you need your own API key from Google Gemini, Groq or OpenRouter. It is free."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prima collega un'AI: serve una tua chiave API di Google Gemini, OpenAI o Anthropic. L'API di Gemini ha un piano gratuito."
+            "value" : "Prima collega un'AI: serve una tua chiave API di Google Gemini, Groq o OpenRouter. È gratuita."
           }
         }
       }
@@ -14849,7 +14849,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automix: interrotto in “Ascoltare insieme”"
+            "value" : "Automix: interrotto in “Ascolta insieme”"
           }
         },
         "ja" : {
@@ -17877,7 +17877,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Blocking"
+            "value" : "Waiting for Wi-Fi"
           }
         },
         "es" : {
@@ -17913,7 +17913,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloccante"
+            "value" : "In attesa del Wi-Fi"
           }
         },
         "ja" : {
@@ -21768,7 +21768,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scegli la fonte dei testi"
+            "value" : "Scegli la sorgente dei testi"
           }
         },
         "ja" : {
@@ -26987,7 +26987,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Disattivato durante una festa Listen Together"
+            "value" : "Disattivato durante un party"
           }
         },
         "ja" : {
@@ -27459,7 +27459,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Non usare mai Spotify Canvas. Le copertine animate arrivano dalle altre fonti"
+            "value" : "Non usare mai Spotify Canvas. Le copertine animate arrivano dalle altre sorgenti"
           }
         },
         "ja" : {
@@ -29781,7 +29781,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usala quando il FLAC di una fonte non suona meglio di YouTube: se risulta ricavato da un MP3, quella copia non vale la quota."
+            "value" : "Usala quando il FLAC di una sorgente non suona meglio di YouTube: se risulta ricavato da un MP3, quella copia non vale la quota."
           }
         }
       }
@@ -30745,7 +30745,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ fornisce musica solo con cuffie cablate, USB o di classe LDAC collegate. I download lo saltano finché non ne colleghi una, quindi i tuoi brani vengono salvati dalle altre fonti."
+            "value" : "%1$@ fornisce musica solo con cuffie cablate, USB o di classe LDAC collegate. I download lo saltano finché non ne colleghi una, quindi i tuoi brani vengono salvati dalle altre sorgenti."
           }
         },
         "ja" : {
@@ -30846,7 +30846,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ non consente i download, quindi i tuoi brani vengono salvati dalle altre fonti."
+            "value" : "%1$@ non consente i download, quindi i tuoi brani vengono salvati dalle altre sorgenti."
           }
         },
         "ja" : {
@@ -49416,7 +49416,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nascondi Trova il tuo mood"
+            "value" : "Nascondi «Trova il tuo mood»"
           }
         },
         "ja" : {
@@ -56101,7 +56101,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ripristina le sfumature di colore animate dietro il lettore della v1.5"
+            "value" : "Ripristina le sfumature di colore animate dietro il player della v1.5"
           }
         },
         "ja" : {
@@ -57515,7 +57515,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ascoltare insieme"
+            "value" : "Ascolta insieme"
           }
         },
         "ja" : {
@@ -62666,7 +62666,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ascolto insieme"
+            "value" : "Ascolta insieme"
           }
         },
         "ja" : {
@@ -64787,7 +64787,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ascolto insieme · %1$lld"
+            "value" : "Ascolta insieme · %1$lld"
           }
         },
         "ja" : {
@@ -72251,7 +72251,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fonte attuale"
+            "value" : "Sorgente attuale"
           }
         },
         "ja" : {
@@ -85017,7 +85017,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PaxSenix API key"
+            "value" : "Chiave API PaxSenix"
           }
         },
         "ja" : {
@@ -85118,7 +85118,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PaxSenix API key — configured"
+            "value" : "Chiave API PaxSenix: inserita"
           }
         },
         "ja" : {
@@ -85219,7 +85219,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PaxSenix API key — optional, not configured"
+            "value" : "Chiave API PaxSenix: facoltativa, non inserita"
           }
         },
         "ja" : {
@@ -89546,7 +89546,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tema del lettore"
+            "value" : "Tema del player"
           }
         },
         "ja" : {
@@ -89950,7 +89950,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ripristina le sfumature di colore animate dietro il lettore della v1.5"
+            "value" : "Ripristina le sfumature di colore animate dietro il player della v1.5"
           }
         },
         "ja" : {
@@ -90152,7 +90152,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La copertina sfocata dietro tutto il lettore"
+            "value" : "La copertina sfocata dietro tutto il player"
           }
         },
         "ja" : {
@@ -92894,7 +92894,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quando una fonte ha un mix Dolby Atmos, viene riprodotto al posto di quello stereo e sotto la barra di avanzamento compare Dolby Atmos. Lo senti in 3D con AirPods e Beats con l'audio spaziale e con gli altoparlanti che supportano Atmos."
+            "value" : "Quando una sorgente ha un mix Dolby Atmos, viene riprodotto al posto di quello stereo e sotto la barra di avanzamento compare Dolby Atmos. Lo senti in 3D con AirPods e Beats con l'audio spaziale e con gli altoparlanti che supportano Atmos."
           }
         }
       }
@@ -92911,7 +92911,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Non disponibile per questo brano: nessuna delle tue fonti ne ha una versione Dolby Atmos."
+            "value" : "Non disponibile per questo brano: nessuna delle tue sorgenti ne ha una versione Dolby Atmos."
           }
         }
       }
@@ -93385,7 +93385,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fonte: %1$@"
+            "value" : "Sorgente: %1$@"
           }
         }
       }
@@ -113599,7 +113599,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cerca in tutti gli addon attivi insieme. I brani vengono riprodotti direttamente dall'addon."
+            "value" : "Cerca in tutti gli add-on attivi insieme. I brani vengono riprodotti direttamente dall'add-on."
           }
         }
       }
@@ -113616,7 +113616,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cerca nei tuoi addon"
+            "value" : "Cerca nei tuoi add-on"
           }
         }
       }
@@ -113633,7 +113633,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nessun addon ha “%1$@”."
+            "value" : "Nessun add-on ha “%1$@”."
           }
         }
       }
@@ -113686,7 +113686,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nessun addon attivo. Aggiungine uno in Impostazioni → Fonti."
+            "value" : "Nessun add-on attivo. Aggiungine uno in Impostazioni → Sorgenti."
           }
         },
         "ja" : {
@@ -114410,7 +114410,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Addon"
+            "value" : "Add-on"
           }
         },
         "ja" : {
@@ -115362,7 +115362,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Accedendo con l'account Google che usi per YouTube Music ritrovi nell'app la tua libreria, i brani che ti piacciono, le playlist, gli iscritti e i consigli. Le integrazioni sono extra facoltativi: Last.fm e ListenBrainz registrano sui loro siti cosa ascolti (scrobbling), Discord può mostrare cosa stai ascoltando e le playlist AI usano la tua chiave. Non viene condiviso nulla finché non lo attivi tu."
+            "value" : "Accedendo con l'account Google che usi per YouTube Music ritrovi nell'app la tua libreria, i brani che ti piacciono, le playlist, le iscrizioni e i consigli. Le integrazioni sono extra facoltativi: Last.fm e ListenBrainz registrano sui loro siti cosa ascolti (scrobbling), Discord può mostrare cosa stai ascoltando e le playlist AI usano la tua chiave. Non viene condiviso nulla finché non lo attivi tu."
           }
         }
       }
@@ -116008,7 +116008,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fa partire i brani direttamente dalla tua fonte preferita (un add-on) invece che da YouTube."
+            "value" : "Fa partire i brani direttamente dalla tua sorgente preferita (un add-on) invece che da YouTube."
           }
         }
       }
@@ -116025,7 +116025,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Di solito un brano parte da YouTube e poi passa a una fonte migliore. Con questa opzione BitChord chiede prima alla tua fonte preferita: la qualità migliore fin dal primo secondo, ma un brano può metterci un attimo in più a partire. Solo coda lo fa per i brani successivi, preparati in anticipo senza attese; Sempre lo fa per ogni brano. YouTube resta sempre come riserva."
+            "value" : "Di solito un brano parte da YouTube e poi passa a una sorgente migliore. Con questa opzione BitChord chiede prima alla tua sorgente preferita: la qualità migliore fin dal primo secondo, ma un brano può metterci un attimo in più a partire. Solo coda lo fa per i brani successivi, preparati in anticipo senza attese; Sempre lo fa per ogni brano. YouTube resta sempre come riserva."
           }
         }
       }
@@ -116042,7 +116042,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Solo coda, se hai un add-on lossless: i brani in arrivo partono già alla qualità massima senza attesa. Scegli Spento se i brani ci mettono troppo a partire."
+            "value" : "Solo coda, se hai un add-on lossless: i brani in arrivo partono già alla qualità massima senza attesa. Scegli Disattivato se i brani ci mettono troppo a partire."
           }
         }
       }
@@ -116059,7 +116059,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Non usa mai gli Spotify Canvas; le copertine animate arrivano solo dalle altre fonti."
+            "value" : "Non usa mai gli Spotify Canvas; le copertine animate arrivano solo dalle altre sorgenti."
           }
         }
       }
@@ -116076,7 +116076,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Attivala se preferisci non usare Spotify per niente. Le copertine animate continuano a funzionare dalle altre fonti quando ne hanno una."
+            "value" : "Attivala se preferisci non usare Spotify per niente. Le copertine animate continuano a funzionare dalle altre sorgenti quando ne hanno una."
           }
         }
       }
@@ -116110,7 +116110,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Riproduce la versione Dolby Atmos di un brano (suono immersivo e tridimensionale) quando una fonte la offre."
+            "value" : "Riproduce la versione Dolby Atmos di un brano (suono immersivo e tridimensionale) quando una sorgente la offre."
           }
         }
       }
@@ -116127,7 +116127,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nel Dolby Atmos voci e strumenti sono posizionati tutto intorno a te; con AirPods o Beats e l'Audio spaziale di iOS il suono è tridimensionale. Solo alcuni brani hanno una versione Atmos e solo alcune fonti add-on la forniscono (YouTube Music no): se non c'è, parte la versione normale. Consuma più dati dello stereo."
+            "value" : "Nel Dolby Atmos voci e strumenti sono posizionati tutto intorno a te; con AirPods o Beats e l'Audio spaziale di iOS il suono è tridimensionale. Solo alcuni brani hanno una versione Atmos e solo alcune sorgenti add-on la forniscono (YouTube Music no): se non c'è, parte la versione normale. Consuma più dati dello stereo."
           }
         }
       }
@@ -116484,7 +116484,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L'equalizzatore alza o abbassa fasce di suono: bassi (gravi, a sinistra), medi (le voci) e alti (acuti, a destra). Scegli un preset come Bassi potenziati o Voce, oppure muovi tu le sette bande, più tono e bilanciamento sinistra/destra. Se il suono distorce, abbassa le bande che hai alzato."
+            "value" : "L'equalizzatore alza o abbassa fasce di suono: bassi (gravi, a sinistra), medi (le voci) e alti (acuti, a destra). Scegli un preset come Più bassi o Voce, oppure muovi tu le sette bande, più tono e bilanciamento sinistra/destra. Se il suono distorce, abbassa le bande che hai alzato."
           }
         }
       }
@@ -116671,7 +116671,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Toglie dalla Home la sezione Find Your Mood (mood e generi)."
+            "value" : "Toglie dalla Home la sezione «Trova il tuo mood» (mood e generi)."
           }
         }
       }
@@ -116824,7 +116824,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Toglie dalla Home la sezione Recents (ascoltati di recente)."
+            "value" : "Toglie dalla Home la sezione «Recenti» (gli ultimi ascolti)."
           }
         }
       }
@@ -116892,7 +116892,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il player indica da dove arriva il brano (una playlist, un album, un amico in Ascoltare insieme). Nascondila per un player più pulito."
+            "value" : "Il player indica da dove arriva il brano (una playlist, un album, un amico in Ascolta insieme). Nascondila per un player più pulito."
           }
         }
       }
@@ -116926,7 +116926,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Toglie dalla Home la sezione Top Picks for You (i consigli scelti per te)."
+            "value" : "Toglie dalla Home la sezione «Scelti per te» (i consigli su misura)."
           }
         }
       }
@@ -117198,7 +117198,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Una persona crea una festa e condivide il codice; chi entra con quel codice sente gli stessi brani nello stesso momento, sincronizzati via internet. Funziona a qualsiasi distanza e consuma dati come il normale streaming."
+            "value" : "Una persona crea un party e condivide il codice; chi entra con quel codice sente gli stessi brani nello stesso momento, sincronizzati via internet. Funziona a qualsiasi distanza e consuma dati come il normale streaming."
           }
         }
       }
@@ -117402,7 +117402,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BitChord chiede i testi a questi servizi uno dopo l'altro: più fonti significa più brani con il testo. Vengono inviati solo titolo e artista del brano. Con tutte le fonti spente, i testi non vengono cercati."
+            "value" : "BitChord chiede i testi a questi servizi uno dopo l'altro: più sorgenti significa più brani con il testo. Vengono inviati solo titolo e artista del brano. Con tutte le sorgenti spente, i testi non vengono cercati."
           }
         }
       }
@@ -117419,7 +117419,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tienile tutte attive: più brani hanno il testo. Spegni solo una fonte che dà testi sbagliati."
+            "value" : "Tienile tutte attive: più brani hanno il testo. Spegni solo una sorgente che dà testi sbagliati."
           }
         }
       }
@@ -117453,7 +117453,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le risoluzioni più alte (720p, 1080p) sono più nitide ma consumano molti più dati. Auto sceglie in base alla connessione. Disattivato riproduce solo l'audio, mai il video."
+            "value" : "Le risoluzioni più alte (720p, 1080p) sono più nitide ma consumano molti più dati. Automatica sceglie in base alla connessione. Disattivato riproduce solo l'audio, mai il video."
           }
         }
       }
@@ -117470,7 +117470,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automatica. Spento se vuoi solo la musica: risparmia molti dati."
+            "value" : "Automatica. Disattivato se vuoi solo la musica: risparmia molti dati."
           }
         }
       }
@@ -117549,13 +117549,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lossless plays the original file (FLAC) from your add-ons, the best one they have, from CD quality up to Hi-Res. High plays a compressed copy at 256–320 kbps, from your add-ons or JioSaavn: close to the original with a quarter of the data or less. Medium plays YouTube Music as it is, and Low its smallest version. When a source doesn't have a song, YouTube Music plays it. If your add-on lets you choose its own quality, you find the choice under Source."
+            "value" : "Lossless plays the original file (FLAC) from your add-ons, the best one they have, from CD quality up to Hi-Res. High plays a compressed copy at 256–320 kbps, from your add-ons or JioSaavn: close to the original with a quarter of the data or less. Medium plays YouTube Music as it is, and Low its smallest version. When a source doesn't have a song, YouTube Music plays it. If your add-on lets you choose its own quality, you find the choice under Sources."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lossless suona il file originale (FLAC) dei tuoi add-on, il migliore che hanno, dalla qualità CD all'Hi-Res. Alta suona una copia compressa a 256–320 kbps, dai tuoi add-on o da JioSaavn: vicina all'originale con un quarto dei dati o meno. Media suona YouTube Music così com'è, Bassa la sua versione più leggera. Se una fonte non ha un brano, lo suona YouTube Music. Se il tuo add-on permette di scegliere la sua qualità, trovi la scelta in Sorgente."
+            "value" : "Lossless suona il file originale (FLAC) dei tuoi add-on, il migliore che hanno, dalla qualità CD all'Hi-Res. Alta suona una copia compressa a 256–320 kbps, dai tuoi add-on o da JioSaavn: vicina all'originale con un quarto dei dati o meno. Media suona YouTube Music così com'è, Bassa la sua versione più leggera. Se una sorgente non ha un brano, lo suona YouTube Music. Se il tuo add-on permette di scegliere la sua qualità, trovi la scelta in Sorgenti."
           }
         }
       }
@@ -118116,7 +118116,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Per i curiosi: formato (AAC, Opus, FLAC), bitrate (kbps), frequenza di campionamento (kHz) e fonte di ciò che stai ascoltando. Utile per controllare di ricevere la qualità che hai scelto."
+            "value" : "Per i curiosi: formato (AAC, Opus, FLAC), bitrate (kbps), frequenza di campionamento (kHz) e sorgente di ciò che stai ascoltando. Utile per controllare di ricevere la qualità che hai scelto."
           }
         }
       }
@@ -118388,7 +118388,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Attivo. Te ne accorgi solo quando il brano passa a un'altra copia mentre suona (per esempio da YouTube a FLAC): con questa opzione la musica riprende dallo stesso punto, senza può saltare indietro o avanti di qualche secondo."
+            "value" : "Attivo. Te ne accorgi solo quando il brano passa a un'altra copia mentre suona (per esempio da YouTube a FLAC): con questa opzione la musica riprende dallo stesso punto, senza, può saltare indietro o avanti di qualche secondo."
           }
         }
       }
@@ -118456,7 +118456,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Da dove BitChord prende l'audio e in che ordine prova le fonti."
+            "value" : "Da dove BitChord prende l'audio e in che ordine prova le sorgenti."
           }
         }
       }
@@ -118473,7 +118473,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Di base i brani arrivano da YouTube Music. Gli add-on sono fonti aggiuntive che possono offrire un suono migliore, per esempio lossless (qualità CD) o Dolby Atmos. BitChord prova le fonti partendo dalla prima della lista e passa alla successiva se un brano non c'è, così la musica non si ferma mai. Se non sei sicuro, lascia tutto com'è."
+            "value" : "Di base i brani arrivano da YouTube Music. Gli add-on sono sorgenti aggiuntive che possono offrire un suono migliore, per esempio lossless (qualità CD) o Dolby Atmos. BitChord prova le sorgenti partendo dalla prima della lista e passa alla successiva se un brano non c'è, così la musica non si ferma mai. Se non sei sicuro, lascia tutto com'è."
           }
         }
       }
@@ -118824,13 +118824,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Off by default. A light wash of the cover's colour sits under the title and buttons, strongest by the artwork and fading towards the controls so the text stays readable in light and dark mode. The colour is read once per song, so it costs nothing while the music plays. With Reduce blur on, it tints the solid bar instead."
+            "value" : "Off by default. A light wash of the cover's colour sits under the title and buttons, strongest by the artwork and fading towards the controls so the text stays readable in light and dark mode. The colour is read once per song, so it costs nothing while the music plays. With Reduce dynamic blur on, it tints the solid bar instead."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Disattivato di default. Una leggera velatura del colore della copertina sta sotto titolo e pulsanti, più intensa vicino all'artwork e sfumata verso i controlli, così il testo resta leggibile in modalità chiara e scura. Il colore viene letto una volta per brano, quindi non costa nulla durante la riproduzione. Con Riduci sfocatura attivo, colora la barra piena."
+            "value" : "Disattivato di default. Una leggera velatura del colore della copertina sta sotto titolo e pulsanti, più intensa vicino alla copertina e sfumata verso i controlli, così il testo resta leggibile in modalità chiara e scura. Il colore viene letto una volta per brano, quindi non costa nulla durante la riproduzione. Con Riduci sfocatura dinamica attivo, colora la barra piena."
           }
         }
       }
@@ -124747,7 +124747,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostra il pulsante Ascoltare insieme"
+            "value" : "Mostra il pulsante Ascolta insieme"
           }
         },
         "ja" : {
@@ -124848,7 +124848,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se disattivato, il lettore mostra solo il pulsante dell'uscita audio tra il testo e la coda"
+            "value" : "Se disattivato, il player mostra solo il pulsante dell'uscita audio tra il testo e la coda"
           }
         },
         "ja" : {
@@ -128417,7 +128417,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "nas.local or 192.168.1.10:4445"
+            "value" : "nas.local o 192.168.1.10:4445"
           }
         },
         "ja" : {
@@ -131554,7 +131554,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Brano riprodotto dopo questo"
+            "value" : "Il brano suonerà dopo questo"
           }
         },
         "ja" : {
@@ -132118,13 +132118,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld brano sarà riprodotto dopo"
+                  "value" : "%1$lld brano suonerà dopo questo"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld brani saranno riprodotti dopo"
+                  "value" : "%1$lld brani suoneranno dopo questo"
                 }
               }
             }
@@ -134776,7 +134776,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nessuna sorgente attiva può fornire audio lossless. Aggiungi un modulo personalizzato per riprodurre i file lossless disponibili senza transcodifica."
+            "value" : "Nessuna sorgente attiva può fornire audio lossless. Aggiungi un add-on per riprodurre i file lossless disponibili senza transcodifica."
           }
         },
         "ja" : {
@@ -143192,7 +143192,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Per i tester di BitChord. Permette la verifica degli addon su questo telefono con il bootloader sbloccato."
+            "value" : "Per i tester di BitChord. Permette la verifica degli add-on su questo telefono con il bootloader sbloccato."
           }
         }
       }
@@ -146559,7 +146559,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rimuovi fissaggio"
+            "value" : "Togli dai fissati"
           }
         },
         "ja" : {
@@ -146938,85 +146938,85 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bitchord %1$@ steht zum Download bereit."
+            "value" : "BitChord %1$@ steht zum Download bereit."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bitchord %1$@ is available to download."
+            "value" : "BitChord %1$@ is available to download."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bitchord %1$@ está disponible para descargar."
+            "value" : "BitChord %1$@ está disponible para descargar."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bitchord %1$@ est disponible au téléchargement."
+            "value" : "BitChord %1$@ est disponible au téléchargement."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bitchord %1$@ זמין להורדה."
+            "value" : "BitChord %1$@ זמין להורדה."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bitchord %1$@ डाउनलोड के लिए उपलब्ध है।"
+            "value" : "BitChord %1$@ डाउनलोड के लिए उपलब्ध है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bitchord %1$@ tersedia untuk diunduh."
+            "value" : "BitChord %1$@ tersedia untuk diunduh."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bitchord %1$@ è disponibile per il download."
+            "value" : "BitChord %1$@ è disponibile per il download."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bitchord %1$@ がダウンロード可能です。"
+            "value" : "BitChord %1$@ がダウンロード可能です。"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bitchord %1$@ jest dostępny do pobrania."
+            "value" : "BitChord %1$@ jest dostępny do pobrania."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O bitchord %1$@ está disponível para download."
+            "value" : "O BitChord %1$@ está disponível para download."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bitchord %1$@ доступен для загрузки."
+            "value" : "BitChord %1$@ доступен для загрузки."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bitchord %1$@ พร้อมให้ดาวน์โหลดแล้ว"
+            "value" : "BitChord %1$@ พร้อมให้ดาวน์โหลดแล้ว"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bitchord %1$@ indirilmeye hazır."
+            "value" : "BitChord %1$@ indirilmeye hazır."
           }
         },
         "vi" : {
@@ -147028,7 +147028,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bitchord %1$@ 现已可供下载。"
+            "value" : "BitChord %1$@ 现已可供下载。"
           }
         }
       }
@@ -150749,7 +150749,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In Ascoltare insieme tutti sentono la stessa versione"
+            "value" : "In Ascolta insieme tutti sentono la stessa versione"
           }
         },
         "ja" : {
@@ -161177,7 +161177,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ può usare le tue fonti?"
+            "value" : "%1$@ può usare le tue sorgenti?"
           }
         }
       }
@@ -161194,7 +161194,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Così trova da solo la copia migliore di ogni brano, in qualità piena, con gli addon che usi qui. Viaggiano cifrati e contengono le tue chiavi personali: accetta solo se il dispositivo è tuo."
+            "value" : "Così trova da solo la copia migliore di ogni brano, in qualità piena, con gli add-on che usi qui. Viaggiano cifrati e contengono le tue chiavi personali: accetta solo se il dispositivo è tuo."
           }
         }
       }
@@ -161211,7 +161211,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa le mie fonti"
+            "value" : "Usa le mie sorgenti"
           }
         }
       }
@@ -161245,7 +161245,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Può usare le mie fonti"
+            "value" : "Può usare le mie sorgenti"
           }
         }
       }
@@ -161279,7 +161279,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Così avrà le tue impostazioni, chiavi API, account collegati, fonti e Replay, sempre uguali a qui. Riceve, cifrato, l'accesso di questo dispositivo al tuo profilo: accetta solo se il dispositivo è tuo."
+            "value" : "Così avrà le tue impostazioni, chiavi API, account collegati, sorgenti e Replay, sempre uguali a qui. Riceve, cifrato, l'accesso di questo dispositivo al tuo profilo: accetta solo se il dispositivo è tuo."
           }
         }
       }
@@ -162078,7 +162078,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Qui scegli anche il nome che questo dispositivo mostra sugli altri, ne abbini uno nuovo confrontando un codice e dimentichi quelli che non usi più. Tieni premuto un dispositivo per dimenticarlo o per scegliere se può usare le tue fonti: con quelle una TV o un computer trova da solo la copia migliore di ogni brano, in qualità piena, e le toglie se cambi idea. Le chiavi restano nel Portachiavi di questo dispositivo."
+            "value" : "Qui scegli anche il nome che questo dispositivo mostra sugli altri, ne abbini uno nuovo confrontando un codice e dimentichi quelli che non usi più. Tieni premuto un dispositivo per dimenticarlo o per scegliere se può usare le tue sorgenti: con quelle una TV o un computer trova da solo la copia migliore di ogni brano, in qualità piena, e le toglie se cambi idea. Le chiavi restano nel Portachiavi di questo dispositivo."
           }
         }
       }
@@ -162096,6 +162096,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dai a ogni dispositivo un nome suo, per esempio iPad cucina, così lo riconosci subito."
+          }
+        }
+      }
+    },
+    "explicit_badge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explicit"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contenuto esplicito"
+          }
+        }
+      }
+    },
+    "remove_source_confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To use it again you will need its address."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per usarla di nuovo ti servirà il suo indirizzo."
+          }
+        }
+      }
+    },
+    "disconnect_server_confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To connect it again you will need its address and sign-in."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per ricollegarlo dovrai reinserire indirizzo e accesso."
+          }
+        }
+      }
+    },
+    "sign_out_confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To come back you will need to sign in again."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per rientrare dovrai accedere di nuovo."
           }
         }
       }

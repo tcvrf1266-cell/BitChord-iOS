@@ -248,22 +248,20 @@ private struct StationGrid: View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: count)
         LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                Button { onOpen(item) } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Color.clear
-                            .aspectRatio(1, contentMode: .fit)
-                            .overlay { ArtworkImage(item.thumbnailUrl, pixels: ArtworkSize.card, cornerRadius: 12) }
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        Text(item.title)
-                            .font(BrowseFont.body.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                    }
-                    .contentShape(Rectangle())
+                VStack(alignment: .leading, spacing: 6) {
+                    Color.clear
+                        .aspectRatio(1, contentMode: .fit)
+                        .overlay { ArtworkImage(item.thumbnailUrl, pixels: ArtworkSize.card, cornerRadius: 12) }
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    Text(item.title)
+                        .font(BrowseFont.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
                 }
-                .buttonStyle(.plain)
-                .contextMenu { Button(L10n.more) { onMenu(item) } }
+                .cardGestures(item: item, onOpen: onOpen, onMenu: onMenu)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("radio.station")
             }
         }
