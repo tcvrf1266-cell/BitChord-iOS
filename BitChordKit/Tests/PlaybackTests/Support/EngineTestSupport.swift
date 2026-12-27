@@ -178,6 +178,7 @@ final class RecordingNowPlaying: NowPlayingPublishing {
     var info: [String: Any]?
     var publishCount = 0
     var lastState: (isPlaying: Bool, hasItem: Bool)?
+    var resets = 0
 
     func publish(_ info: [String: Any]?) {
         self.info = info
@@ -186,6 +187,10 @@ final class RecordingNowPlaying: NowPlayingPublishing {
 
     func publishPlaybackState(isPlaying: Bool, hasItem: Bool) {
         lastState = (isPlaying, hasItem)
+    }
+
+    func mediaServicesWereReset() {
+        resets += 1
     }
 }
 

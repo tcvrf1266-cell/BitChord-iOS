@@ -1,3 +1,4 @@
+import Accessibility
 import AudioCache
 import AudioDSP
 import BitChordCore
@@ -127,7 +128,16 @@ final class PlayerController {
     /// nerds), loudness. Nil until the stream resolves, and for files on the device.
     private(set) var currentStream: ResolvedStream?
     /// The latest queue action's notice, for the toast above the mini player.
-    var notice: QueueNotice?
+    var notice: QueueNotice? {
+        // The toast is gone in 2.5 seconds and nothing moves VoiceOver to it, so it is read out.
+        didSet {
+            guard let notice, notice.id != oldValue?.id else { return }
+            var spoken = AttributedString(notice.message)
+            // Otherwise the button just pressed, read out again, talks over it.
+            spoken.accessibilitySpeechAnnouncementPriority = .high
+            AccessibilityNotification.Announcement(spoken).post()
+        }
+    }
 
     /// The karaoke slider for the song playing: −1 only the music, 0 the song as it is, +1 only
     /// the voice (``VocalReducer/balance``). Not a setting: every song starts at the centre.

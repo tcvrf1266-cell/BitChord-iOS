@@ -128,7 +128,7 @@ final class SourcesModel {
     }
 
     static func statusLine(_ config: SourceConfig, health: SourceHealth?) -> String {
-        let labels = config.kind.labels.prefix(3).joined(separator: " · ")
+        let labels = config.kind.labels.prefix(3).map(localizedLabel).joined(separator: " · ")
         if !config.isComplete { return L10n.sourceSetupRequired }
         if config.kind == .jioSaavn { return L10n.jiosaavnMismatchWarning }
         switch health {
@@ -136,6 +136,17 @@ final class SourcesModel {
         case .rejected(let reason): return reason
         case .unreachable(let reason): return L10n.sourceUnreachable(reason)
         case nil: return config.kind.needsServer ? L10n.checking : labels
+        }
+    }
+
+    /// BitChordKit names what a source offers in English; the formats ("FLAC", "320kbps") read the
+    /// same everywhere.
+    private static func localizedLabel(_ label: String) -> String {
+        switch label {
+        case "Lossy": return L10n.sourceLabelLossy
+        case "Full catalogue": return L10n.sourceLabelFullCatalogue
+        case "High Quality": return L10n.sourceLabelHighQuality
+        default: return label
         }
     }
 

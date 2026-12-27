@@ -244,7 +244,7 @@ struct LocalMusicView: View {
             .disabled(state.allSelected(of: listing.sorted))
             .accessibilityLabel(L10n.selectAll)
             .accessibilityIdentifier("downloads.selectAll")
-            Text("\(count) \(L10n.selected)")
+            Text(L10n.queueSelectedCount(count))
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -273,9 +273,18 @@ struct LocalMusicView: View {
                 let chosen = state.takeSelection(from: songs)
                 onDelete?(chosen)
             } label: {
-                Label(L10n.delete, systemImage: "trash")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color(red: 1, green: 0x45 / 255, blue: 0x3A / 255))
+                // Its icon alone where the word doesn't fit on one line, as the upload beside it.
+                ViewThatFits(in: .horizontal) {
+                    Label(L10n.delete, systemImage: "trash")
+                        .lineLimit(1)
+                        .fixedSize()
+                    Label(L10n.delete, systemImage: "trash")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 36, height: 40)
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color(red: 1, green: 0x45 / 255, blue: 0x3A / 255))
+                .contentShape(Rectangle())
             }
             .disabled(count == 0)
             .accessibilityIdentifier("downloads.delete")

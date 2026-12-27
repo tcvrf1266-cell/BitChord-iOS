@@ -162,6 +162,7 @@ extension AudioPlayerEngine {
         #if os(iOS)
         audioSession?.mediaServicesWereReset()
         #endif
+        nowPlaying?.mediaServicesWereReset()
         guard let item else { return }
         setPlayWhenReady(wasPlaying)
         isLoadingItem = true

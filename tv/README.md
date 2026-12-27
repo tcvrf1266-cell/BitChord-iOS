@@ -14,6 +14,7 @@ OK held down for a menu). Only the first set-up and the sign-in are the TV's own
 | `upstream.txt` | The official commit the patches apply to |
 | `patches/*.patch` | Our changes, applied in name order |
 | `prepare.sh` | Fetches that commit and applies the patches: the complete source of our app |
+| `../BitChordKit/Tests/SourcesTests/Fixtures/same_recording.json` | Which two rows are the same song: the cases the iPhone, the TV and the computer all answer in their own tests. `prepare.sh` copies it. Add a case there when a wrong song plays on any of them |
 | `screens.sh` | Opens the app in an emulator and takes pictures of the main screens |
 | `publish.sh` | Signs the APK with our key and adds it to the `tv` release |
 

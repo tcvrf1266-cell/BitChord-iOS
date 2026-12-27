@@ -27,12 +27,14 @@ enum TopPickKind: String, Codable, Hashable {
 }
 
 /// Apple Music's seven "Find Your Mood" stations, each played from one of YouTube Music's mood
-/// categories (`params` is the category's id, the same in every language; ``category`` finds it again
-/// once YouTube has changed it).
+/// categories (`params` is the category's id, the same in every language: `remote/youtube.json` has
+/// the newest, and ``category`` finds it again once YouTube has changed it).
 enum TopPickMood: String, Codable, Hashable, CaseIterable {
     case energy, relax, feelingBlue, feelGood, focus, heartbreak, love
 
-    var params: String {
+    var params: String { RemoteValues.atLaunch.moods[category] ?? builtInParams }
+
+    private var builtInParams: String {
         switch self {
         case .energy: return "ggMPOg1uX2lRZUZiMnNrQnJW"
         case .relax: return "ggMPOg1uX1JOQWZFeDByc2Jm"
@@ -565,7 +567,8 @@ private struct MoodArtwork: View {
                 Text(mood.title)
                     .font(large ? .title2.weight(.bold) : .headline.weight(.bold))
                     .foregroundStyle(.white)
-                    .lineLimit(2)
+                    .lineLimit(mood.title.contains(" ") ? 2 : 1)
+                    .minimumScaleFactor(0.75)
                     .padding(large ? 18 : 12)
             }
     }

@@ -11,6 +11,7 @@ updates, so it installs beside the official app and never touches it.
 | `patches/*.patch` | Our changes to its files, applied in name order |
 | `src/` | The files of our own, copied over it |
 | `prepare.sh` | Fetches that commit and puts the two on top: the complete source of our app |
+| `../BitChordKit/Tests/SourcesTests/Fixtures/same_recording.json` | Which two rows are the same song: the cases the iPhone, the TV and the computer all answer in their own tests. `prepare.sh` copies it. Add a case there when a wrong song plays on any of them |
 | `smoke.mjs` | Opens the built app, walks its pages and takes pictures |
 | `publish.sh` | Adds the installer to the `pc` release |
 

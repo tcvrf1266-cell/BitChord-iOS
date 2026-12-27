@@ -94,7 +94,9 @@ struct PlaylistReorderSheet: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if case .error(let message) = page?.songs, rows.isEmpty {
-            MessageState(message: message)
+            MessageState(message: message, actionLabel: store.pageFailed(item.browseId) ? L10n.retry : nil) {
+                Task { await store.openPage(item.browseId, seed: item, type: .playlist) }
+            }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if rows.isEmpty {
             MessageState(message: L10n.noTracksHere)

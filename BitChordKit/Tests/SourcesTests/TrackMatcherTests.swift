@@ -1,3 +1,4 @@
+import BitChordTestSupport
 import XCTest
 import BitChordCore
 @testable import Sources
@@ -329,5 +330,53 @@ final class TrackMatcherTests: XCTestCase {
     /// Hindi vowel signs are combining marks; they tell these two words apart.
     func testOtherScriptsKeepTheirMarks() {
         XCTAssertNotEqual(TrackMatcher.foldLatin("दिल"), TrackMatcher.foldLatin("दल"))
+    }
+}
+
+/// The cases the TV and the Windows app answer too, from the same file: `Fixtures/same_recording.json`.
+/// `tv/prepare.sh` and `pc/prepare.sh` copy it next to their own tests, so a rule changed in one app
+/// alone shows up here or there.
+final class SharedTrackMatcherTests: XCTestCase {
+    private struct Row: Decodable {
+        var title: String
+        var artist: String
+        var seconds: Int?
+        var album: String?
+        var explicit: Bool?
+
+        var song: Song {
+            var song = Song(videoId: "x", title: title, artist: artist, durationText: seconds.map { String(format: "%d:%02d", $0 / 60, $0 % 60) })
+            song.albumName = album
+            song.isExplicit = explicit
+            return song
+        }
+
+        var target: TrackMatcher.Target {
+            TrackMatcher.Target(title, artist, durationSec: seconds, album: album, isExplicit: explicit)
+        }
+    }
+
+    private struct Cases: Decodable {
+        struct Pair: Decodable { var why: String, same: Bool, wanted: Row, found: Row }
+        struct Pick: Decodable { var why: String, wanted: Row, found: [Row], pick: Int? }
+        struct Query: Decodable { var wanted: Row, queries: [String] }
+        var same: [Pair]
+        var picks: [Pick]
+        var queries: [Query]
+    }
+
+    func testEveryAppAnswersTheSame() throws {
+        let cases = try JSONDecoder().decode(Cases.self, from: FixtureLoader(bundle: .module).data("same_recording.json"))
+        XCTAssertGreaterThan(cases.same.count, 50)
+        for pair in cases.same {
+            XCTAssertEqual(TrackMatcher.score(pair.found.song, pair.wanted.target) != nil, pair.same, "\(pair.why): \(pair.wanted.title) / \(pair.found.title)")
+        }
+        for pick in cases.picks {
+            let found = pick.found.enumerated().map { index, row in var song = row.song; song.videoId = "\(index)"; return song }
+            XCTAssertEqual(TrackMatcher.best(found, pick.wanted.target)?.videoId, pick.pick.map(String.init), pick.why)
+        }
+        for query in cases.queries {
+            XCTAssertEqual(TrackMatcher.queries(query.wanted.target), query.queries, query.wanted.title)
+        }
     }
 }

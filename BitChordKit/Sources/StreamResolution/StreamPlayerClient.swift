@@ -115,8 +115,16 @@ public struct StreamPlayerClient: Sendable, Hashable {
     static let visionOSUserAgent =
         "com.google.visionos.youtube/1.02(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X; US)"
 
-    static func visionOS(version: String?) -> StreamPlayerClient {
-        StreamPlayerClient(clientName: "VISIONOS", clientVersion: version ?? "1.02", userAgent: visionOSUserAgent)
+    static let visionOS = StreamPlayerClient(clientName: "VISIONOS", clientVersion: "1.02", userAgent: visionOSUserAgent)
+
+    /// This client as a newer version of itself, which the audio requests must name as the `player`
+    /// request did (`StreamClientProfile.catalog(_:)` can ask as one the app wasn't built with).
+    func at(_ version: String?) -> StreamPlayerClient {
+        guard let version, version.isNewerVersion(than: clientVersion) else { return self }
+        return StreamPlayerClient(
+            clientName: clientName, clientVersion: version,
+            userAgent: userAgent.replacingOccurrences(of: clientVersion, with: version), origin: origin
+        )
     }
 
     /// The client a googlevideo URL says minted it, so the media fetch can be dressed as that
@@ -129,15 +137,15 @@ public struct StreamPlayerClient: Sendable, Hashable {
               let name = url.streamQueryValue("c")?.uppercased()
         else { return ios }
         let version = url.streamQueryValue("cver")
-        if name == "IOS_PRODUCER" { return iosProducer }
+        if name == "IOS_PRODUCER" { return iosProducer.at(version) }
         if name.hasPrefix("IOS") { return version == iosRecent.clientVersion ? iosRecent : ios }
-        if name == "ANDROID_VR" { return version == androidVRLegacy.clientVersion ? androidVRLegacy : androidVR }
+        if name == "ANDROID_VR" { return version == androidVRLegacy.clientVersion ? androidVRLegacy : androidVR.at(version) }
         if name == "ANDROID_MUSIC" { return androidMusic }
         if name.hasPrefix("ANDROID") { return android }
         if name.hasPrefix("TVHTML5") { return tvhtml5 }
         if name == "WEB_REMIX" { return webRemix }
         if name.hasPrefix("WEB") || name == "MWEB" { return web }
-        if name == "VISIONOS" { return visionOS(version: version) }
+        if name == "VISIONOS" { return visionOS.at(version) }
         return ios
     }
 
@@ -162,4 +170,11 @@ public struct StreamPlayerClient: Sendable, Hashable {
 
     static let wideRangeBytes: Int64 = 1024 * 1024
     static let narrowRangeBytes: Int64 = 512 * 1024
+}
+
+extension String {
+    /// Whether this is a version, digits and dots alone, that comes after `other`.
+    func isNewerVersion(than other: String) -> Bool {
+        wholeMatch(of: #/[0-9]+(\.[0-9]+)*/#) != nil && compare(other, options: .numeric) == .orderedDescending
+    }
 }
