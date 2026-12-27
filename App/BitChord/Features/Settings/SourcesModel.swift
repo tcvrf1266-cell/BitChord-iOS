@@ -191,8 +191,8 @@ struct AddonState: Equatable {
         /// Until when, as far as anyone knows.
         case atLimit(Date?)
         case down(Date?)
-        /// Songs are found, but the files they lead to don't open.
-        case filesRefused
+        /// Songs are found, but the files they lead to don't open, or some of them don't.
+        case filesRefused, someFilesRefused
     }
     let kind: Kind
     let allowance: AddonAllowance?
@@ -207,8 +207,8 @@ struct AddonState: Equatable {
             kind = .atLimit(activity.limitEnds)
         } else if let until = activity.downUntil {
             kind = .down(until)
-        } else if activity.filesRefused {
-            kind = .filesRefused
+        } else if activity.files != .open {
+            kind = activity.files == .allRefused ? .filesRefused : .someFilesRefused
         } else {
             switch health {
             case .unreachable: kind = .down(nil)
@@ -228,13 +228,17 @@ struct AddonState: Equatable {
         case .working: parts = [L10n.addonStateActive]
         case .atLimit(let until): parts = [L10n.addonStateLimited] + (until.map { [L10n.addonStateRetry(Self.time($0))] } ?? [])
         case .filesRefused: parts = [L10n.addonStateFilesRefused]
+        case .someFilesRefused: parts = [L10n.addonStateSomeFilesRefused]
         case .down(let until): parts = [L10n.addonStateDown] + (until.map { [L10n.addonStateRetry(Self.time($0))] } ?? [])
         }
-        if let allowance, kind == .working || kind == .filesRefused || allowance.isSpent {
+        if let allowance, kind == .working || activeButRefused || allowance.isSpent {
             parts.append(L10n.addonStateLeft(Self.count(allowance.remainingToday), Self.count(allowance.dailyLimit)))
         }
         return parts.joined(separator: " · ")
     }
+
+    /// It takes requests, whatever becomes of the files.
+    private var activeButRefused: Bool { kind == .filesRefused || kind == .someFilesRefused }
 
     /// Whole requests: a quarter of one left can't be spent on much.
     static func count(_ value: Double) -> String {

@@ -130,9 +130,12 @@ final class SourcesScreenModelTests: XCTestCase {
         let back = Date().addingTimeInterval(300)
         XCTAssertEqual(AddonState(health: .ok(detail: nil), activity: AddonActivity(downUntil: back)).text,
                        "\(L10n.addonStateDown) · \(L10n.addonStateRetry(AddonState.time(back)))")
-        let refusing = AddonActivity(allowance: AddonAllowance(remainingToday: 40, dailyLimit: 100), filesRefused: true)
+        let refusing = AddonActivity(allowance: AddonAllowance(remainingToday: 40, dailyLimit: 100), files: .allRefused)
         XCTAssertEqual(AddonState(health: .ok(detail: nil), activity: refusing).text,
                        "\(L10n.addonStateFilesRefused) · \(L10n.addonStateLeft("40", "100"))")
+        let half = AddonActivity(allowance: AddonAllowance(remainingToday: 40, dailyLimit: 100), files: .someRefused)
+        XCTAssertEqual(AddonState(health: .ok(detail: nil), activity: half).text,
+                       "\(L10n.addonStateSomeFilesRefused) · \(L10n.addonStateLeft("40", "100"))")
         XCTAssertEqual(AddonState(health: .rejected("HTTP 401"), activity: spent).text, L10n.addonStateRefused)
         // Off, or not an add-on: the row has no state line.
         var off = SourceConfig(id: "a", kind: .addon, label: "A", baseUrl: "https://a.test")
