@@ -2539,6 +2539,18 @@ enum L10n {
     static var autoEqFailed: String { tr("auto_eq_failed") }
     /// Couldn't load this correction, tap to try again
     static var autoEqApplyFailed: String { tr("auto_eq_apply_failed") }
+    /// Choose a file
+    static var autoEqFile: String { tr("auto_eq_file") }
+    /// A correction from AutoEq, squig.link, Equalizer APO or Poweramp
+    static var autoEqFileSubtitle: String { tr("auto_eq_file_subtitle") }
+    /// There is no correction to read in this file. It has to be a .txt from AutoEq, squig.link or Equalizer APO, or a .json preset from Poweramp.
+    static var autoEqFileFailed: String { tr("auto_eq_file_failed") }
+    /// Uses a correction you already have as a file instead of one from the list.
+    static var autoEqFileInfo: String { tr("auto_eq_file_info") }
+    /// Useful for headphones the list doesn't have, or for a correction you made or found on a forum. Any number of filters is read, then the curve they add up to is fitted to the equalizer's seven bands: close to the file, not identical.
+    static var autoEqFileInfoMore: String { tr("auto_eq_file_info_more") }
+    /// Look in the list first: if your headphones are there, you don't need a file.
+    static var autoEqFileInfoTip: String { tr("auto_eq_file_info_tip") }
     /// Corrections come from AutoEq (github.com/jaakkopasanen/AutoEq), measured by oratory1990, crinacle and others, and are fitted to the equalizer's seven bands: close to the original, not identical.
     static var autoEqFooter: String { tr("auto_eq_footer") }
     /// Tabs and sections

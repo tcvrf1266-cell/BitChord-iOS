@@ -9004,6 +9004,108 @@
         }
       }
     },
+    "auto_eq_file" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a file"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli un file"
+          }
+        }
+      }
+    },
+    "auto_eq_file_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A correction from AutoEq, squig.link, Equalizer APO or Poweramp"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una correzione di AutoEq, squig.link, Equalizer APO o Poweramp"
+          }
+        }
+      }
+    },
+    "auto_eq_file_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is no correction to read in this file. It has to be a .txt from AutoEq, squig.link or Equalizer APO, or a .json preset from Poweramp."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In questo file non c'è una correzione da leggere. Serve un .txt di AutoEq, squig.link o Equalizer APO, oppure un preset .json di Poweramp."
+          }
+        }
+      }
+    },
+    "auto_eq_file_info" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uses a correction you already have as a file instead of one from the list."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa una correzione che hai già in un file invece di una dell'elenco."
+          }
+        }
+      }
+    },
+    "auto_eq_file_info_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Useful for headphones the list doesn't have, or for a correction you made or found on a forum. Any number of filters is read, then the curve they add up to is fitted to the equalizer's seven bands: close to the file, not identical.\n\nIt sets the sliders of the Manual tab, so you can still adjust them, and it reaches your other devices with the rest of the equalizer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve per cuffie che l'elenco non ha, o per una correzione fatta da te o trovata in un forum. Legge qualsiasi numero di filtri, poi adatta la curva che ne risulta alle sette bande dell'equalizzatore: simile al file, non identica.\n\nImposta i cursori della scheda Manuale, quindi puoi comunque ritoccarli, e arriva agli altri tuoi dispositivi con il resto dell'equalizzatore."
+          }
+        }
+      }
+    },
+    "auto_eq_file_info_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look in the list first: if your headphones are there, you don't need a file."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerca prima nell'elenco: se le tue cuffie ci sono, il file non serve."
+          }
+        }
+      }
+    },
     "auto_eq_failed" : {
       "extractionState" : "manual",
       "localizations" : {
