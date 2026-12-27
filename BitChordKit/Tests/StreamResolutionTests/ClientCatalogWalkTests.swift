@@ -65,6 +65,37 @@ final class ClientCatalogWalkTests: XCTestCase {
         XCTAssertEqual(request.value(forHTTPHeaderField: "X-YouTube-Client-Name"), "28")
     }
 
+    func testTheProducerRequestCarriesItsDeviceAndNoSession() async throws {
+        let youtube = FakeYouTube()
+        try youtube.answerAsProducer()
+        let auth = FixedAuthProvider(session: StreamAuthSession(cookie: "SAPISID=secret; SID=x", authUser: "0"))
+        let stream = try found(await youtube.extractor(catalog: [.iosProducer], auth: auth)
+            .extract(videoId: video, selection: .playback(maxKbps: .max), skip: []))
+        XCTAssertEqual(stream.itag, 140)
+        XCTAssertEqual(stream.headers, StreamPlayerClient.iosProducer.mediaHeaders)
+        let request = try XCTUnwrap(youtube.playerRequests("IOS_PRODUCER").first)
+        XCTAssertEqual(request.url.host, "www.youtube.com")
+        XCTAssertEqual(request.header("X-YouTube-Client-Name"), "92")
+        XCTAssertNil(request.header("Origin"))
+        XCTAssertNil(request.header("Cookie"))
+        XCTAssertNil(request.header("Authorization"))
+        XCTAssertNotNil(request.header("X-Goog-Visitor-Id"), "without one, music is answered with the bot check")
+    }
+
+    /// Signed in, YouTube answers HTTP 400 unless the host asked is the one the request says it comes from.
+    func testSignedInWebRequestsGoToTheHostTheirOriginNames() throws {
+        let auth = StreamAuthSession(cookie: "SAPISID=secret; SID=x", authUser: "0")
+        for profile in StreamClientProfile.defaultCatalog where profile.sendsAuth {
+            let request = try InnerTubeStreamExtractor.playerRequest(
+                profile: profile, clientVersion: profile.clientVersion, videoId: video, visitorData: "CgVISITOR",
+                signatureTimestamp: 20717, auth: auth, poToken: nil, language: "en", cpn: "c", now: Date()
+            )
+            let host = try XCTUnwrap(request.url?.host)
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Origin"), "https://\(host)", profile.id)
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Origin"), "https://\(host)", profile.id)
+        }
+    }
+
     func testRefusedClientFallsThroughToTheNext() async throws {
         let youtube = FakeYouTube()
         youtube.answer("VISIONOS", status: "LOGIN_REQUIRED", reason: "Please sign in")
@@ -156,7 +187,7 @@ final class ClientCatalogWalkTests: XCTestCase {
         let outcome = await youtube.extractor(cipher: true).extract(videoId: video, selection: .playback(maxKbps: .max), skip: [])
         guard case .exhausted(let permanent, _, _) = outcome else { return XCTFail("\(outcome)") }
         XCTAssertEqual(permanent, .ageRestricted)
-        XCTAssertEqual(Set(youtube.playerRequests.map(\.client)), ["VISIONOS", "ANDROID_VR", "WEB_REMIX", "TVHTML5_SIMPLY", "MWEB"])
+        XCTAssertEqual(Set(youtube.playerRequests.map(\.client)), ["VISIONOS", "IOS_PRODUCER", "ANDROID_VR", "WEB_REMIX", "TVHTML5_SIMPLY", "MWEB"])
     }
 
     func testRemovedVideoNeedsEveryClientToSaySo() async {
@@ -229,7 +260,7 @@ final class ClientCatalogWalkTests: XCTestCase {
         youtube.answer("VISIONOS", status: "UNPLAYABLE", reason: "x")
         youtube.answer("ANDROID_VR", status: "UNPLAYABLE", reason: "x")
         _ = await youtube.extractor(cipher: false).extract(videoId: video, selection: .playback(maxKbps: .max), skip: [])
-        XCTAssertEqual(Set(youtube.playerRequests.map(\.client)), ["VISIONOS", "ANDROID_VR"])
+        XCTAssertEqual(Set(youtube.playerRequests.map(\.client)), ["VISIONOS", "IOS_PRODUCER", "ANDROID_VR"])
     }
 
     /// Only web identities take the session; device clients are sent none.

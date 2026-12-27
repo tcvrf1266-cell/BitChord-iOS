@@ -76,7 +76,8 @@ extension AudioPlayerEngine {
         let generation = swapGeneration
         let deck = standby
         swapTask = Task { [weak self] in
-            guard let self else { return }
+            // Dropped before it began: the standby deck may already be somebody else's.
+            guard !Task.isCancelled, let self else { return }
             let started = ContinuousClock.now
             let crossed = await self.crossOver(to: item, on: deck, replacing: replacing, offset: contentOffset)
             guard !Task.isCancelled, self.swapGeneration == generation else { return }
@@ -102,11 +103,14 @@ extension AudioPlayerEngine {
     }
 
     /// Drops a swap in flight (for a new one, a load, a stop): the standby deck it held is emptied
-    /// and the session deck back at full volume, whatever point the crossover had reached.
+    /// and the session deck back at full volume, whatever point the crossover had reached. All of the
+    /// clearing up is here: the dropped swap itself resumes later, when either deck may be playing
+    /// something else, and leaves them alone (the case found in K007-K/BitChord 8722bf0).
     func cancelSwap() {
         guard let task = swapTask else { return }
         task.cancel()
         swapTask = nil
+        standby.player.automaticallyWaitsToMinimizeStalling = true
         standby.retire(rate: rate)
         active.volume = 1
     }
@@ -205,8 +209,9 @@ extension AudioPlayerEngine {
         // when the session is, whatever each deck's or the route's latency. Timed off the measured
         // latency instead, a copy that took longer to sound (a Bluetooth route) came in behind the
         // playhead and a moment was heard twice. A playlist starts the old way.
-        // Stall-waiting, which a synchronized start has to switch off, is back on however this ends.
-        defer { deck.player.automaticallyWaitsToMinimizeStalling = true }
+        // Stall-waiting, which a synchronized start has to switch off, is back on however this ends
+        // (`cancelSwap` sees to it for a dropped swap, which must not touch the decks any more).
+        defer { if !Task.isCancelled { deck.player.automaticallyWaitsToMinimizeStalling = true } }
         let inStep = deck.start(inStepWith: session, at: cue, margin: Self.swapSyncMargin)
         if !inStep {
             // Timed off the measured latency, as before, not the scheduling lead the trigger allows.
@@ -220,7 +225,7 @@ extension AudioPlayerEngine {
         let sounding = ContinuousClock.now + .seconds(1) + .seconds(max(cue - session.position, 0) / Double(rate))
         while !(deck.isPlaying && deck.position > cue + offset) {
             guard ContinuousClock.now < sounding, stillOn(), (try? await Task.sleep(for: .milliseconds(5))) != nil else {
-                deck.pause()
+                if !Task.isCancelled { deck.pause() }
                 return false
             }
         }
@@ -233,7 +238,6 @@ extension AudioPlayerEngine {
             + (inStep ? "started in step by the host clock" : "started by the measured latency")
             + (offset != 0 ? ", its audio \(Int((offset * 1_000).rounded()))ms along its own timeline" : ""), about: entry.item.trackID)
         logClock("the swap's crossover", on: deck)
-        defer { session.volume = 1 }
         // Equal gain, not equal power: the two copies are the same recording in step, so their
         // signals add coherently. Equal power (0.71 + 0.71 at the middle) made the middle of the
         // crossover about 3 dB louder than either copy, a bump heard as a jolt; equal gain keeps
@@ -244,9 +248,12 @@ extension AudioPlayerEngine {
             deck.volume = progress
             session.volume = 1 - progress
             guard (try? await Task.sleep(for: .seconds(Self.swapFade / Double(steps)))) != nil, stillOn() else {
-                // Whoever interrupted (a skip, a stop, another swap) has the decks now; the copy
-                // goes quiet and the session deck, whatever it holds, back to full volume.
-                deck.pause()
+                // Paused, or sought: the copy goes quiet and the session deck back to full volume. A
+                // dropped swap leaves both as `cancelSwap`, and whoever has them now, set them.
+                if !Task.isCancelled {
+                    deck.pause()
+                    session.volume = 1
+                }
                 return false
             }
         }
@@ -255,6 +262,7 @@ extension AudioPlayerEngine {
         lastSwap = (skew, inStep)
         deck.volume = 1
         session.retire(rate: rate)
+        session.volume = 1
         updateAdvancePolicy()
         itemBecameCurrent(entry.item, reason: .requested)
         recovery.itemBecameAudible(entry.item.id)

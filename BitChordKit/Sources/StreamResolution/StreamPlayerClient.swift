@@ -53,6 +53,12 @@ public struct StreamPlayerClient: Sendable, Hashable {
         userAgent: "com.google.ios.youtube/21.29.1 (iPhone16,2; U; CPU iOS 18_5 like Mac OS X;)"
     )
 
+    static let iosProducer = StreamPlayerClient(
+        clientName: "IOS_PRODUCER",
+        clientVersion: "0.147.945",
+        userAgent: "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+    )
+
     static let android = StreamPlayerClient(
         clientName: "ANDROID",
         clientVersion: "21.26.364",
@@ -123,6 +129,7 @@ public struct StreamPlayerClient: Sendable, Hashable {
               let name = url.streamQueryValue("c")?.uppercased()
         else { return ios }
         let version = url.streamQueryValue("cver")
+        if name == "IOS_PRODUCER" { return iosProducer }
         if name.hasPrefix("IOS") { return version == iosRecent.clientVersion ? iosRecent : ios }
         if name == "ANDROID_VR" { return version == androidVRLegacy.clientVersion ? androidVRLegacy : androidVR }
         if name == "ANDROID_MUSIC" { return androidMusic }
