@@ -116,6 +116,47 @@ final class RemoteCommandTests: EngineTestCase {
 /// What the lock screen, Control Center and CarPlay show.
 @MainActor
 final class NowPlayingInfoTests: EngineTestCase {
+    func testTheAppATapOpensIsNamedOncePerSongAndPlay() {
+        var asked = 0
+        var parent = NowPlayingParent {
+            asked += 1
+            return asked > 1 // the system isn't ready the first time
+        }
+        parent.update(hasItem: false)
+        XCTAssertEqual(asked, 0, "nothing plays, nothing to open")
+        parent.update(hasItem: true)
+        parent.update(hasItem: true)
+        XCTAssertEqual(asked, 2, "asked again until it took")
+        parent.update(hasItem: true)
+        XCTAssertEqual(asked, 2, "not at every progress update")
+        parent.update(isPlaying: true)
+        parent.update(hasItem: true)
+        parent.update(isPlaying: true)
+        parent.update(hasItem: true)
+        XCTAssertEqual(asked, 3, "again when playback starts, once")
+        parent.forget()
+        parent.update(hasItem: true)
+        XCTAssertEqual(asked, 4, "again after a media services reset")
+        parent.update(hasItem: false)
+        parent.update(hasItem: true)
+        XCTAssertEqual(asked, 5, "again for a song after a silence")
+    }
+
+    #if os(iOS) && !targetEnvironment(macCatalyst)
+    /// The private calls themselves: found, and safe to make.
+    func testTheSystemTakesTheNameOfTheAppATapOpens() throws {
+        XCTAssertNotNil(NowPlayingParent.system, "this iOS has the two calls")
+        let center = SystemNowPlayingCenter()
+        defer { center.publish(nil) }
+        center.publish([MPMediaItemPropertyTitle: "Tap"])
+        center.publishPlaybackState(isPlaying: true, hasItem: true)
+        center.publish([MPMediaItemPropertyTitle: "Tap"])
+        center.mediaServicesWereReset()
+        center.publish([MPMediaItemPropertyTitle: "Tap"])
+        XCTAssertEqual(MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPMediaItemPropertyTitle] as? String, "Tap")
+    }
+    #endif
+
     func testTheInfoDescribesTheItemAndItsProgress() async throws {
         let url = try ToneFile.tone(4, in: directory, name: "np-info")
         let item = PlayableItem(id: "np-1", title: "Song Title", artist: "The Artist", album: "The Album", source: .file(url))
@@ -403,6 +444,8 @@ final class AudioSessionEventTests: EngineTestCase {
         let before = h.engine.deck(.a).player
         h.engine.handleAudioSessionEvent(.mediaServicesReset)
         XCTAssertFalse(h.engine.deck(.a).player === before, "new players")
+        XCTAssertEqual(h.nowPlaying.resets, 1, "Now Playing is told, so that a tap still opens the app")
+        XCTAssertNotNil(h.nowPlaying.info, "and keeps showing the song")
         XCTAssertEqual(h.engine.currentItem?.id, item.id)
         await waitUntil("playing again") { h.engine.isPlaying }
         XCTAssertGreaterThan(h.engine.position, 0.9, "from where it was, not from the top")
