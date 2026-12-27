@@ -1,6 +1,9 @@
 import AVFoundation
 import MediaToolbox
 import os
+#if targetEnvironment(macCatalyst)
+import CoreAudio // Where the Mac keeps UnsafeMutableAudioBufferListPointer.
+#endif
 
 /// One deck's processor, shared by every tap on that deck, with the bookkeeping that serialises
 /// preparation onto the render thread.
@@ -52,6 +55,8 @@ final class TapContext: @unchecked Sendable {
     private var maximumFrames = 0
     private var framesProcessed = 0
     private var nextStart: Double?
+    /// An Automix loop mix this item's audio is being spliced with, if any.
+    private var loopSplice: LoopMixSplice?
 
     init(item: PlayableItem, loudnessDb: Double?, binding: DeckProcessorBinding, silence: LiveSilenceDetector) {
         self.item = item
@@ -71,6 +76,19 @@ final class TapContext: @unchecked Sendable {
         os_unfair_lock_lock(&lock)
         defer { os_unfair_lock_unlock(&lock) }
         return format
+    }
+
+    /// Splices this item with a loop mix from the next buffer on; nil takes it back to the song alone.
+    func setLoopSplice(_ splice: LoopMixSplice?) {
+        os_unfair_lock_lock(&lock)
+        loopSplice = splice
+        os_unfair_lock_unlock(&lock)
+    }
+
+    var currentLoopSplice: LoopMixSplice? {
+        os_unfair_lock_lock(&lock)
+        defer { os_unfair_lock_unlock(&lock) }
+        return loopSplice
     }
 
     fileprivate func prepare(maxFrames: Int, asbd: AudioStreamBasicDescription) {
@@ -113,10 +131,16 @@ final class TapContext: @unchecked Sendable {
         }
         nextStart = start + span
         framesProcessed += frames
+        let splice = loopSplice
         os_unfair_lock_unlock(&lock)
 
         guard let format else { return }
         let buffers = UnsafeMutableAudioBufferListPointer(list)
+        // Ahead of the DSP chain, so the listener's EQ and the normalization gain apply to the mix
+        // exactly as to the song it stands in for.
+        if let splice {
+            splice.apply(buffers, frames: frames, format: format, itemFrame: Int((start * format.sampleRate).rounded()))
+        }
         if format.isFloat, let processor = binding.processor {
             if binding.claim(by: self, format: format) {
                 processor.prepare(format: format, maximumFrames: max(maxFrames, frames))
@@ -124,6 +148,7 @@ final class TapContext: @unchecked Sendable {
             }
             let timing = AudioTapTiming(
                 sourceFramePosition: reported ? Int64((start * format.sampleRate).rounded()) : nil,
+                sourceFrameCount: reported ? Int64((span * format.sampleRate).rounded()) : nil,
                 isEndOfStream: endOfStream
             )
             processor.process(buffers, frameCount: frames, format: format, timing: timing)

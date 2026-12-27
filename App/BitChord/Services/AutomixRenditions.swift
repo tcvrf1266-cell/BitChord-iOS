@@ -40,9 +40,11 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
 
     let cache: AudioStreamCache
     let linkDirectory: URL
-    /// A byte source for YouTube's own copy of a video id, for fetching an analysis head. Nil
+    /// A byte source for YouTube's own copy under a cache key, for fetching an analysis head. Nil
     /// leaves ``requestAnalysisHead(for:)`` a no-op.
-    private let headSource: (@Sendable (String) -> (any AudioRangeDataSource)?)?
+    private let headSource: (@Sendable (AudioCacheKey) -> (any AudioRangeDataSource)?)?
+    /// The entry that opening goes into: YouTube's copy at the quality asked for now.
+    private let headKey: @Sendable (String) -> AudioCacheKey
     /// The cache key the player's own copy of a video id resolves to right now, if the app knows.
     private let playingKey: (@Sendable (String) -> String?)?
     private let now: @Sendable () -> Date
@@ -68,13 +70,15 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
     init(
         cache: AudioStreamCache,
         linkDirectory: URL = AudioCacheRenditions.defaultLinkDirectory,
-        headSource: (@Sendable (String) -> (any AudioRangeDataSource)?)? = nil,
+        headSource: (@Sendable (AudioCacheKey) -> (any AudioRangeDataSource)?)? = nil,
+        headKey: @escaping @Sendable (String) -> AudioCacheKey = { .youtube(videoId: $0) },
         playingKey: (@Sendable (String) -> String?)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.cache = cache
         self.linkDirectory = linkDirectory
         self.headSource = headSource
+        self.headKey = headKey
         self.playingKey = playingKey
         self.now = now
         try? FileManager.default.createDirectory(at: linkDirectory, withIntermediateDirectories: true)
@@ -114,10 +118,11 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
     func requestAnalysisHead(for uri: URL) {
         guard let trackID = Self.trackID(of: uri), let headSource else { return }
         guard lock.withLock({ headsAsked.insert(trackID).inserted }) else { return }
-        guard let source = headSource(trackID) else { return }
+        let key = headKey(trackID)
+        guard let source = headSource(key) else { return }
         let cache = self.cache
         Task.detached(priority: .utility) {
-            await cache.requestAnalysisHead(for: .youtube(videoId: trackID), source: source)
+            await cache.requestAnalysisHead(for: key, source: source)
         }
     }
 

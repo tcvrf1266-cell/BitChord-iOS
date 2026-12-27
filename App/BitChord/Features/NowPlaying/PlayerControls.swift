@@ -1,4 +1,5 @@
 import BitChordCore
+import Connect
 import MediaPlayer
 import PlaybackPolicy
 import SwiftUI
@@ -118,13 +119,20 @@ struct PlayerScrubberView: View {
     let scrub: PlayerScrub
     var loading = false
     var badge: PlaybackQualityBadge?
+    /// What a quality upgrade is doing, in its place while it works.
+    var upgrade: PlayerUpgradeLine?
+    /// The stream in plain words where no badge is drawn.
+    var caption: String?
+    /// Tapping the line between the timestamps: the quality panel.
+    var onQualityTap: (() -> Void)?
 
     @Environment(PlayerController.self) private var player
+    @Environment(AppSettings.self) private var settings
 
     var body: some View {
         let duration = max(player.duration, 0)
         let shown = scrub.shown(position: player.position, duration: duration)
-        let labels = PlayerTime.labels(fraction: shown, duration: duration)
+        let labels = PlayerTime.labels(fraction: shown, duration: duration, showTotal: settings.showTotalDuration)
         let window = scrub.scrubbing ? nil : player.engine.transitionWindow.map { $0.start...$0.end }
         VStack(spacing: 0) {
             PlayerThinSlider(
@@ -149,15 +157,31 @@ struct PlayerScrubberView: View {
                 }
                 .font(.caption.weight(.medium).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.55))
-                if let badge {
-                    PlayerQualityBadgeView(badge: badge)
-                        .padding(.horizontal, 44)
+                Group {
+                    if let upgrade {
+                        PlayerUpgradeLineView(line: upgrade)
+                    } else if let badge {
+                        PlayerQualityBadgeView(badge: badge)
+                    } else if let caption {
+                        Text(caption)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.35))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
                 }
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+                .onTapGesture { onQualityTap?() }
+                .padding(.vertical, -6)
+                .padding(.horizontal, 44)
+                .transition(.opacity)
             }
+            .animation(.easeInOut(duration: 0.25), value: upgrade)
             .offset(y: -9)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(badge.map { "\(L10n.nowPlaying), \($0.playerLabel)" } ?? L10n.nowPlaying)
+        .accessibilityLabel((upgrade?.text ?? badge?.playerLabel).map { "\(L10n.nowPlaying), \($0)" } ?? L10n.nowPlaying)
         .accessibilityValue("\(labels.elapsed), \(labels.remaining)")
         .accessibilityAdjustableAction { direction in
             let step: TimeInterval = 10
@@ -168,9 +192,52 @@ struct PlayerScrubberView: View {
         .onChange(of: player.position) { _, position in
             scrub.positionDidChange(position, duration: duration)
         }
-        .onChange(of: player.currentSong?.id) {
+        .onChange(of: player.currentSong.map { "\($0.id)|\($0.videoId)" } ?? "") {
             scrub.trackDidChange()
         }
+    }
+}
+
+/// A quality upgrade in words, where the badge sits: what it is doing now ("Downloading FLAC ·
+/// 45%"), or for a moment how it ended short of a swap ("FLAC ready for the next play").
+struct PlayerUpgradeLine: Equatable {
+    var text: String
+    /// How much of the copy is on disk, while it downloads.
+    var fraction: Double?
+    /// Still at work (the arrow pulses), or a closing word.
+    var working: Bool
+}
+
+struct PlayerUpgradeLineView: View {
+    let line: PlayerUpgradeLine
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ZStack {
+                if let fraction = line.fraction {
+                    Circle().stroke(.white.opacity(0.18), lineWidth: 1.6)
+                    Circle()
+                        .trim(from: 0, to: max(0.02, fraction))
+                        .stroke(.white.opacity(0.7), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.easeOut(duration: 0.4), value: fraction)
+                }
+                Image(systemName: line.working ? "arrow.up" : "checkmark")
+                    .font(.system(size: line.fraction == nil ? 10 : 6.5, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .symbolEffect(.pulse, options: .repeating, isActive: line.working && line.fraction == nil && !reduceMotion)
+            }
+            .frame(width: 12, height: 12)
+            Text(line.text)
+                .font(.caption.weight(.medium).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.55))
+                .contentTransition(.numericText())
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -341,6 +408,44 @@ struct PlayerVolumeRow: View {
     }
 }
 
+/// The same row for another device's volume, which BitChord sets itself.
+struct PlayerRemoteVolumeRow: View {
+    let speaker: ConnectSpeaker
+    var onDraggingChange: (Bool) -> Void = { _ in }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "speaker.fill").accessibilityHidden(true)
+            ConnectVolumeSlider(speaker: speaker, onDraggingChange: onDraggingChange)
+            Image(systemName: "speaker.wave.3.fill").accessibilityHidden(true)
+        }
+        .font(.footnote)
+        .foregroundStyle(.white.opacity(0.5))
+        .accessibilityElement(children: .contain)
+    }
+}
+
+#if targetEnvironment(macCatalyst)
+/// A Mac's app has a volume of its own beside the system's (``MacVolume``).
+struct PlayerSystemVolumeSlider: View {
+    var onDraggingChange: (Bool) -> Void = { _ in }
+    private let volume = MacVolume.shared
+
+    var body: some View {
+        PlayerThinSlider(value: volume.level) { level in
+            onDraggingChange(true)
+            volume.set(level)
+        } onEnd: {
+            onDraggingChange(false)
+        } onCancel: {
+            onDraggingChange(false)
+        }
+        .accessibilityElement()
+        .accessibilityValue(volume.level.formatted(.percent.precision(.fractionLength(0))))
+        .accessibilityAdjustableAction { volume.step($0 == .increment ? 1 : -1) }
+    }
+}
+#else
 struct PlayerSystemVolumeSlider: UIViewRepresentable {
     /// A finger landed on the bar (true) or let go of it (false).
     var onDraggingChange: (Bool) -> Void = { _ in }
@@ -415,6 +520,7 @@ final class CentredVolumeView: MPVolumeView {
         rect.offsetBy(dx: 0, dy: bounds.midY - rect.midY)
     }
 }
+#endif
 
 // MARK: - Round glyphs
 
@@ -555,7 +661,63 @@ struct PlayerActionRow: View {
                 Haptics.shared.play(.tap)
                 onParty()
             }
+            BestPartSegment()
         }
+    }
+}
+
+/// Android 1.10's Best Part button, as the last segment of the controls' capsule rather than a
+/// chip on the artwork (where it covered the cover): the same glyph weight and colour as the
+/// segments beside it, and where it jumps to. Shown while the playhead is before the song's most
+/// replayed stretch, gone once that stretch has been heard (or skipped to), and never for a song
+/// whose best part is only a guess. Tapping seeks there.
+private struct BestPartSegment: View {
+    @Environment(PlayerController.self) private var player
+    @Environment(AppModel.self) private var app
+    @Environment(AppSettings.self) private var settings
+
+    @State private var heat: Heatmap?
+    @State private var heard = false
+
+    var body: some View {
+        let song = player.currentSong
+        let start = song.flatMap(startMs(for:))
+        let positionMs = Int64(player.position * 1000)
+        let ahead = start.map { positionMs < $0 - BestPart.aheadSlackMs } ?? false
+        let reaching = start.map { positionMs >= $0 - BestPart.aheadSlackMs && positionMs <= $0 + BestPart.heardWindowMs } ?? false
+        let visible = settings.showBestPart && start != nil && ahead && !heard && !player.engine.isSmartMixInProgress
+        // Always in the capsule, empty while there's nothing to offer, so the heatmap is fetched
+        // for each song whether or not the segment is showing.
+        HStack(spacing: 0) {
+            if visible, let start {
+                PillDivider()
+                PillSegment(symbol: "flame", highlighted: false, width: 80, trailing: BestPart.clock(start),
+                            label: L10n.bestPartDescription) {
+                    Haptics.shared.play(.select)
+                    heard = true
+                    player.seek(to: TimeInterval(start) / 1000)
+                }
+                .accessibilityIdentifier("nowPlaying.bestPart")
+                .transition(.opacity.combined(with: .move(edge: .trailing)))
+            }
+        }
+        .animation(.spring(response: 0.32, dampingFraction: 0.86), value: visible)
+        .onChange(of: reaching) { _, now in if now { heard = true } }
+        .task(id: song?.videoId) {
+            heard = false
+            heat = nil
+            guard let song, settings.showBestPart, song.localUri == nil else { return }
+            heat = await BestPartStore.shared.heatmap(for: song.videoId)
+        }
+    }
+
+    /// Where to seek, or nil when nothing better than a fixed guess is known (Android's
+    /// `bestPartMs`, which drops the fallback).
+    private func startMs(for song: Song) -> Int64? {
+        let durationMs = Int64(max(player.duration, 0) * 1000)
+        let lines = app.currentLyrics.trackId == song.videoId ? (app.currentLyrics.session.lines ?? []) : []
+        let pick = BestPart.pick(heat, lines: lines, durationMs: durationMs)
+        return pick.source == .fallback ? nil : pick.startMs
     }
 }
 

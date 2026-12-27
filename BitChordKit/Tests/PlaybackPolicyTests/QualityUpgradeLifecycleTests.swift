@@ -30,6 +30,13 @@ final class QualityUpgradeLifecycleTests: XCTestCase {
         Streams.make("aac.saavncdn.com", codec: "aac", kbps: 320, durationSeconds: duration, sourceConfigId: source)
     }
 
+    /// `stream` as the second look hands it back: noted with what was asked for.
+    private func answer(_ stream: ResolvedStream) -> ResolvedStream {
+        var answer = stream
+        answer.askedFor = StreamRequest(tier: .lossless)
+        return answer
+    }
+
     // MARK: Becoming a candidate
 
     func testSettlingForLessMarksTheTrackPendingAndLightsTheBadge() {
@@ -91,7 +98,7 @@ final class QualityUpgradeLifecycleTests: XCTestCase {
         let found = await upgrade.lookAgain(id, playingDurationSec: 143)
 
         // 320 − 141 clears the 96 kbps bar: the measured floor is what makes a lossy upgrade possible.
-        XCTAssertEqual(found, aac320())
+        XCTAssertEqual(found, answer(aac320()))
         XCTAssertTrue(stats.isRacing(id), "a yes leaves the badge up until the swap lands")
     }
 
@@ -117,7 +124,7 @@ final class QualityUpgradeLifecycleTests: XCTestCase {
 
         let found = await upgrade.lookAgain(id, playingDurationSec: 143)
 
-        XCTAssertEqual(found, late)
+        XCTAssertEqual(found, answer(late))
         XCTAssertTrue(search.calls.isEmpty, "no second search when the first one's answer is good")
         XCTAssertFalse(upgrade.isPending(id))
     }
@@ -222,7 +229,7 @@ final class QualityUpgradeLifecycleTests: XCTestCase {
         search.candidates = [aac320()]
         upgrade.settledForLess(id, target: target, playing: opus)
         let first = await upgrade.lookAgain(id, playingDurationSec: 143)
-        XCTAssertEqual(first, aac320())
+        XCTAssertEqual(first, answer(aac320()))
         stats.onLosslessRaceEnd(id) // the swap landed
 
         XCTAssertTrue(upgrade.continueAfterLossySwap(id))
@@ -233,7 +240,7 @@ final class QualityUpgradeLifecycleTests: XCTestCase {
         search.candidates = [aac320(), flac()]
         let second = await upgrade.lookAgain(id, playingDurationSec: 143)
 
-        XCTAssertEqual(second, flac(), "JioSaavn is now unchanged against its own floor and the FLAC wins")
+        XCTAssertEqual(second, answer(flac()), "JioSaavn is now unchanged against its own floor and the FLAC wins")
         XCTAssertEqual(search.calls.last?.servedBy, "jiosaavn")
         // The sources weigh candidates against the same floor: the swapped-in 320, not the Opus.
         XCTAssertEqual(search.calls.map(\.playing), [opus, aac320().format] as [StreamFormat?])
@@ -328,10 +335,12 @@ final class QualityUpgradeLifecycleTests: XCTestCase {
 
     // MARK: The ceiling
 
-    /// Wi-Fi's lossless ceiling, then High on cellular: High pays for JioSaavn but not an add-on.
+    /// Wi-Fi's lossless ceiling, then High on cellular: High pays for a compressed copy, an
+    /// add-on's included, but not for a FLAC.
     func testTheCeilingInForceDecidesWhichSourcesAStreamMayComeFrom() {
         let high = QualityUpgrade(search: search, requestForNow: { .playback(.high) }, streamChoice: StreamChoice(), nerdStats: stats)
         XCTAssertFalse(high.permitsForPlayback(flac()), "an add-on's FLAC")
+        XCTAssertTrue(high.permitsForPlayback(Streams.make("cdn.addon.test", codec: "aac", kbps: 256, origin: .addon)), "its AAC")
         XCTAssertTrue(high.permitsForPlayback(Streams.make("aac.saavncdn.com", codec: "aac", kbps: 320, origin: .jioSaavn)))
         XCTAssertTrue(high.permitsForPlayback(Streams.youTubeOpus), "YouTube is permitted on every rung")
         XCTAssertTrue(upgrade.permitsForPlayback(flac()), "lossless pays for everything")
@@ -408,5 +417,96 @@ final class QualityUpgradeLifecycleTests: XCTestCase {
         XCTAssertTrue(QualityUpgrade.sameRecording(candidateSec: 165, playingSec: 163))
         XCTAssertFalse(QualityUpgrade.sameRecording(candidateSec: 166, playingSec: 163))
         XCTAssertFalse(QualityUpgrade.sameRecording(candidateSec: nil, playingSec: 163), "an unverifiable length is not one that agrees")
+    }
+
+    // MARK: A raised ceiling
+
+    /// The request in force, changed mid-test.
+    private final class Asking: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: StreamRequest
+        init(_ quality: AudioQuality) { value = .playback(quality) }
+        var request: StreamRequest { lock.withLock { value } }
+        func ask(_ quality: AudioQuality) { lock.withLock { value = .playback(quality) } }
+    }
+
+    private func upgrade(asking: Asking) -> QualityUpgrade {
+        QualityUpgrade(search: search, requestForNow: { asking.request }, streamChoice: StreamChoice(), nerdStats: stats)
+    }
+
+    /// "Nothing better" under High says nothing about Lossless, and going down and up again after
+    /// Lossless has had its answer asks nobody twice.
+    func testAVerdictStandsOnlyForWhatWasAsked() async {
+        let asking = Asking(.high)
+        let upgrade = upgrade(asking: asking)
+        XCTAssertTrue(upgrade.adoptUnresolved(id, uri: uri, target: target, playingMime: "audio/mp4a-latm", playing: opus))
+        _ = await upgrade.lookAgain(id, playingDurationSec: 143)
+        XCTAssertFalse(upgrade.couldStillUpgrade(id, uri: uri), "High has its answer")
+
+        asking.ask(.lossless)
+        XCTAssertTrue(upgrade.couldStillUpgrade(id, uri: uri), "Lossless was never asked for")
+        XCTAssertTrue(upgrade.adoptUnresolved(id, uri: uri, target: target, playingMime: "audio/mp4a-latm", playing: opus))
+        _ = await upgrade.lookAgain(id, playingDurationSec: 143)
+        XCTAssertFalse(upgrade.couldStillUpgrade(id, uri: uri))
+
+        asking.ask(.high)
+        XCTAssertFalse(upgrade.couldStillUpgrade(id, uri: uri))
+        asking.ask(.lossless)
+        XCTAssertFalse(upgrade.couldStillUpgrade(id, uri: uri), "a connection that comes and goes doesn't search every time")
+        XCTAssertEqual(search.calls.count, 2)
+    }
+
+    func testACopyFoundUnderHighIsOutgrownByLosslessUntilTheSourcesAnswer() async {
+        let asking = Asking(.high)
+        let upgrade = upgrade(asking: asking)
+        var playing = aac320(source: "addon-1")
+        playing.askedFor = asking.request
+        XCTAssertFalse(upgrade.isOutgrown(playing, for: id))
+
+        asking.ask(.lossless)
+        XCTAssertTrue(upgrade.isOutgrown(playing, for: id))
+        var lossless = flac()
+        lossless.askedFor = .playback(.high)
+        XCTAssertFalse(upgrade.isOutgrown(lossless, for: id), "nothing is better than lossless")
+        XCTAssertFalse(upgrade.isOutgrown(aac320(), for: id), "a copy nobody noted the request of is left alone")
+
+        upgrade.settledForLess(id, target: target, playing: playing.format)
+        _ = await upgrade.lookAgain(id, playingDurationSec: 143)
+        XCTAssertFalse(upgrade.isOutgrown(playing, for: id), "asked, whatever the answer")
+    }
+
+    func testARefusedTrackIsNeverOutgrown() {
+        let asking = Asking(.high)
+        let upgrade = upgrade(asking: asking)
+        var playing = aac320()
+        playing.askedFor = asking.request
+        asking.ask(.lossless)
+        upgrade.refuseUpgrades(id)
+        XCTAssertFalse(upgrade.isOutgrown(playing, for: id))
+    }
+
+    /// A lossy copy shelved under High would otherwise be proved back in ahead of the search.
+    func testARaisedCeilingDropsALossyShelvedCopyAndKeepsALosslessOne() {
+        let asking = Asking(.high)
+        let upgrade = upgrade(asking: asking)
+        var lossy = aac320()
+        lossy.askedFor = asking.request
+        upgrade.shelve("lossy", stream: lossy)
+        upgrade.shelve("lossless", stream: flac())
+
+        asking.ask(.lossless)
+        upgrade.onCeilingRaised()
+
+        XCTAssertNil(upgrade.shelved("lossy"))
+        XCTAssertNotNil(upgrade.shelved("lossless"))
+    }
+
+    /// Medium and Low both go to YouTube alone: moving between them asks no source anything.
+    func testWhatCountsAsAskingForMore() {
+        XCTAssertTrue(StreamRequest.playback(.lossless).asksMore(than: .playback(.high)))
+        XCTAssertTrue(StreamRequest.playback(.high).asksMore(than: .playback(.medium)))
+        XCTAssertFalse(StreamRequest.playback(.medium).asksMore(than: .playback(.low)))
+        XCTAssertFalse(StreamRequest.playback(.high).asksMore(than: .playback(.lossless)))
+        XCTAssertFalse(StreamRequest.playback(.lossless).asksMore(than: .playback(.lossless)))
     }
 }

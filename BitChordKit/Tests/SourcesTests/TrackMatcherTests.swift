@@ -86,6 +86,19 @@ final class TrackMatcherTests: XCTestCase {
         XCTAssertTrue(matches(song("Creep (Live)", "Radiohead"), "Creep [Live]", "Radiohead"))
     }
 
+    /// One song recorded in two languages shares title, artist, album and length: only the label
+    /// tells them apart (K007-K 6e697b2c).
+    func testRefusesTheSameSongInAnotherLanguage() {
+        XCTAssertFalse(matches(song("Song (Spanish Version)", "Laura Pausini"), "Song (Italian Version)", "Laura Pausini"))
+        XCTAssertFalse(matches(song("Song (Versione Spagnola)", "Laura Pausini"), "Song", "Laura Pausini"))
+        XCTAssertFalse(matches(song("Song", "Laura Pausini"), "Song - en Español", "Laura Pausini"))
+        XCTAssertTrue(matches(song("Song [Versione Spagnola]", "Laura Pausini"), "Song (Spanish Version)", "Laura Pausini"))
+        // A language in a name or a title is no label.
+        XCTAssertTrue(matches(song("Song", "English Teacher"), "English Teacher - Song", "English Teacher"))
+        XCTAssertTrue(matches(song("L'italiano", "Toto Cutugno"), "Toto Cutugno - L'italiano", "Toto Cutugno"))
+        XCTAssertEqual(TrackMatcher.queries(TrackMatcher.Target("Song (Spanish Version)", "")), ["song spanish version"])
+    }
+
     func testTreatsAnAlbumOrRadioVersionAsThePlainTrack() {
         XCTAssertTrue(matches(song("Africa", "Toto"), "Africa (Album Version)", "Toto"))
         XCTAssertTrue(matches(song("Clocks", "Coldplay"), "Clocks (Radio Edit)", "Coldplay"))
@@ -296,5 +309,25 @@ final class TrackMatcherTests: XCTestCase {
         XCTAssertFalse(SourceResolver.sameRecordingAs(jioSaavnCandidate, youtubeVideoRuntime))
         XCTAssertTrue(SourceResolver.sameRecordingAs(jioSaavnCandidate, catalogue.durationSec))
         XCTAssertTrue(TrackMatcher.withinSeconds(song("Sao Paulo", "The Weeknd, Anitta", "5:02"), catalogue, 2))
+    }
+
+    // MARK: TrackMatcherAccentsTest (Android 1.10.1, #1179)
+
+    func testATurkishTitleMatchesItsUnaccentedUpload() {
+        XCTAssertTrue(TrackMatcher.matches(song("Simarik", "Tarkan"), title: "Şımarık", artist: "Tarkan"))
+        XCTAssertTrue(TrackMatcher.matches(song("Şımarık", "Tarkan"), title: "Simarik", artist: "Tarkan"))
+    }
+
+    func testAnAccentedArtistMatchesItsUnaccentedSpelling() {
+        XCTAssertTrue(TrackMatcher.matches(song("Nilüfer", "Muslum Gurses"), title: "Nilüfer", artist: "Müslüm Gürses"))
+    }
+
+    func testADifferentTitleStillDoesNotMatch() {
+        XCTAssertFalse(TrackMatcher.matches(song("Kuzu Kuzu", "Tarkan"), title: "Şımarık", artist: "Tarkan"))
+    }
+
+    /// Hindi vowel signs are combining marks; they tell these two words apart.
+    func testOtherScriptsKeepTheirMarks() {
+        XCTAssertNotEqual(TrackMatcher.foldLatin("दिल"), TrackMatcher.foldLatin("दल"))
     }
 }

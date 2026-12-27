@@ -816,6 +816,16 @@ final class LockedCounter: @unchecked Sendable {
 
 /// What a download does when the network isn't really there.
 final class DownloadNetworkFailureTests: XCTestCase {
+    /// A song is fetched in pieces, and only its first has a known opening: a later one starting
+    /// with `<` is audio, unless the server says it is a page.
+    func testALaterPieceStartingWithAnAngleBracketIsNotAWebPage() throws {
+        let file = try makeTemporaryDirectory().appending(path: "piece")
+        try Data([0x3C, 0x68, 0x01, 0xFF, 0x80]).write(to: file)
+        XCTAssertFalse(Downloader.isWebPage(contentType: "audio/mp4", file: file, isOpening: false))
+        XCTAssertTrue(Downloader.isWebPage(contentType: "audio/mp4", file: file))
+        XCTAssertTrue(Downloader.isWebPage(contentType: "text/html", file: file, isOpening: false))
+    }
+
     /// A captive portal answers a source's plain-HTTP URL with its sign-in page: a 200 whose body
     /// passed every check (status, stated length, not empty). Saved, it became a finished track
     /// that can't play, and nothing would ever fetch it again.

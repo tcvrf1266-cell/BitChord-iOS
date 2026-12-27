@@ -17,6 +17,10 @@ import SwiftUI
 struct LibraryScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(AppSettings.self) private var settings
+    @State private var importingSpotify = false
+    @State private var creatingWithAI = false
+    /// A held Spotify card: no YouTube Music menu applies to it, so it gets its own (Pin to Home).
+    @State private var heldSpotify: ShelfItem?
 
     private var store: CollectionsStore { CollectionsStore.shared(for: model) }
 
@@ -24,31 +28,21 @@ struct LibraryScreen: View {
         let store = store
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ReplayEntry(cards: store.replayCards, holder: store.service.accountName,
-                            memberSince: store.replayMemberSince) { _ in
-                    // Android opens Replay at the tapped card's chart (the banner: the intro). The
-                    // shell's route carries no landing page yet — requested change in the
-                    // Collections report: `.replay(landing: page)`.
-                    model.router.open(.replay)
-                }
-                let onDevice = LibraryShelves.onDevice(settings: settings, downloadedPlaylists: store.service.downloadedPlaylists)
-                LibraryGridShelf(shelf: onDevice, onOpen: open, onLongPress: longPress) {
-                    showAll(onDevice)
-                }
-                if !store.service.isSignedIn {
-                    MessageState(message: L10n.librarySignInDescription, actionLabel: L10n.signIn) {
-                        model.router.present(.googleSignIn)
-                    }
-                } else {
-                    switch store.library {
-                    case .loading:
-                        ForEach(0..<3, id: \.self) { _ in ShelfSkeleton().padding(.bottom, 26) }
-                    case .error(let message):
-                        MessageState(message: message, actionLabel: L10n.retry) {
-                            Task { await store.loadLibrary() }
+                // Settings → Tabs and sections orders and hides these blocks.
+                ForEach(TabLayout.shared.libraryBlocks) { block in
+                    switch block {
+                    case .replay:
+                        ReplayEntry(cards: store.replayCards, holder: store.service.accountName,
+                                    memberSince: store.replayMemberSince) { _ in
+                            // Android opens Replay at the tapped card's chart (the banner: the intro). The
+                            // shell's route carries no landing page yet — requested change in the
+                            // Collections report: `.replay(landing: page)`.
+                            model.router.open(.replay)
                         }
-                    case .success(let page):
-                        accountShelves(page)
+                    case .onDevice:
+                        onDeviceShelf(store)
+                    case .account:
+                        accountBlock(store)
                     }
                 }
             }
@@ -56,18 +50,50 @@ struct LibraryScreen: View {
         .collectionsListBottomInset()
         .navigationTitle(L10n.library)
         .navigationBarTitleDisplayMode(.large)
-        .refreshable {
+        .boundedRefreshable {
             async let replay: Void = store.loadReplay()
             if store.service.isSignedIn { await store.refreshLibrary() }
+            await SpotifyPlaylistsFeed.shared.refreshIfNeeded(token: settings.spotifySpdcToken, library: model.spotifyLibrary, force: true)
             await replay
         }
         .task(id: store.service.listenerKey) {
             await store.loadLibraryIfNeeded()
             await store.libraryShown()
         }
+        .task(id: settings.spotifySpdcToken) {
+            await SpotifyPlaylistsFeed.shared.refreshIfNeeded(token: settings.spotifySpdcToken, library: model.spotifyLibrary)
+        }
         .task { await store.loadReplay() }
+        .spotifyPinDialog(held: $heldSpotify)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen.library")
+    }
+
+    private func onDeviceShelf(_ store: CollectionsStore) -> some View {
+        let onDevice = LibraryShelves.onDevice(settings: settings, downloadedPlaylists: store.service.downloadedPlaylists)
+        return LibraryGridShelf(shelf: onDevice, onOpen: open, onLongPress: longPress) {
+            showAll(onDevice)
+        }
+    }
+
+    @ViewBuilder
+    private func accountBlock(_ store: CollectionsStore) -> some View {
+        if !store.service.isSignedIn {
+            MessageState(message: L10n.librarySignInDescription, actionLabel: L10n.signIn) {
+                model.router.present(.googleSignIn)
+            }
+        } else {
+            switch store.library {
+            case .loading:
+                ForEach(0..<3, id: \.self) { _ in ShelfSkeleton().padding(.bottom, 26) }
+            case .error(let message):
+                MessageState(message: message, actionLabel: L10n.retry) {
+                    Task { await store.loadLibrary() }
+                }
+            case .success(let page):
+                accountShelves(page)
+            }
+        }
     }
 
     @ViewBuilder
@@ -78,13 +104,14 @@ struct LibraryScreen: View {
         // that makes one, so the row is drawn either way.
         if !page.shelves.contains(where: { $0.title == playlistsTitle }) {
             let empty = HomeShelf(title: playlistsTitle, items: [])
-            playlistShelf(empty, pinned: pinned)
+            playlistShelf(LibraryShelves.withSpotify(empty), pinned: pinned)
         }
         ForEach(Array(page.shelves.enumerated()), id: \.element.title) { _, shelf in
             if shelf.title == playlistsTitle {
-                playlistShelf(shelf.pinnedFirst(pinned), pinned: pinned)
+                playlistShelf(LibraryShelves.withSpotify(shelf.pinnedFirst(pinned)), pinned: pinned)
             } else {
-                LibraryGridShelf(shelf: shelf, onOpen: open, onLongPress: longPress) { showAll(shelf) }
+                // Albums and artists pinned in the Library lead their shelves, as playlists do.
+                LibraryGridShelf(shelf: shelf.pinnedFirst(pinned), pinned: pinned, onOpen: open, onLongPress: longPress) { showAll(shelf) }
             }
         }
     }
@@ -95,18 +122,38 @@ struct LibraryScreen: View {
             NewShelfCard(label: L10n.newPlaylist, subtitle: L10n.savedToYoutubeMusic) {
                 model.router.present(.playlistPicker([]))
             }
+            // A playlist described in words: the listener's own AI suggests it, YouTube Music plays it.
+            NewShelfCard(label: L10n.aiPlaylistCard, subtitle: L10n.aiPlaylistCardSubtitle) {
+                creatingWithAI = true
+            }
+            // Android 1.10: a Spotify playlist from its link, matched on YouTube Music. The signed-in
+            // Spotify library's own playlists are cards of this shelf, not a folder of their own.
+            NewShelfCard(label: L10n.importSpotify, subtitle: L10n.importSpotifySubtitle) {
+                importingSpotify = true
+            }
         }, onShowAll: { showAll(shelf) })
+        .sheet(isPresented: $importingSpotify) { SpotifyImportSheet().oledSheetBackground() }
+        .sheet(isPresented: $creatingWithAI) { AIPlaylistSheet().oledSheetBackground() }
     }
 
     private func open(_ item: ShelfItem) {
+        if let id = item.browseId, let route = SpotifyPlaylistsFeed.shared.route(for: id) {
+            model.router.open(.spotifyPlaylist(route))
+            return
+        }
         guard let browse = item.asBrowseItem() else { return }
         model.router.open(AppRoute.browse(browse.browseId, seed: browse))
     }
 
-    /// Holding a card (MainActivity's `onBrowseLongPress`): the album or playlist menu. An artist is a
-    /// selection of work rather than a running order, so holding one does nothing.
+    /// Holding a card (MainActivity's `onBrowseLongPress`): the album or playlist menu. A Spotify
+    /// playlist, which no YouTube Music menu can act on, gets a menu of its own: pin to Home.
     private func longPress(_ item: ShelfItem) {
-        guard let browse = item.asBrowseItem(), browse.type != .artist, browse.browseId != LocalBrowseID.offlineBackup else { return }
+        if SpotifyPlaylistsFeed.isSpotify(item.browseId) {
+            Haptics.shared.play(.tap)
+            heldSpotify = item
+            return
+        }
+        guard let browse = item.asBrowseItem(), browse.browseId != LocalBrowseID.offlineBackup else { return }
         Haptics.shared.play(.tap)
         model.router.present(.browseActions(browse))
     }
@@ -123,6 +170,16 @@ enum LibraryShelves {
     static let keyPrefix = "library:shelf:"
 
     static func key(for shelf: HomeShelf) -> String { keyPrefix + shelf.title }
+
+    /// The Playlists shelf with the signed-in Spotify library's playlists after the account's own.
+    @MainActor
+    static func withSpotify(_ shelf: HomeShelf) -> HomeShelf {
+        let spotify = SpotifyPlaylistsFeed.shared.shelfItems
+        guard !spotify.isEmpty else { return shelf }
+        var merged = shelf
+        merged.items += spotify
+        return merged
+    }
 
     /// The On device shelf (LibraryScreen.kt): the two device folders, the two network shares
     /// (saying whether they are set up), then each playlist downloaded whole — billed with the

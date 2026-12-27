@@ -42,6 +42,9 @@ struct SearchScreen: View {
                     content
                         .padding(.bottom, 16)
                 }
+                // The last row scrolls clear of the mini player and the tab bar (on iPad too). On
+                // the list alone: the row of filters is a scroll view as well, and took the room too.
+                .collectionsListBottomInset()
                 // Android keeps the keyboard up while the list under it changes (recent searches
                 // give way to completions as you type); it never drops on a scroll or a content
                 // swap, so neither does this.
@@ -52,8 +55,35 @@ struct SearchScreen: View {
         // so the bar's title is always up, as on Android.
         .navigationTitle(L10n.search)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // A way back (K007-K/BitChord d920c9f8): while typing it puts the keyboard away; over
+            // results it clears them, back to recent searches.
+            if fieldFocused || !queryBinding.wrappedValue.isEmpty {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        if fieldFocused {
+                            fieldFocused = false
+                        } else {
+                            queryBinding.wrappedValue = ""
+                        }
+                    } label: {
+                        Image(systemName: "chevron.backward")
+                            .fontWeight(.semibold)
+                    }
+                    .accessibilityLabel(L10n.back)
+                    .accessibilityIdentifier("search.back")
+                }
+            }
+        }
         .onAppear {
             if search.catalog == nil { search.catalog = model.repository }
+            search.isSignedIn = { [weak model] in model?.accounts.isSignedIn ?? false }
+            if search.localSongs == nil {
+                search.localSongs = { [weak model] in
+                    guard let model else { return [] }
+                    return await model.downloadLibrary.listSongs(includeImported: true)
+                }
+            }
             #if DEBUG
             if let text = BrowseDebugLaunch.take("typing:") { search.onQueryChange(text) }
             #endif
@@ -160,6 +190,8 @@ struct SearchScreen: View {
     }
 
     private func resultList(_ rows: [SearchResult]) -> some View {
+        // Hidden songs and videos stay out of the results too.
+        let rows = HiddenSongs.shared.visible(rows)
         let top = rows.lazy.compactMap { row -> Song? in
             if case .topTrack(let song) = row { return song } else { return nil }
         }.first

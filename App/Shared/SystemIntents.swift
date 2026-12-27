@@ -1,5 +1,6 @@
 import AppIntents
 import Foundation
+import OSLog
 
 // Ports widget/MediaWidgetActions.kt: the widget's transport buttons as App Intents.
 //
@@ -53,6 +54,73 @@ enum SystemIntentBridge {
     @MainActor
     static func perform(_ action: WidgetTransportAction) async {
         await handler?.perform(action)
+    }
+
+    /// The app's Control Center side; throws in a process that isn't the app.
+    static var controls: SystemControlHandling.Type {
+        get throws {
+            guard let handler = handler as? SystemControlHandling.Type else { throw CocoaError(.featureUnsupported) }
+            return handler
+        }
+    }
+}
+
+// MARK: - Control Center (iOS 18), from K007-K/BitChord 4bf3222
+
+/// Control Center requests that need the running app: its router and its sleep timer.
+protocol SystemControlHandling {
+    @MainActor static func openSearch() throws
+    @MainActor static func setSleepTimer(enabled: Bool) throws
+}
+
+/// The state the Play/Pause and Sleep timer controls show. The app writes it to the App Group
+/// only when it changes; the widget extension reads it. Without the App Group (a re-signed
+/// install that dropped it) the controls still work, they just show "off".
+enum PlayerControlState: String {
+    case playback = "com.music.bitchord.control.playback"
+    case sleepTimer = "com.music.bitchord.control.sleepTimer"
+
+    static let log = Logger(subsystem: "com.music.bitchord", category: "Controls")
+}
+
+/// Control Center's Quick Search: opens the app on the Search tab with the field focused.
+@available(iOS 18.0, *)
+struct QuickSearchIntent: AppIntent {
+    static var title: LocalizedStringResource = LocalizedStringResource("control_quick_search", defaultValue: "Quick Search")
+    static var isDiscoverable = false
+    static var openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        do {
+            try SystemIntentBridge.controls.openSearch()
+            return .result()
+        } catch {
+            PlayerControlState.log.error("Could not open Search: \(error.localizedDescription, privacy: .public)")
+            throw error
+        }
+    }
+}
+
+/// Control Center's Sleep timer toggle: on starts 30 minutes (unless a timer is already set), off
+/// cancels whatever is running.
+@available(iOS 18.0, *)
+struct SetSleepTimerIntent: SetValueIntent, AudioPlaybackIntent {
+    static var title: LocalizedStringResource = LocalizedStringResource("sleep_timer", defaultValue: "Sleep timer")
+    static var isDiscoverable = false
+
+    @Parameter(title: LocalizedStringResource("sleep_timer", defaultValue: "Sleep timer"))
+    var value: Bool
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        do {
+            try SystemIntentBridge.controls.setSleepTimer(enabled: value)
+            return .result()
+        } catch {
+            PlayerControlState.log.error("Could not change the sleep timer: \(error.localizedDescription, privacy: .public)")
+            throw error
+        }
     }
 }
 

@@ -135,4 +135,20 @@ final class DiagnosticLogTests: XCTestCase {
         XCTAssertTrue(header.contains(TimeZone.current.identifier))
         XCTAssertTrue(header.contains(ProcessInfo.processInfo.operatingSystemVersionString))
     }
+
+    func testANewRunSaysWhereThePreviousOneStopped() throws {
+        let log = try makeLog()
+        log.record(.debug, category: "Playback", track: "abc123", message: "handoff at 3.0s\nsecond line")
+        log.waitUntilWritten()
+
+        log.setEnabled(true, header: "log started")
+        log.waitUntilWritten()
+        XCTAssertEqual(text(log.fileURL), """
+            1970-01-01 00:16:40.000 D Playback [abc123] handoff at 3.0s
+                second line
+            1970-01-01 00:16:40.000 I App [-] log started
+            1970-01-01 00:16:40.000 I App [-] previous run's last line: 1970-01-01 00:16:40.000 D Playback [abc123] handoff at 3.0s
+
+            """)
+    }
 }

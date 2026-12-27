@@ -10,6 +10,8 @@ final class FakeSmbShare: SmbShareSession, @unchecked Sendable {
     var listCalls: [String] = []
     var readCalls: [(path: String, range: Range<Int64>)] = []
     var listError: Error?
+    /// Folders the login may not open.
+    var deniedDirectories: Set<String> = []
     var readError: Error?
     var readDelay: Duration?
     var closedCount = 0
@@ -22,6 +24,7 @@ final class FakeSmbShare: SmbShareSession, @unchecked Sendable {
     func listDirectory(_ path: String) async throws -> [SmbDirectoryEntry] {
         listCalls.append(path)
         if let error = listError { throw error }
+        if deniedDirectories.contains(path) { throw POSIXError(.EACCES) }
         return directories[path] ?? directories[path.lowercased()] ?? []
     }
 

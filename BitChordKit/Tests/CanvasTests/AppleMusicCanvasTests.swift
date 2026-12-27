@@ -5,6 +5,8 @@ import XCTest
 /// Apple Music motion artwork against recorded catalog answers (ported from
 /// `data/canvas/AppleMusicCanvas.kt`).
 final class AppleMusicCanvasTests: XCTestCase {
+    private let catalogHost = "amp-api.music.apple.com"
+
     private func canvas(
         _ stub: URLProtocolStub, storefront: String = "us"
     ) async -> (AppleMusicCanvas, CanvasAppleTokenStore) {
@@ -69,6 +71,65 @@ final class AppleMusicCanvasTests: XCTestCase {
         let artwork = try XCTUnwrap(found)
         XCTAssertEqual(artwork.url, "https://example.com/apple/after-hours-square.m3u8")
         XCTAssertEqual(artwork.album, "After Hours")
+    }
+
+    func testTrackSearchUsesTheFallbackStorefrontForTheAlbumLookup() async throws {
+        let stub = URLProtocolStub()
+        try rejectBangladeshStorefront(stub)
+        try canvasRoute(stub, host: catalogHost, path: "/v1/catalog/us/search", fixture: "apple-search-roundtrip.json")
+        try canvasRoute(stub, host: catalogHost, path: "/v1/catalog/us/albums/1499362749", fixture: "apple-album.json")
+        let (canvas, _) = await self.canvas(stub, storefront: "bd")
+
+        let found = await canvas.search(title: "Blinding Lights", artist: "The Weeknd", album: "After Hours")
+
+        XCTAssertEqual(found?.url, "https://example.com/apple/after-hours-square.m3u8")
+        XCTAssertEqual(stub.requests.compactMap { $0.url?.path }, [
+            "/v1/catalog/bd/search", "/v1/catalog/us/search", "/v1/catalog/us/albums/1499362749",
+        ])
+    }
+
+    func testAlbumPageUsesTheFallbackStorefrontWhenTheRegionIsRejected() async throws {
+        let stub = URLProtocolStub()
+        try rejectBangladeshStorefront(stub)
+        try canvasRoute(stub, host: catalogHost, path: "/v1/catalog/us/search", fixture: "apple-search-albums.json")
+        let (canvas, _) = await self.canvas(stub, storefront: "bd")
+
+        let found = await canvas.searchAlbum(album: "After Hours", artist: "The Weeknd")
+
+        XCTAssertEqual(found?.url, "https://example.com/apple/after-hours-square.m3u8")
+        XCTAssertEqual(stub.requests.compactMap { $0.url?.path }, ["/v1/catalog/bd/search", "/v1/catalog/us/search"])
+    }
+
+    func testMissingArtworkInASupportedStorefrontDoesNotRetryInTheUS() async {
+        let stub = URLProtocolStub()
+        stub.register(host: catalogHost, path: "/v1/catalog/in/search", response: .json("""
+            {"results":{"albums":{"data":[]}}}
+            """))
+        let (canvas, _) = await self.canvas(stub, storefront: "in")
+
+        let found = await canvas.searchAlbum(album: "After Hours", artist: "The Weeknd")
+
+        XCTAssertNil(found)
+        XCTAssertEqual(stub.requests.compactMap { $0.url?.path }, ["/v1/catalog/in/search"])
+    }
+
+    func testFallbackMissReturnsNoArtwork() async throws {
+        let stub = URLProtocolStub()
+        try rejectBangladeshStorefront(stub)
+        stub.register(host: catalogHost, path: "/v1/catalog/us/search", response: .json("""
+            {"results":{"songs":{"data":[]}}}
+            """))
+        let (canvas, _) = await self.canvas(stub, storefront: "bd")
+
+        let found = await canvas.search(title: "Blinding Lights", artist: "The Weeknd", album: "After Hours")
+
+        XCTAssertNil(found)
+        XCTAssertEqual(stub.requests.compactMap { $0.url?.path }, ["/v1/catalog/bd/search", "/v1/catalog/us/search"])
+    }
+
+    private func rejectBangladeshStorefront(_ stub: URLProtocolStub) throws {
+        let body = try CanvasFixture.text("apple-search-unsupported-storefront.json")
+        stub.register(host: catalogHost, path: "/v1/catalog/bd/search", response: .json(body, status: 400))
     }
 
     func testNoTokenMeansNoRequests() async {

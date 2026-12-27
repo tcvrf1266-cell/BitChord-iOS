@@ -82,6 +82,12 @@ No verbatim source from these projects was found in this repository. The Swift c
 | AndroidX Palette (Android Open Source Project) | Apache-2.0 | `BitChordKit/Sources/Theming/ColorCutQuantizer.swift`, `SwatchPalette.swift` | Ports of `ColorCutQuantizer`, `Palette.Swatch`, `Target` and `Palette.Filter`. |
 | [am-lyrics](https://github.com/binimum/am-lyrics) by binimum | MPL-2.0 | `App/BitChord/Features/Lyrics/` | The Android project credits am-lyrics for its Apple-style lyrics animation, which the iOS lyrics view ports from Android. |
 
+## Downloaded on request
+
+| File | What it is | Author | Licence |
+|---|---|---|---|
+| `model_stems_scnet_q8.onnx` (27 MB, from the Android BitChord v1.11.1 release; only when the listener taps "High-quality voice" in Settings) | SCNet music source separation, 8-bit ONNX, for the karaoke slider | starrytong ([SCNet](https://github.com/starrytong/SCNet)), exported by demixr ([scnet-executorch](https://github.com/demixr/scnet-executorch) v0.1.2) | MIT, as stated by those repositories. |
+
 ## Other bundled content
 
 - BotGuard client page: `BitChordKit/Sources/StreamResolution/PoToken/PoTokenPage.swift` holds the page BitChord for Android ships as `app/src/main/assets/po_token.html`. Neither copy states an origin or a licence. Licence not confirmed.

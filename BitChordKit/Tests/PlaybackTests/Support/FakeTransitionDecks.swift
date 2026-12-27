@@ -51,6 +51,7 @@ final class FakeCrossfadeHost: CrossfadeHost {
     var playbackSpeed: Float = 1
     var now: TimeInterval = 100
 
+    var prepared: [(id: String, cue: TimeInterval)] = []
     var armed: [(item: PlayableItem, cue: TimeInterval, rate: Float)] = []
     var handoffs = 0
     var sleepFadesFinished = 0
@@ -77,6 +78,8 @@ final class FakeCrossfadeHost: CrossfadeHost {
         standby.playWhenReady = false
         standby.knownDuration = upcomingDuration
     }
+
+    func prepareIncoming(_ item: PlayableItem, cue: TimeInterval) { prepared.append((item.id, cue)) }
 
     func handOffToStandby() {
         handoffs += 1

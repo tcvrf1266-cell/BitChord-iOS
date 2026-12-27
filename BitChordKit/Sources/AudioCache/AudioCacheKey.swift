@@ -43,14 +43,29 @@ public struct AudioCacheKey: Hashable, Comparable, Codable, Sendable, CustomStri
         AudioCacheKey(trackID: videoId, rendition: rendition)
     }
 
+    /// YouTube's copy as `capped` asks for it: Low's lighter copy is another file than the one played
+    /// above it, so it has an entry of its own (`#low`). Under one key, whichever came first played for
+    /// both, and one that was only partly there failed on the other's length.
+    public static func youtube(videoId: String, capped: Bool) -> AudioCacheKey {
+        AudioCacheKey(trackID: videoId, rendition: capped ? cappedTag : nil)
+    }
+
+    /// Whether this is YouTube's copy under Low's ceiling.
+    public var isCapped: Bool { rendition == Self.cappedTag }
+
     /// A YouTube track served by a substituted source (addon, JioSaavn): `videoId#alt`.
     ///
     /// Split along Dolby Atmos permission (`#alt-noatmos` when Atmos may not play), so a listener
     /// who turns Atmos off can't be handed an Atmos file back out of the cache: the cache answers
     /// from disk without ever calling the resolver, and the Atmos check lives in the resolver.
     /// Flipping the setting back reads the original file again rather than re-fetching it.
-    public static func substitute(videoId: String, atmosAllowed: Bool) -> AudioCacheKey {
-        AudioCacheKey(trackID: videoId, rendition: atmosAllowed ? substituteTag : substituteTag + "-noatmos")
+    ///
+    /// The compressed copy played below Lossless has an entry of its own (`#alt-high`; Atmos never
+    /// plays there): under one key, High on mobile data would throw away the FLAC kept on Wi-Fi,
+    /// and Lossless would then find the compressed copy whole and play that.
+    public static func substitute(videoId: String, atmosAllowed: Bool, lossless: Bool = true) -> AudioCacheKey {
+        guard lossless else { return AudioCacheKey(trackID: videoId, rendition: substituteTag + "-high") }
+        return AudioCacheKey(trackID: videoId, rendition: atmosAllowed ? substituteTag : substituteTag + "-noatmos")
     }
 
     /// A source-backed track keyed on the source and its track id alone. Title and artist are left
@@ -100,4 +115,5 @@ public struct AudioCacheKey: Hashable, Comparable, Codable, Sendable, CustomStri
     }
 
     static let substituteTag = "alt"
+    static let cappedTag = "low"
 }

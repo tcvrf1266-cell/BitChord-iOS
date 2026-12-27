@@ -166,48 +166,15 @@ public enum TTMLLyrics {
     /// whether that whitespace is a text node between two spans or part of a span's own
     /// text — and its span runs from the first syllable's start to the last one's end.
     private static func mergeIntoWords(_ pieces: [Piece]) -> [LyricWord] {
-        var words = [LyricWord]()
-        var current = ""
-        var start = 0
-        var end = 0
-        // Untimed text is punctuation hanging off a span, or a line that was never
-        // word-timed at all. Either way it can't carry a word of its own.
-        var timed = false
-
-        func flush() {
-            let text = current.kTrimmed
-            current = ""
-            if !text.isEmpty && timed { words.append(LyricWord(startMs: start, endMs: end, text: text)) }
-            timed = false
-        }
-
+        var builder = LyricWord.Builder()
         for piece in pieces {
             switch piece {
-            case .text(let text):
-                if text.kIsBlank {
-                    flush()
-                } else if timed {
-                    // Trailing punctuation belongs to the word it follows; anything before
-                    // the first span has no timing to join.
-                    current += text
-                }
-            case .timed(let text, let pieceStart, let pieceEnd):
-                // A span that is only whitespace is still the gap between two words.
-                if text.kIsBlank {
-                    flush()
-                    continue
-                }
-                // Leading whitespace closes off whatever came before it.
-                if text.unicodeScalars.first?.kIsWhitespace == true { flush() }
-                if current.isEmpty { start = pieceStart }
-                current += text.kTrimmed
-                end = pieceEnd
-                timed = true
-                if text.unicodeScalars.last?.kIsWhitespace == true { flush() }
+            case .text(let text): builder.appendUntimed(text)
+            case .timed(let text, let start, let end): builder.append(text, start: start, end: end, explicitSpacing: true)
             }
         }
-        flush()
-        return words
+        builder.flush()
+        return builder.words
     }
 
     /// TTML clock values: `27.395`, `1:05.20`, `1:02:03.4`, or a plain number with an `s`

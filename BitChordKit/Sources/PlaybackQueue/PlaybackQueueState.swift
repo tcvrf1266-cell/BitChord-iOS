@@ -147,6 +147,20 @@ public enum QueueEditResult: Hashable, Sendable {
     case ignored
 }
 
+/// Rows a queue edit took out, with where each stood, so Undo can put them back
+/// (QueueScreenUndo.kt). Both arrays run in ascending timeline order.
+public struct RemovedQueueEntries: Hashable, Sendable {
+    public var indices: [Int]
+    public var entries: [Song]
+
+    public init(indices: [Int], entries: [Song]) {
+        self.indices = indices
+        self.entries = entries
+    }
+
+    public var count: Int { entries.count }
+}
+
 /// The outcome of "Start radio".
 public enum RadioStartResult: Hashable, Sendable {
     /// The station replaced the queue ("%@ radio started").

@@ -262,6 +262,42 @@ final class AddonSourceTests: XCTestCase {
         XCTAssertEqual(server.query("quality", of: "/search"), "lossless")
     }
 
+    /// The listener's own pick is what Lossless asks for, while the addon still lists it; below
+    /// Lossless the rung decides.
+    func testThePickedQualityIsSentForLosslessWhileTheAddonListsIt() async throws {
+        server.route("/manifest.json", .json("""
+        {"id":"a","name":"A","resources":["search","stream","settings"],
+         "settings":[{"key":"quality","type":"select","default":"hires",
+           "options":[{"value":"hires","label":"Hi-Res"},{"value":"cd","label":"CD"},{"value":"high"}]}]}
+        """))
+        for id in ["picked", "high", "dropped", "auto"] { server.route("/stream/\(id)", .json(#"{"url":"https://cdn.test/a.flac"}"#)) }
+        func addon(_ picked: String?) -> AddonSource {
+            var config = config()
+            config.pickedQuality = picked
+            return AddonSource(config: config, environment: environment())
+        }
+        let options = await addon("cd").qualityOptions()
+        XCTAssertEqual(options, [AddonQualityOption(value: "hires", label: "Hi-Res"), AddonQualityOption(value: "cd", label: "CD"),
+                                 AddonQualityOption(value: "high", label: "high")])
+        _ = try await addon("cd").stream(trackId: "picked", tier: .lossless)
+        _ = try await addon("cd").stream(trackId: "high", tier: .best)
+        _ = try await addon("gone").stream(trackId: "dropped", tier: .lossless)
+        _ = try await addon(nil).stream(trackId: "auto", tier: .lossless)
+        XCTAssertEqual(server.query("quality", of: "/stream/picked"), "cd")
+        XCTAssertEqual(server.query("quality", of: "/stream/high"), "high")
+        XCTAssertEqual(server.query("quality", of: "/stream/dropped"), server.query("quality", of: "/stream/auto"), "one it no longer lists is Automatic")
+        XCTAssertNotEqual(server.query("quality", of: "/stream/auto"), "cd")
+    }
+
+    /// No list, or a single entry, is no choice to offer; an unreachable manifest says nothing.
+    func testAnAddonWithoutAChoiceOffersNone() async {
+        let unknown = await source().qualityOptions()
+        XCTAssertNil(unknown)
+        server.route("/manifest.json", manifest())
+        let none = await source().qualityOptions()
+        XCTAssertEqual(none, [])
+    }
+
     func testAnAddonThatEnumeratesNoOptionsIsSentTheTierVerbatim() async throws {
         server.route("/manifest.json", manifest())
         server.route("/stream/t1", .json(#"{"url":"https://cdn.test/a.flac"}"#))
@@ -341,14 +377,19 @@ final class AddonSourceTests: XCTestCase {
         XCTAssertNil(server.query("atmos", of: "/stream/t1"))
     }
 
-    func testADeclaredAtmosDefaultIsNotOverriddenByTheHint() async throws {
-        server.route("/manifest.json", .json("""
-        {"id":"a","name":"A","resources":["search","stream","settings"],
-         "settings":[{"key":"atmos","type":"select","default":"only","options":[{"value":"only"},{"value":"auto"},{"value":"off"}]}]}
-        """))
-        server.route("/stream/t1", .json(#"{"url":"https://cdn.test/a.flac","codec":"flac"}"#))
-        _ = try await source().stream(trackId: "t1", tier: .lossless)
-        XCTAssertEqual(server.query("atmos", of: "/stream/t1"), "only")
+    /// `auto` is asked for where the add-on offers it, whatever its own default: it still answers
+    /// stereo where there is no Atmos mix. An add-on that offers no `auto` keeps what it declared.
+    func testAnAddonsOwnAtmosSettingIsAskedForAutoOnlyWhereItOffersIt() async throws {
+        func manifest(default value: String, options: [String]) -> String {
+            let options = options.map { #"{"value":"\#($0)"}"# }.joined(separator: ",")
+            return #"{"id":"a","name":"A","resources":["search","stream","settings"],"settings":[{"key":"atmos","type":"select","default":"\#(value)","options":[\#(options)]}]}"#
+        }
+        for (value, options, sent) in [("only", ["only", "auto", "off"], "auto"), ("off", ["on", "off"], "off")] {
+            server.route("/manifest.json", .json(manifest(default: value, options: options)))
+            server.route("/stream/\(value)", .json(#"{"url":"https://cdn.test/a.flac","codec":"flac"}"#))
+            _ = try await source().stream(trackId: value, tier: .lossless)
+            XCTAssertEqual(server.query("atmos", of: "/stream/\(value)"), sent, "default \(value), options \(options)")
+        }
     }
 
     /// A server answering `?atmos=auto` the way the spec describes: the immersive mix when asked,
@@ -565,6 +606,11 @@ final class AddonSourceTests: XCTestCase {
         XCTAssertEqual(AddonClient.retryAfter(nil, attempt: 0), 0.5)
         XCTAssertEqual(AddonClient.retryAfter(nil, attempt: 1), 1)
         XCTAssertEqual(AddonClient.retryAfter("600", attempt: 0), 8)
+        // A date is as good as a number (Android 1.12).
+        let now = Date(timeIntervalSince1970: 1_798_131_600) // Thu, 24 Dec 2026 17:00:00 GMT
+        XCTAssertEqual(AddonClient.statedRetryAfter("Thu, 24 Dec 2026 17:02:00 GMT", now: now), 120)
+        XCTAssertEqual(AddonClient.statedRetryAfter("Thu, 24 Dec 2026 16:00:00 GMT", now: now), 0)
+        XCTAssertNil(AddonClient.statedRetryAfter("soon", now: now))
     }
 
     // MARK: Fallback quality inference

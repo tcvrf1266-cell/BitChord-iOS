@@ -41,7 +41,7 @@ public final class AppSettings {
     /// PORTING Q10: 0.5×–2×.
     nonisolated public static let playbackSpeedRange: ClosedRange<Float> = 0.5...2.0
     /// How many playlists ``pinnedPlaylists`` can hold.
-    nonisolated public static let maxPinnedPlaylists = 5
+    nonisolated public static let maxPinnedPlaylists = 12
     /// The manual equaliser's band count (60, 150, 400, 1k, 2.5k, 6k, 14k Hz).
     nonisolated public static let equalizerBandCount = 7
     /// How far a manual slider travels either way, in dB.
@@ -97,6 +97,17 @@ public final class AppSettings {
         didSet { write(.wifiOnlyDownloads, wifiOnlyDownloads) }
     }
 
+    /// Keep every liked song downloaded (Android 1.10): Liked Music whole once, then each new like.
+    public var downloadLikedSongs: Bool = false {
+        didSet { write(.downloadLikedSongs, downloadLikedSongs) }
+    }
+
+    /// Keep the playlists downloaded whole in step with their online copies (Android 1.10's
+    /// "Keep playlists updated"): new tracks are downloaded, nothing is ever removed.
+    public var syncDownloadedPlaylists: Bool = false {
+        didSet { write(.syncDownloadedPlaylists, syncDownloadedPlaylists) }
+    }
+
     // MARK: Playback
 
     /// Crossfade length in seconds; 0 is off. Clamped to ``crossfadeRange``.
@@ -116,12 +127,58 @@ public final class AppSettings {
     }
 
     /// CPU budget for Automix's beat and vocal analysis.
-    public var automixPerformanceMode: AutomixPerformanceMode = .balanced {
+    public var automixPerformanceMode: AutomixPerformanceMode = .automatic {
         didSet { write(.automixPerformanceMode, automixPerformanceMode.rawValue) }
+    }
+
+    /// Automix keeps its transitions off the singing (synced lyrics first, the vocal model else),
+    /// falling back to a short beat-following crossfade where that leaves no room for a blend.
+    /// Off, Automix mixes on the music alone, as it always has. iOS only.
+    public var automixLyricSafe: Bool = false {
+        didSet { write(.automixLyricSafe, automixLyricSafe) }
+    }
+
+    /// Settings follow the signed-in account to every device (a private playlist on the account
+    /// holds them). iOS only.
+    public var settingsSync: Bool = true {
+        didSet { write(.settingsSync, settingsSync) }
+    }
+
+    /// The listening quiz has been answered or skipped, on this account, so it isn't offered again.
+    public var onboardingDone: Bool = false {
+        didSet { write(.onboardingDone, onboardingDone) }
     }
 
     public var skipSilence: Bool = false {
         didSet { write(.skipSilence, skipSilence) }
+    }
+
+    /// Fade the volume out over the sleep timer's last 30 seconds instead of stopping abruptly.
+    public var sleepTimerFadeOut: Bool = true {
+        didSet { write(.sleepTimerFadeOut, sleepTimerFadeOut) }
+    }
+
+    /// Start again by itself when CarPlay comes back within three minutes of dropping mid-song
+    /// (a wireless link or an adapter that disconnects). Off: the output going away pauses for
+    /// good, as with headphones. iOS only.
+    public var resumeInCar: Bool = false {
+        didSet { write(.resumeInCar, resumeInCar) }
+    }
+
+    /// BitChord Connect: the listener's other devices can be picked as the one that plays, and can
+    /// pick this one. Off: nothing is announced on the local network and nothing is looked for. iOS only.
+    public var connectDevices: Bool = false {
+        didSet { write(.connectDevices, connectDevices) }
+    }
+
+    /// What this device is called on the others; empty uses the name iOS gives it.
+    public var connectDeviceName: String = "" {
+        didSet { write(.connectDeviceName, connectDeviceName) }
+    }
+
+    /// Show the track's total length at the end of the player's scrubber instead of the time left.
+    public var showTotalDuration: Bool = false {
+        didSet { write(.showTotalDuration, showTotalDuration) }
     }
 
     /// Level every track to the same loudness using YouTube's per-track loudness figure
@@ -151,6 +208,17 @@ public final class AppSettings {
     /// The app's own stereo widening (not object-based spatial audio).
     public var spatialAudio: Bool = false {
         didSet { write(.spatialAudio, spatialAudio) }
+    }
+
+    /// Karaoke (the lyrics' microphone disc): the lead voice turned down. Not stored: every launch
+    /// starts with the song as recorded, so nobody is left wondering where the singer went.
+    public var karaoke: Bool = false
+
+    /// The karaoke slider separates the voice with the on-device model ("Rapido") while it is off
+    /// centre, instead of only the instant mid/side estimate. Off by default: it costs CPU while
+    /// the slider is in use. iOS only.
+    public var karaokeSeparation: Bool = false {
+        didSet { write(.karaokeSeparation, karaokeSeparation) }
     }
 
     /// Playback rate, clamped to ``playbackSpeedRange``.
@@ -186,15 +254,40 @@ public final class AppSettings {
         didSet { write(.dontRepeatSuggestions, dontRepeatSuggestions) }
     }
 
+    /// Adding a song that is already coming up moves it to the new spot instead of queueing it a
+    /// second time, and the playing song is never queued again behind itself (Mornye's
+    /// `queueNoDuplicates`).
+    public var queueNoDuplicates: Bool = false {
+        didSet { write(.queueNoDuplicates, queueNoDuplicates) }
+    }
+
+    /// Play from the lock screen, headphones or the car with nothing queued shuffles the
+    /// downloads, else Liked Music, instead of doing nothing (Mornye's `shuffleLibraryWhenEmpty`).
+    /// Off by default: a car that sends Play as it connects must not start music on its own.
+    public var shuffleLibraryWhenEmpty: Bool = false {
+        didSet { write(.shuffleLibraryWhenEmpty, shuffleLibraryWhenEmpty) }
+    }
+
     /// Prefer the catalogue audio release when the selected result is a music video. The video is
     /// still handed to the player first so its metadata shows while the match resolves.
     public var preferMusicOnly: Bool = false {
         didSet { write(.preferMusicOnly, preferMusicOnly) }
     }
 
+    /// Stream below the quality chosen for the connection while the connection measures too slow
+    /// for it, and back once it isn't (`PlaybackQualityCeiling`): never above the choice. iOS only.
+    public var adaptiveQuality: Bool = true {
+        didSet { write(.adaptiveQuality, adaptiveQuality) }
+    }
+
     /// Align the playback moment by waveform when switching between song and video versions.
     public var smartVersionAlignment: Bool = true {
         didSet { write(.smartVersionAlignment, smartVersionAlignment) }
+    }
+
+    /// Offer the "Best Part" button on the player's artwork (Android 1.10).
+    public var showBestPart: Bool = true {
+        didSet { write(.showBestPart, showBestPart) }
     }
 
     /// Disk budget for cached audio, clamped to default…10 GB (the floor is the default, not zero).
@@ -271,6 +364,28 @@ public final class AppSettings {
         didSet { write(.themeMode, themeMode.rawValue) }
     }
 
+    /// The app's colour palette (Settings → Colour palette): "apple_music", "spotify", "tidal",
+    /// "claude" or "custom". The app maps it onto its accent colour.
+    public var accentPalette: String = "apple_music" {
+        didSet { write(.accentPalette, accentPalette) }
+    }
+
+    /// The custom palette's colour, "#RRGGBB".
+    public var customAccentHex: String = "#FA2D48" {
+        didSet { write(.customAccentHex, customAccentHex) }
+    }
+
+    /// Nero OLED: in the dark theme, lists, Settings, sheets and the mini player stand on pure
+    /// black instead of dark grey, so an OLED screen leaves those pixels off.
+    public var pureBlack: Bool = false {
+        didSet { write(.pureBlack, pureBlack) }
+    }
+
+    /// With ``pureBlack`` on, the player stands on black too instead of the cover's colours.
+    public var pureBlackPlayer: Bool = true {
+        didSet { write(.pureBlackPlayer, pureBlackPlayer) }
+    }
+
     /// Put the playing track's codec, bitrate and sample rate on the player.
     public var showNerdStats: Bool = false {
         didSet { write(.showNerdStats, showNerdStats) }
@@ -289,6 +404,16 @@ public final class AppSettings {
     /// Solid fills instead of blur (status bar, mini player, bottom fade, lyrics focus).
     public var reduceDynamicBlur: Bool = false {
         didSet { write(.reduceDynamicBlur, reduceDynamicBlur) }
+    }
+
+    /// The player's cover casts a soft glow in its own colours instead of a dark shadow. iOS only.
+    public var artworkGlow: Bool = false {
+        didSet { write(.artworkGlow, artworkGlow) }
+    }
+
+    /// The mini player is washed with the colour of the playing song's cover. iOS only.
+    public var tintedMiniPlayer: Bool = false {
+        didSet { write(.tintedMiniPlayer, tintedMiniPlayer) }
     }
 
     /// Hides the volume slider on the player.
@@ -318,12 +443,31 @@ public final class AppSettings {
         didSet { write(.legacyMeshGradient, legacyMeshGradient) }
     }
 
+    /// The main player's backdrop. Supersedes ``legacyMeshGradient``, which it keeps in step (so
+    /// a backup restores the same look on an older build), and which answers until a theme is
+    /// picked, as on Android.
+    public var playerTheme: PlayerTheme = .default {
+        didSet {
+            write(.playerTheme, playerTheme.rawValue)
+            let legacy = playerTheme == .legacy
+            if legacyMeshGradient != legacy { legacyMeshGradient = legacy }
+        }
+    }
+
     /// Restores the expanded player to the surface the listener left open.
     public var lastPlayerScreen: LastPlayerScreen = .main {
         didSet { write(.lastPlayerScreen, lastPlayerScreen.rawValue) }
     }
 
     // MARK: Canvas
+
+    /// Audio first: on a connection too weak for the chosen audio quality and the extras together,
+    /// animated covers (canvas) and the music-video picture pause before the audio quality is
+    /// lowered, and come back on their own once the connection recovers (the app's AudioFirstGate).
+    /// The canvas and video settings themselves are left as they are.
+    public var audioFirst: Bool = false {
+        didSet { write(.audioFirst, audioFirst) }
+    }
 
     /// A looping video behind the cover when one is published for the track.
     public var animatedCanvas: Bool = true {
@@ -435,6 +579,53 @@ public final class AppSettings {
     /// Layout of the Recents shelf on Home.
     public var homeRecentsViewType: LibraryViewType = .list {
         didSet { write(.homeRecentsViewType, homeRecentsViewType.rawValue) }
+    }
+
+    /// Leave Home's Recents shelf out (Android 1.10's Content Preferences).
+    public var hideRecents: Bool = false {
+        didSet { write(.hideRecents, hideRecents) }
+    }
+
+    /// Leave Home's Top Picks for You row out.
+    public var hideTopPicks: Bool = false {
+        didSet { write(.hideTopPicks, hideTopPicks) }
+    }
+
+    /// Leave Home's Find Your Mood shelf out (Explore's moods are a page the listener opened, so they stay).
+    public var hideHomeMoods: Bool = false {
+        didSet { write(.hideHomeMoods, hideHomeMoods) }
+    }
+
+    /// Leave music videos out of Home, and shelves of nothing else (Android 1.10). Search, artists
+    /// and playlists still show them.
+    public var hideHomeVideos: Bool = false {
+        didSet { write(.hideHomeVideos, hideHomeVideos) }
+    }
+
+    /// Android 1.10.1's Hide Lyrics Preview: no current-line strip above the scrubber.
+    public var hideLyricsPreview: Bool = false {
+        didSet { write(.hideLyricsPreview, hideLyricsPreview) }
+    }
+
+    /// The player's controls stay on screen while the lyrics fill it, instead of standing down
+    /// after a few idle seconds or a scroll through the words.
+    public var keepLyricsControls: Bool = false {
+        didSet { write(.keepLyricsControls, keepLyricsControls) }
+    }
+
+    /// Android 1.10's Disable Spotify Canvas: animated covers come from the other sources only.
+    public var disableSpotifyCanvas: Bool = false {
+        didSet { write(.disableSpotifyCanvas, disableSpotifyCanvas) }
+    }
+
+    /// How tall a music video's picture may be in the player, or off (Android 1.10).
+    public var musicVideoQuality: MusicVideoQuality = .auto {
+        didSet { write(.musicVideoQuality, musicVideoQuality.rawValue) }
+    }
+
+    /// Layout of the Library's "Show all" pages: the grid, or rows (Android 1.12).
+    public var libraryViewType: LibraryViewType = .grid {
+        didSet { write(.libraryViewType, libraryViewType.rawValue) }
     }
 
     /// Library "Show all" grid ordering.
@@ -718,7 +909,7 @@ public final class AppSettings {
     /// The sources lyrics may ask, in the order to ask them.
     public var enabledLyricsSourcesInOrder: [LyricsSource] {
         guard syncedLyrics else { return [] }
-        return lyricsSourceOrder.filter(lyricsSources.contains)
+        return lyricsSourceOrder.filter { lyricsSources.contains($0) && !$0.isWithdrawn }
     }
 
     public var isWebDAVConfigured: Bool { !webdavUrl.isEmpty }
@@ -876,6 +1067,30 @@ public final class AppSettings {
         return applied
     }
 
+    /// Applies `values` over the stored settings and re-reads them: keys it names change, every
+    /// other setting stays as it is (an import from a backup file is ``importPrefs(_:)``, which
+    /// replaces). Unknown keys, device-local ones and values of the wrong type are skipped. Returns
+    /// the number of settings applied.
+    @discardableResult
+    public func mergePrefs(_ values: [String: SettingValue]) -> Int {
+        var applied = 0
+        for (name, value) in values {
+            guard let key = Key(rawValue: name), !key.isDeviceLocal else { continue }
+            let restored = key == .pinnedPlaylists
+                ? value.stringSetValue.map { $0.sorted().prefix(Self.maxPinnedPlaylists).joined(separator: ",") }
+                : nil
+            guard let object = restored ?? value.defaultsObject(as: key.kind) else { continue }
+            defaults.set(object, forKey: name)
+            applied += 1
+        }
+        if applied > 0 { readAll() }
+        return applied
+    }
+
+    /// The Keychain names of every credential in the settings, for the profile sync: the one
+    /// caller that carries them between the listener's own devices.
+    public nonisolated static var credentialNames: [String] { CredentialKey.allCases.map(\.rawValue) }
+
     // MARK: Reading
 
     private func readAll() {
@@ -889,11 +1104,22 @@ public final class AppSettings {
         migrateDownloadQuality()
         downloadQuality = readEnum(.downloadQuality, default: .lossless)
         wifiOnlyDownloads = readBool(.wifiOnlyDownloads, default: true)
+        downloadLikedSongs = readBool(.downloadLikedSongs, default: false)
+        syncDownloadedPlaylists = readBool(.syncDownloadedPlaylists, default: false)
 
         crossfadeSeconds = readInt(.crossfadeSeconds, default: 0)
         smartFadeEnabled = readBool(.smartFadeEnabled, default: false)
-        automixPerformanceMode = readEnum(.automixPerformanceMode, default: .balanced)
+        automixPerformanceMode = readEnum(.automixPerformanceMode, default: .automatic)
+        automixLyricSafe = readBool(.automixLyricSafe, default: false)
+        karaokeSeparation = readBool(.karaokeSeparation, default: false)
+        settingsSync = readBool(.settingsSync, default: true)
+        onboardingDone = readBool(.onboardingDone, default: false)
         skipSilence = readBool(.skipSilence, default: false)
+        sleepTimerFadeOut = readBool(.sleepTimerFadeOut, default: true)
+        resumeInCar = readBool(.resumeInCar, default: false)
+        connectDevices = readBool(.connectDevices, default: false)
+        connectDeviceName = readString(.connectDeviceName) ?? ""
+        showTotalDuration = readBool(.showTotalDuration, default: false)
         loudnessNormalization = readBool(.loudnessNormalization, default: true)
         dolbyAtmos = readBool(.dolbyAtmos, default: true)
         migrateDirectSourceStream()
@@ -905,8 +1131,12 @@ public final class AppSettings {
         repeatMode = RepeatMode(rawValue: readInt(.repeatMode, default: RepeatMode.off.rawValue)) ?? .off
         swipeToPlayNext = readBool(.swipeToPlayNext, default: false)
         dontRepeatSuggestions = readBool(.dontRepeatSuggestions, default: false)
+        queueNoDuplicates = readBool(.queueNoDuplicates, default: false)
+        shuffleLibraryWhenEmpty = readBool(.shuffleLibraryWhenEmpty, default: false)
         preferMusicOnly = readBool(.preferMusicOnly, default: false)
         smartVersionAlignment = readBool(.smartVersionAlignment, default: true)
+        adaptiveQuality = readBool(.adaptiveQuality, default: true)
+        showBestPart = readBool(.showBestPart, default: true)
         audioCacheLimitBytes = readInt64(.audioCacheLimitBytes, default: Self.defaultAudioCacheLimitBytes)
 
         equalizerEnabled = readBool(.equalizerEnabled, default: false)
@@ -923,18 +1153,26 @@ public final class AppSettings {
         )
 
         themeMode = readEnum(.themeMode, default: .dark)
+        accentPalette = readString(.accentPalette) ?? "apple_music"
+        customAccentHex = readString(.customAccentHex) ?? "#FA2D48"
+        pureBlack = readBool(.pureBlack, default: false)
+        pureBlackPlayer = readBool(.pureBlackPlayer, default: true)
         showNerdStats = readBool(.showNerdStats, default: false)
         keepDiagnosticLog = readBool(.keepDiagnosticLog, default: true)
         reduceAnimation = readBool(.reduceAnimation, default: false)
         reduceDynamicBlur = readBool(.reduceDynamicBlur, default: false)
+        artworkGlow = readBool(.artworkGlow, default: false)
+        tintedMiniPlayer = readBool(.tintedMiniPlayer, default: false)
         hideVolumeBar = readBool(.hideVolumeBar, default: false)
         showQueueHistory = readBool(.showQueueHistory, default: false)
         hideSongStatus = readBool(.hideSongStatus, default: false)
         fullBleedArtwork = readBool(.fullBleedArtwork, default: true)
         legacyMeshGradient = readBool(.legacyMeshGradient, default: false)
+        playerTheme = readEnum(.playerTheme, default: legacyMeshGradient ? .legacy : .default)
         lastPlayerScreen = readEnum(.lastPlayerScreen, default: .main)
 
         animatedCanvas = readBool(.animatedCanvas, default: true)
+        audioFirst = readBool(.audioFirst, default: false)
         canvasOverCellular = readBool(.canvasOverCellular, default: false)
         spotifyCanvasAutoHide = readBool(.spotifyCanvasAutoHide, default: true)
         prioritizeSpotifyCanvas = readBool(.prioritizeSpotifyCanvas, default: false)
@@ -954,6 +1192,29 @@ public final class AppSettings {
         localMusicViewType = readEnum(.localMusicViewType, default: .list)
         downloadedMusicViewType = readEnum(.downloadedMusicViewType, default: .list)
         homeRecentsViewType = readEnum(.homeRecentsViewType, default: .list)
+        libraryViewType = readEnum(.libraryViewType, default: .grid)
+        hideRecents = readBool(.hideRecents, default: false)
+        hideTopPicks = readBool(.hideTopPicks, default: false)
+        hideHomeMoods = readBool(.hideHomeMoods, default: false)
+        hideHomeVideos = readBool(.hideHomeVideos, default: false)
+        hideLyricsPreview = readBool(.hideLyricsPreview, default: false)
+        keepLyricsControls = readBool(.keepLyricsControls, default: false)
+        disableSpotifyCanvas = readBool(.disableSpotifyCanvas, default: false)
+        musicVideoQuality = readEnum(.musicVideoQuality, default: .auto)
+        // The first "Audio first" (one test build, 2026-12-12) switched the canvas and the video
+        // off and kept the old choices aside; it now pauses them only while the connection is
+        // weak, so those choices are put back (written directly: writes wait while loading).
+        if let savedCanvas = defaults.object(forKey: Key.audioFirstSavedCanvas.rawValue) as? Bool {
+            animatedCanvas = savedCanvas
+            defaults.set(savedCanvas, forKey: Key.animatedCanvas.rawValue)
+            defaults.removeObject(forKey: Key.audioFirstSavedCanvas.rawValue)
+        }
+        if let savedVideo = defaults.string(forKey: Key.audioFirstSavedVideo.rawValue),
+           let restored = MusicVideoQuality(rawValue: savedVideo) {
+            musicVideoQuality = restored
+            defaults.set(savedVideo, forKey: Key.musicVideoQuality.rawValue)
+        }
+        defaults.removeObject(forKey: Key.audioFirstSavedVideo.rawValue)
         librarySort = readEnum(.librarySort, default: .default)
         detailSongSorts = readDetailSongSorts()
         pinnedPlaylists = (readString(.pinnedPlaylists) ?? "")
@@ -1113,8 +1374,8 @@ public final class AppSettings {
     /// declaration order, so a fresh install and an upgraded one agree on where a new one lands.
     nonisolated static func completedOrder(_ saved: [LyricsSource]) -> [LyricsSource] {
         var seen = Set<LyricsSource>()
-        let unique = saved.filter { seen.insert($0).inserted }
-        return unique + LyricsSource.allCases.filter { !seen.contains($0) }
+        let unique = saved.filter { !$0.isWithdrawn && seen.insert($0).inserted }
+        return unique + LyricsSource.offered.filter { !seen.contains($0) }
     }
 
     nonisolated static func parseNames<E: RawRepresentable>(_ joined: String?) -> [E] where E.RawValue == String {
@@ -1154,5 +1415,28 @@ extension Comparable {
 extension String {
     fileprivate func ifBlank(_ fallback: String) -> String {
         trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? fallback : self
+    }
+}
+
+/// How tall a music video's picture may be in the player (Android 1.10's video quality picker),
+/// or off. Auto is 720p on an unmetered connection and 360p on a metered one.
+public enum MusicVideoQuality: String, CaseIterable, Sendable {
+    case off
+    case auto
+    case p360 = "360"
+    case p480 = "480"
+    case p720 = "720"
+    case p1080 = "1080"
+
+    /// The tallest rendition to ask for, or nil when the picture is off.
+    public func maxHeight(metered: Bool) -> Int? {
+        switch self {
+        case .off: return nil
+        case .auto: return metered ? 360 : 720
+        case .p360: return 360
+        case .p480: return 480
+        case .p720: return 720
+        case .p1080: return 1080
+        }
     }
 }

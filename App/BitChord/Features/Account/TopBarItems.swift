@@ -65,8 +65,12 @@ private struct AppTopBarItems: ViewModifier {
     @Environment(AppRouter.self) private var router
 
     func body(content: Content) -> some View {
+        // A tab root keeps its trailing items mounted while Settings or Account is pushed over it:
+        // taking them off a root that a setting then invalidates (Top Picks toggled on Home) made
+        // iOS 26/27 drop the account button for good on the way back (K007-K/BitChord 141f6a73).
+        let showToolbar = placement.showsItems || placement.route == nil
         content.toolbar {
-            if placement.showsItems {
+            if showToolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if placement.showsHistory {
                         Button {

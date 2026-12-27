@@ -1,7 +1,10 @@
 import BitChordCore
 import Downloads
 import NetworkLibrary
+import OSLog
 import SwiftUI
+
+private let localRowsLog = Logger(subsystem: "com.music.bitchord", category: "DownloadQuality")
 
 // The rows and cards of ui/screens/LocalMusicScreen.kt (SongGridCard, ArtistRow, ArtistGridCard,
 // AlbumRow, AlbumGridCard, CollectionArtwork, SectionHeader) and the SongRow variant it drew
@@ -139,6 +142,7 @@ private struct TapAndHold: ViewModifier {
 struct LocalSongRow: View {
     let song: Song
     var trackNumber: Int?
+    var fileURL: URL? = nil
     var selected = false
     var isCurrent = false
     var isPlaying = false
@@ -149,16 +153,14 @@ struct LocalSongRow: View {
     let onSwipe: () -> Void
 
     @Environment(AppSettings.self) private var settings
+    @State private var measuredSpecs: DownloadedAudioSpecs?
 
     var body: some View {
         HStack(spacing: 14) {
             leading
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 ExplicitSongTitle(song: song, font: .callout.weight(.semibold), color: isCurrent ? .accentColor : .primary)
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                subtitleRow
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             trailing
@@ -170,15 +172,66 @@ struct LocalSongRow: View {
         .modifier(TapAndHold(onTap: onTap, onHold: onHold))
         .modifier(SwipeToQueue(enabled: true, playNext: settings.swipeToPlayNext, action: onSwipe))
         .accessibilityElement(children: .combine)
+        .accessibilityValue(effectiveSpecs.shortBadge ?? "")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(named: Text(L10n.more), onMore)
         .accessibilityAction(named: Text(settings.swipeToPlayNext ? L10n.playNext : L10n.addToQueue), onSwipe)
         .accessibilityIdentifier("songRow")
+        .task(id: inspectionKey) {
+            await inspectQualityIfNeeded()
+        }
     }
 
-    /// "Artist · FLAC" — the credit, then the saved file's format badge.
-    private var subtitle: String {
-        [song.artist.isEmpty ? nil : song.artist, song.downloadFormat].compactMap { $0 }.joined(separator: " · ")
+    private var resolvedURL: URL? {
+        fileURL
+            ?? song.localPath.map { URL(fileURLWithPath: $0) }
+            ?? song.localUri.flatMap(URL.init(string:)).flatMap { $0.isFileURL ? $0 : nil }
+    }
+
+    private var inspectionKey: String {
+        "\(song.videoId)|\(resolvedURL?.path(percentEncoded: false) ?? "")|\(song.downloadFormat ?? "")"
+    }
+
+    private var effectiveSpecs: DownloadedAudioSpecs {
+        measuredSpecs ?? DownloadedAudioSpecs.fallback(for: song, fileURL: resolvedURL)
+    }
+
+    @ViewBuilder
+    private var subtitleRow: some View {
+        let specs = effectiveSpecs
+        let badge = specs.shortBadge
+        if !song.artist.isEmpty || badge != nil {
+            HStack(spacing: 6) {
+                if !song.artist.isEmpty {
+                    Text(song.artist)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                if let badge {
+                    QualityTierBadge(tier: specs.tier, label: badge)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func inspectQualityIfNeeded() async {
+        do {
+            try Task.checkCancellation()
+            guard let url = resolvedURL,
+                  FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
+                return
+            }
+            let inspected = await DownloadedAudioInspector.shared.inspect(song, fileURL: url)
+            guard !Task.isCancelled else { return }
+            measuredSpecs = inspected
+        } catch is CancellationError {
+            return
+        } catch {
+            localRowsLog.error("Failed inspecting track quality for \(song.videoId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     @ViewBuilder

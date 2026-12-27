@@ -96,13 +96,14 @@ final class SettingsStubURLProtocol: URLProtocol {
         var status = 200
         var body: Data
         var contentType = "application/json"
+        var headers: [String: String] = [:]
     }
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var replies: [String: Reply] = [:]
 
-    static func reply(_ hostAndPath: String, json: String) {
-        lock.withLock { replies[hostAndPath] = Reply(body: Data(json.utf8)) }
+    static func reply(_ hostAndPath: String, json: String, status: Int = 200, headers: [String: String] = [:]) {
+        lock.withLock { replies[hostAndPath] = Reply(status: status, body: Data(json.utf8), headers: headers) }
     }
 
     static func reset() {
@@ -117,7 +118,7 @@ final class SettingsStubURLProtocol: URLProtocol {
         let key = (url.host() ?? "") + url.path(percentEncoded: true)
         let reply = Self.lock.withLock { Self.replies[key] } ?? Reply(status: 404, body: Data())
         let response = HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: "HTTP/1.1",
-                                       headerFields: ["Content-Type": reply.contentType])!
+                                       headerFields: reply.headers.merging(["Content-Type": reply.contentType]) { stated, _ in stated })!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: reply.body)
         client?.urlProtocolDidFinishLoading(self)

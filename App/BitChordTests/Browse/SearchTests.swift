@@ -32,6 +32,18 @@ final class SearchTests: XCTestCase {
         XCTAssertTrue(InnerTubeStub.requests.contains { $0.hasSuffix("/search daft punk") })
     }
 
+    /// The All page lists music videos under their own heading, after the songs; a filtered search
+    /// stays one run.
+    func testTheAllPageGroupsItsVideosAfterTheSongs() {
+        let song = Song(videoId: "song", title: "One More Time", artist: "Daft Punk")
+        let video = Song(videoId: "video", title: "One More Time (Official Video)", artist: "Daft Punk", isVideo: true)
+        let rows: [SearchResult] = [.track(video), .track(song)]
+        let sections = SearchSection.sections(rows, filter: .all)
+        XCTAssertEqual(sections.map(\.title), [L10n.songs, L10n.searchSectionVideos])
+        XCTAssertEqual(sections.map(\.rows), [[.track(song)], [.track(video)]])
+        XCTAssertEqual(SearchSection.sections(rows, filter: .videos).count, 1)
+    }
+
     func testTheNextPageIsFetchedAtTheEndAndMergedWithoutRepeats() async throws {
         let search = model(makeStubbedRepository())
         search.onQueryChange("daft punk")
@@ -129,6 +141,41 @@ final class SearchTests: XCTestCase {
         XCTAssertFalse(search.isSuggesting)
         XCTAssertFalse(search.showsTypeahead)
         await waitUntil("results") { search.results?.value != nil }
+    }
+
+    /// YouTube Music's own guesses at the half-typed text lead; the search fills in under them.
+    func testSuggestedSongsLeadTheQuickResults() async throws {
+        let catalog = ScriptedCatalog()
+        catalog.suggestionsAnswer = { _ in ["bad guy"] }
+        catalog.suggestedRowsAnswer = { _ in [track("guy"), track("shared")] }
+        catalog.typeaheadAnswer = { _ in .init(rows: [track("half"), track("shared"), track("other")], continuation: nil) }
+        let search = model(catalog)
+        search.onQueryChange("bad g")
+        await waitUntil("both") { search.typeahead.count == 4 }
+        XCTAssertEqual(search.typeahead, [track("guy"), track("shared"), track("half"), track("other")])
+    }
+
+    func testSuggestedSongsShowWhenTheSearchFails() async throws {
+        let catalog = ScriptedCatalog()
+        catalog.suggestionsAnswer = { _ in ["bad guy"] }
+        catalog.suggestedRowsAnswer = { _ in [track("guy")] }
+        catalog.typeaheadAnswer = { _ in throw URLError(.timedOut) }
+        let search = model(catalog)
+        search.onQueryChange("bad g")
+        await waitUntil("the search was asked") { catalog.calls.contains("typeahead:bad g") }
+        await waitUntil("quick results") { search.showsTypeahead }
+        XCTAssertEqual(search.typeahead, [track("guy")])
+    }
+
+    func testAVideoShowsInTheQuickResultsOnlyWithoutItsSong() {
+        func result(_ id: String, _ title: String, video: Bool) -> SearchResult {
+            .track(Song(videoId: id, title: title, artist: "Tiziano Ferro", isVideo: video))
+        }
+        let video = result("v", "Sere Nere", video: true)
+        let song = result("s", "Sere nere", video: false)
+        let upload = result("u", "Uncatalogued", video: true)
+        XCTAssertEqual(SearchModel.quickRows(suggested: [video, upload], found: [song]), [upload, song])
+        XCTAssertEqual(SearchModel.quickRows(suggested: [], found: [video]), [video])
     }
 
     func testCompletionsForTextThatWasTypedPastAreDropped() async throws {

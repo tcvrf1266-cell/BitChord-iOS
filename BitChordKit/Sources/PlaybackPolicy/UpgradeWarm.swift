@@ -19,6 +19,10 @@ import Foundation
 ///   a FLAC's seek table) and interpolated between them. A FLAC's window runs from its first frame:
 ///   a precisely timed player walks the frames up to the swap point (see
 ///   ``Layout/isWalkedFromTheStart``).
+///
+/// A copy whose frames are walked (FLAC, MP3) needs more than that before the swap itself: the
+/// precisely timed open reads the whole file before it is ready, so the swap waits for every byte
+/// on disk (see ``held(_:in:)`` and ``arrivesInTime(missing:bytesPerSecond:trackLeft:room:)``).
 public enum UpgradeWarm {
     /// The most header warmed (Android's `UPGRADE_HEADER_BYTES`), and the opening a container this
     /// can't read gets instead.
@@ -84,7 +88,30 @@ public enum UpgradeWarm {
         if bytes.ascii(0, "fLaC") { return flac(bytes) }
         if bytes.ascii(0, "RIFF"), bytes.ascii(8, "WAVE") { return wav(bytes) }
         if bytes.ascii(0, "caff") { return caf(bytes) }
+        if bytes.ascii(0, "ID3") || bytes.isMPEGAudioFrame(at: 0) { return mp3(bytes) }
         return .unknown
+    }
+
+    /// How many bytes of `range` the cache's `ranges` (merged, as the cache gives them) hold.
+    public static func held(_ ranges: [Range<Int64>], in range: Range<Int64>) -> Int64 {
+        ranges.reduce(Int64(0)) { total, held in
+            total + max(0, min(held.upperBound, range.upperBound) - max(held.lowerBound, range.lowerBound))
+        }
+    }
+
+    /// Whether the rest of a walked copy still lands with room to swap: the `missing` bytes take
+    /// `missing / bytesPerSecond` seconds at the rate they have been arriving, the track plays on
+    /// meanwhile, and `room` seconds of it must be left once they're in. Nothing measured yet (a
+    /// rate of zero) is a no.
+    ///
+    /// Measured on the listener's phone, for FLAC from the same server: the swap was ready 2.1 s
+    /// after it was asked for with a 43 MB file, 5.7 s with 72 MB, and a 172 MB one missed the
+    /// crossover's eight seconds and was cut over to, 4.2 s of silence mid-song. The ready time
+    /// was the whole file's fetch at the connection's rate each time, not the swap point's.
+    public static func arrivesInTime(missing: Int64, bytesPerSecond: Double, trackLeft: TimeInterval, room: TimeInterval) -> Bool {
+        guard missing > 0 else { return trackLeft >= room }
+        guard bytesPerSecond > 0 else { return false }
+        return trackLeft - Double(missing) / bytesPerSecond >= room
     }
 
     /// The bytes to warm for a swap `position` seconds into a track `duration` seconds long, or nil
@@ -271,6 +298,20 @@ public enum UpgradeWarm {
         }
     }
 
+    /// MPEG audio (MP3): an ID3v2 tag, if there is one, then frames with nothing that pins a time to
+    /// a byte, so the player finds a precise time by walking them from the first, as with FLAC. The
+    /// tag's size is syncsafe (seven bits a byte), and a footer (flag 0x10) adds ten bytes more.
+    fileprivate static func mp3(_ bytes: Bytes) -> Scan {
+        var start: Int64 = 0
+        if bytes.ascii(0, "ID3") {
+            guard bytes.has(0, 10) else { return bytes.more(10) }
+            let size = (6..<10).reduce(Int64(0)) { $0 << 7 | Int64(bytes.raw[$1] & 0x7F) }
+            start = 10 + size + ((bytes.raw[5] & 0x10) != 0 ? 10 : 0)
+        }
+        guard start < bytes.length else { return .unknown }
+        return .found(Layout(headerEnd: start, audio: start..<bytes.length, isWalkedFromTheStart: true))
+    }
+
     /// WAV: the chunks up to `data`. A streamed WAV can't know its size and says 0xFFFFFFFF, so the
     /// audio is clamped to the file.
     fileprivate static func wav(_ bytes: Bytes) -> Scan {
@@ -322,6 +363,13 @@ public enum UpgradeWarm {
         func ascii(_ offset: Int, _ text: String) -> Bool {
             let wanted = Array(text.utf8)
             return has(offset, wanted.count) && Array(raw[offset..<(offset + wanted.count)]) == wanted
+        }
+
+        /// An MPEG audio frame header at `offset`: eleven sync bits, then a version and a layer
+        /// that aren't the reserved values. ADTS AAC shares the sync but says layer 0, so it isn't one.
+        func isMPEGAudioFrame(at offset: Int) -> Bool {
+            guard has(offset, 2), raw[offset] == 0xFF, (raw[offset + 1] & 0xE0) == 0xE0 else { return false }
+            return ((raw[offset + 1] >> 3) & 0x03) != 1 && ((raw[offset + 1] >> 1) & 0x03) != 0
         }
 
         func fourCC(_ offset: Int) -> String {

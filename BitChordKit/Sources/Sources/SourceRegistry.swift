@@ -28,7 +28,7 @@ public final class SourceRegistry {
     /// False when the stored file exists but could not be read (a transient filesystem error, or
     /// file protection before the first unlock). Nothing is written then: the seeded list would
     /// replace every source the user configured, addon tokens included.
-    @ObservationIgnored private var storeIsReadable = true
+    @ObservationIgnored public private(set) var storeIsReadable = true
 
     private struct Snapshot {
         var configs: [SourceConfig] = []
@@ -86,6 +86,15 @@ public final class SourceRegistry {
     /// The enabled sources, sorted by rank (stable, so addons keep their stored order). The user's
     /// standing choice and nothing else: both playback and downloads start here.
     public nonisolated func active() -> [MusicSource] {
+        let ranked = rankedInstances()
+        let slots = ranked.map(Self.slot)
+        let turns = Self.accountTurns(slots)
+        noteAccountTurns(slots, turns, ranked)
+        return ranked.filter { turns.contains($0.configId) }
+    }
+
+    /// Every enabled source by rank, accounts standing by included.
+    private nonisolated func rankedInstances() -> [MusicSource] {
         let current = snapshot.value
         return Self.enabledConfigs(current.configs)
             .enumerated()
@@ -93,9 +102,109 @@ public final class SourceRegistry {
             .compactMap { current.instances[$0.element.id] }
     }
 
-    /// The common eligibility gate for playback and download walks.
+    private nonisolated static func slot(_ source: MusicSource) -> AddonAccountSlot {
+        let addon = source as? AddonSource
+        return AddonAccountSlot(configId: source.configId,
+                                group: addon.flatMap { _ in source.config.flatMap { accountGroup($0.baseUrl) } },
+                                resting: addon?.isResting ?? false,
+                                atLimit: addon?.isAtLimit ?? false)
+    }
+
+    /// The account to ask instead of `source` once a lookup found it at its limit: another one on
+    /// the same server that isn't. The turns only move the *next* lookup on, and the song that
+    /// found the limit out stayed on YouTube's copy (log 2026-12-26: 'Smooth Criminal', 'Give Me the
+    /// Night', both FLAC on the second account). Nil when `source` isn't at a limit or every
+    /// account is.
+    nonisolated func accountStandingIn(for source: MusicSource) -> MusicSource? {
+        guard let addon = source as? AddonSource, addon.isAtLimit, let group = Self.slot(source).group else { return nil }
+        return rankedInstances().first { other in
+            let slot = Self.slot(other)
+            return slot.group == group && slot.configId != source.configId && !slot.resting && !slot.atLimit
+        }
+    }
+
+    /// An addon at its limit with no other account to stand in for it, and until when, if every
+    /// enabled addon is in that state: what the player says when a song stays in a lower quality
+    /// because of it. Nil while any addon can still be asked.
+    public nonisolated func addonsAtLimit() -> (name: String, until: Date?)? {
+        let addons = rankedInstances().compactMap { $0 as? AddonSource }
+        let states = addons.map { ($0.displayName, $0.activity) }
+        guard let first = states.first, states.allSatisfy({ $0.1.atLimit }) else { return nil }
+        let ends = states.compactMap(\.1.limitEnds)
+        // The first to end is when songs can have their better copy again; unknown if any is.
+        return (first.0, ends.count == states.count ? ends.min() : nil)
+    }
+
+    /// Which account answers on each server with more than one, as last logged.
+    @ObservationIgnored nonisolated private let loggedTurns = LockedBox([String: String]())
+
+    /// Logs a change of the account answering on a shared addon server, so a log shows which of two
+    /// accounts was spending its quota (it didn't, 2026-12-13).
+    private nonisolated func noteAccountTurns(_ slots: [AddonAccountSlot], _ turns: Set<String>, _ sources: [MusicSource]) {
+        var now: [String: String] = [:]
+        var names: [String: String] = [:]
+        var resting: [String: Int] = [:]
+        var members: [String: [String]] = [:]
+        for slot in slots {
+            guard let group = slot.group else { continue }
+            members[group, default: []].append(slot.configId)
+            if slot.resting { resting[group, default: 0] += 1 }
+        }
+        for (group, ids) in members where ids.count > 1 {
+            guard let index = ids.firstIndex(where: { turns.contains($0) }) else { continue }
+            now[group] = "account \(index + 1) of \(ids.count)"
+            names[group] = sources.first { $0.configId == ids[index] }?.displayName
+        }
+        let before = loggedTurns.value
+        guard now != before else { return }
+        loggedTurns.value = now
+        for (group, which) in now where before[group] != which {
+            let host = group.split(separator: "#").first.map(String.init) ?? group
+            SourcesLog.d("\(names[group] ?? host) on \(host): \(which) answers, \(resting[group] ?? 0) resting after a rate limit")
+        }
+    }
+
+    /// The server an addon URL is an account on: its host and how deep its path goes, so
+    /// `addon.example/key1` and `addon.example/key2` are two accounts on one server (the key is
+    /// the path), while an addon at another host or path shape stands alone. Nil without a host.
+    public nonisolated static func accountGroup(_ baseUrl: String) -> String? {
+        let base = AddonClient.normalizeBase(baseUrl)
+        guard let url = URL(string: base), let host = url.host?.lowercased(), !host.isEmpty else { return nil }
+        let depth = url.path.split(separator: "/").count
+        return "\(host)#\(depth)"
+    }
+
+    /// Accounts on the same addon server take turns rather than all being asked: the first one in
+    /// the listener's order that hasn't hit its limit answers, then one that has but may be tried
+    /// again, the rest stand by, and when every one is resting the first is kept (its call fails at
+    /// once and YouTube plays).
+    /// Asking all of them spent every account's daily quota on the same lookup; taking turns makes
+    /// a second account an extension of the first (log 2026-12-13: two Muzo accounts, 100 a day each).
+    /// Returns the ids to keep.
+    nonisolated static func accountTurns(_ slots: [AddonAccountSlot]) -> Set<String> {
+        var chosen: [String: String] = [:]
+        for slot in slots where !slot.resting && !slot.atLimit {
+            if let group = slot.group, chosen[group] == nil { chosen[group] = slot.configId }
+        }
+        for slot in slots where !slot.resting {
+            if let group = slot.group, chosen[group] == nil { chosen[group] = slot.configId }
+        }
+        for slot in slots {
+            if let group = slot.group, chosen[group] == nil { chosen[group] = slot.configId }
+        }
+        return Set(slots.filter { slot in slot.group.map { chosen[$0] == slot.configId } ?? true }.map(\.configId))
+    }
+
+    /// The common eligibility gate for playback and download walks. An addon listed twice at the
+    /// same address (the same server, path and key) is asked once: two copies of one addon made
+    /// every lookup twice, which spends its daily quota twice for the same answer.
     public nonisolated static func enabledConfigs(_ configs: [SourceConfig]) -> [SourceConfig] {
-        configs.filter { $0.enabled && $0.isComplete }
+        var seen = Set<String>()
+        return configs.filter { config in
+            guard config.enabled && config.isComplete else { return false }
+            guard config.kind == .addon else { return true }
+            return seen.insert(canonicalUrl(AddonClient.normalizeBase(config.baseUrl))).inserted
+        }
     }
 
     /// ``active()``, minus the kinds the connection's ceiling doesn't pay for (the request's
@@ -150,6 +259,24 @@ public final class SourceRegistry {
         })
     }
 
+    /// Chooses which of an addon's own qualities Lossless asks it for; nil is Automatic. Every
+    /// account on the same server gets it: they take turns, and the quality shouldn't change with
+    /// whichever one is answering.
+    public func setPickedQuality(_ configId: String, _ value: String?) {
+        guard let target = configs.first(where: { $0.id == configId }), target.kind == .addon else { return }
+        let group = Self.accountGroup(target.baseUrl)
+        let next = configs.map { config -> SourceConfig in
+            guard config.kind == .addon,
+                  config.id == configId || (group != nil && Self.accountGroup(config.baseUrl) == group) else { return config }
+            var changed = config
+            changed.pickedQuality = value
+            return changed
+        }
+        guard next != configs else { return }
+        SourcesLog.d("\(target.displayName): quality for Lossless now \(value ?? "automatic")")
+        publish(next)
+    }
+
     /// Puts the user-added sources in `orderedIds`, the order they will be asked in. The stored
     /// list *is* the priority (``active()`` sorts stably by rank), so there is no rank field to
     /// drift. Unknown ids are dropped and forgotten ones appended, so a list that moved under the
@@ -166,6 +293,14 @@ public final class SourceRegistry {
         let reordered = moved + missed
         guard reordered.map(\.id) != addons.map(\.id) else { return }
         publish(reordered + configs.filter { !$0.kind.isUserAdded })
+    }
+
+    /// Puts a whole list in place of the stored one (the profile sync, with what another device
+    /// changed). The built-in kinds stay, as at launch.
+    public func replaceAll(_ next: [SourceConfig]) {
+        let complete = Self.sourcesForInit(next.map(Self.tidied), forceJioSaavnOff: false)
+        guard complete != configs else { return }
+        publish(complete)
     }
 
     /// The URL as stored, not as typed: an addon's root and its `manifest.json` are one server.
@@ -425,4 +560,14 @@ public struct SourceConfigStore: Sendable {
             SourcesLog.e("could not save sources", error: error)
         }
     }
+}
+
+/// One source in ``SourceRegistry/accountTurns(_:)``: its id, the addon server it is an account on
+/// (nil for anything that isn't an addon), whether that account is resting after a rate limit, and
+/// whether a rate limit was its last word, rested since or not.
+struct AddonAccountSlot: Equatable, Sendable {
+    var configId: String
+    var group: String?
+    var resting: Bool
+    var atLimit = false
 }

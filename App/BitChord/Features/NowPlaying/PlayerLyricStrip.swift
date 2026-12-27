@@ -203,7 +203,12 @@ private struct SyncedLyricStripLine: View {
         .animation(LyricStripMetrics.handover(reduceMotion: reduceMotion), value: item.key)
         .accessibilityLabel(item.text)
         .background {
-            LyricClockFeed(player: player, clock: clock, offsetMs: offsetMs, trackKey: player.currentSong?.videoId ?? "")
+            LyricClockFeed(
+                player: player,
+                clock: clock,
+                offsetMs: offsetMs,
+                trackKey: player.currentSong.map { "\($0.id)|\($0.videoId)" } ?? ""
+            )
         }
         .onChange(of: lines, initial: true) {
             tracker.lines = lines

@@ -21,6 +21,7 @@
  * with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import BitChordCore
 import Foundation
 import os
 
@@ -78,11 +79,20 @@ public final class TrackAnalyzer: @unchecked Sendable {
     /// How much more of the file has to be cached before the head is worth decoding again.
     static let headRetryGrowth: Int64 = 2
 
+    /// How old a transition note may be and still be counting down. The planner notes every tick,
+    /// a quarter second apart; an older note means playback isn't moving (paused), so the seconds
+    /// it gave still stand.
+    static let transitionNoteFreshness: TimeInterval = 2
+
     private let renditions: AutomixRenditionProvider?
     private let store: AutomixAnalysisStore?
     private let catalogMatcher: AutomixCatalogMatcher?
     private let isStoppedProvider: @Sendable () -> Bool
-    private let budget: @Sendable () -> AutomixAnalysisBudget
+    private let budgetSetting: @Sendable () -> AutomixBudgetSetting
+    private let conditions: @Sendable () -> AutomixDeviceConditions
+    /// How long passes take on this phone, which the automatic budget plans with.
+    let pace = AutomixAnalysisPace()
+    private let activeBudget: AutomixActiveBudget
     private let tracker: BeatTracker
     private let vocals: VocalTracker
     private let jobs = AutomixSerialJobs()
@@ -113,6 +123,8 @@ public final class TrackAnalyzer: @unchecked Sendable {
     /// Clean-slate discards per rendition, so refuse-delete-refetch cannot loop.
     private var discarded: [String: Int] = [:]
     private var released = false
+    /// The seconds to the transition the analyses are for, and when the planner said so.
+    private var transitionNote: (seconds: TimeInterval, at: Date)?
 
     /// - Parameters:
     ///   - renditions: the playback cache. Nil analyses local files only.
@@ -121,21 +133,28 @@ public final class TrackAnalyzer: @unchecked Sendable {
     ///   - isStopped: read fresh at every entry point and between stages. While true, nothing is
     ///     started and work in flight is abandoned — a Listen Together party never mixes, so
     ///     measuring for it is pure cost.
-    ///   - budget: the analysis CPU budget, read per model session and per job.
+    ///   - budget: the analysis CPU budget, read at the start of every pass and held for all of
+    ///     it: a fixed level, or automatic, chosen from the time left before the transition
+    ///     (``noteTransition(in:)``), `conditions` and how fast this phone has been.
+    ///   - conditions: the phone's temperature, power mode and battery, for the automatic budget.
     public init(
         renditions: AutomixRenditionProvider? = nil,
         store: AutomixAnalysisStore? = AutomixAnalysisStore(),
         catalogMatcher: AutomixCatalogMatcher? = nil,
         isStopped: @escaping @Sendable () -> Bool = { false },
-        budget: @escaping @Sendable () -> AutomixAnalysisBudget = { .balanced }
+        budget: @escaping @Sendable () -> AutomixBudgetSetting = { .fixed(.balanced) },
+        conditions: @escaping @Sendable () -> AutomixDeviceConditions = { .current() }
     ) {
         self.renditions = renditions
         self.store = store
         self.catalogMatcher = catalogMatcher
         self.isStoppedProvider = isStopped
-        self.budget = budget
-        self.tracker = BeatTracker(threads: { budget().inferenceThreads })
-        self.vocals = VocalTracker(threads: { budget().inferenceThreads })
+        self.budgetSetting = budget
+        self.conditions = conditions
+        let active = AutomixActiveBudget(TrackAnalyzer.startingLevel(budget()))
+        self.activeBudget = active
+        self.tracker = BeatTracker(threads: { active.value.inferenceThreads })
+        self.vocals = VocalTracker(threads: { active.value.inferenceThreads })
     }
 
     init(
@@ -143,7 +162,8 @@ public final class TrackAnalyzer: @unchecked Sendable {
         store: AutomixAnalysisStore?,
         catalogMatcher: AutomixCatalogMatcher?,
         isStopped: @escaping @Sendable () -> Bool,
-        budget: @escaping @Sendable () -> AutomixAnalysisBudget,
+        budget: @escaping @Sendable () -> AutomixBudgetSetting,
+        conditions: @escaping @Sendable () -> AutomixDeviceConditions = { .current() },
         beatModelURL: URL?,
         vocalModelURL: URL?
     ) {
@@ -151,9 +171,12 @@ public final class TrackAnalyzer: @unchecked Sendable {
         self.store = store
         self.catalogMatcher = catalogMatcher
         self.isStoppedProvider = isStopped
-        self.budget = budget
-        self.tracker = BeatTracker(modelURL: beatModelURL, threads: { budget().inferenceThreads })
-        self.vocals = VocalTracker(modelURL: vocalModelURL, threads: { budget().inferenceThreads })
+        self.budgetSetting = budget
+        self.conditions = conditions
+        let active = AutomixActiveBudget(TrackAnalyzer.startingLevel(budget()))
+        self.activeBudget = active
+        self.tracker = BeatTracker(modelURL: beatModelURL, threads: { active.value.inferenceThreads })
+        self.vocals = VocalTracker(modelURL: vocalModelURL, threads: { active.value.inferenceThreads })
     }
 
     private var stopped: Bool { isStoppedProvider() || withLock { released } }
@@ -189,6 +212,19 @@ public final class TrackAnalyzer: @unchecked Sendable {
     public func waitUntilIdle() async { await jobs.drain() }
 
     // MARK: - Requesting
+
+    /// When the transition the analyses are for can begin, in seconds from now; nil when that
+    /// isn't known. Read by the automatic budget at the start of each pass. Cheap enough for the
+    /// planner to call on every tick.
+    public func noteTransition(in seconds: TimeInterval?) {
+        let note: (seconds: TimeInterval, at: Date)?
+        if let seconds, seconds.isFinite {
+            note = (seconds: max(0, seconds), at: Date())
+        } else {
+            note = nil
+        }
+        withLock { transitionNote = note }
+    }
 
     /// Queues `trackId` (playing at `uri`) for analysis if it is not already done or in flight.
     /// Cheap to call repeatedly; callers re-request as caching progresses.
@@ -292,9 +328,17 @@ public final class TrackAnalyzer: @unchecked Sendable {
         }
         if skip || stopped { return }
 
+        let pass: AutomixAnalysisJob.Pass = usableComplete ? .whole : .head
+        let level = budgetForPass(trackId: trackId, pass: pass, durationSeconds: durationSeconds)
+        activeBudget.value = level
+        let started = Date()
+
         if usableComplete {
             let outcome = await analyze(trackId: trackId, uri: uri, durationSeconds: durationSeconds)
             if let whole = outcome.analysis {
+                if whole.isUsable {
+                    pace.record(.whole, trackSeconds: whole.duration, budget: level, seconds: Date().timeIntervalSince(started))
+                }
                 withLock {
                     results[trackId] = whole
                     provisional.remove(trackId)
@@ -317,6 +361,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
             }
         } else if let headRendition,
                   let head = await analyzeHead(trackId: trackId, uri: uri, durationSeconds: durationSeconds, rendition: headRendition) {
+            pace.record(.head, trackSeconds: durationSeconds, budget: level, seconds: Date().timeIntervalSince(started))
             // Marked before it is published, so a reader can never see a provisional result that is
             // not flagged as one.
             withLock {
@@ -324,6 +369,29 @@ public final class TrackAnalyzer: @unchecked Sendable {
                 results[trackId] = head
             }
         }
+    }
+
+    /// A fixed setting's level, or balanced until the first automatic pass picks one.
+    private static func startingLevel(_ setting: AutomixBudgetSetting) -> AutomixAnalysisBudget {
+        if case .fixed(let level) = setting { return level }
+        return .balanced
+    }
+
+    /// The level this pass runs at. In automatic, the time left before the transition is shared
+    /// among the passes still waiting, this one included: both sides of the pair are needed by then.
+    private func budgetForPass(trackId: String, pass: AutomixAnalysisJob.Pass, durationSeconds: Double) -> AutomixAnalysisBudget {
+        let setting = budgetSetting()
+        guard setting == .automatic else { return Self.startingLevel(setting) }
+        let (note, passes) = withLock { (transitionNote, running.count) }
+        let available = note.map { note -> TimeInterval in
+            let age = Date().timeIntervalSince(note.at)
+            let left = age <= Self.transitionNoteFreshness ? note.seconds - age : note.seconds
+            return max(0, left) / Double(max(1, passes))
+        }
+        let job = AutomixAnalysisJob(pass: pass, trackSeconds: durationSeconds, secondsAvailable: available)
+        let choice = AutomixAutoBudget.choose(for: job, conditions: conditions(), pace: pace)
+        DebugLog.d("Automix", "automatic budget for \(trackId) (\(pass.rawValue) pass): \(choice.budget.rawValue), \(choice.reason)")
+        return choice.budget
     }
 
     /// Looks `trackId` up on disk, once per session, off the caller's thread.
@@ -441,6 +509,20 @@ public final class TrackAnalyzer: @unchecked Sendable {
         var key: String
         var rendition: AutomixRendition?
         var url: URL
+    }
+
+    /// The file Automix's loop mix decodes `trackId` from: the copy its analysis read, and only
+    /// while the player plays that same copy (a substitute or an upgrade is another master, timed
+    /// differently, and the mix is spliced onto what plays sample for sample). Nil otherwise.
+    public func loopMixSource(trackId: String, uri: URL) -> URL? {
+        if AutomixLocalAudioSource.isLocal(uri) {
+            return AutomixLocalAudioSource.isReadable(uri) ? uri : nil
+        }
+        guard let renditions, uri.host != "source" else { return nil }
+        let videoId = uri.automixQueryParameter("v") ?? trackId
+        guard renditions.cacheKey(of: uri) == videoId else { return nil }
+        let bad = withLock { badRenditions }
+        return renditions.renditions(of: uri).first { $0.key == videoId && $0.isComplete && !bad.contains($0.key) }?.fileURL
     }
 
     private func copyToRead(trackId: String, uri: URL, durationSeconds: Double) async -> Copy? {
@@ -672,6 +754,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
 
         var downbeats = (headGrid?.downbeats ?? []) + (tailGrid?.downbeats ?? [])
         if downbeats.isEmpty { downbeats = features.downbeats }
+        let regions = [head, tail].compactMap { $0 }
         return WholeTrack(analysis: TrackAnalysis(
             status: TrackAnalysis.statusReady,
             trackId: trackId,
@@ -700,8 +783,17 @@ public final class TrackAnalyzer: @unchecked Sendable {
             // silently discard the estimate the DSP pass already had.
             vocalActivityMask: Self.mergeMasks(size: features.energyCurve.count, head: head?.vocalMask, tail: tail?.vocalMask)
                 ?? features.vocalActivityMask,
-            vocalProbability: features.vocalProbability
+            vocalProbability: features.vocalProbability,
+            headBeats: headGrid.map(Self.side),
+            tailBeats: tailGrid.map(Self.side),
+            vocalWindows: regions.compactMap(\.vocalWindow),
+            levelWindows: regions.compactMap(\.levelWindow)
         ))
+    }
+
+    /// A window's grid as the loop mix reads it.
+    private static func side(_ grid: BeatTracker.Grid) -> BeatSide {
+        BeatSide(beats: grid.beats, downbeats: grid.downbeats, bpm: grid.bpm, confidence: grid.beatConfidence)
     }
 
     /// Everything a decoded region contributes, once its audio has been let go of.
@@ -711,6 +803,10 @@ public final class TrackAnalyzer: @unchecked Sendable {
         /// What was actually decoded, which for a partially cached file is not what was asked for.
         var seconds: Double
         var features: TrackFeatures.Features?
+        /// The vocal model's raw output over this window, for the loop mix's vocal check.
+        var vocalWindow: CurveWindow?
+        /// RMS level over this window, for the loop mix's loudness check.
+        var levelWindow: CurveWindow?
     }
 
     /// Decodes one stereo region and runs both models over it, returning only their results. The
@@ -746,13 +842,42 @@ public final class TrackAnalyzer: @unchecked Sendable {
                 deriveFeatures: deriveFeatures,
                 modelInput: tracker.isConfigured
             )
+            let vocal = features.flatMap { Self.vocalMask(stereo, features: $0, actualStart: stereo.startSeconds, vocals: vocals) }
             return Region(
                 grid: forModel.flatMap { tracker.track($0, offsetSeconds: stereo.startSeconds) },
-                vocalMask: features.flatMap { Self.vocalMask(stereo, features: $0, actualStart: stereo.startSeconds, vocals: vocals) },
+                vocalMask: vocal?.mask,
                 seconds: seconds,
-                features: derived
+                features: derived,
+                vocalWindow: vocal.map { CurveWindow(startTime: stereo.startSeconds, frameRate: VocalSpectrogram.frameRate, values: $0.values) },
+                levelWindow: features != nil ? Self.levelCurve(stereo) : nil
             )
         }
+    }
+
+    /// RMS of the stereo mix in frames of 1 / ``CurveWindow/levelFrameRate`` s, on the
+    /// ``CurveWindow/levelFromRms(_:)`` scale. Every fourth sample: plenty for a level, and a
+    /// quarter of the reads.
+    static func levelCurve(_ stereo: AutomixAudioDecoder.StereoPCM) -> CurveWindow? {
+        let frame = Int(stereo.sampleRate / CurveWindow.levelFrameRate)
+        guard frame > 0 else { return nil }
+        let frames = min(stereo.left.count, stereo.right.count)
+        let count = frames / frame
+        guard count > 0 else { return nil }
+        var values = [Float](repeating: 0, count: count)
+        for index in 0..<count {
+            var sum = 0.0
+            var n = 0
+            var sample = index * frame
+            let end = sample + frame
+            while sample < end {
+                let mixed = Double(stereo.left[sample] + stereo.right[sample]) * 0.5
+                sum += mixed * mixed
+                n += 1
+                sample += 4
+            }
+            values[index] = Float(CurveWindow.levelFromRms(n > 0 ? (sum / Double(n)).squareRoot() : 0))
+        }
+        return CurveWindow(startTime: stereo.startSeconds, frameRate: CurveWindow.levelFrameRate, values: values)
     }
 
     private static func regionInputs(
@@ -791,7 +916,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
         features: TrackFeatures.Features,
         actualStart: Double,
         vocals: VocalTracker
-    ) -> [Double]? {
+    ) -> (mask: [Double], values: [Float])? {
         let curve = features.energyCurve
         // Android asks whether the native front end loaded; here the equivalent question is
         // whether there is a model to run, asked before the channels are copied and resampled.
@@ -813,7 +938,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
             let frame = Int((curve[index].time - actualStart) * VocalSpectrogram.frameRate)
             if values.indices.contains(frame) { mask[index] = Double(values[frame]) }
         }
-        return mask
+        return (mask, values)
     }
 
     /// Overlays the head and tail masks onto one full-length curve, or nil when neither ran —
@@ -837,7 +962,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
     /// Runs CPU-heavy synchronous work (the C++ analyzer, the models) on the analysis queue at the
     /// budget's priority, keeping it off Swift's cooperative pool.
     private func onWorker<T>(_ body: @escaping () -> T) async -> T {
-        let qos = budget().qos
+        let qos = activeBudget.value.qos
         let work = UncheckedSendable(body)
         return await withCheckedContinuation { continuation in
             workQueue.async(qos: qos) {

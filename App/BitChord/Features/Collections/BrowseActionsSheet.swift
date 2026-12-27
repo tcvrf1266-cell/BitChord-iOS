@@ -21,6 +21,8 @@ struct BrowseActionsSheet: View {
     @State private var renaming = false
     @State private var confirmingDelete = false
     @State private var confirmingDeleteDownload = false
+    @State private var resolvingPlaylists = false
+    @State private var playlistFetchTask: Task<Void, Never>?
 
     private var store: CollectionsStore { CollectionsStore.shared(for: model) }
 
@@ -40,7 +42,10 @@ struct BrowseActionsSheet: View {
     private var playlist: UserPlaylist? {
         store.service.isSignedIn ? store.editablePlaylist(item.browseId) : nil
     }
-    private var pinnableId: String? { item.type == .playlist ? item.browseId : nil }
+    /// Library pins order the Library's own shelves: playlists, albums and artists.
+    private var pinnableId: String? {
+        remote && (item.type == .playlist || item.type == .album || item.type == .artist) ? item.browseId : nil
+    }
     private var downloadId: String? { store.service.downloadRecordId(for: item.browseId) }
 
     init(item: BrowseItem) {
@@ -64,7 +69,11 @@ struct BrowseActionsSheet: View {
             }
         }
         .presentationDragIndicator(.visible)
-        .onDisappear { store.pageMenuContext = nil }
+        .onDisappear {
+            playlistFetchTask?.cancel()
+            playlistFetchTask = nil
+            store.pageMenuContext = nil
+        }
         .task(id: item.browseId) {
             await store.loadPlaylistsIfNeeded()
             await store.resolvePlaylistOwnership(item.browseId)
@@ -78,6 +87,57 @@ struct BrowseActionsSheet: View {
     private var rows: some View {
         BrowseSheetHeader(item: item, songCount: songs.count)
         SheetDivider()
+        if item.type == .artist {
+            artistRows
+        } else {
+            collectionRows
+        }
+    }
+
+    /// An artist has no tracks of its own to queue: open it, or pin it.
+    @ViewBuilder
+    private var artistRows: some View {
+        if fromCard {
+            SheetActionRow(symbol: AppSymbol.chevronRight, label: DetailText.openLabel(of: item.type), identifier: "browseActions.open") {
+                close()
+                model.router.open(AppRoute.item(item))
+            }
+        }
+        pinRows
+    }
+
+    /// Pin in the Library (first in its shelf there) and pin to the top of Home.
+    @ViewBuilder
+    private var pinRows: some View {
+        if let pinnableId {
+            let pinned = settings.pinnedPlaylists.contains(pinnableId)
+            SheetActionRow(symbol: pinned ? "pin.slash" : AppSymbol.pin, label: pinned ? L10n.unpin : L10n.pin, identifier: "browseActions.pin") {
+                // Pinning touches only this device's Library order, never the account. Past the cap
+                // it is refused rather than evicting a pin made on purpose.
+                let nowPinned = settings.togglePinnedPlaylist(pinnableId)
+                if !nowPinned && !pinned {
+                    player.notice = QueueNotice(message: L10n.pinnedLibraryLimit(AppSettings.maxPinnedPlaylists), symbol: AppSymbol.pin)
+                }
+                close()
+            }
+        }
+        if item.type == .album || item.type == .playlist || item.type == .artist {
+            // Home's own pins: the shelf at the top of Home, on this device.
+            let onHome = HomePins.shared.contains(item.browseId)
+            SheetActionRow(symbol: onHome ? "house.slash" : "house", label: onHome ? L10n.unpinFromHome : L10n.pinToHome,
+                           identifier: "browseActions.pinHome") {
+                if HomePins.shared.toggle(item) {
+                    player.notice = QueueNotice(message: onHome ? L10n.removedFromHome : L10n.pinnedToHome, symbol: "house")
+                } else {
+                    player.notice = QueueNotice(message: L10n.homePinLimit(HomePins.limit), symbol: "house")
+                }
+                close()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var collectionRows: some View {
         if fromCard {
             SheetActionRow(symbol: AppSymbol.play, label: L10n.play, identifier: "browseActions.play") {
                 act { player.play($0, startAt: 0, source: source) }
@@ -92,6 +152,9 @@ struct BrowseActionsSheet: View {
         }
         SheetActionRow(symbol: AppSymbol.addToQueue, label: L10n.addToQueue, identifier: "browseActions.addToQueue") {
             act { player.addToQueue($0) }
+        }
+        if remote, item.type == .album || item.type == .playlist {
+            addToPlaylistRow
         }
         if remote {
             downloadAllRow
@@ -109,16 +172,12 @@ struct BrowseActionsSheet: View {
             .buttonStyle(SheetRowButtonStyle())
             .accessibilityIdentifier("browseActions.share")
         }
-        if let pinnableId {
-            let pinned = settings.pinnedPlaylists.contains(pinnableId)
-            SheetActionRow(symbol: pinned ? "pin.slash" : AppSymbol.pin, label: pinned ? L10n.unpin : L10n.pin, identifier: "browseActions.pin") {
-                // Pinning touches only this device's Library order, never the account. Past the cap
-                // it is refused rather than evicting a pin made on purpose.
-                let nowPinned = settings.togglePinnedPlaylist(pinnableId)
-                if !nowPinned && !pinned {
-                    player.notice = QueueNotice(message: L10n.pinnedPlaylistLimit(AppSettings.maxPinnedPlaylists), symbol: AppSymbol.pin)
-                }
+        pinRows
+        if store.isPlaylistReorderable(item.browseId), (context == nil || songs.count >= 2) {
+            SheetActionRow(symbol: "arrow.up.and.down.text.horizontal", label: L10n.reorderSongs, identifier: "browseActions.reorder") {
+                settings.setDetailSongSort(.default, for: item.browseId)
                 close()
+                model.router.presentAfterTransition(.reorderPlaylist(item))
             }
         }
         if playlist != nil {
@@ -151,6 +210,41 @@ struct BrowseActionsSheet: View {
         }
     }
 
+    private var addToPlaylistRow: some View {
+        Button {
+            openPlaylistPicker()
+        } label: {
+            SheetActionRowLabel(
+                symbol: AppSymbol.playlistAdd,
+                label: L10n.addToPlaylist,
+                enabled: !resolvingPlaylists,
+                trailing: resolvingPlaylists ? AnyView(ProgressView().controlSize(.small)) : nil
+            )
+        }
+        .buttonStyle(SheetRowButtonStyle())
+        .disabled(resolvingPlaylists)
+        .accessibilityIdentifier("browseActions.addToPlaylist")
+    }
+
+    private func openPlaylistPicker() {
+        let known = songs
+        let sort = settings.detailSongSort(for: item.browseId)
+        playlistFetchTask?.cancel()
+        resolvingPlaylists = true
+        playlistFetchTask = Task {
+            let outcome = await store.songs(for: item, known: known, sort: sort)
+            guard !Task.isCancelled else { return }
+            resolvingPlaylists = false
+            switch outcome {
+            case .success(let tracks):
+                model.router.present(.playlistPicker(tracks))
+            case .failure(let error):
+                close()
+                store.notify(error.text, AppSymbol.error)
+            }
+        }
+    }
+
     /// Says which of the three it is — this is where a release is downloaded from, and a menu that
     /// can't say "already on the device" leaves the question open. The tap is live in every state:
     /// the queue leaves a saved, queued or running track alone.
@@ -176,9 +270,10 @@ struct BrowseActionsSheet: View {
     /// Closes the menu, then hands `action` the release's tracks (fetched first for a card).
     private func act(_ action: @escaping ([Song]) -> Void) {
         let known = songs
+        let sort = settings.detailSongSort(for: item.browseId)
         close()
         Task {
-            switch await store.songs(for: item, known: known) {
+            switch await store.songs(for: item, known: known, sort: sort) {
             case .success(let tracks): action(tracks)
             case .failure(let error): store.notify(error.text, AppSymbol.error)
             }

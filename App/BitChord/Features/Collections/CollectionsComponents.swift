@@ -125,10 +125,11 @@ struct LibraryShelfCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            cover
+            LibraryCover(item: item)
                 .aspectRatio(1, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
+                .overlay(alignment: .topLeading) { LibraryCardMark(browseId: item.browseId) }
             HStack(spacing: 4) {
                 if isPinned {
                     Image(systemName: "pin.fill")
@@ -151,9 +152,13 @@ struct LibraryShelfCard: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
+}
 
-    @ViewBuilder
-    private var cover: some View {
+/// A Library card's picture: the item's own art, or the folder tile of the device's own shelves.
+private struct LibraryCover: View {
+    let item: ShelfItem
+
+    var body: some View {
         switch item.browseId {
         case LocalBrowseID.downloads:
             FolderTile(colors: [Color(argb: 0xFF1E_3C72), Color(argb: 0xFF2A_5298)], symbol: AppSymbol.download)
@@ -173,6 +178,71 @@ struct LibraryShelfCard: View {
             }
             .background(Color(.secondarySystemFill))
         }
+    }
+}
+
+/// A Library shelf's card as a row, for "Show all" in list view (Android 1.12).
+struct LibraryShelfRow: View {
+    let item: ShelfItem
+    var isPinned = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            LibraryCover(item: item)
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    if isPinned {
+                        Image(systemName: "pin.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel(L10n.pinned)
+                    }
+                    Text(item.title)
+                        .font(CollectionsType.title)
+                        .lineLimit(1)
+                }
+                Text(item.subtitle)
+                    .font(CollectionsType.bodySmall)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            LibraryCardMark(browseId: item.browseId)
+        }
+        .padding(.vertical, 5)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The mark on a playlist card that came from somewhere else: Spotify's library, or the AI.
+struct LibraryCardMark: View {
+    let browseId: String?
+
+    var body: some View {
+        if SpotifyPlaylistsFeed.isSpotify(browseId) {
+            badge(symbol: "music.note", text: "Spotify", tint: Color(red: 0.11, green: 0.73, blue: 0.33))
+        } else if AIPlaylistRegistry.contains(browseId) {
+            badge(symbol: "sparkles", text: "AI", tint: Color(red: 0.55, green: 0.33, blue: 0.95))
+        }
+    }
+
+    private func badge(symbol: String, text: String, tint: Color) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: symbol)
+            Text(text)
+        }
+        .font(.caption2.weight(.bold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background(tint.gradient, in: Capsule())
+        .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+        .padding(6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
     }
 }
 

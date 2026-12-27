@@ -35,6 +35,15 @@ public struct NetworkStatus: Hashable, Sendable {
         return isExpensive || isConstrained
     }
 
+    /// How the diagnostic log names it: `wifi`, `cellular (expensive)`, `wifi (expensive, Low Data Mode)`, `offline`.
+    public var logDescription: String {
+        guard let interface else { return "offline" }
+        var notes: [String] = []
+        if isExpensive { notes.append("expensive") }
+        if isConstrained { notes.append("Low Data Mode") }
+        return notes.isEmpty ? interface.rawValue : "\(interface.rawValue) (\(notes.joined(separator: ", ")))"
+    }
+
     public static let offline = NetworkStatus(interface: nil)
     public static let wifi = NetworkStatus(interface: .wifi)
     public static let cellular = NetworkStatus(interface: .cellular, isExpensive: true)

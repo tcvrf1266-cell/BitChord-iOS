@@ -134,9 +134,10 @@ public final class LyricsSession {
     }
 
     /// Picks a provider from the player's sheet. Completed hits are applied from memory;
-    /// misses are inert; only an untouched provider goes online.
+    /// untouched or previously missed providers ask online.
     public func selectProvider(_ source: LyricsSource) {
         guard let track = currentTrack else { return }
+        DebugLog.i("Lyrics", "picked \(source) in the sheet (was \((providerStates[source] ?? .notFetched).rawValue))")
         switch providerStates[source] ?? .notFetched {
         case .found:
             selectedSource = source
@@ -144,11 +145,9 @@ public final class LyricsSession {
         case .fetching:
             // Applied as soon as the already-running automatic attempt completes.
             selectedSource = source
-        case .notFetched:
+        case .notFetched, .notFound:
             selectedSource = source
             fetch(source, for: track, generation: generation)
-        case .notFound:
-            break
         }
     }
 
@@ -182,10 +181,15 @@ public final class LyricsSession {
             providerStates[source] = .fetching
         case .finished(let source, let result):
             guard let result else {
+                DebugLog.d("Lyrics", "\(source): nothing found")
                 providerStates[source] = .notFound
+                // A pick that missed (a retry from the sheet included) hands the choice back to
+                // the automatic order, so a later hit isn't held behind it.
+                if selectedSource == source { selectedSource = nil }
                 return
             }
             results[source] = result
+            DebugLog.d("Lyrics", "\(source): \(result.lines.count) lines, " + (result.isWordSynced ? "word timings" : result.isTimed ? "line timings" : "plain text"))
             providerStates[source] = .found
             if selectedSource == source { show(result) }
         case .cancelled(let source):

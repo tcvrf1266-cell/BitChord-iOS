@@ -81,7 +81,7 @@ final class DeepLinkRoutingTests: XCTestCase {
 final class TabNavigationTests: XCTestCase {
     func testTabsKeepTheirOwnPagesAndReselectingPopsToTheRoot() {
         let router = AppRouter()
-        XCTAssertEqual(AppTab.allCases.map(\.title), [L10n.home, L10n.explore, L10n.library, L10n.search], "Android's order")
+        XCTAssertEqual(AppTab.allCases.map(\.title), [L10n.home, L10n.explore, L10n.radio, L10n.library, L10n.search])
         router.open(.settings)
         router.select(.explore)
         router.open(.history)

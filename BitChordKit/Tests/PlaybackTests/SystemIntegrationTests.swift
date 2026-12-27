@@ -277,6 +277,20 @@ final class AudioSessionEventTests: EngineTestCase {
         await waitUntil("resumed") { h.engine.isPlaying }
     }
 
+    #if os(iOS)
+    /// Told late that the app was suspended: nothing to pause, but the session is off.
+    func testAnInterruptionFromBeingSuspendedOnlyTurnsTheSessionOff() {
+        let info: [AnyHashable: Any] = [
+            AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue,
+            AVAudioSessionInterruptionReasonKey: AVAudioSession.InterruptionReason.appWasSuspended.rawValue,
+        ]
+        XCTAssertNil(AudioSessionController.interruptionEvent(info))
+        XCTAssertTrue(AudioSessionController.isInterruptionStart(info))
+        let ended: [AnyHashable: Any] = [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue]
+        XCTAssertFalse(AudioSessionController.isInterruptionStart(ended))
+    }
+    #endif
+
     func testEveryAudioSessionEventIsAlsoHandedToTheHost() async throws {
         let item = try tone(6, name: "session-host")
         let h = harness(queue: [item])
@@ -317,6 +331,68 @@ final class AudioSessionEventTests: EngineTestCase {
         // An interruption ending afterwards is no reason to start blaring out of the speaker.
         h.engine.handleAudioSessionEvent(.interruptionEnded(shouldResume: true))
         XCTAssertFalse(h.engine.playWhenReady)
+    }
+
+    func testTheCarComingBackResumesOnlyWhenAskedFor() async throws {
+        let item = try tone(8, name: "session-car-off")
+        let h = harness(queue: [item])
+        h.engine.load(item, playWhenReady: true)
+        await waitUntil("playing") { h.engine.isPlaying }
+        h.engine.handleAudioSessionEvent(.carAudioLost)
+        h.engine.handleAudioSessionEvent(.outputDeviceUnavailable)
+        XCTAssertFalse(h.engine.playWhenReady, "the car going away still pauses")
+        h.engine.handleAudioSessionEvent(.carAudioReturned)
+        XCTAssertFalse(h.engine.playWhenReady, "off by default: pausing for good stays the rule")
+    }
+
+    func testTheCarComingBackResumesWhatItsDropPaused() async throws {
+        let item = try tone(8, name: "session-car-on")
+        let h = harness(queue: [item])
+        h.engine.resumeWhenCarReconnects = true
+        h.engine.load(item, playWhenReady: true)
+        await waitUntil("playing") { h.engine.isPlaying }
+        h.engine.handleAudioSessionEvent(.carAudioLost)
+        h.engine.handleAudioSessionEvent(.outputDeviceUnavailable)
+        h.engine.handleAudioSessionEvent(.interruptionBegan)
+        XCTAssertFalse(h.engine.playWhenReady)
+        await waitUntil("stopped") { !h.engine.isPlaying }
+        h.engine.handleAudioSessionEvent(.carAudioReturned)
+        XCTAssertTrue(h.engine.playWhenReady)
+        await waitUntil("resumed") { h.engine.isPlaying }
+    }
+
+    func testTheCarComingBackLeavesAPauseTheListenerChose() async throws {
+        let item = try tone(8, name: "session-car-pressed")
+        let h = harness(queue: [item])
+        h.engine.resumeWhenCarReconnects = true
+        h.engine.load(item, playWhenReady: true)
+        await waitUntil("playing") { h.engine.isPlaying }
+        h.engine.handleAudioSessionEvent(.carAudioLost)
+        h.engine.handleAudioSessionEvent(.outputDeviceUnavailable)
+        h.engine.pause()
+        h.engine.handleAudioSessionEvent(.carAudioReturned)
+        XCTAssertFalse(h.engine.playWhenReady, "a pause pressed after the drop wins")
+    }
+
+    func testTheCarComingBackTooLateOrWithNothingPlayingStaysPaused() async throws {
+        let item = try tone(8, name: "session-car-late")
+        let h = harness(queue: [item])
+        h.engine.resumeWhenCarReconnects = true
+        h.engine.load(item, playWhenReady: false)
+        // Getting into the car with the music paused: connecting is no reason to start.
+        h.engine.handleAudioSessionEvent(.carAudioLost)
+        h.engine.handleAudioSessionEvent(.outputDeviceUnavailable)
+        h.engine.handleAudioSessionEvent(.carAudioReturned)
+        XCTAssertFalse(h.engine.playWhenReady)
+
+        h.engine.play()
+        await waitUntil("playing") { h.engine.isPlaying }
+        h.engine.carReconnectWindow = .zero
+        h.engine.handleAudioSessionEvent(.carAudioLost)
+        h.engine.handleAudioSessionEvent(.outputDeviceUnavailable)
+        try await Task.sleep(for: .milliseconds(20))
+        h.engine.handleAudioSessionEvent(.carAudioReturned)
+        XCTAssertFalse(h.engine.playWhenReady, "past the window the listener has likely left the car")
     }
 
     func testAMediaServicesResetRebuildsThePlayersAndCarriesOn() async throws {

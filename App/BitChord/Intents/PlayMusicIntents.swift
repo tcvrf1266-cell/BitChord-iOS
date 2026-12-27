@@ -95,5 +95,14 @@ struct BitChordShortcuts: AppShortcutsProvider {
             shortTitle: LocalizedStringResource("search", defaultValue: "Search", table: "Localizable"),
             systemImageName: "magnifyingglass"
         )
+        AppShortcut(
+            intent: MarkProblemIntent(),
+            phrases: [
+                "Mark a problem in \(.applicationName)",
+                "Log a problem in \(.applicationName)",
+            ],
+            shortTitle: LocalizedStringResource("mark_problem", defaultValue: "Mark a problem here", table: "Localizable"),
+            systemImageName: "exclamationmark.bubble"
+        )
     }
 }

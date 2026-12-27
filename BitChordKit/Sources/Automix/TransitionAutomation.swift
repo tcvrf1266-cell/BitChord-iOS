@@ -52,7 +52,8 @@ public struct TransitionAutomationFrame: Sendable, Equatable {
     public var progress: Double
     /// Linear gain for the track being left, `cos(progress·π/2)`.
     public var outgoingGain: Double
-    /// Linear gain for the track arriving, `sin(progress·π/2)`.
+    /// Linear gain for the track arriving, `sin(progress·π/2)`, or 1 throughout when it comes in at
+    /// full level.
     public var incomingGain: Double
     public var outgoingFilter: DeckFilter
     public var incomingFilter: DeckFilter
@@ -126,19 +127,23 @@ public struct TransitionAutomation: Sendable, Equatable {
     public var bassSwapFraction: Double
     public var filterSweep: Double
     public var vocalOverlap: Double
+    /// The incoming track holds full level through the fade (``TransitionPlan/incomingAtFullLevel``).
+    public var incomingAtFullLevel: Bool
 
     public init(
         style: TransitionStyle,
         bassSwap: Bool = false,
         bassSwapFraction: Double = 0.7,
         filterSweep: Double = 0,
-        vocalOverlap: Double = 0
+        vocalOverlap: Double = 0,
+        incomingAtFullLevel: Bool = false
     ) {
         self.style = style
         self.bassSwap = bassSwap
         self.bassSwapFraction = bassSwapFraction
         self.filterSweep = filterSweep
         self.vocalOverlap = vocalOverlap
+        self.incomingAtFullLevel = incomingAtFullLevel
     }
 
     /// The style fields of `plan`, fixed for the life of one transition: a plan is recomputed every
@@ -150,7 +155,8 @@ public struct TransitionAutomation: Sendable, Equatable {
             bassSwap: plan.bassSwap,
             bassSwapFraction: plan.bassSwapFraction,
             filterSweep: plan.filterSweep,
-            vocalOverlap: plan.vocalOverlap
+            vocalOverlap: plan.vocalOverlap,
+            incomingAtFullLevel: plan.incomingAtFullLevel
         )
     }
 
@@ -161,7 +167,7 @@ public struct TransitionAutomation: Sendable, Equatable {
         return TransitionAutomationFrame(
             progress: p,
             outgoingGain: cos(p * .pi / 2),
-            incomingGain: sin(p * .pi / 2),
+            incomingGain: incomingAtFullLevel ? 1 : sin(p * .pi / 2),
             outgoingFilter: outgoing,
             incomingFilter: incoming
         )

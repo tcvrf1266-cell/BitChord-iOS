@@ -13,12 +13,22 @@ import Foundation
 /// library credit (`playbackSource` / `playbackSourceId`).
 public enum RemoteSong {
     /// Splits `Artist - Title` into its credit and title; anything else is a
-    /// title with no artist worth naming.
-    public static func splitArtistTitle(_ base: String) -> (artist: String?, title: String?) {
+    /// title with no artist worth naming. A track number in front is left out of both.
+    public static func splitArtistTitle(_ name: String) -> (artist: String?, title: String?) {
+        let base = withoutTrackNumber(name)
         guard let range = base.range(of: " - ") else { return (nil, base) }
         let artist = String(base[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
         let title = String(base[range.upperBound...]).trimmingCharacters(in: .whitespaces)
         return (artist.isEmpty ? nil : artist, title.isEmpty ? nil : title)
+    }
+
+    /// `name` without the place on the album some libraries put first: "03 - Title" and
+    /// "03. Artist - Title" would otherwise credit the number as the artist. At most three digits
+    /// ("112" is disc 1, track 12), so "1999 - Remix" keeps its artist. The PC and TV apps follow
+    /// the same rule.
+    private static func withoutTrackNumber(_ name: String) -> String {
+        guard let number = name.range(of: #"^[0-9]{1,3}(\.\s*|\s+-\s+)(?=\S)"#, options: .regularExpression) else { return name }
+        return String(name[number.upperBound...])
     }
 
     /// A library row for one remote file.

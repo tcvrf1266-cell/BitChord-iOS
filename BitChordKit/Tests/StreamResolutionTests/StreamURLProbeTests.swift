@@ -52,7 +52,7 @@ final class StreamURLProbeTests: XCTestCase {
     }
 
     func testRefusalCodesAreRefused() async {
-        for code in [403, 404, 410] {
+        for code in [401, 403, 404, 410] {
             let (result, _) = await verdict(StreamStubResponse(status: code, headers: ["Content-Type": "text/plain"]))
             XCTAssertEqual(result, .refused, "HTTP \(code)")
         }
@@ -73,6 +73,15 @@ final class StreamURLProbeTests: XCTestCase {
         XCTAssertEqual(result, .refused)
         let (rangeNotSatisfiable, _) = await verdict(StreamStubResponse(status: 416, headers: ["Content-Type": "text/plain"]))
         XCTAssertEqual(rangeNotSatisfiable, .refused)
+    }
+
+    /// A music video's picture is asked for as video, and only then taken as one.
+    func testAPictureIsProbedAsVideo() async {
+        for (media, expected) in [("audio", StreamURLProbe.Verdict.refused), ("video", .ok)] {
+            let server = StreamStubServer { _ in .audio(bytes: 64 * 1024, type: "video/mp4") }
+            let result = await StreamURLProbe(session: server.session, timeout: 6).probe(gv(), headers: [:], media: media)
+            XCTAssertEqual(result, expected, media)
+        }
     }
 
     /// Headers can arrive long before a body that never does.

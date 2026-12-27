@@ -15,6 +15,9 @@ struct AccountScreen: View {
     @Environment(AppSettings.self) private var settings
     @Environment(AppRouter.self) private var router
     @State private var alert: AccountAlert?
+    @State private var signingInSpotify = false
+    @State private var openingAI = false
+    @State private var aiAccounts = AIPlaylistAccounts.shared
 
     var body: some View {
         let identity = AccountIdentity(model.accounts)
@@ -58,6 +61,40 @@ struct AccountScreen: View {
                 }
             }
 
+            // Android 1.10: sign in to Spotify to open its playlists here; they play from YouTube Music.
+            SettingsGroup(header: L10n.spotify, footer: L10n.spotifyConnectSubtitle) {
+                let connected = !settings.spotifySpdcToken.isEmpty
+                SettingsRow(symbol: "music.note.list", title: L10n.spotify,
+                            subtitle: connected ? L10n.connected : L10n.tapToConnect) {
+                    if connected { router.open(.spotifyLibrary) } else { signingInSpotify = true }
+                }
+                if connected {
+                    SettingsCenteredActionRow(label: L10n.spotifyDisconnect) {
+                        settings.spotifySpdcToken = ""
+                        let tokens = model.spotifyTokens
+                        Task {
+                            await tokens.reset()
+                            await SpotifyLoginView.clearWebSession()
+                        }
+                    }
+                }
+            }
+            .sheet(isPresented: $signingInSpotify) {
+                SpotifyLoginView { cookie in
+                    settings.spotifySpdcToken = cookie
+                    router.open(.spotifyLibrary)
+                }
+            }
+
+            // AI playlists: the listener's own Gemini, OpenAI or Anthropic key.
+            SettingsGroup(header: L10n.aiAccountsTitle, footer: L10n.aiAccountsFooter) {
+                let names = AIProvider.allCases.filter { aiAccounts.isConnected($0) }.map(\.shortName)
+                SettingsRow(symbol: "sparkles", title: L10n.aiAccountsTitle,
+                            subtitle: names.isEmpty ? L10n.tapToConnect : names.joined(separator: ", ")) {
+                    openingAI = true
+                }
+            }
+
             if AppSettings.scrobblingAvailable {
                 scrobblingGroups
             } else {
@@ -70,8 +107,8 @@ struct AccountScreen: View {
             }
         }
         .settingsGroupList()
-        .contentMargins(.bottom, 24, for: .scrollContent)
         .navigationTitle(L10n.accountScrobbling)
+        .navigationDestination(isPresented: $openingAI) { AIPlaylistAccountsScreen() }
         .navigationBarTitleDisplayMode(.inline)
         .accountAlert($alert) { which in
             switch which {

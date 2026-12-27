@@ -10,28 +10,6 @@ import SwiftUI
 // Presented by Now Playing; `onManage` is where the Manage row goes (the player closes and the
 // Listen Together page opens).
 
-struct ListenTogetherMembersSheet: View {
-    @Environment(AppModel.self) private var app
-    /// Drills into the full Listen Together page. Defaults to closing the player and pushing it.
-    var onManage: (() -> Void)?
-
-    var body: some View {
-        PartyMembersDrawer(session: sessionState, onManage: onManage ?? openManage)
-    }
-
-    private var sessionState: PartySessionState {
-        #if DEBUG
-        if let demo = SocialDebugLaunch.partyService { return demo.state }
-        #endif
-        return app.listenTogether.state
-    }
-
-    private func openManage() {
-        app.router.nowPlaying.close()
-        app.router.open(.listenTogether)
-    }
-}
-
 /// The drawer's content over a party state (testable without an app).
 struct PartyMembersDrawer: View {
     let session: PartySessionState

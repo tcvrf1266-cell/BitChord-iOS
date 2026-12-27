@@ -95,6 +95,7 @@ struct LyricsHTTP: Sendable {
     private func send(_ request: URLRequest, deadline: TimeInterval) async throws -> String {
         var request = request
         request.timeoutInterval = deadline
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         let session = session
         let sent = request
         let (data, response) = try await withLyricsDeadline(deadline) {

@@ -158,6 +158,16 @@ final class Mp4TaggerTests: XCTestCase {
         let tfhdAt = try XCTUnwrap(indexOf(bytes, Array("tfhd".utf8)))
         XCTAssertEqual(be32(bytes, tfhdAt + 4 + 4 + 4 + 4), target + delta)
     }
+
+    func testAnOffsetPastTheEndOfTheFileIsLeftAsItIs() throws {
+        let nowhere = [UInt8](repeating: 0xFF, count: 8)
+        let co64 = box("co64", [0, 0, 0, 0] + u32(1) + nowhere)
+        let moov = box("moov", box("trak", box("mdia", box("minf", box("stbl", co64)))))
+        let file = box("ftyp", [UInt8](repeating: 0, count: 8)) + moov + box("mdat", [1, 2, 3])
+        let tagged = [UInt8](try XCTUnwrap(Mp4Tagger.tag(Data(file), title: "T", artist: "A", album: nil, lyrics: nil, cover: nil, coverIsPng: false)))
+        let at = try XCTUnwrap(indexOf(tagged, Array("co64".utf8))) + 12
+        XCTAssertEqual(Array(tagged[at..<(at + 8)]), nowhere)
+    }
 }
 
 private let typeStreamInfo = 0

@@ -100,8 +100,13 @@ private struct LocalMusicFileImporter: ViewModifier {
     @Binding var isPresented: Bool
     @Environment(AppModel.self) private var model
 
+    /// Audio, folders, and DSD (.dsf / .dff), which the system may not count as audio: the
+    /// import decodes it (Info.plist declares the two types as audio as well).
+    static let importableTypes: [UTType] = [.audio, .folder]
+        + ["dsf", "dff"].compactMap { UTType(filenameExtension: $0) }
+
     func body(content: Content) -> some View {
-        content.fileImporter(isPresented: $isPresented, allowedContentTypes: [.audio, .folder], allowsMultipleSelection: true) { result in
+        content.fileImporter(isPresented: $isPresented, allowedContentTypes: Self.importableTypes, allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result, !urls.isEmpty else { return }
             let context = DownloadsContext.shared(for: model)
             Task {

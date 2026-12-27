@@ -2,7 +2,19 @@
 
 Fork personale di [maanya145/BitChord-iOS](https://github.com/maanya145/BitChord-iOS), usato per prove e modifiche private. Non è un progetto pubblico: non ci sono release ufficiali, supporto o istruzioni di installazione.
 
-Il lavoro in corso è sui rami `port-android-1.10` e `claude/*`. Il ramo `main` è la versione originale 1.0.2.
+## Com'è organizzato
+
+Il ramo `main` è l'app com'è adesso, su tutti i dispositivi. Il lavoro si fa sui rami `claude/*` ed entra in `main` con una pull request.
+
+| Cartella | Che cosa contiene |
+| --- | --- |
+| `App/`, `BitChordKit/` | L'app per iPhone e iPad, che è anche quella per Mac |
+| `mac/` | Ciò che serve per compilarla e pubblicarla sul Mac |
+| `tv/` | L'app per Google TV, Android TV e Fire TV: le nostre modifiche a BitChord for Android |
+| `pc/` | L'app per Windows: le nostre modifiche a BitChord-PC |
+| `scripts/` | Compilazione, prove e controlli |
+
+Le versioni si pubblicano solo da `main`. L'IPA si avvia a mano con *Build IPA*. TV, PC e Mac escono da soli quando in `main` arriva un numero di versione nuovo; senza un numero nuovo non esce niente. Ogni versione pubblicata lascia un'etichetta sul suo codice: `ios-2.0.215`, `tv-v2.0.21`, `pc-v2.0.27`, `mac-v2.0.6`.
 
 ## Modifiche
 

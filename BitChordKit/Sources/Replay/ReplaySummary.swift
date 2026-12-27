@@ -133,6 +133,8 @@ struct ReplayBucketMerger {
     var hours: [Int64] = Array(repeating: 0, count: 24)
     var days: [String: Int64] = [:]
     var earliest: String?
+    /// Set for "This week": only these days count, every total coming from the entries' day maps.
+    var dayRange: ClosedRange<String>?
 
     mutating func add(_ bucket: ReplayStoredBucket) {
         for entry in bucket.tracks {
@@ -166,11 +168,15 @@ struct ReplayBucketMerger {
                 albums[key] = entry
             }
         }
-        for hour in 0..<24 {
-            hours[hour] += hour < bucket.hours.count ? bucket.hours[hour] : 0
+        // Hours are kept per month only, so a week has no hour chart (as on Android).
+        if dayRange == nil {
+            for hour in 0..<24 {
+                hours[hour] += hour < bucket.hours.count ? bucket.hours[hour] : 0
+            }
         }
         for (day, ms) in bucket.days {
             let date = String(format: "%@-%02d", bucket.month, day)
+            if let dayRange, !dayRange.contains(date) { continue }
             days[date, default: 0] += ms
         }
         if earliest == nil || bucket.month < earliest! {
@@ -179,6 +185,37 @@ struct ReplayBucketMerger {
     }
 
     func toSummary(period: ReplayPeriod, label: String, facts: (any ReplayArtistFactsReading)?) -> ReplaySummary {
+        // For a week, every entry's totals become those of its days in range, and an entry with
+        // none drops out.
+        let tracks: [String: ReplayTrackEntry]
+        let artists: [String: ReplayNameEntry]
+        let albums: [String: ReplayNameEntry]
+        if let dayRange {
+            tracks = self.tracks.compactMapValues { entry in
+                let week = replayDaysTotal(entry.days, in: dayRange)
+                guard week.ms > 0 || week.plays > 0 else { return nil }
+                var copy = entry
+                copy.ms = week.ms
+                copy.plays = week.plays
+                return copy
+            }
+            func ranged(_ map: [String: ReplayNameEntry]) -> [String: ReplayNameEntry] {
+                map.compactMapValues { entry in
+                    let week = replayDaysTotal(entry.days, in: dayRange)
+                    guard week.ms > 0 || week.plays > 0 else { return nil }
+                    var copy = entry
+                    copy.ms = week.ms
+                    copy.plays = week.plays
+                    return copy
+                }
+            }
+            artists = ranged(self.artists)
+            albums = ranged(self.albums)
+        } else {
+            tracks = self.tracks
+            artists = self.artists
+            albums = self.albums
+        }
         let rankedSongs = tracks.values
             .sorted { $0.ms != $1.ms ? $0.ms > $1.ms : $0.plays > $1.plays }
             .map { entry in
@@ -230,7 +267,7 @@ struct ReplayBucketMerger {
         // way for these to fill in — the first being playing the music, which is no help to
         // someone who has just installed a build that started collecting them.
         rankedArtists.prefix(ReplayListeningStats.artistsToResolve)
-            .filter { $0.artworkUrl == nil || $0.browseId == nil }
+            .filter { $0.artworkUrl == nil || $0.browseId == nil || facts?.replayGenres(for: $0.title).isEmpty == true }
             .forEach { facts?.noteReplayArtist($0.title) }
 
         let rankedGenres = genreOrder
@@ -259,5 +296,31 @@ struct ReplayBucketMerger {
             distinctSongs: tracks.count, distinctArtists: artists.count, distinctAlbums: albums.count,
             since: earliest
         )
+    }
+}
+
+/// One month's most played song, for the year story's month-by-month card.
+public struct ReplayMonthTop: Hashable, Sendable {
+    public var month: ReplayMonth
+    public var song: ReplayRankedSong
+
+    public init(month: ReplayMonth, song: ReplayRankedSong) {
+        self.month = month
+        self.song = song
+    }
+}
+
+/// Everything the Replay year story draws (Android 1.10's `ReplayYearData`).
+public struct ReplayYearData: Hashable, Sendable {
+    public var year: Int
+    public var summary: ReplaySummary
+    public var monthTops: [ReplayMonthTop]
+    public var busiestDaySong: Song?
+
+    public init(year: Int, summary: ReplaySummary, monthTops: [ReplayMonthTop], busiestDaySong: Song?) {
+        self.year = year
+        self.summary = summary
+        self.monthTops = monthTops
+        self.busiestDaySong = busiestDaySong
     }
 }

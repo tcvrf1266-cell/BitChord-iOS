@@ -7,6 +7,8 @@ extension AppDelegate {
     /// app next comes to the front.
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         MainActor.assumeIsolated {
+            // Crash and hang reports, memory warnings and main-thread stalls go to the diagnostic log.
+            if !RootView.isUnitTestHost { AppHealthMonitor.shared.start() }
             SharedLinkInbox.shared.start()
             WidgetLanguageMirror.shared.start()
             #if DEBUG

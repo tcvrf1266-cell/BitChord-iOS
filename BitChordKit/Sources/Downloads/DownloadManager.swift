@@ -251,13 +251,21 @@ public final class DownloadManager {
     /// recorded as that release (``DownloadLibrary/rememberCollection(_:songs:)``) — for every track
     /// asked for, including ones already saved, since the point of the record is to group them — and
     /// its cover is cached for offline display.
+    ///
+    /// With `upgrading`, a saved track whose file doesn't answer the download quality (an AAC file
+    /// once the setting says Lossless) is queued again: the better file replaces it if a source has
+    /// one, and it is marked checked if none does (``DownloadLibrary/satisfiesQuality(_:target:)``).
+    /// The background syncs pass false, so turning the setting up doesn't start a library's worth
+    /// of searches on its own.
     @discardableResult
-    public func download(_ requested: [Song], as target: DownloadTarget? = nil) -> DownloadRequestOutcome {
+    public func download(_ requested: [Song], as target: DownloadTarget? = nil, upgrading: Bool = true) -> DownloadRequestOutcome {
         var outcome = DownloadRequestOutcome()
         var toQueue: [Song] = []
         var seen = Set<String>()
+        let quality = settings.downloadQuality
         for var song in requested where seen.insert(song.videoId).inserted {
-            if library.savedFileURL(for: song.videoId) != nil {
+            if library.savedFileURL(for: song.videoId) != nil,
+               !upgrading || library.satisfiesQuality(song.videoId, target: quality) {
                 outcome.alreadyDownloaded += 1
                 continue
             }
@@ -415,21 +423,33 @@ public final class DownloadManager {
             if quality.keepsLossless {
                 for ext in Self.losslessExtensions {
                     if let existing = store.existing(name: fileName(for: song, extension: ext)) {
-                        adopt(job, file: existing)
+                        adopt(job, file: existing, requestedQuality: quality)
                         return
                     }
                 }
             }
             let stream = try await resolver.resolveStream(for: song, request: .download(quality))
             try Task.checkCancellation()
+            // An upgrade whose best source is no better than the file already saved: the file
+            // stays, marked as checked at this quality so the next request doesn't search again.
+            if library.savedFileURL(for: song.videoId) != nil,
+               Self.keepsSaved(library.records[song.videoId], for: quality, over: stream) {
+                library.markCheckedQuality(song.videoId, quality: quality)
+                session.done(song.videoId)
+                active.removeValue(forKey: song.videoId)
+                TrackLog.d("Downloads", "\(song.videoId): no source better than the saved file; kept it")
+                return
+            }
             let route = try await route(for: stream)
             let name = fileName(for: song, extension: route.fileExtension)
             TrackLog.d("Downloads", "downloading \(song.videoId) as .\(route.fileExtension) (\(route.describe), \(quality.label))")
             // Already there from a run the record lost track of: adopt it rather than writing a
             // second copy beside it. Not for a lossless or Atmos stream: the name carries no
             // quality, so the file there may be the AAC an earlier download wrote.
-            if stream.format.isLossless != true, !stream.format.isDolbyAtmos, let existing = store.existing(name: name) {
-                adopt(job, file: existing)
+            // Nor for an upgrade: the file under that name is the one being replaced.
+            if library.saved[song.videoId] == nil, stream.format.isLossless != true, !stream.format.isDolbyAtmos,
+               let existing = store.existing(name: name) {
+                adopt(job, file: existing, requestedQuality: quality)
                 return
             }
             var transfer = TransferCheckpoint(written: 0, stream: stream, reresolved: false)
@@ -510,8 +530,11 @@ public final class DownloadManager {
             let artworkPath = tagger.persistArtwork(sourceUrl: song.thumbnailUrl, artwork: artwork)
             try Task.checkCancellation()
             guard isCurrent(original) else { throw CancellationError() }
+            let replaced = library.saved[song.videoId]
             let file = try pendingFile.commit()
-            library.remember(asked: song, fetched: song, file: file, downloadFormat: route.downloadFormat, artworkPath: artworkPath)
+            library.remember(asked: song, fetched: song, file: file, downloadFormat: route.downloadFormat,
+                             artworkPath: artworkPath, requestedQuality: record.quality)
+            removeIfReplaced(replaced, by: file)
             session.done(song.videoId)
             active.removeValue(forKey: song.videoId)
             TrackLog.d("Downloads", "saved \(record.fileName)")
@@ -539,9 +562,30 @@ public final class DownloadManager {
         return "\(name.dropLast(ext.count + 1)) [\(DownloadStore.sanitise(song.videoId))].\(ext)"
     }
 
-    private func adopt(_ job: DownloadJob, file: URL) {
+    /// After an upgrade: the file the track was saved as before, deleted once nothing names it.
+    private func removeIfReplaced(_ previous: String?, by file: URL) {
+        guard let previous, let path = library.store.relativePath(of: file), previous != path else { return }
+        library.removeReplacedFileIfUnused(previous)
+    }
+
+    /// Whether the file already saved stays: the source found for an upgrade is no better than it.
+    /// Lossless asked: anything short of lossless or Atmos is no better than what's there (lossy
+    /// for lossy, it isn't worth the bytes). High asked over a Standard file: a stream at the
+    /// Standard rung's ~128-160 kbps is the same file again.
+    static func keepsSaved(_ record: SavedTrackRecord?, for quality: DownloadQuality, over candidate: ResolvedStream) -> Bool {
+        let better = candidate.format.isLossless == true || candidate.format.isDolbyAtmos
+        if quality.keepsLossless { return !better }
+        if quality == .high, record?.requestedQuality == .standard {
+            return !better && (candidate.format.kbps ?? Int.max) <= 160
+        }
+        return false
+    }
+
+    private func adopt(_ job: DownloadJob, file: URL, requestedQuality: DownloadQuality? = nil) {
         DebugLog.d("Downloads", "\(file.lastPathComponent) is already saved; adopting it")
-        library.remember(asked: job.song, fetched: job.song, file: file)
+        let replaced = library.saved[job.song.videoId]
+        library.remember(asked: job.song, fetched: job.song, file: file, requestedQuality: requestedQuality)
+        removeIfReplaced(replaced, by: file)
         session.done(job.song.videoId)
         active.removeValue(forKey: job.song.videoId)
     }

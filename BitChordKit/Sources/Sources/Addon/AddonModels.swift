@@ -49,6 +49,28 @@ public struct AddonManifest: Decodable, Hashable, Sendable {
 
     /// What to show when the user did not name the addon themselves.
     public var displayName: String { name.nonBlank ?? id }
+
+    /// The qualities the listener can choose between, from a declared `quality` setting, in the
+    /// addon's order. Empty when there is no choice to offer (Android `qualityOptions`).
+    public var qualityOptions: [AddonQualityOption] {
+        guard let setting = settings.first(where: { $0.key == AddonClient.qualityKey }) else { return [] }
+        var seen = Set<String>()
+        let options = setting.options.filter { seen.insert($0).inserted }
+            .map { AddonQualityOption(value: $0, label: setting.optionLabels[$0] ?? $0) }
+        return options.count > 1 ? options : []
+    }
+}
+
+/// One quality an addon offers: the value it is asked with, and its own name for it.
+public struct AddonQualityOption: Hashable, Sendable, Identifiable {
+    public let value: String
+    public let label: String
+    public var id: String { value }
+
+    public init(value: String, label: String) {
+        self.value = value
+        self.label = label
+    }
 }
 
 /// One declared setting, reduced to what the app uses: its default (sent) and its options (what a
@@ -57,14 +79,30 @@ struct AddonSetting: Decodable, Hashable, Sendable {
     var key: String
     var defaultValue: String?
     var options: [String]
+    /// What each option calls itself, by value ("Hi-Res 24-bit / 192 kHz" for a value of "27"): a
+    /// quality request is matched on words, and a bare code carries none (K007-K/BitChord cf53c876).
+    var optionLabels: [String: String]
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyCodingKey.self)
         key = c.lenientString("key") ?? ""
         defaultValue = c.json("default")?.queryValue
-        options = c.lenientArray("options", of: JSONValue.self).compactMap { option in
-            option.objectValue?["value"]?.queryValue
+        var values: [String] = []
+        var labels: [String: String] = [:]
+        for option in c.lenientArray("options", of: JSONValue.self) {
+            if let object = option.objectValue {
+                guard let value = object["value"]?.queryValue else { continue }
+                values.append(value)
+                if let label = (object["label"] ?? object["name"])?.queryValue, !label.isEmpty {
+                    labels[value] = label
+                }
+            } else if let value = option.queryValue {
+                // A bare list of values ("LOW", "HIGH", "LOSSLESS") is a list of options too.
+                values.append(value)
+            }
         }
+        options = values
+        optionLabels = labels
     }
 }
 
@@ -156,6 +194,9 @@ let addonAtmosHint = Pattern(#"atmos|dolby|eac3[_-]?joc|ec-?3"#, caseInsensitive
 /// of leaving the player to sniff an extensionless URL.
 struct AddonStream: Decodable, Hashable, Sendable {
     var url: String
+    /// The same file on other servers, when the addon lists them (Muzo Data's `urls`, which says to
+    /// move to the next one when the first fails).
+    var urls: [String] = []
     /// Free text: `mp3`, `flac`, `dash`. Describes the audio, not the transport — mostly.
     var format: String
     var quality: String
@@ -196,6 +237,7 @@ struct AddonStream: Decodable, Hashable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: AnyCodingKey.self)
         url = c.lenientString("url") ?? ""
+        urls = c.lenientStrings("urls")
         format = c.lenientString("format") ?? ""
         quality = c.lenientString("quality") ?? ""
         streamQuality = c.lenientString("streamQuality") ?? ""

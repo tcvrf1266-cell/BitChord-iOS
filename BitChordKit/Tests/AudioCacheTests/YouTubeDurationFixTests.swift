@@ -36,6 +36,13 @@ final class YouTubeDurationFixTests: XCTestCase {
         XCTAssertEqual(again, patched)
     }
 
+    func testTheRealIndexSaysWhereTheFragmentsStart() throws {
+        let starts = FragmentedMP4Durations.fragmentStarts(in: try initSegment())
+        XCTAssertEqual(starts.count, 22)
+        let first: [Int64] = [1_019, 163_102, 324_634]
+        XCTAssertTrue(starts.starts(with: first), "\(starts)")
+    }
+
     func testOrdinaryMP4IsLeftAlone() throws {
         let file = try makeTemporaryDirectory().appending(path: "plain.m4a")
         try writeTone(to: file, seconds: 2)
@@ -188,7 +195,7 @@ final class YouTubeDurationFixTests: XCTestCase {
 /// Fragmented AAC shaped like YouTube's itag 140: AVAssetWriter's fMP4 output (`ftyp`, a `moov`
 /// with `mvex`, then `moof`/`mdat` fragments), with the `moov` then made to declare the whole
 /// duration in `mvhd`, `tkhd` and `mdhd` as YouTube's does.
-func makeYouTubeShapedAAC(seconds: Double) async throws -> Data {
+func makeYouTubeShapedAAC(seconds: Double, fragment: Double = 4) async throws -> Data {
     let m4a = FileManager.default.temporaryDirectory.appending(path: "tone-\(UUID().uuidString).m4a")
     defer { try? FileManager.default.removeItem(at: m4a) }
     try writeTone(to: m4a, seconds: seconds)
@@ -199,7 +206,7 @@ func makeYouTubeShapedAAC(seconds: Double) async throws -> Data {
     let collector = SegmentCollector()
     let writer = AVAssetWriter(contentType: .mpeg4Movie)
     writer.outputFileTypeProfile = .mpeg4AppleHLS
-    writer.preferredOutputSegmentInterval = CMTime(seconds: 4, preferredTimescale: 1)
+    writer.preferredOutputSegmentInterval = CMTime(seconds: fragment, preferredTimescale: 1)
     writer.initialSegmentStartTime = .zero
     writer.delegate = collector
     let input = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: format)

@@ -39,6 +39,8 @@ final class ScrobbleTimingTests: XCTestCase {
     func testDurationLabelParsing() {
         XCTAssertEqual(ScrobbleTiming.parseDurationSeconds("3:47"), 227)
         XCTAssertEqual(ScrobbleTiming.parseDurationSeconds("1:04"), 64)
+        XCTAssertEqual(ScrobbleTiming.parseDurationSeconds("1:02:33"), 3_753, "a mix or a concert over an hour")
+        XCTAssertEqual(ScrobbleTiming.parseDurationSeconds("9223372036854775807:59"), 0)
         XCTAssertEqual(ScrobbleTiming.parseDurationSeconds(nil), 0)
         XCTAssertEqual(ScrobbleTiming.parseDurationSeconds("bogus"), 0)
         XCTAssertEqual(ScrobbleTiming.parseDurationMs("3:47"), 227_000)

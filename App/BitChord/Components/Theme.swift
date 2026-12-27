@@ -52,3 +52,74 @@ extension ThemeMode {
         }
     }
 }
+
+// MARK: - Nero OLED
+
+extension AppSettings {
+    /// Whether surfaces should be pure black on a screen showing `scheme`: Nero OLED is on and the
+    /// screen is dark. A Light theme, or System on a light device, keeps the usual greys.
+    func oledBlack(in scheme: ColorScheme) -> Bool {
+        pureBlack && themeMode != .light && scheme == .dark
+    }
+
+    /// The player is always dark, so it only asks whether Nero OLED and its player switch are on.
+    var oledPlayer: Bool { pureBlack && pureBlackPlayer }
+
+    /// What the player's own sheets (output, pipeline, quality) stand on: frosted glass over the
+    /// player, or black when the player is black.
+    var playerSheetBackground: AnyShapeStyle {
+        oledPlayer ? AnyShapeStyle(Color.black) : AnyShapeStyle(.ultraThinMaterial)
+    }
+}
+
+/// A list or scroll page on pure black under Nero OLED. Without it the modifier changes nothing.
+struct OLEDPageBackground: ViewModifier {
+    // Optional: a test or preview hosting a page without the app's settings draws it as before.
+    @Environment(AppSettings.self) private var settings: AppSettings?
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        if settings?.oledBlack(in: scheme) == true {
+            content
+                .scrollContentBackground(.hidden)
+                .background(Color.black)
+        } else {
+            content
+        }
+    }
+}
+
+/// A grouped list's rows on pure black under Nero OLED (iOS draws them dark grey). The row
+/// separators stay, so the rows still read as a group.
+struct OLEDRowBackground: ViewModifier {
+    // Optional: a test or preview hosting a page without the app's settings draws it as before.
+    @Environment(AppSettings.self) private var settings: AppSettings?
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content.listRowBackground(settings?.oledBlack(in: scheme) == true ? Color.black : nil)
+    }
+}
+
+/// A sheet on pure black under Nero OLED: a presented sheet is "elevated", which iOS paints dark
+/// grey even where the page asks for the system background.
+struct OLEDSheetBackground: ViewModifier {
+    var enabled = true
+    // Optional: a test or preview hosting a page without the app's settings draws it as before.
+    @Environment(AppSettings.self) private var settings: AppSettings?
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        if enabled, settings?.oledBlack(in: scheme) == true {
+            content.presentationBackground(Color.black)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func oledPageBackground() -> some View { modifier(OLEDPageBackground()) }
+    func oledRowBackground() -> some View { modifier(OLEDRowBackground()) }
+    func oledSheetBackground() -> some View { modifier(OLEDSheetBackground()) }
+}

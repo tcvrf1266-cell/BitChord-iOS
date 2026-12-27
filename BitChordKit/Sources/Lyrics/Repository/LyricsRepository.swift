@@ -91,6 +91,8 @@ public final class LyricsRepository: Sendable {
             .musixmatch: MusixmatchProvider(session: session),
             .genius: GeniusProvider(session: session),
         ]
+        // Android 1.10.1 removed Musixmatch and PaxSenix after a legal notice: never asked.
+        for source in LyricsSource.withdrawn { providers[source] = nil }
         for (source, provider) in overrides { providers[source] = provider }
         self.providers = providers
         self.identifier = identifier ?? (overrides[.biniLyrics] == nil ? bini : overrides[.biniLyrics] as? any LyricsRecordingIdentifier)
@@ -239,7 +241,8 @@ public final class LyricsRepository: Sendable {
                 return nil
             }
             if let isrc = answer?.isrc { recordings[request.videoId] = isrc }
-            let found = answer.map { Self.result(source, $0.lines) }
+            // An instrumental's "pure music, please enjoy" is no lyrics, whoever relays it.
+            let found = answer.flatMap { KuGouProvider.isInstrumentalNotice($0.lines) ? nil : Self.result(source, $0.lines) }
             lyricsLog.debug("\(source.rawValue, privacy: .public): \(found.map { "\($0.lines.count) lines, word-synced \($0.isWordSynced)" } ?? "miss", privacy: .public)")
             await onEvent?(.finished(source, found))
             return found

@@ -4,10 +4,12 @@ import Foundation
 // Ports the navigation state MainActivity.kt kept as a pile of flags (`selectedTab`, `detail`,
 // `showSettings`, `showHistory`, `libraryShowAll`…) as typed values a NavigationStack can hold.
 
-/// The four tabs, in Android's order (MainActivity's `TAB_HOME`…`TAB_SEARCH`).
+/// The five tabs, in Android's order (MainActivity's `TAB_HOME`…`TAB_SEARCH`). Radio came in
+/// Android 1.10 between Explore and Library; its raw value is new so a stored tab still reads.
 enum AppTab: Int, CaseIterable, Identifiable, Hashable, Codable {
     case home = 0
     case explore = 1
+    case radio = 4
     case library = 2
     case search = 3
 
@@ -17,6 +19,7 @@ enum AppTab: Int, CaseIterable, Identifiable, Hashable, Codable {
         switch self {
         case .home: return L10n.home
         case .explore: return L10n.explore
+        case .radio: return L10n.radio
         case .library: return L10n.library
         case .search: return L10n.search
         }
@@ -27,6 +30,7 @@ enum AppTab: Int, CaseIterable, Identifiable, Hashable, Codable {
         switch self {
         case .home: return AppSymbol.home
         case .explore: return AppSymbol.explore
+        case .radio: return AppSymbol.radio
         case .library: return AppSymbol.library
         case .search: return AppSymbol.search
         }
@@ -89,6 +93,10 @@ enum AppRoute: Hashable {
     case replay
     /// "Show all" on a library shelf.
     case libraryShowAll(browseId: String, title: String)
+    /// The signed-in Spotify account's playlists (Android 1.10's SpotifyLibraryScreen).
+    case spotifyLibrary
+    /// One Spotify playlist, its songs played from YouTube Music.
+    case spotifyPlaylist(SpotifyPlaylistRoute)
 
     /// The Downloads folder's page: `.folder(.downloads)`, spelled the way every caller already does.
     static var downloads: AppRoute { .folder(.downloads) }
@@ -138,6 +146,7 @@ enum AppSheet: Identifiable, Hashable {
     case songActions(Song)
     case browseActions(BrowseItem)
     case playlistPicker([Song])
+    case reorderPlaylist(BrowseItem)
     case downloadManager
     case lyricsSources
     case lyricsProvider
@@ -145,6 +154,12 @@ enum AppSheet: Identifiable, Hashable {
     case translationLanguage
     case profileSwitcher
     case googleSignIn
+    /// Five questions that set up the sound, offered once after sign-in (and from Settings).
+    case listeningQuiz
+    /// The profile on every device: offered once after sign-in, and opened from Settings.
+    case profileSync
+    /// The listener's other devices: pairing, names, and which one plays.
+    case connectDevices
     /// A party invite opened from a link, awaiting confirmation on the Listen Together screen.
     case partyInvite(code: String, server: String?)
 
@@ -153,6 +168,7 @@ enum AppSheet: Identifiable, Hashable {
         case .songActions(let song): return "song:\(song.id)"
         case .browseActions(let item): return "browse:\(item.browseId)"
         case .playlistPicker(let songs): return "picker:\(songs.map(\.id).joined(separator: ","))"
+        case .reorderPlaylist(let item): return "reorder:\(item.browseId)"
         case .downloadManager: return "downloadManager"
         case .lyricsSources: return "lyricsSources"
         case .lyricsProvider: return "lyricsProvider"
@@ -160,6 +176,9 @@ enum AppSheet: Identifiable, Hashable {
         case .translationLanguage: return "translationLanguage"
         case .profileSwitcher: return "profileSwitcher"
         case .googleSignIn: return "googleSignIn"
+        case .listeningQuiz: return "listeningQuiz"
+        case .profileSync: return "profileSync"
+        case .connectDevices: return "connectDevices"
         case .partyInvite(let code, _): return "party:\(code)"
         }
     }

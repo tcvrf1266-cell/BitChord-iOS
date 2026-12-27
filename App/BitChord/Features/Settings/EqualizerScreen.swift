@@ -17,6 +17,7 @@ struct EqualizerScreen: View {
     @Environment(AppSettings.self) private var settings
     @Environment(PlayerController.self) private var player
     @State private var pickingPreset = false
+    @State private var pickingHeadphones = false
 
     var body: some View {
         @Bindable var settings = settings
@@ -49,6 +50,15 @@ struct EqualizerScreen: View {
                     .sensoryFeedback(.selection, trigger: settings.equalizerMode)
                 }
 
+                // AutoEq: a measured correction for the listener's headphones, set on the sliders.
+                SettingsGroup(footer: L10n.autoEqRowFooter) {
+                    let applied = settings.equalizerMode == .manual ? AutoEqApplied.name(matching: settings.equalizerBands) : nil
+                    SettingsRow(symbol: "headphones", title: L10n.autoEqTitle,
+                                subtitle: applied.map { L10n.autoEqApplied($0) } ?? L10n.autoEqSubtitle) {
+                        pickingHeadphones = true
+                    }
+                }
+
                 switch settings.equalizerMode {
                 case .dynamic: dynamicSections
                 case .manual: manualSections
@@ -77,7 +87,8 @@ struct EqualizerScreen: View {
         .settingsGroupList()
         .navigationTitle(L10n.equalizer)
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $pickingPreset) { presetSheet }
+        .sheet(isPresented: $pickingPreset) { presetSheet.oledSheetBackground() }
+        .sheet(isPresented: $pickingHeadphones) { AutoEqSheet().oledSheetBackground() }
     }
 
     // MARK: Dynamic

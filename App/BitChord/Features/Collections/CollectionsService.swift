@@ -31,6 +31,8 @@ protocol CollectionsService: AnyObject {
     func allSongs(_ browseId: String) async throws -> [Song]
     func shelfItems(_ browseId: String) async throws -> [ShelfItem]
     func playlistOwned(_ browseId: String) async throws -> Bool?
+    /// What YouTube Music would play on after a track, the track itself first.
+    func radio(_ videoId: String) async throws -> [Song]
 
     func setSaved(playlistId: String, saved: Bool) async throws
     func setSubscribed(channelId: String, subscribed: Bool) async throws
@@ -38,6 +40,7 @@ protocol CollectionsService: AnyObject {
     func addToPlaylist(playlistId: String, videoIds: [String]) async throws -> [String: String]
     func removeFromPlaylist(playlistId: String, entries: [PlaylistEntryRef]) async throws
     func renamePlaylist(playlistId: String, title: String) async throws
+    func moveInPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?) async throws
     func deletePlaylist(playlistId: String) async throws
     func songMenu(videoId: String) async throws -> SongMenu
     func setLibraryStatus(token: String) async throws
@@ -69,6 +72,7 @@ protocol CollectionsService: AnyObject {
     /// `downloadIdFor`).
     func downloadRecordId(for browseId: String) -> String?
     func deleteDownloadedCollection(_ recordId: String)
+    func reorderDownloadedCollection(_ browseId: String, videoIds: [String])
     /// Whether any track this release asked the queue for is still queued or running.
     func releaseIsDownloading(_ browseId: String) -> Bool
 }
@@ -119,6 +123,7 @@ final class LiveCollectionsService: CollectionsService {
     func allSongs(_ browseId: String) async throws -> [Song] { try await repository.allSongs(browseId: browseId) }
     func shelfItems(_ browseId: String) async throws -> [ShelfItem] { try await repository.shelfItems(browseId: browseId) }
     func playlistOwned(_ browseId: String) async throws -> Bool? { try await repository.playlistOwned(browseId: browseId) }
+    func radio(_ videoId: String) async throws -> [Song] { try await repository.radio(videoId: videoId) }
     func setSaved(playlistId: String, saved: Bool) async throws { try await repository.setSaved(playlistId: playlistId, saved: saved) }
     func setSubscribed(channelId: String, subscribed: Bool) async throws {
         try await repository.setSubscribed(channelId: channelId, subscribed: subscribed)
@@ -133,6 +138,9 @@ final class LiveCollectionsService: CollectionsService {
         try await repository.removeFromPlaylist(playlistId: playlistId, entries: entries)
     }
     func renamePlaylist(playlistId: String, title: String) async throws { try await repository.renamePlaylist(playlistId: playlistId, title: title) }
+    func moveInPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?) async throws {
+        try await repository.moveInPlaylist(playlistId: playlistId, setVideoId: setVideoId, successorSetVideoId: successorSetVideoId)
+    }
     func deletePlaylist(playlistId: String) async throws { try await repository.deletePlaylist(playlistId: playlistId) }
     func songMenu(videoId: String) async throws -> SongMenu { try await repository.songMenu(videoId: videoId) }
     func setLibraryStatus(token: String) async throws { try await repository.setLibraryStatus(token: token) }
@@ -155,7 +163,16 @@ final class LiveCollectionsService: CollectionsService {
         return library.collections[id] == nil ? nil : id
     }
 
-    func deleteDownloadedCollection(_ recordId: String) { _ = downloadLibrary().deleteCollection(recordId) }
+    func deleteDownloadedCollection(_ recordId: String) {
+        _ = downloadLibrary().deleteCollection(recordId)
+        // Taking the kept liked songs off the device says they're no longer wanted (Android 1.10).
+        if recordId == LikedSongsDownloads.likedMusicId { AppModel.current?.settings.downloadLikedSongs = false }
+    }
+
+    func reorderDownloadedCollection(_ browseId: String, videoIds: [String]) {
+        guard let recordId = downloadRecordId(for: browseId) else { return }
+        downloadLibrary().reorderCollection(recordId, videoIds: videoIds)
+    }
 
     func releaseIsDownloading(_ browseId: String) -> Bool {
         let active = downloads().active

@@ -85,8 +85,15 @@ final class TrackIdentityMismatchTests: XCTestCase {
 
         let found = await upgrade.lookAgain("2kjolTLZ_Mg", playingDurationSec: 209)
 
-        XCTAssertEqual(found, album)
+        XCTAssertEqual(found, answered(album))
         XCTAssertEqual(search.calls.first?.target.durationSec, 302)
+    }
+
+    /// A stream the second look hands over carries the request it answered.
+    private func answered(_ stream: ResolvedStream) -> ResolvedStream {
+        var stream = stream
+        stream.askedFor = StreamRequest(tier: .lossless)
+        return stream
     }
 
     func testTheLateLookupIsHeldToTheEffectiveLengthNotTheDecodersRuntime() async {
@@ -98,6 +105,6 @@ final class TrackIdentityMismatchTests: XCTestCase {
 
         let found = await upgrade.lookAgain("2kjolTLZ_Mg", playingDurationSec: 209)
 
-        XCTAssertEqual(found, album)
+        XCTAssertEqual(found, answered(album))
     }
 }

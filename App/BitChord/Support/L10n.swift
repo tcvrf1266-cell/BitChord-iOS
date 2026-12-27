@@ -3,9 +3,12 @@
 import Foundation
 
 enum L10n {
-    /// Looks a key up in the app's string catalog, honouring the in-app language override.
+    /// Looks a key up in the app's string catalog, honouring the in-app language override. A string
+    /// the chosen language hasn't been given yet reads in English rather than as its raw key.
     static func tr(_ key: String) -> String {
-        NSLocalizedString(key, tableName: "Localizable", bundle: LanguageBundle.current, comment: "")
+        let value = LanguageBundle.current.localizedString(forKey: key, value: LanguageBundle.missing, table: "Localizable")
+        guard value == LanguageBundle.missing else { return value }
+        return LanguageBundle.fallback.localizedString(forKey: key, value: key, table: "Localizable")
     }
 
     /// About the album
@@ -164,6 +167,12 @@ enum L10n {
     static var automixDisabledSubtitle: String { tr("automix_disabled_subtitle") }
     /// Times and blends every transition from the tracks themselves. Turn it off if the phone gets hot or p
     static var automixEnabledSubtitle: String { tr("automix_enabled_subtitle") }
+    /// Automatic
+    static var automixModeAutomatic: String { tr("automix_mode_automatic") }
+    /// Videos (the All search page's section of music videos)
+    static var searchSectionVideos: String { tr("search_section_videos") }
+    /// Adapts to each song · light while there's time, faster only when the next mix is close · eases off…
+    static var automixModeAutomaticSubtitle: String { tr("automix_mode_automatic_subtitle") }
     /// Balanced
     static var automixModeBalanced: String { tr("automix_mode_balanced") }
     /// 2 threads · recommended balance of speed, heat and battery
@@ -332,6 +341,10 @@ enum L10n {
     static var differentAlbums: String { tr("different_albums") }
     /// Direct source stream
     static var directSourceStream: String { tr("direct_source_stream") }
+    static var adaptiveQuality: String { tr("adaptive_quality") }
+    static var adaptiveQualitySubtitle: String { tr("adaptive_quality_subtitle") }
+    static func adaptiveQualityMeasured(_ a1: String, _ a2: String) -> String { String(format: tr("adaptive_quality_measured"), locale: LanguageBundle.locale, a1, a2) }
+    static func adaptiveQualityLimited(_ a1: String) -> String { String(format: tr("adaptive_quality_limited"), locale: LanguageBundle.locale, a1) }
     /// Always
     static var directSourceStreamAlways: String { tr("direct_source_stream_always") }
     /// Every track waits up to 12 seconds for a higher priority source; YouTube remains the fallback.
@@ -664,6 +677,10 @@ enum L10n {
     static var lastfmLogin: String { tr("lastfm_login") }
     /// Sign in with your Last.fm account to enable scrobbling.
     static var lastfmLoginDescription: String { tr("lastfm_login_description") }
+    static var lastfmApiKey: String { tr("lastfm_api_key") }
+    static var lastfmApiSecret: String { tr("lastfm_api_secret") }
+    static var lastfmApiNeeded: String { tr("lastfm_api_needed") }
+    static var lastfmApiCreate: String { tr("lastfm_api_create") }
     /// Update Last.fm with what you are listening to
     static var lastfmNowPlayingSubtitle: String { tr("lastfm_now_playing_subtitle") }
     /// Later
@@ -1300,6 +1317,22 @@ enum L10n {
     static var reduceDynamicBlur: String { tr("reduce_dynamic_blur") }
     /// Swaps frosted glass for solid fills across the app
     static var reduceDynamicBlurSubtitle: String { tr("reduce_dynamic_blur_subtitle") }
+    /// Pure black (OLED)
+    static var pureBlack: String { tr("pure_black") }
+    /// Black instead of dark grey in the dark theme. Saves battery on OLED screens
+    static var pureBlackSubtitle: String { tr("pure_black_subtitle") }
+    /// Black player background
+    static var pureBlackPlayer: String { tr("pure_black_player") }
+    /// Replaces the cover's colours behind the player, lyrics and queue. Saves the most battery
+    static var pureBlackPlayerSubtitle: String { tr("pure_black_player_subtitle") }
+    /// No duplicates in the queue
+    static var queueNoDuplicates: String { tr("queue_no_duplicates") }
+    /// A song already coming up moves to where you add it instead of playing twice
+    static var queueNoDuplicatesSubtitle: String { tr("queue_no_duplicates_subtitle") }
+    /// Play with an empty queue shuffles
+    static var shuffleLibraryWhenEmpty: String { tr("shuffle_library_when_empty") }
+    /// Play from the car, headphones or lock screen with nothing queued shuffles your downloads, or else Liked Music
+    static var shuffleLibraryWhenEmptySubtitle: String { tr("shuffle_library_when_empty_subtitle") }
     /// Refresh rate
     static var refreshRate: String { tr("refresh_rate") }
     /// Remind Me Later
@@ -1352,7 +1385,7 @@ enum L10n {
     static var replayGenreStart: String { tr("replay_genre_start") }
     /// The Replay genre chart stays hidden while this is off
     static var replayGenresDisabledSubtitle: String { tr("replay_genres_disabled_subtitle") }
-    /// Asks Last.fm for an artist’s genres. Only the artist name is sent.
+    /// Asks MusicBrainz for an artist’s genres. Only the artist name is sent.
     static var replayGenresEnabledSubtitle: String { tr("replay_genres_enabled_subtitle") }
     ///  from 
     static var replayHabitsMiddle: String { tr("replay_habits_middle") }
@@ -1620,6 +1653,27 @@ enum L10n {
     static var softwareUpdate: String { tr("software_update") }
     /// Something went wrong
     static var somethingWentWrong: String { tr("something_went_wrong") }
+    static var reorderSongs: String { tr("reorder_songs") }
+    static var qualityTierHiResLossless: String { tr("quality_tier_hires_lossless") }
+    static var qualityTierHigh: String { tr("quality_tier_high") }
+    static var qualityTierHighShort: String { tr("quality_tier_high_short") }
+    static var qualityTierUnknown: String { tr("quality_tier_unknown") }
+    static var qualityDetailsUnavailable: String { tr("quality_details_unavailable") }
+    static var qualityNoTracks: String { tr("quality_no_tracks") }
+    static var qualitySongMenu: String { tr("quality_song_menu") }
+    static var qualityTier: String { tr("quality_tier") }
+    static var qualityCodec: String { tr("quality_codec") }
+    static var qualityChannels: String { tr("quality_channels") }
+    static var qualityContainer: String { tr("quality_container") }
+    static var qualityFileSize: String { tr("quality_file_size") }
+    static var qualityDownloadFormat: String { tr("quality_download_format") }
+    static var qualityView: String { tr("quality_view") }
+    static var qualityShort: String { tr("quality_short") }
+    static var qualitySourceDownload: String { tr("quality_source_download") }
+    static var qualitySourceImport: String { tr("quality_source_import") }
+    static var qualitySourceLocal: String { tr("quality_source_local") }
+    static var reorderPlaylist: String { tr("reorder_playlist") }
+    static var sortCustomOrder: String { tr("sort_custom_order") }
     /// Added to playlist
     static var songAddedToPlaylist: String { tr("song_added_to_playlist") }
     /// Song added to queue
@@ -1677,6 +1731,7 @@ enum L10n {
     /// Not used on %1$s · quality is set to %2$s
     static func sourceSkippedByQuality(_ a1: String, _ a2: String) -> String { String(format: tr("source_skipped_by_quality"), locale: LanguageBundle.locale, a1, a2) }
     /// Can’t reach it right now · %1$s
+    static func sourceSpareAccount(_ a1: String) -> String { String(format: tr("source_spare_account"), locale: LanguageBundle.locale, a1) }
     static func sourceUnreachable(_ a1: String) -> String { String(format: tr("source_unreachable"), locale: LanguageBundle.locale, a1) }
     /// BitChord could not tell what that link is
     static var sourceUnrecognised: String { tr("source_unrecognised") }
@@ -2046,4 +2101,1846 @@ enum L10n {
     static func trackCountPlural(_ count: Int) -> String { String(format: tr("track_count_plural"), locale: LanguageBundle.locale, count) }
     /// Uploading %1$d songs
     static func uploadingSongCount(_ count: Int) -> String { String(format: tr("uploading_song_count"), locale: LanguageBundle.locale, count) }
+
+    // Added from Android 1.10.1 by merge_strings.py.
+    /// Audio quality on %1$s is set to %2$s. Songs from %3$s only play at Lossless — change it in Settings 
+    static func addonBlockedQuality(_ a1: String, _ a2: String, _ a3: String) -> String { String(format: tr("addon_blocked_quality"), locale: LanguageBundle.locale, a1, a2, a3) }
+    /// Can't play this song
+    static var addonBlockedTitle: String { tr("addon_blocked_title") }
+    /// Music is playing through your watch, which limits audio below Lossless. Songs from %1$s play again o
+    static func addonBlockedWatch(_ a1: String) -> String { String(format: tr("addon_blocked_watch"), locale: LanguageBundle.locale, a1) }
+    /// Advanced Automix
+    static var advancedAutomix: String { tr("advanced_automix") }
+    /// Mixes like a DJ: keeps the beats locked, makes each move on the beat, and cuts between songs that wo
+    static var advancedAutomixSubtitle: String { tr("advanced_automix_subtitle") }
+    /// Liquid Glass
+    static var appIconLiquidGlass: String { tr("app_icon_liquid_glass") }
+    /// Neon Cyan
+    static var appIconNeonCyan: String { tr("app_icon_neon_cyan") }
+    /// Neon Silver
+    static var appIconNeonSilver: String { tr("app_icon_neon_silver") }
+    /// Neon Violet
+    static var appIconNeonViolet: String { tr("app_icon_neon_violet") }
+    /// Pixel Glass
+    static var appIconPixelGlass: String { tr("app_icon_pixel_glass") }
+    /// Pixel Glass Clear
+    static var appIconPixelGlassClear: String { tr("app_icon_pixel_glass_clear") }
+    /// Pixel Glass Clear Dark
+    static var appIconPixelGlassClearDark: String { tr("app_icon_pixel_glass_clear_dark") }
+    /// Pixel Glass Dark
+    static var appIconPixelGlassDark: String { tr("app_icon_pixel_glass_dark") }
+    /// Pixel Neon Cyan
+    static var appIconPixelNeonCyan: String { tr("app_icon_pixel_neon_cyan") }
+    /// Pixel Neon Silver
+    static var appIconPixelNeonSilver: String { tr("app_icon_pixel_neon_silver") }
+    /// Pixel Neon Violet
+    static var appIconPixelNeonViolet: String { tr("app_icon_pixel_neon_violet") }
+    /// Samsung Glass
+    static var appIconSamsungGlass: String { tr("app_icon_samsung_glass") }
+    /// Samsung Glass Clear
+    static var appIconSamsungGlassClear: String { tr("app_icon_samsung_glass_clear") }
+    /// Samsung Glass Clear Dark
+    static var appIconSamsungGlassClearDark: String { tr("app_icon_samsung_glass_clear_dark") }
+    /// Samsung Glass Dark
+    static var appIconSamsungGlassDark: String { tr("app_icon_samsung_glass_dark") }
+    /// Samsung Neon Cyan
+    static var appIconSamsungNeonCyan: String { tr("app_icon_samsung_neon_cyan") }
+    /// Samsung Neon Silver
+    static var appIconSamsungNeonSilver: String { tr("app_icon_samsung_neon_silver") }
+    /// Samsung Neon Violet
+    static var appIconSamsungNeonViolet: String { tr("app_icon_samsung_neon_violet") }
+    /// Artist signatures
+    static var artistSignatures: String { tr("artist_signatures") }
+    /// Shows a handwritten signature when Apple Music has no title logo
+    static var artistSignaturesSubtitle: String { tr("artist_signatures_subtitle") }
+    /// Could not reach the API at that URL
+    static var artistSignaturesTestFailed: String { tr("artist_signatures_test_failed") }
+    /// Not configured — tap to set the API URL
+    static var artistSignaturesUnconfigured: String { tr("artist_signatures_unconfigured") }
+    /// Signature API URL
+    static var artistSignaturesUrl: String { tr("artist_signatures_url") }
+    /// https://signatures.example.com
+    static var artistSignaturesUrlHint: String { tr("artist_signatures_url_hint") }
+    /// Art transition
+    static var automixArtTransition: String { tr("automix_art_transition") }
+    /// Smoothly blends cover art between tracks during AutoMix.
+    static var automixArtTransitionSubtitle: String { tr("automix_art_transition_subtitle") }
+    /// Mini-player art transition
+    static var automixMiniArtTransition: String { tr("automix_mini_art_transition") }
+    /// Shows artwork transitions in the mini-player during AutoMix.
+    static var automixMiniArtTransitionSubtitle: String { tr("automix_mini_art_transition_subtitle") }
+    /// Automix model
+    static var automixModel: String { tr("automix_model") }
+    /// Delete Automix model?
+    static var automixModelDeleteTitle: String { tr("automix_model_delete_title") }
+    /// This frees %1$d MB and turns Automix off. Turning Automix on again downloads the model again.
+    static func automixModelDeleteWarning(_ a1: Int) -> String { String(format: tr("automix_model_delete_warning"), locale: LanguageBundle.locale, a1) }
+    /// Download (%1$d MB)
+    static func automixModelDownload(_ a1: Int) -> String { String(format: tr("automix_model_download"), locale: LanguageBundle.locale, a1) }
+    /// Not downloaded. Automix fetches it when you turn it on, or download it now.
+    static var automixModelMissing: String { tr("automix_model_missing") }
+    /// Downloaded, using %1$d MB on this device.
+    static func automixModelReady(_ a1: Int) -> String { String(format: tr("automix_model_ready"), locale: LanguageBundle.locale, a1) }
+    /// Downloading Automix (%1$d MB)… %2$d%%. Songs crossfade normally until it finishes.
+    static func automixModelsDownloading(_ a1: Int, _ a2: Int) -> String { String(format: tr("automix_models_downloading"), locale: LanguageBundle.locale, a1, a2) }
+    /// Couldn't download the model. Check your connection and retry.
+    static var automixModelsFailed: String { tr("automix_models_failed") }
+    /// Automix overview
+    static var automixOverview: String { tr("automix_overview") }
+    /// Bit-perfect output is ready, so the faded settings are bypassed and Dolby Atmos versions aren't requ
+    static var bitPerfectBypassedFooter: String { tr("bit_perfect_bypassed_footer") }
+    /// The DAC gets the music at full scale, and the phone's volume buttons may stop working. Turn the DAC 
+    static var bitPerfectConfirmMessage: String { tr("bit_perfect_confirm_message") }
+    /// Turn on bit-perfect output?
+    static var bitPerfectConfirmTitle: String { tr("bit_perfect_confirm_title") }
+    /// Built-in DAC (AAudio exclusive)
+    static var bitPerfectModeDapExclusive: String { tr("bit_perfect_mode_dap_exclusive") }
+    /// For music players with their own DAC. Opens the headphone or line output exclusively at each track's
+    static var bitPerfectModeDapExclusiveSubtitle: String { tr("bit_perfect_mode_dap_exclusive_subtitle") }
+    /// Audio goes through Android's mixer and BitChord's effects.
+    static var bitPerfectModeOffSubtitle: String { tr("bit_perfect_mode_off_subtitle") }
+    /// USB DAC
+    static var bitPerfectModeUsbAndroid: String { tr("bit_perfect_mode_usb_android") }
+    /// Android 14 opens the DAC at each track's own rate and bit depth, without mixing or resampling.
+    static var bitPerfectModeUsbAndroidSubtitle: String { tr("bit_perfect_mode_usb_android_subtitle") }
+    /// USB DAC (direct driver)
+    static var bitPerfectModeUsbDirect: String { tr("bit_perfect_mode_usb_direct") }
+    /// BitChord drives the DAC itself, on any Android version, and sets its volume on the DAC. Asks for USB
+    static var bitPerfectModeUsbDirectSubtitle: String { tr("bit_perfect_mode_usb_direct_subtitle") }
+    /// Bit-perfect output
+    static var bitPerfectOutput: String { tr("bit_perfect_output") }
+    /// Requires Android 14 or later
+    static var bitPerfectRequiresAndroid14: String { tr("bit_perfect_requires_android_14") }
+    /// Requires Android 8.1 or later
+    static var bitPerfectRequiresAndroid81: String { tr("bit_perfect_requires_android_8_1") }
+    /// Sends the track to the DAC unchanged. The equalizer, loudness normalization, crossfade, Automix, pla
+    static var bitPerfectSheetWarning: String { tr("bit_perfect_sheet_warning") }
+    /// %1$s · %2$s kHz · %3$d-bit
+    static func bitPerfectStatusActive(_ a1: String, _ a2: String, _ a3: Int) -> String { String(format: tr("bit_perfect_status_active"), locale: LanguageBundle.locale, a1, a2, a3) }
+    /// %1$s · %2$s kHz · %3$d-bit · DAC max, converted from this track's format
+    static func bitPerfectStatusDacLimited(_ a1: String, _ a2: String, _ a3: Int) -> String { String(format: tr("bit_perfect_status_dac_limited"), locale: LanguageBundle.locale, a1, a2, a3) }
+    /// %1$s · not exact: this source isn't lossless PCM
+    static func bitPerfectStatusInexact(_ a1: String) -> String { String(format: tr("bit_perfect_status_inexact"), locale: LanguageBundle.locale, a1) }
+    /// Not available for this track (%1$s)
+    static func bitPerfectStatusUnavailable(_ a1: String) -> String { String(format: tr("bit_perfect_status_unavailable"), locale: LanguageBundle.locale, a1) }
+    /// Waiting for a lossless track on a supported output
+    static var bitPerfectStatusWaiting: String { tr("bit_perfect_status_waiting") }
+    /// Partial
+    static var cachedSongPartial: String { tr("cached_song_partial") }
+    /// Remove
+    static var cachedSongRemove: String { tr("cached_song_remove") }
+    /// Cached songs
+    static var cachedSongs: String { tr("cached_songs") }
+    /// No cached songs yet. Songs you play from YouTube or JioSaavn will show up here.
+    static var cachedSongsEmpty: String { tr("cached_songs_empty") }
+    /// Songs from YouTube and JioSaavn in the song cache
+    static var cachedSongsSubtitle: String { tr("cached_songs_subtitle") }
+    /// Couldn't connect to the receiver
+    static var castConnectFailed: String { tr("cast_connect_failed") }
+    /// Casting
+    static var castDeviceConnected: String { tr("cast_device_connected") }
+    /// Connecting…
+    static var castDeviceConnecting: String { tr("cast_device_connecting") }
+    /// Play on a Chromecast or Google Cast speaker
+    static var castDialogSubtitle: String { tr("cast_dialog_subtitle") }
+    /// Cast
+    static var castDialogTitle: String { tr("cast_dialog_title") }
+    /// Looking for devices…
+    static var castSearching: String { tr("cast_searching") }
+    /// Your phone and the receiver need to be on the same Wi-Fi network.
+    static var castSearchingHint: String { tr("cast_searching_hint") }
+    /// Stop casting
+    static var castStop: String { tr("cast_stop") }
+    /// This track can't be cast
+    static var castTrackUnsupported: String { tr("cast_track_unsupported") }
+    /// Chinese (Simplified)
+    static var chineseSimplified: String { tr("chinese_simplified") }
+    /// Chinese (Traditional)
+    static var chineseTraditional: String { tr("chinese_traditional") }
+    /// Clear song cache?
+    static var clearSongCacheTitle: String { tr("clear_song_cache_title") }
+    /// All cached songs will be deleted and the Cached songs folder will be emptied. They will stream again
+    static var clearSongCacheWarning: String { tr("clear_song_cache_warning") }
+    /// Content Preferences
+    static var contentPreferences: String { tr("content_preferences") }
+    /// Convert for lower-spec DACs
+    static var convertForLimitedDac: String { tr("convert_for_limited_dac") }
+    /// Converts tracks above your DAC's limit to its highest format. Tracks may take longer to start and wo
+    static var convertForLimitedDacSubtitle: String { tr("convert_for_limited_dac_subtitle") }
+    /// DAC volume
+    static var dacVolume: String { tr("dac_volume") }
+    /// Set on the DAC itself; the music is not scaled
+    static var dacVolumeSubtitle: String { tr("dac_volume_subtitle") }
+    /// Off while you're in a Listen Together party
+    static var directSourceStreamInParty: String { tr("direct_source_stream_in_party") }
+    /// Disable blend effects
+    static var disableBlendEffects: String { tr("disable_blend_effects") }
+    /// Shows player icons, text and dark menus in plain white instead of tinting them with the artwork
+    static var disableBlendEffectsSubtitle: String { tr("disable_blend_effects_subtitle") }
+    /// Disable Spotify Canvas
+    static var disableSpotifyCanvas: String { tr("disable_spotify_canvas") }
+    /// Never use Spotify Canvas. Animated artwork comes from the other sources instead
+    static var disableSpotifyCanvasSubtitle: String { tr("disable_spotify_canvas_subtitle") }
+    /// Downloading without %1$s
+    static func downloadAddonLeftOutTitle(_ a1: String) -> String { String(format: tr("download_addon_left_out_title"), locale: LanguageBundle.locale, a1) }
+    /// %1$s only serves music while wired, USB or LDAC-class headphones are connected. Downloads skip it un
+    static func downloadAddonNeedsLosslessOutput(_ a1: String) -> String { String(format: tr("download_addon_needs_lossless_output"), locale: LanguageBundle.locale, a1) }
+    /// %1$s doesn't allow downloads, so your songs are being saved from your other sources instead.
+    static func downloadAddonNotAllowed(_ a1: String) -> String { String(format: tr("download_addon_not_allowed"), locale: LanguageBundle.locale, a1) }
+    /// Download liked songs
+    static var downloadLikedSongs: String { tr("download_liked_songs") }
+    /// Downloads your Liked Music and every song you like from now on
+    static var downloadLikedSongsSubtitle: String { tr("download_liked_songs_subtitle") }
+    /// Google account
+    static var driveAccountHeader: String { tr("drive_account_header") }
+    /// This phone uploads its listening and downloads your other devices' in the background while the batte
+    static var driveAutoSyncFooter: String { tr("drive_auto_sync_footer") }
+    /// Auto sync
+    static var driveAutoSyncHeader: String { tr("drive_auto_sync_header") }
+    /// Backups are kept in a hidden app folder in your Google Drive and count toward your Drive storage. Pa
+    static var driveBackupFooter: String { tr("drive_backup_footer") }
+    /// Never
+    static var driveBackupNever: String { tr("drive_backup_never") }
+    /// Restoring…
+    static var driveBackupRestoring: String { tr("drive_backup_restoring") }
+    /// Back up and sync Replay across your devices
+    static var driveBackupRowSubtitle: String { tr("drive_backup_row_subtitle") }
+    /// Google Drive backup
+    static var driveBackupTitle: String { tr("drive_backup_title") }
+    /// Google Drive backup needs Google Play services, which this device doesn't have.
+    static var driveBackupUnavailable: String { tr("drive_backup_unavailable") }
+    /// Choose this phone's device
+    static var driveChooseDevice: String { tr("drive_choose_device") }
+    /// Back up as a new device, or restore as one already in Drive
+    static var driveChooseDeviceSubtitle: String { tr("drive_choose_device_subtitle") }
+    /// Connect Google Drive
+    static var driveConnect: String { tr("drive_connect") }
+    /// Couldn't connect: %1$s
+    static func driveConnectFailed(_ a1: String) -> String { String(format: tr("drive_connect_failed"), locale: LanguageBundle.locale, a1) }
+    /// Choose an account on this phone to back up to
+    static var driveConnectSubtitle: String { tr("drive_connect_subtitle") }
+    /// This phone's backup is deleted from Google Drive and auto sync is turned off. Replay on this phone k
+    static var driveDeleteMineBody: String { tr("drive_delete_mine_body") }
+    /// Choose device
+    static var driveDeviceNotSet: String { tr("drive_device_not_set") }
+    /// Synced %1$s
+    static func driveDeviceSynced(_ a1: String) -> String { String(format: tr("drive_device_synced"), locale: LanguageBundle.locale, a1) }
+    /// Looking for devices…
+    static var driveDevicesChecking: String { tr("drive_devices_checking") }
+    /// Couldn't load devices: %1$s
+    static func driveDevicesFailed(_ a1: String) -> String { String(format: tr("drive_devices_failed"), locale: LanguageBundle.locale, a1) }
+    /// Listening from every device adds up in Replay. Tap a device to delete its backup.
+    static var driveDevicesFooter: String { tr("drive_devices_footer") }
+    /// Devices
+    static var driveDevicesHeader: String { tr("drive_devices_header") }
+    /// No devices in this account yet
+    static var driveDevicesNone: String { tr("drive_devices_none") }
+    /// No other devices in this account yet
+    static var driveDevicesNoneOther: String { tr("drive_devices_none_other") }
+    /// Back up or restore as
+    static var driveDevicesTitle: String { tr("drive_devices_title") }
+    /// Syncing stops. Everything already in your Drive is kept, and your other devices' listening is remove
+    static var driveDisconnectConfirmBody: String { tr("drive_disconnect_confirm_body") }
+    /// Disconnect Google Drive?
+    static var driveDisconnectConfirmTitle: String { tr("drive_disconnect_confirm_title") }
+    /// Another phone restored as this device, so this phone now syncs as %1$s.
+    static func driveForkedNotice(_ a1: String) -> String { String(format: tr("drive_forked_notice"), locale: LanguageBundle.locale, a1) }
+    /// Daily
+    static var driveFrequencyDaily: String { tr("drive_frequency_daily") }
+    /// Monthly
+    static var driveFrequencyMonthly: String { tr("drive_frequency_monthly") }
+    /// Weekly
+    static var driveFrequencyWeekly: String { tr("drive_frequency_weekly") }
+    /// Back up as a new device
+    static var driveNewDevice: String { tr("drive_new_device") }
+    /// Keeps this phone's listening as its own device. Your other devices' listening is added to Replay alo
+    static var driveNewDeviceFooter: String { tr("drive_new_device_footer") }
+    /// Sync over mobile data
+    static var driveOverCellular: String { tr("drive_over_cellular") }
+    /// When off, automatic syncs wait for Wi-Fi
+    static var driveOverCellularSubtitle: String { tr("drive_over_cellular_subtitle") }
+    /// Its backup is deleted from Google Drive and its listening leaves Replay on all your devices. This ca
+    static var driveRemoveConfirmBody: String { tr("drive_remove_confirm_body") }
+    /// Delete the backup of %1$s?
+    static func driveRemoveConfirmTitle(_ a1: String) -> String { String(format: tr("drive_remove_confirm_title"), locale: LanguageBundle.locale, a1) }
+    /// Rename
+    static var driveRename: String { tr("drive_rename") }
+    /// Your other devices show this phone by this name.
+    static var driveRenameMessage: String { tr("drive_rename_message") }
+    /// Rename this phone
+    static var driveRenameTitle: String { tr("drive_rename_title") }
+    /// Restore
+    static var driveRestoreAction: String { tr("drive_restore_action") }
+    /// Now syncing as %1$s · %2$s
+    static func driveRestoreAsDone(_ a1: String, _ a2: String) -> String { String(format: tr("drive_restore_as_done"), locale: LanguageBundle.locale, a1, a2) }
+    /// This phone becomes the device you pick: its listening history and settings replace this phone's.
+    static var driveRestoreAsFooter: String { tr("drive_restore_as_footer") }
+    /// Restore as
+    static var driveRestoreAsHeader: String { tr("drive_restore_as_header") }
+    /// Pick a device in your Drive to continue as
+    static var driveRestoreAsSubtitle: String { tr("drive_restore_as_subtitle") }
+    /// Restore as another device
+    static var driveRestoreAsTitle: String { tr("drive_restore_as_title") }
+    /// This phone becomes %1$s. Its listening history and settings replace this phone's, and from now on th
+    static func driveRestoreConfirmBody(_ a1: String) -> String { String(format: tr("drive_restore_confirm_body"), locale: LanguageBundle.locale, a1) }
+    /// Restore as %1$s?
+    static func driveRestoreConfirmTitle(_ a1: String) -> String { String(format: tr("drive_restore_confirm_title"), locale: LanguageBundle.locale, a1) }
+    /// Connect a Google account first
+    static var driveRestoreConnectFirst: String { tr("drive_restore_connect_first") }
+    /// Restore failed: %1$s
+    static func driveRestoreFailed(_ a1: String) -> String { String(format: tr("drive_restore_failed"), locale: LanguageBundle.locale, a1) }
+    /// Restore
+    static var driveRestoreHeader: String { tr("drive_restore_header") }
+    /// Sign in
+    static var driveSignInAgain: String { tr("drive_sign_in_again") }
+    /// Google Drive access was removed. Sign in again to keep backing up.
+    static var driveSignInAgainSubtitle: String { tr("drive_sign_in_again_subtitle") }
+    /// Synced just now
+    static var driveSyncDone: String { tr("drive_sync_done") }
+    /// Downloading from %1$s · %2$d of %3$d
+    static func driveSyncDownloading(_ a1: String, _ a2: Int, _ a3: Int) -> String { String(format: tr("drive_sync_downloading"), locale: LanguageBundle.locale, a1, a2, a3) }
+    /// Sync failed: %1$s
+    static func driveSyncFailed(_ a1: String) -> String { String(format: tr("drive_sync_failed"), locale: LanguageBundle.locale, a1) }
+    /// Last sync
+    static var driveSyncLast: String { tr("drive_sync_last") }
+    /// Sync now
+    static var driveSyncNow: String { tr("drive_sync_now") }
+    /// Preparing sync…
+    static var driveSyncPreparing: String { tr("drive_sync_preparing") }
+    /// Uploading month %1$d of %2$d
+    static func driveSyncUploading(_ a1: Int, _ a2: Int) -> String { String(format: tr("drive_sync_uploading"), locale: LanguageBundle.locale, a1, a2) }
+    /// This phone
+    static var driveThisPhone: String { tr("drive_this_phone") }
+    /// This phone
+    static var driveThisPhoneHeader: String { tr("drive_this_phone_header") }
+    /// The device this phone backs up as
+    static var driveThisPhoneSubtitle: String { tr("drive_this_phone_subtitle") }
+    /// Find a playlist
+    static var findAPlaylist: String { tr("find_a_playlist") }
+    /// Find Your Mood
+    static var findYourMood: String { tr("find_your_mood") }
+    /// Folder
+    static var folder: String { tr("folder") }
+    /// Folders
+    static var folders: String { tr("folders") }
+    /// Font
+    static var font: String { tr("font") }
+    /// Default
+    static var fontDefault: String { tr("font_default") }
+    /// SF Pro Display · Apple Music weights
+    static var fontDefaultSubtitle: String { tr("font_default_subtitle") }
+    /// Legacy brings back the heavier, tighter type the app used before it was matched to Apple Music.
+    static var fontFooter: String { tr("font_footer") }
+    /// Legacy
+    static var fontLegacy: String { tr("font_legacy") }
+    /// SF Pro Display · Original heavy weights
+    static var fontLegacySubtitle: String { tr("font_legacy_subtitle") }
+    /// Full-screen album/playlist cover
+    static var fullScreenDetailCover: String { tr("full_screen_detail_cover") }
+    /// Runs album and playlist covers to the edges of the page instead of a framed sleeve
+    static var fullScreenDetailCoverSubtitle: String { tr("full_screen_detail_cover_subtitle") }
+    /// Better Performance for Glass
+    static var glassPerformance: String { tr("glass_performance") }
+    /// Hide Find Your Mood
+    static var hideHomeMoods: String { tr("hide_home_moods") }
+    /// Hide videos from Home
+    static var hideHomeVideos: String { tr("hide_home_videos") }
+    /// Shelves of only videos go too. Search, artists and playlists still show them
+    static var hideHomeVideosSubtitle: String { tr("hide_home_videos_subtitle") }
+    /// Hide Lyrics Preview
+    static var hideLyricsPreview: String { tr("hide_lyrics_preview") }
+    /// Hides the lyrics line on the main player screen
+    static var hideLyricsPreviewSubtitle: String { tr("hide_lyrics_preview_subtitle") }
+    /// Hide Recents
+    static var hideRecents: String { tr("hide_recents") }
+    /// Hide status bar in player
+    static var hideStatusBarInPlayer: String { tr("hide_status_bar_in_player") }
+    /// Hides the clock, battery and notification icons while the main player is open
+    static var hideStatusBarInPlayerSubtitle: String { tr("hide_status_bar_in_player_subtitle") }
+    /// Hide Top Picks for You
+    static var hideTopPicks: String { tr("hide_top_picks") }
+    /// Import Spotify
+    static var importSpotify: String { tr("import_spotify") }
+    /// From a playlist link
+    static var importSpotifySubtitle: String { tr("import_spotify_subtitle") }
+    /// Korean
+    static var korean: String { tr("korean") }
+    /// %1$d songs · On this device
+    static func localPlaylistSubtitle(_ a1: Int) -> String { String(format: tr("local_playlist_subtitle"), locale: LanguageBundle.locale, a1) }
+    /// Check Bluetooth codec
+    static var losslessOutputPermission: String { tr("lossless_output_permission") }
+    /// Nearby devices permission is off
+    static var losslessOutputPermissionDenied: String { tr("lossless_output_permission_denied") }
+    /// Tap to open Settings and allow Nearby devices — without it we can’t read your Bluetooth codec
+    static var losslessOutputPermissionDeniedDetail: String { tr("lossless_output_permission_denied_detail") }
+    /// Allow Nearby devices so LDAC, LHDC or Samsung UHQ headphones can unlock lossless-only addons
+    static var losslessOutputPermissionDetail: String { tr("lossless_output_permission_detail") }
+    /// Disable on Phone Speaker
+    static var loudnessOffOnSpeaker: String { tr("loudness_off_on_speaker") }
+    /// Apple
+    static var lyricsShareAppleCanvas: String { tr("lyrics_share_apple_canvas") }
+    /// Canvas
+    static var lyricsShareCanvas: String { tr("lyrics_share_canvas") }
+    /// Gradient
+    static var lyricsShareGradient: String { tr("lyrics_share_gradient") }
+    /// Image
+    static var lyricsShareImage: String { tr("lyrics_share_image") }
+    /// Saving…
+    static var lyricsShareSaving: String { tr("lyrics_share_saving") }
+    /// Show BitChord logo
+    static var lyricsShareShowLogo: String { tr("lyrics_share_show_logo") }
+    /// Spotify
+    static var lyricsShareSpotifyCanvas: String { tr("lyrics_share_spotify_canvas") }
+    /// Video
+    static var lyricsShareVideo: String { tr("lyrics_share_video") }
+    /// No audio version found for this video
+    static var noAudioVersion: String { tr("no_audio_version") }
+    /// No folders with music in them
+    static var noLocalFolders: String { tr("no_local_folders") }
+    /// No playlists match “%1$s”
+    static func noPlaylistsMatch(_ a1: String) -> String { String(format: tr("no_playlists_match"), locale: LanguageBundle.locale, a1) }
+    /// No video version found for this song
+    static var noVideoVersion: String { tr("no_video_version") }
+    /// Play a few more songs this week to unlock your Replay.
+    static var notEnoughThisWeek: String { tr("not_enough_this_week") }
+    /// Songs you like on this device show up here
+    static var offlineLikedEmpty: String { tr("offline_liked_empty") }
+    /// Nothing in this playlist yet. Add songs to it from their menu.
+    static var offlinePlaylistEmpty: String { tr("offline_playlist_empty") }
+    /// Back
+    static var onboardingBack: String { tr("onboarding_back") }
+    /// Bring your library, playlists and mixes with you, and start a Listen Together party with friends.
+    static var onboardingConnectBody: String { tr("onboarding_connect_body") }
+    /// Connect your YouTube account
+    static var onboardingConnectTitle: String { tr("onboarding_connect_title") }
+    /// Friends see this when you Listen Together. You can change it later in Settings.
+    static var onboardingNameFooter: String { tr("onboarding_name_footer") }
+    /// Your name
+    static var onboardingNameHint: String { tr("onboarding_name_hint") }
+    /// What should we call you?
+    static var onboardingNamePrompt: String { tr("onboarding_name_prompt") }
+    /// Next
+    static var onboardingNext: String { tr("onboarding_next") }
+    /// Sign in with Google
+    static var onboardingSignInGoogle: String { tr("onboarding_sign_in_google") }
+    /// Skip sign in
+    static var onboardingSkipSignIn: String { tr("onboarding_skip_sign_in") }
+    /// Millions of songs, stream on BitChord
+    static var onboardingTitle: String { tr("onboarding_title") }
+    /// Opened file
+    static var openedFile: String { tr("opened_file") }
+    /// PCM Data Rate
+    static var pipelinePcmDataRate: String { tr("pipeline_pcm_data_rate") }
+    /// Player theme
+    static var playerTheme: String { tr("player_theme") }
+    /// Default
+    static var playerThemeDefault: String { tr("player_theme_default") }
+    /// The cover's own colours carry on below it
+    static var playerThemeDefaultSubtitle: String { tr("player_theme_default_subtitle") }
+    /// Legacy
+    static var playerThemeLegacy: String { tr("player_theme_legacy") }
+    /// Brings back the drifting colour blobs behind the player from v1.5
+    static var playerThemeLegacySubtitle: String { tr("player_theme_legacy_subtitle") }
+    /// Simple
+    static var playerThemeSimple: String { tr("player_theme_simple") }
+    /// A soft blur of the cover behind the whole player
+    static var playerThemeSimpleSubtitle: String { tr("player_theme_simple_subtitle") }
+    /// Playlist order saved
+    static var playlistReordered: String { tr("playlist_reordered") }
+    /// Tap to download
+    static var playlistSyncAskText: String { tr("playlist_sync_ask_text") }
+    /// New songs in %1$s: %2$d
+    static func playlistSyncAskTitle(_ a1: String, _ a2: Int) -> String { String(format: tr("playlist_sync_ask_title"), locale: LanguageBundle.locale, a1, a2) }
+    /// Added to %1$s: %2$d
+    static func playlistSyncDoneTitle(_ a1: String, _ a2: Int) -> String { String(format: tr("playlist_sync_done_title"), locale: LanguageBundle.locale, a1, a2) }
+    /// Playlist updates
+    static var playlistUpdatesChannel: String { tr("playlist_updates_channel") }
+    /// Progressive Blur
+    static var progressiveBlur: String { tr("progressive_blur") }
+    /// Queue cleared
+    static var queueCleared: String { tr("queue_cleared") }
+    /// Added %1$d of %2$d songs
+    static func queuePlaylistAdded(_ a1: Int, _ a2: Int) -> String { String(format: tr("queue_playlist_added"), locale: LanguageBundle.locale, a1, a2) }
+    /// %1$s (%2$d incompatible, %3$d already present, %4$d failed)
+    static func queuePlaylistPartial(_ a1: String, _ a2: Int, _ a3: Int, _ a4: Int) -> String { String(format: tr("queue_playlist_partial"), locale: LanguageBundle.locale, a1, a2, a3, a4) }
+    /// Removed %1$s
+    static func queueRemovedSong(_ a1: String) -> String { String(format: tr("queue_removed_song"), locale: LanguageBundle.locale, a1) }
+    /// %1$d selected
+    static func queueSelectedCount(_ a1: Int) -> String { String(format: tr("queue_selected_count"), locale: LanguageBundle.locale, a1) }
+    /// Undo
+    static var queueUndoAction: String { tr("queue_undo_action") }
+    /// Radio
+    static var radio: String { tr("radio") }
+    /// Recent Album
+    static var recentAlbum: String { tr("recent_album") }
+    /// Recent EP
+    static var recentEp: String { tr("recent_ep") }
+    /// Recent Single
+    static var recentSingle: String { tr("recent_single") }
+    /// Remove from cache
+    static var removeFromCache: String { tr("remove_from_cache") }
+    /// Remove from history
+    static var removeFromHistory: String { tr("remove_from_history") }
+    /// Couldn't remove from history
+    static var removeFromHistoryFailed: String { tr("remove_from_history_failed") }
+    /// Removed from the song cache
+    static var removedFromCache: String { tr("removed_from_cache") }
+    /// Couldn't save the new order
+    static var reorderFailed: String { tr("reorder_failed") }
+    /// This week, 
+    static var replayArtistStartWeek: String { tr("replay_artist_start_week") }
+    /// Lifetime
+    static var replayPeriodLifetime: String { tr("replay_period_lifetime") }
+    /// Monthly
+    static var replayPeriodMonthly: String { tr("replay_period_monthly") }
+    /// Weekly
+    static var replayPeriodWeekly: String { tr("replay_period_weekly") }
+    /// Yearly
+    static var replayPeriodYearly: String { tr("replay_period_yearly") }
+    ///  filled your week.
+    static var replaySongsEndWeek: String { tr("replay_songs_end_week") }
+    /// week
+    static var replaySummaryEndWeek: String { tr("replay_summary_end_week") }
+    /// This week
+    static var replayThisWeek: String { tr("replay_this_week") }
+    /// Albums you lived in
+    static var replayYearAlbums: String { tr("replay_year_albums") }
+    /// Around the Clock
+    static var replayYearAllDay: String { tr("replay_year_all_day") }
+    /// Morning, noon or night, something was playing.
+    static var replayYearAllDayDetail: String { tr("replay_year_all_day_detail") }
+    /// Your top artist this year was…
+    static var replayYearArtistStart: String { tr("replay_year_artist_start") }
+    /// Building your year…
+    static var replayYearBuilding: String { tr("replay_year_building") }
+    /// %1$s minutes of music in one day
+    static func replayYearBusiestMinutes(_ a1: String) -> String { String(format: tr("replay_year_busiest_minutes"), locale: LanguageBundle.locale, a1) }
+    /// Mostly %1$s
+    static func replayYearBusiestSong(_ a1: String) -> String { String(format: tr("replay_year_busiest_song"), locale: LanguageBundle.locale, a1) }
+    /// Your biggest day was
+    static var replayYearBusiestStart: String { tr("replay_year_busiest_start") }
+    /// You came alive around
+    static var replayYearClockStart: String { tr("replay_year_clock_start") }
+    /// Daytime Drifter
+    static var replayYearDaytime: String { tr("replay_year_daytime") }
+    /// You kept the music going through the day.
+    static var replayYearDaytimeDetail: String { tr("replay_year_daytime_detail") }
+    /// This year you explored
+    static var replayYearDiscoveryStart: String { tr("replay_year_discovery_start") }
+    /// Early Riser
+    static var replayYearEarlyBird: String { tr("replay_year_early_bird") }
+    /// Your days started with music before 10 am.
+    static var replayYearEarlyBirdDetail: String { tr("replay_year_early_bird_detail") }
+    /// Your sound this year
+    static var replayYearGenresStart: String { tr("replay_year_genres_start") }
+    /// Golden Hour
+    static var replayYearGoldenHour: String { tr("replay_year_golden_hour") }
+    /// Evenings were when the music came out.
+    static var replayYearGoldenHourDetail: String { tr("replay_year_golden_hour_detail") }
+    /// of music.
+    static var replayYearMinutesDaysEnd: String { tr("replay_year_minutes_days_end") }
+    /// That’s
+    static var replayYearMinutesDaysStart: String { tr("replay_year_minutes_days_start") }
+    /// %1$s days
+    static func replayYearMinutesDaysValue(_ a1: String) -> String { String(format: tr("replay_year_minutes_days_value"), locale: LanguageBundle.locale, a1) }
+    /// %1$s hours
+    static func replayYearMinutesHoursValue(_ a1: String) -> String { String(format: tr("replay_year_minutes_hours_value"), locale: LanguageBundle.locale, a1) }
+    /// This year you listened for
+    static var replayYearMinutesStart: String { tr("replay_year_minutes_start") }
+    /// %1$s minutes together
+    static func replayYearMinutesTogether(_ a1: String) -> String { String(format: tr("replay_year_minutes_together"), locale: LanguageBundle.locale, a1) }
+    /// Your year, month by month
+    static var replayYearMonths: String { tr("replay_year_months") }
+    /// Mute the story
+    static var replayYearMute: String { tr("replay_year_mute") }
+    /// Night Owl
+    static var replayYearNightOwl: String { tr("replay_year_night_owl") }
+    /// So much of your listening happened after 10 pm.
+    static var replayYearNightOwlDetail: String { tr("replay_year_night_owl_detail") }
+    /// Open your Replay %1$s
+    static func replayYearOpen(_ a1: String) -> String { String(format: tr("replay_year_open"), locale: LanguageBundle.locale, a1) }
+    /// Let’s look back at what you played.
+    static var replayYearOpenerDetail: String { tr("replay_year_opener_detail") }
+    /// in BitChord
+    static var replayYearOpenerEnd: String { tr("replay_year_opener_end") }
+    /// Your
+    static var replayYearOpenerStart: String { tr("replay_year_opener_start") }
+    /// And your song of the year…
+    static var replayYearSongStart: String { tr("replay_year_song_start") }
+    /// Top artists
+    static var replayYearSummaryArtists: String { tr("replay_year_summary_artists") }
+    /// Minutes listened
+    static var replayYearSummaryMinutes: String { tr("replay_year_summary_minutes") }
+    /// Top songs
+    static var replayYearSummarySongs: String { tr("replay_year_summary_songs") }
+    /// Your %1$s
+    static func replayYearSummaryTitle(_ a1: String) -> String { String(format: tr("replay_year_summary_title"), locale: LanguageBundle.locale, a1) }
+    /// Your top artists
+    static var replayYearTopArtists: String { tr("replay_year_top_artists") }
+    /// The rest of your top songs
+    static var replayYearTopSongs: String { tr("replay_year_top_songs") }
+    /// Unmute the story
+    static var replayYearUnmute: String { tr("replay_year_unmute") }
+    /// Save
+    static var saveOrder: String { tr("save_order") }
+    /// Saved on this device
+    static var savedOnThisDevice: String { tr("saved_on_this_device") }
+    /// No addons are enabled. Add one in Settings → Sources.
+    static var searchAddonsNone: String { tr("search_addons_none") }
+    /// Addons
+    static var searchSourceAddons: String { tr("search_source_addons") }
+    /// YouTube
+    static var searchSourceYoutube: String { tr("search_source_youtube") }
+    /// Best Part button
+    static var showBestPart: String { tr("show_best_part") }
+    /// A button on the artwork that skips to the part of the song people replay most
+    static var showBestPartSubtitle: String { tr("show_best_part_subtitle") }
+    /// Show cached songs folder
+    static var showCacheFolder: String { tr("show_cache_folder") }
+    /// Adds a Cached songs folder to Library with the YouTube and JioSaavn songs kept in the song cache
+    static var showCacheFolderSubtitle: String { tr("show_cache_folder_subtitle") }
+    /// Show Listen Together button
+    static var showListenTogetherButton: String { tr("show_listen_together_button") }
+    /// Off, the player shows only the audio output button between lyrics and the queue
+    static var showListenTogetherButtonSubtitle: String { tr("show_listen_together_button_subtitle") }
+    /// Show total duration
+    static var showTotalDuration: String { tr("show_total_duration") }
+    /// Shows the song's full length instead of the time remaining
+    static var showTotalDurationSubtitle: String { tr("show_total_duration_subtitle") }
+    /// Signed by %1$s
+    static func signedBy(_ a1: String) -> String { String(format: tr("signed_by"), locale: LanguageBundle.locale, a1) }
+    /// Custom
+    static var sleepTimerCustom: String { tr("sleep_timer_custom") }
+    static var sleepTimerStart: String { tr("sleep_timer_start") }
+    /// Fade out before pausing
+    static var sleepTimerFadeOut: String { tr("sleep_timer_fade_out") }
+    /// Playback speed
+    static var playbackSpeed: String { tr("playback_speed") }
+    /// Reset
+    static var reset: String { tr("reset") }
+    /// Export to Files
+    static var exportToFiles: String { tr("export_to_files") }
+    /// Gradually lowers volume over the last 30 seconds
+    static var sleepTimerFadeOutSubtitle: String { tr("sleep_timer_fade_out_subtitle") }
+    /// Resume when the car reconnects
+    static var resumeInCar: String { tr("resume_in_car") }
+    /// If CarPlay drops mid-song, the music starts again when it's back
+    static var resumeInCarSubtitle: String { tr("resume_in_car_subtitle") }
+    /// Unlimited
+    static var songCacheUnlimited: String { tr("song_cache_unlimited") }
+    /// No limit. Cached audio can keep growing until your storage is full.
+    static var songCacheUnlimitedSubtitle: String { tr("song_cache_unlimited_subtitle") }
+    /// Song Info
+    static var songInfo: String { tr("song_info") }
+    /// Album
+    static var songInfoAlbum: String { tr("song_info_album") }
+    /// Comments
+    static var songInfoComments: String { tr("song_info_comments") }
+    /// Some information could not be loaded.
+    static var songInfoError: String { tr("song_info_error") }
+    /// Likes
+    static var songInfoLikes: String { tr("song_info_likes") }
+    /// Release date
+    static var songInfoReleaseDate: String { tr("song_info_release_date") }
+    /// Retry
+    static var songInfoRetry: String { tr("song_info_retry") }
+    /// Not available
+    static var songInfoUnavailable: String { tr("song_info_unavailable") }
+    /// Plays / views
+    static var songInfoViews: String { tr("song_info_views") }
+    /// Track number
+    static var sortTrackNumber: String { tr("sort_track_number") }
+    /// Streaming only
+    static var sourceDownloadsOff: String { tr("source_downloads_off") }
+    /// Downloads allowed
+    static var sourceDownloadsOn: String { tr("source_downloads_on") }
+    /// Needs a lossless output · Bluetooth is on %1$s; use a lossless supported device
+    static func sourceNeedsLosslessBtCodec(_ a1: String) -> String { String(format: tr("source_needs_lossless_bt_codec"), locale: LanguageBundle.locale, a1) }
+    /// Needs a lossless output · can’t tell which Bluetooth codec is in use
+    static var sourceNeedsLosslessBtUnknown: String { tr("source_needs_lossless_bt_unknown") }
+    /// Needs a lossless output · use a lossless supported device
+    static var sourceNeedsLosslessOutput: String { tr("source_needs_lossless_output") }
+    /// Spotify
+    static var spotify: String { tr("spotify") }
+    /// Sign in to load your playlists. Playback uses YouTube Music.
+    static var spotifyConnectSubtitle: String { tr("spotify_connect_subtitle") }
+    /// Disconnect
+    static var spotifyDisconnect: String { tr("spotify_disconnect") }
+    /// No playlists on this account
+    static var spotifyEmptyPlaylists: String { tr("spotify_empty_playlists") }
+    /// This playlist has no tracks
+    static var spotifyEmptyTracks: String { tr("spotify_empty_tracks") }
+    static var spotifyMenuReadOnlyNote: String { tr("spotify_menu_read_only_note") }
+    static var karaokeOn: String { tr("karaoke_on") }
+    static var karaokeOff: String { tr("karaoke_off") }
+    static var karaokeSlider: String { tr("karaoke_slider") }
+    static var karaokeSliderHint: String { tr("karaoke_slider_hint") }
+    static var karaokeSliderCentre: String { tr("karaoke_slider_centre") }
+    static func karaokeSliderLessMusic(_ percent: Int) -> String { String(format: tr("karaoke_slider_less_music"), locale: LanguageBundle.locale, percent) }
+    static func karaokeSliderLessVoice(_ percent: Int) -> String { String(format: tr("karaoke_slider_less_voice"), locale: LanguageBundle.locale, percent) }
+    static var karaokeSliderShow: String { tr("karaoke_slider_show") }
+    static var karaokeSliderHide: String { tr("karaoke_slider_hide") }
+    static var karaokeVoicePreparingHigh: String { tr("karaoke_voice_preparing_high") }
+    static var karaokeVoicePreparing: String { tr("karaoke_voice_preparing") }
+    static var karaokeVoiceWaiting: String { tr("karaoke_voice_waiting") }
+    static var karaokeVoiceMeanwhile: String { tr("karaoke_voice_meanwhile") }
+    static var karaokeVoiceHigh: String { tr("karaoke_voice_high") }
+    static var karaokeVoiceFast: String { tr("karaoke_voice_fast") }
+    static var karaokeVoiceInstant: String { tr("karaoke_voice_instant") }
+    static var karaokeVoiceTurnOn: String { tr("karaoke_voice_turn_on") }
+    static var karaokeVoiceHeat: String { tr("karaoke_voice_heat") }
+    static var karaokeVoiceMemory: String { tr("karaoke_voice_memory") }
+    static var karaokeVoiceSpeed: String { tr("karaoke_voice_speed") }
+    static var karaokeVoiceFailed: String { tr("karaoke_voice_failed") }
+    static var karaokeSeparation: String { tr("karaoke_separation") }
+    static var karaokeSeparationSubtitle: String { tr("karaoke_separation_subtitle") }
+    static var karaokeHighQuality: String { tr("karaoke_high_quality") }
+    static var karaokeHighQualitySubtitle: String { tr("karaoke_high_quality_subtitle") }
+    static var karaokeModelDownload: String { tr("karaoke_model_download") }
+    static var karaokeModelDownloadMessage: String { tr("karaoke_model_download_message") }
+    static var karaokeModelCancel: String { tr("karaoke_model_cancel") }
+    static var karaokeModelDelete: String { tr("karaoke_model_delete") }
+    static var karaokeModelDeleteMessage: String { tr("karaoke_model_delete_message") }
+    static var karaokeModelInstalled: String { tr("karaoke_model_installed") }
+    static var karaokeModelRetry: String { tr("karaoke_model_retry") }
+    static var spotifySaveAsPlaylist: String { tr("spotify_save_as_playlist") }
+    static var spotifySaveAsPlaylistFailed: String { tr("spotify_save_as_playlist_failed") }
+    static func spotifySavedAsPlaylist(_ a1: String) -> String { String(format: tr("spotify_saved_as_playlist"), locale: LanguageBundle.locale, a1) }
+    static var spotifyPreparingSongs: String { tr("spotify_preparing_songs") }
+    /// Import
+    static var spotifyImportButton: String { tr("spotify_import_button") }
+    /// Paste a public playlist link. Songs are matched on YouTube Music.
+    static var spotifyImportDescription: String { tr("spotify_import_description") }
+    /// Paste a public playlist link. Songs are matched on YouTube Music and saved on this device.
+    static var spotifyImportDescriptionLocal: String { tr("spotify_import_description_local") }
+    /// Imported '%1$s'
+    static func spotifyImportDone(_ a1: String) -> String { String(format: tr("spotify_import_done"), locale: LanguageBundle.locale, a1) }
+    /// No songs in this playlist
+    static var spotifyImportEmptyPlaylist: String { tr("spotify_import_empty_playlist") }
+    /// Couldn't import the playlist: %1$s
+    static func spotifyImportFailed(_ a1: String) -> String { String(format: tr("spotify_import_failed"), locale: LanguageBundle.locale, a1) }
+    /// Reading the Spotify playlist…
+    static var spotifyImportFetching: String { tr("spotify_import_fetching") }
+    /// open.spotify.com/playlist/…
+    static var spotifyImportHint: String { tr("spotify_import_hint") }
+    /// That isn't a Spotify playlist link.
+    static var spotifyImportInvalid: String { tr("spotify_import_invalid") }
+    /// e.g. Punjabi, Marathi, Korean…
+    static var spotifyImportLanguageHint: String { tr("spotify_import_language_hint") }
+    /// Language preference
+    static var spotifyImportLanguagePreference: String { tr("spotify_import_language_preference") }
+    /// Couldn't create it on YouTube Music, so '%1$s' was saved on this device instead.
+    static func spotifyImportLocalFallback(_ a1: String) -> String { String(format: tr("spotify_import_local_fallback"), locale: LanguageBundle.locale, a1) }
+    /// Matching songs %1$d of %2$d
+    static func spotifyImportMatching(_ a1: Int, _ a2: Int) -> String { String(format: tr("spotify_import_matching"), locale: LanguageBundle.locale, a1, a2) }
+    /// None of those songs were found on YouTube Music.
+    static var spotifyImportNone: String { tr("spotify_import_none") }
+    /// Import Spotify playlist
+    static var spotifyImportTitle: String { tr("spotify_import_title") }
+    /// %1$d songs weren't found on YouTube Music
+    static func spotifyImportUnmatched(_ a1: Int) -> String { String(format: tr("spotify_import_unmatched"), locale: LanguageBundle.locale, a1) }
+    /// Your Spotify playlists
+    static var spotifyLibrarySubtitle: String { tr("spotify_library_subtitle") }
+    /// Sign in with Spotify
+    static var spotifySignIn: String { tr("spotify_sign_in") }
+    /// Couldn't find that song on YouTube Music
+    static var spotifyTrackUnavailable: String { tr("spotify_track_unavailable") }
+    /// Use sp_dc token
+    static var spotifyUseSpdcToken: String { tr("spotify_use_spdc_token") }
+    /// Square video thumbnails
+    static var squareVideoThumbnails: String { tr("square_video_thumbnails") }
+    /// Show music videos as squares everywhere, including the player
+    static var squareVideoThumbnailsSubtitle: String { tr("square_video_thumbnails_subtitle") }
+    /// Start timer
+    static var startSleepTimer: String { tr("start_sleep_timer") }
+    /// Keep playlists updated
+    static var syncDownloadedPlaylists: String { tr("sync_downloaded_playlists") }
+    /// Checks twice a day and downloads songs newly added to your downloaded playlists
+    static var syncDownloadedPlaylistsSubtitle: String { tr("sync_downloaded_playlists_subtitle") }
+    /// For BitChord testers. Lets addon verification work on this phone with an unlocked bootloader.
+    static var testerCodeMessage: String { tr("tester_code_message") }
+    /// A tester code is saved on this phone. Enter a new one to replace it, or remove it.
+    static var testerCodeMessageSaved: String { tr("tester_code_message_saved") }
+    /// XXXXX-XXXXX-XXXXX-XXXXX-XXXXX
+    static var testerCodePlaceholder: String { tr("tester_code_placeholder") }
+    /// Tester code removed
+    static var testerCodeRemoved: String { tr("tester_code_removed") }
+    /// Tester code saved
+    static var testerCodeSaved: String { tr("tester_code_saved") }
+    /// Tester code
+    static var testerCodeTitle: String { tr("tester_code_title") }
+    /// Allow DACs without volume control
+    static var usbAllowFixedVolume: String { tr("usb_allow_fixed_volume") }
+    /// BitChord can't set this kind of DAC's volume, so it plays at full scale and only the DAC's own knob,
+    static var usbAllowFixedVolumeConfirmMessage: String { tr("usb_allow_fixed_volume_confirm_message") }
+    /// Play at full scale?
+    static var usbAllowFixedVolumeConfirmTitle: String { tr("usb_allow_fixed_volume_confirm_title") }
+    /// Otherwise such a DAC plays through normal output
+    static var usbAllowFixedVolumeSubtitle: String { tr("usb_allow_fixed_volume_subtitle") }
+    /// Everyone in Listen Together hears the same version
+    static var versionSwitchInParty: String { tr("version_switch_in_party") }
+    /// Checking…
+    static var wearOsChecking: String { tr("wear_os_checking") }
+    /// Pairing code
+    static var wearOsCodeHint: String { tr("wear_os_code_hint") }
+    /// Done
+    static var wearOsDone: String { tr("wear_os_done") }
+    /// That didn’t work (%1$s). Check the code and try again.
+    static func wearOsFailed(_ a1: String) -> String { String(format: tr("wear_os_failed"), locale: LanguageBundle.locale, a1) }
+    /// Found your watch
+    static var wearOsFound: String { tr("wear_os_found") }
+    /// Install
+    static var wearOsInstall: String { tr("wear_os_install") }
+    /// Install on your watch
+    static var wearOsInstallTitle: String { tr("wear_os_install_title") }
+    /// Installed. You can turn Wireless debugging off again.
+    static var wearOsInstalled: String { tr("wear_os_installed") }
+    /// Installing BitChord on your watch…
+    static var wearOsInstalling: String { tr("wear_os_installing") }
+    /// Looking for watches…
+    static var wearOsLooking: String { tr("wear_os_looking") }
+    /// No watch connected
+    static var wearOsNoWatch: String { tr("wear_os_no_watch") }
+    /// Pair a Wear OS watch with this phone in its companion app first.
+    static var wearOsNoWatchSubtitle: String { tr("wear_os_no_watch_subtitle") }
+    /// BitChord isn’t on this watch
+    static var wearOsNotInstalled: String { tr("wear_os_not_installed") }
+    /// Wear OS
+    static var wearOsPageTitle: String { tr("wear_os_page_title") }
+    /// Pairing…
+    static var wearOsPairing: String { tr("wear_os_pairing") }
+    /// Looking for your watch on Wi-Fi…
+    static var wearOsSearching: String { tr("wear_os_searching") }
+    /// BitChord for Wear OS
+    static var wearOsSection: String { tr("wear_os_section") }
+    /// Couldn’t send the update (%1$s)
+    static func wearOsSendFailed(_ a1: String) -> String { String(format: tr("wear_os_send_failed"), locale: LanguageBundle.locale, a1) }
+    /// Sending to your watch…
+    static var wearOsSending: String { tr("wear_os_sending") }
+    /// Sent — finish on your watch if it asks
+    static var wearOsSent: String { tr("wear_os_sent") }
+    /// In Developer options, turn on ADB debugging and Wireless debugging.
+    static var wearOsStepDebugging: String { tr("wear_os_step_debugging") }
+    /// Turn on Developer options on the watch. Galaxy Watch: Settings → About watch → Software information 
+    static var wearOsStepDeveloper: String { tr("wear_os_step_developer") }
+    /// Tap Pair new device, then enter the six-digit code the watch shows.
+    static var wearOsStepPair: String { tr("wear_os_step_pair") }
+    /// Connect your watch to the same Wi-Fi as this phone.
+    static var wearOsStepWifi: String { tr("wear_os_step_wifi") }
+    /// Installed · couldn’t check the version
+    static var wearOsUnknown: String { tr("wear_os_unknown") }
+    /// Installing on a watch needs Android 11 or later on this phone.
+    static var wearOsUnsupported: String { tr("wear_os_unsupported") }
+    /// Up to date · %1$s
+    static func wearOsUpToDate(_ a1: String) -> String { String(format: tr("wear_os_up_to_date"), locale: LanguageBundle.locale, a1) }
+    /// Update
+    static var wearOsUpdate: String { tr("wear_os_update") }
+    /// Update available
+    static var wearOsUpdateAvailable: String { tr("wear_os_update_available") }
+    /// No watch
+    static var wearOsValueNone: String { tr("wear_os_value_none") }
+    /// Not installed
+    static var wearOsValueNotInstalled: String { tr("wear_os_value_not_installed") }
+    /// Up to date
+    static var wearOsValueUpToDate: String { tr("wear_os_value_up_to_date") }
+    /// Your watches
+    static var wearOsYourWatches: String { tr("wear_os_your_watches") }
+    /// When you listen the most
+    static var whenYouListenTheMost: String { tr("when_you_listen_the_most") }
+    /// YouTube Premium audio
+    static var youtubePremiumAudio: String { tr("youtube_premium_audio") }
+    /// I have Premium: stream the higher-quality ~256 kbps Opus instead of the standard 160 kbps
+    static var youtubePremiumAudioSubtitle: String { tr("youtube_premium_audio_subtitle") }
+    /// Removed %1$d songs
+    static func queueRemovedCount(_ count: Int) -> String { String(format: tr("queue_removed_count"), locale: LanguageBundle.locale, count) }
+    /// %1$s minutes
+    static func replayMinutesUnit(_ count: Int, formatted: String) -> String { String(format: tr("replay_minutes_unit"), locale: LanguageBundle.locale, formatted, count) }
+    /// albums
+    static func replayYearAlbumsWord(_ count: Int) -> String { String(format: tr("replay_year_albums_word"), locale: LanguageBundle.locale, count) }
+    /// artists
+    static func replayYearArtistsWord(_ count: Int) -> String { String(format: tr("replay_year_artists_word"), locale: LanguageBundle.locale, count) }
+    /// minutes
+    static func replayYearMinutesWord(_ count: Int) -> String { String(format: tr("replay_year_minutes_word"), locale: LanguageBundle.locale, count) }
+    /// Played %1$s times
+    static func replayYearPlayedTimes(_ count: Int, formatted: String) -> String { String(format: tr("replay_year_played_times"), locale: LanguageBundle.locale, formatted, count) }
+    /// songs
+    static func replayYearSongsWord(_ count: Int) -> String { String(format: tr("replay_year_songs_word"), locale: LanguageBundle.locale, count) }
+
+    // Added from Android 1.10.1 by merge_strings.py.
+    /// No Automix transition coming up
+    static var automixOverviewUnavailable: String { tr("automix_overview_unavailable") }
+    /// Best Part
+    static var bestPart: String { tr("best_part") }
+    /// Skip to the best part
+    static var bestPartDescription: String { tr("best_part_description") }
+    /// Cast
+    static var cast: String { tr("cast") }
+    /// Casting
+    static var castCasting: String { tr("cast_casting") }
+    /// Connecting…
+    static var castConnecting: String { tr("cast_connecting") }
+    /// Chromecast and Google Cast speakers
+    static var castRowSubtitle: String { tr("cast_row_subtitle") }
+    /// %1$d Bars
+    static func mixViewBars(_ a1: Int) -> String { String(format: tr("mix_view_bars"), locale: LanguageBundle.locale, a1) }
+    /// %1$d bpm
+    static func mixViewBpm(_ a1: Int) -> String { String(format: tr("mix_view_bpm"), locale: LanguageBundle.locale, a1) }
+    /// 1 Bar
+    static var mixViewOneBar: String { tr("mix_view_one_bar") }
+    /// %1$d sec
+    static func mixViewSeconds(_ a1: Int) -> String { String(format: tr("mix_view_seconds"), locale: LanguageBundle.locale, a1) }
+    /// No mixes yet. Keep listening and YouTube Music will make some for you.
+    static var mixesNone: String { tr("mixes_none") }
+    /// Your Mixes
+    static var mixesYours: String { tr("mixes_yours") }
+    /// Mixing
+    static var mixing: String { tr("mixing") }
+    /// After Hours
+    static var moodAfterHours: String { tr("mood_after_hours") }
+    /// Late-night grooves for when the city goes quiet.
+    static var moodAfterHoursLine: String { tr("mood_after_hours_line") }
+    /// Alone Time
+    static var moodAloneTime: String { tr("mood_alone_time") }
+    /// Mellow songs for time to yourself.
+    static var moodAloneTimeLine: String { tr("mood_alone_time_line") }
+    /// Chill
+    static var moodChill: String { tr("mood_chill") }
+    /// Laid-back sounds to take it easy.
+    static var moodChillLine: String { tr("mood_chill_line") }
+    /// Commuting
+    static var moodCommuting: String { tr("mood_commuting") }
+    /// The right soundtrack for the road.
+    static var moodCommutingLine: String { tr("mood_commuting_line") }
+    /// Eating & Cooking
+    static var moodEatingCooking: String { tr("mood_eating_cooking") }
+    /// Warm, easy music for the kitchen and the table.
+    static var moodEatingCookingLine: String { tr("mood_eating_cooking_line") }
+    /// Energy
+    static var moodEnergy: String { tr("mood_energy") }
+    /// High-voltage tracks to keep you moving.
+    static var moodEnergyLine: String { tr("mood_energy_line") }
+    /// Evening
+    static var moodEvening: String { tr("mood_evening") }
+    /// Gentle songs to wind the day down.
+    static var moodEveningLine: String { tr("mood_evening_line") }
+    /// Feel Good
+    static var moodFeelGood: String { tr("mood_feel_good") }
+    /// Bright, upbeat songs to lift the day.
+    static var moodFeelGoodLine: String { tr("mood_feel_good_line") }
+    /// Feeling Blue
+    static var moodFeelingBlue: String { tr("mood_feeling_blue") }
+    /// Sad songs for when you need them.
+    static var moodFeelingBlueLine: String { tr("mood_feeling_blue_line") }
+    /// Fitness
+    static var moodFitness: String { tr("mood_fitness") }
+    /// Hard-hitting tracks to push you further.
+    static var moodFitnessLine: String { tr("mood_fitness_line") }
+    /// Focus
+    static var moodFocus: String { tr("mood_focus") }
+    /// Steady music to keep you in the zone.
+    static var moodFocusLine: String { tr("mood_focus_line") }
+    /// Gaming
+    static var moodGaming: String { tr("mood_gaming") }
+    /// Soundtracks to level up to.
+    static var moodGamingLine: String { tr("mood_gaming_line") }
+    /// Heartbreak
+    static var moodHeartbreak: String { tr("mood_heartbreak") }
+    /// Breakup anthems, one tear at a time.
+    static var moodHeartbreakLine: String { tr("mood_heartbreak_line") }
+    /// Holiday
+    static var moodHoliday: String { tr("mood_holiday") }
+    /// Festive favourites for the season.
+    static var moodHolidayLine: String { tr("mood_holiday_line") }
+    /// Home
+    static var moodHome: String { tr("mood_home") }
+    /// Easy listening for a slow day in.
+    static var moodHomeLine: String { tr("mood_home_line") }
+    /// Love
+    static var moodLove: String { tr("mood_love") }
+    /// Romantic songs for the moment.
+    static var moodLoveLine: String { tr("mood_love_line") }
+    /// Morning
+    static var moodMorning: String { tr("mood_morning") }
+    /// Bright songs to start the day right.
+    static var moodMorningLine: String { tr("mood_morning_line") }
+    /// Motivation
+    static var moodMotivation: String { tr("mood_motivation") }
+    /// Anthems to get you up and going.
+    static var moodMotivationLine: String { tr("mood_motivation_line") }
+    /// Outdoors
+    static var moodOutdoors: String { tr("mood_outdoors") }
+    /// Music for fresh air and open roads.
+    static var moodOutdoorsLine: String { tr("mood_outdoors_line") }
+    /// Party
+    static var moodParty: String { tr("mood_party") }
+    /// Crowd-pleasers to keep the night going.
+    static var moodPartyLine: String { tr("mood_party_line") }
+    /// Relax
+    static var moodRelax: String { tr("mood_relax") }
+    /// Easy, soothing sounds to slow things down.
+    static var moodRelaxLine: String { tr("mood_relax_line") }
+    /// Sleep
+    static var moodSleep: String { tr("mood_sleep") }
+    /// Soft, calming sounds to drift off to.
+    static var moodSleepLine: String { tr("mood_sleep_line") }
+    /// Social
+    static var moodSocial: String { tr("mood_social") }
+    /// Songs everyone in the room will know.
+    static var moodSocialLine: String { tr("mood_social_line") }
+    /// Sports
+    static var moodSports: String { tr("mood_sports") }
+    /// Game-day energy, start to finish.
+    static var moodSportsLine: String { tr("mood_sports_line") }
+    /// Summertime Sounds
+    static var moodSummertime: String { tr("mood_summertime") }
+    /// Sunny songs for long, warm days.
+    static var moodSummertimeLine: String { tr("mood_summertime_line") }
+    /// Weekend
+    static var moodWeekend: String { tr("mood_weekend") }
+    /// Feel-good music for your days off.
+    static var moodWeekendLine: String { tr("mood_weekend_line") }
+    /// Wellbeing
+    static var moodWellbeing: String { tr("mood_wellbeing") }
+    /// Calm music for mindfulness and yoga.
+    static var moodWellbeingLine: String { tr("mood_wellbeing_line") }
+    /// Work
+    static var moodWork: String { tr("mood_work") }
+    /// Steady instrumentals to get things done.
+    static var moodWorkLine: String { tr("mood_work_line") }
+    /// Add all to playlist
+    static var queueAddAllToPlaylist: String { tr("queue_add_all_to_playlist") }
+    /// Playlist
+    static var queueAddToPlaylist: String { tr("queue_add_to_playlist") }
+    /// Close selection mode
+    static var queueCloseSelection: String { tr("queue_close_selection") }
+    /// Download
+    static var queueDownload: String { tr("queue_download") }
+    /// Select
+    static var queueSelect: String { tr("queue_select") }
+    /// Select all
+    static var queueSelectAll: String { tr("queue_select_all") }
+    /// Remove
+    static var queueSelectionRemove: String { tr("queue_selection_remove") }
+    /// Search every enabled addon at once. Tracks play straight from the addon.
+    static var searchAddonsEmpty: String { tr("search_addons_empty") }
+    /// Search your addons
+    static var searchAddonsHint: String { tr("search_addons_hint") }
+    /// No addon has “%1$s”.
+    static func searchAddonsNoResults(_ a1: String) -> String { String(format: tr("search_addons_no_results"), locale: LanguageBundle.locale, a1) }
+    /// Search the songs in your Local Music folder.
+    static var searchLibraryEmpty: String { tr("search_library_empty") }
+    /// Songs, Artists and Albums
+    static var searchLibraryHint: String { tr("search_library_hint") }
+    /// Nothing in Local Music matches “%1$s”.
+    static func searchLibraryNoResults(_ a1: String) -> String { String(format: tr("search_library_no_results"), locale: LanguageBundle.locale, a1) }
+    /// Sign in with Google
+    static var signInWithGoogle: String { tr("sign_in_with_google") }
+    /// %1$s & Similar Artists
+    static func topPickAndSimilar(_ a1: String) -> String { String(format: tr("top_pick_and_similar"), locale: LanguageBundle.locale, a1) }
+    /// Discovery Station
+    static var topPickDiscoveryStation: String { tr("top_pick_discovery_station") }
+    /// Featuring %1$s
+    static func topPickFeaturing(_ a1: String) -> String { String(format: tr("top_pick_featuring"), locale: LanguageBundle.locale, a1) }
+    /// Made for You
+    static var topPickMadeForYou: String { tr("top_pick_made_for_you") }
+    /// Mood for You
+    static var topPickMoodForYou: String { tr("top_pick_mood_for_you") }
+    /// %1$s’s Station
+    static func topPickNamedStation(_ a1: String) -> String { String(format: tr("top_pick_named_station"), locale: LanguageBundle.locale, a1) }
+    /// New from %1$s
+    static func topPickNewFrom(_ a1: String) -> String { String(format: tr("top_pick_new_from"), locale: LanguageBundle.locale, a1) }
+    /// Your Station
+    static var topPickYourStation: String { tr("top_pick_your_station") }
+    /// Top Picks for You
+    static var topPicksForYou: String { tr("top_picks_for_you") }
+    /// Video quality
+    static var videoQuality: String { tr("video_quality") }
+    /// Auto
+    static var videoQualityAuto: String { tr("video_quality_auto") }
+    /// Watch
+    static var watchOutput: String { tr("watch_output") }
+    /// Play on your watch’s speaker or headphones
+    static var watchOutputSubtitle: String { tr("watch_output_subtitle") }
+    /// Create with AI
+    static var aiPlaylistCard: String { tr("ai_playlist_card") }
+    /// Gemini, ChatGPT or Claude
+    static var aiPlaylistCardSubtitle: String { tr("ai_playlist_card_subtitle") }
+    /// AI playlist
+    static var aiPlaylistTitle: String { tr("ai_playlist_title") }
+    /// Connect an AI first: you need your own API key from Google Gemini, OpenAI or Anthropic. Gemini’s API has a free tier.
+    static var aiPlaylistConnectPrompt: String { tr("ai_playlist_connect_prompt") }
+    /// Connect an AI
+    static var aiPlaylistConnect: String { tr("ai_playlist_connect") }
+    /// Create
+    static var aiPlaylistCreate: String { tr("ai_playlist_create") }
+    /// What do you want to hear?
+    static var aiPlaylistPromptHeader: String { tr("ai_playlist_prompt_header") }
+    /// e.g. jazz with voices only, no instruments
+    static var aiPlaylistPromptPlaceholder: String { tr("ai_playlist_prompt_placeholder") }
+    /// Length
+    static var aiPlaylistLength: String { tr("ai_playlist_length") }
+    /// Songs
+    static var aiPlaylistBySongs: String { tr("ai_playlist_by_songs") }
+    /// Duration
+    static var aiPlaylistByTime: String { tr("ai_playlist_by_time") }
+    /// %1$lld songs
+    static func aiPlaylistSongCount(_ a1: Int) -> String { String(format: tr("ai_playlist_song_count"), locale: LanguageBundle.locale, a1) }
+    /// %1$lld min
+    static func aiPlaylistMinutes(_ a1: Int) -> String { String(format: tr("ai_playlist_minutes"), locale: LanguageBundle.locale, a1) }
+    /// %1$lld h %2$lld min
+    static func aiPlaylistHoursMinutes(_ a1: Int, _ a2: Int) -> String { String(format: tr("ai_playlist_hours_minutes"), locale: LanguageBundle.locale, a1, a2) }
+    /// Use my listening
+    static var aiPlaylistUseTaste: String { tr("ai_playlist_use_taste") }
+    /// Sends %1$@ your most played artists, genres and songs and some of your liked songs, so the playlist fits your taste. Nothing else about your account is sent.
+    static func aiPlaylistUseTasteFooter(_ a1: String) -> String { String(format: tr("ai_playlist_use_taste_footer"), locale: LanguageBundle.locale, a1) }
+    /// AI
+    static var aiPlaylistProvider: String { tr("ai_playlist_provider") }
+    /// Model: %1$@. The songs are found on YouTube Music and the playlist is saved to your library.
+    static func aiPlaylistModelFooter(_ a1: String) -> String { String(format: tr("ai_playlist_model_footer"), locale: LanguageBundle.locale, a1) }
+    /// Reading your listening…
+    static var aiPlaylistReadingTaste: String { tr("ai_playlist_reading_taste") }
+    /// Asking %1$@…
+    static func aiPlaylistAsking(_ a1: String) -> String { String(format: tr("ai_playlist_asking"), locale: LanguageBundle.locale, a1) }
+    /// Finding songs on YouTube Music: %1$lld of %2$lld
+    static func aiPlaylistMatching(_ a1: Int, _ a2: Int) -> String { String(format: tr("ai_playlist_matching"), locale: LanguageBundle.locale, a1, a2) }
+    /// Saving the playlist…
+    static var aiPlaylistSaving: String { tr("ai_playlist_saving") }
+    /// Couldn't create the playlist: %1$@
+    static func aiPlaylistFailed(_ a1: String) -> String { String(format: tr("ai_playlist_failed"), locale: LanguageBundle.locale, a1) }
+    /// %1$lld songs · %2$@
+    static func aiPlaylistSummary(_ a1: Int, _ a2: String) -> String { String(format: tr("ai_playlist_summary"), locale: LanguageBundle.locale, a1, a2) }
+    /// Saved to your YouTube Music library.
+    static var aiPlaylistSaved: String { tr("ai_playlist_saved") }
+    /// Couldn't save it to YouTube Music, but you can still play it.
+    static var aiPlaylistNotSaved: String { tr("ai_playlist_not_saved") }
+    /// Open playlist
+    static var aiPlaylistOpen: String { tr("ai_playlist_open") }
+    /// Make another
+    static var aiPlaylistAgain: String { tr("ai_playlist_again") }
+    /// %1$lld suggestions weren't found on YouTube Music and were left out.
+    static func aiPlaylistMissed(_ a1: Int) -> String { String(format: tr("ai_playlist_missed"), locale: LanguageBundle.locale, a1) }
+    /// No API key for %1$@.
+    static func aiErrorNoKey(_ a1: String) -> String { String(format: tr("ai_error_no_key"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ refused the key: %2$@
+    static func aiErrorInvalidKey(_ a1: String, _ a2: String) -> String { String(format: tr("ai_error_invalid_key"), locale: LanguageBundle.locale, a1, a2) }
+    /// Too many requests, or the account's credit or free quota is used up: %1$@
+    static func aiErrorRateLimited(_ a1: String) -> String { String(format: tr("ai_error_rate_limited"), locale: LanguageBundle.locale, a1) }
+    /// The service is busy. Try again in a moment. %1$@
+    static func aiErrorUnavailable(_ a1: String) -> String { String(format: tr("ai_error_unavailable"), locale: LanguageBundle.locale, a1) }
+    /// The AI declined this request. Try wording it differently.
+    static var aiErrorRefused: String { tr("ai_error_refused") }
+    /// The answer was cut short. Try fewer songs.
+    static var aiErrorTruncated: String { tr("ai_error_truncated") }
+    /// The AI's answer couldn't be read. Try again.
+    static var aiErrorBadAnswer: String { tr("ai_error_bad_answer") }
+    /// Error %1$lld: %2$@
+    static func aiErrorHttp(_ a1: Int, _ a2: String) -> String { String(format: tr("ai_error_http"), locale: LanguageBundle.locale, a1, a2) }
+    /// None of the suggested songs were found on YouTube Music.
+    static var aiErrorNothingFound: String { tr("ai_error_nothing_found") }
+    /// AI for playlists
+    static var aiAccountsTitle: String { tr("ai_accounts_title") }
+    /// Connect Gemini, ChatGPT or Claude with your own API key to create playlists from a description.
+    static var aiAccountsFooter: String { tr("ai_accounts_footer") }
+    /// BitChord uses your own API key. Requests go straight from this iPhone to the provider and are billed to your account there; the key stays in this iPhone's Keychain. ChatGPT Plus, Claude Pro and Gemini subscriptions can't be used by other apps. Gemini's API has a free tier: create a key in Google AI Studio.
+    static var aiAccountsIntro: String { tr("ai_accounts_intro") }
+    /// API key
+    static var aiKey: String { tr("ai_key") }
+    /// •••• %1$@
+    static func aiKeySaved(_ a1: String) -> String { String(format: tr("ai_key_saved"), locale: LanguageBundle.locale, a1) }
+    /// Paste your API key
+    static var aiKeyPlaceholder: String { tr("ai_key_placeholder") }
+    /// Connect
+    static var aiKeyConnect: String { tr("ai_key_connect") }
+    /// Get a key
+    static var aiKeyGet: String { tr("ai_key_get") }
+    /// Check key and list models
+    static var aiKeyCheck: String { tr("ai_key_check") }
+    /// Checking the key…
+    static var aiKeyChecking: String { tr("ai_key_checking") }
+    /// The key works.
+    static var aiKeyValid: String { tr("ai_key_valid") }
+    /// Saved, but it couldn't be checked: %1$@
+    static func aiKeyUnverified(_ a1: String) -> String { String(format: tr("ai_key_unverified"), locale: LanguageBundle.locale, a1) }
+    /// Disconnect
+    static var aiKeyDisconnect: String { tr("ai_key_disconnect") }
+    /// Choose a model
+    static var aiModelChoose: String { tr("ai_model_choose") }
+    /// Model: leave empty to use %1$@.
+    static func aiModelFooter(_ a1: String) -> String { String(format: tr("ai_model_footer"), locale: LanguageBundle.locale, a1) }
+    /// Use for playlists
+    static var aiProviderUse: String { tr("ai_provider_use") }
+    /// Used for playlists
+    static var aiProviderInUse: String { tr("ai_provider_in_use") }
+    /// Looking for better quality…
+    static var upgradeLooking: String { tr("upgrade_looking") }
+    /// %1$@ found · checking it
+    static func upgradeChecking(_ a1: String) -> String { String(format: tr("upgrade_checking"), locale: LanguageBundle.locale, a1) }
+    /// Downloading %1$@ · %2$lld%%
+    static func upgradeFetching(_ a1: String, _ a2: Int) -> String { String(format: tr("upgrade_fetching"), locale: LanguageBundle.locale, a1, a2) }
+    /// Lining up %1$@…
+    static func upgradeAligning(_ a1: String) -> String { String(format: tr("upgrade_aligning"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ ready for the next play
+    static func upgradeDeferred(_ a1: String) -> String { String(format: tr("upgrade_deferred"), locale: LanguageBundle.locale, a1) }
+    /// No better copy right now
+    static var upgradeNoneBetter: String { tr("upgrade_none_better") }
+    /// A better copy
+    static var upgradeBetterCopy: String { tr("upgrade_better_copy") }
+    /// Starting %1$@ radio…
+    static func radioStarting(_ a1: String) -> String { String(format: tr("radio_starting"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ radio started · %2$lld songs up next
+    static func radioStartedCount(_ a1: String, _ a2: Int) -> String { String(format: tr("radio_started_count"), locale: LanguageBundle.locale, a1, a2) }
+    /// Radio isn't available for this song
+    static var radioUnavailable: String { tr("radio_unavailable") }
+    /// Liked Songs
+    static var spotifyLikedSongs: String { tr("spotify_liked_songs") }
+    /// Discard this playlist?
+    static var aiDiscardTitle: String { tr("ai_discard_title") }
+    /// Discard
+    static var aiDiscard: String { tr("ai_discard") }
+    /// Keep editing
+    static var aiKeepEditing: String { tr("ai_keep_editing") }
+    /// Save
+    static var aiSave: String { tr("ai_save") }
+    /// Reading your listening
+    static var aiStepTaste: String { tr("ai_step_taste") }
+    /// %1$@ chooses the songs
+    static func aiStepAsking(_ a1: String) -> String { String(format: tr("ai_step_asking"), locale: LanguageBundle.locale, a1) }
+    /// Finding them on YouTube Music
+    static var aiStepMatching: String { tr("ai_step_matching") }
+    /// Thinking it over…
+    static var aiStepThinking: String { tr("ai_step_thinking") }
+    /// %1$lld of %2$lld written
+    static func aiStepWritten(_ a1: Int, _ a2: Int) -> String { String(format: tr("ai_step_written"), locale: LanguageBundle.locale, a1, a2) }
+    /// %1$lld of %2$lld checked · %3$lld found
+    static func aiStepChecked(_ a1: Int, _ a2: Int, _ a3: Int) -> String { String(format: tr("ai_step_checked"), locale: LanguageBundle.locale, a1, a2, a3) }
+    /// %1$@ elapsed
+    static func aiElapsed(_ a1: String) -> String { String(format: tr("ai_elapsed"), locale: LanguageBundle.locale, a1) }
+    /// A long playlist can take a few minutes
+    static var aiSlowHint: String { tr("ai_slow_hint") }
+    /// Playlist name
+    static var aiPlaylistName: String { tr("ai_playlist_name") }
+    /// Not saved yet. Tap a song to listen to it, swipe left to remove it, or use Reorder to move songs. Save puts it in your library.
+    static var aiDraftHint: String { tr("ai_draft_hint") }
+    /// Reorder
+    static var aiReorder: String { tr("ai_reorder") }
+    /// Audio quality
+    static var qualityTitle: String { tr("quality_title") }
+    /// Now playing
+    static var qualityNowPlaying: String { tr("quality_now_playing") }
+    /// Standard quality
+    static var qualityStandard: String { tr("quality_standard") }
+    /// Measuring the stream…
+    static var qualityMeasuring: String { tr("quality_measuring") }
+    /// Source: %1$@
+    static func qualitySource(_ a1: String) -> String { String(format: tr("quality_source"), locale: LanguageBundle.locale, a1) }
+    /// Playing in Dolby Atmos
+    static var qualityAtmosPlaying: String { tr("quality_atmos_playing") }
+    /// Off in Settings
+    static var qualityAtmosOff: String { tr("quality_atmos_off") }
+    /// Not available for this song: none of your sources has a Dolby Atmos version of it.
+    static var qualityAtmosNotOffered: String { tr("quality_atmos_not_offered") }
+    /// When a source has a Dolby Atmos mix, it plays instead of the stereo one and the line under the progress bar says Dolby Atmos. You hear it in 3D on AirPods and Beats with spatial audio, and on speakers that support Atmos.
+    static var qualityAtmosFooter: String { tr("quality_atmos_footer") }
+    /// Adapt to connection lowers the quality while the network is too slow for the one you chose, so playback doesn't stop to buffer, and raises it again when the connection recovers.
+    static var qualityAdaptiveFooter: String { tr("quality_adaptive_footer") }
+    /// Offline
+    static var qualityOffline: String { tr("quality_offline") }
+    /// Chosen for this network
+    static var qualityChosen: String { tr("quality_chosen") }
+    /// Allowed now
+    static var qualityAllowedNow: String { tr("quality_allowed_now") }
+    /// This song
+    static var qualityThisSong: String { tr("quality_this_song") }
+    /// Hi-Res check
+    static var hiresCheck: String { tr("hires_check") }
+    /// Check this song
+    static var hiresCheckRun: String { tr("hires_check_run") }
+    /// Reading the spectrum…
+    static var hiresCheckRunning: String { tr("hires_check_running") }
+    /// Only for lossless songs (FLAC, ALAC)
+    static var hiresCheckLosslessOnly: String { tr("hires_check_lossless_only") }
+    /// Genuine lossless
+    static var hiresCheckFullBand: String { tr("hires_check_full_band") }
+    /// Sound reaches %@
+    static func hiresCheckFullBandDetail(_ a1: String) -> String { String(format: tr("hires_check_full_band_detail"), locale: LanguageBundle.locale, a1) }
+    /// Probably made from an MP3 or AAC
+    static var hiresCheckLossy: String { tr("hires_check_lossy") }
+    /// The spectrum stops dead at %@
+    static func hiresCheckLossyDetail(_ a1: String) -> String { String(format: tr("hires_check_lossy_detail"), locale: LanguageBundle.locale, a1) }
+    /// Probably CD quality made bigger
+    static var hiresCheckUpsampled: String { tr("hires_check_upsampled") }
+    /// Nothing above %@: the extra resolution is empty
+    static func hiresCheckUpsampledDetail(_ a1: String) -> String { String(format: tr("hires_check_upsampled_detail"), locale: LanguageBundle.locale, a1) }
+    /// Can't tell for this song
+    static var hiresCheckInconclusive: String { tr("hires_check_inconclusive") }
+    /// Too quiet or too short to read
+    static var hiresCheckInconclusiveDetail: String { tr("hires_check_inconclusive_detail") }
+    /// Couldn't read this song
+    static var hiresCheckFailed: String { tr("hires_check_failed") }
+    /// Checks whether a lossless song is really lossless, or was made from a compressed copy.
+    static var hiresCheckInfo: String { tr("hires_check_info") }
+    /// A FLAC made from an MP3 or AAC has the same format…
+    static var hiresCheckInfoMore: String { tr("hires_check_info_more") }
+    /// Use it when a source's FLAC sounds no better than YouTube…
+    static var hiresCheckInfoTip: String { tr("hires_check_info_tip") }
+    /// Keep controls with lyrics
+    static var keepLyricsControls: String { tr("keep_lyrics_controls") }
+    /// Play, pause and the progress bar stay on screen when the lyrics fill it
+    static var keepLyricsControlsSubtitle: String { tr("keep_lyrics_controls_subtitle") }
+    /// The app's own effect: it widens stereo songs so they sound bigger, which suits ordinary headphones and speakers close together. Leave it off with AirPods or Beats when iOS Spatial Audio is on, and for a faithful sound; it pauses by itself for Dolby Atmos.
+    static var spatialAudioExplained: String { tr("spatial_audio_explained") }
+    /// iOS Spatial Audio on
+    static var spatialAudioSystemOn: String { tr("spatial_audio_system_on") }
+    /// Asks MusicBrainz and Last.fm for an artist's genres and combines them. Only the artist's name is sent.
+    static var replayGenresBothSources: String { tr("replay_genres_both_sources") }
+    /// Asks MusicBrainz for an artist's genres; add a Last.fm API key in Account to use Last.fm as well. Only the artist's name is sent.
+    static var replayGenresMusicbrainzOnly: String { tr("replay_genres_musicbrainz_only") }
+    /// %1$@ in use
+    static func cacheInUse(_ a1: String) -> String { String(format: tr("cache_in_use"), locale: LanguageBundle.locale, a1) }
+    /// Song cache cleared, %1$@ freed
+    static func songCacheClearedFreed(_ a1: String) -> String { String(format: tr("song_cache_cleared_freed"), locale: LanguageBundle.locale, a1) }
+    /// Image cache cleared, %1$@ freed
+    static func imageCacheClearedFreed(_ a1: String) -> String { String(format: tr("image_cache_cleared_freed"), locale: LanguageBundle.locale, a1) }
+    /// Hidden songs
+    static var hiddenSongs: String { tr("hidden_songs") }
+    /// Songs and videos you hid with a long press
+    static var hiddenSongsSubtitle: String { tr("hidden_songs_subtitle") }
+    /// %1$lld hidden: not on Home, in search or in radio
+    static func hiddenSongsCount(_ a1: Int) -> String { String(format: tr("hidden_songs_count"), locale: LanguageBundle.locale, a1) }
+    /// Nothing hidden. Hold a song or video and choose Hide to keep it out of Home, search and radio.
+    static var hiddenSongsEmpty: String { tr("hidden_songs_empty") }
+    /// Hidden songs and videos don't appear on Home, in search, in radio or in autoplay. They still play when you open a playlist or album that has them.
+    static var hiddenSongsFooter: String { tr("hidden_songs_footer") }
+    /// Video
+    static var hiddenVideoLabel: String { tr("hidden_video_label") }
+    /// Show
+    static var unhide: String { tr("unhide") }
+    /// Show all again
+    static var unhideAll: String { tr("unhide_all") }
+    /// Hide song
+    static var hideSong: String { tr("hide_song") }
+    /// Hide video
+    static var hideVideo: String { tr("hide_video") }
+    /// Song hidden from Home, search and radio
+    static var songHidden: String { tr("song_hidden") }
+    /// Video hidden from Home, search and radio
+    static var videoHidden: String { tr("video_hidden") }
+    /// Pinned
+    static var pinnedOnHome: String { tr("pinned_on_home") }
+    /// Pin to Home
+    static var pinToHome: String { tr("pin_to_home") }
+    /// Remove from Home
+    static var unpinFromHome: String { tr("unpin_from_home") }
+    /// Pinned to the top of Home
+    static var pinnedToHome: String { tr("pinned_to_home") }
+    /// Removed from Home
+    static var removedFromHome: String { tr("removed_from_home") }
+    /// Home holds up to %1$lld pins: remove one first
+    static func homePinLimit(_ a1: Int) -> String { String(format: tr("home_pin_limit"), locale: LanguageBundle.locale, a1) }
+    /// Colour palette
+    static var colorPalette: String { tr("color_palette") }
+    /// Custom
+    static var paletteCustom: String { tr("palette_custom") }
+    /// Colour
+    static var paletteCustomColor: String { tr("palette_custom_color") }
+    /// Apple Music's red (the default)
+    static var paletteAppleMusicDetail: String { tr("palette_apple_music_detail") }
+    /// Spotify's green
+    static var paletteSpotifyDetail: String { tr("palette_spotify_detail") }
+    /// Tidal's cyan
+    static var paletteTidalDetail: String { tr("palette_tidal_detail") }
+    /// Claude's warm terracotta
+    static var paletteClaudeDetail: String { tr("palette_claude_detail") }
+    /// Any colour you choose
+    static var paletteCustomDetail: String { tr("palette_custom_detail") }
+    /// Buttons, switches, progress bars and highlights take the palette's colour. Light or dark still comes from Theme.
+    static var paletteFooter: String { tr("palette_footer") }
+    /// Preview
+    static var palettePreview: String { tr("palette_preview") }
+    /// Play
+    static var palettePreviewButton: String { tr("palette_preview_button") }
+    /// Headphone correction
+    static var autoEqTitle: String { tr("auto_eq_title") }
+    /// Find your headphones and apply their measured correction (AutoEq)
+    static var autoEqSubtitle: String { tr("auto_eq_subtitle") }
+    /// %1$@ applied
+    static func autoEqApplied(_ a1: String) -> String { String(format: tr("auto_eq_applied"), locale: LanguageBundle.locale, a1) }
+    /// Applying a correction sets the seven sliders of the Manual tab; you can still adjust them afterwards.
+    static var autoEqRowFooter: String { tr("auto_eq_row_footer") }
+    /// Headphones or earphones
+    static var autoEqSearchPrompt: String { tr("auto_eq_search_prompt") }
+    /// Type the model, for example WH-1000XM4, AirPods Pro or HD 600. The list comes from the AutoEq project and updates itself every week.
+    static var autoEqHint: String { tr("auto_eq_hint") }
+    /// No headphones match %1$@
+    static func autoEqNoResults(_ a1: String) -> String { String(format: tr("auto_eq_no_results"), locale: LanguageBundle.locale, a1) }
+    /// Loading the headphone list…
+    static var autoEqLoading: String { tr("auto_eq_loading") }
+    /// Couldn't load the headphone list. Check the connection and try again.
+    static var autoEqFailed: String { tr("auto_eq_failed") }
+    /// Couldn't load this correction, tap to try again
+    static var autoEqApplyFailed: String { tr("auto_eq_apply_failed") }
+    /// Corrections come from AutoEq (github.com/jaakkopasanen/AutoEq), measured by oratory1990, crinacle and others, and are fitted to the equalizer's seven bands: close to the original, not identical.
+    static var autoEqFooter: String { tr("auto_eq_footer") }
+    /// Tabs and sections
+    static var layoutTitle: String { tr("layout_title") }
+    /// Reorder or hide the tabs and the sections of Home, Library and Explore
+    static var layoutSubtitle: String { tr("layout_subtitle") }
+    /// Tab bar
+    static var layoutTabBar: String { tr("layout_tab_bar") }
+    /// Drag the handles to reorder. Home and Search always stay on the bar.
+    static var layoutTabBarFooter: String { tr("layout_tab_bar_footer") }
+    /// Recommendations are YouTube Music's endless shelves, so they always come last.
+    static var layoutHomeFooter: String { tr("layout_home_footer") }
+    /// Recents
+    static var layoutRecents: String { tr("layout_recents") }
+    /// Recommendations
+    static var layoutRecommendations: String { tr("layout_recommendations") }
+    /// Your library
+    static var layoutYourLibrary: String { tr("layout_your_library") }
+    /// Monochrome
+    static var paletteMonochrome: String { tr("palette_monochrome") }
+    /// Graphite grey instead of a colour, for a quieter look
+    static var paletteMonochromeDetail: String { tr("palette_monochrome_detail") }
+    /// Free tier: a Google AI Studio key works without a card, within daily limits for each model. With billing turned on you pay per use. A Gemini or Google One subscription doesn't cover the API.
+    static var aiPricingGemini: String { tr("ai_pricing_gemini") }
+    /// Paid per use: prepaid API credit on platform.openai.com (a playlist usually costs from under a cent to a few cents). A ChatGPT Plus or Pro subscription doesn't include the API.
+    static var aiPricingOpenai: String { tr("ai_pricing_openai") }
+    /// Paid per use: prepaid API credit in the Claude Console (a playlist usually costs under a cent with Haiku, a few cents with Opus). A Claude Pro or Max subscription doesn't include the API.
+    static var aiPricingClaude: String { tr("ai_pricing_claude") }
+    /// Free tier: a GroqCloud key works without a card, within daily limits for each model.
+    static var aiPricingGroq: String { tr("ai_pricing_groq") }
+    /// Free models only: BitChord uses just OpenRouter's models marked free, which need no credit.
+    static var aiPricingOpenRouter: String { tr("ai_pricing_openrouter") }
+    /// No answer for %1$lld seconds: the model is overloaded or thinking for too long.
+    static func aiErrorTooSlow(_ a1: Int) -> String { String(format: tr("ai_error_too_slow"), locale: LanguageBundle.locale, a1) }
+    /// No internet connection.
+    static var aiErrorOffline: String { tr("ai_error_offline") }
+    /// no key
+    static var aiReasonNoKey: String { tr("ai_reason_no_key") }
+    /// key refused
+    static var aiReasonKey: String { tr("ai_reason_key") }
+    /// limit reached
+    static var aiReasonLimit: String { tr("ai_reason_limit") }
+    /// busy
+    static var aiReasonBusy: String { tr("ai_reason_busy") }
+    /// request declined
+    static var aiReasonRefused: String { tr("ai_reason_refused") }
+    /// unreadable answer
+    static var aiReasonBadAnswer: String { tr("ai_reason_bad_answer") }
+    /// model not available
+    static var aiReasonNoModel: String { tr("ai_reason_no_model") }
+    /// no credit left
+    static var aiReasonCredit: String { tr("ai_reason_credit") }
+    /// no songs found
+    static var aiReasonNothingFound: String { tr("ai_reason_nothing_found") }
+    /// too slow
+    static var aiReasonSlow: String { tr("ai_reason_slow") }
+    /// offline
+    static var aiReasonOffline: String { tr("ai_reason_offline") }
+    /// About %1$@
+    static func infoAbout(_ a1: String) -> String { String(format: tr("info_about"), locale: LanguageBundle.locale, a1) }
+    /// In detail
+    static var infoInDetail: String { tr("info_in_detail") }
+    static var infoOurAdvice: String { tr("info_our_advice") }
+    /// Tried:
+    /// %1$@
+    static func aiTriesFailed(_ a1: String) -> String { String(format: tr("ai_tries_failed"), locale: LanguageBundle.locale, a1) }
+    /// songs
+    static var aiPlaylistSongsUnit: String { tr("ai_playlist_songs_unit") }
+    /// minutes
+    static var aiPlaylistMinutesUnit: String { tr("ai_playlist_minutes_unit") }
+    /// minutes (%1$@)
+    static func aiPlaylistMinutesUnitLong(_ a1: String) -> String { String(format: tr("ai_playlist_minutes_unit_long"), locale: LanguageBundle.locale, a1) }
+    /// A large playlist: it can take a few minutes, uses more of your key's free quota or credit, and a few more songs may not be found.
+    static var aiPlaylistLargeWarning: String { tr("ai_playlist_large_warning") }
+    /// Type any number or use + and −, up to %1$lld songs.
+    static func aiPlaylistSizeFooter(_ a1: Int) -> String { String(format: tr("ai_playlist_size_footer"), locale: LanguageBundle.locale, a1) }
+    /// AI to ask first
+    static var aiPlaylistProviderFirst: String { tr("ai_playlist_provider_first") }
+    /// Starts with %1$@ (Automatic: the best model your key offers).
+    static func aiModelStartsAutomatic(_ a1: String) -> String { String(format: tr("ai_model_starts_automatic"), locale: LanguageBundle.locale, a1) }
+    /// Starts with %1$@, the model you picked.
+    static func aiModelStartsChosen(_ a1: String) -> String { String(format: tr("ai_model_starts_chosen"), locale: LanguageBundle.locale, a1) }
+    /// If it can't answer, the request stops (Automatic retry is off).
+    static var aiThenStop: String { tr("ai_then_stop") }
+    /// If it's busy, too slow or out of quota, the next model is tried automatically.
+    static var aiThenOtherModels: String { tr("ai_then_other_models") }
+    /// If it's busy, too slow or out of quota, the next model and then your other AIs are tried automatically.
+    static var aiThenOtherModelsAndAis: String { tr("ai_then_other_models_and_ais") }
+    /// %1$@ → trying the next one
+    static func aiTryFailed(_ a1: String) -> String { String(format: tr("ai_try_failed"), locale: LanguageBundle.locale, a1) }
+    /// %1$lld of %2$lld found · %3$lld checked
+    static func aiStepFound(_ a1: Int, _ a2: Int, _ a3: Int) -> String { String(format: tr("ai_step_found"), locale: LanguageBundle.locale, a1, a2, a3) }
+    /// Thinking first: often the longest part
+    static var aiThinkingHint: String { tr("ai_thinking_hint") }
+    /// Progress
+    static var aiProgressHeader: String { tr("ai_progress_header") }
+    /// How an AI playlist is made
+    static var aiProgressInfoTitle: String { tr("ai_progress_info_title") }
+    /// The AI reads your request and writes a list of songs, and BitChord looks each one up on YouTube Music while the list is still being written. Most of the waiting is the AI thinking before its first song: that part depends on the model, not on the app.
+    static var aiProgressInfoSummary: String { tr("ai_progress_info_summary") }
+    /// 1. Your listening (with “Use my listening” on): only names are read on this iPhone (most played artists, genres and songs, some liked songs) and sent with the request.
+    ///
+    /// 2. The AI: the request goes straight from this iPhone to the AI you connected, with your own key. Many models think before writing, which is the pause with no songs yet; “Fast answers” keeps it short. If a model is busy, too slow or out of quota, Automatic retry moves on to the next model and then to your other AIs; each try that failed is listed above the steps.
+    ///
+    /// 3. YouTube Music: each suggestion is searched by title and artist. A song that isn't found is left out, never swapped for a different one. As soon as there are enough songs, the rest isn't waited for.
+    ///
+    /// Typical times: 5 to 40 seconds for 25 songs, a few minutes for 150 or more.
+    static var aiProgressInfoDetails: String { tr("ai_progress_info_details") }
+    /// %1$lld songs written
+    static func aiStepWrittenAll(_ a1: Int) -> String { String(format: tr("ai_step_written_all"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ · try %2$lld of %3$lld
+    static func aiStepModelTry(_ a1: String, _ a2: Int, _ a3: Int) -> String { String(format: tr("ai_step_model_try"), locale: LanguageBundle.locale, a1, a2, a3) }
+    /// Made by %1$@
+    static func aiMadeBy(_ a1: String) -> String { String(format: tr("ai_made_by"), locale: LanguageBundle.locale, a1) }
+    /// The AI asked first. With Automatic retry on, the others step in when it can't answer.
+    static var aiProviderFirstFooter: String { tr("ai_provider_first_footer") }
+    /// During a request
+    static var aiBehaviourHeader: String { tr("ai_behaviour_header") }
+    /// Automatic retry
+    static var aiAutoRetry: String { tr("ai_auto_retry") }
+    /// If a model is busy, too slow, out of quota or not available, BitChord tries the next model and then your other connected AIs, without you doing anything.
+    static var aiAutoRetryInfo: String { tr("ai_auto_retry_info") }
+    /// Each AI has several models, from the most capable to the fastest. With the model on Automatic, the best one your key offers is tried first, then a faster one, then the fastest: at most three for each AI and six tries in all. A key that is refused or has no credit left skips straight to the next AI. Nothing is retried when the AI declines the request itself or the phone is offline.
+    ///
+    /// Turned off, a request stops at the first failure and tells you why.
+    static var aiAutoRetryDetails: String { tr("ai_auto_retry_details") }
+    /// On: a busy or slow model is replaced by the next one automatically.
+    static var aiAutoRetryFooterOn: String { tr("ai_auto_retry_footer_on") }
+    /// Off: a request stops at the first failure.
+    static var aiAutoRetryFooterOff: String { tr("ai_auto_retry_footer_off") }
+    /// Fast answers
+    static var aiFastAnswers: String { tr("ai_fast_answers") }
+    /// Asks the AI to think only briefly before writing. Choosing songs needs little reasoning, so playlists arrive much sooner and cost less.
+    static var aiFastAnswersInfo: String { tr("ai_fast_answers_info") }
+    /// Recent models think before they answer, and that thinking is most of the wait: one model was seen thinking for 28 seconds before naming a single song. With Fast answers on, Gemini, ChatGPT and Claude are asked for their lowest thinking level.
+    ///
+    /// Turn it off if you want the AI to weigh a very specific request more carefully, and expect longer waits. A model that doesn't support the setting is simply asked again without it.
+    static var aiFastAnswersDetails: String { tr("ai_fast_answers_details") }
+    /// Model
+    static var aiModel: String { tr("ai_model") }
+    /// Automatic
+    static var aiModelAutomatic: String { tr("ai_model_automatic") }
+    /// Or type a model ID
+    static var aiModelCustomPlaceholder: String { tr("ai_model_custom_placeholder") }
+    /// Automatic tries, in order: %1$@.
+    static func aiModelAutomaticFooter(_ a1: String) -> String { String(format: tr("ai_model_automatic_footer"), locale: LanguageBundle.locale, a1) }
+    /// Uses %1$@. Clear it to go back to Automatic.
+    static func aiModelChosenFooter(_ a1: String) -> String { String(format: tr("ai_model_chosen_footer"), locale: LanguageBundle.locale, a1) }
+    /// Respect the lyrics
+    static var automixLyricSafe: String { tr("automix_lyric_safe") }
+    /// Never blends two voices: the mix waits for the singing to end and still follows the beat
+    static var automixLyricSafeSubtitle: String { tr("automix_lyric_safe_subtitle") }
+    /// Only %1$lld items can be pinned in the Library
+    static func pinnedLibraryLimit(_ a1: Int) -> String { String(format: tr("pinned_library_limit"), locale: LanguageBundle.locale, a1) }
+    /// Sync with your account
+    static var settingsSync: String { tr("settings_sync") }
+    /// Settings follow your Google account to your other devices
+    static var settingsSyncSubtitle: String { tr("settings_sync_subtitle") }
+    /// Profile on every device
+    static var profileSync: String { tr("profile_sync") }
+    /// Settings, keys, connected accounts and Replay, the same on every device of yours
+    static var profileSyncSubtitle: String { tr("profile_sync_subtitle") }
+    /// Reconnect
+    static var profileSyncReconnect: String { tr("profile_sync_reconnect") }
+    /// Your profile, on every device
+    static var profileSyncTitle: String { tr("profile_sync_title") }
+    /// Settings, API keys, Spotify, Discord, music sources and Replay: on a new iPhone or iPad you find them all as you left them. What you change on one device changes on the others, by itself.
+    static var profileSyncIntro: String { tr("profile_sync_intro") }
+    /// It's kept in a hidden folder of your own Google Drive, reserved for BitChord. Only you can get to it, and BitChord can't see your other files.
+    static var profileSyncPrivacy: String { tr("profile_sync_privacy") }
+    /// Continue with Google
+    static var profileSyncContinue: String { tr("profile_sync_continue") }
+    /// Choose the same Google account on every device. It's needed only once on each.
+    static var profileSyncChooseAccount: String { tr("profile_sync_choose_account") }
+    /// Not now
+    static var profileSyncNotNow: String { tr("profile_sync_not_now") }
+    /// Looking for your profile…
+    static var profileSyncWorking: String { tr("profile_sync_working") }
+    /// Google asks you to sign in again to keep this device in step. Nothing has been lost.
+    static var profileSyncReconnectText: String { tr("profile_sync_reconnect_text") }
+    /// Google didn't give access to the hidden folder. Try again and leave the permission ticked.
+    static var profileSyncDeclined: String { tr("profile_sync_declined") }
+    /// Couldn't connect. Check the connection and try again.
+    static var profileSyncCouldNotConnect: String { tr("profile_sync_could_not_connect") }
+    /// Your profile is in step
+    static var profileSyncOnTitle: String { tr("profile_sync_on_title") }
+    /// This device shares its settings, keys, connected accounts and Replay with your others. There's nothing to do.
+    static var profileSyncOnText: String { tr("profile_sync_on_text") }
+    /// Google account
+    static var profileSyncAccount: String { tr("profile_sync_account") }
+    /// Last sync
+    static var profileSyncLast: String { tr("profile_sync_last") }
+    /// Syncing…
+    static var profileSyncSyncing: String { tr("profile_sync_syncing") }
+    /// Sync now
+    static var profileSyncNow: String { tr("profile_sync_now") }
+    /// Disconnect this device
+    static var profileSyncDisconnect: String { tr("profile_sync_disconnect") }
+    /// Everything stays on this device and in your Google Drive, but changes no longer travel. If you connect it again, it takes the profile as it is then.
+    static var profileSyncDisconnectText: String { tr("profile_sync_disconnect_text") }
+    /// No connection right now. It carries on by itself when it's back.
+    static var profileSyncOffline: String { tr("profile_sync_offline") }
+    /// Your Google Drive is full: free some space to go on syncing.
+    static var profileSyncStorageFull: String { tr("profile_sync_storage_full") }
+    /// Another device has a newer BitChord. Update this one to go on syncing.
+    static var profileSyncNewerVersion: String { tr("profile_sync_newer_version") }
+    /// The last sync didn't work (%1$@). It tries again by itself.
+    static func profileSyncFailed(_ a1: String) -> String { String(format: tr("profile_sync_failed"), locale: LanguageBundle.locale, a1) }
+    /// Redo the listening quiz
+    static var listeningQuizRedo: String { tr("listening_quiz_redo") }
+    /// Five quick questions to set up your sound again
+    static var listeningQuizRedoSubtitle: String { tr("listening_quiz_redo_subtitle") }
+    /// Set up your sound
+    static var quizTitle: String { tr("quiz_title") }
+    /// About 1 minute · 5 questions
+    static var quizDuration: String { tr("quiz_duration") }
+    /// A few questions about how you listen, and BitChord picks the quality, transitions and effects that suit you. You can skip it now and take it any time from the bottom of Settings.
+    static var quizIntro: String { tr("quiz_intro") }
+    /// Start
+    static var quizStart: String { tr("quiz_start") }
+    /// Skip
+    static var quizSkip: String { tr("quiz_skip") }
+    /// Back
+    static var quizBack: String { tr("quiz_back") }
+    /// Question %1$lld of %2$lld
+    static func quizStep(_ a1: Int, _ a2: Int) -> String { String(format: tr("quiz_step"), locale: LanguageBundle.locale, a1, a2) }
+    /// All set
+    static var quizDoneTitle: String { tr("quiz_done_title") }
+    /// BitChord will use the settings that suit how you listen. Each one can still be changed in Settings, and they follow your account to your other devices.
+    static var quizDoneText: String { tr("quiz_done_text") }
+    /// Start listening
+    static var quizFinish: String { tr("quiz_finish") }
+    /// What do you usually listen with?
+    static var quizQOutput: String { tr("quiz_q_output") }
+    /// AirPods or Beats
+    static var quizAAirpods: String { tr("quiz_a_airpods") }
+    /// iOS Spatial Audio does the surround, so BitChord's own widening stays off
+    static var quizAAirpodsDetail: String { tr("quiz_a_airpods_detail") }
+    /// Other headphones or earbuds
+    static var quizAHeadphones: String { tr("quiz_a_headphones") }
+    /// Wired or Bluetooth: stereo songs are widened to sound roomier
+    static var quizAHeadphonesDetail: String { tr("quiz_a_headphones_detail") }
+    /// A speaker or the iPhone itself
+    static var quizASpeaker: String { tr("quiz_a_speaker") }
+    /// The most faithful sound, no effects added
+    static var quizASpeakerDetail: String { tr("quiz_a_speaker_detail") }
+    /// How much mobile data do you have?
+    static var quizQData: String { tr("quiz_q_data") }
+    /// Unlimited, or plenty
+    static var quizAUnlimited: String { tr("quiz_a_unlimited") }
+    /// Lossless on mobile data too, and downloads anywhere
+    static var quizAUnlimitedDetail: String { tr("quiz_a_unlimited_detail") }
+    /// A monthly allowance
+    static var quizALimited: String { tr("quiz_a_limited") }
+    /// High quality on mobile data, downloads on Wi-Fi only
+    static var quizALimitedDetail: String { tr("quiz_a_limited_detail") }
+    /// I'm nearly always on Wi-Fi
+    static var quizAWifi: String { tr("quiz_a_wifi") }
+    /// Saves data: medium quality away from Wi-Fi
+    static var quizAWifiDetail: String { tr("quiz_a_wifi_detail") }
+    /// How should one song lead into the next?
+    static var quizQTransitions: String { tr("quiz_q_transitions") }
+    /// Blended, like a DJ
+    static var quizAAutomix: String { tr("quiz_a_automix") }
+    /// Automix finds where two songs fit together
+    static var quizAAutomixDetail: String { tr("quiz_a_automix_detail") }
+    /// A gentle crossfade
+    static var quizACrossfade: String { tr("quiz_a_crossfade") }
+    /// Five seconds of overlap between songs
+    static var quizACrossfadeDetail: String { tr("quiz_a_crossfade_detail") }
+    /// Straight on, as on the album
+    static var quizAGapless: String { tr("quiz_a_gapless") }
+    /// No overlap: live albums and DJ sets stay seamless
+    static var quizAGaplessDetail: String { tr("quiz_a_gapless_detail") }
+    /// Music videos, or just the songs?
+    static var quizQVideos: String { tr("quiz_q_videos") }
+    /// Just the songs
+    static var quizAAudio: String { tr("quiz_a_audio") }
+    /// A music video plays as its official audio: cleaner sound, no talking
+    static var quizAAudioDetail: String { tr("quiz_a_audio_detail") }
+    /// Videos too
+    static var quizAVideo: String { tr("quiz_a_video") }
+    /// Music videos play with their own soundtrack
+    static var quizAVideoDetail: String { tr("quiz_a_video_detail") }
+    /// How does your iPhone keep up?
+    static var quizQDevice: String { tr("quiz_q_device") }
+    /// It's fast
+    static var quizARecent: String { tr("quiz_a_recent") }
+    /// Every effect on; Automix adapts to the phone and the battery
+    static var quizARecentDetail: String { tr("quiz_a_recent_detail") }
+    /// It's older, or I want to save battery
+    static var quizAOlder: String { tr("quiz_a_older") }
+    /// Lighter visual effects, and Automix analyses less
+    static var quizAOlderDetail: String { tr("quiz_a_older_detail") }
+    /// Cover glow
+    static var artworkGlow: String { tr("artwork_glow") }
+    /// In the player, the cover glows in its own colours
+    static var artworkGlowSubtitle: String { tr("artwork_glow_subtitle") }
+    /// Coloured mini player
+    static var tintedMiniPlayer: String { tr("tinted_mini_player") }
+    /// Audio first
+    static var audioFirst: String { tr("audio_first") }
+    /// No animated covers or music-video picture: all the connection goes to the music.
+    static var audioFirstSubtitle: String { tr("audio_first_subtitle") }
+    /// The mini player takes on the colour of the cover
+    static var tintedMiniPlayerSubtitle: String { tr("tinted_mini_player_subtitle") }
+    /// FLAC from your add-ons, from CD quality up to 24-bit/192 kHz
+    static var audioQualityLosslessDetail: String { tr("audio_quality_lossless_detail") }
+    /// Compressed at 256–320 kbps, from your add-ons or JioSaavn
+    static var audioQualityHighDetail: String { tr("audio_quality_high_detail") }
+    /// YouTube Music only, usually about 128 kbps
+    static var audioQualityMediumDetail: String { tr("audio_quality_medium_detail") }
+    /// YouTube Music at its smallest, about 64 kbps
+    static var audioQualityLowDetail: String { tr("audio_quality_low_detail") }
+    /// Add-on quality
+    static var addonQuality: String { tr("addon_quality") }
+    /// Quality: %1$s
+    static func addonQualityLine(_ a1: String) -> String { String(format: tr("addon_quality_line"), locale: LanguageBundle.locale, a1) }
+    /// What Lossless asks this add-on for
+    static var addonQualitySubtitle: String { tr("addon_quality_subtitle") }
+    /// Automatic
+    static var addonQualityAutomatic: String { tr("addon_quality_automatic") }
+    /// The best one the add-on lists
+    static var addonQualityAutomaticDetail: String { tr("addon_quality_automatic_detail") }
+    /// Which of its own qualities this add-on is asked for when BitChord plays in Lossless. The list comes from the add-on.
+    static var addonQualityInfo: String { tr("addon_quality_info") }
+    /// With Automatic, BitChord asks for the best quality on the list. Choose one yourself if you want smaller files, for example CD instead of Hi-Res. It also applies to Lossless downloads, and to every account you have on the same add-on. Songs already in the cache keep the copy they have. On High, BitChord always asks for the add-on's compressed copy, whatever you choose here; on Medium and Low the add-on isn't used.
+    static var addonQualityInfoMore: String { tr("addon_quality_info_more") }
+    /// Leave it on Automatic. To use less mobile data, set On mobile data to High instead.
+    static var addonQualityInfoTip: String { tr("addon_quality_info_tip") }
+    /// Add-on status
+    static var addonState: String { tr("addon_state") }
+    /// Working
+    static var addonStateActive: String { tr("addon_state_active") }
+    /// Request limit reached
+    static var addonStateLimited: String { tr("addon_state_limited") }
+    /// tries again at %1$s
+    static func addonStateRetry(_ a1: String) -> String { String(format: tr("addon_state_retry"), locale: LanguageBundle.locale, a1) }
+    /// Not answering
+    static var addonStateDown: String { tr("addon_state_down") }
+    /// Finds songs, but their files don’t open
+    static var addonStateFilesRefused: String { tr("addon_state_files_refused") }
+    /// This address doesn’t work
+    static var addonStateRefused: String { tr("addon_state_refused") }
+    /// %1$s of %2$s requests left today
+    static func addonStateLeft(_ a1: String, _ a2: String) -> String { String(format: tr("addon_state_left"), locale: LanguageBundle.locale, a1, a2) }
+    /// Whether this add-on can give you songs right now, or has reached its limit, or isn’t answering.
+    static var addonStateInfo: String { tr("addon_state_info") }
+    /// Some add-ons take only a certain number of requests a day, and one song can use more than one. Past that they refuse the others until the count starts again, and those songs play from YouTube, in AAC. If you have more accounts on the same add-on, BitChord moves to the next one by itself. The requests left appear only for add-ons that say how many there are, and count those made by all your devices. If an add-on finds songs but their files don’t open, the server that holds them is refusing them: those songs play from YouTube too, and BitChord goes on trying.
+    static var addonStateInfoMore: String { tr("addon_state_info_more") }
+    /// At the limit, or when files don’t open, there is nothing to do: BitChord tries again by itself. If it says the address doesn’t work, copy the add-on’s address again and paste it here.
+    static var addonStateInfoTip: String { tr("addon_state_info_tip") }
+    /// %1$s is at its limit
+    static func addonLimitLine(_ a1: String) -> String { String(format: tr("addon_limit_line"), locale: LanguageBundle.locale, a1) }
+    /// %1$s is at its limit until %2$s
+    static func addonLimitLineUntil(_ a1: String, _ a2: String) -> String { String(format: tr("addon_limit_line_until"), locale: LanguageBundle.locale, a1, a2) }
+    /// Your add-ons have reached their request limit, so they can’t look for a better copy of this song right now. Their status is in Settings, under Sources.
+    static var addonLimitExplained: String { tr("addon_limit_explained") }
+    /// Play on your other devices
+    static var connectDevices: String { tr("connect_devices") }
+    /// Pick your TV, computer or iPad as the one that plays, and control it from here
+    static var connectDevicesSubtitle: String { tr("connect_devices_subtitle") }
+    /// Your devices
+    static var connectDeviceList: String { tr("connect_device_list") }
+    /// Which one plays, pairing and this device's name
+    static var connectDeviceListSubtitle: String { tr("connect_device_list_subtitle") }
+    /// Choose which of your devices plays the music, and use this one as the remote. The device you pick plays by itself, with BitChord open on it: nothing goes through AirPlay.
+    static var connectIntro: String { tr("connect_intro") }
+    /// Devices find each other on your own Wi-Fi. Those with the same BitChord profile connect by themselves, the others are paired once with a code.
+    static var connectPrivacy: String { tr("connect_privacy") }
+    /// Turn on
+    static var connectTurnOn: String { tr("connect_turn_on") }
+    /// This device
+    static var connectThisDevice: String { tr("connect_this_device") }
+    /// Other devices
+    static var connectOtherDevices: String { tr("connect_other_devices") }
+    /// Name shown on the others
+    static var connectName: String { tr("connect_name") }
+    /// The music plays here
+    static var connectPlayingHere: String { tr("connect_playing_here") }
+    /// Tap to play here
+    static var connectTapForHere: String { tr("connect_tap_for_here") }
+    /// Plays your music
+    static var connectPlayingThere: String { tr("connect_playing_there") }
+    /// Playing %1$@
+    static func connectPlays(_ a1: String) -> String { String(format: tr("connect_plays"), locale: LanguageBundle.locale, a1) }
+    /// Ready
+    static var connectReady: String { tr("connect_ready") }
+    /// Connecting…
+    static var connectConnecting: String { tr("connect_connecting") }
+    /// Reconnecting…
+    static var connectReconnecting: String { tr("connect_reconnecting") }
+    /// Tap to pair
+    static var connectNew: String { tr("connect_new") }
+    /// Not found on this Wi-Fi
+    static var connectAway: String { tr("connect_away") }
+    /// Looking for devices…
+    static var connectLooking: String { tr("connect_looking") }
+    /// Open BitChord on the other device, turn this option on there too, and check that both are on the same Wi-Fi.
+    static var connectNoneHint: String { tr("connect_none_hint") }
+    /// BitChord isn't allowed to use the local network, so it can't find your devices. Turn on Local Network in the iOS settings.
+    static var connectDenied: String { tr("connect_denied") }
+    /// Open iOS settings
+    static var connectOpenSettings: String { tr("connect_open_settings") }
+    /// Check that %1$@ shows the same code, then accept there.
+    static func connectCodeWaiting(_ a1: String) -> String { String(format: tr("connect_code_waiting"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ wants to connect. Accept only if it shows this same code.
+    static func connectCodeAsked(_ a1: String) -> String { String(format: tr("connect_code_asked"), locale: LanguageBundle.locale, a1) }
+    /// Accept
+    static var connectAccept: String { tr("connect_accept") }
+    /// Decline
+    static var connectDecline: String { tr("connect_decline") }
+    /// Can %1$@ use your sources?
+    static func connectSourcesTitle(_ a1: String) -> String { String(format: tr("connect_sources_title"), locale: LanguageBundle.locale, a1) }
+    /// It then finds the best copy of each song by itself, at full quality, with the add-ons you use here. …
+    static var connectSourcesText: String { tr("connect_sources_text") }
+    /// Use my sources
+    static var connectSourcesYes: String { tr("connect_sources_yes") }
+    /// Not on this one
+    static var connectSourcesNo: String { tr("connect_sources_no") }
+    /// Can use my sources
+    static var connectSourcesToggle: String { tr("connect_sources_toggle") }
+    /// Share your profile with %1$@?
+    static func connectProfileTitle(_ a1: String) -> String { String(format: tr("connect_profile_title"), locale: LanguageBundle.locale, a1) }
+    /// It then has your settings, API keys, connected accounts, sources and Replay, kept the same as here. …
+    static var connectProfileText: String { tr("connect_profile_text") }
+    /// To take it back, hold the device in this list. It signs out the next time it connects, and your …
+    static var connectProfileUndo: String { tr("connect_profile_undo") }
+    /// Share my profile
+    static var connectProfileYes: String { tr("connect_profile_yes") }
+    /// Uses my profile
+    static var connectProfileToggle: String { tr("connect_profile_toggle") }
+    /// %1$@ isn't connected now, so it stays signed in to your profile. To sign it out too, connect it …
+    static func connectForgetProfileText(_ a1: String) -> String { String(format: tr("connect_forget_profile_text"), locale: LanguageBundle.locale, a1) }
+    /// Forget this device
+    static var connectForget: String { tr("connect_forget") }
+    /// %1$@ will need a new code to connect again.
+    static func connectForgetText(_ a1: String) -> String { String(format: tr("connect_forget_text"), locale: LanguageBundle.locale, a1) }
+    /// Playing on %1$@
+    static func connectPlayingOn(_ a1: String) -> String { String(format: tr("connect_playing_on"), locale: LanguageBundle.locale, a1) }
+    /// Volume of %1$@
+    static func connectVolume(_ a1: String) -> String { String(format: tr("connect_volume"), locale: LanguageBundle.locale, a1) }
+    /// During a Listen Together party everyone hears their own device.
+    static var connectParty: String { tr("connect_party") }
+    /// The sleep timer can't stop %1$@: bring the music back here to use it
+    static func connectNoSleepTimer(_ a1: String) -> String { String(format: tr("connect_no_sleep_timer"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ declined
+    static func connectDeclined(_ a1: String) -> String { String(format: tr("connect_declined"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ is already pairing with another device
+    static func connectBusy(_ a1: String) -> String { String(format: tr("connect_busy"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ didn't answer
+    static func connectNoAnswer(_ a1: String) -> String { String(format: tr("connect_no_answer"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ needs a newer version of BitChord
+    static func connectVersion(_ a1: String) -> String { String(format: tr("connect_version"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ can't be reached. Check that BitChord is open there
+    static func connectUnreachable(_ a1: String) -> String { String(format: tr("connect_unreachable"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ can't play these songs
+    static func connectCannotPlay(_ a1: String) -> String { String(format: tr("connect_cannot_play"), locale: LanguageBundle.locale, a1) }
+    /// Lost the connection with %1$@. The music is paused here
+    static func connectLost(_ a1: String) -> String { String(format: tr("connect_lost"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ now plays on this device
+    static func connectPlayingHereNow(_ a1: String) -> String { String(format: tr("connect_playing_here_now"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ can't play on %2$@ and was skipped
+    static func connectPassedOver(_ a1: String, _ a2: String) -> String { String(format: tr("connect_passed_over"), locale: LanguageBundle.locale, a1, a2) }
 }

@@ -10,15 +10,31 @@ extension AppSettings {
         case audioQualityLegacy = "audio_quality"
         case audioQualityWifi = "audio_quality_wifi"
         case audioQualityCellular = "audio_quality_cellular"
+        /// iOS only: Android has no such setting, and ignores the key in a backup.
+        case adaptiveQuality = "adaptive_audio_quality"
         case upgradeLengthSlackSeconds = "upgrade_length_slack_seconds"
         case downloadQuality = "audio_quality_download"
         case wifiOnlyDownloads = "wifi_only_downloads"
+        case downloadLikedSongs = "download_liked_songs"
+        case syncDownloadedPlaylists = "sync_downloaded_playlists"
 
         // Playback
         case crossfadeSeconds = "crossfade_seconds"
         case smartFadeEnabled = "smart_fade_enabled"
         case automixPerformanceMode = "automix_performance_mode"
+        /// iOS only: Automix that keeps its transitions off the singing.
+        case automixLyricSafe = "automix_lyric_safe"
+        /// iOS only: the karaoke slider separates the voice with the on-device model.
+        case karaokeSeparation = "karaoke_separation"
+        case settingsSync = "settings_sync"
+        case onboardingDone = "onboarding_done"
         case skipSilence = "skip_silence"
+        case sleepTimerFadeOut = "sleep_timer_fade_out"
+        /// iOS only: start again when CarPlay comes back after dropping mid-song.
+        case resumeInCar = "resume_in_car"
+        case connectDevices = "connect_devices"
+        case connectDeviceName = "connect_device_name"
+        case showTotalDuration = "show_total_duration"
         case loudnessNormalization = "loudness_normalization"
         case dolbyAtmos = "dolby_atmos"
         /// Android's on/off switch for "Direct source stream" (on is Always). Still written beside
@@ -33,8 +49,11 @@ extension AppSettings {
         case repeatMode = "repeat_mode"
         case swipeToPlayNext = "swipe_to_play_next"
         case dontRepeatSuggestions = "dont_repeat_suggestions"
+        case queueNoDuplicates = "queue_no_duplicates"
+        case shuffleLibraryWhenEmpty = "shuffle_library_when_empty"
         case preferMusicOnly = "prefer_music_only"
         case smartVersionAlignment = "smart_version_alignment"
+        case showBestPart = "show_best_part"
         case audioCacheLimitBytes = "audio_cache_limit_bytes"
 
         // Equalizer
@@ -48,18 +67,28 @@ extension AppSettings {
 
         // Appearance and player
         case themeMode = "theme_mode"
+        case accentPalette = "accent_palette"
+        case customAccentHex = "custom_accent_hex"
         case showNerdStats = "show_nerd_stats"
         case reduceAnimation = "reduce_animation"
         case reduceDynamicBlur = "reduce_dynamic_blur"
+        case artworkGlow = "artwork_glow"
+        case tintedMiniPlayer = "tinted_mini_player"
+        case pureBlack = "pure_black"
+        case pureBlackPlayer = "pure_black_player"
         case hideVolumeBar = "hide_volume_bar"
         case showQueueHistory = "show_queue_history"
         case hideSongStatus = "hide_song_status"
         case fullBleedArtwork = "full_bleed_artwork"
         case legacyMeshGradient = "legacy_mesh_gradient"
+        case playerTheme = "player_theme"
         case lastPlayerScreen = "last_player_screen"
 
         // Canvas
         case animatedCanvas = "animated_canvas"
+        case audioFirst = "audio_first"
+        case audioFirstSavedCanvas = "audio_first_saved_canvas"
+        case audioFirstSavedVideo = "audio_first_saved_video"
         case canvasOverCellular = "canvas_over_cellular"
         case spotifyCanvasAutoHide = "spotify_canvas_auto_hide"
         case prioritizeSpotifyCanvas = "prioritize_spotify_canvas"
@@ -83,6 +112,15 @@ extension AppSettings {
         case localMusicViewType = "local_music_view_type"
         case downloadedMusicViewType = "downloaded_music_view_type"
         case homeRecentsViewType = "home_recents_view_type"
+        case libraryViewType = "library_view_type"
+        case hideRecents = "hide_recents"
+        case hideTopPicks = "hide_top_picks"
+        case hideHomeMoods = "hide_home_moods"
+        case hideHomeVideos = "hide_home_videos"
+        case hideLyricsPreview = "hide_lyrics_preview"
+        case keepLyricsControls = "keep_lyrics_controls"
+        case disableSpotifyCanvas = "disable_spotify_canvas"
+        case musicVideoQuality = "music_video_quality"
         case pinnedPlaylists = "pinned_playlists"
         case searchHistory = "search_history"
 
@@ -144,10 +182,11 @@ extension AppSettings {
                 return .float
             case .audioQualityLegacy, .audioQualityWifi, .audioQualityCellular, .downloadQuality,
                  .directSourceStream, .automixPerformanceMode, .equalizerMode, .equalizerBands, .themeMode,
+                 .accentPalette, .customAccentHex,
                  .lastPlayerScreen, .translationLanguage, .lyricsSources, .lyricsSourcesSeen,
                  .lyricsSourceOrder, .localMusicSort, .downloadedMusicSort, .librarySort,
                  .detailSongSorts, .localMusicViewType, .downloadedMusicViewType,
-                 .homeRecentsViewType, .pinnedPlaylists, .searchHistory, .webdavUrl,
+                 .homeRecentsViewType, .libraryViewType, .pinnedPlaylists, .searchHistory, .webdavUrl,
                  .webdavUsername, .smbHost, .smbShare, .smbBasePath, .smbUsername, .lastfmUsername,
                  .lastfmEndpoint, .discordUsername, .discordName, .discordAvatar, .discordStatus,
                  .discordActivityType, .discordActivityName, .discordButton1Text,

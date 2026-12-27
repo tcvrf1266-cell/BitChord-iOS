@@ -91,7 +91,11 @@ final class AppModel {
     @ObservationIgnored let sourceResolver: SourceResolver
     @ObservationIgnored let audioCache: AudioStreamCache?
     @ObservationIgnored let offlineBackup: OfflineBackup
+    /// The high-quality karaoke model the listener can download and delete in Settings.
+    let karaokeModel = KaraokeModelDownload()
     @ObservationIgnored let qualityCeiling: PlaybackQualityCeiling
+    /// Whether the connection is too weak for the audio and the canvas or video together.
+    @ObservationIgnored let audioFirstGate: AudioFirstGate
     @ObservationIgnored let engine: AudioPlayerEngine
     @ObservationIgnored let queue: PlaybackQueueController
     @ObservationIgnored let streamFacts: StreamFactsBook
@@ -121,7 +125,13 @@ final class AppModel {
         let preferences = await MainActor.run { LyricsPreferences(settings: settings) }
         let track = LyricsTrack(videoId: song.videoId, title: song.title, artist: song.artist, album: song.albumName, durationMs: song.durationMillis)
         guard let result = await lyrics.lyrics(for: track, preferences: preferences, onEvent: { _ in }) else { return nil }
-        return DownloadLyrics(plain: LRCFormat.lrc(from: result.lines), enhanced: result.isWordSynced ? LRCFormat.enhancedLRC(from: result.lines) : nil)
+        return AppModel.lyricTags(for: result)
+    }
+
+    /// Keep duet alignment in BitChord's private field and plain lyrics readable by other players.
+    private nonisolated static func lyricTags(for result: LyricsResult) -> DownloadLyrics {
+        let enhanced = LRCFormat.enhancedLRC(from: result.lines)
+        return DownloadLyrics(plain: LRCFormat.lrc(from: result.lines), enhanced: enhanced.isEmpty ? nil : enhanced)
     }
 
     /// Downloads: a background URLSession plus the library in Application Support. Created on
@@ -156,7 +166,7 @@ final class AppModel {
     /// and genres.
     @ObservationIgnored private(set) lazy var replayEnrichment: ReplayEnrichment = {
         let repository = self.repository
-        let lastFMKey = (Bundle.main.object(forInfoDictionaryKey: "LASTFM_API_KEY") as? String) ?? ""
+        let settings = self.settings
         return ReplayEnrichment(
             stats: replayStats,
             facts: replayFacts,
@@ -168,16 +178,36 @@ final class AppModel {
                 }
                 return nil
             },
-            topTags: { await LastFMArtistTags.fetch(artist: $0, apiKey: lastFMKey, session: BitChordHTTP.session) }
+            topTags: { name in
+                // Both sources, asked side by side: MusicBrainz's curated genres lead, and Last.fm's
+                // listener tags (with the listener's own API key, or the build's) add what it lacks.
+                async let brainz = MusicBrainzArtistGenres.fetch(artist: name, session: BitChordHTTP.session)
+                let key = await settings.lastfmApiKey
+                let tags = key.isEmpty ? [] : await LastFMArtistTags.fetch(artist: name, apiKey: key, session: BitChordHTTP.session)
+                return ArtistGenreSources.merge(musicBrainz: await brainz, lastFM: tags)
+            }
         )
     }()
 
-    /// Animated cover art (Apple Music, Tidal, community, Spotify).
+    /// The Spotify web player's tokens, minted from the signed-in account's `sp_dc` cookie: shared
+    /// by Canvas and the Spotify library.
+    @ObservationIgnored private(set) lazy var spotifyTokens = CanvasSpotifyTokenStore(
+        session: BitChordHTTP.session,
+        cookie: { [settings] in await settings.spotifySpdcToken },
+        harvester: SpotifyTokenHarvester())
+
+    /// The signed-in Spotify account's playlists (Android 1.10).
+    @ObservationIgnored private(set) lazy var spotifyLibrary = SpotifyLibrary(tokens: spotifyTokens)
+
+    /// Animated cover art (Apple Music, Tidal, community, Spotify). Its own token store, so Disable
+    /// Spotify Canvas (Android 1.10) turns Spotify off here without signing the library out.
     @ObservationIgnored private(set) lazy var canvas = CanvasRepository(
         session: BitChordHTTP.session,
         tokens: CanvasSpotifyTokenStore(
             session: BitChordHTTP.session,
-            cookie: { [settings] in await settings.spotifySpdcToken },
+            cookie: { [settings] in
+                await MainActor.run { settings.disableSpotifyCanvas ? "" : settings.spotifySpdcToken }
+            },
             harvester: SpotifyTokenHarvester()))
 
     /// Listen Together: party membership and the socket. The sync coordinator starts once a party
@@ -211,7 +241,22 @@ final class AppModel {
     @ObservationIgnored let qualityUpgrades: QualityUpgradeController
     /// Read off the main actor by the analyzer: whether it may measure, and how hard.
     @ObservationIgnored private let automixStopped: AtomicFlag
-    @ObservationIgnored private let automixBudget: LockedValue<AutomixAnalysisBudget>
+    @ObservationIgnored private let automixBudget: LockedValue<AutomixBudgetSetting>
+
+    /// The settings, kept in step with the other devices signed in to the same account.
+    @ObservationIgnored private(set) lazy var settingsSync = SettingsSync(settings: settings, repository: repository, accounts: accounts)
+    /// The whole profile, in step across the listener's devices (takes over from ``settingsSync``
+    /// once connected). Off in tests, which must not find a real sign-in.
+    @ObservationIgnored private(set) lazy var profileSync = ProfileSync(
+        clientID: launch.integratesWithSystem ? ProfileSync.clientID : "",
+        values: ProfileValues(settings: settings, sources: sourceRegistry, written: { [weak self] keys in self?.profileWritten(keys) }),
+        stats: replayStats,
+        account: { [accounts] in accounts.isSignedIn ? accounts.activeAccountId : nil }
+    )
+
+    /// The listener's other devices as the speaker, and this one as theirs (BitChord Connect).
+    /// Nothing touches the network until the setting is on.
+    @ObservationIgnored private(set) lazy var connect = DeviceConnect(app: self)
 
     /// Play-history pings, so plays show in the account's YouTube Music history.
     @ObservationIgnored private(set) lazy var historyTracker: PlaybackHistoryTracker = {
@@ -233,6 +278,18 @@ final class AppModel {
     @ObservationIgnored private var started = false
     @ObservationIgnored private var observers: [PlaybackEventObserver] = []
     @ObservationIgnored private var trackers: [ChangeTracker] = []
+    /// "Download liked songs" (Android 1.10).
+    @ObservationIgnored private(set) lazy var likedDownloads = LikedSongsDownloads(
+        settings: settings, likeState: likeState, repository: repository,
+        isSignedIn: { [innerTube] in await innerTube.isSignedIn },
+        download: { [weak self] songs, target in _ = self?.downloads.download(songs, as: target, upgrading: false) }
+    )
+    /// Settings → Keep playlists updated: new tracks of downloaded playlists, downloaded.
+    @ObservationIgnored private(set) lazy var playlistSync = PlaylistSyncDownloads(
+        settings: settings, repository: repository, library: downloadLibrary,
+        download: { [weak self] songs, target in _ = self?.downloads.download(songs, as: target, upgrading: false) }
+    )
+    @ObservationIgnored private var outputRouteTask: Task<Void, Never>?
     @ObservationIgnored private let artworkWarmer = PlayerArtworkWarmer()
 
     init(
@@ -263,8 +320,12 @@ final class AppModel {
             clearBrowserCookies: { await YouTubeBrowserCookies.clearGoogleCookies(in: WKWebsiteDataStore.default().httpCookieStore) }
         )
 
-        let ceiling = PlaybackQualityCeiling(settings: settings, network: network)
+        // The radio the phone is on stands in for the signal on mobile data until a transfer has
+        // measured the connection (see `AdaptiveQuality`).
+        let radio = CellularRadio()
+        let ceiling = PlaybackQualityCeiling(settings: settings, network: network, radioTechnology: { radio.dataTechnology })
         qualityCeiling = ceiling
+        audioFirstGate = AudioFirstGate(ceiling: ceiling)
         streamResolver = StreamResolver.standard(
             session: BitChordHTTP.session,
             configuration: Self.streamConfiguration(ceiling: ceiling),
@@ -277,7 +338,7 @@ final class AppModel {
             youTubeSearch: InnerTubeSongSearch(repository: repository),
             youTubeStreams: youTubeStreams
         ))
-        sourceResolver = SourceResolver(registry: sourceRegistry)
+        sourceResolver = SourceResolver(registry: sourceRegistry, directLookups: .shared)
 
         // Tests share no figures through the real defaults.
         let facts = StreamFactsBook(defaults: launch.integratesWithSystem ? .standard : nil)
@@ -315,7 +376,23 @@ final class AppModel {
         player = PlayerController(engine: engine, queue: queue, settings: settings, sources: sources, likeState: likeState, processors: processors)
         sources.isPlaying = { [weak player = self.player] videoId in player?.currentSong?.videoId == videoId }
         // A couple of seconds of sound: the track playing has its start before anything ahead is looked up.
-        sources.isSounding = { [weak player = self.player] in player.map { $0.isPlaying && $0.position >= 2 } ?? true }
+        // This device's own sound, whatever another one plays for it.
+        sources.isSounding = { [weak engine = self.engine] in
+            engine.map { $0.isPlaying && $0.position >= 2 && $0.trackNeedingLink == nil } ?? true
+        }
+        // Its bytes come first too, for as long as it has only seconds of them.
+        let trackNeedingLink: @Sendable () async -> String? = { [weak engine = self.engine] in
+            guard let track = await engine?.trackNeedingLink else { return nil }
+            // A source-backed row is cached under the source's own track id.
+            return SourceRegistry.parseTrackKey(track).map { AudioCacheKey.source($0.configId, track: $0.trackId).trackID } ?? track
+        }
+        let playingKeys = sources.playingKeys
+        if let audioCache {
+            Task {
+                await audioCache.setTrackNeedingLink(trackNeedingLink)
+                await audioCache.setPlayingKey { playingKeys.playingKey.map { AudioCacheKey(rawValue: $0) } }
+            }
+        }
         // Off: JioSaavn, quick enough to ask for the next track before it plays.
         let quickSources = sourceResolver
         sources.quickCopy = { song, request in try await quickSources.prefetchSubstitute(TrackMatcher.targetOf(song), request: request) }
@@ -323,36 +400,62 @@ final class AppModel {
 
         // Automix: the analyzer reads the cache's renditions; the planner answers the engine.
         let youTube = youTubeStreams
-        let headSource: @Sendable (String) -> (any AudioRangeDataSource)? = { videoId in
+        let headSource: @Sendable (AudioCacheKey) -> (any AudioRangeDataSource)? = { key in
+            // The copy the entry is for: Low's is another file than the one above it.
             HTTPAudioSource(onRefused: { url, status in Task { await resolver.onPlaybackRefused(url: url, statusCode: status) } }) {
-                try await youTube.resolveStream(for: Song(videoId: videoId, title: "", artist: ""), request: ceiling.currentRequest)
+                try await youTube.resolveStream(for: Song(videoId: key.trackID, title: "", artist: ""), request: .playback(key.isCapped ? .low : .medium))
             }
         }
-        let playingKeys = sources.playingKeys
+        let headKey: @Sendable (String) -> AudioCacheKey = { .youtube(videoId: $0, capped: ceiling.currentRequest.maxKbps != nil) }
         let renditions = audioCache.map { cache in
-            AudioCacheRenditions(cache: cache, headSource: headSource, playingKey: { playingKeys.key(for: $0) })
+            AudioCacheRenditions(cache: cache, headSource: headSource, headKey: headKey, playingKey: { playingKeys.key(for: $0) })
         }
         automixRenditions = renditions
+        karaokeModel.onChange = { [weak player = self.player] in player?.karaokeModelChanged() }
+        // Karaoke separation decodes its own copy of the song from the cache, never the player's.
+        if let renditions {
+            player.setKaraokeSource { trackID in
+                guard let uri = URL(string: "bitchord://watch?v=\(trackID)") else { return nil }
+                let all = await renditions.refresh(trackID: trackID)
+                let playing = renditions.cacheKey(of: uri)
+                guard let rendition = all.first(where: { $0.key == playing }), rendition.cachedPrefix > 0 else { return nil }
+                let fraction = rendition.isComplete ? 1
+                    : (rendition.contentLength > 0 ? Double(rendition.cachedPrefix) / Double(rendition.contentLength) : 0)
+                return KaraokeSource(url: rendition.fileURL, readyFraction: fraction, label: rendition.key)
+            }
+        }
         let stopped = AtomicFlag(false)
-        let budget = LockedValue(AutomixAnalysisBudget.balanced)
+        let budget = LockedValue(AutomixBudgetSetting.automatic)
         automixStopped = stopped
         automixBudget = budget
         let search = InnerTubeSongSearch(repository: repository)
-        automix = AutomixTransitionPlanner(isStopped: { stopped.value }) {
-            TrackAnalyzer(
+        let automixPlanner = AutomixTransitionPlanner(isStopped: { stopped.value }) {
+            // Made with the analyzer, so nothing watches the battery for a listener who never mixes.
+            let battery = BatteryMonitor()
+            return TrackAnalyzer(
                 renditions: renditions,
                 store: AutomixAnalysisStore(),
                 catalogMatcher: AutomixYouTubeMatcher(search: { try await search.searchSongs($0) }),
-                isStopped: { stopped.value },
-                budget: { budget.value }
+                // Also held for a minute after a memory warning: see AppHealthMonitor.
+                isStopped: { stopped.value || AppHealthMonitor.analysisHold.value },
+                budget: { budget.value },
+                conditions: {
+                    let reading = battery.reading
+                    return .current(batteryLevel: reading.level, charging: reading.charging)
+                }
             )
         }
+
+        automixPlanner.lyricSafe = { [settings] in settings.automixLyricSafe }
+        automixPlanner.lyricsOffsetMs = { [settings] in settings.lyricsOffsetMs }
+        automix = automixPlanner
 
         versionAlignment = VersionAlignmentService(
             aligner: VersionAlignmentService.makeAligner(renditions: renditions, session: BitChordHTTP.session),
             cache: audioCache,
             renditions: renditions,
             headSource: headSource,
+            headKey: headKey,
             remoteStream: { videoId in
                 try? await youTube.resolveStream(for: Song(videoId: videoId, title: "", artist: ""), request: ceiling.currentRequest)
             }
@@ -377,19 +480,43 @@ final class AppModel {
             try await self.repository.rate(videoId: videoId, status: status)
         }
         player.versionFinder = { [weak self] song in await self?.otherVersion(of: song) }
+        player.libraryForEmptyQueue = { [weak self] in await self?.libraryForEmptyQueue() }
         engine.transitionPlanner = automix
+        automix.loopMixLyrics = { [weak self] song, seconds in await self?.loopMixLyrics(for: song, seconds: seconds) }
         player.automix = automix
         player.qualityUpgrades = qualityUpgrades
+        qualityUpgrades.renditions = automixRenditions
         qualityUpgrades.follow(ceiling)
         let alignment = versionAlignment
         player.versionAligner = { source, target in await alignment.offset(from: source, to: target) }
         alignment.publishStatus(to: player)
     }
 
+    /// What Play with nothing queued shuffles: the songs on this device (downloads and Files
+    /// imports), which play offline, else Liked Music when signed in. Nil when there is neither.
+    func libraryForEmptyQueue() async -> (songs: [Song], source: QueueSource)? {
+        let saved = downloadLibrary.songs(includeImported: true)
+        if !saved.isEmpty {
+            return (saved, QueueSource(title: L10n.downloads, type: .browse, id: "downloads"))
+        }
+        guard await innerTube.isSignedIn else { return nil }
+        let repository = repository
+        let liked = await withDeadline(.seconds(6)) {
+            try? await repository.browseSongs(browseId: YTMusicRepository.likedMusicBrowseId).songs
+        } ?? []
+        return liked.isEmpty ? nil : (liked, QueueSource(title: L10n.autoLiked, type: .browse, id: YTMusicRepository.likedMusicBrowseId))
+    }
+
     /// The live app: shared settings, the Keychain, the shared InnerTube client, the disk cache.
     static func live(launch: AppLaunchOptions = .current) -> AppModel {
         // Before anything that logs: the file opens with the build and the device, or stays off.
         DiagnosticLog.shared.setEnabled(AppSettings.shared.keepDiagnosticLog, header: DiagnosticLog.launchHeader())
+        // The widget reads what plays from the app group. A re-signing tool whose certificate has
+        // no app groups drops it, and the widget then says "Nothing played yet" forever.
+        let sharedContainer = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: SharedConstants.appGroup) != nil
+        TrackLog.i("App", "app group \(SharedConstants.appGroup): "
+                   + (sharedContainer ? "available, the widget can follow playback" : "missing, so the widget can't see what plays (the signature has no app groups)"),
+                   about: nil)
         // First, before any cache opens: the first launch of a new build drops what the old one
         // wrote, the audio cache an earlier build left in Caches included.
         VersionUpdateWipe.run(settings: .shared)
@@ -448,6 +575,19 @@ final class AppModel {
         trackers.append(ChangeTracker.track({ [settings] in settings.keepDiagnosticLog }, initial: false) { on in
             DiagnosticLog.shared.setEnabled(on, header: DiagnosticLog.launchHeader())
         })
+        // Every change of connection, so a stall or a slow source can be read against the network
+        // it happened on.
+        let network = self.network
+        Task.detached(priority: .utility) {
+            var last: String?
+            for await status in network.statusUpdates() {
+                let described = status.logDescription
+                guard described != last else { continue }
+                if last != nil, status.isOnline { BitChordHTTP.networkChanged() }
+                TrackLog.i("Network", (last == nil ? "connection: " : "connection changed: ") + described, about: nil)
+                last = described
+            }
+        }
 
         // Automix measures nothing while it is off or a party is on (every device then moves
         // through the plain transition together), and at the CPU budget the listener chose.
@@ -457,9 +597,22 @@ final class AppModel {
         // Direct source stream stands aside during a party: every member starts where the host is.
         trackers.append(ChangeTracker.track({ [player] in player.isInParty }) { [qualityCeiling] inParty in qualityCeiling.setInParty(inParty) })
         trackers.append(ChangeTracker.track({ [settings] in settings.automixPerformanceMode }) { [automixBudget] mode in
-            automixBudget.value = AutomixAnalysisBudget(mode)
+            automixBudget.value = AutomixBudgetSetting(mode)
         })
+        // Settings follow the account: read again whenever a different account or profile signs
+        // in, or the sync is turned back on; the listening quiz is offered once that read is in.
+        trackers.append(ChangeTracker.track({ [accounts] in accounts.isSignedIn ? accounts.listenerKey : nil }) { [weak self] _ in
+            self?.syncAccount(force: true)
+        })
+        trackers.append(ChangeTracker.track({ [settings] in settings.settingsSync }, initial: false) { [weak self] on in
+            if on { self?.syncAccount(force: true) }
+        })
+        profileSync.start(isInForeground: { [weak self] in self?.isInForeground ?? false })
         listenTogether.start()
+        if launch.integratesWithSystem { connect.start() }
+        // Keep the audio output route snapshot fresh even while Now Playing is closed (e.g. Discord status).
+        outputRouteTask?.cancel()
+        outputRouteTask = AudioOutputStatus.shared.followAudioSession()
         // What Replay already knows about each artist, and whether it may ask Last.fm for genres.
         let facts = replayFacts
         Task.detached { facts.load() }
@@ -469,6 +622,15 @@ final class AppModel {
         // And the lock screen's animated cover is resolved on the same trigger, for the
         // `MPMediaItemAnimatedArtwork` the engine publishes.
         currentCanvas.follow(app: self)
+        // What the iOS 18 Control Center controls show: play/pause and whether a timer runs.
+        if #available(iOS 18.0, *) {
+            trackers.append(ChangeTracker.track({ [player] in player.playWhenReady }) { playing in
+                PlayerControlState.publishPlayback(playing)
+            })
+            trackers.append(ChangeTracker.track({ [player] in player.sleepTimer }) { [player] _ in
+                PlayerControlState.publishTimer(of: player)
+            })
+        }
         // The covers a skip lands on are warmed while this track plays.
         trackers.append(ChangeTracker.track({ [player] in
             PlayerArtworkWarmer.neighbours(in: player.queueState).map(\.videoId)
@@ -508,6 +670,8 @@ final class AppModel {
             // Downloads re-attach to their background session soon after launch, off the first frame.
             try? await Task.sleep(for: .seconds(2))
             _ = self.downloads
+            self.likedDownloads.start()
+            self.playlistSync.start()
         }
         Task.detached(priority: .utility) { [streamResolver] in
             await streamResolver.prewarm()
@@ -517,6 +681,60 @@ final class AppModel {
     /// The app went to the background: write the restart snapshot now.
     func didEnterBackground() {
         player.flushPersistence()
+        streamFacts.flushLoudness()
+        sendProfile()
+    }
+
+    /// Sends what changed here to the listener's other devices, held open if the app is suspended.
+    func sendProfile() {
+        if profileSync.connection != nil { profileSync.syncInBackground() } else { settingsSync.pushInBackground() }
+    }
+
+    /// Brings this device in line with the account's copy: the whole profile where it is
+    /// connected, otherwise the settings (at most every five minutes unless `force`). Then offers
+    /// what a newly signed-in account hasn't been offered.
+    func syncAccount(force: Bool) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.profileSync.syncIfDue(force: force)
+            if self.profileSync.connection == nil || self.profileSync.status == .off {
+                await self.settingsSync.syncNow(force: force)
+            }
+            self.offerWhatIsDue()
+        }
+    }
+
+    /// Once per account, after sign-in, when the app is on screen and nothing but the sign-in page
+    /// is presented: the profile on every device, then the listening quiz. The quiz waits for the
+    /// account's settings to be read, so one answered on another device isn't asked again here.
+    func offerWhatIsDue() {
+        guard isInForeground, accounts.isSignedIn, let listener = accounts.listenerKey else { return }
+        switch router.sheet {
+        case nil, .googleSignIn?: break
+        default: return
+        }
+        if profileSync.shouldOffer {
+            profileSync.markOffered()
+            router.presentAfterTransition(.profileSync)
+        } else if !settings.onboardingDone,
+                  settingsSync.pulledFor == listener || profileSync.settledFor == accounts.activeAccountId {
+            router.presentAfterTransition(.listeningQuiz)
+        }
+    }
+
+    /// The profile sync wrote `keys` underneath the stores that keep a copy of them.
+    private func profileWritten(_ keys: Set<String>) {
+        HomePins.shared.reload()
+        HiddenSongs.shared.reload()
+        TabLayout.shared.reload()
+        AIPlaylistAccounts.shared.reload()
+        searchHistory.reload()
+        if keys.contains("def." + LanguageBundle.overrideKey) { languageRevision += 1 }
+        if keys.contains(ProfileValues.credentialPrefix + DeviceConnect.secretName) { connect.secretChanged() }
+        if keys.contains("cred.spotify_spdc_token") {
+            let tokens = spotifyTokens
+            Task { await tokens.reset() }
+        }
     }
 
     func scenePhaseChanged(_ phase: ScenePhase) {
@@ -531,8 +749,16 @@ final class AppModel {
                 Mirror(reflecting: route).children.first?.label ?? String(describing: route)
             } ?? "root"
             let nowPlayingSet = MPNowPlayingInfoCenter.default().nowPlayingInfo != nil
-            let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.prefix(4).map(\.portType.rawValue)
-            TrackLog.i("Activation", "bundle=\(Bundle.main.bundleIdentifier ?? "?") top=\(top) np=\(nowPlayingSet) route=\(outputs)")
+            // The route is read off the main thread: it is a synchronous call to the audio server, up to
+            // 170 ms on Bluetooth, and this runs every time the app comes to the front.
+            Task.detached(priority: .utility) {
+                let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.prefix(4).map(\.portType.rawValue)
+                TrackLog.i("Activation", "bundle=\(Bundle.main.bundleIdentifier ?? "?") top=\(top) np=\(nowPlayingSet) route=\(outputs)")
+            }
+            if started {
+                syncAccount(force: false)
+                connect.foreground()
+            }
         }
         if phase == .background {
             // Held open until the list is on disk: the process may be suspended a moment from now.
@@ -679,6 +905,33 @@ struct TrackMatcherVersions: SongVersionMatching {
 
     func bestOfficialAudio(forVideo song: Song, among candidates: [Song]) -> Song? {
         TrackMatcher.bestOfficialAudioForVideo(candidates, TrackMatcher.targetOf(song))
+    }
+}
+
+extension AppModel {
+    /// A track's synced lyrics for Automix's loop mix (Android's `PlaybackService.loopMixLyrics`),
+    /// which lets a loop be vouched instrumental by when its lines are sung rather than by the vocal
+    /// model. Only with synced lyrics switched on, and never for longer than four seconds: the
+    /// vocal mask stands in for whatever doesn't come.
+    func loopMixLyrics(for song: Song, seconds: Double) async -> [LyricLine]? {
+        let preferences = LyricsPreferences(settings: settings)
+        guard preferences.syncedLyricsEnabled else { return nil }
+        let track = LyricsTrack(
+            videoId: song.videoId, title: song.title, artist: song.artist, album: song.albumName,
+            durationMs: seconds > 0 ? Int(seconds * 1_000) : song.durationMillis,
+            localFileURL: PlaybackSourceFactory.localFileURL(of: song)
+        )
+        let repository = lyrics
+        return await withTaskGroup(of: [LyricLine]?.self) { group in
+            group.addTask { await repository.lyrics(for: track, preferences: preferences)?.lines }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(4))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
     }
 }
 

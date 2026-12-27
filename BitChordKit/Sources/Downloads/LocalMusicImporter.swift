@@ -15,12 +15,14 @@ public enum LocalMediaFilter {
 
     /// Extensions a folder import takes as music: Android's list less the containers AVPlayer can't
     /// play (Ogg, Opus, WebM). WAV is left out as on Android — in a folder it is almost always a
-    /// recording — but a WAV picked on its own is imported (see ``playableExtensions``).
-    public static let musicExtensions: Set<String> = ["mp3", "m4a", "flac", "aac"]
+    /// recording — but a WAV picked on its own is imported (see ``playableExtensions``). DSF and
+    /// DFF are decoded on the way in (``DsdTranscoder``).
+    public static let musicExtensions: Set<String> = ["mp3", "m4a", "flac", "aac", "dsf", "dff"]
 
-    /// Everything AVFoundation plays that a user might pick one file at a time.
+    /// Everything AVFoundation plays that a user might pick one file at a time, and DSD, which
+    /// the import decodes to ALAC.
     public static let playableExtensions: Set<String> = [
-        "mp3", "m4a", "m4b", "mp4", "aac", "flac", "wav", "aif", "aiff", "aifc", "caf",
+        "mp3", "m4a", "m4b", "mp4", "aac", "flac", "wav", "aif", "aiff", "aifc", "caf", "dsf", "dff",
     ]
 
     /// Folders whose audio is not music. Android's list, plus the Voice Memos export folder name.
@@ -145,6 +147,10 @@ public final class LocalMusicImporter {
             result.skipped.append(.init(name: name, reason: "Already in your library"))
             return
         }
+        if DsdTranscoder.isDsd(source) {
+            await importDsd(source, fingerprint: fingerprint, fromFolder: fromFolder, into: &result)
+            return
+        }
 
         let tags = await EmbeddedTags.read(from: source)
         guard tags.isPlayable else {
@@ -167,10 +173,14 @@ public final class LocalMusicImporter {
             return
         }
         guard let path = store.relativePath(of: destination) else { return }
+        remember(path: path, name: name, fingerprint: fingerprint, tags: tags, into: &result)
+    }
 
+    /// Files the imported track's row, its cover saved beside the downloads' covers.
+    private func remember(path: String, name: String, fingerprint: String?, tags: EmbeddedTags, into result: inout LocalImportResult) {
         var artworkPath: String?
         if let artwork = tags.artwork, let fingerprint {
-            let tagger = MediaTagger(store: store, http: .shared)
+            let tagger = MediaTagger(store: library.store, http: .shared)
             let cover = MediaTagger.normalizedCover(artwork).map { DownloadArtwork(data: $0, mime: "image/jpeg") }
             artworkPath = tagger.persistArtwork(sourceUrl: "import:\(fingerprint)", artwork: cover)
         }
@@ -191,6 +201,72 @@ public final class LocalMusicImporter {
         library.rememberImported(record)
         if let song = library.song(for: id) {
             result.imported.append(song)
+        }
+    }
+
+    /// A DSF or DFF file: decoded to 24-bit ALAC at 176.4 kHz (``DsdTranscoder``) into the
+    /// container, and filed from the DSD file's own tags.
+    private func importDsd(_ source: URL, fingerprint: String?, fromFolder: Bool, into result: inout LocalImportResult) async {
+        let name = source.lastPathComponent
+        let file: DsdFile
+        do {
+            file = try await Task.detached(priority: .userInitiated) { try DsdTranscoder.read(source) }.value
+        } catch {
+            if !fromFolder || !(error is DsdError) {
+                result.skipped.append(.init(name: name, reason: Self.reason(for: error)))
+            }
+            return
+        }
+        let durationMs = Int64(file.format.durationSeconds * 1_000)
+        if fromFolder, !LocalMediaFilter.isEligibleLocalMusic(durationMs: durationMs, displayName: name, path: source.path(percentEncoded: false)) {
+            return
+        }
+
+        let store = library.store
+        let stem = (name as NSString).deletingPathExtension
+        let destination: URL
+        do {
+            destination = try store.importDestination(for: (stem.isBlank ? "Track" : stem) + ".m4a")
+        } catch {
+            DebugLog.w("Downloads", "could not import \(name)", error: error)
+            result.skipped.append(.init(name: name, reason: "Couldn't be copied"))
+            return
+        }
+        do {
+            try await Task.detached(priority: .userInitiated) {
+                try DsdTranscoder.transcode(file, from: source, to: destination)
+            }.value
+        } catch {
+            try? FileManager.default.removeItem(at: destination)
+            DebugLog.w("Downloads", "could not decode \(name) (\(file.format.rateName))", error: error)
+            result.skipped.append(.init(name: name, reason: Self.reason(for: error)))
+            return
+        }
+
+        var tags = await EmbeddedTags.read(from: destination)
+        guard tags.isPlayable, let path = store.relativePath(of: destination) else {
+            try? FileManager.default.removeItem(at: destination)
+            result.skipped.append(.init(name: name, reason: "Couldn't be converted"))
+            return
+        }
+        tags.title = file.tags.title ?? tags.title
+        tags.artist = file.tags.artist ?? tags.artist
+        tags.album = file.tags.album ?? tags.album
+        if let artwork = file.tags.artwork {
+            tags.artwork = artwork
+            tags.artworkMime = ImageKind.sniff(artwork)?.mime
+        }
+        if tags.durationSeconds == nil { tags.durationSeconds = file.format.durationSeconds }
+        remember(path: path, name: name, fingerprint: fingerprint, tags: tags, into: &result)
+    }
+
+    /// Why a DSD file was left out, in the import summary's words.
+    private static func reason(for error: Error) -> String {
+        switch error as? DsdError {
+        case .unsupported(let why)?: return why
+        case .truncated?: return "The file is incomplete"
+        case .malformed?: return "Can't be played on this device"
+        case nil: return "Couldn't be converted"
         }
     }
 

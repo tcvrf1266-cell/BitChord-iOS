@@ -170,6 +170,38 @@ final class ReplayEnrichmentTests: XCTestCase {
         XCTAssertEqual(url.host, "ws.audioscrobbler.com")
     }
 
+    func testMusicBrainzFindsTheArtistByNameOrAliasAndReadsItsGenresMostVotedFirst() throws {
+        let search = #"""
+        {"created":"2026-01-01T00:00:00.000Z","count":4,"offset":0,"artists":[
+          {"id":"stranger","score":100,"name":"Nirvana","disambiguation":"60s band","tags":[{"count":1,"name":"psychedelic rock"}]},
+          {"id":"famous","score":"100","name":"Nirvana","tags":[{"count":3,"name":"rock"},{"count":12,"name":"grunge"}]},
+          {"id":"close","score":85,"name":"Nirvana","tags":[{"count":50,"name":"pop"}]},
+          {"id":"other","score":100,"name":"Nirvana UK"}
+        ]}
+        """#
+        let found = try XCTUnwrap(MusicBrainzArtistGenres.match("nirvana", in: Data(search.utf8)))
+        XCTAssertEqual(found.id, "famous", "several share the name: the most tagged")
+        XCTAssertEqual(found.tags, ["grunge", "rock"])
+        XCTAssertNil(MusicBrainzArtistGenres.match("Nobody Famous", in: Data(search.utf8)), "a stranger's genres are worse than none")
+
+        let accented = #"{"artists":[{"id":"b","score":100,"name":"Beyoncé","aliases":[{"name":"Beyonce Knowles"}]}]}"#
+        XCTAssertEqual(MusicBrainzArtistGenres.match("Beyonce", in: Data(accented.utf8))?.id, "b")
+        XCTAssertEqual(MusicBrainzArtistGenres.match("beyonce knowles", in: Data(accented.utf8))?.id, "b")
+
+        let lookup = #"{"id":"famous","name":"Nirvana","genres":[{"id":"g1","name":"alternative rock","count":4,"disambiguation":""},{"id":"g2","name":"grunge","count":20,"disambiguation":""}]}"#
+        XCTAssertEqual(MusicBrainzArtistGenres.genres(in: Data(lookup.utf8)), ["grunge", "alternative rock"])
+        XCTAssertEqual(MusicBrainzArtistGenres.genres(in: Data(#"{"error":"Not Found"}"#.utf8)), [])
+    }
+
+    func testMusicBrainzIsAskedForTheNameAsAPhraseByAnIdentifiedClient() throws {
+        let url = try XCTUnwrap(MusicBrainzArtistGenres.searchURL(artist: #"Guns N' "Roses""#))
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(items?.first { $0.name == "query" }?.value, #"artist:"Guns N' \"Roses\"""#)
+        XCTAssertEqual(url.host, "musicbrainz.org")
+        XCTAssertEqual(try XCTUnwrap(MusicBrainzArtistGenres.lookupURL(id: "abc")).path, "/ws/2/artist/abc")
+        XCTAssertEqual(BitChordHTTP.UserAgent.musicBrainz("1.2"), "BitChord/1.2 ( https://github.com/maanya145/BitChord-iOS )")
+    }
+
     func testTheAppWiresTheArtistLookupsAndTheRecorderIntoTheFacts() {
         let app = makeAppModel(self)
         _ = app.replayEnrichment

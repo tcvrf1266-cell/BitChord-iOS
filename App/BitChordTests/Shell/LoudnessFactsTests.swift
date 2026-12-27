@@ -38,6 +38,19 @@ final class LoudnessFactsTests: XCTestCase {
         XCTAssertEqual(StreamFactsBook(defaults: defaults).trackLoudness("relaunchTr1"), -2.5)
     }
 
+    /// Figures are saved a moment later, together; going to the background saves them at once.
+    func testAFlushSavesWhatIsStillWaiting() throws {
+        let suite = "LoudnessFactsFlushTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        let facts = StreamFactsBook(defaults: defaults)
+        XCTAssertTrue(facts.noteLoudness(1, forTrack: "flushTrack1"))
+        XCTAssertTrue(facts.noteLoudness(2, forTrack: "flushTrack2"))
+        XCTAssertFalse(facts.noteLoudness(2, forTrack: "flushTrack2"), "a figure already known is no news")
+        facts.flushLoudness()
+        XCTAssertEqual(defaults.dictionary(forKey: StreamFactsBook.tracksKey) as? [String: Double], ["flushTrack1": 1, "flushTrack2": 2])
+    }
+
     func testAFullBookForgetsOneFigureNotAll() {
         let facts = StreamFactsBook()
         let ids = (0..<StreamFactsBook.trackLimit).map { "track\($0)" }

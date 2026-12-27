@@ -257,6 +257,55 @@ final class OfflineBackupTests: XCTestCase {
                        .youtube(videoId: "v"), "lossless not asked for: YouTube's own")
     }
 
+    /// High on mobile data leaves an add-on's AAC in the first upgrade slot. Back on Lossless with
+    /// Direct source stream on Always, the sources are asked for the FLAC before that plays.
+    func testACompressedUpgradeKeptUnderHighDoesNotStandInForLossless() {
+        let hifi = AudioCacheKey(trackID: "v", rendition: "hifi")
+        func pick(compressed: Bool, asksFirst: Bool, offline: Bool = false) -> AudioCacheKey? {
+            PlaybackSourceFactory.cachedCopy(among: [AudioCacheRendition(key: hifi, contentLength: 9, cachedPrefix: 9, maybeCompressed: compressed)],
+                                             videoId: "v", pinned: false, wantsLossless: true, atmosAllowed: true, offline: offline, asksSourcesFirst: asksFirst)
+        }
+        XCTAssertNil(pick(compressed: true, asksFirst: true))
+        XCTAssertEqual(pick(compressed: false, asksFirst: true), hifi, "a FLAC is what they would answer with")
+        XCTAssertEqual(pick(compressed: true, asksFirst: false), hifi, "it starts off the disk and the FLAC swaps in")
+        XCTAssertEqual(pick(compressed: true, asksFirst: true, offline: true), hifi)
+    }
+
+    /// Low has a file of its own: the 128 kbps one played for it whenever it was on disk.
+    func testLowPlaysItsOwnCopyUnlessTheBetterOneIsFree() {
+        let full = rendition(.youtube(videoId: "v")), light = rendition(.youtube(videoId: "v", capped: true))
+        func pick(_ known: [AudioCacheRendition], capped: Bool, unmetered: Bool = true, offline: Bool = false) -> AudioCacheKey? {
+            PlaybackSourceFactory.cachedCopy(among: known, videoId: "v", pinned: false, wantsLossless: false, atmosAllowed: true, offline: offline,
+                                             capped: capped, unmetered: unmetered)
+        }
+        XCTAssertEqual(pick([full, light], capped: true), light.key)
+        XCTAssertNil(pick([full], capped: true), "on Wi-Fi Low's own copy is fetched")
+        XCTAssertEqual(pick([full], capped: true, unmetered: false), full.key, "on mobile data what is here costs nothing")
+        XCTAssertEqual(pick([full], capped: true, offline: true), full.key)
+        XCTAssertEqual(pick([full, light], capped: false), full.key)
+        XCTAssertNil(pick([light], capped: false), "and Low's copy never stands in for the full one")
+        XCTAssertEqual(pick([light], capped: false, offline: true), light.key)
+    }
+
+    func testWhichPlayingCopyAChosenQualityReplaces() {
+        func replaces(_ quality: AudioQuality, _ key: AudioCacheKey, lossless: Bool? = nil) -> Bool {
+            PlaybackSourceFactory.needsAnotherCopy(for: .playback(quality), playing: key, isLossless: lossless)
+        }
+        let full = AudioCacheKey.youtube(videoId: "v"), light = AudioCacheKey.youtube(videoId: "v", capped: true)
+        let source = AudioCacheKey.substitute(videoId: "v", atmosAllowed: true), upgrade = AudioCacheKey(trackID: "v", rendition: "hifi")
+        XCTAssertTrue(replaces(.low, full))
+        XCTAssertTrue(replaces(.low, upgrade, lossless: true))
+        XCTAssertFalse(replaces(.low, light))
+        for quality in [AudioQuality.medium, .high, .lossless] {
+            XCTAssertTrue(replaces(quality, light), quality.rawValue)
+            XCTAssertFalse(replaces(quality, full), quality.rawValue)
+        }
+        XCTAssertTrue(replaces(.medium, source))
+        XCTAssertTrue(replaces(.high, source, lossless: true))
+        XCTAssertFalse(replaces(.high, source, lossless: false), "the sources' compressed copy is what High asks for")
+        XCTAssertFalse(replaces(.lossless, source, lossless: true))
+    }
+
     func testAHalfCachedUpgradeIsNotPlayedFromDisk() {
         let known = [rendition(AudioCacheKey(trackID: "v", rendition: "hifi"), whole: false)]
         XCTAssertNil(PlaybackSourceFactory.cachedCopy(among: known, videoId: "v", pinned: false, wantsLossless: true, atmosAllowed: true, offline: true))

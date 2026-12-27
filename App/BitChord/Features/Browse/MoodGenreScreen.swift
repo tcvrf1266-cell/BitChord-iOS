@@ -14,28 +14,31 @@ struct MoodGenreScreen: View {
 
     @Environment(AppModel.self) private var model
     @State private var page = MoodGenreModel()
+    @State private var contentWidth: CGFloat = UIScreen.main.bounds.width
 
     var body: some View {
         let state = page.state
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    switch state {
-                    case .loading:
-                        FeedSkeleton(width: proxy.size.width)
-                    case .error(let message):
-                        BrowseMessage(message: message, actionTitle: L10n.retry) { reload() }
-                    case .success(let shelves):
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(shelves.enumerated()), id: \.offset) { index, shelf in
-                                HomeShelfRow(shelf: shelf, onOpen: open)
-                                    .prefetchingShelfCovers(after: index, in: shelves)
-                            }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                switch state {
+                case .loading:
+                    FeedSkeleton(width: contentWidth)
+                case .error(let message):
+                    BrowseMessage(message: message, actionTitle: L10n.retry) { reload() }
+                case .success(let shelves):
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(shelves.enumerated()), id: \.element.feedKey) { index, shelf in
+                            HomeShelfRow(shelf: shelf, onOpen: open)
+                                .prefetchingShelfCovers(after: index, in: shelves)
                         }
                     }
                 }
-                .padding(.bottom, 16)
             }
+            .padding(.bottom, 16)
+        }
+        .collectionsListBottomInset()
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            if width > 0 { contentWidth = width }
         }
         .navigationTitle(moodGenre.title)
         .navigationBarTitleDisplayMode(.large)

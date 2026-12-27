@@ -34,6 +34,7 @@ final class FakeCollectionsService: CollectionsService {
     var artistPages: [String: ArtistPage] = [:]
     var allSongsById: [String: [Song]] = [:]
     var owned: [String: Bool] = [:]
+    var stations: [String: [Song]] = [:]
     var menus: [String: SongMenu] = [:]
     var localSongsById: [String: [Song]] = [:]
     var savedPlaylists: [SavedCollection] = []
@@ -46,6 +47,8 @@ final class FakeCollectionsService: CollectionsService {
     private(set) var added: [(playlistId: String, videoIds: [String])] = []
     private(set) var removed: [(playlistId: String, entries: [PlaylistEntryRef])] = []
     private(set) var renamed: [(playlistId: String, title: String)] = []
+    private(set) var moved: [(playlistId: String, setVideoId: String, successorSetVideoId: String?)] = []
+    private(set) var reorderedLocal: [(browseId: String, videoIds: [String])] = []
     private(set) var deleted: [String] = []
     private(set) var libraryTokens: [String] = []
     private var created = 0
@@ -129,6 +132,12 @@ final class FakeCollectionsService: CollectionsService {
     func shelfItems(_ browseId: String) async throws -> [ShelfItem] { [] }
     func playlistOwned(_ browseId: String) async throws -> Bool? { calls.append("owned:\(browseId)"); return owned[browseId] }
 
+    func radio(_ videoId: String) async throws -> [Song] {
+        calls.append("radio:\(videoId)")
+        guard let station = stations[videoId] else { throw Failure() }
+        return station
+    }
+
     func setSaved(playlistId: String, saved: Bool) async throws {
         try write("saved:\(playlistId):\(saved)")
         for (id, page) in songPages where page.library?.playlistId == playlistId {
@@ -166,6 +175,11 @@ final class FakeCollectionsService: CollectionsService {
     func renamePlaylist(playlistId: String, title: String) async throws {
         try write("rename:\(playlistId)")
         renamed.append((playlistId, title))
+    }
+
+    func moveInPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?) async throws {
+        try write("move:\(playlistId)")
+        moved.append((playlistId, setVideoId, successorSetVideoId))
     }
 
     func deletePlaylist(playlistId: String) async throws {
@@ -207,6 +221,7 @@ final class FakeCollectionsService: CollectionsService {
     func dismissDownloadFailure(_ videoId: String) { downloads[videoId] = nil }
     func downloadRecordId(for browseId: String) -> String? { nil }
     func deleteDownloadedCollection(_ recordId: String) {}
+    func reorderDownloadedCollection(_ browseId: String, videoIds: [String]) { reorderedLocal.append((browseId, videoIds)) }
     func releaseIsDownloading(_ browseId: String) -> Bool { false }
     var isWaitingForWiFi = false
 }

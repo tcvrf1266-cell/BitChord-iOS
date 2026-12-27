@@ -34,6 +34,7 @@ public enum EmbeddedLyrics {
             // The same last pass the network sources get, so a downloaded track and a
             // streamed one draw their backing vocals the same way.
             let lines = LRCFormat.parse(raw)
+            guard !InstrumentalNotice.isOnlyNotice(lines) else { return nil }
             return lines.contains(where: { !$0.text.kIsBlank }) ? lines.withBackgroundVocals() : nil
         }.value
     }

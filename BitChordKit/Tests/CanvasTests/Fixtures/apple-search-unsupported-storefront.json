@@ -1,0 +1,10 @@
+{
+  "errors": [
+    {
+      "title": "Invalid Path Value",
+      "detail": "Storefront 'bd' is not allowed",
+      "status": "400",
+      "code": "40008"
+    }
+  ]
+}

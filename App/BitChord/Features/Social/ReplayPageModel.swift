@@ -109,6 +109,7 @@ enum ReplayText {
 
     static func chip(_ period: ReplayPeriod) -> String {
         switch period {
+        case .thisWeek: return L10n.replayThisWeek
         case .thisMonth: return L10n.thisMonth
         case .thisYear: return L10n.thisYear
         case .allTime: return L10n.allTime
@@ -118,6 +119,8 @@ enum ReplayText {
     /// "September 2026", "2026" or "All time" (`localizedLabel`).
     static func label(_ period: ReplayPeriod, today: Date = Date(), calendar: Calendar = .current) -> String {
         switch period {
+        case .thisWeek:
+            return L10n.replayThisWeek
         case .thisMonth:
             let formatter = DateFormatter()
             formatter.locale = locale
@@ -271,11 +274,11 @@ enum ReplayText {
         return lines
     }
 
-    /// Whether a genre chart can be drawn at all on this build and these settings (Android's
-    /// `ArtistFacts.genresAvailable`): the setting is on and there is a Last.fm key to ask with.
-    @MainActor static func genresAvailable(settings: AppSettings, bundle: Bundle = .main) -> Bool {
-        let key = (bundle.object(forInfoDictionaryKey: "LASTFM_API_KEY") as? String) ?? ""
-        return settings.replayGenres && !key.trimmingCharacters(in: .whitespaces).isEmpty
+    /// Whether a genre chart can be drawn at all (Android's `ArtistFacts.genresAvailable`): the
+    /// setting is on. Android also needs a Last.fm key; MusicBrainz, where the genres come from
+    /// here, needs none.
+    @MainActor static func genresAvailable(settings: AppSettings) -> Bool {
+        settings.replayGenres
     }
 }
 

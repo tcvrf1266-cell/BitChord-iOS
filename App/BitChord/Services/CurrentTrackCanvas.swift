@@ -172,6 +172,7 @@ final class CurrentTrackCanvas {
         // would only spend downloads the dictionary has nowhere to put.
         guard #available(iOS 26.0, *) else { diagnostic.decision = "skipped: iOS below 26"; return }
         diagnostic.decision = "looking up a clip"
+        self.loader?.cancel()
         let tag = key
         let loader = Task { [weak self] in
             guard let self else { return }
@@ -272,7 +273,7 @@ final class CurrentTrackCanvas {
     private static func allowed(for app: AppModel?) -> Bool {
         guard let app else { return false }
         return CanvasPolicy.isAllowed(
-            animatedCanvas: app.settings.animatedCanvas,
+            animatedCanvas: app.settings.animatedCanvas && !app.extrasHeldForAudio,
             canvasOverCellular: app.settings.canvasOverCellular,
             network: app.network.status)
     }

@@ -53,8 +53,8 @@ final class CoverPrefetchTests: XCTestCase {
                    model: model)
 
         await waitUntil("the first row draws its cover") { self.inMemory(songs[0]) }
-        // About fourteen rows fit under the search field and the tabs; row 30 is well below them.
-        await waitUntil("a row below the screen has its cover in memory") { self.inMemory(songs[30]) }
+        // A dozen rows at most fit under the search field, the tabs and the count; row 20 is below them.
+        await waitUntil("a row below the screen has its cover in memory") { self.inMemory(songs[20]) }
         XCTAssertFalse(inMemory(songs[59]), "a window ahead of the reader, not the whole list")
     }
 }

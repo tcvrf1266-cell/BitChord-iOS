@@ -122,6 +122,23 @@ public actor ListenBrainzClient {
         return await post(token: token, body: body)
     }
 
+    /// Submits a prepared listen body and answers the HTTP status, or -1 when no answer came: what
+    /// the scrobble outbox needs to tell a retry from a rejection (Android `submitListen`).
+    public func submit(token: String, body: Data) async -> Int {
+        guard !token.isEmpty else { return 401 }
+        var request = URLRequest(url: Self.submitURL)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Token \(token)", forHTTPHeaderField: "Authorization")
+        request.httpBody = body
+        do {
+            let (_, response) = try await session.data(for: request)
+            return (response as? HTTPURLResponse)?.statusCode ?? -1
+        } catch {
+            return -1
+        }
+    }
+
     private func post(token: String, body: Data) async -> Bool {
         var request = URLRequest(url: Self.submitURL)
         request.httpMethod = "POST"

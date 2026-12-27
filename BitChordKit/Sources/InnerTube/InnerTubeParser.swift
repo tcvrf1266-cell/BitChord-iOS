@@ -38,12 +38,29 @@ public enum InnerTubeParser {
         parseSearchPage(response).rows
     }
 
+    /// Which music-video rows a search page keeps.
+    enum SearchVideoRows: Sendable {
+        /// None: songs, albums, artists and playlists. What every caller looking for a song wants.
+        case excluded
+        /// Only the videos: the Videos filter.
+        case only
+        /// Videos beside everything else, as YouTube Music's own All page lists them: the search
+        /// screen, where an upload with no catalogue release would otherwise be unfindable outside
+        /// the Videos filter.
+        case alongside
+    }
+
     static func parseSearchPage(_ response: InnerTubeJSON, includeVideos: Bool = false) -> SearchPage {
+        parseSearchPage(response, videos: includeVideos ? .only : .excluded)
+    }
+
+    static func parseSearchPage(_ response: InnerTubeJSON, videos: SearchVideoRows) -> SearchPage {
+        let videosOnly = videos == .only
         let cards = collectRenderers(response, "musicCardShelfRenderer")
         // The "All" tab spreads results across several shelf types (card shelf for the top result,
         // then one shelf per category). Its promoted top result lives on the card itself, not in a
         // responsive row, so read it first before walking the ordinary result rows.
-        let topResults: [SearchResult] = includeVideos ? [] : cards.compactMap { card in
+        let topResults: [SearchResult] = videosOnly ? [] : cards.compactMap { card in
             if let song = parseCardShelfSong(card) { return .topTrack(song) }
             if let item = parseCardShelfBrowse(card) { return .browse(item) }
             return nil
@@ -51,16 +68,20 @@ public enum InnerTubeParser {
         // The rows tucked inside an artist's promoted card carry the credit that card bills them
         // to — see cardShelfCredit. Android matched them by object identity against the card's own
         // rows; here each row is collected together with the credit of the card it sits in.
-        let rows = collectRowsWithCardCredit(response, includeCardCredit: !includeVideos)
+        let rows = collectRowsWithCardCredit(response, includeCardCredit: !videosOnly)
 
         var seen = Set<String>()
         var parsed: [SearchResult] = []
         for result in topResults {
             switch result {
             case .topTrack(let song):
-                // The mixed All page stays music-only; music-video uploads belong exclusively to
-                // the dedicated Videos tab.
-                if !song.isVideo, seen.insert("v:\(song.videoId)").inserted { parsed.append(result) }
+                // The top card is always a song. A promoted video is dropped from a music-only
+                // page, and listed first among the videos where they are kept.
+                if !song.isVideo {
+                    if seen.insert("v:\(song.videoId)").inserted { parsed.append(result) }
+                } else if videos == .alongside, seen.insert("v:\(song.videoId)").inserted {
+                    parsed.append(.track(song))
+                }
             case .browse(let item):
                 if seen.insert("b:\(item.browseId)").inserted { parsed.append(result) }
             case .track:
@@ -73,9 +94,13 @@ public enum InnerTubeParser {
             if let browse = parseBrowseItem(renderer) {
                 if seen.insert("b:\(browse.browseId)").inserted { parsed.append(.browse(browse)) }
             } else if let song = parseResponsiveListItem(renderer, fallback: cardCredit ?? Credits()) {
-                // The mixed All page stays music-only; the dedicated Videos filter is the one place
-                // music-video uploads belong.
-                if song.isVideo == includeVideos, seen.insert("v:\(song.videoId)").inserted {
+                let wanted: Bool
+                switch videos {
+                case .excluded: wanted = !song.isVideo
+                case .only: wanted = song.isVideo
+                case .alongside: wanted = true
+                }
+                if wanted, seen.insert("v:\(song.videoId)").inserted {
                     parsed.append(.track(song))
                 }
             }
@@ -83,13 +108,58 @@ public enum InnerTubeParser {
         return SearchPage(rows: parsed, continuation: continuationToken(response))
     }
 
-    /// The typeahead queries out of a `music/get_search_suggestions` response.
-    ///
-    /// Two sections come back. The first is what this reads: query strings, as
-    /// `searchSuggestionRenderer`. The second — present signed in, and for some terms signed out —
-    /// is entity rows for songs and artists. Those are deliberately ignored: what the field is being
-    /// filled in with is a query, and a row that navigates straight to a track instead is a
-    /// different feature with a different tap target.
+    /// The videos of a youtube.com search (``InnerTubeClient/searchYouTubeVideos(_:)``), as rows the
+    /// Videos tab can list beside YouTube Music's own. Live streams (no length) and Shorts (their own
+    /// shelf type) are left out: neither is something to listen to.
+    static func parseYouTubeVideoSearch(_ response: InnerTubeJSON) -> [Song] {
+        var seen = Set<String>()
+        return collectRenderers(response, "videoRenderer").compactMap { renderer -> Song? in
+            guard let videoId = renderer.s("videoId"), !videoId.isBlankText, seen.insert(videoId).inserted else { return nil }
+            let title = renderer.o("title").s("simpleText") ?? renderer.o("title").runs()
+            guard !title.isBlankText else { return nil }
+            // "4:31" or "1:02:33"; a live stream has none.
+            guard let length = renderer.o("lengthText").s("simpleText"), length.contains(":"),
+                  length.allSatisfy({ $0.isNumber || $0 == ":" }) else { return nil }
+            let owner = renderer.o("ownerText").a("runs")?.first ?? renderer.o("longBylineText").a("runs")?.first
+            let channel = owner?.s("text")
+            let channelId = owner.o("navigationEndpoint").o("browseEndpoint").s("browseId")
+            return Song(
+                videoId: videoId,
+                title: title,
+                artist: channel.flatMap { $0.isBlankText ? nil : $0 } ?? "YouTube",
+                thumbnailUrl: renderer.o("thumbnail").a("thumbnails").bestThumbnail(),
+                durationText: length,
+                artistId: channelId,
+                isVideo: true
+            )
+        }
+    }
+
+    /// What YouTube Music's own search box shows for a half-typed query.
+    public struct SearchSuggestions: Hashable, Sendable {
+        /// The completions, as query strings.
+        public var queries: [String]
+        /// The songs, artists and albums it lists under them. Best guesses at what is being typed
+        /// ("felic" → "Felicità"), where a search takes the half word for the whole title.
+        public var rows: [SearchResult]
+
+        public init(queries: [String], rows: [SearchResult] = []) {
+            self.queries = queries
+            self.rows = rows
+        }
+    }
+
+    /// Both sections of a `music/get_search_suggestions` response: the completions, and the entity
+    /// rows (present signed in, and for most terms signed out).
+    static func parseSearchSuggestionPage(_ response: InnerTubeJSON) -> SearchSuggestions {
+        SearchSuggestions(
+            queries: parseSearchSuggestions(response),
+            rows: parseSearchPage(response, videos: .alongside).rows
+        )
+    }
+
+    /// The typeahead queries out of a `music/get_search_suggestions` response, as
+    /// `searchSuggestionRenderer`.
     ///
     /// `searchEndpoint.query` is preferred over the display text because the display text arrives
     /// split into runs purely so the typed prefix can be bold-faced, with no separator of its own to
@@ -267,13 +337,14 @@ public enum InnerTubeParser {
         let header = carousel.o("header").o("musicCarouselShelfBasicHeaderRenderer")
         let title = header.o("title").runs()
         let strapline = header.o("strapline").runs()
-        // Whole shelves like "Video charts" carry nothing but video compilations — each card would
-        // fail its own video check on the way to a dead-end page, so the shelf is dropped outright.
-        if Patterns.videoWord.containsMatch(in: title) { return nil }
+        // Music videos are kept and flagged (Android 1.10): Home shows them unless the listener hides
+        // them. A video compilation card is still dropped one by one in parseTwoRowItem, and a
+        // shelf left with nothing goes with it.
         let items: [ShelfItem] = (carousel.a("contents") ?? []).compactMap { item in
             if let card = parseTwoRowItem(item.o("musicTwoRowItemRenderer")) { return card }
-            if let song = parseResponsiveListItem(item.o("musicResponsiveListItemRenderer")), !song.isVideo {
-                return ShelfItem(title: song.title, subtitle: song.artist, thumbnailUrl: song.thumbnailUrl, videoId: song.videoId, browseId: nil)
+            if let song = parseResponsiveListItem(item.o("musicResponsiveListItemRenderer")) {
+                return ShelfItem(title: song.title, subtitle: song.artist, thumbnailUrl: song.thumbnailUrl,
+                                 videoId: song.videoId, browseId: nil, isVideo: song.isVideo ? true : nil)
             }
             // A chart row with nothing to play — "Top artists" lists the artist alone, no track —
             // falls through parseResponsiveListItem (it demands a videoId) and used to drop the
@@ -286,11 +357,12 @@ public enum InnerTubeParser {
 
     private static func plainShelf(_ shelf: InnerTubeJSON) -> HomeShelf? {
         let title = shelf.o("title").runs()
-        if Patterns.videoWord.containsMatch(in: title) { return nil }
         let items = (shelf.a("contents") ?? [])
             .compactMap { parseResponsiveListItem($0.o("musicResponsiveListItemRenderer")) }
-            .filter { !$0.isVideo }
-            .map { ShelfItem(title: $0.title, subtitle: $0.artist, thumbnailUrl: $0.thumbnailUrl, videoId: $0.videoId, browseId: nil) }
+            .map {
+                ShelfItem(title: $0.title, subtitle: $0.artist, thumbnailUrl: $0.thumbnailUrl,
+                          videoId: $0.videoId, browseId: nil, isVideo: $0.isVideo ? true : nil)
+            }
         if items.isEmpty { return nil }
         return HomeShelf(title: title.isBlankText ? "For you" : title, items: items)
     }
@@ -448,7 +520,10 @@ public enum InnerTubeParser {
     /// videoId. Layout-agnostic, so it survives the differences between playlist, album, library
     /// and history pages. One row per video id, in the order each id was first seen, holding the
     /// last row read for it (Android's LinkedHashMap).
-    static func collectSongsDeep(_ root: InnerTubeJSON) -> [Song] {
+    ///
+    /// A podcast page's episodes are a different renderer altogether (``parseMultiRowListItem(_:show:)``)
+    /// and are credited to `show`, since they don't name it themselves; see ``podcastShow(_:)``.
+    static func collectSongsDeep(_ root: InnerTubeJSON, show: String? = nil) -> [Song] {
         var order: [String] = []
         var byId: [String: Song] = [:]
         // A release's own rows are credited by its header, not one by one.
@@ -460,6 +535,10 @@ public enum InnerTubeParser {
                    let song = parseResponsiveListItem(renderer, fallback: credit) {
                     if byId.updateValue(song, forKey: song.videoId) == nil { order.append(song.videoId) }
                 }
+                if let renderer = object["musicMultiRowListItemRenderer"],
+                   let song = parseMultiRowListItem(renderer, show: show) {
+                    if byId.updateValue(song, forKey: song.videoId) == nil { order.append(song.videoId) }
+                }
                 for value in object.values { walk(value) }
             case .array(let array):
                 for value in array { walk(value) }
@@ -469,6 +548,75 @@ public enum InnerTubeParser {
         }
         walk(root)
         return order.compactMap { byId[$0] }
+    }
+
+    /// The show a podcast page lists episodes for, off its own header, or nil on a page that lists
+    /// no episodes (Android 1.10).
+    ///
+    /// A show names itself once, at the top of its first response. Its episode rows never repeat
+    /// it, and a continuation has no header at all, so whoever pages through a show carries this
+    /// from the first page to ``collectSongsDeep(_:show:)`` on every page after.
+    static func podcastShow(_ root: InnerTubeJSON) -> String? {
+        if collectRenderers(root, "musicMultiRowListItemRenderer").isEmpty { return nil }
+        return parseBrowseHeader(root)?.title
+    }
+
+    /// One podcast episode, as a show page lists them (`musicMultiRowListItemRenderer`), the only
+    /// rows on it, so before this was read a show opened onto nothing to list and nothing to play.
+    ///
+    /// Nothing about it is shaped like a track row: the id is on the row's own tap, title and
+    /// subtitle are plain fields rather than flex columns, and the runtime is in its progress bar
+    /// as "2 hr 43 min". The show is named only where the row appears away from its own page
+    /// (`secondTitle`); on the show page, `show` stands in. Never a video, though the art is a
+    /// widescreen still: an episode is listened to.
+    static func parseMultiRowListItem(_ renderer: InnerTubeJSON?, show: String?) -> Song? {
+        guard let renderer,
+              let videoId = renderer.o("onTap").o("watchEndpoint").s("videoId")
+                ?? renderer.o("overlay").o("musicItemThumbnailOverlayRenderer").o("content")
+                    .o("musicPlayButtonRenderer").o("playNavigationEndpoint").o("watchEndpoint").s("videoId")
+        else { return nil }
+        let title = renderer.o("title").runs()
+        if title.isBlankText { return nil }
+        let secondTitle = renderer.o("secondTitle").runs()
+        return Song(
+            videoId: videoId,
+            title: title,
+            artist: !secondTitle.isBlankText ? secondTitle : (show ?? "Unknown artist"),
+            thumbnailUrl: renderer.o("thumbnail").o("musicThumbnailRenderer").o("thumbnail").a("thumbnails").bestThumbnail(),
+            durationText: episodeRuntime(
+                renderer.o("playbackProgress").o("musicPlaybackProgressRenderer").o("durationText").runs()
+            ),
+            isVideo: false,
+            isExplicit: hasExplicitBadge(renderer)
+        )
+    }
+
+    /// "2 hr 43 min" as the "2:43:00" every other row states its runtime in. Nil for anything it
+    /// can't read, such as another language's units: half a runtime would be a wrong one.
+    static func episodeRuntime(_ text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: #"(\d+)\s*(\p{L}+)"#) else { return nil }
+        var seconds = 0
+        for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let countRange = Range(match.range(at: 1), in: text), let unitRange = Range(match.range(at: 2), in: text),
+                  let count = Int(text[countRange]) else { continue }
+            switch text[unitRange].lowercased() {
+            case "h", "hr", "hrs", "hour", "hours", "ora", "ore": seconds += count * 3_600
+            case "m", "min", "mins", "minute", "minutes", "minuto", "minuti": seconds += count * 60
+            case "s", "sec", "secs", "second", "seconds", "secondo", "secondi": seconds += count
+            default: return nil
+            }
+        }
+        guard seconds > 0 else { return nil }
+        let hours = seconds / 3_600, minutes = seconds % 3_600 / 60, secs = seconds % 60
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, secs) : String(format: "%d:%02d", minutes, secs)
+    }
+
+    /// The show an episode row's subtitle links to, by the page type that link opens.
+    private static func showName(fromRuns runs: [InnerTubeJSON]) -> String? {
+        runs.first { run in
+            (run.o("navigationEndpoint").o("browseEndpoint").o("browseEndpointContextSupportedConfigs")
+                .o("browseEndpointContextMusicConfig").s("pageType") ?? "").contains("PODCAST_SHOW")
+        }?.s("text").map(\.trimmedText).flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// A playlist page's own tracks, the ones YouTube suggests adding, and the token for the rest.
@@ -599,12 +747,10 @@ public enum InnerTubeParser {
             }.first
         // On the "All" tab the first segment is the row type ("Song", "Video"), not the artist — skip
         // those so the subtitle reads like a credit.
-        let rowType = parts.first { typeWords.contains($0.lowercased()) }?.lowercased()
+        let rowType = parts.first.flatMap(RowKind.init(word:))
         // A track row on an album lists its play count where a search row lists the artist, so a
         // segment that reads as a tally is no credit.
-        let artist = parts.first {
-            !Patterns.duration.matches($0) && !typeWords.contains($0.lowercased()) && !Patterns.tally.matches($0)
-        }
+        let artist = creditSegment(parts)
 
         // The artist/album names in the subtitle carry browse endpoints; pull them out so the
         // long-press menu can open those pages.
@@ -612,6 +758,11 @@ public enum InnerTubeParser {
             $0.o("musicResponsiveListItemFlexColumnRenderer").o("text").a("runs") ?? []
         })
         let creditedArtists = artistNamesFromRuns(subtitleRuns)
+        // A podcast episode is billed to its show ("Episode • Sep 1 • Huberman Lab"), and the show
+        // links to a podcast page, not an artist, so neither credit reader above finds it and the
+        // date stood in instead.
+        let episode = rowType == .episode || renderer.findString("musicVideoType") == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+        let show = episode ? showName(fromRuns: subtitleRuns) : nil
 
         let thumbnails = renderer.o("thumbnail").o("musicThumbnailRenderer").o("thumbnail").a("thumbnails")
 
@@ -623,6 +774,7 @@ public enum InnerTubeParser {
             // carry no credit at all, so retain the linked and page-level fallbacks.
             artist: creditedArtists
                 ?? credits.artistName.flatMap { $0.isBlankText ? nil : $0 }
+                ?? show
                 ?? artist
                 ?? fallback.artistName
                 ?? "Unknown artist",
@@ -633,13 +785,28 @@ public enum InnerTubeParser {
             albumName: credits.albumName ?? fallback.albumName,
             // The row type word is the clean signal when present ("All" tab); otherwise a
             // music-video upload gives itself away with widescreen art where a catalogue track has
-            // square album cover art.
-            isVideo: rowType == "video" || thumbnails.isNotSquare(),
+            // square album cover art. Not an episode, whose art is a widescreen still too: it is
+            // listened to, and a "video" is dropped from the All tab's results.
+            isVideo: !episode && (rowType == .video || thumbnails.isNotSquare()),
             // Only playlist rows carry one; on an album or a search hit this is simply absent, which
             // is what makes "remove from playlist" offer itself exactly where it means something.
             setVideoId: renderer.o("playlistItemData").s("playlistSetVideoId"),
-            isExplicit: hasExplicitBadge(renderer)
+            isExplicit: hasExplicitBadge(renderer),
+            feedbackToken: removeFromHistoryToken(renderer)
         )
+    }
+
+    /// The "Remove from history" token on a history row's menu (Android 1.9). The same plain menu
+    /// items carry other feedback ("Don't recommend this"), so only the DELETE item's is taken:
+    /// sending a stranger's token would quietly do something else to the account.
+    static func removeFromHistoryToken(_ renderer: InnerTubeJSON) -> String? {
+        for item in renderer.o("menu").o("menuRenderer").a("items") ?? [] {
+            guard let service = item.o("menuServiceItemRenderer"),
+                  service.o("icon").s("iconType") == "DELETE",
+                  let token = service.o("serviceEndpoint").o("feedbackEndpoint").s("feedbackToken") else { continue }
+            return token
+        }
+        return nil
     }
 
     /// The promoted result at the top of an unfiltered search is a `musicCardShelfRenderer`. Unlike
@@ -654,12 +821,10 @@ public enum InnerTubeParser {
         let subtitle = subtitleRuns.map { $0.s("text") ?? "" }.joined()
         let parts = subtitle.splitText(" • ").filter { !$0.isBlankText }
         let duration = parts.last.flatMap { Patterns.duration.matches($0) ? $0 : nil }
-        let rowType = parts.first { typeWords.contains($0.lowercased()) }?.lowercased()
+        let rowType = parts.first.flatMap(RowKind.init(word:))
         let credits = creditsOf(subtitleRuns)
         let creditedArtists = artistNamesFromRuns(subtitleRuns)
-        let artist = parts.first {
-            !Patterns.duration.matches($0) && !typeWords.contains($0.lowercased()) && !Patterns.tally.matches($0)
-        }
+        let artist = creditSegment(parts)
         let thumbnails = renderer.o("thumbnail").o("musicThumbnailRenderer").o("thumbnail").a("thumbnails")
 
         return Song(
@@ -674,7 +839,7 @@ public enum InnerTubeParser {
             artistId: credits.artistId,
             albumId: credits.albumId,
             albumName: credits.albumName,
-            isVideo: rowType == "video" || thumbnails.isNotSquare(),
+            isVideo: rowType == .video || thumbnails.isNotSquare(),
             isExplicit: hasExplicitBadge(renderer["subtitleBadges"])
         )
     }
@@ -705,6 +870,11 @@ public enum InnerTubeParser {
         guard let endpoint = renderer.o("onTap").o("browseEndpoint"), let browseId = endpoint.s("browseId") else {
             return nil
         }
+        // An upload YouTube never matched to the catalogue, billed as an "Episode". A big song's own
+        // title often promotes one while the real track sits in the rows below, so it doesn't get the
+        // top slot. Read off the page type, as the word is translated (Android's parser does this).
+        let pageType = pageTypeOf(endpoint)
+        if pageType.contains("NON_MUSIC_AUDIO_TRACK") { return nil }
         let title = renderer.o("title").runs()
         if title.isBlankText { return nil }
         let subtitle = renderer.o("subtitle").runs()
@@ -714,7 +884,7 @@ public enum InnerTubeParser {
             title: title,
             subtitle: subtitle,
             thumbnailUrl: renderer.o("thumbnail").o("musicThumbnailRenderer").o("thumbnail").a("thumbnails").bestThumbnail(),
-            type: browseType(forPageType: pageTypeOf(endpoint))
+            type: browseType(forPageType: pageType)
         )
     }
 
@@ -764,6 +934,14 @@ public enum InnerTubeParser {
         return credits
     }
 
+    /// The first segment of a subtitle that can be a name: not the word that leads it saying what the
+    /// row is, not a runtime and not a count. The type word is looked for in front only, where
+    /// YouTube puts it, so an artist or album named like one keeps its name.
+    private static func creditSegment(_ parts: [String]) -> String? {
+        let named = parts.first.flatMap(RowKind.init(word:)) == nil ? parts[...] : parts.dropFirst()
+        return named.first { !Patterns.duration.matches($0) && !Patterns.tally.matches($0) }
+    }
+
     /// Every name in the artist segment, including names without a browse link. YouTube alternates
     /// name and separator runs inside a bullet-delimited segment, but only some names are guaranteed
     /// to carry an artist endpoint.
@@ -803,10 +981,11 @@ public enum InnerTubeParser {
         let lines = headerCreditLines.map { header.o($0).a("runs") ?? [] }
         // Split per line, not across them: the strapline and the subtitle are separate sentences,
         // and running them together would weld the artist onto the word that says this is a release.
-        let parts = lines.flatMap { line in
-            line.map { $0.s("text") ?? "" }.joined().splitText(anyOf: [" • ", " · "]).map(\.trimmedText)
+        let parts = lines.map { line in
+            line.map { $0.s("text") ?? "" }.joined().splitText(anyOf: [" • ", " · "])
+                .map(\.trimmedText).filter { !$0.isBlankText }
         }
-        if !parts.contains(where: { releaseWords.contains($0.lowercased()) }) { return Credits() }
+        if !parts.contains(where: { $0.first.flatMap(RowKind.init(word:))?.isRelease == true }) { return Credits() }
 
         var credits = creditsOf(lines.flatMap { $0 })
         if let creditedArtists = lines.lazy.compactMap({ artistNamesFromRuns($0) }).first {
@@ -815,10 +994,7 @@ public enum InnerTubeParser {
         }
         // An artist YouTube has no page for is named in the same line without a link to follow,
         // leaving the name as the only thing to go on.
-        credits.artistName = parts.first {
-            !$0.isBlankText && !typeWords.contains($0.lowercased()) && !Patterns.tally.matches($0)
-                && !Patterns.year.matches($0) && !Patterns.duration.matches($0)
-        }
+        credits.artistName = parts.lazy.compactMap { line in creditSegment(line.filter { !Patterns.year.matches($0) }) }.first
         return credits
     }
 
@@ -960,6 +1136,20 @@ public enum InnerTubeParser {
 
     // MARK: - Watch queue
 
+    /// The artists `videoId`'s own row bills, before the first bullet, that link to a page.
+    static func parseArtistLinks(_ root: InnerTubeJSON, videoId: String) -> [ArtistLink] {
+        guard let renderer = collectRenderers(root, "playlistPanelVideoRenderer").first(where: { $0.s("videoId") == videoId }) else { return [] }
+        return (renderer.o("longBylineText").a("runs") ?? [])
+            .prefix { !($0.s("text") ?? "").contains("•") }
+            .compactMap { run in
+                let browse = run.o("navigationEndpoint").o("browseEndpoint")
+                guard pageTypeOf(browse).contains("ARTIST"), let id = browse.s("browseId"),
+                      let name = run.s("text")?.trimmedText, !name.isEmpty else { return nil }
+                return ArtistLink(browseId: id, name: name)
+            }
+            .distinct(by: \.browseId)
+    }
+
     /// Tracks of a watch queue (`next` response) — the AutoPlay radio mix.
     static func parseWatchQueue(_ root: InnerTubeJSON) -> [Song] {
         var order: [String] = []
@@ -987,8 +1177,11 @@ public enum InnerTubeParser {
                 albumId: credits.albumId,
                 albumName: credits.albumName,
                 // A catalogue track is credited "Artist • Album • Year"; the matching music video is
-                // "Artist • 417M views • 2.4M likes".
-                isVideo: byline.contains { $0.range(of: "views", options: .caseInsensitive) != nil },
+                // "Artist • 417M views • 2.4M likes". The words are in the listener's language, so the
+                // type on the row's own link is read too; a row that names its album stays a track.
+                isVideo: byline.contains { Patterns.views.containsMatch(in: $0) }
+                    || (credits.albumId == nil && videoTypes.contains(
+                        renderer.o("navigationEndpoint")?.findString("musicVideoType") ?? "")),
                 isExplicit: hasExplicitBadge(renderer)
             )
             if byId.updateValue(song, forKey: videoId) == nil { order.append(videoId) }
@@ -1148,9 +1341,12 @@ public enum InnerTubeParser {
         let resolvedBrowseId = browseId.flatMap { $0.hasPrefix("MPED") ? nil : $0 }
         let thumbnails = renderer.o("thumbnailRenderer").o("musicThumbnailRenderer").o("thumbnail").a("thumbnails")
         let subtitle = renderer.o("subtitle").runs()
-        // A card with no browse target is a playable track; widescreen art on one of those means
-        // it's a music-video upload rather than the catalogue track — drop it.
-        if resolvedBrowseId == nil, videoId != nil, thumbnails.isNotSquare() { return nil }
+        // A card with no browse target is a playable track; widescreen art on one of those, or a
+        // video type on its play action, means it's a music-video upload rather than the
+        // catalogue track. Kept and flagged (Android 1.10).
+        let videoType = endpoint.findString("musicVideoType") ?? ""
+        let isVideo = resolvedBrowseId == nil && videoId != nil
+            && (thumbnails.isNotSquare() || videoTypes.contains(videoType))
         // An album/playlist billed as a video chart/compilation is the same dead-end as in
         // parseBrowseItem. A plain track card is exempt: a song can legitimately be titled "Video
         // Games" without being a music-video upload.
@@ -1160,7 +1356,8 @@ public enum InnerTubeParser {
            Patterns.videoWord.containsMatch(in: title) || Patterns.videoWord.containsMatch(in: subtitle) {
             return nil
         }
-        return ShelfItem(title: title, subtitle: subtitle, thumbnailUrl: thumbnails.bestThumbnail(), videoId: videoId, browseId: resolvedBrowseId)
+        return ShelfItem(title: title, subtitle: subtitle, thumbnailUrl: thumbnails.bestThumbnail(), videoId: videoId,
+                         browseId: resolvedBrowseId, isVideo: isVideo ? true : nil)
     }
 
     /// The credit out of a shelf card's subtitle, which reads "Song • Chelsea Wolfe" rather than just
@@ -1169,9 +1366,7 @@ public enum InnerTubeParser {
     /// field is read afterwards: the player, a shared link, a scrobble.
     public static func artistFromSubtitle(_ subtitle: String) -> String {
         let parts = subtitle.splitText(" • ").map(\.trimmedText).filter { !$0.isBlankText }
-        return parts.first {
-            !typeWords.contains($0.lowercased()) && !Patterns.tally.matches($0) && !Patterns.duration.matches($0)
-        } ?? subtitle
+        return creditSegment(parts) ?? subtitle
     }
 
     /// Playlist-id prefixes nothing can be added to: `LM` is Liked Music (a song joins it by being
@@ -1284,22 +1479,28 @@ public enum InnerTubeParser {
         /// Deliberately narrow: it has to leave "21 Savage" and "50 Cent" alone, so a number only
         /// disqualifies a segment when it is counting one of the words YouTube counts with.
         static let tally = TextPattern(
-            #"[\d.,]+\s*[KMB]?\s+(plays|views|likes|songs|tracks|subscribers|hours?|minutes?|seconds?)\b.*"#,
+            #"[\d.,]+\s*[KMB]?\s+(plays|views|likes|songs|tracks|subscribers|hours?|minutes?|seconds?)\b.*"#
+                // Italian: "311 Mln riproduzioni", "4,2 Mln di visualizzazioni".
+                + #"|[\d.,]+\s*(K|Mln|Mld|Mrd|mila)?\s+(di\s+)?(riproduzion[ei]|visualizzazion[ei]|mi piace|bran[oi]|iscritt[oi]"#
+                + #"|ascoltator[ei]|or[ae]|minut[oi]|second[oi])\b.*"#
+                // How the app's other languages count views, where the count leads.
+                + #"|[\d.,]+[^\d•]{0,10}(Aufrufe|visualizaciones|vues|lectures|x ditonton|回視聴|wyświetleń|visualizações"#
+                + #"|просмотр|görüntüleme|lượt xem|次观看).*"#,
             caseInsensitive: true
         )
+        /// A view count, which a music video's queue row has where a track names its album. Counted,
+        /// so an album called "Interviews" doesn't make its songs videos.
+        static let views = TextPattern(#"\d[\d.,]*\s*\p{L}{0,8}\s+(di\s+)?(views?|visualizzazion[ei])\b"#, caseInsensitive: true)
         /// Flags a browse card as video content: "50 videos" in a subtitle (instead of "50 songs"),
         /// or the word right in a title like "Daily Top Music Videos".
         static let videoWord = TextPattern(#"\bvideos?\b"#, caseInsensitive: true)
     }
 
-    /// Header words that mark a page as a release, whose rows share its credit.
-    private static let releaseWords: Set<String> = ["album", "single", "ep"]
+    /// The video types of a music-video upload, as against a catalogue track ("ATV").
+    private static let videoTypes: Set<String> = ["MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_UGC"]
     private static let headerRenderers = ["musicResponsiveHeaderRenderer", "musicDetailHeaderRenderer"]
     /// Header lines that name the artist, in either header shape.
     private static let headerCreditLines = ["straplineTextOne", "subtitle"]
-    private static let typeWords: Set<String> = [
-        "song", "video", "album", "single", "ep", "artist", "playlist", "podcast", "episode",
-    ]
 }
 
 /// One timed line of a YouTube caption transcript.
