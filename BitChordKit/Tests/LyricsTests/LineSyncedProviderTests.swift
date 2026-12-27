@@ -80,6 +80,23 @@ final class KuGouCreditStrippingTests: XCTestCase {
         XCTAssertEqual(Set(KuGouProvider.songHashes(body, seconds: 248)), ["short8", "long8"])
     }
 
+    /// KuGou answers a song it lacks with others of the same length.
+    func testSongSearchLeavesOutOtherSongs() throws {
+        let wanted = RecordingName(title: "Get Lucky", artist: "Daft Punk")
+        XCTAssertEqual(KuGouProvider.songHashes(try Fixture.text("kugou-search-song-get-lucky.json"), seconds: 248, wanted: wanted).first,
+                       "4667d6b91ce6fe1d91809fc05f2895e1")
+        func entry(_ hash: String, _ title: String, _ singer: String) -> String {
+            #"{"hash":"\#(hash)","songname":"\#(title)","singername":"\#(singer)","duration":248}"#
+        }
+        let rows = [entry("other", "Starboy", "Daft Punk"), entry("live", "Get Lucky (Live)", "Daft Punk"),
+                    entry("cover", "Get Lucky", "Halestorm"), entry("right", "Get Lucky (Radio Edit)", "Daft Punk、Pharrell Williams"),
+                    entry("script", "Get Lucky", "蠢朋克")]
+        let body = #"{"data":{"info":["# + rows.joined(separator: ",") + "]}}"
+        XCTAssertEqual(KuGouProvider.songHashes(body, seconds: 248, wanted: wanted), ["right", "script"])
+        // Names in another script say nothing either way.
+        XCTAssertEqual(KuGouProvider.songHashes(body, seconds: 248, wanted: RecordingName(title: "晴天", artist: "周杰伦")).count, 5)
+    }
+
     func testTheWholeChainAgainstRecordedAnswers() async throws {
         let song = try Fixture.data("kugou-search-song-get-lucky.json")
         let candidates = try Fixture.data("kugou-search-lyrics-get-lucky.json")
@@ -297,6 +314,13 @@ final class GeniusScrapingTests: XCTestCase {
         XCTAssertEqual(
             GeniusProvider.songURL(inSearch: body, targetTitle: "Get Lucky", targetArtist: "Daft Punk"),
             "https://genius.com/Daft-punk-get-lucky-lyrics"
+        )
+        // Another song by the same artist is no answer, nor this title by somebody else.
+        XCTAssertNil(GeniusProvider.songURL(inSearch: body, targetTitle: "One More Time", targetArtist: "Daft Punk"))
+        XCTAssertNil(GeniusProvider.songURL(inSearch: body, targetTitle: "Get Lucky", targetArtist: "Halestorm"))
+        XCTAssertEqual(
+            GeniusProvider.songURL(inSearch: body, targetTitle: "Get Lucky (Radio Edit)", targetArtist: "DaftPunkVEVO"),
+            "https://genius.com/Daft-punk-get-lucky-radio-edit-lyrics"
         )
     }
 

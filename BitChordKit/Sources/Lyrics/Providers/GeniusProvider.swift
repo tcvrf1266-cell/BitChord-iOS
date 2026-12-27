@@ -137,19 +137,16 @@ public struct GeniusProvider: LyricsProvider {
 
     private static func bestMatch(_ candidates: [LyricsJSONObject], targetTitle: String, targetArtist: String) -> LyricsJSONObject? {
         let wantedTitle = targetTitle.lowercased()
-        let wantedArtist = targetArtist.lowercased()
+        let wanted = RecordingName(title: targetTitle, artist: targetArtist)
         let scored = candidates.compactMap { item -> (LyricsJSONObject, Int)? in
-            let title = item["title"]?.content?.lowercased() ?? ""
-            let artist = item["artist_names"]?.content?.lowercased() ?? ""
-            let titleMatches = !wantedTitle.kIsBlank
-                && (title == wantedTitle || title.kContains(wantedTitle) || wantedTitle.kContains(title))
-            let artistMatches = !wantedArtist.kIsBlank
-                && (artist == wantedArtist || artist.kContains(wantedArtist) || wantedArtist.kContains(artist))
-            if !titleMatches && !artistMatches { return nil }
+            // Both have to agree: another song by the same artist is the usual second result.
+            let found = RecordingName(title: item["title"]?.content ?? "", artist: item["artist_names"]?.content ?? "")
+            guard wanted.isSameSong(as: found) else { return nil }
 
-            var score = 0
-            if title == wantedTitle { score += 50 } else if titleMatches { score += 25 }
-            if artistMatches { score += artist == wantedArtist ? 40 : 20 }
+            var score = 50
+            if wanted.core == found.core { score += 25 }
+            if wanted.versions == found.versions { score += 20 }
+            if wanted.isOtherTake(than: found) { score -= 30 }
 
             // Penalise translations / instrumentals / reviews unless specifically requested.
             let path = item["path"]?.content ?? ""
