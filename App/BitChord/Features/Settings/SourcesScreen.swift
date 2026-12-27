@@ -349,6 +349,7 @@ private struct RemoteLibrarySection: View {
     @Environment(AppSettings.self) private var settings
     @State private var testing = false
     @State private var testResult: String?
+    @State private var confirmingDisconnect = false
 
     var body: some View {
         SettingsGroup(header: kind.title, footer: kind.description) {
@@ -364,10 +365,16 @@ private struct RemoteLibrarySection: View {
                         testing = false
                     }
                 }
-                SettingsRow(symbol: "trash", title: kind.disconnectTitle) {
-                    kind.disconnect(settings)
-                    testResult = nil
-                }
+                SettingsRow(symbol: "trash", title: kind.disconnectTitle) { confirmingDisconnect = true }
+                    .confirmationDialog(kind.title, isPresented: $confirmingDisconnect, titleVisibility: .visible) {
+                        Button(kind.disconnectTitle, role: .destructive) {
+                            kind.disconnect(settings)
+                            testResult = nil
+                        }
+                        Button(L10n.cancel, role: .cancel) {}
+                    } message: {
+                        Text(L10n.disconnectServerConfirm)
+                    }
             }
         }
     }
@@ -384,6 +391,7 @@ struct AddonEditorSheet: View {
     @State var model: AddonEditorModel
     var onDone: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
+    @State private var confirmingRemoval = false
 
     var body: some View {
         NavigationStack {
@@ -407,12 +415,18 @@ struct AddonEditorSheet: View {
                     }
                     .disabled(!model.canSubmit)
                     if !model.isNew {
-                        Button(L10n.removeSource, role: .destructive) {
-                            model.remove()
-                            dismiss()
-                            onDone()
-                        }
-                        .disabled(model.busy)
+                        Button(L10n.removeSource, role: .destructive) { confirmingRemoval = true }
+                            .disabled(model.busy)
+                            .confirmationDialog(L10n.removeSource, isPresented: $confirmingRemoval, titleVisibility: .visible) {
+                                Button(L10n.removeSource, role: .destructive) {
+                                    model.remove()
+                                    dismiss()
+                                    onDone()
+                                }
+                                Button(L10n.cancel, role: .cancel) {}
+                            } message: {
+                                Text(L10n.removeSourceConfirm)
+                            }
                     }
                 }
             }

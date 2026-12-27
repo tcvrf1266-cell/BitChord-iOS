@@ -10,17 +10,17 @@ on:
         description: How many more times to ask when GitHub has no Mac free
         default: '11'
   push:
-    # Published from this branch alone, so the others don't take a machine or put a build out.
-    branches: [claude/project-thread-lsvf86]
+    # Published from main alone. Any other branch is built and photographed only when started by hand.
+    branches: [main]
+    # Not at every change of the app: Macs are few, and only a new mac/version is published anyway.
     paths:
       - '.github/workflows/mac.yml'
       - 'mac/**'
-      - 'App/**'
-      - 'BitChordKit/**'
 
 concurrency:
   group: mac-${{ github.ref }}
-  cancel-in-progress: true
+  # On main it could stop halfway through a release.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -76,7 +76,7 @@ jobs:
       # On the same machine, because GitHub may take hours to give a second one.
       - name: Is this version out already?
         id: version
-        if: github.ref == 'refs/heads/claude/project-thread-lsvf86'
+        if: github.ref == 'refs/heads/main'
         run: |
           name="BitChordMac-$(cat mac/version).dmg"
           if gh release view mac --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "$name"; then

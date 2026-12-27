@@ -91,7 +91,9 @@ struct ArtistScreen: View {
                         ShelfSkeleton()
                     }
                 case .error(let message):
-                    MessageState(message: message, textColor: palette.onBackgroundVariantColor)
+                    MessageState(message: message, actionLabel: store.pageFailed(browseId) ? L10n.retry : nil,
+                                 action: { Task { await store.openPage(browseId, seed: seed, type: .artist) } },
+                                 textColor: palette.onBackgroundVariantColor)
                 case .success(let all):
                     topSongs(CollectionsLimits.topSongs(of: all), page: page, palette: palette, width: size.width)
                 }

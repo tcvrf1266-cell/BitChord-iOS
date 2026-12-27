@@ -647,7 +647,12 @@ final class CollectionsStore {
     /// Pages whose later tracks haven't all arrived: still filling in, or left short by a failed request.
     @ObservationIgnored private var incompletePages: Set<String> = []
 
+    /// Pages whose request failed: these offer to try again, an empty playlist doesn't.
+    private(set) var failedPages: Set<String> = []
+
     func isPageLoading(_ browseId: String) -> Bool { loadingPages.contains(browseId) }
+
+    func pageFailed(_ browseId: String) -> Bool { failedPages.contains(browseId) }
 
     func page(_ browseId: String) -> DetailPage? { pages[browseId] }
 
@@ -664,6 +669,8 @@ final class CollectionsStore {
         let generation = (pageGeneration[browseId] ?? 0) + 1
         pageGeneration[browseId] = generation
         loadingPages.insert(browseId)
+        failedPages.remove(browseId)
+        var failed = false
         defer {
             if pageGeneration[browseId] == generation {
                 loadingPages.remove(browseId)
@@ -692,7 +699,8 @@ final class CollectionsStore {
             } catch is CancellationError {
                 return
             } catch {
-                loaded.songs = .error(error.localizedDescription)
+                loaded.songs = .error(BrowseErrorText.friendly(error))
+                failed = true
             }
         } else {
             do {
@@ -721,11 +729,13 @@ final class CollectionsStore {
             } catch is CancellationError {
                 return
             } catch {
-                loaded.songs = .error(error.localizedDescription)
+                loaded.songs = .error(BrowseErrorText.friendly(error))
+                failed = true
             }
         }
         guard pageGeneration[browseId] == generation else { return }
         pages[browseId] = loaded
+        if failed { failedPages.insert(browseId) }
         incompletePages.remove(browseId)
         if let more {
             incompletePages.insert(browseId)

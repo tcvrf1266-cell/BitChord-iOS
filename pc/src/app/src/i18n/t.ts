@@ -1,8 +1,8 @@
 import it from './it.json';
 
 /**
- * BitChord speaks the system's language: Italian on an Italian computer,
- * the original English everywhere else. No screen calls this by hand: the
+ * BitChord speaks the system's language, or the one chosen in Settings > Desktop:
+ * Italian on an Italian computer, the original English everywhere else. No screen calls this by hand: the
  * build (app/i18n-plugin.mjs) puts `t('…')` around every text of the
  * interface that it.json translates, so upstream's files stay as they are.
  */
@@ -14,7 +14,8 @@ declare global {
 }
 
 export function speaksItalian(): boolean {
-  const language = globalThis.BITCHORD_LANGUAGE ?? (typeof navigator === 'undefined' ? '' : navigator.language);
+  const shell = (globalThis as { bitchordDesktop?: { language?: string } }).bitchordDesktop;
+  const language = globalThis.BITCHORD_LANGUAGE ?? shell?.language ?? (typeof navigator === 'undefined' ? '' : navigator.language);
   return /^it\b/i.test(language ?? '');
 }
 
