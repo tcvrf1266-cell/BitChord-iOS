@@ -128,6 +128,16 @@ final class AddonLimitTests: XCTestCase {
         XCTAssertNil(asked.url?.query())
     }
 
+    /// After a search the headers said 98 and the account API still 100 (2026-12-27).
+    func testTheAccountAPIRunningBehindDoesNotRaiseWhatAnAnswerSaid() async {
+        let client = muzo()
+        server.route("/addon/\(muzoKey)/search", .json(rows, headers: quota("98")))
+        server.route("/api/v1/user/usage", .json(#"{"remainingToday":100,"dailyLimit":100}"#))
+        _ = await client.search("a", tier: "LOSSLESS")
+        await client.refreshAllowance()
+        XCTAssertEqual(client.activity().allowance?.remainingToday, 98)
+    }
+
     func testAnotherAddonsAddressIsNeverTakenForAMuzoKey() async {
         for path in ["key-one", "addon/secret", "muzo_live_1", "deep/addon/muzo_live_1"] { await client(path).refreshAllowance() }
         XCTAssertTrue(server.requests(to: "/api/v1/user/usage").isEmpty)

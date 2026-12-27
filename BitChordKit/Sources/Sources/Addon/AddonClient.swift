@@ -561,8 +561,16 @@ final class AddonClient: @unchecked Sendable {
                 SourcesLog.d("addon \(host) doesn't say what is left of the day \(place == .account ? "from its account API " : "")(HTTP \(status))")
                 return true
             }
-            quietLock.withLock { allowance = (Date(), told) }
-            SourcesLog.d("addon \(host) has \(told.remainingToday) of \(told.dailyLimit) left today")
+            // Muzo's account API runs behind: after a search the headers said 98 while it still said
+            // 100 (2026-12-27). A lower count read off a recent answer stands.
+            let kept = quietLock.withLock { () -> AddonAllowance in
+                if let known = allowance, Date().timeIntervalSince(known.at) < Self.allowanceLag, let standing = allowanceStanding(Date()),
+                   standing.dailyLimit == told.dailyLimit, standing.remainingToday < told.remainingToday { return standing }
+                allowance = (Date(), told)
+                return told
+            }
+            SourcesLog.d("addon \(host) has \(kept.remainingToday) of \(kept.dailyLimit) left today"
+                + (kept == told ? "" : " (it said \(told.remainingToday), behind its own answers)"))
         } catch {
             let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
             usage.record(host: host, call: Self.usageCall, outcome: cancelled ? .cancelled : .failed)
@@ -686,6 +694,8 @@ final class AddonClient: @unchecked Sendable {
     /// Songs in a row whose file was refused before the Sources screen says so.
     private static let refusedFilesToTell = 3
     private static let allowanceInterval: TimeInterval = 60
+    /// How long a count read off an answer outranks a higher one asked for.
+    private static let allowanceLag: TimeInterval = 10 * 60
     private static let allowanceTimeout: TimeInterval = 8
     static let rateLimited = "This addon is rate limiting BitChord"
     static let serverDown = "This addon's server is unreachable for now"
