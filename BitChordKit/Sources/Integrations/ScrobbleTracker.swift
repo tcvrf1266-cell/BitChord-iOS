@@ -26,18 +26,13 @@ public enum ScrobbleTiming {
         return min(thresholdMs, maxDelaySeconds * 1000)
     }
 
-    /// Parses an `"M:SS"` duration label to seconds (0 when unparseable).
+    /// Parses an `"M:SS"` or `"H:MM:SS"` duration label to seconds (0 when unparseable). Android
+    /// read only the first, so nothing longer than an hour was ever scrobbled from its label.
     public static func parseDurationSeconds(_ text: String?) -> Int {
-        guard let text else { return 0 }
-        let parts = text.split(separator: ":")
-        guard parts.count == 2,
-              let minutes = Int(parts[0]),
-              let seconds = Int(parts[1])
-        else { return 0 }
-        return minutes * 60 + seconds
+        DurationText.millis(from: text) / 1000
     }
 
-    /// Parses an `"M:SS"` duration label to milliseconds (0 when unparseable).
+    /// Parses a duration label to milliseconds (0 when unparseable).
     public static func parseDurationMs(_ text: String?) -> Int64 {
         Int64(parseDurationSeconds(text)) * 1000
     }

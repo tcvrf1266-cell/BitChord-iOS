@@ -323,14 +323,15 @@ public enum ArtworkSize {
 /// Conversions between YouTube-style duration strings (`"3:45"`, `"1:02:33"`) and quantities.
 public enum DurationText {
     /// `M:SS` or `H:MM:SS` in milliseconds; 0 for nil, blank, or anything that isn't a duration.
-    /// Whitespace around and inside the fields is tolerated. Never negative.
+    /// Whitespace around and inside the fields is tolerated. Never negative. A field no length has
+    /// (the text is a source's own) reads as no duration rather than overflowing the sum.
     public static func millis(from text: String?) -> Int {
         guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
             return 0
         }
         var numbers: [Int] = []
         for part in trimmed.split(separator: ":", omittingEmptySubsequences: false) {
-            guard let value = Int(part.trimmingCharacters(in: .whitespaces)) else { return 0 }
+            guard let value = Int(part.trimmingCharacters(in: .whitespaces)), abs(Double(value)) < 1e9 else { return 0 }
             numbers.append(value)
         }
         let seconds: Int
