@@ -43,6 +43,16 @@ public struct AudioCacheKey: Hashable, Comparable, Codable, Sendable, CustomStri
         AudioCacheKey(trackID: videoId, rendition: rendition)
     }
 
+    /// YouTube's copy as `capped` asks for it: Low's lighter copy is another file than the one played
+    /// above it, so it has an entry of its own (`#low`). Under one key, whichever came first played for
+    /// both, and one that was only partly there failed on the other's length.
+    public static func youtube(videoId: String, capped: Bool) -> AudioCacheKey {
+        AudioCacheKey(trackID: videoId, rendition: capped ? cappedTag : nil)
+    }
+
+    /// Whether this is YouTube's copy under Low's ceiling.
+    public var isCapped: Bool { rendition == Self.cappedTag }
+
     /// A YouTube track served by a substituted source (addon, JioSaavn): `videoId#alt`.
     ///
     /// Split along Dolby Atmos permission (`#alt-noatmos` when Atmos may not play), so a listener
@@ -105,4 +115,5 @@ public struct AudioCacheKey: Hashable, Comparable, Codable, Sendable, CustomStri
     }
 
     static let substituteTag = "alt"
+    static let cappedTag = "low"
 }

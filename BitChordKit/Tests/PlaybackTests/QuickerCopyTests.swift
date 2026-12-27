@@ -113,6 +113,36 @@ final class QuickerCopyTests: EngineTestCase {
         }
     }
 
+    /// The player is given a song to open at a cue only once the audio up to it is on disk: its player
+    /// service waited for the bytes instead, and ended itself with every player in the app (five times
+    /// on 2026-12-25, in the car).
+    func testASongIsArmedAtItsCueOnlyOnceItsBytesAreThere() async throws {
+        let first = try tone(30, frequency: 440, name: "cue-first")
+        let (second, source) = try arrivingFLAC(id: "cue-second")
+        let h = harness(queue: [first, second])
+        let planner = FixedPlanner(spec: TransitionSpec(startTime: 6, overlap: 1.5, incomingCueTime: 10))
+        h.engine.transitionPlanner = planner
+        h.engine.automixEnabled = true
+        h.engine.load(first, playWhenReady: true)
+        await waitUntil("armed", timeout: 20) { h.engine.crossfade.armedIncomingID == second.id }
+        try await Task.sleep(for: .seconds(3))
+        XCTAssertNil(h.engine.standby.current, "the player hasn't been given it")
+        XCTAssertTrue(h.engine.isPlaying)
+
+        source.openGate()
+
+        await waitUntil("mixed in at its cue", timeout: 20) { h.engine.currentItem?.id == second.id && h.engine.isPlaying }
+        XCTAssertGreaterThanOrEqual(h.engine.position, 9.8)
+        XCTAssertEqual(h.delegate.changes.last?.reason, .crossfade)
+        XCTAssertNil(h.engine.lastError)
+    }
+
+    func testTheBytesAnArmWaitsForReachPastItsCue() {
+        XCTAssertEqual(AudioPlayerEngine.fraction(before: 10, of: 200), 17.5 / 200, accuracy: 0.0001)
+        XCTAssertEqual(AudioPlayerEngine.fraction(before: 26, of: 30), 1)
+        XCTAssertEqual(AudioPlayerEngine.fraction(before: 26, of: 0), 1)
+    }
+
     func testASongThatRunsOutOfBytesGoesOverToTheCopyThatCanPlay() async throws {
         let (song, _) = try arrivingFLAC(id: "dry")
         let lighter = try tone(30, frequency: 440, name: "dry-lighter")

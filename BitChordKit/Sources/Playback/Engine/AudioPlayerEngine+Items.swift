@@ -90,9 +90,10 @@ extension AudioPlayerEngine {
     /// the DSP chain call for one (see ``desiredSignalPath(for:on:)``).
     /// `preciselyTimed` for an entry that will be sought mid-song straight away.
     func makeEntry(for item: PlayableItem, on deck: PlaybackDeck, source: PlayableItem.Source? = nil,
-                   joined: AudioOpenFlight? = nil, preciselyTimed: Bool = false) async throws -> DeckEntry {
+                   joined: AudioOpenFlight? = nil, preciselyTimed: Bool = false, cue: TimeInterval = 0) async throws -> DeckEntry {
         let opened = try await openAudio(for: item, source: source, joined: joined)
         try Task.checkCancellation()
+        if cue > 0.05 { try await waitForCue(cue, of: item, in: opened.asset) }
         // An HLS asset has no asset-level tracks (they live on the player item's variants), so an
         // empty list only means "no audio" for a non-playlist asset.
         var asset = opened.asset
@@ -228,6 +229,26 @@ extension AudioPlayerEngine {
         openedAudio[item.id] = opened
         pruneCaches()
         return opened
+    }
+
+    /// Has `itemID` opened afresh the next time it is needed: another copy of it would be picked now.
+    /// What a deck already holds plays on.
+    public func forgetOpened(_ itemID: String) {
+        openedAudio[itemID] = nil
+        openingAudio[itemID] = nil
+    }
+
+    /// Opens the rows after the playing one again, as they would be opened now (the quality asked for
+    /// changed). One already cued for a transition stays: it is about to be heard.
+    public func reopenUpcoming() {
+        for id in Set(openedAudio.keys).union(openingAudio.keys) where id != currentItem?.id && id != crossfade.armedIncomingID {
+            forgetOpened(id)
+        }
+        guard upcomingItem?.id != currentItem?.id, upcomingItem?.id != crossfade.armedIncomingID else { return }
+        preloadTask?.cancel()
+        preloadingItemID = nil
+        active.removeQueued()
+        refreshUpcoming()
     }
 
     /// Keeps assets and silence maps only for items still in play.

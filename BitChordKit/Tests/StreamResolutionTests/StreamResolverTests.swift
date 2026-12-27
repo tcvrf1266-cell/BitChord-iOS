@@ -184,6 +184,20 @@ final class StreamResolverTests: XCTestCase {
 
     // MARK: Caches
 
+    /// The quality lowered with the song's URL still remembered: the 128 kbps copy came back for Low.
+    func testARememberedURLAnswersOnlyForItsOwnCeiling() async throws {
+        let youtube = FakeYouTube()
+        let resolver = youtube.resolver()
+        _ = try await resolver.resolve(video, maxKbps: Int.max)
+        let count = youtube.playerRequests.count
+        _ = try await resolver.resolve(video, maxKbps: 64)
+        XCTAssertGreaterThan(youtube.playerRequests.count, count, "Low is picked afresh")
+        let after = youtube.playerRequests.count
+        _ = try await resolver.resolve(video, maxKbps: Int.max)
+        _ = try await resolver.resolve(video, maxKbps: 64)
+        XCTAssertEqual(youtube.playerRequests.count, after, "and both are remembered")
+    }
+
     func testResolvedURLIsReusedWithoutTheNetwork() async throws {
         let youtube = FakeYouTube()
         let resolver = youtube.resolver()

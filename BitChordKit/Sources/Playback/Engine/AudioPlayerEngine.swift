@@ -258,6 +258,9 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var preloadingItemID: String?
     @ObservationIgnored var preloadGeneration = 0
     @ObservationIgnored var armTask: Task<Void, Never>?
+    /// Fetching the audio up to a coming transition's cue, and which cue that is.
+    @ObservationIgnored var cueTask: Task<Void, Never>?
+    @ObservationIgnored var preparedCue: (asset: AVURLAsset, cue: TimeInterval)?
     @ObservationIgnored var statsTask: Task<Void, Never>?
     @ObservationIgnored var sleepTask: Task<Void, Never>?
     @ObservationIgnored var tickerTask: Task<Void, Never>?
@@ -330,7 +333,7 @@ public final class AudioPlayerEngine {
         cancelSwap()
         dropSeekCopy()
         crossfade.release()
-        [loadTask, preloadTask, armTask, statsTask, sleepTask, tickerTask, samplerTask].forEach { $0?.cancel() }
+        [loadTask, preloadTask, armTask, cueTask, statsTask, sleepTask, tickerTask, samplerTask].forEach { $0?.cancel() }
         silenceScans.values.forEach { $0.cancel() }
         silenceScans.removeAll()
         deckA.invalidate()
@@ -529,7 +532,7 @@ public final class AudioPlayerEngine {
         crossfade.release()
         loadGeneration += 1
         failureBeforeCurrent = nil
-        [loadTask, preloadTask, armTask, statsTask, silenceWatch].forEach { $0?.cancel() }
+        [loadTask, preloadTask, armTask, cueTask, statsTask, silenceWatch].forEach { $0?.cancel() }
         active.pause()
         active.clear()
         standby.retire(rate: rate)

@@ -47,6 +47,9 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     /// How it has been answering, from what is already known.
     public var activity: AddonActivity { client.activity() }
 
+    /// Notes whether the server holding a file this addon named sent it (``AddonActivity/filesRefused``).
+    func noteFile(_ url: URL, opened: Bool) { client.noteFile(url, opened: opened) }
+
     /// Asks what is left of the day's quota, if the addon is one that says (``AddonAllowance``).
     public func refreshAllowance() async { await client.refreshAllowance() }
 
@@ -197,6 +200,8 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
             format: format,
             durationSeconds: duration
         )
+        let mirrors = answer.urls.filter { $0 != url && !ModuleSource.malformed($0) }.compactMap(URL.init(string:))
+        if !mirrors.isEmpty { stream.mirrors = mirrors }
 
         // Said out loud rather than left to be sniffed: an addon serving HLS from an extensionless
         // path (the reference addon does, at `/dash/{id}`) is the shape that fails as an unreadable

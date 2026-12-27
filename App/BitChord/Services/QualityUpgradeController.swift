@@ -133,6 +133,10 @@ final class QualityUpgradeController {
     @ObservationIgnored private var candidate: ResolvedStream?
     /// The ceiling ``follow(_:)`` last saw.
     @ObservationIgnored private var ceilingInForce: AudioQuality?
+    /// The two settings as last read, to tell the listener's own choice from a change of connection.
+    @ObservationIgnored private var chosenQualities: [AudioQuality] = []
+    /// The song going over to the copy a new choice picks, until it is there (``changeCopy(for:)``).
+    @ObservationIgnored private var copyChange: Task<Void, Never>?
     /// Reads the ceiling again at every change of connection.
     @ObservationIgnored private var connectionWatch: Task<Void, Never>?
     /// The least of the track left for a swap to go ahead; see ``roomToSwap(length:)``.
@@ -288,7 +292,7 @@ final class QualityUpgradeController {
     func trackStarted(_ song: Song, previous: Song?) {
         heldForReplay = nil
         if let previous, previous.videoId != song.videoId { setAside(previous) }
-        upgrade.onPlaybackStarted(song.videoId, rendition: player?.sources.renditionTag(for: song))
+        upgrade.onPlaybackStarted(song.videoId, rendition: player?.sources.renditionTag(for: song).flatMap { PlaybackSourceFactory.isAskedTag($0) ? nil : $0 })
         if status?.videoId != song.videoId { status = nil }
     }
 
@@ -314,7 +318,7 @@ final class QualityUpgradeController {
         guard heldForReplay != Self.playKey(song) else { return }
         // Back on a row whose better copy was found on an earlier visit: the row plays its ordinary
         // copy again, and the shelved one is proved back in rather than searched for.
-        let returning = (player.sources.renditionTag(for: song) == nil || player.sources.isSteppedDown(song)) && !isPinned(song.videoId)
+        let returning = player.sources.playsOrdinaryCopy(song) && !isPinned(song.videoId)
             && upgrade.shelved(song.videoId) != nil
         if !returning, let stream = outgrownStream(of: song) {
             // The copy met a lower setting than the one in force now, so nothing marked it: the
@@ -402,6 +406,11 @@ final class QualityUpgradeController {
            let upgraded = sources.forcedStream(for: song) {
             upgrade.shelve(song.videoId, stream: upgraded)
         }
+        // The engine still holds the audio this row was opened with: with a better copy waiting, the
+        // next visit opens it afresh, so a copy that is whole on disk by then plays from its first
+        // second. Reused, the AAC came back every time and the FLAC was fetched, measured and put
+        // aside again (log of 2026-12-26: 'Thriller' four times, 256 MB each).
+        if upgrade.shelved(song.videoId) != nil, let player { player.engine.forgetOpened(player.sources.engineItemID(for: song)) }
         upgrade.setAside(song.videoId)
         if status?.videoId == song.videoId, status?.isUpgrading == true { status = nil }
     }
@@ -479,14 +488,66 @@ final class QualityUpgradeController {
     private func ceilingRead(_ quality: AudioQuality) {
         let previous = ceilingInForce
         ceilingInForce = quality
+        // Chosen by the listener, rather than read on another connection or measured on a slow one.
+        let chosen = [settings.audioQualityWifi, settings.audioQualityCellular]
+        let byHand = chosen != chosenQualities
+        chosenQualities = chosen
         guard let previous, previous != quality else { return }
-        TrackLog.d("PlaybackPolicy", "quality step now \(quality.rawValue) (was \(previous.rawValue))", about: player?.currentSong?.videoId)
+        TrackLog.d("PlaybackPolicy", "quality step now \(quality.rawValue) (was \(previous.rawValue))" + (byHand ? ", chosen in Settings" : ""),
+                   about: player?.currentSong?.videoId)
         let now = StreamRequest.playback(quality), before = StreamRequest.playback(previous)
-        if before.asksMore(than: now) {
+        if byHand { player?.engine.reopenUpcoming() }
+        if byHand, changeCopy(for: quality) {
+            return
+        } else if before.asksMore(than: now) {
             ceilingLowered(to: quality)
         } else if now.asksMore(than: before) {
             ceilingRaised()
         }
+    }
+
+    /// The listener chose `quality` while a song plays on a copy it would not have picked: the song goes
+    /// over to the one it does pick, at the same place, so the choice is heard now and not from the
+    /// next song (Edoardo, 2026-12-26: on Low it stayed at 128 kbps). The playing copy carries on if
+    /// the other can't be ready in time. A change of connection leaves the song alone: nobody asked.
+    /// - Returns: whether the song is changing copy.
+    private func changeCopy(for quality: AudioQuality) -> Bool {
+        guard let player, player.remote == nil, !player.isInParty, let song = player.currentSong, !song.isVideo,
+              SourceRegistry.parseTrackKey(song.videoId) == nil, PlaybackSourceFactory.localFileURL(of: song) == nil,
+              player.sources.savedFile(song) == nil, player.sources.networkSource(song) == nil,
+              let playing = player.sources.playingCacheKey(for: song.videoId) else { return false }
+        let request = StreamRequest.playback(quality)
+        // One still on its way is replaced whatever plays now: it was for another choice.
+        guard copyChange != nil || PlaybackSourceFactory.needsAnotherCopy(
+            for: request, playing: playing, isLossless: player.currentStream?.format.isLossless) else { return false }
+        // Asked afresh from here: a search already answered for this song was for the copy it leaves.
+        dropLook()
+        forget(song)
+        upgrade.onPlaybackStarted(song.videoId, rendition: nil)
+        status = nil
+        upgrade.onCeilingLowered(keep: [], permitted: upgrade.permitsForPlayback)
+        upgrade.onCeilingRaised()
+        heldForReplay = nil
+        let tag = PlaybackSourceFactory.askedTag(quality)
+        // The copy sounding now, which isn't the one last asked for while a swap is on its way.
+        let base = PlaybackSourceFactory.itemID(for: song)
+        let previousTag = player.engine.currentItem.flatMap { $0.id.hasPrefix(base + "#") ? String($0.id.dropFirst(base.count + 1)) : nil }
+        let previousStream = player.sources.renditionTag(for: song) == previousTag ? player.sources.forcedStream(for: song) : nil
+        let playingStream = player.currentStream
+        Self.log("'\(song.title)' goes over from \(playing) to the copy \(quality.rawValue) picks", song)
+        // Under this name it may have been opened before, for another connection.
+        if previousTag != tag { player.engine.forgetOpened(base + "#" + tag) }
+        player.reopenCurrent(onRendition: tag, stream: nil, ifNotReady: .keepPlaying)
+        copyChange?.cancel()
+        copyChange = Task { @MainActor [weak self] in
+            guard let landing = await self?.watch(song, previousSeconds: nil), let self, !Task.isCancelled else { return }
+            self.copyChange = nil
+            guard landing == .stayed, let player = self.player, self.isStillPlaying(song),
+                  player.sources.renditionTag(for: song) == tag else { return }
+            TrackLog.w("PlaybackPolicy", "'\(song.title)' stays on \(playing): the copy \(quality.rawValue) picks wasn't ready in time", about: song.videoId)
+            player.stayOnPlayingCopy(rendition: previousTag, stream: previousStream, describedBy: playingStream)
+        }
+        return true
     }
 
     /// The listener went back up to Lossless (or left mobile data for Wi-Fi): the playing track's

@@ -293,6 +293,12 @@ public final class AudioStreamCache: Sendable {
         try await resourceLoader(of: asset)?.fetchAhead(at: seconds, of: length, ahead: ahead, stallLimit: stallLimit)
     }
 
+    /// Gets the first `fraction` of `asset` onto disk, waiting as long as it takes. Returns at once for
+    /// an asset this cache didn't make or doesn't store. Throws when the link fails for good.
+    public static func fetchOpening(of asset: AVAsset, _ fraction: Double) async throws {
+        try await resourceLoader(of: asset)?.fetchOpening(fraction)
+    }
+
     /// What's on disk behind `asset` and what the player is still waiting on, for the log; nil for
     /// an asset this cache didn't make.
     public static func readReport(of asset: AVAsset) async -> String? {
@@ -375,6 +381,12 @@ public final class AudioStreamCache: Sendable {
     /// three such fetches left a FLAC with 4 s of audio, and it stood still for 7 s (2026-12-23).
     public func setTrackNeedingLink(_ track: (@Sendable () async -> String?)?) async {
         await store.setTrackNeedingLink(track)
+    }
+
+    /// Names the entry being played, asked whenever room has to be made: it is the last to go
+    /// (see ``AudioCacheEvictor/playing``).
+    public func setPlayingKey(_ key: (@Sendable () -> AudioCacheKey?)?) async {
+        await store.setPlayingKey(key)
     }
 
     /// Nothing to read ahead for once playback stops. Resuming starts the fetch again rather than

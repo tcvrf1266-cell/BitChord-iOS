@@ -386,7 +386,13 @@ final class AppModel {
             // A source-backed row is cached under the source's own track id.
             return SourceRegistry.parseTrackKey(track).map { AudioCacheKey.source($0.configId, track: $0.trackId).trackID } ?? track
         }
-        if let audioCache { Task { await audioCache.setTrackNeedingLink(trackNeedingLink) } }
+        let playingKeys = sources.playingKeys
+        if let audioCache {
+            Task {
+                await audioCache.setTrackNeedingLink(trackNeedingLink)
+                await audioCache.setPlayingKey { playingKeys.playingKey.map { AudioCacheKey(rawValue: $0) } }
+            }
+        }
         // Off: JioSaavn, quick enough to ask for the next track before it plays.
         let quickSources = sourceResolver
         sources.quickCopy = { song, request in try await quickSources.prefetchSubstitute(TrackMatcher.targetOf(song), request: request) }
@@ -394,14 +400,15 @@ final class AppModel {
 
         // Automix: the analyzer reads the cache's renditions; the planner answers the engine.
         let youTube = youTubeStreams
-        let headSource: @Sendable (String) -> (any AudioRangeDataSource)? = { videoId in
+        let headSource: @Sendable (AudioCacheKey) -> (any AudioRangeDataSource)? = { key in
+            // The copy the entry is for: Low's is another file than the one above it.
             HTTPAudioSource(onRefused: { url, status in Task { await resolver.onPlaybackRefused(url: url, statusCode: status) } }) {
-                try await youTube.resolveStream(for: Song(videoId: videoId, title: "", artist: ""), request: ceiling.currentRequest)
+                try await youTube.resolveStream(for: Song(videoId: key.trackID, title: "", artist: ""), request: .playback(key.isCapped ? .low : .medium))
             }
         }
-        let playingKeys = sources.playingKeys
+        let headKey: @Sendable (String) -> AudioCacheKey = { .youtube(videoId: $0, capped: ceiling.currentRequest.maxKbps != nil) }
         let renditions = audioCache.map { cache in
-            AudioCacheRenditions(cache: cache, headSource: headSource, playingKey: { playingKeys.key(for: $0) })
+            AudioCacheRenditions(cache: cache, headSource: headSource, headKey: headKey, playingKey: { playingKeys.key(for: $0) })
         }
         automixRenditions = renditions
         karaokeModel.onChange = { [weak player = self.player] in player?.karaokeModelChanged() }
@@ -448,6 +455,7 @@ final class AppModel {
             cache: audioCache,
             renditions: renditions,
             headSource: headSource,
+            headKey: headKey,
             remoteStream: { videoId in
                 try? await youTube.resolveStream(for: Song(videoId: videoId, title: "", artist: ""), request: ceiling.currentRequest)
             }

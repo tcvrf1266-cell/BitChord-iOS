@@ -303,6 +303,12 @@ final class PlaybackDeck: TransitionDeck {
         if wantsToPlay { startPlayer() }
     }
 
+    /// Whether the player hasn't got to where its item was opened yet, whatever it has buffered.
+    var isFindingItsCue: Bool {
+        guard let entry = current, failure == nil else { return false }
+        return pendingSeek != nil || entry.playerItem.status == .unknown
+    }
+
     /// Starts the player on what it has: a track sounds as soon as its first samples decode, not
     /// once AVPlayer judges the buffer "likely to keep up", which on a fresh stream costs a second
     /// or more of silence after the bytes are already in. Waiting to minimise stalls stays on, so a
@@ -879,6 +885,10 @@ final class PlaybackDeck: TransitionDeck {
 
     private func failed(_ entry: DeckEntry, _ error: Error) {
         guard entry === current || entry === queued else { return }
+        // Once per item: iOS 27 can report one failure twenty times within 0.4 s (log of 2026-12-26),
+        // and each was charged to the retries, so the song was given up while its first retry waited.
+        // A media-services reset is told apart from the failures and counted on its own.
+        guard !entry.hasFailed || RecoveryLedger.isMediaServicesReset(error) else { return }
         entry.hasFailed = true
         if entry === current { failure = error }
         onEvent?(self, .itemFailed(entry, error))

@@ -1,3 +1,4 @@
+import AudioCache
 import AudioDSP
 import AVFoundation
 import BitChordCore
@@ -39,7 +40,7 @@ extension AudioPlayerEngine: CrossfadeHost {
         armTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let entry = try await self.makeEntry(for: item, on: deck, preciselyTimed: cue > 0.05)
+                let entry = try await self.makeEntry(for: item, on: deck, preciselyTimed: cue > 0.05, cue: cue)
                 guard self.crossfade.armedIncomingID == item.id, deck === self.standby else { return }
                 var at = cue
                 if self.skipSilence, cue <= 0.05, let lead = await self.leadingSkipTarget(for: item.id) { at = lead }
@@ -52,6 +53,11 @@ extension AudioPlayerEngine: CrossfadeHost {
                 deck.rate = rate
                 deck.setCurrent(entry, at: at)
                 deck.preroll()
+                try await Task.sleep(for: Self.armedReadyLimit)
+                guard self.crossfade.armedIncomingID == item.id, deck === self.standby, deck.current === entry, deck.isFindingItsCue else { return }
+                PlaybackLog.warning("\(item.id) was given to the player \(Self.armedReadyLimit) ago and is still finding its cue; "
+                    + "taking it back: \(self.describe(deck))", about: item.trackID)
+                self.crossfade.onArmFailed(itemID: item.id)
             } catch is CancellationError {
                 return
             } catch {
@@ -59,6 +65,45 @@ extension AudioPlayerEngine: CrossfadeHost {
                 self.crossfade.onArmFailed(itemID: item.id)
             }
         }
+    }
+
+    /// How long the player gets to find a cue whose audio is on disk. iOS's player service
+    /// answers a stuck item by ending itself about 10 s in, and every player in the app goes with it.
+    static let armedReadyLimit: Duration = .seconds(7)
+
+    /// How much of a song, of `length` seconds, is on disk before the player is asked to open it at
+    /// `cue`: room for a few seconds past it, and for an opening that takes more bytes than the average.
+    nonisolated static func fraction(before cue: TimeInterval, of length: TimeInterval) -> Double {
+        guard length > 0 else { return 1 }
+        return min(1, (cue * 1.25 + 5) / length)
+    }
+
+    /// Returns once the audio up to `cue` is on disk. The player looks for the sample at the cue as soon
+    /// as it has the item, in a call that holds up iOS's player service until the bytes are there: five
+    /// times on 2026-12-25 it waited past the service's own limit, and every player in the app was lost
+    /// for up to 8 s. So the wait happens here, where nothing else waits behind it.
+    func waitForCue(_ cue: TimeInterval, of item: PlayableItem, in asset: AVURLAsset) async throws {
+        let queued = active.queued.flatMap { $0.item.id == item.id ? $0.duration : nil }
+        guard let length = queued ?? item.duration, length > 0 else { return }
+        let fraction = Self.fraction(before: cue, of: length)
+        let missing = await AudioStreamCache.bytesMissing(of: asset, before: fraction)
+        guard missing != 0 else { return }
+        let started = ContinuousClock.now
+        try await AudioStreamCache.fetchOpening(of: asset, fraction)
+        guard let missing else { return }
+        PlaybackLog.debug("\(item.id): \(missing) bytes before the cue at \(String(format: "%.1f", cue))s weren't on disk; "
+            + "there after \(TrackLog.ms(since: started))ms", about: item.trackID)
+    }
+
+    /// Starts on the audio up to `cue` before the transition is due. Asked on every tick; once per copy
+    /// and cue is enough.
+    func prepareIncoming(_ item: PlayableItem, cue: TimeInterval) {
+        guard cue > 0.05, let asset = openedAudio[item.id]?.asset else { return }
+        if let preparedCue, preparedCue.asset === asset, abs(preparedCue.cue - cue) < 1 { return }
+        preparedCue = (asset, cue)
+        cueTask?.cancel()
+        // A failure here is the arm's to report, if it is still one by then.
+        cueTask = Task { [weak self] in try? await self?.waitForCue(cue, of: item, in: asset) }
     }
 
     func handOffToStandby() {

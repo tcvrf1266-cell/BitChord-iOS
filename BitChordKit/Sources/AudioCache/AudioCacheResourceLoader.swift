@@ -384,6 +384,18 @@ final class AudioCacheResourceLoader: NSObject, AVAssetResourceLoaderDelegate, @
         }
     }
 
+    /// Gets everything in the first `fraction` of the file onto disk, waiting for it as long as it takes.
+    /// Throws what the reads throw once their retries are spent.
+    func fetchOpening(_ fraction: Double) async throws {
+        guard source?.isCacheable != false else { return }
+        let info = try await store.contentInfo(for: key, source: source)
+        let end = min(info.contentLength, Int64((Double(info.contentLength) * min(max(fraction, 0), 1)).rounded(.up)))
+        guard end > 0 else { return }
+        let start = max(0, await store.cachedLength(key, position: 0, length: end))
+        guard start < end else { return }
+        try await serveBytes(start..<end, info: info) { _ in }
+    }
+
     /// Where ``fetchAhead(at:of:ahead:stallLimit:)`` starts: after what is on disk around the
     /// playhead. `from` is a little behind it, and after a seek forward that is inside the part
     /// skipped over: fetched from there, a song waiting for its next bytes was given audio already

@@ -40,6 +40,23 @@ final class PlaybackRecoveryEngineTests: EngineTestCase {
         XCTAssertNil(h.engine.lastError, "the error comes off once the retry plays")
     }
 
+    /// iOS 27 posted one decode failure 21 times within 0.4 s: each spent a retry, and the song was
+    /// given up while the first one waited.
+    func testOneFailureReportedManyTimesSpendsOneRetry() async throws {
+        let item = PlayableItem(id: "repeated", title: "R", artist: "A", source: .file(try ToneFile.tone(6, in: directory, name: "recover-repeated")))
+        let h = harness(queue: [item])
+        h.engine.load(item, playWhenReady: true)
+        await waitUntil("playing") { h.engine.isPlaying }
+        let playing = try XCTUnwrap(h.engine.active.current?.playerItem)
+        let error = NSError(domain: AVFoundationErrorDomain, code: -11821)
+        for _ in 0..<21 {
+            NotificationCenter.default.post(name: AVPlayerItem.failedToPlayToEndTimeNotification, object: playing,
+                                            userInfo: [AVPlayerItemFailedToPlayToEndTimeErrorKey: error])
+        }
+        XCTAssertEqual(h.delegate.failures.map(\.willRetry), [true])
+        XCTAssertEqual(h.delegate.failures.first?.error.attempt, 1)
+    }
+
     /// A failure that was the connection's is told apart from one that was the file's, so the app
     /// keeps the copies on disk in full.
     func testARetryAfterANetworkFaultSaysSo() async throws {

@@ -61,6 +61,28 @@ final class CacheEvictionTests: XCTestCase {
         XCTAssertEqual(evictor.protectedSize, 5 * mb)
     }
 
+    /// 'Thriller' lost its own bytes, read ahead minutes before, to the FLACs arriving around it.
+    func testTheEntryBeingPlayedGoesLast() {
+        var evictor = AudioCacheEvictor(maxBytes: 30 * mb, headBytes: 4 * mb, headBudgetBytes: 96 * mb)
+        evictor.playing = AudioCacheKey(rawValue: "playing")
+        _ = evictor.spanAdded(span("playing", 0, 5 * mb, at: 1))
+        _ = evictor.spanAdded(span("playing", 5 * mb, 5 * mb, at: 1))
+        _ = evictor.spanAdded(span("next", 0, 10 * mb, at: 2))
+        _ = evictor.spanAdded(span("next", 10 * mb, 10 * mb, at: 3))
+
+        XCTAssertEqual(evictor.spanAdded(span("playing#hifi", 10 * mb, 10 * mb, at: 4)).map { "\($0.key)@\($0.start)" }, ["next@\(10 * mb)"])
+        XCTAssertEqual(evictor.spanAdded(span("playing#hifi", 20 * mb, 10 * mb, at: 5)).map { "\($0.key)@\($0.start)" }, ["playing#hifi@\(10 * mb)"],
+                       "another copy of the same song is not the one being played")
+        XCTAssertEqual(evictor.currentSize, 30 * mb)
+    }
+
+    func testThePlayedEntryStillGoesWhenItIsAllThatIsLeft() {
+        var evictor = AudioCacheEvictor(maxBytes: 10 * mb, headBytes: 0, headBudgetBytes: 0)
+        evictor.playing = AudioCacheKey(rawValue: "playing")
+        _ = evictor.spanAdded(span("playing", 0, 10 * mb, at: 1))
+        XCTAssertEqual(evictor.spanAdded(span("playing", 10 * mb, 10 * mb, at: 2)).map(\.start), [0], "the ceiling holds")
+    }
+
     func testAHeadIsAnythingStartingWithinTheHeadRegion() {
         let evictor = AudioCacheEvictor(maxBytes: mb, headBytes: 4 * mb, headBudgetBytes: 96 * mb)
         XCTAssertTrue(evictor.isHead(span("a", 0, 1, at: 0)))

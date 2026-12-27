@@ -142,6 +142,7 @@ public actor CanvasRepository {
                     { await self.apple.search(title: title, artist: artist, album: album) },
                     { await self.tidal.search(title: title, artist: artist, album: album) },
                     { await self.community.search(title: title, artist: artist, album: album) },
+                    wanted: "'\(title)' on '\(album ?? "?")'",
                     accept: { $0.matches(title: title, artist: artist, album: album) })
             } else {
                 await self.firstHit(
@@ -149,6 +150,7 @@ public actor CanvasRepository {
                     { await self.tidal.search(title: title, artist: artist, album: album) },
                     { await self.community.search(title: title, artist: artist, album: album) },
                     { await self.spotify.search(title: title, artist: artist, album: album) },
+                    wanted: "'\(title)' on '\(album ?? "?")'",
                     accept: { $0.matches(title: title, artist: artist, album: album) })
             }
         }
@@ -182,6 +184,7 @@ public actor CanvasRepository {
                     { await self.apple.searchAlbum(album: name, artist: credit) },
                     { await self.tidal.searchAlbum(album: name, artist: credit) },
                     { await self.community.searchAlbum(album: name, artist: credit) },
+                    wanted: "the album '\(name)'",
                     accept: { $0.matches(title: name, artist: credit, album: name) })
             } else {
                 await self.firstHit(
@@ -189,6 +192,7 @@ public actor CanvasRepository {
                     { await self.tidal.searchAlbum(album: name, artist: credit) },
                     { await self.community.searchAlbum(album: name, artist: credit) },
                     { await self.spotify.searchAlbum(album: name, artist: credit) },
+                    wanted: "the album '\(name)'",
                     accept: { $0.matches(title: name, artist: credit, album: name) })
             }
         }
@@ -240,12 +244,14 @@ public actor CanvasRepository {
     /// worth surfacing as an error.
     private func firstHit(
         _ sources: () async -> CanvasArtwork?...,
+        wanted: String,
         accept: (CanvasArtwork) -> Bool
     ) async -> CanvasArtwork? {
         for source in sources {
             guard let found = await source() else { continue }
             if !accept(found) {
-                canvasLogDebug("CanvasRepository: rejected '\(found.title ?? "?")' by '\(found.artist ?? "?")'")
+                canvasLogDebug("CanvasRepository: rejected '\(found.title ?? "?")' by '\(found.artist ?? "?")' "
+                    + "on '\(found.album ?? "?")' for \(wanted)")
                 continue
             }
             return found

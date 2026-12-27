@@ -85,6 +85,12 @@ final class CrossfadeTimingTests: XCTestCase {
         XCTAssertEqual(host.handoffs, 0)
         XCTAssertEqual(host.deckA.volume, 1)
         XCTAssertFalse(host.transitioning)
+
+        controller.tick()
+        XCTAssertEqual(host.armed.count, 1, "not armed again at once: it would meet the same wait")
+        host.now += CrossfadeController.armRetryDelay
+        controller.tick()
+        XCTAssertEqual(host.armed.count, 2)
     }
 
     func testFadeLengthIsCappedAtAThirdOfTheOutgoingTrack() {
@@ -475,6 +481,8 @@ final class AutomixExecutionTests: XCTestCase {
         XCTAssertEqual(host.window?.start ?? 0, 20.0 / 30, accuracy: 0.0001)
         XCTAssertEqual(host.window?.end ?? 0, 28.0 / 30, accuracy: 0.0001)
         let context = planner.contexts.last
+        XCTAssertEqual(host.prepared.last?.id, "two", "the audio up to the cue is asked for ahead of the arm")
+        XCTAssertEqual(host.prepared.last?.cue, 30)
         XCTAssertEqual(context?.outgoing.id, "one")
         XCTAssertEqual(context?.incoming.id, "two")
         XCTAssertEqual(context?.position, 15.9)
