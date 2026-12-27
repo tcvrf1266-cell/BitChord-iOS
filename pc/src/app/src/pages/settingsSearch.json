@@ -1,0 +1,38 @@
+{
+  "Account & Integrations": {
+    "holds": ["YouTube Premium Audio", "Share Listening Activity to YouTube", "Scrobbling", "BitChord Extension"],
+    "asked": "youtube spotify discord last.fm listenbrainz google accesso accedi esci login logout"
+  },
+  "Profile on every device": { "holds": [], "asked": "sync drive google sincronizza sincronizzazione iphone telefono" },
+  "Listen Together": { "holds": [], "asked": "party jam friends amici festa server" },
+  "Connect to Phone": { "holds": [], "asked": "iphone ipad tv devices remote control telefono televisore dispositivi collega controllo rete wi-fi" },
+  "Addons": {
+    "holds": ["Sources", "Direct Source Stream", "Track length tolerance", "Play From Addons"],
+    "asked": "muzo lossless flac nas webdav server sorgenti fonti add-on cartella di rete"
+  },
+  "Downloads": {
+    "holds": ["Download Quality", "Download liked songs", "Keep playlists updated", "Download Lyrics with Songs", "Download animated song art"],
+    "asked": "offline cache storage scaricare scaricati preferiti mi piace spazio memoria archiviazione"
+  },
+  "Playback": {
+    "holds": ["Audio Quality", "Adapt to the connection", "Crossfade", "Automix", "Respect the lyrics", "Mix Album Tracks", "Blend Length", "Loudness normalization", "Skip silence", "AutoPlay", "Sync Song", "Best Part button", "No duplicates in the queue", "Play with an empty queue shuffles", "Output DAC / Speaker", "Show Stats for Nerds"],
+    "asked": "karaoke vocals bit-perfect bit perfect wasapi dac speaker volume bitrate radio passaggio transizione dj sfumare normalizza livello silenzio pause ritornello doppioni coda casse cuffie voce dettagli tecnici"
+  },
+  "Equalizer": { "holds": ["Balance", "Headphone correction"], "asked": "eq bass treble bassi alti acuti medi toni suono cuffie preimpostazione" },
+  "Content Preference": {
+    "holds": ["Prefer Music Only", "Hidden songs", "Hide Recently Played", "Hide Top Picks for You", "Hide Find Your Mood", "Hide videos from Home", "Genres in Replay"],
+    "asked": "home privacy video musicali consigli umore generi statistiche"
+  },
+  "Appearance": {
+    "holds": ["Theme", "Colour palette", "Pure black (OLED)", "Black full-screen player", "Full Screen Theme", "Animated Artwork Quality", "Artist Signatures", "Lyric Sources", "Prefer syllable timing", "Translation language"],
+    "asked": "dark light accent canvas cover lyrics scuro chiaro notte colori sfondo copertina copertine testi parole tradurre animazioni"
+  },
+  "Tabs and sections": { "holds": [], "asked": "home sidebar layout menu library radio barra laterale libreria sposta nascondi ordine" },
+  "Desktop": {
+    "holds": ["App language", "Export data", "Import data"],
+    "asked": "tray menu bar startup backup restore english italian avvio icona vassoio ripristina salva copia di sicurezza italiano inglese chiusura"
+  },
+  "AI for playlists": { "holds": ["Paste your API key"], "asked": "gemini groq openrouter intelligenza artificiale chiave" },
+  "Diagnostic log": { "holds": [], "asked": "debug bug errori problema segnala" },
+  "Redo the listening quiz": { "holds": [], "asked": "taste gusti benvenuto iniziale" }
+}
