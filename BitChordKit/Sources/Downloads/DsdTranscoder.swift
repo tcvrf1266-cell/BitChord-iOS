@@ -168,7 +168,7 @@ public enum DsdTranscoder {
         guard format.dataOffset + format.requiredDataBytes <= length else { throw DsdError.truncated }
 
         var tags = DsdTags()
-        if metadataOffset > 0, metadataOffset + 10 <= length,
+        if metadataOffset > 0, metadataOffset <= length - 10,
            let header = try? bytes(handle, at: metadataOffset, count: 10), ascii(header, 0).hasPrefix("ID3") {
             let size = 10 + ID3Tag.syncsafe(header, 6)
             if size <= maxMetadataBytes, metadataOffset + Int64(size) <= length,

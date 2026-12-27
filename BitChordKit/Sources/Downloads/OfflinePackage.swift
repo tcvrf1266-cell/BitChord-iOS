@@ -54,6 +54,9 @@ enum OfflineDash {
         let seconds: [Double]
     }
 
+    /// More segments than any song has: a count past it is a mistake, not a list to build.
+    private static let maxSegments = 100_000
+
     /// The segment list a manifest describes.
     ///
     /// Read with regexes rather than an XML parser, and narrowly: this handles the single-period,
@@ -86,6 +89,7 @@ enum OfflineDash {
         }
         let timescale = attr("timescale").flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil } ?? 1
         let startNumber = attr("startNumber").flatMap { Int($0) } ?? 1
+        guard (0...Int(Int32.max)).contains(startNumber) else { throw OfflinePackageError("Unsupported DASH start number") }
 
         // A SegmentTimeline states each segment's real length, including the short final one.
         var ticks: [Int64] = []
@@ -98,6 +102,7 @@ enum OfflineDash {
                 // `r` is how many times the entry *repeats*, so r="56" is 57 segments. Reading it as
                 // a count drops one segment and truncates every download by a few seconds.
                 let repeats = of("r").flatMap { Int($0) } ?? 0
+                guard repeats < maxSegments, ticks.count < maxSegments else { throw OfflinePackageError("DASH manifest has too many segments") }
                 ticks += Array(repeating: d, count: max(repeats, 0) + 1)
             }
         }
@@ -110,8 +115,9 @@ enum OfflineDash {
             guard let total = firstGroup(#"mediaPresentationDuration\s*=\s*"([^"]*)""#, in: manifest).flatMap(isoSeconds) else {
                 throw OfflinePackageError("DASH manifest states no duration")
             }
-            let count = max(1, Int((total / (Double(d) / timescale)).rounded(.up)))
-            ticks = Array(repeating: d, count: count)
+            let count = (total / (Double(d) / timescale)).rounded(.up)
+            guard count < Double(maxSegments) else { throw OfflinePackageError("DASH manifest has too many segments") }
+            ticks = Array(repeating: d, count: max(1, Int(count)))
         }
 
         let media = ticks.indices.map { at in
