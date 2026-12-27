@@ -41,6 +41,17 @@ final class FakeYouTube: @unchecked Sendable {
         answer(client, .json(Data(json.utf8)))
     }
 
+    /// The Producer app answers as it did on 2026-12-27: OK, AAC only (139 and 140), direct links.
+    func answerAsProducer() throws {
+        let recorded = StreamFixture.string("player_visionos_ok.json").replacingOccurrences(of: "c=VISIONOS", with: "c=IOS_PRODUCER")
+        var answer = try JSONSerialization.jsonObject(with: Data(recorded.utf8)) as? [String: Any] ?? [:]
+        var streaming = answer["streamingData"] as? [String: Any] ?? [:]
+        let formats = streaming["adaptiveFormats"] as? [[String: Any]] ?? []
+        streaming["adaptiveFormats"] = formats.filter { [139, 140].contains($0["itag"] as? Int ?? 0) }
+        answer["streamingData"] = streaming
+        self.answer("IOS_PRODUCER", .json(try JSONSerialization.data(withJSONObject: answer)))
+    }
+
     func media(_ client: String, _ response: StreamStubResponse) { lock.withLock { media[client] = response } }
 
     func media(_ client: String, sequence: [StreamStubResponse]) { lock.withLock { mediaQueue[client] = sequence } }

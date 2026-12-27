@@ -89,6 +89,37 @@ final class StreamResolverTests: XCTestCase {
         XCTAssertEqual(Set(youtube.visitorIds("VISIONOS")).count, 1, "the id that worked was thrown away")
     }
 
+    /// VISIONOS refused past the first megabyte whatever the visitor id (16-17 and 26 December): the
+    /// Producer app plays the song, at the quality asked for, before the clients that rarely do.
+    func testTheProducerPlaysWhatVisionOSIsRefused() async throws {
+        for (ceiling, itag) in [(Int.max, 140), (64, 139)] {
+            let youtube = FakeYouTube()
+            try youtube.answerAsProducer()
+            youtube.media("VISIONOS", StreamStubResponse(status: 403))
+            let stream = try await youtube.resolver(ceiling: ceiling).resolve(video)
+            XCTAssertEqual(stream.profileId, "ios_producer")
+            XCTAssertEqual(stream.itag, itag)
+            XCTAssertTrue(youtube.playerRequests("ANDROID_VR").isEmpty)
+        }
+    }
+
+    /// As with any client not yet seen to work, the Producer's refusal says nothing about the visitor id.
+    func testAProducerThatNeverWorkedDoesNotCostTheVisitorId() async throws {
+        let youtube = FakeYouTube()
+        try youtube.answerAsProducer()
+        youtube.rotateVisitorIds()
+        let resolver = youtube.resolver(catalog: [.visionOS, .iosProducer])
+        _ = try await resolver.resolve("aaaaaaaaaa1")
+        youtube.media("VISIONOS", StreamStubResponse(status: 500))
+        youtube.media("IOS_PRODUCER", StreamStubResponse(status: 403))
+        let failed = try? await resolver.resolve("aaaaaaaaaa2")
+        XCTAssertNil(failed)
+        XCTAssertEqual(youtube.playerRequests("IOS_PRODUCER").count, 1)
+        youtube.media("VISIONOS", .audio(bytes: 64 * 1024))
+        _ = try await resolver.resolve("aaaaaaaaaa2")
+        XCTAssertEqual(Set(youtube.visitorIds("VISIONOS")).count, 1, "the id that worked was thrown away")
+    }
+
     /// A URL that got no answer is tried once more before the walk leaves the client that works.
     func testAURLWithNoAnswerIsTriedAgain() async throws {
         let youtube = FakeYouTube()

@@ -42,6 +42,7 @@ final class PlayerClientRangeTests: XCTestCase {
     func testEveryModelledClientIsRecognisedFromItsURL() {
         XCTAssertEqual(StreamPlayerClient.forStreamURL(gv("IOS", "21.29.1")), StreamPlayerClient.iosRecent)
         XCTAssertEqual(StreamPlayerClient.forStreamURL(gv("IOS", "20.1")), StreamPlayerClient.ios)
+        XCTAssertEqual(StreamPlayerClient.forStreamURL(gv("IOS_PRODUCER", "0.147.945")), StreamPlayerClient.iosProducer)
         XCTAssertEqual(StreamPlayerClient.forStreamURL(gv("ANDROID_VR", "1.43.32")), StreamPlayerClient.androidVRLegacy)
         XCTAssertEqual(StreamPlayerClient.forStreamURL(gv("ANDROID_VR", "1.65.10")), StreamPlayerClient.androidVR)
         XCTAssertEqual(StreamPlayerClient.forStreamURL(gv("ANDROID_MUSIC")), StreamPlayerClient.androidMusic)
@@ -75,8 +76,11 @@ final class PlayerClientRangeTests: XCTestCase {
     func testCatalogProfilesDressMediaFetchesAsThemselves() {
         XCTAssertEqual(StreamClientProfile.visionOS.mediaHeaders["User-Agent"], StreamPlayerClient.visionOSUserAgent)
         XCTAssertEqual(StreamClientProfile.androidVR.mediaHeaders, StreamPlayerClient.androidVR.mediaHeaders)
+        XCTAssertEqual(StreamClientProfile.iosProducer.mediaHeaders, StreamPlayerClient.iosProducer.mediaHeaders)
         XCTAssertEqual(StreamClientProfile.webRemix.mediaHeaders["Origin"], "https://music.youtube.com")
-        XCTAssertEqual(StreamClientProfile.defaultCatalog.map(\.id), ["visionos", "web_embedded", "android_vr", "web_remix", "tv_simply", "mweb"])
+        XCTAssertEqual(StreamClientProfile.defaultCatalog.map(\.id), [
+            "visionos", "ios_producer", "web_embedded", "android_vr", "web_remix", "tv_simply", "mweb",
+        ])
         XCTAssertEqual(StreamClientProfile.webEmbedded.mediaHeaders["Origin"], "https://www.youtube.com")
     }
 }
