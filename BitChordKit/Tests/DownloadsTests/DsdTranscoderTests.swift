@@ -83,6 +83,16 @@ final class DsdTranscoderTests: XCTestCase {
         XCTAssertEqual(file.tags.artist, "Synth")
     }
 
+    func testATagSaidToBePastTheEndOfTheFileIsLeftOut() throws {
+        let url = directory.appending(path: "hurt.dsf")
+        var bytes = dsf(modulated(seconds: 0.1, amplitude: 0.5, channels: 2), id3: id3(title: "Tone", artist: "Synth"))
+        bytes.replaceSubrange(20..<28, with: Data(repeating: 0xFF, count: 8))
+        try bytes.write(to: url)
+        let file = try DsdTranscoder.read(url)
+        XCTAssertEqual(file.format.sampleCount, 282_240)
+        XCTAssertNil(file.tags.title)
+    }
+
     func testRefusesWhatIsNotDsd() throws {
         let url = directory.appending(path: "fake.dsf")
         try Data("RIFF0000WAVE".utf8).write(to: url)

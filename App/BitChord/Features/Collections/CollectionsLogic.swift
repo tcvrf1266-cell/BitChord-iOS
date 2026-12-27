@@ -191,17 +191,7 @@ enum PlaylistBatchNotice {
 enum DetailText {
     /// "3:45" or "1:02:33" as seconds; 0 for anything that isn't a duration.
     static func seconds(_ text: String?) -> Int {
-        guard let text else { return 0 }
-        var parts: [Int] = []
-        for piece in text.split(separator: ":", omittingEmptySubsequences: false) {
-            guard let value = Int(piece.trimmingCharacters(in: .whitespaces)) else { return 0 }
-            parts.append(value)
-        }
-        switch parts.count {
-        case 2: return parts[0] * 60 + parts[1]
-        case 3: return parts[0] * 3600 + parts[1] * 60 + parts[2]
-        default: return 0
-        }
+        DurationText.millis(from: text) / 1_000
     }
 
     /// Splits the one subtitle a browse row hands over — "Album • Travis Scott • 2023", or just

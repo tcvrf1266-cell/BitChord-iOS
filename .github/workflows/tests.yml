@@ -9,7 +9,19 @@ name: Tests
 on:
   push:
     branches: [main]
+  # Only for what the tests cover, and not while a pull request is a draft (see the job's `if`):
+  # of 218 runs started by pull requests in December 2026 none finished green, 154 were cancelled
+  # by the next push, and the five Macs were busy with them. Drafts get kit-tests.yml, on Linux,
+  # and a run by hand of the classes a change touches.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "App/**"
+      - "BitChordKit/**"
+      - "BitChord.xcworkspace/**"
+      - "Vendor/**"
+      - "scripts/vendor-onnxruntime.sh"
+      - ".github/workflows/tests.yml"
   workflow_dispatch:
     inputs:
       only:
@@ -89,7 +101,7 @@ jobs:
 
   test:
     name: Build and test
-    if: inputs.probe == '' || !inputs.probe
+    if: (inputs.probe == '' || !inputs.probe) && !github.event.pull_request.draft
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 120
     steps:

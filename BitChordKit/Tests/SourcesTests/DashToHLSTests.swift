@@ -138,6 +138,20 @@ final class DashToHLSTests: XCTestCase {
         for (timeline, expected) in hostile {
             XCTAssertEqual(refusal(mpd(timeline)), expected, timeline)
         }
+        // A length no playlist can state, and a byte range whose size is past what Int64 holds.
+        func list(duration: String, range: String) -> Data {
+            Data("""
+            <MPD type="static" mediaPresentationDuration="PT10S"><Period><AdaptationSet contentType="audio" mimeType="audio/mp4">
+            <Representation id="a" codecs="mp4a.40.2" bandwidth="128000"><BaseURL>a.mp4</BaseURL><SegmentList duration="\(duration)">
+            <SegmentURL mediaRange="\(range)"/></SegmentList></Representation></AdaptationSet></Period></MPD>
+            """.utf8)
+        }
+        for duration in ["1e999", "1e300", "nan", "-5"] {
+            XCTAssertEqual(refusal(list(duration: duration, range: "0-99")), .unsupported("segment duration out of range"), duration)
+        }
+        XCTAssertEqual(refusal(mpd(#"<S t="0" d="1e200"/>"#)), .unsupported("segment duration out of range"))
+        let whole = try XCTUnwrap(DashManifest.parse(list(duration: "10", range: "0-9223372036854775807"), url: url).tracks.first)
+        XCTAssertFalse(DashToHLS.playlist(for: whole).contains("BYTERANGE"), "an unreadable range is no range")
         // A padding width over 20 is refused, not clamped to a URL the server doesn't publish.
         for width in ["21", "99999999", "99999999999999999999999"] {
             XCTAssertEqual(refusal(mpd(#"<S d="1000"/>"#, media: "seg-$Number%0\(width)d$.m4s")), .unsupported("padding width over 20"), width)

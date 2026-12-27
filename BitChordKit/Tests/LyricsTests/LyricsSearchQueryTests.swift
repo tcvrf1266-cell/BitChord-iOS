@@ -96,6 +96,7 @@ final class LyricsSourceSettingsTests: XCTestCase {
             XCTAssertFalse(source.detail.isEmpty)
         }
         XCTAssertTrue(LyricsSource.biniLyrics.wordSynced)
-        XCTAssertFalse(LyricsSource.lrcLib.wordSynced)
+        XCTAssertTrue(LyricsSource.lrcLib.wordSynced, "word timings where somebody published them")
+        XCTAssertFalse(LyricsSource.kuGou.wordSynced)
     }
 }

@@ -69,7 +69,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(s.lyricsOffsetMs, 0)
         XCTAssertEqual(s.translationLanguage, "")
         XCTAssertEqual(s.lyricsSources, Set(LyricsSource.allCases))
-        XCTAssertEqual(s.lyricsSourceOrder, LyricsSource.allCases)
+        XCTAssertEqual(s.lyricsSourceOrder, LyricsSource.offered)
         XCTAssertFalse(s.prioritizeSyllableSync)
         XCTAssertEqual(s.paxSenixApiKey, "")
         XCTAssertTrue(s.replayGenres)
@@ -166,7 +166,7 @@ final class AppSettingsTests: XCTestCase {
         s.lyricsOffsetMs = 500
         s.translationLanguage = "es"
         s.lyricsSources = [.lrcLib, .genius]
-        s.lyricsSourceOrder = [.genius] + LyricsSource.allCases.filter { $0 != .genius }
+        s.lyricsSourceOrder = [.genius] + LyricsSource.offered.filter { $0 != .genius }
         s.prioritizeSyllableSync = true
         s.setPaxSenixApiKey("key")
         s.replayGenres = false
@@ -262,7 +262,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(r.translationLanguage, "es")
         XCTAssertEqual(r.lyricsSources, [.lrcLib, .genius])
         XCTAssertEqual(r.lyricsSourceOrder.first, .genius)
-        XCTAssertEqual(r.lyricsSourceOrder.count, LyricsSource.allCases.count)
+        XCTAssertEqual(r.lyricsSourceOrder.count, LyricsSource.offered.count)
         XCTAssertTrue(r.prioritizeSyllableSync)
         XCTAssertEqual(r.paxSenixApiKey, "key")
         XCTAssertFalse(r.replayGenres)
@@ -460,14 +460,17 @@ final class AppSettingsTests: XCTestCase {
 
     // MARK: Pins and sorts
 
-    func testPinningIsCappedAtFiveAndRefusesRatherThanEvicts() {
+    func testPinningIsCappedAndRefusesRatherThanEvicts() {
         let s = makeSettings()
-        for index in 1...5 { XCTAssertTrue(s.togglePinnedPlaylist("VLPL\(index)")) }
-        XCTAssertFalse(s.togglePinnedPlaylist("VLPL6"), "a sixth pin is refused")
-        XCTAssertEqual(s.pinnedPlaylists, (1...5).map { "VLPL\($0)" }, "pin order is kept")
+        let cap = AppSettings.maxPinnedPlaylists
+        let all = (1...cap).map { "VLPL\($0)" }
+        for id in all { XCTAssertTrue(s.togglePinnedPlaylist(id)) }
+        XCTAssertFalse(s.togglePinnedPlaylist("VLPL\(cap + 1)"), "a pin past the cap is refused")
+        XCTAssertEqual(s.pinnedPlaylists, all, "pin order is kept")
         XCTAssertFalse(s.togglePinnedPlaylist("VLPL3"), "toggling a pinned one unpins it")
-        XCTAssertEqual(s.pinnedPlaylists, ["VLPL1", "VLPL2", "VLPL4", "VLPL5"])
-        XCTAssertEqual(makeSettings().pinnedPlaylists, ["VLPL1", "VLPL2", "VLPL4", "VLPL5"])
+        let left = all.filter { $0 != "VLPL3" }
+        XCTAssertEqual(s.pinnedPlaylists, left)
+        XCTAssertEqual(makeSettings().pinnedPlaylists, left)
     }
 
     func testDetailSortsReadAndroidsEncoding() {
@@ -477,9 +480,9 @@ final class AppSettingsTests: XCTestCase {
 
     // MARK: Lyrics sources
 
-    func testLyricsSourcesDefaultToAllInDeclarationOrder() {
+    func testLyricsSourcesDefaultToEveryOfferedOneInDeclarationOrder() {
         let s = makeSettings()
-        XCTAssertEqual(s.enabledLyricsSourcesInOrder, LyricsSource.allCases)
+        XCTAssertEqual(s.enabledLyricsSourcesInOrder, LyricsSource.offered)
         s.syncedLyrics = false
         XCTAssertTrue(s.enabledLyricsSourcesInOrder.isEmpty)
     }
@@ -504,8 +507,8 @@ final class AppSettingsTests: XCTestCase {
         defaults.set("GENIUS,GONE_PROVIDER,LRCLIB", forKey: "lyrics_source_order")
         let order = makeSettings().lyricsSourceOrder
         XCTAssertEqual(Array(order.prefix(2)), [.genius, .lrcLib])
-        XCTAssertEqual(order.count, LyricsSource.allCases.count)
-        XCTAssertEqual(Array(order.dropFirst(2)), LyricsSource.allCases.filter { $0 != .genius && $0 != .lrcLib })
+        XCTAssertEqual(order.count, LyricsSource.offered.count)
+        XCTAssertEqual(Array(order.dropFirst(2)), LyricsSource.offered.filter { $0 != .genius && $0 != .lrcLib })
     }
 
     func testResettingLyricsSourcesLeavesSyncedLyricsAlone() {
@@ -516,7 +519,7 @@ final class AppSettingsTests: XCTestCase {
         s.prioritizeSyllableSync = true
         s.resetLyricsSourceSettings()
         XCTAssertEqual(s.lyricsSources, Set(LyricsSource.allCases))
-        XCTAssertEqual(s.lyricsSourceOrder, LyricsSource.allCases)
+        XCTAssertEqual(s.lyricsSourceOrder, LyricsSource.offered)
         XCTAssertFalse(s.prioritizeSyllableSync)
         XCTAssertFalse(s.syncedLyrics)
     }

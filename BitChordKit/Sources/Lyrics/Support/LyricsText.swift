@@ -187,11 +187,13 @@ func kDouble(_ text: String) -> Double? {
     return value
 }
 
-/// Kotlin's `Double.toLong()`: truncation toward zero, saturating at the bounds.
+/// Past any time, length or id a provider means. Their numbers stop here rather than at Int's own
+/// bounds, so that the sums made with them afterwards can't overflow, which traps in Swift.
+let providerNumberLimit = 1_000_000_000_000_000
+
+/// Kotlin's `Double.toLong()`: truncation toward zero, saturating at ``providerNumberLimit``.
 @inline(__always)
 func kLong(_ value: Double) -> Int {
     if value.isNaN { return 0 }
-    if value >= Double(Int.max) { return Int.max }
-    if value <= Double(Int.min) { return Int.min }
-    return Int(value)
+    return Int(kClamp(value, -Double(providerNumberLimit), Double(providerNumberLimit)))
 }

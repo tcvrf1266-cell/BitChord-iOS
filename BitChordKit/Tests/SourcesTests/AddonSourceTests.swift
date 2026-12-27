@@ -377,14 +377,19 @@ final class AddonSourceTests: XCTestCase {
         XCTAssertNil(server.query("atmos", of: "/stream/t1"))
     }
 
-    func testADeclaredAtmosDefaultIsNotOverriddenByTheHint() async throws {
-        server.route("/manifest.json", .json("""
-        {"id":"a","name":"A","resources":["search","stream","settings"],
-         "settings":[{"key":"atmos","type":"select","default":"only","options":[{"value":"only"},{"value":"auto"},{"value":"off"}]}]}
-        """))
-        server.route("/stream/t1", .json(#"{"url":"https://cdn.test/a.flac","codec":"flac"}"#))
-        _ = try await source().stream(trackId: "t1", tier: .lossless)
-        XCTAssertEqual(server.query("atmos", of: "/stream/t1"), "only")
+    /// `auto` is asked for where the add-on offers it, whatever its own default: it still answers
+    /// stereo where there is no Atmos mix. An add-on that offers no `auto` keeps what it declared.
+    func testAnAddonsOwnAtmosSettingIsAskedForAutoOnlyWhereItOffersIt() async throws {
+        func manifest(default value: String, options: [String]) -> String {
+            let options = options.map { #"{"value":"\#($0)"}"# }.joined(separator: ",")
+            return #"{"id":"a","name":"A","resources":["search","stream","settings"],"settings":[{"key":"atmos","type":"select","default":"\#(value)","options":[\#(options)]}]}"#
+        }
+        for (value, options, sent) in [("only", ["only", "auto", "off"], "auto"), ("off", ["on", "off"], "off")] {
+            server.route("/manifest.json", .json(manifest(default: value, options: options)))
+            server.route("/stream/\(value)", .json(#"{"url":"https://cdn.test/a.flac","codec":"flac"}"#))
+            _ = try await source().stream(trackId: value, tier: .lossless)
+            XCTAssertEqual(server.query("atmos", of: "/stream/\(value)"), sent, "default \(value), options \(options)")
+        }
     }
 
     /// A server answering `?atmos=auto` the way the spec describes: the immersive mix when asked,

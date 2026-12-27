@@ -582,6 +582,11 @@ final class SyncedLyricsPanelTests: XCTestCase {
         let after = "Back again now"
         let below = [after, "And on we go"]
         var jumps: [String] = []
+        var steps = 0
+        // Whether the screen shows words in the row whose top is `top`.
+        func words(at top: CGFloat) -> Bool {
+            host.view.drawnBounds(in: CGRect(x: 0, y: top, width: 393, height: 50), afterScreenUpdates: false) { red, _, _ in red > 150 } != nil
+        }
         // Plays from `from` to `to`, noting a row below the break that moves faster than the
         // page's glide. The limit is per elapsed time, not per runner frame, so a loaded runner
         // does not turn one sparse sample into a false jump.
@@ -591,13 +596,23 @@ final class SyncedLyricsPanelTests: XCTestCase {
             while clock.positionMs < to {
                 RunLoop.main.run(until: Date().addingTimeInterval(0.008))
                 // A row's layer seen before its first commit reads as the window's origin: skipped.
-                let tops = below.compactMap { host.lyricsVoice($0)?.drawnTopInWindow }.filter { abs($0) > 0.5 }
+                var tops = below.compactMap { host.lyricsVoice($0)?.drawnTopInWindow }.filter { abs($0) > 0.5 }
                 let now = Date()
                 guard tops.count == below.count else { last = nil; continue }
                 if let last {
+                    steps += 1
                     let maximumTravel = CGFloat(1_400 * now.timeIntervalSince(last.at) + 8)
-                    for ((text, was), top) in zip(zip(below, last.tops), tops) where abs(top - was) > maximumTravel {
-                        jumps.append("\(text) \(Int(was - 120)) to \(Int(top - 120)) at \(clock.positionMs) ms")
+                    for (index, text) in below.enumerated() {
+                        let was = last.tops[index], top = tops[index]
+                        guard abs(top - was) > maximumTravel else { continue }
+                        // SwiftUI rebuilds the layers around a row when an effect on it ends, and until
+                        // they are drawn the row's own measures from its container. The screen is what
+                        // counts: words still where they were, and none at the new place, haven't jumped.
+                        if words(at: was), !words(at: top) {
+                            tops[index] = was
+                        } else {
+                            jumps.append("\(text) \(Int(was - 120)) to \(Int(top - 120)) at \(clock.positionMs) ms")
+                        }
                     }
                 }
                 last = (tops, now)
@@ -607,6 +622,7 @@ final class SyncedLyricsPanelTests: XCTestCase {
         uiSnapshot(host, "lyrics-break-open")
         play(from: 6_900, to: 8_300)    // and off it, onto the line after it
         clock.report(positionMs: 8_300, isPlaying: false)
+        XCTAssertGreaterThan(steps, 20, "the rows were on screen to be measured")
         XCTAssertEqual(jumps, [], "the rows below the dots moved with the page, not in one frame")
 
         var rested = 0

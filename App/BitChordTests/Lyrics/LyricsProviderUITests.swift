@@ -4,7 +4,7 @@ import SwiftUI
 import XCTest
 @testable import BitChord
 
-/// PORTING.md "Lyrics providers": 16 providers the listener turns on or off and reorders, and a
+/// PORTING.md "Lyrics providers": the providers the listener turns on or off and reorders, and a
 /// picker to choose one for the current track.
 @MainActor
 final class LyricsProviderUITests: XCTestCase {
@@ -32,7 +32,6 @@ final class LyricsProviderUITests: XCTestCase {
     }
 
     func testTheLastSourceStandingCantBeUntickedAndOrderIsIndependent() {
-        XCTAssertEqual(LyricsSource.allCases.count, 16)
         XCTAssertNil(LyricsSourceSelection.toggling(.genius, in: [.genius]))
         XCTAssertFalse(LyricsSourceSelection.isToggleable(.genius, in: [.genius]))
         XCTAssertTrue(LyricsSourceSelection.isToggleable(.lrcLib, in: [.genius]))
@@ -42,9 +41,9 @@ final class LyricsProviderUITests: XCTestCase {
         let order = LyricsSourceSelection.moving(settings.lyricsSourceOrder, from: IndexSet(integer: 0), to: 3)
         settings.lyricsSourceOrder = order
         XCTAssertEqual(settings.lyricsSourceOrder[2], .biniLyrics)
-        XCTAssertEqual(Set(settings.lyricsSourceOrder), Set(LyricsSource.allCases), "still every source")
+        XCTAssertEqual(Set(settings.lyricsSourceOrder), Set(LyricsSource.offered), "still every source")
         settings.resetLyricsSourceSettings()
-        XCTAssertEqual(settings.lyricsSourceOrder, LyricsSource.allCases)
+        XCTAssertEqual(settings.lyricsSourceOrder, LyricsSource.offered)
     }
 
     func testProviderRowsSayWhereEachSourceStands() {
@@ -58,7 +57,7 @@ final class LyricsProviderUITests: XCTestCase {
         XCTAssertEqual(found.status, L10n.lyricsProviderFound)
 
         let missing = LyricsProviderRowState(source: .kuGou, state: .notFound, current: false)
-        XCTAssertFalse(missing.enabled, "a miss can't be asked twice")
+        XCTAssertTrue(missing.enabled, "picking a miss asks it again")
         XCTAssertEqual(missing.mark, .cross)
 
         let running = LyricsProviderRowState(source: .paxSenix, state: .fetching, current: false)
@@ -67,7 +66,9 @@ final class LyricsProviderUITests: XCTestCase {
         XCTAssertEqual(LyricsProviderRowState(source: .genius, state: .notFetched, current: false).mark, .search)
 
         XCTAssertEqual(LyricsProviderRowState.orderedSources([.genius, .lrcLib]).prefix(2), [.genius, .lrcLib])
-        XCTAssertEqual(LyricsProviderRowState.orderedSources([.genius]).count, 16)
+        let withdrawn = LyricsProviderRowState.orderedSources([.musixmatch, .genius])
+        XCTAssertEqual(withdrawn.count, LyricsSource.offered.count)
+        XCTAssertFalse(withdrawn.contains(.musixmatch), "a source withdrawn since the order was saved is not listed")
     }
 
     func testPickingAFoundProviderSwitchesTheLyrics() async {

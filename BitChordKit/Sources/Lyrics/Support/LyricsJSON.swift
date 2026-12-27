@@ -70,8 +70,9 @@ indirect enum LyricsJSON: Sendable, Equatable {
         }
     }
 
-    /// `longOrNull`: the content as a whole number, from a number *or* a numeric string.
-    var long: Int? { content.flatMap { Int($0) } }
+    /// `longOrNull`: the content as a whole number, from a number *or* a numeric string, within
+    /// ``providerNumberLimit``.
+    var long: Int? { content.flatMap { Int($0) }.map { kClamp($0, -providerNumberLimit, providerNumberLimit) } }
 
     /// `doubleOrNull`.
     var double: Double? { content.flatMap { Double($0) } }

@@ -115,10 +115,6 @@ final class AppRouter {
         return window?.rootViewController?.presentedViewController != nil
     }
 
-    func popToRoot() {
-        paths[selectedTab] = []
-    }
-
     /// The page "Playing from" goes back to (MainActivity's `onOpenPlaybackSource`).
     func openPlaybackSource(_ source: QueueSource) {
         nowPlaying.close()

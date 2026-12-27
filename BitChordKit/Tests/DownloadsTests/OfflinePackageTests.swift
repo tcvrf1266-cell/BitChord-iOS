@@ -79,6 +79,14 @@ final class OfflineDashManifestTests: XCTestCase {
         XCTAssertEqual(refusal(manifest.replacingOccurrences(of: "$Number$", with: "$Time$")),
                        "Unsupported DASH media template")
         XCTAssertEqual(refusal("<MPD><Period></Period></MPD>"), "DASH manifest has no segment template")
+        // Numbers no song has, which once ended the app.
+        XCTAssertTrue(manifest.contains(#"r="56""#) && manifest.contains(#"startNumber="1""#))
+        XCTAssertEqual(refusal(manifest.replacingOccurrences(of: #"r="56""#, with: #"r="9223372036854775807""#)),
+                       "DASH manifest has too many segments")
+        XCTAssertEqual(refusal(manifest.replacingOccurrences(of: #"startNumber="1""#, with: #"startNumber="9223372036854775807""#)),
+                       "Unsupported DASH start number")
+        XCTAssertEqual(refusal(#"<MPD mediaPresentationDuration="PT99999999999999999999S"><SegmentTemplate duration="1" initialization="i" media="$Number$"/></MPD>"#),
+                       "DASH manifest has too many segments")
     }
 }
 

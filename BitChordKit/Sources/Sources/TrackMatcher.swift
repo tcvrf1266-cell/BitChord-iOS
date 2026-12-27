@@ -558,14 +558,8 @@ public enum TrackMatcher {
 
     /// "3:45" or "1:02:03" as whole seconds; nil for anything else (and for zero).
     public static func secondsOf(_ text: String?) -> Int? {
-        guard let parts = text?.trimmingCharacters(in: .whitespaces).split(separator: ":", omittingEmptySubsequences: false),
-              (2...3).contains(parts.count) else { return nil }
-        var total = 0
-        for part in parts {
-            guard let number = Int(part.trimmingCharacters(in: .whitespaces)) else { return nil }
-            total = total * 60 + number
-        }
-        return total > 0 ? total : nil
+        let seconds = DurationText.millis(from: text) / 1_000
+        return seconds > 0 ? seconds : nil
     }
 
     /// "M:SS" for a runtime in seconds, as sources fill in `durationText`.
