@@ -133,6 +133,9 @@ final class KaraokeStemJob {
     }
 
     /// The downloaded model when it is there and there is room for it, else the bundled one.
+    ///
+    /// Always two threads: on one, the high-quality model took an iPhone 14 Pro 9 to 10 s for a
+    /// window, against 2.5 to 3, and about twice the processor time (log of 2.0.214).
     private static func makeSeparator() -> KaraokeSeparator {
         guard let model = KaraokeVoiceModel.installedURL() else { return KaraokeSeparator(threads: 2) }
         #if !targetEnvironment(simulator)
@@ -476,13 +479,6 @@ final class KaraokeStemJob {
             }
             resting = false
 
-            // Less power once the voice is well ahead, sooner on a phone that is warm or saving it.
-            let readyEnd = buffer.readyEnd(from: Int(playhead * sampleRate))
-            let process = ProcessInfo.processInfo
-            let threads = pace.chooseThreads(reserve: readyEnd >= buffer.frameCount ? .infinity : Double(readyEnd) / sampleRate - playhead,
-                                             strained: process.isLowPowerModeEnabled || process.thermalState != .nominal)
-            separator.threads = threads
-
             let clock = Date()
             let cpuBefore = processCPUSeconds()
             let voiceModel = separator
@@ -520,8 +516,8 @@ final class KaraokeStemJob {
                 let position = max(0, min(job?.engine.position ?? 0, duration))
                 return Double(buffer.readyEnd(from: Int(position * sampleRate))) / sampleRate - position
             }
-            DebugLog.i("Karaoke", String(format: "karaoke: voice ready %.0f–%.0f s (window %d in %.2f s, app CPU %.2f s, %.0f Hz, %.0f s ahead, read in %.2f s, threads %d)",
-                                         start, end, windows, wall, cpu, sampleRate, max(reserve, 0), reading, threads))
+            DebugLog.i("Karaoke", String(format: "karaoke: voice ready %.0f–%.0f s (window %d in %.2f s, app CPU %.2f s, %.0f Hz, %.0f s ahead, read in %.2f s)",
+                                         start, end, windows, wall, cpu, sampleRate, max(reserve, 0), reading))
             // What the large model costs this iPhone, once it is loaded and working.
             if high, windows <= 2 {
                 let peak = AppHealthMonitor.peakFootprintBytes().map(AppHealthMonitor.megabytes) ?? "unknown"
