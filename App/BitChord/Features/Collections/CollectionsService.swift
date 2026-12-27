@@ -23,7 +23,7 @@ protocol CollectionsService: AnyObject {
     /// Finishes seeding Liked Music's later pages into LikeState.
     func syncLikedMusic(from token: String) async
     func userPlaylists() async throws -> [UserPlaylist]
-    func history() async throws -> [Song]
+    func historyDays() async throws -> [HistoryDay]
 
     func browseSongs(_ browseId: String) async throws -> YTMusicRepository.SongPage
     func moreSongs(_ token: String) async throws -> YTMusicRepository.SongPage
@@ -116,7 +116,7 @@ final class LiveCollectionsService: CollectionsService {
     func library() async throws -> LibraryPage { try await repository.library() }
     func syncLikedMusic(from token: String) async { await repository.syncLikedMusic(from: token) }
     func userPlaylists() async throws -> [UserPlaylist] { try await repository.userPlaylists() }
-    func history() async throws -> [Song] { try await repository.history() }
+    func historyDays() async throws -> [HistoryDay] { try await repository.historyDays() }
     func browseSongs(_ browseId: String) async throws -> YTMusicRepository.SongPage { try await repository.browseSongs(browseId: browseId) }
     func moreSongs(_ token: String) async throws -> YTMusicRepository.SongPage { try await repository.moreSongs(token: token) }
     func artistPage(_ browseId: String) async throws -> ArtistPage { try await repository.artistPage(browseId: browseId) }

@@ -177,6 +177,15 @@ final class QueuePanelTests: XCTestCase {
         XCTAssertFalse(player.sections.canClearUserQueue)
     }
 
+    /// A playlist takes each YouTube song of the queue once, in order; a file from Files stays out.
+    func testSavingTheQueueKeepsItsYouTubeSongsOnceAndInOrder() {
+        let songs = ["aaaaaaaaaaa", "local:holiday.flac", "bbbbbbbbbbb", "aaaaaaaaaaa"].map {
+            Song(videoId: $0, title: $0, artist: "Someone", thumbnailUrl: nil)
+        }
+        XCTAssertEqual(QueuePanel.savableSongs(songs).map(\.videoId), ["aaaaaaaaaaa", "bbbbbbbbbbb"])
+        XCTAssertTrue(QueuePanel.savableSongs([]).isEmpty)
+    }
+
     func testThePanelRendersItsSections() async throws {
         let harness = PlayerHarness(test: self)
         let app = makeNowPlayingApp(settings: harness.settings)

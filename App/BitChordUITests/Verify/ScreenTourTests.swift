@@ -91,6 +91,35 @@ final class ScreenTourTests: XCTestCase {
         }
     }
 
+    /// The history under its days and searched, and the recent searches cleared by one tap.
+    func testHistoryAndUndo() {
+        let app = tour(["-collectionsDemo"])
+        settle(3)
+        visit(app, "history", "26-history")
+        let find = app.textFields["history.search"]
+        if find.waitForExistence(timeout: 5) {
+            find.tap()
+            find.typeText("one more")
+            settle(1)
+            capture(app, "26-history-search")
+        }
+        let search = tab(app, 4)
+        guard search.waitForExistence(timeout: 5), search.isHittable else { return }
+        search.tap()
+        let field = app.textFields["search.field"]
+        guard field.waitForExistence(timeout: 10) else { return }
+        field.tap()
+        field.typeText("pino daniele\n")
+        settle(5)
+        field.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 14))
+        let clear = element(app, "search.clearHistory")
+        guard clear.waitForExistence(timeout: 5) else { return capture(app, "27-recent-searches") }
+        clear.tap()
+        settle(1)
+        capture(app, "27-recent-searches-cleared")
+    }
+
     // MARK: - Settings
 
     func testSettings() {

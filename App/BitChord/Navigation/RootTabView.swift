@@ -311,6 +311,9 @@ struct SheetDestination: View {
         case .playlistPicker(let songs):
             PlaylistPickerSheet(songs: songs)
                 .presentationDetents([.medium, .large])
+        case .saveAsPlaylist(let songs):
+            PlaylistPickerSheet(songs: songs, creating: true)
+                .presentationDetents([.medium, .large])
         case .reorderPlaylist(let item):
             PlaylistReorderSheet(item: item)
         case .downloadManager:

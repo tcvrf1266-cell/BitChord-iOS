@@ -28,6 +28,8 @@ final class FakeCollectionsService: CollectionsService {
     var libraryPage = LibraryPage(likedSongs: [], librarySongs: [], shelves: [])
     var playlists: [UserPlaylist] = []
     var historySongs: [Song] = []
+    /// The history's days; `historySongs` alone is a history without headings.
+    var historyDaysFound: [HistoryDay]?
     /// Album and playlist pages by browse id; `continuations` hands out the pages after the first.
     var songPages: [String: YTMusicRepository.SongPage] = [:]
     var continuations: [String: YTMusicRepository.SongPage] = [:]
@@ -103,7 +105,10 @@ final class FakeCollectionsService: CollectionsService {
         playlistWaits = []
         waits.forEach { $0.resume() }
     }
-    func history() async throws -> [Song] { calls.append("history"); return historySongs }
+    func historyDays() async throws -> [HistoryDay] {
+        calls.append("history")
+        return historyDaysFound ?? (historySongs.isEmpty ? [] : [HistoryDay(title: "", songs: historySongs)])
+    }
 
     func browseSongs(_ browseId: String) async throws -> YTMusicRepository.SongPage {
         calls.append("browse:\(browseId)")

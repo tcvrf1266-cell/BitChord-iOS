@@ -3987,4 +3987,10 @@ enum L10n {
     static func connectPlayingHereNow(_ a1: String) -> String { String(format: tr("connect_playing_here_now"), locale: LanguageBundle.locale, a1) }
     /// %1$@ can't play on %2$@ and was skipped
     static func connectPassedOver(_ a1: String, _ a2: String) -> String { String(format: tr("connect_passed_over"), locale: LanguageBundle.locale, a1, a2) }
+    /// Save the queue as a playlist
+    static var saveQueueAsPlaylist: String { tr("save_queue_as_playlist") }
+    /// Recent searches cleared
+    static var recentSearchesCleared: String { tr("recent_searches_cleared") }
+    /// Find a song or artist
+    static var findInHistory: String { tr("find_in_history") }
 }

@@ -904,13 +904,13 @@ final class CollectionsStore {
 
     // MARK: - History
 
-    private(set) var history: LoadState<[Song]> = .loading
+    private(set) var history: LoadState<[HistoryDay]> = .loading
 
     /// Removes one listen from the account's history (Android 1.9): gone from the page at once, and
     /// the page reloads if YouTube Music refuses.
     func removeFromHistory(_ song: Song, token: String) async {
-        if case .success(let songs) = history {
-            let remaining = songs.filter { $0.feedbackToken != token }
+        if case .success(let days) = history {
+            let remaining = days.keeping { $0.feedbackToken != token }
             history = remaining.isEmpty ? .error(L10n.historyEmpty) : .success(remaining)
         }
         do {
@@ -931,10 +931,10 @@ final class CollectionsStore {
         }
         let listener = service.listenerKey
         history = .loading
-        let next: LoadState<[Song]>
+        let next: LoadState<[HistoryDay]>
         do {
-            let songs = try await service.history()
-            next = songs.isEmpty ? .error(L10n.historyEmpty) : .success(songs)
+            let days = try await service.historyDays()
+            next = days.isEmpty ? .error(L10n.historyEmpty) : .success(days)
         } catch is CancellationError {
             return
         } catch {
