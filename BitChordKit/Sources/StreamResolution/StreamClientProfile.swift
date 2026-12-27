@@ -1,3 +1,4 @@
+import BitChordCore
 import Foundation
 
 /// One identity the resolver can ask YouTube's `player` endpoint as, and everything the request
@@ -11,10 +12,10 @@ public struct StreamClientProfile: Sendable, Hashable, Identifiable {
     /// Catalog id; what exclusions and the walk's skip set key on.
     public let id: String
     public let clientName: String
-    public let clientVersion: String
+    public private(set) var clientVersion: String
     /// The numeric `X-YouTube-Client-Name`.
     public let clientNameId: String
-    public let userAgent: String
+    public private(set) var userAgent: String
     /// Host the `player` request goes to.
     public let endpointHost: String
     /// Browser-shaped clients send an Origin/Referer; app clients must not.
@@ -229,4 +230,22 @@ public struct StreamClientProfile: Sendable, Hashable, Identifiable {
     public static let defaultCatalog: [StreamClientProfile] = [
         .visionOS, .iosProducer, .webEmbedded, .androidVR, .webRemix, .tvSimply, .mweb,
     ]
+
+    /// The default walk with the identities in `wanted` first, in that order and with their version
+    /// where it is newer than the built-in one. The others follow as they were, so none is ever lost;
+    /// an id the app doesn't know, or named again, counts for nothing.
+    public static func catalog(_ wanted: [RemoteValues.StreamClient]) -> [StreamClientProfile] {
+        var rest = defaultCatalog
+        var walk: [StreamClientProfile] = []
+        for entry in wanted {
+            guard let index = rest.firstIndex(where: { $0.id == entry.id }) else { continue }
+            var profile = rest.remove(at: index)
+            if let version = entry.version, version.isNewerVersion(than: profile.clientVersion) {
+                profile.userAgent = profile.userAgent.replacingOccurrences(of: profile.clientVersion, with: version)
+                profile.clientVersion = version
+            }
+            walk.append(profile)
+        }
+        return walk + rest
+    }
 }
