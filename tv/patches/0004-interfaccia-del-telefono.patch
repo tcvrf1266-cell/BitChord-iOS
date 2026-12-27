@@ -23668,10 +23668,10 @@ index 0000000..63a2896
 +    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
 new file mode 100644
-index 0000000..8d723df
+index 0000000..1d9521b
 --- /dev/null
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
-@@ -0,0 +1,611 @@
+@@ -0,0 +1,614 @@
 +package com.music.bitchord.ui.remote
 +
 +import androidx.compose.foundation.ExperimentalFoundationApi
@@ -23866,8 +23866,11 @@ index 0000000..8d723df
 +    val scope = rememberCoroutineScope()
 +    val slack = with(LocalDensity.current) { 40.dp.toPx() }
 +    val step = LocalWindowInfo.current.containerSize.height / 3f
-+    return focusProperties {
++    // One more group on the way down to the item, which has to remember too.
++    val page = rememberList()
++    return focusRequester(page).focusProperties {
 +        onExit = {
++            runCatching { page.saveFocusedChild() }
 +            val left = scroll.maxValue - scroll.value
 +            if (requestedFocusDirection == FocusDirection.Down && left > slack) {
 +                cancelFocusChange()
@@ -30339,10 +30342,10 @@ index 0000000..9efcbda
 +}
 diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
 new file mode 100644
-index 0000000..4f13457
+index 0000000..c7dc3b2
 --- /dev/null
 +++ b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-@@ -0,0 +1,1085 @@
+@@ -0,0 +1,1112 @@
 +package com.music.bitchord.ui.remote
 +
 +import android.app.Application
@@ -30353,6 +30356,7 @@ index 0000000..4f13457
 +import android.view.View
 +import android.view.ViewGroup
 +import androidx.activity.ComponentActivity
++import androidx.activity.compose.BackHandler
 +import androidx.activity.compose.setContent
 +import androidx.compose.animation.AnimatedContent
 +import androidx.compose.foundation.ScrollState
@@ -30415,6 +30419,7 @@ index 0000000..4f13457
 +import com.music.bitchord.data.settings.AudioQuality
 +import com.music.bitchord.ui.AndroidAppUiHost
 +import com.music.bitchord.ui.AppUi
++import com.music.bitchord.ui.components.AppLanguageDialog
 +import com.music.bitchord.ui.components.BrowseActionsMenu
 +import com.music.bitchord.ui.components.BrowseTarget
 +import com.music.bitchord.ui.components.HeldContextMenu
@@ -30472,6 +30477,7 @@ index 0000000..4f13457
 +    private var held by mutableStateOf<HeldItem?>(null)
 +    private var pinned by mutableStateOf<ShelfItem?>(null)
 +    private var alert by mutableStateOf(false)
++    private var languages by mutableStateOf(false)
 +    private var story by mutableStateOf<Int?>(null)
 +    private var quiz by mutableStateOf(false)
 +    private var storyHeld by mutableStateOf(false)
@@ -30519,6 +30525,7 @@ index 0000000..4f13457
 +        ShadowChoreographer.setPaused(false)
 +        wordsUnderTheLastButtonAreShown()
 +        everySettingHasItsPage(activity)
++        closingAListGoesBackToItsRow(activity)
 +        turningAutomixOnStaysOnAutomix(activity)
 +        theQuizStartsOnSkipAndGoesByAnswers(activity)
 +        holdingOkOnASongStaysOnTheSong()
@@ -30830,6 +30837,25 @@ index 0000000..4f13457
 +            val inside = setOf("field", "ai_accounts_title", "Redo the listening quiz", "Automatic", "System", "Default")
 +            assertEquals("$open", emptyList<String>(), rows.filterNot { row -> row in inside || row.startsWith("?") || named.any { activity.getString(it) == row } })
 +        }
++    }
++
++    /** Android gives the remote to the first thing on the screen when what had it goes away. */
++    private fun closingAListGoesBackToItsRow(activity: ComponentActivity) {
++        page = "home"
++        settle(800)
++        section = null
++        page = "settings-pages"
++        settle(800)
++        intoThePage()
++        for (n in 1..30) if (texts(activity) != "App language") press(DOWN)
++        assertEquals("App language", texts(activity))
++        press(OK)
++        settle(800)
++        assertEquals("English", texts(activity))
++        press(KeyEvent.KEYCODE_BACK)
++        settle(800)
++        assertEquals(false, languages)
++        assertEquals("App language", texts(activity))
 +    }
 +
 +    /** Words under the last button, behind the bars: down shows them, and only then leaves. */
@@ -31149,7 +31175,7 @@ index 0000000..4f13457
 +            RemotePageOpened(page)
 +            RemoteButtonsGone()
 +            Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().remoteTop()) {
-+                if (page == "settings") Box(Modifier.stop("back").size(40.dp).clickable {})
++                if (page.startsWith("settings")) Box(Modifier.stop("back").size(40.dp).clickable {})
 +                if (page == "search") {
 +                    val field = remember { FocusRequester() }
 +                    LaunchedEffect(Unit) { field.requestFocus() }
@@ -31163,7 +31189,7 @@ index 0000000..4f13457
 +                } else {
 +                    Spacer(Modifier.weight(1f))
 +                }
-+                if (page != "settings") Box(Modifier.stop("profile").size(40.dp).clickable {})
++                if (!page.startsWith("settings")) Box(Modifier.stop("profile").size(40.dp).clickable {})
 +            }
 +            Column(Modifier.align(Alignment.BottomCenter).remoteBar()) {
 +                Box(Modifier.remoteAboveTabs().stop("mini").size(300.dp, 40.dp).clickable {})
@@ -31180,6 +31206,10 @@ index 0000000..4f13457
 +                Box(Modifier.stop("accept").clickable {}.size(200.dp, 40.dp))
 +                Box(Modifier.remoteSafe()) { Box(Modifier.stop("cancel").clickable {}.size(200.dp, 40.dp)) }
 +            }
++        }
++        if (languages) {
++            BackHandler { languages = false }
++            AppLanguageDialog(remember { HazeState() }, onDismiss = { languages = false })
 +        }
 +        if (quiz) ListeningQuizCard { quiz = false }
 +        story?.let { card ->
@@ -31251,7 +31281,7 @@ index 0000000..4f13457
 +        onListenTogether = {},
 +        onWearOs = {},
 +        onSpotifyCanvasAuth = {},
-+        onAppLanguage = {},
++        onAppLanguage = { languages = true },
 +        onEditSignatureApi = {},
 +        onConfirmBitPerfect = {},
 +        onConfirmFixedVolume = {},
