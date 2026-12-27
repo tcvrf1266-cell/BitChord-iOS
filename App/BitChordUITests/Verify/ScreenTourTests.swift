@@ -27,7 +27,7 @@ final class ScreenTourTests: XCTestCase {
         settle(2)
         capture(app, "02-home-below")
         for (index, name) in ["03-explore", "04-radio", "05-library", "06-search"].enumerated() {
-            let tab = app.tabBars.buttons.element(boundBy: index + 1)
+            let tab = self.tab(app, index + 1)
             guard tab.waitForExistence(timeout: 5) else { continue }
             tab.tap()
             settle(6)
@@ -49,7 +49,8 @@ final class ScreenTourTests: XCTestCase {
         visit(app, "replay", "13-replay-empty")
         visit(app, "listen-together", "14-party-signed-out")
         visit(app, "account", "15-account-signed-out")
-        app.tabBars.buttons.element(boundBy: 3).tap()
+        let library = self.tab(app, 3)
+        if library.waitForExistence(timeout: 5) { library.tap() }
         settle(4)
         capture(app, "16-signed-out-library")
     }
@@ -218,6 +219,13 @@ final class ScreenTourTests: XCTestCase {
 
     private func tour(_ arguments: [String]) -> XCUIApplication {
         launchForVerify(Self.italian + arguments)
+    }
+
+    /// A tab by its place. An iPad has them in a bar at the top, which is no tab bar to XCTest:
+    /// there they are found by name.
+    private func tab(_ app: XCUIApplication, _ index: Int) -> XCUIElement {
+        if app.tabBars.firstMatch.exists { return app.tabBars.buttons.element(boundBy: index) }
+        return app.buttons[["Home", "Esplora", "Radio", "Libreria", "Cerca"][index]].firstMatch
     }
 
     private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {

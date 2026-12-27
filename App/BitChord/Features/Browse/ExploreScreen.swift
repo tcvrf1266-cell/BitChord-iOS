@@ -126,7 +126,9 @@ struct MoodGenreTile: View {
                 Text(item.title)
                     .font(BrowseFont.title.weight(.bold))
                     .foregroundStyle(.white)
-                    .lineLimit(2)
+                    // One long word shrinks a little rather than break in two ("Allenamen-to").
+                    .lineLimit(item.title.contains(" ") ? 2 : 1)
+                    .minimumScaleFactor(0.75)
                     .multilineTextAlignment(.leading)
                     .padding(.trailing, 48)
                     .padding(12)

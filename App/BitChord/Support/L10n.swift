@@ -2746,6 +2746,20 @@ enum L10n {
     static var partyKicked: String { tr("party_kicked") }
     /// No party with that code.
     static var partyNotFound: String { tr("party_not_found") }
+    /// Lossy
+    static var sourceLabelLossy: String { tr("source_label_lossy") }
+    /// Full catalogue
+    static var sourceLabelFullCatalogue: String { tr("source_label_full_catalogue") }
+    /// High Quality
+    static var sourceLabelHighQuality: String { tr("source_label_high_quality") }
+    /// Original author
+    static var colophonAuthor: String { tr("colophon_author") }
+    /// Website
+    static var colophonWebsite: String { tr("colophon_website") }
+    /// Music from YouTube Music
+    static var colophonBackend: String { tr("colophon_backend") }
+    /// This week, as a page's own line (the chip can be shorter).
+    static var replayThisWeekLabel: String { tr("replay_this_week_label") }
     /// Export to Files
     static var exportToFiles: String { tr("export_to_files") }
     /// Explicit

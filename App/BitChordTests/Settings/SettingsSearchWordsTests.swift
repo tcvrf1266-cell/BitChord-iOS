@@ -1,3 +1,5 @@
+import BitChordCore
+import Sources
 import XCTest
 @testable import BitChord
 
@@ -51,5 +53,23 @@ final class SettingsSearchWordsTests: XCTestCase {
     func testAShortQueryStillSearches() {
         XCTAssertTrue(found("eq").contains(.equalizer))
         XCTAssertTrue(found("3d").contains(.spatialAudio))
+    }
+}
+
+/// Lines of the Settings pages that used to stay in English.
+@MainActor
+final class SettingsItalianLinesTests: XCTestCase {
+    func testWhatASourceOffersIsSaidInItalian() {
+        let saved = LanguageBundle.override
+        defer { LanguageBundle.override = saved }
+        LanguageBundle.override = "it"
+        XCTAssertEqual(SourcesModel.statusLine(SourceConfig(kind: .youtube), health: nil), "Compresso · Catalogo completo · Radio")
+    }
+
+    /// "Configura Spotify Canvas" had its explanation written, and nowhere to read it.
+    func testSpotifyCanvasHasItsExplanation() throws {
+        let info = try XCTUnwrap(SettingsRowID.spotifyCanvas.info)
+        XCTAssertNotNil(info.details)
+        XCTAssertNotNil(info.tip)
     }
 }

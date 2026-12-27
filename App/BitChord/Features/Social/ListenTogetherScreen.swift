@@ -58,6 +58,16 @@ struct ListenTogetherPage: View {
                 }
             }
 
+            // Before the buttons it is about, so it is read before they are tried.
+            if !model.inParty, model.connection == .offline {
+                Section {
+                    Label(L10n.partyServerDown, systemImage: "icloud.slash")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("party.serverDown")
+                }
+            }
+
             if !model.inParty {
                 Section {
                     PartyLanding(avatarUrl: model.myAvatarUrl, enabled: model.canStart && !model.busy,
@@ -69,15 +79,6 @@ struct ListenTogetherPage: View {
                 InAPartySections(model: model, onCopy: copyCode(toast: false))
                 if !model.activity.isEmpty {
                     PartyActivitySection(entries: model.activity)
-                }
-            }
-
-            if !model.inParty, model.connection == .offline {
-                Section {
-                    Label(L10n.partyServerDown, systemImage: "icloud.slash")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("party.serverDown")
                 }
             }
 

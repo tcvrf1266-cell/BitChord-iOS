@@ -120,7 +120,7 @@ enum ReplayText {
     static func label(_ period: ReplayPeriod, today: Date = Date(), calendar: Calendar = .current) -> String {
         switch period {
         case .thisWeek:
-            return L10n.replayThisWeek
+            return L10n.replayThisWeekLabel
         case .thisMonth:
             let formatter = DateFormatter()
             formatter.locale = locale

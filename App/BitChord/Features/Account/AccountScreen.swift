@@ -112,7 +112,7 @@ struct AccountScreen: View {
             }
         }
         .settingsGroupList()
-        .navigationTitle(L10n.accountScrobbling)
+        .navigationTitle(L10n.accountIntegrations)
         .navigationDestination(isPresented: $openingAI) { AIPlaylistAccountsScreen() }
         .navigationBarTitleDisplayMode(.inline)
         .accountAlert($alert) { which in
@@ -236,6 +236,7 @@ struct AccountCard: View {
                     .font(AppTheme.Typeface.titleLarge)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text(Self.subtitle(signedIn: signedIn, account: account))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

@@ -30240,7 +30240,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Play con la coda vuota mescola"
+            "value" : "Se la coda è vuota, mescola la libreria"
           }
         },
         "ja" : {
@@ -80874,7 +80874,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Non hai effettuato l'accesso"
+            "value" : "Accesso non effettuato"
           }
         },
         "ja" : {
@@ -105764,7 +105764,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Questa settimana"
+            "value" : "Settimana"
           }
         },
         "ja" : {
@@ -110908,7 +110908,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Presenza avanzata"
+            "value" : "Stato su Discord"
           }
         },
         "ja" : {
@@ -143627,7 +143627,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Questo mese"
+            "value" : "Mese"
           }
         },
         "ja" : {
@@ -143829,7 +143829,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quest'anno"
+            "value" : "Anno"
           }
         },
         "ja" : {
@@ -162368,6 +162368,209 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Questo Mac"
+          }
+        }
+      }
+    },
+    "source_label_lossy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lossy"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compresso"
+          }
+        }
+      }
+    },
+    "source_label_full_catalogue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full catalogue"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catalogo completo"
+          }
+        }
+      }
+    },
+    "source_label_high_quality" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High Quality"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alta qualità"
+          }
+        }
+      }
+    },
+    "colophon_author" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original author"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autore originale"
+          }
+        }
+      }
+    },
+    "colophon_website" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Website"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sito"
+          }
+        }
+      }
+    },
+    "colophon_backend" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music from YouTube Music"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musica da YouTube Music"
+          }
+        }
+      }
+    },
+    "replay_this_week_label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This week"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa settimana"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Woche"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta semana"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette semaine"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "השבוע"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस हफ़्ते"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minggu ini"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今週"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "W tym tygodniu"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta semana"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На этой неделе"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "สัปดาห์นี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu hafta"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tuần này"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本周"
           }
         }
       }
