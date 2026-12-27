@@ -24,6 +24,8 @@ RAW = "https://raw.githubusercontent.com/ZemerTeam/zemer-cipher/master/library/s
 TITLE, ARTIST, SECONDS, VIDEO = "Bohemian Rhapsody", "Queen", 354, "fJ9rUzIMcZQ"
 PLAYED = "dQw4w9WgXcQ"  # a video YouTube gives data centres too, unlike most songs
 
+PC_CLIENTS = ("VISIONOS", "YTMUSIC", "WEB", "MWEB")  # CLIENT_ORDER in BitChord-PC's resolver.ts
+
 # What was already down when it was last looked at, and why: told, but no alarm. Take the line away
 # when the service is back or the app stops asking it.
 KNOWN = {
@@ -83,10 +85,28 @@ def visitor():
     return urllib.parse.unquote(found.group(1))
 
 
+def remote_values():
+    """remote/youtube.json, which every installed app reads, is one they all can (RemoteValues.swift)."""
+    root = os.path.join(os.path.dirname(__file__), "..")
+    with open(os.path.join(root, "remote", "youtube.json"), encoding="utf-8") as file:
+        raw = file.read()
+    values = json.loads(raw)
+    if values["format"] != 1 or len(raw.encode()) > 16 * 1024:
+        raise Down("le app installate non leggono questa forma di remote/youtube.json")
+    with open(os.path.join(root, "BitChordKit/Sources/StreamResolution/StreamClientProfile.swift"), encoding="utf-8") as file:
+        known = re.findall(r'^ +id: "(\w+)"', file.read(), re.M)
+    wrong = [params for params in values["moods"].values() if not re.fullmatch(r"[A-Za-z0-9_=%-]{8,80}", params)]
+    wrong += [str(client) for client in values.get("streamClients", [])
+              if client["id"] not in known or not re.fullmatch(r"[0-9]+(\.[0-9]+){1,4}", client.get("version", "1.0"))]
+    wrong += [name for name in values.get("pcClients", []) if name not in PC_CLIENTS]
+    if wrong:
+        raise Down(f"in remote/youtube.json le app non accettano {', '.join(wrong)}")
+    return values
+
+
 def moods():
-    """The mood ids the apps carry (remote/youtube.json) are still YouTube Music's."""
-    with open(os.path.join(os.path.dirname(__file__), "..", "remote", "youtube.json"), encoding="utf-8") as file:
-        ours = json.load(file)["moods"]
+    """The mood ids the apps carry are still YouTube Music's."""
+    ours = remote_values()["moods"]
     page = json.loads(text(
         "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false",
         {"context": {"client": {"clientName": "WEB_REMIX", "clientVersion": "1.20260922.09.00", "hl": "en", "gl": "US"}},
@@ -183,6 +203,7 @@ def listenbrainz():
 
 CHECKS = {
     "I nostri file da scaricare": our_files,
+    "I valori letti dalle app (remote/youtube.json)": remote_values,
     "YouTube: identificativo di visitatore": visitor,
     "YouTube Music: umori": moods,
     "YouTube: tabella del lettore": player_script,
