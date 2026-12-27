@@ -43,15 +43,16 @@ enum VoicePlayback {
     }
 
     /// Songs only, the way MainActivity searches for a spoken request (`SearchFilter.SONGS`). Unlike
-    /// Android, an obscure recording YouTube puts first gives way to the well-known one of the same
-    /// title and artist: see ``SongMatch/spokenChoice(for:in:)``.
+    /// Android, the song that is exactly what was asked goes before whatever YouTube put first: see
+    /// ``SongMatch/spokenChoice(for:in:)``.
     static func searchSongs(_ repository: YTMusicRepository) -> SongSearch {
         { query in
             var matches = (try? await repository.songMatches(query: query)) ?? []
             if let choice = SongMatch.spokenChoice(for: query, in: matches), choice > 0 {
                 let first = matches[0], chosen = matches.remove(at: choice)
                 matches.insert(chosen, at: 0)
-                TrackLog.d("Voice", "request '\(query)': \(described(chosen.song)) has \(chosen.plays ?? 0) plays against \(first.plays.map(String.init) ?? "no count") for YouTube's first, \(described(first.song))", about: chosen.song.videoId)
+                func plays(_ match: SongMatch) -> String { match.plays.map { "\($0) plays" } ?? "no count" }
+                TrackLog.d("Voice", "request '\(query)': taking \(described(chosen.song)), \(plays(chosen)), number \(choice + 1) in YouTube's answer, over its first, \(described(first.song)), \(plays(first))", about: chosen.song.videoId)
             }
             return matches.map(\.song)
         }
