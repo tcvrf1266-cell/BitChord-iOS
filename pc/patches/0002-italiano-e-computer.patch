@@ -1283,7 +1283,7 @@ index 6099e88..ed83cc0 100644
          {virtual ? (
            <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
 diff --git a/app/src/components/music/TrackMenu.tsx b/app/src/components/music/TrackMenu.tsx
-index 8deac82..902bd8b 100644
+index 8deac82..fccb880 100644
 --- a/app/src/components/music/TrackMenu.tsx
 +++ b/app/src/components/music/TrackMenu.tsx
 @@ -1,5 +1,5 @@
@@ -1472,7 +1472,7 @@ index 8deac82..902bd8b 100644
 -            {formatLyricsOffset(offsetMs)}
 +            {readout}
            </div>
-+          {own && allMs !== 0 && <p className="type-caption-1 text-secondary">{`Plus ${formatLyricsOffset(allMs)} for all songs`}</p>}
++          {own && allMs !== 0 && <p className="type-caption-1 text-secondary">{`Added to the one for all songs: ${formatLyricsOffset(allMs)}`}</p>}
            <div className="mt-2.5 flex items-center gap-1.5">
              <button
                type="button"
@@ -2983,7 +2983,7 @@ index 99d9194..a8760e4 100644
            id: request.id,
            ok: false,
 diff --git a/app/src/lyrics/offset.test.tsx b/app/src/lyrics/offset.test.tsx
-index fbf7571..d357fea 100644
+index fbf7571..d833cf0 100644
 --- a/app/src/lyrics/offset.test.tsx
 +++ b/app/src/lyrics/offset.test.tsx
 @@ -5,7 +5,9 @@ import { createRoot, type Root } from 'react-dom/client';
@@ -3049,7 +3049,7 @@ index fbf7571..d357fea 100644
 +    const readout = () => document.body.querySelector('[data-testid="lyrics-offset-readout"]')?.textContent;
 +    act(() => button('Lyrics offset').click());
 +    expect(readout()).toBe('+0.00 s');
-+    expect(document.body.textContent).toContain('Plus +0.3 s for all songs');
++    expect(document.body.textContent).toContain('Added to the one for all songs: +0.3 s');
 +    act(() => (document.body.querySelector('button[aria-label="Decrease lyrics offset"]') as HTMLButtonElement).click());
 +    expect(readout()).toBe('-0.05 s');
 +    expect(lyricsDelayMs('a', 'lrclib')).toBe(250);

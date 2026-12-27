@@ -21326,7 +21326,7 @@ index 9d59066..2a49eb9 100644
          onRevealControls = {},
          onHideControls = {},
 diff --git a/sharedUi/src/commonMain/composeResources/values-it/strings.xml b/sharedUi/src/commonMain/composeResources/values-it/strings.xml
-index b57c69c..0381435 100644
+index b57c69c..2bec081 100644
 --- a/sharedUi/src/commonMain/composeResources/values-it/strings.xml
 +++ b/sharedUi/src/commonMain/composeResources/values-it/strings.xml
 @@ -3,12 +3,12 @@
@@ -21408,7 +21408,7 @@ index b57c69c..0381435 100644
 +    <string name="lyrics_offset_reset">Azzera</string>
 +    <string name="lyrics_offset_this_song">Questo brano</string>
 +    <string name="lyrics_offset_all_songs">Tutti i brani</string>
-+    <string name="lyrics_offset_plus_all">Più %1$s di tutti i brani</string>
++    <string name="lyrics_offset_plus_all">Si somma a quello di tutti i brani: %1$s</string>
 +    <string name="lyrics_provider_current">Sorgente attuale</string>
      <string name="lyrics_provider_fetching">Recupero del testo…</string>
      <string name="lyrics_provider_found">Testo trovato · Tocca per usarlo</string>
@@ -21593,7 +21593,7 @@ index b57c69c..0381435 100644
 +    <string name="undo">Annulla</string>
  </resources>
 diff --git a/sharedUi/src/commonMain/composeResources/values/strings.xml b/sharedUi/src/commonMain/composeResources/values/strings.xml
-index 7e20a29..33b0f0b 100644
+index 7e20a29..317b6dc 100644
 --- a/sharedUi/src/commonMain/composeResources/values/strings.xml
 +++ b/sharedUi/src/commonMain/composeResources/values/strings.xml
 @@ -8,6 +8,7 @@
@@ -21610,7 +21610,7 @@ index 7e20a29..33b0f0b 100644
      <string name="lyrics_offset_reset">Reset</string>
 +    <string name="lyrics_offset_this_song">This song</string>
 +    <string name="lyrics_offset_all_songs">All songs</string>
-+    <string name="lyrics_offset_plus_all">Plus %1$s for all songs</string>
++    <string name="lyrics_offset_plus_all">Added to the one for all songs: %1$s</string>
      <string name="lyrics_provider_current">Current provider</string>
      <string name="lyrics_provider_fetching">Fetching lyrics…</string>
      <string name="lyrics_provider_found">Lyrics found · Tap to use</string>
