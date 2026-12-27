@@ -23,7 +23,10 @@ struct TopBarPlacement: Equatable {
 
     /// Android hides every trailing item under Settings and Account & integrations.
     var showsItems: Bool {
-        !path.contains { $0 == .settings || $0 == .account }
+        !path.contains { route in
+            if case .settingsPage = route { return true }
+            return route == .settings || route == .account
+        }
     }
 
     /// History sits left of the photo, and only on Library itself: a history is a record of what
