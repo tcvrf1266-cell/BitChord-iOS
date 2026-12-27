@@ -13,6 +13,8 @@ import SwiftUI
 /// ticked playlist at once.
 struct PlaylistPickerSheet: View {
     let songs: [Song]
+    /// Said out loud when it is done: the queue stays as it was, so nothing else would show it.
+    private let savesQueue: Bool
 
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -24,9 +26,11 @@ struct PlaylistPickerSheet: View {
 
     private var store: CollectionsStore { CollectionsStore.shared(for: model) }
 
-    init(songs: [Song]) {
+    /// `creating` opens on the form with the songs in hand (Save the queue as a playlist).
+    init(songs: [Song], creating: Bool = false) {
         self.songs = songs
-        _creating = State(initialValue: songs.isEmpty)
+        savesQueue = creating
+        _creating = State(initialValue: creating || songs.isEmpty)
     }
 
     var body: some View {
@@ -34,8 +38,16 @@ struct PlaylistPickerSheet: View {
             if creating {
                 NewPlaylistForm(onBack: songs.isEmpty ? nil : { creating = false }) { title, privacy in
                     let seeds = songs
+                    let store = store
+                    let announces = savesQueue
                     close()
-                    Task { await store.createPlaylist(title: title, privacy: privacy, songs: seeds) }
+                    Task {
+                        let made = await store.createPlaylist(title: title, privacy: privacy, songs: seeds)
+                        guard announces else { return }
+                        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        store.notify(made == nil ? L10n.spotifySaveAsPlaylistFailed : L10n.spotifySavedAsPlaylist(name),
+                                     made == nil ? AppSymbol.error : AppSymbol.playlistAdd)
+                    }
                 }
             } else {
                 picker
@@ -72,7 +84,7 @@ struct PlaylistPickerSheet: View {
                         .padding(.vertical, 18)
                 } else {
                     SheetDivider(vertical: 6)
-                    PlaylistSearchField(query: $query)
+                    ListSearchField(prompt: L10n.findAPlaylist, query: $query)
                     let shown = PlaylistFilter.filter(store.playlists, query: query) { $0.title }
                     if shown.isEmpty {
                         Text(L10n.noPlaylistsMatch(query.trimmingCharacters(in: .whitespacesAndNewlines)))
@@ -185,16 +197,19 @@ enum PlaylistFilter {
     }
 }
 
-/// The search box over the picker's list.
-private struct PlaylistSearchField: View {
+/// The search box over a list: the picker's, and the history's.
+struct ListSearchField: View {
+    let prompt: String
     @Binding var query: String
+    var gutter: CGFloat = 22
+    var identifier = "picker.search"
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(.secondary)
-            TextField(L10n.findAPlaylist, text: $query)
+            TextField(prompt, text: $query)
                 .font(CollectionsType.body)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -212,9 +227,9 @@ private struct PlaylistSearchField: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .padding(.horizontal, 22)
+        .padding(.horizontal, gutter)
         .padding(.vertical, 8)
-        .accessibilityIdentifier("picker.search")
+        .accessibilityIdentifier(identifier)
     }
 }
 

@@ -950,7 +950,7 @@ final class HistoryTests: XCTestCase {
         // The service hands back the account's order, newest first; the screen shows it as it comes.
         service.historySongs = try ["h3", "h2", "h1"].map { try harness.song($0) }
         let host = await host(HistoryScreen(), model: model, player: harness.player, inScene: true, settle: 0.8)
-        let songs = try XCTUnwrap(store.history.value)
+        let songs = try XCTUnwrap(store.history.value).flatMap(\.songs)
         XCTAssertEqual(songs.map(\.videoId), ["h3", "h2", "h1"])
 
         // The second row, tapped the way a VoiceOver user taps it.
@@ -981,6 +981,46 @@ final class HistoryTests: XCTestCase {
         let host = await host(HistoryScreen(), model: model)
         XCTAssertEqual(store.history.value?.count, 1)
         XCTAssertGreaterThan(host.view.bounds.height, 0)
+    }
+
+    /// Yesterday's song is under Yesterday, and stays there though it was played again today.
+    func testTheHistoryShowsItsDays() async {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        service.historyDaysFound = [
+            HistoryDay(title: "Oggi", songs: [CollectionsFixtures.song("h1", "One")]),
+            HistoryDay(title: "Ieri", songs: [CollectionsFixtures.song("h2", "Two"), CollectionsFixtures.song("h1", "One")]),
+        ]
+        let (model, _, _) = makeCollectionsTestModel(self, service: service)
+        let host = await host(HistoryScreen(), model: model, inScene: true, settle: 0.8)
+        await waitUntil("the days are on screen") {
+            let labels = host.view.renderedLabels
+            return labels.contains("Oggi") && labels.contains("Ieri") && labels.filter { $0.contains("One") }.count >= 2
+        }
+    }
+
+    func testASearchLooksAtTitlesAndArtistsAndKeepsTheDay() {
+        var quando = CollectionsFixtures.song("h1", "Quando")
+        quando.artist = "Pino Daniele"
+        let days = [HistoryDay(title: "Oggi", songs: [CollectionsFixtures.song("h2", "Two")]),
+                    HistoryDay(title: "Ieri", songs: [quando, CollectionsFixtures.song("h3", "Three")])]
+        XCTAssertEqual(HistoryScreen.matching(days, query: " daniele QUANDO"), [HistoryDay(title: "Ieri", songs: [quando])])
+        XCTAssertEqual(HistoryScreen.matching(days, query: " "), days)
+        XCTAssertTrue(HistoryScreen.matching(days, query: "vasco").isEmpty)
+    }
+
+    /// A removed listen takes its day with it when it was the only one.
+    func testRemovingTheOnlyListenOfADayRemovesTheDay() async {
+        let service = FakeCollectionsService()
+        var heard = CollectionsFixtures.song("h1", "One")
+        heard.feedbackToken = "today"
+        var again = heard
+        again.feedbackToken = "yesterday"
+        service.historyDaysFound = [HistoryDay(title: "Oggi", songs: [heard]), HistoryDay(title: "Ieri", songs: [again])]
+        let (store, _) = makeCollectionsStore(service)
+        await store.loadHistory()
+        await store.removeFromHistory(heard, token: "today")
+        XCTAssertEqual(store.history.value?.map(\.title), ["Ieri"])
     }
 }
 
@@ -1023,6 +1063,33 @@ final class SongActionsMenuTests: XCTestCase {
         XCTAssertEqual(model.router.path(for: model.router.selectedTab).map(\.browseId), ["MPREb_ram", "UCartist"])
         // Share builds the track's link; the row is a ShareLink, which a test cannot tap.
         XCTAssertEqual(DetailText.shareURL(videoId: song.videoId)?.absoluteString, "https://music.youtube.com/watch?v=search1")
+    }
+
+    /// What is asked of a song most comes first, what is rarely needed last.
+    func testTheMenuOpensOnTheQueueAndEndsOnWhatIsRare() async throws {
+        await enableAccessibilityTree()
+        var song = CollectionsFixtures.song("search1", "Instant Crush")
+        song.albumId = "MPREb_ram"
+        let (model, _, _) = makeCollectionsTestModel(self)
+        let host = await host(SongActionsSheet(song: song), model: model, inNavigation: false, inScene: true, settle: 0.8)
+        let labels = host.view.renderedLabels
+        let expected = [L10n.playNext, L10n.addToQueue, L10n.startRadio, L10n.like, L10n.dislike, L10n.addToPlaylist, L10n.download,
+                        L10n.pinToHome, L10n.openAlbum, L10n.openArtist, L10n.share, L10n.songInfo, L10n.hideSong]
+        var seen = Set<String>()
+        XCTAssertEqual(labels.filter { expected.contains($0) && seen.insert($0).inserted }, expected)
+    }
+
+    /// Home's pins live on this device: no account is needed for one.
+    func testASongCanBePinnedToHomeSignedOut() async throws {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        service.isSignedIn = false
+        let (model, _, _) = makeCollectionsTestModel(self, service: service)
+        let host = await host(SongActionsSheet(song: CollectionsFixtures.song("search1", "Instant Crush")), model: model,
+                              inNavigation: false, inScene: true, settle: 0.8)
+        let labels = host.view.renderedLabels
+        XCTAssertTrue(labels.contains(L10n.pinToHome), "\(labels)")
+        XCTAssertFalse(labels.contains(L10n.like), "a rating still needs the account")
     }
 
     /// "Remove from this playlist" appears only on an editable playlist page for a row with an

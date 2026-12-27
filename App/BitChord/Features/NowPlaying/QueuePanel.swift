@@ -175,6 +175,22 @@ struct QueuePanel: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.queueCloseSelection)
             } else {
+                let savable = Self.savableSongs(player.songs)
+                if model.accounts.isSignedIn, !savable.isEmpty {
+                    Button {
+                        Haptics.shared.play(.tap)
+                        model.router.present(.saveAsPlaylist(savable))
+                    } label: {
+                        Image(systemName: AppSymbol.playlistAdd)
+                            .font(.headline)
+                            .foregroundStyle(.white.opacity(0.75))
+                            .frame(width: 36, height: 32)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.saveQueueAsPlaylist)
+                    .accessibilityIdentifier("queue.save")
+                }
                 if sections.canClearUserQueue {
                     ClearQueueButton(locked: locked, font: .headline) { clear() }
                 }
@@ -260,6 +276,13 @@ struct QueuePanel: View {
     /// Every row a selection can hold: all but the playing one (QueueTracks.rows).
     static func selectableRows(_ sections: QueueSections) -> [QueueRow] {
         sections.history + sections.user + sections.context + sections.autoplay
+    }
+
+    /// What a playlist can keep of the queue, in running order and with what has already played:
+    /// the songs YouTube Music has, once each. A file that was brought in has no place there.
+    static func savableSongs(_ songs: [Song]) -> [Song] {
+        var seen = Set<String>()
+        return songs.filter { BestPart.isYouTubeId($0.videoId) && seen.insert($0.videoId).inserted }
     }
 
     private func selectedRows(in rows: [QueueRow]) -> [QueueRow] {
@@ -432,8 +455,10 @@ private struct QueueRowView: View {
 }
 
 /// "Removed …  Undo", over the foot of the list (QueueActionNotice.kt's undo notice).
-private struct QueueUndoNotice: View {
+/// Search says "Recent searches cleared" the same way.
+struct QueueUndoNotice: View {
     let message: String
+    var identifier = "queue.undo"
     let onUndo: () -> Void
 
     var body: some View {
@@ -447,7 +472,7 @@ private struct QueueUndoNotice: View {
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(Color.accentColor)
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("queue.undo")
+                .accessibilityIdentifier(identifier)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
