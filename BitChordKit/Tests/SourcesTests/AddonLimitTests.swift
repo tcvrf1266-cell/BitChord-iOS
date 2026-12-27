@@ -229,6 +229,19 @@ final class AddonLimitTests: XCTestCase {
         XCTAssertEqual(refused(), false)
     }
 
+    func testAPageInTheAudiosPlaceIsNotASong() async {
+        server.route("cdn1.test/a", .data(Data("<!doctype html>".utf8), headers: ["Content-Type": "audio/flac"]))
+        let stream = ResolvedStream(url: URL(string: "https://cdn1.test/a")!, origin: .addon, format: StreamFormat(codec: "flac"))
+        let sounding = await SourceResolver(registry: await registry()).soundingCopy(of: stream)
+        XCTAssertNil(sounding)
+    }
+
+    func testARefusalsWordsAreItsErrorOrItsPagesTitleWithoutAddresses() {
+        XCTAssertEqual(SourceResolver.refusalWords(in: Data(#"{"error":"Invalid signature for https://cdn.test/a?sig=secret"}"#.utf8)), "Invalid signature for ***")
+        XCTAssertEqual(SourceResolver.refusalWords(in: Data("<html><head><title>404 – Hugging Face</title>".utf8)), "404 – Hugging Face")
+        XCTAssertNil(SourceResolver.refusalWords(in: Data("fLaC".utf8)))
+    }
+
     func testAFilesPlaceIsLoggedWithoutItsIdOrSignature() {
         XCTAssertEqual(SourceResolver.place(URL(string: "https://cdn.test/muzo/cnd/2/flac/lossless/R-hYM3BqTbA?exp=1&sig=secret")!),
                        "cdn.test/muzo/cnd/2/flac/lossless/***")

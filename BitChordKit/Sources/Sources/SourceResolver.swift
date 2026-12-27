@@ -821,12 +821,11 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
         guard let http = response as? HTTPURLResponse else { return .refused("no HTTP answer") }
         let type = http.value(forHTTPHeaderField: "Content-Type")?.before(";").trimmingCharacters(in: .whitespaces).lowercased() ?? "no type"
         guard (200..<300).contains(http.statusCode) else {
+            // Whatever its type claims: Muzo's workers pass on a storage site's error page as `audio/flac`.
             var body = Data()
-            if type == "application/json" {
-                for try await byte in bytes {
-                    body.append(byte)
-                    if body.count >= 1_024 { break }
-                }
+            for try await byte in bytes {
+                body.append(byte)
+                if body.count >= 4_096 { break }
             }
             return .refused("HTTP \(http.statusCode), \(type)" + (refusalWords(in: body).map { "; it said: \($0)" } ?? ""))
         }
@@ -837,15 +836,23 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                 + "to be the whole recording: most likely a 30 s preview followed by silence; passing over it")
             return .tooShort
         }
-        for try await _ in bytes { return .arrived }
+        for try await byte in bytes {
+            // A page or a message in the audio's place: no audio file or playlist starts like one.
+            return byte == UInt8(ascii: "<") || byte == UInt8(ascii: "{") ? .refused("HTTP \(http.statusCode), \(type), but it holds text") : .arrived
+        }
         return .refused("HTTP \(http.statusCode), \(type), and no bytes")
     }
 
-    /// What a server wrote in the `error` of a refusal, without any address in it, which could carry
-    /// a signature or a key.
-    private static func refusalWords(in body: Data) -> String? {
+    /// What a server wrote in a refusal, its `error` or the title of its page, without any address in
+    /// it, which could carry a signature or a key.
+    static func refusalWords(in body: Data) -> String? {
         struct Refusal: Decodable { let error: String }
-        guard let words = (try? JSONDecoder().decode(Refusal.self, from: body))?.error.nonBlank else { return nil }
+        let page = String(decoding: body, as: UTF8.self)
+        let title = page.range(of: "<title>").flatMap { start in
+            page.range(of: "</title>", range: start.upperBound..<page.endIndex).map { String(page[start.upperBound..<$0.lowerBound]) }
+        }
+        guard let words = ((try? JSONDecoder().decode(Refusal.self, from: body))?.error ?? title)?
+            .trimmingCharacters(in: .whitespacesAndNewlines).nonBlank else { return nil }
         return String(words.split(separator: " ").map { $0.contains("://") ? "***" : String($0) }.joined(separator: " ").prefix(120))
     }
 
