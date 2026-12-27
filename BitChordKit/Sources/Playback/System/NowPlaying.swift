@@ -19,24 +19,45 @@ public protocol NowPlayingPublishing: AnyObject {
     func publish(_ info: [String: Any]?)
     /// Whether playback is running. On macOS the system reads this separately from the info.
     func publishPlaybackState(isPlaying: Bool, hasItem: Bool)
+    /// The system's media services restarted: what they were told once has to be told again.
+    func mediaServicesWereReset()
+}
+
+extension NowPlayingPublishing {
+    public func mediaServicesWereReset() {}
 }
 
 /// The system Now Playing center.
 @MainActor
 public final class SystemNowPlayingCenter: NowPlayingPublishing {
     private let center: MPNowPlayingInfoCenter
+    #if os(iOS) && !targetEnvironment(macCatalyst)
+    var parent = NowPlayingParent.system
+    #endif
 
     public init(center: MPNowPlayingInfoCenter = .default()) {
         self.center = center
     }
 
     public func publish(_ info: [String: Any]?) {
+        // Before the info, so that the song never shows without the app a tap opens.
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        parent?.update(hasItem: info != nil)
+        #endif
         center.nowPlayingInfo = info
     }
 
     public func publishPlaybackState(isPlaying: Bool, hasItem: Bool) {
         #if os(macOS)
         center.playbackState = hasItem ? (isPlaying ? .playing : .paused) : .stopped
+        #elseif os(iOS) && !targetEnvironment(macCatalyst)
+        parent?.update(isPlaying: isPlaying)
+        #endif
+    }
+
+    public func mediaServicesWereReset() {
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        parent?.forget()
         #endif
     }
 }
