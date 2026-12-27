@@ -206,12 +206,19 @@ jobs:
               -maximum-test-execution-time-allowance "$MOST_SECONDS" \
               -retry-tests-on-failure -test-iterations 2 \
               -collect-test-diagnostics never \
-              | xcbeautify --is-ci --renderer github-actions
+              2> >(tee "$RUNNER_TEMP/xcodebuild.err" >&2) \
+              | tee "$RUNNER_TEMP/xcodebuild.log" | xcbeautify --is-ci --renderer github-actions
           }
           STATUS=0
           run_tests || STATUS=$?
           # 70: a slow Mac hadn't listed its simulators yet, and no test has run (runs 51700813193
           # and 51868184772). Asked again once the service answers; a failed test exits with 65.
+          # The UI test runner can also be killed while a slow Mac is still starting its simulator
+          # (runs 52032324030 and 52054390096): 65 again, but with no test started.
+          if [ "$STATUS" = 65 ] && ! grep -q "^Test Case .* started" "$RUNNER_TEMP/xcodebuild.log" \
+            && grep -qE "failed to initialize for UI testing|before establishing connection" "$RUNNER_TEMP/xcodebuild.log" "$RUNNER_TEMP/xcodebuild.err"; then
+            STATUS=70
+          fi
           if [ "$STATUS" = 70 ]; then
             xcrun simctl list devices booted
             xcrun simctl bootstatus "$SIM_UDID" -b > /dev/null
