@@ -81,6 +81,17 @@ adb shell "cat /sdcard/Android/data/$id/files/log/bitchord*.log" > "$out/bitchor
 fresh; up; ok; sleep 4; ok; adb shell input text diagnostic; sleep 2; key ENTER; down; shot registro-cercato; ok; shot registro 4; ok; shot registro-spento 2; ok; shot registro-riacceso 2; part registro
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
 adb shell pidof "$id" && echo "still running" || echo "NOT RUNNING"
+# Before Android 10 the app has itself compiled straight after an update, then ends (TvCompile): the same APK over itself is one.
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -lt 29 ]; then
+  launch; sleep 5; key HOME
+  adb shell "rm -f /sdcard/Android/data/$id/files/log/*"; adb install -r "$apk"
+  for try in $(seq 20); do
+    sleep 8; adb shell "cat /sdcard/Android/data/$id/files/log/bitchord*.log" 2>/dev/null | grep 'Startup' | tee "$out/compiled.txt" | grep -q 'compiled now' && break
+  done
+  cut -c1-250 "$out/compiled.txt"; sleep 8
+  echo "still running after it: $(adb shell pidof "$id" | tr -d '\r')"
+  adb shell dumpsys package "$id" | grep -A4 'Dexopt state' | head; adb shell dumpsys package "$id" | grep -m2 'compilation_filter\|status='
+fi
 adb logcat -d > "$out/logcat.txt"
 grep -n 'FATAL EXCEPTION' -A 12 "$out/logcat.txt" | head -60
 exit 0

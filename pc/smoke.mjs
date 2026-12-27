@@ -72,6 +72,7 @@ try {
     ['contenuti', '/settings/content', 1200],
     ['aspetto', '/settings/appearance', 1200],
     ['computer', '/settings/desktop', 1200],
+    ['profilo', '/settings/profile', 1200],
     ['registro', '/settings/diagnostic-log', 1200],
     ['playlist-ai', '/ai-playlist', 1200],
     ['replay', '/replay', 1200],
@@ -89,6 +90,28 @@ try {
     if (/Pagina non trovata/.test(text)) problems.push(`${path} is not a page`);
     const picture = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
     writeFileSync(join(out, `${name}.jpg`), Buffer.from(picture.data, 'base64'));
+  }
+  // A shared folder on this machine, opened by name and password as a NAS would be.
+  if (process.env.SHARE_PASSWORD) {
+    const found = await read(`(async () => {
+      const { network } = window.bitchordDesktop;
+      const share = { smb_host: 'localhost', smb_share: 'BitChordMusic', smb_base_path: '', smb_username: ${JSON.stringify(process.env.SHARE_USER)} };
+      const password = ${JSON.stringify(process.env.SHARE_PASSWORD)};
+      const wrong = await network.test('smb', { ...share, password: 'wrong' });
+      const right = await network.test('smb', { ...share, password });
+      await network.save('smb', { ...share, password });
+      const list = await network.list('smb');
+      const song = list?.songs?.[0];
+      const piece = song && await fetch('bitchord-net://song/' + encodeURIComponent(song.id), { headers: { range: 'bytes=0-3' } });
+      return { wrong, right, songs: list?.songs, piece: piece && [piece.status, await piece.text()] };
+    })()`);
+    console.log(`shared folder: ${JSON.stringify(found)}`);
+    if (found.wrong?.reason !== 'signIn') problems.push('a wrong password for the shared folder wasn’t noticed');
+    if (!found.right?.ok || found.songs?.[0]?.title !== 'Futura' || found.piece?.join() !== '206,RIFF') problems.push('the shared folder couldn’t be read');
+    await read(`history.pushState({}, '', '/network/smb'), dispatchEvent(new PopStateEvent('popstate')), 0`);
+    await wait(2500);
+    const picture = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
+    writeFileSync(join(out, 'cartella-condivisa.jpg'), Buffer.from(picture.data, 'base64'));
   }
   console.log(`page memory ${Math.round((await read('performance.memory.usedJSHeapSize')) / 1e6)} MB`);
   if (gone !== null) problems.push(`the app closed by itself (${gone})`);

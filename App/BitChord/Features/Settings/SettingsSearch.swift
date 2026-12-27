@@ -44,7 +44,7 @@ struct SettingsSearch {
     }
 }
 
-/// Every row on the Settings screen, in Android's order.
+/// Every row of the Settings pages.
 ///
 /// Rows Android draws that iOS can't honour are left out, per PORTING.md §3: Output precision and
 /// Prefer USB DAC (Android output rules), Liquid Glass (Haze/glass shaders; SwiftUI materials are
@@ -62,23 +62,25 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // Playback
     case preferMusicOnly, loudnessNormalization, crossfade, automix, automixLyricSafe, automixPerformance, skipSilence,
          sleepTimerFadeOut, resumeInCar, spatialAudio, karaokeSeparation, karaokeHighQuality, equalizer
-    // Appearance
-    case theme, pureBlack, pureBlackPlayer, accentPalette, tabLayout, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, showTotalDuration, playerTheme,
-         artworkGlow, tintedMiniPlayer,
-         audioFirst, animatedCoverArt, animatedCoverCellular, spotifyCanvas, disableSpotifyCanvas, syncedLyrics, lyricsBlur,
-         lyricsSources, translationLanguage, hideLyricsPreview, keepLyricsControls
+    // Queue
+    case playNextOnSwipe, dontRepeatSongs, queueNoDuplicates, shuffleLibraryWhenEmpty
+    // Theme & colours
+    case theme, pureBlack, pureBlackPlayer, accentPalette, tabLayout, reduceAnimation, reduceDynamicBlur, appIcon
+    // Player
+    case playerTheme, fullScreenCoverArt, artworkGlow, tintedMiniPlayer, showTotalDuration, hideVolumeBar, hideSongStatus, showQueueHistory
+    // Covers & lyrics
+    case audioFirst, animatedCoverArt, animatedCoverCellular, spotifyCanvas, disableSpotifyCanvas, musicVideoQuality,
+         syncedLyrics, lyricsBlur, lyricsSources, translationLanguage, hideLyricsPreview, keepLyricsControls
     // Content preferences
-    case hideRecents, hideTopPicks, hideHomeMoods, hideHomeVideos, musicVideoQuality, hiddenSongs
+    case hideRecents, hideTopPicks, hideHomeMoods, hideHomeVideos, hiddenSongs
     // Storage
     case songCacheLimit, clearSongCache, clearImageCache
     // Your data
     case profileSync, settingsSync, replay, workOutGenres, exportData, importData
-    // Miscellaneous
-    case playNextOnSwipe, dontRepeatSongs, queueNoDuplicates, shuffleLibraryWhenEmpty, hideVolumeBar, showQueueHistory, hideSongStatus
     // Language
     case appLanguage
     // Advanced
-    case smartVersionAlignment, showBestPart, showNerdStats, appIcon, keepDiagnosticLog, shareDiagnosticLog
+    case smartVersionAlignment, showBestPart, showNerdStats, keepDiagnosticLog, shareDiagnosticLog
     // The foot of the screen, under no header.
     case listeningQuiz
 }
@@ -95,6 +97,10 @@ struct SettingsRowSpec: Hashable, Identifiable {
 struct SettingsGroupSpec: Hashable, Identifiable {
     let id: String
     let header: String?
+    /// The page the group is on; nil for one that stays on the first screen.
+    var page: SettingsPage?
+    /// The heading its rows were under when Settings was one list, for whoever still looks for it.
+    var formerHeader: String?
     var rows: [SettingsRowSpec]
 }
 
@@ -191,12 +197,12 @@ enum SettingsCatalog {
         .listeningQuiz: ["gusti", "benvenuto", "iniziale"],
     ]
 
-    /// Every group that has a row answering `search`, with only those rows, in Android's order. An
+    /// Every group, on any page, that has a row answering `search`, with only those rows. An
     /// empty result is the "no settings match" state.
     static func groups(visibility: SettingsVisibility, search: SettingsSearch) -> [SettingsGroupSpec] {
         allGroups(visibility: visibility).compactMap { group in
             var filtered = group
-            filtered.rows = group.rows.filter { search.matches([group.header] + $0.keywords) }
+            filtered.rows = group.rows.filter { search.matches([group.header, group.page?.title, group.formerHeader] + $0.keywords) }
             return filtered.rows.isEmpty ? nil : filtered
         }
     }
@@ -233,44 +239,57 @@ enum SettingsCatalog {
         }
         playback.append(row(.equalizer, L10n.equalizer, "eq", "bass", "treble"))
 
-        var appearance = [
+        var theme = [
             row(.theme, L10n.theme, "dark mode", "light mode"),
             row(.pureBlack, L10n.pureBlack, "oled", "amoled", "black", "battery", "dark mode", "nero", "batteria", "scuro"),
         ]
         if v.pureBlack {
-            appearance.append(row(.pureBlackPlayer, L10n.pureBlackPlayer, "oled", "black", "player", "background",
-                                  "nero", "sfondo", sub: true))
+            theme.append(row(.pureBlackPlayer, L10n.pureBlackPlayer, "oled", "black", "player", "background",
+                             "nero", "sfondo", sub: true))
         }
-        appearance += [
+        theme += [
             row(.tabLayout, L10n.layoutTitle, "tabs", "tab bar", "sections", "order", "reorder", "schede", "sezioni", "ordine", "home", "library"),
             row(.accentPalette, L10n.colorPalette, "colour", "color", "palette", "accent", "apple music", "spotify", "tidal", "claude", "colore", "tema"),
             row(.reduceAnimation, L10n.reduceAnimation, "motion"),
             row(.reduceDynamicBlur, L10n.reduceDynamicBlur, "blur", "performance"),
-            row(.fullScreenCoverArt, L10n.fullScreenCoverArt, "artwork", "player"),
-            row(.showTotalDuration, L10n.showTotalDuration, "seek bar", "remaining time", "duration", "song length"),
+        ]
+        if v.alternateIcons { theme.append(row(.appIcon, L10n.appIcon, "icon", "launcher", "logo")) }
+
+        let player = [
             row(.playerTheme, L10n.playerTheme, "background", "player", "mesh", "gradient", "legacy", "simple", "blur"),
+            row(.fullScreenCoverArt, L10n.fullScreenCoverArt, "artwork", "player"),
             row(.artworkGlow, L10n.artworkGlow, "glow", "shadow", "cover", "artwork", "player", "effects",
                 "bagliore", "ombra", "copertina", "effetti"),
             row(.tintedMiniPlayer, L10n.tintedMiniPlayer, "mini player", "colour", "color", "tint", "effects",
                 "colore", "colorato", "effetti"),
+            row(.showTotalDuration, L10n.showTotalDuration, "seek bar", "remaining time", "duration", "song length"),
+            row(.hideVolumeBar, L10n.hideVolumeBar, "volume", "player"),
+            row(.hideSongStatus, L10n.hideSongStatus, "player", "playing from", "played by"),
+            row(.showQueueHistory, L10n.showQueueHistory, "player", "queue", "history", "previously played"),
+        ]
+
+        var covers = [
             // Carries the keywords of the rows that only appear once it is on, so searching
             // "spotify" with animated covers off turns up the switch that brings that row back.
             row(.audioFirst, L10n.audioFirst, "audio", "data", "canvas", "video", "connection", "priorità", "connessione", "dati"),
             row(.animatedCoverArt, L10n.animatedCoverArt, "canvas", "video", "spotify"),
         ]
         if v.animatedCanvas {
-            appearance += [
+            covers += [
                 row(.animatedCoverCellular, L10n.animatedCoverCellular, "canvas", "cellular", sub: true),
                 row(.spotifyCanvas, L10n.integrateSpotifyCanvas, "spotify", "canvas", sub: true),
                 row(.disableSpotifyCanvas, L10n.disableSpotifyCanvas, "spotify", "canvas", "disable", sub: true),
             ]
         }
-        appearance.append(row(.musicVideoQuality, L10n.videoQuality, "music video", "video", "quality", "player"))
-        appearance.append(row(.syncedLyrics, L10n.syncedLyrics, "lyrics", "translation", "lrclib"))
-        appearance.append(row(.hideLyricsPreview, L10n.hideLyricsPreview, "lyrics", "hide", "preview", "strip"))
-        appearance.append(row(.keepLyricsControls, L10n.keepLyricsControls, "lyrics", "controls", "full screen", "testo", "controlli"))
+        covers.append(row(.musicVideoQuality, L10n.videoQuality, "music video", "video", "quality", "player"))
+
+        var lyrics = [
+            row(.syncedLyrics, L10n.syncedLyrics, "lyrics", "translation", "lrclib"),
+            row(.hideLyricsPreview, L10n.hideLyricsPreview, "lyrics", "hide", "preview", "strip"),
+            row(.keepLyricsControls, L10n.keepLyricsControls, "lyrics", "controls", "full screen", "testo", "controlli"),
+        ]
         if v.syncedLyrics {
-            appearance += [
+            lyrics += [
                 row(.lyricsBlur, L10n.blurUnfocusedLyrics, "lyrics", "blur"),
                 row(.lyricsSources, L10n.lyricsSources, "lyrics", "lrclib", "musixmatch"),
                 row(.translationLanguage, L10n.translationLanguage, "lyrics", "translate"),
@@ -295,7 +314,7 @@ enum SettingsCatalog {
                 row(.connectDeviceList, L10n.connectDeviceList, "connect", "tv", "pair", "code", "device", "name",
                     "abbina", "codice", "dispositivi", "nome", sub: true),
             ] : [])),
-            SettingsGroupSpec(id: "audioQuality", header: L10n.audioQuality, rows: [
+            SettingsGroupSpec(id: "audioQuality", header: L10n.audioQuality, page: .audioQuality, rows: [
                 row(.source, L10n.source, L10n.sourcesSubtitle, "addon", "lossless"),
                 row(.onWifi, L10n.onWifi, "wi-fi", "streaming quality"),
             ] + mobileData + [
@@ -304,28 +323,38 @@ enum SettingsCatalog {
                 row(.dolbyAtmos, L10n.dolbyAtmos, "surround", "e-ac-3"),
                 row(.directSourceStream, L10n.directSourceStream, L10n.directSourceStreamSubtitle, "addon", "lossless", "atmos", "youtube", "fallback"),
             ]),
-            SettingsGroupSpec(id: "downloads", header: L10n.downloads, rows: [
+            SettingsGroupSpec(id: "downloads", header: L10n.downloads, page: .downloads, rows: [
                 row(.downloadQuality, L10n.downloadQuality, "offline", "lossless"),
                 row(.downloadWifiOnly, L10n.downloadWifiOnly, "wi-fi", "cellular", sub: true),
                 row(.downloadLikedSongs, L10n.downloadLikedSongs, L10n.downloadLikedSongsSubtitle, "offline", "liked"),
                 row(.syncDownloadedPlaylists, L10n.syncDownloadedPlaylists, L10n.syncDownloadedPlaylistsSubtitle,
                     "offline", "playlist", "sync", "update"),
             ]),
-            SettingsGroupSpec(id: "playback", header: L10n.playback, rows: playback),
-            SettingsGroupSpec(id: "appearance", header: L10n.appearance, rows: appearance),
-            SettingsGroupSpec(id: "content", header: L10n.contentPreferences, rows: [
+            SettingsGroupSpec(id: "playback", header: L10n.playback, page: .playback, rows: playback),
+            SettingsGroupSpec(id: "queue", header: L10n.queue, page: .playback, formerHeader: L10n.miscellaneous, rows: [
+                row(.playNextOnSwipe, L10n.playNextOnSwipe, "swipe", "queue"),
+                row(.dontRepeatSongs, L10n.dontRepeatSongs, "radio", "suggestions"),
+                row(.queueNoDuplicates, L10n.queueNoDuplicates, "queue", "duplicate", "twice", "coda", "doppioni"),
+                row(.shuffleLibraryWhenEmpty, L10n.shuffleLibraryWhenEmpty, "queue", "empty", "shuffle", "car", "carplay",
+                    "headphones", "coda", "vuota", "casuale", "auto", "cuffie"),
+            ]),
+            SettingsGroupSpec(id: "theme", header: L10n.settingsPageTheme, page: .theme, formerHeader: L10n.appearance, rows: theme),
+            SettingsGroupSpec(id: "player", header: L10n.settingsPagePlayer, page: .player, formerHeader: L10n.appearance, rows: player),
+            SettingsGroupSpec(id: "covers", header: L10n.settingsCovers, page: .coversAndLyrics, formerHeader: L10n.appearance, rows: covers),
+            SettingsGroupSpec(id: "lyrics", header: L10n.settingsLyrics, page: .coversAndLyrics, formerHeader: L10n.appearance, rows: lyrics),
+            SettingsGroupSpec(id: "content", header: L10n.contentPreferences, page: .content, rows: [
                 row(.hideRecents, L10n.hideRecents, "home", "recently played"),
                 row(.hideTopPicks, L10n.hideTopPicks, "home", "top picks", "stations"),
                 row(.hideHomeMoods, L10n.hideHomeMoods, "home", "mood"),
                 row(.hideHomeVideos, L10n.hideHomeVideos, "home", "video", "music video"),
                 row(.hiddenSongs, L10n.hiddenSongs, "hidden", "hide", "nascosti", "nascondi", "song", "video"),
             ]),
-            SettingsGroupSpec(id: "storage", header: L10n.storage, rows: [
+            SettingsGroupSpec(id: "storage", header: L10n.storage, page: .storage, rows: [
                 row(.songCacheLimit, L10n.songCacheLimit, "cache", "space"),
                 row(.clearSongCache, L10n.clearSongCache, "cache", "free space"),
                 row(.clearImageCache, L10n.clearImageCache, "cache", "artwork", "free space"),
             ]),
-            SettingsGroupSpec(id: "yourData", header: L10n.yourData, rows: (v.profileSync ? [
+            SettingsGroupSpec(id: "yourData", header: L10n.yourData, page: .yourData, rows: (v.profileSync ? [
                 row(.profileSync, L10n.profileSync, "sync", "account", "devices", "ipad", "cloud", "google", "drive", "backup",
                     "sincronizza", "dispositivi", "profilo"),
             ] : []) + (v.settingsSync ? [
@@ -337,26 +366,15 @@ enum SettingsCatalog {
                 row(.exportData, L10n.exportData, "backup"),
                 row(.importData, L10n.importData, "backup", "restore"),
             ]),
-            SettingsGroupSpec(id: "miscellaneous", header: L10n.miscellaneous, rows: [
-                row(.playNextOnSwipe, L10n.playNextOnSwipe, "swipe", "queue"),
-                row(.dontRepeatSongs, L10n.dontRepeatSongs, "radio", "suggestions"),
-                row(.queueNoDuplicates, L10n.queueNoDuplicates, "queue", "duplicate", "twice", "coda", "doppioni"),
-                row(.shuffleLibraryWhenEmpty, L10n.shuffleLibraryWhenEmpty, "queue", "empty", "shuffle", "car", "carplay",
-                    "headphones", "coda", "vuota", "casuale", "auto", "cuffie"),
-                row(.hideVolumeBar, L10n.hideVolumeBar, "volume", "player"),
-                row(.showQueueHistory, L10n.showQueueHistory, "player", "queue", "history", "previously played"),
-                row(.hideSongStatus, L10n.hideSongStatus, "player", "playing from", "played by"),
-            ]),
             SettingsGroupSpec(id: "language", header: L10n.language, rows: [
                 row(.appLanguage, L10n.appLanguage, "locale", "translate"),
             ]),
-            SettingsGroupSpec(id: "advanced", header: L10n.advancedOptions, rows: [
+            SettingsGroupSpec(id: "advanced", header: L10n.advancedOptions, page: .advanced, rows: [
                 row(.smartVersionAlignment, L10n.smartVersionAlignment, "alignment", "sync", "waveform", "video", "audio", "skit", "intro"),
                 row(.showBestPart, L10n.showBestPart, "best part", "chorus", "most replayed", "skip"),
                 row(.showNerdStats, L10n.showNerdStats, "debug", "bitrate", "codec"),
                 row(.keepDiagnosticLog, L10n.keepDiagnosticLog, "debug", "logs", "bug report", "support"),
-            ] + (v.diagnosticLog ? [row(.shareDiagnosticLog, L10n.shareDiagnosticLog, "debug", "logs", "bug report", "support", "export")] : [])
-              + (v.alternateIcons ? [row(.appIcon, L10n.appIcon, "icon", "launcher", "logo")] : [])),
+            ] + (v.diagnosticLog ? [row(.shareDiagnosticLog, L10n.shareDiagnosticLog, "debug", "logs", "bug report", "support", "export")] : [])),
             SettingsGroupSpec(id: "quiz", header: nil, rows: [
                 row(.listeningQuiz, L10n.listeningQuizRedo, "quiz", "onboarding", "setup", "questions", "domande",
                     "configura", "welcome"),
