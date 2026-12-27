@@ -60,6 +60,12 @@ public enum AutomixAudioDecoder {
         public var sampleRate: Double
         public var startSeconds: Double
 
+        public init(samples: [Float], sampleRate: Double, startSeconds: Double) {
+            self.samples = samples
+            self.sampleRate = sampleRate
+            self.startSeconds = startSeconds
+        }
+
         public var durationSeconds: Double { sampleRate > 0 ? Double(samples.count) / sampleRate : 0 }
     }
 

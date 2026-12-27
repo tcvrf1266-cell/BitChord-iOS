@@ -868,15 +868,23 @@ func wavAudioStart(of file: URL) throws -> Int64 {
     return Int64(chunk.upperBound - bytes.startIndex) + 4
 }
 
+extension UpgradeCopyAligner.Alignment {
+    /// The two copies start on the same sample.
+    static let inStep = UpgradeCopyAligner.Alignment(offset: 0, confidence: 1, sampleAccurate: true)
+}
+
 @MainActor
 final class QualityUpgradeWiringTests: XCTestCase {
     /// - Parameters:
     ///   - minRemaining: how much track a swap needs left; none by default, as these tracks run seconds.
     ///   - ceiling: the ceiling followed, when a test lowers it; lossless throughout otherwise.
+    ///   - align: where the copy's audio sits. In step by default: these songs are steady tones, which
+    ///     line up anywhere, so the measurement (``UpgradeCopyAlignerTests``) would refuse them.
     private func controller(_ harness: PlayerHarness, search: FakeUpgradeSearch, pinned: @escaping (String) -> Bool = { _ in false },
                             minRemaining: TimeInterval = 0, ceiling: PlaybackQualityCeiling? = nil,
                             proofClock: QualityUpgradeController.ProofClock = QualityUpgradeController.standardProof,
                             prove: (@MainActor (Song, ResolvedStream, String) async -> TimeInterval?)? = nil,
+                            align: @escaping @MainActor (Song, String) async -> UpgradeCopyAligner.Alignment? = { _, _ in .inStep },
                             crossfade: (@MainActor () -> QualityUpgradeController.CrossfadeReading)? = nil) -> QualityUpgradeController {
         let stats = NerdStats()
         let request: @Sendable () -> StreamRequest
@@ -889,6 +897,7 @@ final class QualityUpgradeWiringTests: XCTestCase {
             minRemaining: minRemaining,
             proofClock: proofClock,
             prove: prove,
+            align: align,
             crossfade: crossfade
         )
         harness.player.qualityUpgrades = upgrades
