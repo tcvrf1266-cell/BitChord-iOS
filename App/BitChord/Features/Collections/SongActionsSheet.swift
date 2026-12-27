@@ -445,6 +445,7 @@ struct SongDownloadRow: View {
     @State private var document: DownloadedAudioDocument?
     @State private var exporting = false
     @State private var exportError: String?
+    @State private var confirmingImportedDelete = false
 
     var body: some View {
         VStack(spacing: 0) { rows }
@@ -492,10 +493,21 @@ struct SongDownloadRow: View {
                 store.download(song)
             }
         case nil:
-            if service.isDownloaded(song.videoId) {
+            // A download can be downloaded again; what the listener brought in may have no other copy.
+            if confirmingImportedDelete, service.isDownloaded(song.videoId) {
+                SheetActionRow(symbol: "trash.fill", label: L10n.deleteDownloadConfirmation(song.title), tint: .red,
+                               accent: accent, identifier: "songActions.confirmImportedDelete") {
+                    confirmingImportedDelete = false
+                    service.deleteDownload(song.videoId)
+                }
+            } else if service.isDownloaded(song.videoId) {
                 SheetActionRow(symbol: AppSymbol.downloaded, label: L10n.savedToDownloads, value: L10n.delete, tint: accent, accent: accent,
                                identifier: "songActions.download") {
-                    service.deleteDownload(song.videoId)
+                    if model.downloadLibrary.records[song.videoId]?.origin == .imported {
+                        confirmingImportedDelete = true
+                    } else {
+                        service.deleteDownload(song.videoId)
+                    }
                 }
                 // Only what the app downloaded: an imported file is already in Files.
                 if model.downloadLibrary.records[song.videoId]?.origin == .download {
