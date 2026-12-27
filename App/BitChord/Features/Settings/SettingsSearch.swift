@@ -151,7 +151,7 @@ enum SettingsCatalog {
         .syncDownloadedPlaylists: ["scaricate", "aggiorna", "sincronizza"],
         .preferMusicOnly: ["video musicali", "canzoni"],
         .loudnessNormalization: ["normalizza", "livello", "forte", "piano"],
-        .crossfade: ["sfumare", "passaggio", "transizione", "pausa tra i brani"],
+        .crossfade: ["crossfade", "sfumare", "passaggio", "transizione", "pausa tra i brani"],
         .automix: ["dissolvenza", "transizione", "passaggio", "dj", "mixare"],
         .automixPerformance: ["batteria", "consumo", "velocità"],
         .skipSilence: ["pause", "vuoti", "silenzio"],
