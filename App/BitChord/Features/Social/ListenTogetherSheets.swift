@@ -177,7 +177,7 @@ private struct SheetError: View {
 
     var body: some View {
         if let message, !message.isEmpty {
-            Text(message)
+            Text(PartyMessages.text(message))
                 .font(.subheadline)
                 .foregroundStyle(.red)
                 .multilineTextAlignment(.center)

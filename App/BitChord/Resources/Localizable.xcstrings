@@ -3527,13 +3527,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Each AI has several models, from the most capable to the fastest. With the model on Automatic, the best one your key offers is tried first, then a faster one, then the fastest: at most three for each AI and six tries in all. A key that is refused or has no credit left skips straight to the next AI. Nothing is retried when the AI declines the request itself or the phone is offline.\n\nTurned off, a request stops at the first failure and tells you why."
+            "value" : "Each AI has several models, from the most capable to the fastest. With the model on Automatic, the best one your key offers is tried first, then a faster one, then the fastest: at most three for each AI and six tries in all. A key that is refused or has no credit left skips straight to the next AI. Nothing is retried when the AI declines the request itself or the device is offline.\n\nTurned off, a request stops at the first failure and tells you why."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ogni AI ha diversi modelli, dal più capace al più veloce. Con il modello su Automatico, prima viene provato il migliore disponibile per la tua chiave, poi uno più veloce, poi il più veloce: al massimo tre per ogni AI e sei tentativi in tutto. Una chiave rifiutata o senza credito passa subito all'AI successiva. Non si riprova quando è l'AI stessa a rifiutare la richiesta o quando il telefono è offline.\n\nDisattivata, la richiesta si ferma al primo errore e ti dice il motivo."
+            "value" : "Ogni AI ha diversi modelli, dal più capace al più veloce. Con il modello su Automatico, prima viene provato il migliore disponibile per la tua chiave, poi uno più veloce, poi il più veloce: al massimo tre per ogni AI e sei tentativi in tutto. Una chiave rifiutata o senza credito passa subito all'AI successiva. Non si riprova quando è l'AI stessa a rifiutare la richiesta o quando il dispositivo è offline.\n\nDisattivata, la richiesta si ferma al primo errore e ti dice il motivo."
           }
         }
       }
@@ -12506,7 +12506,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Times and blends every transition from the tracks themselves. Turn it off if the phone gets hot or playback stutters."
+            "value" : "Times and blends every transition from the tracks themselves. Turn it off if the device gets hot or playback stutters."
           }
         },
         "es" : {
@@ -12542,7 +12542,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Calcola i tempi e fonde ogni transizione dai brani stessi. Disattivalo se il telefono si scalda o la riproduzione si blocca."
+            "value" : "Calcola i tempi e fonde ogni transizione dai brani stessi. Disattivalo se il dispositivo si scalda o la riproduzione si blocca."
           }
         },
         "ja" : {
@@ -12854,13 +12854,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adapts to each song · light while there's time, faster only when the next mix is close · eases off when the phone is warm or the battery is low"
+            "value" : "Adapts to each song · light while there's time, faster only when the next mix is close · eases off when the device is warm or the battery is low"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si adatta a ogni brano · leggero quando c'è tempo, più veloce solo quando il prossimo mix è vicino · rallenta se il telefono è caldo o la batteria è scarica"
+            "value" : "Si adatta a ogni brano · leggero quando c'è tempo, più veloce solo quando il prossimo mix è vicino · rallenta se il dispositivo è caldo o la batteria è scarica"
           }
         }
       }
@@ -14712,7 +14712,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Higher performance analyses tracks faster, but can use more battery and make the phone warmer."
+            "value" : "Higher performance analyses tracks faster, but can use more battery and make the device warmer."
           }
         },
         "es" : {
@@ -14748,7 +14748,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prestazioni più elevate analizzano i brani più velocemente, ma possono usare più batteria e scaldare il telefono."
+            "value" : "Prestazioni più elevate analizzano i brani più velocemente, ma possono usare più batteria e scaldare il dispositivo."
           }
         },
         "ja" : {
@@ -95691,13 +95691,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Every effect on; Automix adapts to the phone and the battery"
+            "value" : "Every effect on; Automix adapts to the device and the battery"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tutti gli effetti attivi; Automix si adatta al telefono e alla batteria"
+            "value" : "Tutti gli effetti attivi; Automix si adatta al dispositivo e alla batteria"
           }
         }
       }
@@ -115764,13 +115764,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automix analyses each song (tempo, beats, where the intro and the ending are) and builds a transition for that pair: it picks when to start the next song, matches the speed and blends them on the beat. The analysis runs on the phone and uses some battery; on older phones turn it off if the phone gets warm or playback stutters. It is in beta."
+            "value" : "Automix analyses each song (tempo, beats, where the intro and the ending are) and builds a transition for that pair: it picks when to start the next song, matches the speed and blends them on the beat. The analysis runs on the device and uses some battery; on older devices turn it off if the device gets warm or playback stutters. It is in beta."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L'Automix analizza ogni brano (tempo, battute, dove sono l'intro e il finale) e costruisce una transizione su misura: sceglie quando far partire il brano successivo, allinea la velocità e li unisce a tempo. L'analisi avviene sul telefono e usa un po' di batteria; sui telefoni meno recenti disattivalo se il telefono si scalda o la riproduzione scatta. È in beta."
+            "value" : "L'Automix analizza ogni brano (tempo, battute, dove sono l'intro e il finale) e costruisce una transizione su misura: sceglie quando far partire il brano successivo, allinea la velocità e li unisce a tempo. L'analisi avviene sul dispositivo e usa un po' di batteria; sui dispositivi meno recenti disattivalo se il dispositivo si scalda o la riproduzione scatta. È in beta."
           }
         }
       }
@@ -115798,13 +115798,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How much of the phone's power Automix may use to analyse songs."
+            "value" : "How much of the device's power Automix may use to analyse songs."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quanta potenza del telefono può usare l'Automix per analizzare i brani."
+            "value" : "Quanta potenza del dispositivo può usare l'Automix per analizzare i brani."
           }
         }
       }
@@ -115815,13 +115815,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automatic adapts to the phone and the battery. Efficient analyses less and saves battery, with simpler mixes. Balanced sits in the middle. Performance analyses everything in depth for the best mixes, using more battery and possibly warming the phone. If you are not sure, keep Automatic."
+            "value" : "Automatic adapts to the device and the battery. Efficient analyses less and saves battery, with simpler mixes. Balanced sits in the middle. Performance analyses everything in depth for the best mixes, using more battery and possibly warming the device. If you are not sure, keep Automatic."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automatico si adatta al telefono e alla batteria. Efficiente analizza meno e risparmia batteria, con mix più semplici. Bilanciato sta nel mezzo. Prestazioni analizza tutto a fondo per i mix migliori, consumando più batteria e a volte scaldando il telefono. Se non sei sicuro, lascia Automatico."
+            "value" : "Automatico si adatta al dispositivo e alla batteria. Efficiente analizza meno e risparmia batteria, con mix più semplici. Bilanciato sta nel mezzo. Prestazioni analizza tutto a fondo per i mix migliori, consumando più batteria e a volte scaldando il dispositivo. Se non sei sicuro, lascia Automatico."
           }
         }
       }
@@ -115832,13 +115832,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automatic. Choose Efficient only if the phone warms up during long sessions."
+            "value" : "Automatic. Choose Efficient only if the device warms up during long sessions."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automatico. Scegli Efficiente solo se il telefono si scalda nelle sessioni lunghe."
+            "value" : "Automatico. Scegli Efficiente solo se il dispositivo si scalda nelle sessioni lunghe."
           }
         }
       }
@@ -116308,13 +116308,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keeps the songs you like downloaded on the phone, automatically."
+            "value" : "Keeps the songs you like downloaded on the device, automatically."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tiene scaricati sul telefono i brani che ti piacciono, in automatico."
+            "value" : "Tiene scaricati sul dispositivo i brani che ti piacciono, in automatico."
           }
         }
       }
@@ -116325,13 +116325,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your Liked Music is downloaded, and so is every song you like from now on, so your favourites play even without signal (on a plane, underground). It takes space on the phone: the Storage section shows how much."
+            "value" : "Your Liked Music is downloaded, and so is every song you like from now on, so your favourites play even without signal (on a plane, underground). It takes space on the device: the Storage section shows how much."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Viene scaricata la tua playlist Mi piace e anche ogni brano a cui metterai mi piace da ora in poi, così i preferiti suonano anche senza campo (in aereo, in metropolitana). Occupa spazio sul telefono: la sezione Archiviazione mostra quanto."
+            "value" : "Viene scaricata la tua playlist Mi piace e anche ogni brano a cui metterai mi piace da ora in poi, così i preferiti suonano anche senza campo (in aereo, in metropolitana). Occupa spazio sul dispositivo: la sezione Archiviazione mostra quanto."
           }
         }
       }
@@ -116376,13 +116376,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Downloads are saved on the phone, so a higher quality takes more space (the size per song is shown). Standard saves space, High is a good balance, Lossless is the best and the largest. Downloaded songs play with no internet and use no data."
+            "value" : "Downloads are saved on the device, so a higher quality takes more space (the size per song is shown). Standard saves space, High is a good balance, Lossless is the best and the largest. Downloaded songs play with no internet and use no data."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I download vengono salvati sul telefono, quindi una qualità più alta occupa più spazio (è indicata la dimensione per brano). Standard risparmia spazio, Alta è un buon compromesso, Lossless è la migliore e la più pesante. I brani scaricati suonano senza internet e senza consumare dati."
+            "value" : "I download vengono salvati sul dispositivo, quindi una qualità più alta occupa più spazio (è indicata la dimensione per brano). Standard risparmia spazio, Alta è un buon compromesso, Lossless è la migliore e la più pesante. I brani scaricati suonano senza internet e senza consumare dati."
           }
         }
       }
@@ -116529,13 +116529,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Creates a file you can keep in Files or iCloud Drive as a backup, or bring to another phone. Account passwords and keys are not included."
+            "value" : "Creates a file you can keep in Files or iCloud Drive as a backup, or bring to another device. Account passwords and keys are not included."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Crea un file che puoi tenere in File o su iCloud Drive come backup, o portare su un altro telefono. Password e chiavi degli account non sono incluse."
+            "value" : "Crea un file che puoi tenere in File o su iCloud Drive come backup, o portare su un altro dispositivo. Password e chiavi degli account non sono incluse."
           }
         }
       }
@@ -117039,13 +117039,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pick a file made with Export data. Careful: it replaces the settings and history on this phone with the ones in the file."
+            "value" : "Pick a file made with Export data. Careful: it replaces the settings and history on this device with the ones in the file."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scegli un file creato con Esporta dati. Attenzione: sostituisce le impostazioni e la cronologia di questo telefono con quelle del file."
+            "value" : "Scegli un file creato con Esporta dati. Attenzione: sostituisce le impostazioni e la cronologia di questo dispositivo con quelle del file."
           }
         }
       }
@@ -117056,13 +117056,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only to restore a backup: it replaces what is on this phone."
+            "value" : "Only to restore a backup: it replaces what is on this device."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Solo per ripristinare un backup: sostituisce quello che c'è su questo telefono."
+            "value" : "Solo per ripristinare un backup: sostituisce quello che c'è su questo dispositivo."
           }
         }
       }
@@ -117073,13 +117073,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Writes what the app does to a file on the phone, to help track down bugs."
+            "value" : "Writes what the app does to a file on the device, to help track down bugs."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scrive in un file sul telefono cosa fa l'app, per aiutare a trovare i bug."
+            "value" : "Scrive in un file sul dispositivo cosa fa l'app, per aiutare a trovare i bug."
           }
         }
       }
@@ -117090,13 +117090,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When something goes wrong, the log helps work out why. It stays on the phone and leaves it only if you share it. Turning it off deletes the file. Leave it off if you don't need it."
+            "value" : "When something goes wrong, the log helps work out why. It stays on the device and leaves it only if you share it. Turning it off deletes the file. Leave it off if you don't need it."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quando qualcosa non va, il log aiuta a capire il perché. Resta sul telefono ed esce solo se lo condividi tu. Spegnerlo cancella il file. Lascialo spento se non ti serve."
+            "value" : "Quando qualcosa non va, il log aiuta a capire il perché. Resta sul dispositivo ed esce solo se lo condividi tu. Spegnerlo cancella il file. Lascialo spento se non ti serve."
           }
         }
       }
@@ -117175,13 +117175,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Listen to the same music at the same moment as your friends, each on their own phone."
+            "value" : "Listen to the same music at the same moment as your friends, each on their own device."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ascolta la stessa musica nello stesso istante dei tuoi amici, ognuno dal proprio telefono."
+            "value" : "Ascolta la stessa musica nello stesso istante dei tuoi amici, ognuno dal proprio dispositivo."
           }
         }
       }
@@ -117260,13 +117260,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Take it once at the start, and again after changing headphones or phone."
+            "value" : "Take it once at the start, and again after changing headphones or device."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fallo una volta all'inizio, e di nuovo quando cambi cuffie o telefono."
+            "value" : "Fallo una volta all'inizio, e di nuovo quando cambi cuffie o dispositivo."
           }
         }
       }
@@ -117532,13 +117532,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The sound quality used when the phone is on Wi-Fi."
+            "value" : "The sound quality used when the device is on Wi-Fi."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La qualità del suono usata quando il telefono è connesso al Wi-Fi."
+            "value" : "La qualità del suono usata quando il dispositivo è connesso al Wi-Fi."
           }
         }
       }
@@ -117855,13 +117855,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BitChord counts what you listen to and shows rankings by month and by year, like a personal year in review. The data stays on this phone (and can be exported)."
+            "value" : "BitChord counts what you listen to and shows rankings by month and by year, like a personal year in review. The data stays on this device (and can be exported)."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "BitChord conta cosa ascolti e mostra le classifiche per mese e per anno, come un riepilogo personale. I dati restano su questo telefono (e si possono esportare)."
+            "value" : "BitChord conta cosa ascolti e mostra le classifiche per mese e per anno, come un riepilogo personale. I dati restano su questo dispositivo (e si possono esportare)."
           }
         }
       }
@@ -118416,13 +118416,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The cache keeps recently played songs on the phone, so playing them again is instant and uses no data. When it is full the oldest go by themselves. Bigger saves more data but takes more storage. It is separate from your downloads."
+            "value" : "The cache keeps recently played songs on the device, so playing them again is instant and uses no data. When it is full the oldest go by themselves. Bigger saves more data but takes more storage. It is separate from your downloads."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La cache tiene sul telefono i brani ascoltati di recente, così riascoltarli è immediato e non consuma dati. Quando è piena, i più vecchi vengono tolti da soli. Più grande fa risparmiare più dati ma occupa più memoria. È separata dai download."
+            "value" : "La cache tiene sul dispositivo i brani ascoltati di recente, così riascoltarli è immediato e non consuma dati. Quando è piena, i più vecchi vengono tolti da soli. Più grande fa risparmiare più dati ma occupa più memoria. È separata dai download."
           }
         }
       }
@@ -160616,7 +160616,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lo slider del karaoke usa un modello sul telefono per una voce e una base più pulite; consuma più batteria mentre separa la voce"
+            "value" : "Lo slider del karaoke usa un modello sul dispositivo per una voce e una base più pulite; consuma più batteria mentre separa la voce"
           }
         }
       }
@@ -162164,6 +162164,193 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Per rientrare dovrai accedere di nuovo."
+          }
+        }
+      }
+    },
+    "party_server_silent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The party server isn’t answering. Try again later."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il server dei party non risponde. Riprova più tardi."
+          }
+        }
+      }
+    },
+    "party_server_down" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The party server isn’t answering, so for now a party can’t be started or joined. If you have a server of your own, set its address below."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il server dei party non risponde, quindi per ora non si può creare un party né entrarci. Se hai un server tuo, imposta il suo indirizzo qui sotto."
+          }
+        }
+      }
+    },
+    "party_sign_in_first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to listen together."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accedi per ascoltare insieme."
+          }
+        }
+      }
+    },
+    "party_bad_code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A party code is six letters or digits."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il codice di un party ha sei lettere o cifre."
+          }
+        }
+      }
+    },
+    "party_kicked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t let you in: you’ve recently been removed from this party."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non puoi entrare: questo party ti ha rimosso da poco."
+          }
+        }
+      }
+    },
+    "party_not_found" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No party with that code."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun party con questo codice."
+          }
+        }
+      }
+    },
+    "listen_together_members_footer_host_only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A party holds %1$lld devices. For now only the host can control the music."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un party ospita %1$lld dispositivi. Per ora solo l’host può controllare la musica."
+          }
+        }
+      }
+    },
+    "personal_ipad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@’s iPad"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPad di %1$@"
+          }
+        }
+      }
+    },
+    "this_ipad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This iPad"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo iPad"
+          }
+        }
+      }
+    },
+    "personal_mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@’s Mac"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac di %1$@"
+          }
+        }
+      }
+    },
+    "this_mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo Mac"
           }
         }
       }

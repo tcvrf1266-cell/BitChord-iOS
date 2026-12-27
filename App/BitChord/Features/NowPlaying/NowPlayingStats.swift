@@ -2,6 +2,7 @@ import BitChordCore
 import Foundation
 import Playback
 import PlaybackPolicy
+import UIKit
 
 // What the player says about the stream: stats for nerds (PlayerControls.kt's PlayerNerdStatsOverlay and
 // `NerdStats.Snapshot.describe`), the quality badge between the timestamps (`LosslessOrStats`), the
@@ -125,6 +126,7 @@ extension PlaybackQualityBadge {
 
 // MARK: - Output names
 
+@MainActor
 enum PlayerOutputLabel {
     /// What to call an output on screen. Devices that carry their own name keep it; the phone's
     /// speaker and wired headphones get a label from here ("Kushagra's Phone", "Wired headphones").
@@ -152,19 +154,34 @@ enum PlayerOutputLabel {
         return label(for: active, accountName: accountName)
     }
 
-    /// "Kushagra's Phone" when the account has a name, "This phone" otherwise.
+    /// "Kushagra's Phone" when the account has a name, "This phone" otherwise; an iPad and a Mac are
+    /// called what they are.
     static func phone(accountName: String?) -> String {
         let first = accountName?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .split(whereSeparator: \.isWhitespace)
             .first
-        if let first, !first.isEmpty { return L10n.personalPhone(String(first)) }
-        return L10n.thisPhone
+        let name = first.map(String.init) ?? ""
+        #if targetEnvironment(macCatalyst)
+        return name.isEmpty ? L10n.thisMac : L10n.personalMac(name)
+        #else
+        if UIDevice.current.userInterfaceIdiom == .pad { return name.isEmpty ? L10n.thisIpad : L10n.personalIpad(name) }
+        return name.isEmpty ? L10n.thisPhone : L10n.personalPhone(name)
+        #endif
+    }
+
+    /// The device this app runs on, as it looks.
+    private static var ownSymbol: String {
+        #if targetEnvironment(macCatalyst)
+        return "laptopcomputer"
+        #else
+        return UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        #endif
     }
 
     static func symbol(for kind: AudioRouting.Kind) -> String {
         switch kind {
-        case .phone: return "iphone"
+        case .phone: return ownSymbol
         case .wired: return "headphones"
         case .usb: return "cable.connector"
         case .bluetooth: return "hifispeaker"

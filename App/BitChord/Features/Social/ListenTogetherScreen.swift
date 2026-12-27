@@ -72,9 +72,18 @@ struct ListenTogetherPage: View {
                 }
             }
 
+            if !model.inParty, model.signedIn, model.connection == .offline {
+                Section {
+                    Label(L10n.partyServerDown, systemImage: "icloud.slash")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("party.serverDown")
+                }
+            }
+
             if let message = model.pageError {
                 Section {
-                    Text(message)
+                    Text(PartyMessages.text(message))
                         .font(.subheadline)
                         .foregroundStyle(.red)
                         .listRowBackground(Color.clear)
@@ -331,7 +340,9 @@ private struct InAPartySections: View {
         } header: {
             Text(L10n.listenTogetherListening(state.members.count, state.maxMembers))
         } footer: {
-            Text(L10n.listenTogetherMembersFooter(state.maxMembers))
+            Text(state.hostOnlyControl
+                 ? L10n.listenTogetherMembersFooterHostOnly(state.maxMembers)
+                 : L10n.listenTogetherMembersFooter(state.maxMembers))
         }
 
         Section {
