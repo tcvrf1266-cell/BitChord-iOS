@@ -42,3 +42,6 @@ CLAUDE.md
 opencode.json
 .codex/
 .cursor/
+
+# Python
+__pycache__/
