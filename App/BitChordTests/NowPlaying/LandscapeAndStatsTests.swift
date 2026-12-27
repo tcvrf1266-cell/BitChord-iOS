@@ -163,6 +163,8 @@ final class LandscapeArtworkFitTests: XCTestCase {
     ]
 
     func testTheArtworkStaysInsideItsColumnAndTheNerdStatsAndActionsSitWhereAndroidPutsThem() async throws {
+        // Every window and cover drawn and measured: 30 s on GitHub's Macs, over a minute on a slow one.
+        executionTimeAllowance = 180
         await enableAccessibilityTree()
         let harness = PlayerHarness(test: self)
         harness.settings.showNerdStats = true
