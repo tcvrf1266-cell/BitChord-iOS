@@ -1235,13 +1235,13 @@ index 6099e88..ed83cc0 100644
          {virtual ? (
            <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
 diff --git a/app/src/components/music/TrackMenu.tsx b/app/src/components/music/TrackMenu.tsx
-index 8deac82..aeb032c 100644
+index 8deac82..9639ced 100644
 --- a/app/src/components/music/TrackMenu.tsx
 +++ b/app/src/components/music/TrackMenu.tsx
 @@ -1,5 +1,5 @@
  import { useQuery } from '@tanstack/react-query';
 -import { AlertCircle, ChevronLeft, ChevronRight, Minus, MoreHorizontal, Plus } from 'lucide-react';
-+import { AlertCircle, ChevronLeft, ChevronRight, Flag, Minus, MoreHorizontal, Plus } from 'lucide-react';
++import { AlertCircle, ChevronLeft, ChevronRight, Flag, Minus, MoreHorizontal, Plus, UserRoundCheck, UserRoundMinus } from 'lucide-react';
  import { useCallback, useEffect, useRef, useState } from 'react';
  import { useNavigate } from 'react-router';
  import {
@@ -1270,7 +1270,16 @@ index 8deac82..aeb032c 100644
  import { useParty } from '@/party/listenTogether';
  import {
    cancelDownload,
-@@ -83,22 +85,27 @@ import {
+@@ -69,6 +71,8 @@ import {
+   MIN_LYRICS_OFFSET_MS,
+   useLyricsSettings,
+ } from '@/lyrics/settings';
++import { SONG_DELAY_STEP_MS, steppedDelay, useLyricsDelayMs, useSongDelayMs, useSongDelays } from '@/lyrics/songDelays';
++import { useLyrics } from '@/lyrics/useLyrics';
+ import {
+   cancelSleepTimer,
+   CUSTOM_MAX,
+@@ -83,22 +87,29 @@ import {
    startSleepTimer,
    useSleepTimer,
  } from '@/playback/sleepTimer';
@@ -1290,6 +1299,8 @@ index 8deac82..aeb032c 100644
 +import { convertVersion, getPlayhead, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
 +import { trackPin } from '@/state/pins';
 +import { PinItem } from './PinItem';
++import { useMuted } from '@/state/mutedArtists';
++import { toggleMuted } from '@/state/toggleMuted';
 +import { useHidden } from '@/state/preferences';
  import { copyText, toast } from '@/state/toast';
  import { useUi } from '@/state/ui';
@@ -1301,10 +1312,11 @@ index 8deac82..aeb032c 100644
  /** The link YouTube Music's own Share gives. */
  const shareUrl = (videoId: string) => `https://music.youtube.com/watch?v=${videoId}`;
  
-@@ -253,6 +260,47 @@ function SleepTimerChoices({ onBack, onDone }: { onBack: () => void; onDone: ()
+@@ -253,10 +264,69 @@ function SleepTimerChoices({ onBack, onDone }: { onBack: () => void; onDone: ()
    );
  }
  
+-/** Android's LyricsOffsetSheet as a subpage of the player's three-dot menu. */
 +/** The iPhone's speed panel: its presets, and a step either way for what lies between them. */
 +function SpeedChoices({ onBack }: { onBack: () => void }) {
 +  const speed = useSpeed((s) => s.speed);
@@ -1346,19 +1358,147 @@ index 8deac82..aeb032c 100644
 +  );
 +}
 +
- /** Android's LyricsOffsetSheet as a subpage of the player's three-dot menu. */
++/**
++ * The phones' lyrics offset sheet as a subpage of the player's three-dot menu:
++ * the delay of the song playing, with the lyrics it shows, and the one of
++ * every song. There is nothing to move in plain words, so those have only the second.
++ */
  function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
-   const offsetMs = useLyricsSettings((s) => s.offsetMs);
-@@ -372,7 +420,7 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+-  const offsetMs = useLyricsSettings((s) => s.offsetMs);
+-  const setOffsetMs = useLyricsSettings((s) => s.setOffsetMs);
++  const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? '');
++  const lyrics = useLyrics().data;
++  const source = lyrics?.synced ? lyrics.source : null;
++  const [scope, setScope] = useState<'song' | 'all'>('song');
++  const own = scope === 'song' && source !== null;
++  const allMs = useLyricsSettings((s) => s.offsetMs);
++  const songMs = useSongDelayMs(videoId, source);
++  const offsetMs = own ? songMs : allMs;
++  // One song is set by ear against its own voice, so it moves in finer steps.
++  const step = own ? SONG_DELAY_STEP_MS : LYRICS_OFFSET_STEP_MS;
++  const setOffsetMs = (ms: number) => {
++    if (own) useSongDelays.getState().set(videoId, source, ms);
++    else useLyricsSettings.getState().setOffsetMs(ms);
++  };
++  const move = (later: boolean) => setOffsetMs(steppedDelay(offsetMs, step, later));
++  const readout = formatLyricsOffset(offsetMs, own ? 2 : 1);
+   const [dragging, setDragging] = useState(false);
+ 
+   const fraction =
+@@ -266,7 +336,7 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+     if (rect.width <= 0) return;
+     const f = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+     const raw = MIN_LYRICS_OFFSET_MS + f * (MAX_LYRICS_OFFSET_MS - MIN_LYRICS_OFFSET_MS);
+-    setOffsetMs(Math.round(raw / LYRICS_OFFSET_STEP_MS) * LYRICS_OFFSET_STEP_MS);
++    setOffsetMs(Math.round(raw / step) * step);
+   };
+ 
+   return (
+@@ -279,17 +349,34 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+         <div className="type-[700_15px/19px] text-primary">Lyrics offset</div>
+         <p className="mt-0.5 type-caption-1 text-secondary">Positive values show lyrics later</p>
+ 
++        {source !== null && (
++          <div className="mt-3 flex gap-0.5 rounded-[9px] bg-segmented p-0.5" role="group" aria-label="Lyrics offset">
++            {(['song', 'all'] as const).map((value) => (
++              <button
++                key={value}
++                type="button"
++                className="flex-1 rounded-[7px] px-3 py-[3px] type-callout-emphasized text-secondary aria-pressed:bg-segmented-selected aria-pressed:text-primary aria-pressed:shadow-[0_1px_3px_rgb(0_0_0/0.12)]"
++                aria-pressed={scope === value}
++                onClick={() => setScope(value)}
++              >
++                {value === 'song' ? 'This song' : 'All songs'}
++              </button>
++            ))}
++          </div>
++        )}
++
+         <div className="mt-3 rounded-[14px] bg-quinary px-2.5 py-3 text-center">
+           <div className="type-[600_21px/26px] tabular-nums text-primary" data-testid="lyrics-offset-readout">
+-            {formatLyricsOffset(offsetMs)}
++            {readout}
+           </div>
++          {own && allMs !== 0 && <p className="type-caption-1 text-secondary">{`Plus ${formatLyricsOffset(allMs)} for all songs`}</p>}
+           <div className="mt-2.5 flex items-center gap-1.5">
+             <button
+               type="button"
+               className="grid size-7 flex-none place-items-center rounded-full text-primary/85 transition-colors hover:bg-quaternary disabled:opacity-25"
+               aria-label="Decrease lyrics offset"
+               disabled={offsetMs <= MIN_LYRICS_OFFSET_MS}
+-              onClick={() => setOffsetMs(offsetMs - LYRICS_OFFSET_STEP_MS)}
++              onClick={() => move(false)}
+             >
+               <Minus size={14} strokeWidth={2.2} />
+             </button>
+@@ -300,7 +387,7 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+               aria-valuemin={MIN_LYRICS_OFFSET_MS}
+               aria-valuemax={MAX_LYRICS_OFFSET_MS}
+               aria-valuenow={offsetMs}
+-              aria-valuetext={formatLyricsOffset(offsetMs)}
++              aria-valuetext={readout}
+               data-dragging={dragging || undefined}
+               className="group/offset flex h-7 flex-1 cursor-pointer touch-none items-center outline-none"
+               onPointerDown={(e) => {
+@@ -317,11 +404,11 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+                 if (e.key === 'ArrowLeft') {
+                   e.stopPropagation();
+                   e.preventDefault();
+-                  setOffsetMs(offsetMs - LYRICS_OFFSET_STEP_MS);
++                  move(false);
+                 } else if (e.key === 'ArrowRight') {
+                   e.stopPropagation();
+                   e.preventDefault();
+-                  setOffsetMs(offsetMs + LYRICS_OFFSET_STEP_MS);
++                  move(true);
+                 } else if (e.key === 'Home') {
+                   e.stopPropagation();
+                   e.preventDefault();
+@@ -345,7 +432,7 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+               className="grid size-7 flex-none place-items-center rounded-full text-primary/85 transition-colors hover:bg-quaternary disabled:opacity-25"
+               aria-label="Increase lyrics offset"
+               disabled={offsetMs >= MAX_LYRICS_OFFSET_MS}
+-              onClick={() => setOffsetMs(offsetMs + LYRICS_OFFSET_STEP_MS)}
++              onClick={() => move(true)}
+             >
+               <Plus size={14} strokeWidth={2.2} />
+             </button>
+@@ -366,13 +453,33 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+             Reset
+           </button>
+         </div>
++        {own && (
++          <p className="mt-1 max-w-[230px] type-caption-1 text-secondary">
++            Kept for this song with these lyrics, and added to the one for all songs. If only some words are out of time, try another lyrics source.
++          </p>
++        )}
+       </div>
+     </>
+   );
  }
  
++/** The way there, saying how late the words of the song playing are. */
++function LyricsOffsetItem({ onSelect }: { onSelect: () => void }) {
++  const delayMs = useLyricsDelayMs(usePlayer((s) => s.nowPlaying?.videoId ?? ''), useLyrics().data?.source);
++  return (
++    <MenuItem
++      icon={<SlidersIcon size={17} />}
++      description={delayMs !== 0 ? formatLyricsOffset(delayMs, 2) : null}
++      trailing={<ChevronRight size={14} />}
++      onSelect={onSelect}
++    >
++      Lyrics offset
++    </MenuItem>
++  );
++}
++
  function QuickActionsGroup({ track, signedIn, nowPlaying }: { track: Track; signedIn: boolean; nowPlaying: boolean }) {
 -  const ownSong = !isAddonKey(track.videoId);
 +  const ownSong = !isOffYouTube(track.videoId);
    const status = useLikeStatus(signedIn && ownSong ? track.videoId : null);
    const setLiked = useSetLiked();
    const setDisliked = useSetDisliked();
-@@ -436,7 +484,7 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
+@@ -436,7 +543,7 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
    const upgrading = useUpgrades((s) => s.upgrading.includes(track.videoId));
    const noBetter = useUpgrades((s) => s.noBetter?.videoId === track.videoId);
    const inParty = useParty((s) => !!s.code);
@@ -1367,7 +1507,7 @@ index 8deac82..aeb032c 100644
    // The addon list loads lazily; the row needs it to know addons are set up.
    useEffect(() => void ensureAddonsLoaded(), []);
    const versions = useQuery({
-@@ -539,6 +587,14 @@ function copyLog(track: Track) {
+@@ -539,6 +646,14 @@ function copyLog(track: Track) {
    void copyText(text, `Copied ${lineCount} log line${lineCount === 1 ? '' : 's'}`);
  }
  
@@ -1382,7 +1522,7 @@ index 8deac82..aeb032c 100644
  /** Android-parity Download row: stays open to show live progress ring + %, flips to Downloaded, then auto-collapses. */
  function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void }) {
    const downloading = useDownloads((s) => s.active[track.videoId]);
-@@ -596,20 +652,23 @@ function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void
+@@ -596,20 +711,23 @@ function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void
  
    if (downloadedPath) {
      return (
@@ -1420,7 +1560,7 @@ index 8deac82..aeb032c 100644
      );
    }
  
-@@ -631,12 +690,13 @@ function TrackMenuItems({
+@@ -631,12 +749,12 @@ function TrackMenuItems({
    source?: QueueSource | null;
    onClose: () => void;
  }) {
@@ -1428,14 +1568,14 @@ index 8deac82..aeb032c 100644
 +  const [view, setView] = useState<'main' | 'playlists' | 'sleep-timer' | 'speed' | 'lyrics-offset' | 'artist'>('main');
    const signedIn = useSignedIn();
    const automix = usePlayer((s) => s.automix);
-   const lyricsOffsetMs = useLyricsSettings((s) => s.offsetMs);
+-  const lyricsOffsetMs = useLyricsSettings((s) => s.offsetMs);
    const sleepEndsAt = useSleepTimer((s) => s.endsAt);
    const sleepAfterTrack = useSleepTimer((s) => s.afterTrack);
 +  const speed = useSpeed((s) => s.speed);
    const navigate = useNavigate();
    const removeFromPlaylist = useRemoveFromPlaylist();
    const removeFromHistory = useRemoveFromHistory();
-@@ -657,6 +717,9 @@ function TrackMenuItems({
+@@ -657,6 +775,9 @@ function TrackMenuItems({
    if (view === 'playlists') {
      return <PlaylistChoices videoId={track.videoId} onDone={onClose} onBack={() => setView('main')} />;
    }
@@ -1445,11 +1585,13 @@ index 8deac82..aeb032c 100644
    if (view === 'sleep-timer') {
      return <SleepTimerChoices onBack={() => setView('main')} onDone={onClose} />;
    }
-@@ -674,17 +737,17 @@ function TrackMenuItems({
+@@ -674,17 +795,19 @@ function TrackMenuItems({
    }
  
    const { playNext, addToQueue, startRadio } = usePlayer.getState();
 +  const hidden = useHidden.getState().ids.has(track.videoId);
++  const mainArtist = artistTarget?.artists[0];
++  const muted = !!mainArtist && useMuted.getState().artists.has(mainArtist.name, mainArtist.id);
    const nowPlaying = variant === 'now-playing';
 -  const isAddonTrack = isAddonKey(track.videoId);
 -  const removal = !nowPlaying && signedIn && !isAddonTrack ? (track.removal ?? null) : null;
@@ -1469,7 +1611,7 @@ index 8deac82..aeb032c 100644
    const fallbackQuery = [track.title, artistNames].filter(Boolean).join(' ');
  
    return (
-@@ -693,40 +756,15 @@ function TrackMenuItems({
+@@ -693,40 +816,15 @@ function TrackMenuItems({
  
        {nowPlaying && <NowPlayingItems track={track} onClose={onClose} />}
  
@@ -1518,7 +1660,7 @@ index 8deac82..aeb032c 100644
          <MenuItem
            icon={<RadioIcon size={17} />}
            onSelect={() => {
-@@ -737,29 +775,38 @@ function TrackMenuItems({
+@@ -737,29 +835,38 @@ function TrackMenuItems({
            Start radio
          </MenuItem>
        )}
@@ -1571,7 +1713,7 @@ index 8deac82..aeb032c 100644
        {showAlbum && (
          <MenuItem
            icon={<AlbumIcon size={17} />}
-@@ -785,21 +832,10 @@ function TrackMenuItems({
+@@ -785,21 +892,10 @@ function TrackMenuItems({
            Open artist
          </MenuItem>
        )}
@@ -1593,7 +1735,7 @@ index 8deac82..aeb032c 100644
            <MenuItem
              icon={<SleepTimerIcon size={17} />}
              description={sleepEndsAt !== null ? 'On' : sleepAfterTrack ? 'After this song' : null}
-@@ -808,11 +844,70 @@ function TrackMenuItems({
+@@ -808,11 +904,71 @@ function TrackMenuItems({
            >
              Sleep timer
            </MenuItem>
@@ -1605,14 +1747,7 @@ index 8deac82..aeb032c 100644
 +          >
 +            Playback speed
 +          </MenuItem>
-+          <MenuItem
-+            icon={<SlidersIcon size={17} />}
-+            description={lyricsOffsetMs !== 0 ? formatLyricsOffset(lyricsOffsetMs) : null}
-+            trailing={<ChevronRight size={14} />}
-+            onSelect={() => setView('lyrics-offset')}
-+          >
-+            Lyrics offset
-+          </MenuItem>
++          <LyricsOffsetItem onSelect={() => setView('lyrics-offset')} />
            {automix && (
              <MenuItem icon={<AutomixIcon size={17} />} onSelect={() => (onClose(), useUi.getState().setAutomixOverviewOpen(true))}>
                Automix overview
@@ -1650,6 +1785,14 @@ index 8deac82..aeb032c 100644
 +          }}
 +        >
 +          {hidden ? 'Show song again' : 'Hide song'}
++        </MenuItem>
++      )}
++      {!offYouTube && mainArtist && (
++        <MenuItem
++          icon={muted ? <UserRoundCheck size={17} /> : <UserRoundMinus size={17} />}
++          onSelect={() => (onClose(), toggleMuted(mainArtist.name, mainArtist.id))}
++        >
++          {muted ? 'Recommend this artist again' : 'Don’t recommend this artist'}
 +        </MenuItem>
 +      )}
 +
@@ -2752,8 +2895,343 @@ index 99d9194..a8760e4 100644
          playbackApi.sendTrayRpcResult?.({
            id: request.id,
            ok: false,
+diff --git a/app/src/lyrics/offset.test.tsx b/app/src/lyrics/offset.test.tsx
+index fbf7571..d357fea 100644
+--- a/app/src/lyrics/offset.test.tsx
++++ b/app/src/lyrics/offset.test.tsx
+@@ -5,7 +5,9 @@ import { createRoot, type Root } from 'react-dom/client';
+ import { MemoryRouter } from 'react-router';
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ 
+-const { mockConfigGet, mockConfigSet } = vi.hoisted(() => ({
++const { mockConfigGet, mockConfigSet, timed } = vi.hoisted(() => ({
++  /** What the lyrics lookup answered for the song playing. */
++  timed: { data: null as unknown },
+   mockConfigGet: vi.fn(),
+   mockConfigSet: vi.fn().mockResolvedValue(undefined),
+ }));
+@@ -19,6 +21,8 @@ vi.mock('@/desktop', () => ({
+   },
+ }));
+ 
++vi.mock('./useLyrics', () => ({ useLyrics: () => timed }));
++
+ vi.mock('@/addons/store', () => ({
+   ensureAddonsLoaded: vi.fn().mockResolvedValue(undefined),
+   useAddons: (selector: (s: { playFromAddons: boolean; sources: unknown[] }) => unknown) =>
+@@ -36,6 +40,8 @@ vi.mock('@/data/music/queries', () => ({
+   useAddToPlaylist: () => ({ mutate: vi.fn(), isPending: false }),
+ }));
+ 
++import { usePlayer } from '@/state/player';
++import { lyricsDelayMs, useSongDelays } from './songDelays';
+ import { startConfigSync } from '@/desktopConfigSync';
+ import { TrackMenu } from '@/components/music/TrackMenu';
+ import {
+@@ -58,6 +64,8 @@ beforeEach(() => {
+   mockConfigGet.mockResolvedValue({});
+   mockConfigSet.mockClear();
+   useLyricsSettings.setState({ offsetMs: 0 });
++  useSongDelays.getState().take('');
++  timed.data = null;
+   host = document.createElement('div');
+   document.body.append(host);
+   root = createRoot(host);
+@@ -161,4 +169,32 @@ describe('lyrics offset', () => {
+     expect(useLyricsSettings.getState().offsetMs).toBe(0);
+     expect(resetBtn.disabled).toBe(true);
+   });
++
++  it('sets the playing song on its own when its lyrics are timed', () => {
++    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
++    timed.data = { source: 'lrclib', synced: true };
++    usePlayer.setState({ nowPlaying: { videoId: 'a', title: 'A', artist: 'B', stream: { mode: 'SABR' } } as never });
++    useLyricsSettings.setState({ offsetMs: 300 });
++    const track = { videoId: 'a', title: 'A', artists: [], album: null, durationSec: 180, explicit: false, thumbnail: null, index: null, plays: null };
++    act(() => {
++      root.render(
++        <QueryClientProvider client={queryClient}>
++          <MemoryRouter>
++            <TrackMenu track={track} variant="now-playing" />
++          </MemoryRouter>
++        </QueryClientProvider>,
++      );
++    });
++    act(() => (host.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement).click());
++    const button = (text: string) => Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.includes(text))!;
++    const readout = () => document.body.querySelector('[data-testid="lyrics-offset-readout"]')?.textContent;
++    act(() => button('Lyrics offset').click());
++    expect(readout()).toBe('+0.00 s');
++    expect(document.body.textContent).toContain('Plus +0.3 s for all songs');
++    act(() => (document.body.querySelector('button[aria-label="Decrease lyrics offset"]') as HTMLButtonElement).click());
++    expect(readout()).toBe('-0.05 s');
++    expect(lyricsDelayMs('a', 'lrclib')).toBe(250);
++    act(() => button('All songs').click());
++    expect(readout()).toBe('+0.3 s');
++  });
+ });
+diff --git a/app/src/lyrics/providers.ts b/app/src/lyrics/providers.ts
+index c2a8f57..873769a 100644
+--- a/app/src/lyrics/providers.ts
++++ b/app/src/lyrics/providers.ts
+@@ -2,6 +2,7 @@ import { INSTRUMENTAL_NOTICE, line, lineAlignments, withInstrumentalGaps, wordsF
+ import { decodeEntities, parseEnhancedLrc, parseLrc, parseProvider, parseTtml, plainLines, type Parsed } from './parse';
+ import { findLyricsBrowseId, timedYoutubeLyrics } from './youtube';
+ import { lyricsGet, urlWith } from './http';
++import { isLatin, RecordingName, withoutTimes } from './recordingName';
+ 
+ /**
+  * Every provider, ported from shared/…/data/lyrics/<Name>.kt. Each takes the
+@@ -60,47 +61,13 @@ interface LrcRedHit {
+   duration?: number;
+ }
+ 
+-const VERSION_WORDS = new Set([
+-  'live', 'remix', 'remixed', 'mix', 'acoustic', 'unplugged', 'instrumental', 'karaoke', 'cappella', 'acapella',
+-  'demo', 'edit', 'version', 'cover', 'sped', 'slowed', 'reverb', 'nightcore', 'lofi', 'orchestral', 'extended',
+-]);
+-const BRACKETED = /[([][^)\]]*[)\]]/g;
+-const ARTIST_SEPARATORS = /\s*(?:,|&|;|\/|\s+and\s+|\s+x\s+|\s+with\s+|\s+feat\.?\s+|\s+ft\.?\s+)\s*/i;
+-
+-/** Lower case, accents off ("ROSÉ" is "rose"), letters and digits only. */
+-const normalized = (value: string) =>
+-  value
+-    .normalize('NFD')
+-    .replace(/\p{Mn}+/gu, '')
+-    .toLowerCase()
+-    .replace(/[^\p{L}\p{N}]/gu, ' ')
+-    .replace(/\s+/g, ' ')
+-    .trim();
+-const coreOf = (title: string) => normalized(title.replace(BRACKETED, ' ').split(' - ')[0]!) || normalized(title);
+-const versionOf = (title: string) =>
+-  new Set(
+-    normalized(`${(title.match(BRACKETED) ?? []).join(' ')} ${title.includes(' - ') ? title.slice(title.indexOf(' - ') + 3) : ''}`)
+-      .split(' ')
+-      .filter((w) => VERSION_WORDS.has(w)),
+-  );
+-const artistsOf = (artist: string) => new Set(artist.split(ARTIST_SEPARATORS).map(normalized).filter(Boolean));
+-const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
+-
+ /** The hit that is this recording, or null: every test a requirement, the closest length wins. */
+ export function bestLrcRedHit(hits: LrcRedHit[], title: string, artist: string, durationMs: number): LrcRedHit | null {
+-  const wantedTitle = coreOf(title);
+-  const wantedVersion = versionOf(title);
+-  const wantedArtists = artistsOf(artist);
++  const wanted = new RecordingName(title, artist);
+   const secs = durationMs / 1000;
+   const distance = (hit: LrcRedHit) => (durationMs > 0 && hit.duration != null ? Math.abs(hit.duration - secs) : 0);
+   const passing = hits.filter(
+-    (hit) =>
+-      !!hit.title &&
+-      !!lrcRedDocument(hit.isrc) &&
+-      coreOf(hit.title) === wantedTitle &&
+-      sameSet(versionOf(hit.title), wantedVersion) &&
+-      (!wantedArtists.size || [...artistsOf(hit.artist ?? '')].some((a) => wantedArtists.has(a))) &&
+-      distance(hit) <= 3,
++    (hit) => !!hit.title && !!lrcRedDocument(hit.isrc) && wanted.isSame(new RecordingName(hit.title, hit.artist ?? '')) && distance(hit) <= 3,
+   );
+   return passing.sort((a, b) => distance(a) - distance(b))[0] ?? null;
+ }
+@@ -338,18 +305,46 @@ export function isKugouInstrumentalNotice(lrc: string): boolean {
+   return lines.length > 0 && lines.every((l) => INSTRUMENTAL_NOTICE.test(l));
+ }
+ 
++interface KugouSong {
++  hash: string;
++  songname?: string;
++  singername?: string;
++  duration?: number;
++}
++
++/**
++ * Whether a result can be the song wanted, as far as the two names can be
++ * compared: in Latin letters on both sides. KuGou answers a song it lacks with
++ * others of about the same length. A lyric file's own title is no help
++ * ("Radio Edit" for "Get Lucky"), so without one only the singer counts.
++ */
++function mayBe(wanted: RecordingName, title: string | null, singer: string | undefined): boolean {
++  const found = new RecordingName(title ?? '', singer ?? '');
++  const comparable = found.hasLatinArtists && wanted.hasLatinArtists;
++  if (!title?.trim()) return !comparable || wanted.sharesArtist(found);
++  if (!isLatin(wanted.core) || !isLatin(found.core)) return true;
++  return (comparable ? wanted.isSameSong(found) : wanted.sharesTitle(found)) && !wanted.isOtherTake(found);
++}
++
++/** The songs worth trying: this one, in cuts within 8 s of what plays, closest first. */
++export function kugouHashes(songs: KugouSong[], secs: number, wanted: RecordingName): string[] {
++  const distance = (s: KugouSong) => Math.abs((s.duration ?? -1) - secs);
++  return songs
++    .filter((s) => (secs <= 0 || distance(s) <= TIMING_TOLERANCE_S) && mayBe(wanted, s.songname ?? null, s.singername))
++    .sort((a, b) => distance(a) - distance(b))
++    .map((s) => s.hash);
++}
++
+ export async function kugou(q: LyricsQuery): Promise<Parsed | null> {
+   const keyword = `${stripParenthetical(q.title)} - ${stripParenthetical(q.artist)}${q.album ? ` ${q.album}` : ''}`;
+   const secs = Math.floor(q.durationMs / 1000);
+   const ext = { route: 'extension' as const };
+-  const songs = json<{ data?: { info?: { hash: string; duration?: number }[] } }>(
++  const wanted = new RecordingName(lrclibClean(q.title), q.artist);
++  const songs = json<{ data?: { info?: KugouSong[] } }>(
+     await lyricsGet(urlWith('https://mobileservice.kugou.com/api/v3/search/song', { version: 9108, plat: 0, pagesize: 8, showtype: 0, keyword }), ext),
+   );
+-  const hashes = (songs?.data?.info ?? [])
+-    .filter((s) => secs <= 0 || Math.abs((s.duration ?? -1) - secs) <= 8)
+-    .sort((a, b) => Math.abs((a.duration ?? 0) - secs) - Math.abs((b.duration ?? 0) - secs))
+-    .map((s) => s.hash);
+-  type Candidates = { candidates?: { id: string; accesskey: string }[] };
++  const hashes = kugouHashes(songs?.data?.info ?? [], secs, wanted);
++  type Candidates = { candidates?: { id: string; accesskey: string; singer?: string }[] };
+   let candidate: { id: string; accesskey: string } | undefined;
+   for (const hash of hashes) {
+     candidate = json<Candidates>(await lyricsGet(urlWith('https://lyrics.kugou.com/search', { ver: 1, man: 'yes', client: 'pc', hash }), ext))?.candidates?.[0];
+@@ -357,7 +352,7 @@ export async function kugou(q: LyricsQuery): Promise<Parsed | null> {
+   }
+   candidate ??= json<Candidates>(
+     await lyricsGet(urlWith('https://lyrics.kugou.com/search', { ver: 1, man: 'yes', client: 'pc', keyword, duration: secs > 0 ? secs * 1000 : null }), ext),
+-  )?.candidates?.[0];
++  )?.candidates?.find((c) => mayBe(wanted, null, c.singer));
+   if (!candidate) return null;
+   const download = json<{ content?: string }>(
+     await lyricsGet(urlWith('https://lyrics.kugou.com/download', { fmt: 'lrc', charset: 'utf8', client: 'pc', ver: 1, id: candidate.id, accesskey: candidate.accesskey }), ext),
+@@ -375,24 +370,71 @@ export async function kugou(q: LyricsQuery): Promise<Parsed | null> {
+ 
+ // ---- LRCLIB (LrcLib.kt) ---------------------------------------------------------------------------
+ 
+-const LRCLIB_NOISE = /\((?:from|feat\.?|official|lyrical|video|audio|remix)[^)]*\)|\[[^\]]*\]|\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\b/gi;
+-const lrclibClean = (s: string) => s.replace(LRCLIB_NOISE, ' ').split(' | ')[0]!.replace(/\s+/g, ' ').trim() || s;
++const LRCLIB_NOISE = /\((?:from|feat\.?|official|lyrical|video|audio)[^)]*\)|\[[^\]]*\]|\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\b/gi;
++/** The plain song name LRCLIB matches on. "(Remix)" stays: it names another recording. */
++export const lrclibClean = (s: string) => s.replace(LRCLIB_NOISE, ' ').split(' | ')[0]!.replace(/\s+/g, ' ').trim() || s;
++
++/**
++ * How far a record's length may be from the song's for its times to be used.
++ * Measured on LRCLIB (27 Dec 2026, 30 songs): up to 8 s apart two in three
++ * records keep within 2 s of each other, past that about half, and by tens of
++ * seconds when they don't.
++ */
++const TIMING_TOLERANCE_S = 8;
++/** How much farther in length a record timed word by word may be and still be preferred. */
++const WORD_TOLERANCE_S = 2;
++
++interface LrclibHit {
++  trackName?: string;
++  artistName?: string;
++  duration?: number;
++  syncedLyrics?: string | null;
++}
++
++/**
++ * The best of a search: this song's records only, and of those the ones timed
++ * on a recording as long as this one, word by word first, then the closest in
++ * length. When every record is of another cut or take, the closest one's words
++ * are given without their times. `wordsWithin`: only a record timed word by
++ * word, at most that many seconds off.
++ */
++export function bestLrclibLines(hits: LrclibHit[], secs: number, wanted: RecordingName, wordsWithin?: number): Parsed | null {
++  const found = hits.flatMap((hit) => {
++    const name = new RecordingName(hit.trackName ?? '', hit.artistName ?? '');
++    if (!hit.syncedLyrics?.trim() || !wanted.isSameSong(name)) return [];
++    const parsed = fromLines(parseLrc(hit.syncedLyrics), hit.syncedLyrics);
++    if (!parsed) return [];
++    // An unknown length, on either side, says nothing against the record.
++    const distance = secs > 0 && hit.duration ? Math.abs(hit.duration - secs) : 0;
++    return [{ parsed, distance, byWord: parsed.lines.some((l) => l.words.length), otherTake: wanted.isOtherTake(name) }];
++  });
++  found.sort((a, b) => a.distance - b.distance);
++  const fitting = found.filter((f) => !f.otherTake && f.distance <= TIMING_TOLERANCE_S);
++  const closest = fitting[0];
++  const byWord = fitting.find((f) => f.byWord);
++  if (wordsWithin !== undefined) return byWord && byWord.distance <= wordsWithin ? byWord.parsed : null;
++  if (closest) return byWord && byWord.distance <= closest.distance + WORD_TOLERANCE_S ? byWord.parsed : closest.parsed;
++  return found[0] ? fromLines(withoutTimes(found[0].parsed.lines)) : null;
++}
+ 
+ export async function lrclib(q: LyricsQuery): Promise<Parsed | null> {
+   const title = lrclibClean(q.title);
+   const artist = lrclibClean(q.artist);
+   const secs = Math.floor(q.durationMs / 1000);
+-  const exact = json<{ syncedLyrics?: string }>(
++  const wanted = new RecordingName(title, artist);
++  const search = async (wordsWithin?: number) =>
++    bestLrclibLines(
++      json<LrclibHit[]>(await lyricsGet(urlWith('https://lrclib.net/api/search', { track_name: title, artist_name: artist }))) ?? [],
++      secs,
++      wanted,
++      wordsWithin,
++    );
++  const synced = json<{ syncedLyrics?: string | null }>(
+     await lyricsGet(urlWith('https://lrclib.net/api/get', { track_name: title, artist_name: artist, duration: secs })),
+   )?.syncedLyrics;
+-  let synced = exact;
+-  if (!synced) {
+-    const hits = json<{ syncedLyrics?: string; duration?: number }[]>(await lyricsGet(urlWith('https://lrclib.net/api/search', { track_name: title, artist_name: artist })));
+-    synced = (hits ?? [])
+-      .filter((h) => h.syncedLyrics?.trim())
+-      .sort((a, b) => Math.abs((a.duration ?? 0) - secs) - Math.abs((b.duration ?? 0) - secs))[0]?.syncedLyrics;
+-  }
+-  return synced ? fromLines(parseLrc(synced), synced) : null;
++  const exact = synced?.trim() ? fromLines(parseLrc(synced), synced) : null;
++  if (!exact) return search();
++  return exact.lines.some((l) => l.words.length) ? exact : ((await search(WORD_TOLERANCE_S)) ?? exact);
+ }
+ 
+ // ---- Genius (Genius.kt) ---------------------------------------------------------------------------
+@@ -439,6 +481,24 @@ export function parseGeniusHtml(html: string): LyricLine[] {
+   return out;
+ }
+ 
++/** The page of this song: title and artist both have to agree, another song by the same artist being the usual second result. */
++export function bestGeniusUrl(hits: Obj[], title: string, artist: string): string | null {
++  const wanted = new RecordingName(title, artist);
++  const scored = hits.flatMap((hit) => {
++    const found = new RecordingName(String(hit.title ?? ''), String(hit.artist_names ?? ''));
++    if (typeof hit.url !== 'string' || !wanted.isSameSong(found)) return [];
++    let score = 50;
++    if (wanted.core === found.core) score += 25;
++    if (wanted.isSameVersion(found)) score += 20;
++    if (wanted.isOtherTake(found)) score -= 30;
++    const path = String(hit.path ?? '');
++    if (/translation/i.test(path) && !/translation/i.test(title)) score -= 30;
++    if (/tracklist|album-art/i.test(path)) score -= 50;
++    return score > 0 ? [{ url: hit.url, score }] : [];
++  });
++  return scored.sort((x, y) => y.score - x.score)[0]?.url ?? null;
++}
++
+ export async function genius(q: LyricsQuery): Promise<Parsed | null> {
+   const title = geniusClean(q.title);
+   const artist = geniusClean(q.artist);
+@@ -449,25 +509,8 @@ export async function genius(q: LyricsQuery): Promise<Parsed | null> {
+       await lyricsGet(urlWith('https://genius.com/api/search/multi', { q: query }), { route: 'extension' }),
+     );
+     const hits = body?.response?.sections?.find((s) => s.type === 'song')?.hits?.map((h) => h.result).filter((r): r is Obj => !!r) ?? [];
+-    const t = (bare || title).toLowerCase();
+-    const a = artist.toLowerCase();
+-    const scored = hits
+-      .map((hit) => {
+-        const ht = String(hit.title ?? '').toLowerCase();
+-        const ha = String(hit.artist_names ?? '').toLowerCase();
+-        const titleMatch = !!t && (ht === t || ht.includes(t) || t.includes(ht));
+-        const artistMatch = !!a && (ha === a || ha.includes(a) || a.includes(ha));
+-        if (!titleMatch && !artistMatch) return null;
+-        let score = (ht === t ? 50 : titleMatch ? 25 : 0) + (artistMatch ? (ha === a ? 40 : 20) : 0);
+-        const path = String(hit.path ?? '');
+-        if (/translation/i.test(path) && !t.includes('translation')) score -= 30;
+-        if (/tracklist|album-art/i.test(path)) score -= 50;
+-        return score > 0 ? { hit, score } : null;
+-      })
+-      .filter((x): x is { hit: Obj; score: number } => !!x)
+-      .sort((x, y) => y.score - x.score);
+-    const url = scored[0]?.hit.url;
+-    if (typeof url !== 'string') continue;
++    const url = bestGeniusUrl(hits, title, artist);
++    if (!url) continue;
+     const html = await lyricsGet(url, { route: 'extension' });
+     const lines = html ? parseGeniusHtml(html) : [];
+     if (lines.length) return { lines, ttml: null };
 diff --git a/app/src/lyrics/settings.ts b/app/src/lyrics/settings.ts
-index ef7fbc6..4d50c36 100644
+index ef7fbc6..ababe5e 100644
 --- a/app/src/lyrics/settings.ts
 +++ b/app/src/lyrics/settings.ts
 @@ -1,4 +1,5 @@
@@ -2762,6 +3240,18 @@ index ef7fbc6..4d50c36 100644
  import { LYRICS_SOURCES, orderedSources, type LyricsSourceId } from './sources';
  
  export const MIN_LYRICS_OFFSET_MS = -5_000;
+@@ -20,9 +21,9 @@ export function adjustedLyricsSeekTargetSec(lineTimeMs: number, offsetMs: number
+   return Math.max(0, (lineTimeMs + offsetMs) / 1000);
+ }
+ 
+-export function formatLyricsOffset(offsetMs: number): string {
++export function formatLyricsOffset(offsetMs: number, decimals = 1): string {
+   const sec = offsetMs / 1000;
+-  return `${sec >= 0 ? '+' : ''}${sec.toFixed(1)} s`;
++  return `${sec >= 0 ? '+' : ''}${sec.toFixed(decimals)} s`;
+ }
+ 
+ /**
 @@ -36,16 +37,19 @@ interface LyricsSettings {
    preferSyllables: boolean;
    /** Positive values delay synced lyrics; negative values bring them forward. */
@@ -3140,12 +3630,12 @@ index 4e1c340..2545d69 100644
        </div>
        {lyrics && (
 diff --git a/app/src/pages/ArtistPage.tsx b/app/src/pages/ArtistPage.tsx
-index 85bdaa8..eba9362 100644
+index 85bdaa8..72d819a 100644
 --- a/app/src/pages/ArtistPage.tsx
 +++ b/app/src/pages/ArtistPage.tsx
 @@ -1,4 +1,5 @@
  import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-+import { Pin, PinOff } from 'lucide-react';
++import { Pin, PinOff, UserRoundCheck, UserRoundMinus } from 'lucide-react';
  import { useMemo, useState, type CSSProperties } from 'react';
  import { useParams } from 'react-router';
  import { PrefetchLink } from '@/components/PrefetchLink';
@@ -3157,8 +3647,13 @@ index 85bdaa8..eba9362 100644
  import { playList, playTrack } from '@/components/music/play';
  import {
    ShelfArrows,
-@@ -37,6 +39,16 @@ import { ArtistSkeleton } from '@/skeletons/PageSkeletons';
+@@ -34,9 +36,41 @@ import { useArtworkColor, type ArtworkColor } from '@/lib/artworkColor';
+ import { useArtistIconColor, useIsDarkTheme, usePageTint } from '@/lib/usePageTint';
+ import { queryClient } from '@/lib/queryClient';
+ import { ArtistSkeleton } from '@/skeletons/PageSkeletons';
++import { useMuted } from '@/state/mutedArtists';
  import { copyText } from '@/state/toast';
++import { toggleMuted } from '@/state/toggleMuted';
  import { useUi } from '@/state/ui';
  
 +function PinArtistButton({ artist, className }: { artist: MusicItem; className: string }) {
@@ -3171,10 +3666,30 @@ index 85bdaa8..eba9362 100644
 +  );
 +}
 +
++/** Last on the page, out of the way of Play: whether the app may suggest this artist. */
++function RecommendRow({ id, name, image }: { id: string; name: string; image: string | null }) {
++  const muted = useMuted((s) => s.artists.has(name, id));
++  return (
++    <div className="mx-(--body-gutter) mb-10 flex flex-col items-center gap-1 text-center">
++      <button
++        type="button"
++        className="flex items-center gap-2 rounded-pill px-3 py-1.5 type-body text-secondary hover:bg-quinary hover:text-primary"
++        onClick={() => toggleMuted(name, id, image)}
++      >
++        {muted ? <UserRoundCheck size={17} aria-hidden="true" /> : <UserRoundMinus size={17} aria-hidden="true" />}
++        {muted ? 'Recommend this artist again' : 'Don’t recommend this artist'}
++      </button>
++      <p className="max-w-[560px] type-callout text-tertiary">
++        Their songs and releases don’t come up on Home, in radio or in AutoPlay. You still find them in search, on their page and in your playlists.
++      </p>
++    </div>
++  );
++}
++
  function upgradeSquareYoutubeHero(url: string | null | undefined): string | null {
    if (!url) return null;
    if (!/googleusercontent\.com|ggpht\.com/.test(url)) return url;
-@@ -140,7 +152,7 @@ function pickLatestRelease(shelves: Shelf[]): MusicItem | null {
+@@ -140,7 +174,7 @@ function pickLatestRelease(shelves: Shelf[]): MusicItem | null {
  }
  
  function extractSongCount(meta: string | undefined, trackCount: number | undefined): string | null {
@@ -3183,7 +3698,7 @@ index 85bdaa8..eba9362 100644
    if (match) {
      const count = Number(match[1]);
      return `${count} ${count === 1 ? 'song' : 'songs'}`;
-@@ -546,6 +558,10 @@ export default function ArtistPage() {
+@@ -546,6 +580,10 @@ export default function ArtistPage() {
          >
            <ShareIcon size={17} />
          </button>
@@ -3194,6 +3709,14 @@ index 85bdaa8..eba9362 100644
          <div className="relative size-full">
            {ytHeroSrc && (
              <img
+@@ -715,6 +753,7 @@ export default function ArtistPage() {
+           {aboutSignature && <AboutSignature signature={aboutSignature} name={data.name} darkSurface={darkSurface} />}
+         </section>
+       )}
++      <RecommendRow id={data.id} name={data.name} image={data.heroImage} />
+     </>
+   );
+ }
 diff --git a/app/src/pages/ConnectSettingsPage.tsx b/app/src/pages/ConnectSettingsPage.tsx
 index d5ed7c6..5ebdb26 100644
 --- a/app/src/pages/ConnectSettingsPage.tsx
@@ -3220,10 +3743,10 @@ index d5ed7c6..5ebdb26 100644
        {addons.length > 0 && (
          <div className="px-4 pb-3">
 diff --git a/app/src/pages/ContentSettingsPage.tsx b/app/src/pages/ContentSettingsPage.tsx
-index b0a509b..c00d39a 100644
+index b0a509b..bd67a5a 100644
 --- a/app/src/pages/ContentSettingsPage.tsx
 +++ b/app/src/pages/ContentSettingsPage.tsx
-@@ -1,13 +1,58 @@
+@@ -1,13 +1,90 @@
 -import { Music } from 'lucide-react';
 +import { ChartNoAxesColumn, Clapperboard, History, Music, Smile, Sparkles } from 'lucide-react';
 +import { Artwork } from '@/components/music/Artwork';
@@ -3231,11 +3754,43 @@ index b0a509b..c00d39a 100644
 +import { desktop } from '@/desktop';
 +import { useReplaySettings } from '@/playback/listening';
  import { usePlayer } from '@/state/player';
++import { useMuted } from '@/state/mutedArtists';
 +import { useHidden, usePreferences } from '@/state/preferences';
  import { Toggle } from './IntegrationSettings';
  import { settingsUi } from './settingsStyles';
  
 -/** Content preference: music-only playback. */
++/** The artists not to recommend, each with a way back. */
++function MutedArtists() {
++  const { artists, unmute } = useMuted();
++  if (!artists.entries.length) return null;
++  return (
++    <>
++      <h2 className={settingsUi.sectionHeader}>Artists not recommended</h2>
++      <section className={settingsUi.group}>
++        <ul className="max-h-[420px] overflow-y-auto">
++          {artists.entries.map(({ name, artistId, thumbnailUrl }) => (
++            <li key={name} className={`${settingsUi.row} gap-3`}>
++              <div className="w-10 flex-none">
++                <Artwork src={thumbnailUrl ?? null} displayWidth={40} radius="50%" />
++              </div>
++              <span className={settingsUi.rowText}>
++                <span className="truncate">{name}</span>
++              </span>
++              <button type="button" className={settingsUi.secondaryButton} onClick={() => unmute(name, artistId)}>
++                Show again
++              </button>
++            </li>
++          ))}
++        </ul>
++      </section>
++      <p className={settingsUi.footer}>
++        Their songs and releases don’t come up on Home, in radio or in AutoPlay. You still find them in search, on their page and in your playlists.
++      </p>
++    </>
++  );
++}
++
 +/** The songs hidden from a track's menu, each with a way back. */
 +function HiddenSongs() {
 +  const { entries, unhide, unhideAll } = useHidden();
@@ -3243,7 +3798,7 @@ index b0a509b..c00d39a 100644
 +    <>
 +      <h2 className={settingsUi.sectionHeader}>Hidden songs</h2>
 +      <section className={settingsUi.group}>
-+        {entries.length === 0 && <p className={`${settingsUi.row} text-secondary`}>Nothing hidden. Open a song’s menu and choose Hide song.</p>}
++        {entries.length === 0 && <p className={`${settingsUi.row} text-secondary`}>Nothing hidden. Open a song’s menu and choose Hide song, or Don’t recommend this artist to stop its artist being suggested.</p>}
 +        {entries.length > 0 && (
 +          <ul className="max-h-[420px] overflow-y-auto">
 +            {entries.map((entry) => (
@@ -3275,7 +3830,7 @@ index b0a509b..c00d39a 100644
 +  );
 +}
 +
-+/** Content preference: music-only playback, what Home leaves out, the Replay's genres and the hidden songs. */
++/** Content preference: music-only playback, what Home leaves out, the Replay's genres, the artists not recommended and the hidden songs. */
  export default function ContentSettingsPage() {
    const preferMusicOnly = usePlayer((s) => s.preferMusicOnly);
    const setPreferMusicOnly = usePlayer.getState().setPreferMusicOnly;
@@ -3284,7 +3839,7 @@ index b0a509b..c00d39a 100644
  
    return (
      <div className={settingsUi.centered}>
-@@ -21,7 +66,45 @@ export default function ContentSettingsPage() {
+@@ -21,7 +98,46 @@ export default function ContentSettingsPage() {
              checked={preferMusicOnly}
              onChange={setPreferMusicOnly}
            />
@@ -3326,6 +3881,7 @@ index b0a509b..c00d39a 100644
 +            />
 +          )}
          </section>
++        <MutedArtists />
 +        <HiddenSongs />
        </div>
      </div>
@@ -3455,10 +4011,10 @@ index 257c092..3a7123b 100644
      </div>
    );
 diff --git a/app/src/pages/HomePage.tsx b/app/src/pages/HomePage.tsx
-index 10424f4..cbb0b80 100644
+index 10424f4..30ec94d 100644
 --- a/app/src/pages/HomePage.tsx
 +++ b/app/src/pages/HomePage.tsx
-@@ -1,10 +1,14 @@
+@@ -1,10 +1,15 @@
 -import { useEffect, useRef } from 'react';
 +import { Fragment, useEffect, useRef } from 'react';
  import { PageHeader } from '@/components/PageHeader';
@@ -3467,15 +4023,17 @@ index 10424f4..cbb0b80 100644
 +import { MoodShelf, TopPicksShelf } from '@/components/music/TopPicks';
  import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
  import { useHome, useLibrary, useYouTubeReady } from '@/data/music/queries';
- import type { Track } from '@/data/music/types';
+-import type { Track } from '@/data/music/types';
++import type { Shelf, Track } from '@/data/music/types';
  import { HomeSkeleton } from '@/skeletons/PageSkeletons';
++import { useMuted } from '@/state/mutedArtists';
 +import { useHidden, usePreferences, visibleShelves } from '@/state/preferences';
 +import { shown, useLayout } from '@/state/layout';
 +import { usePins } from '@/state/pins';
  import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
  
  const RECENT_TITLE = 'Recently Played';
-@@ -23,11 +27,20 @@ function useRecentlyPlayed(): Track[] {
+@@ -23,11 +28,21 @@ function useRecentlyPlayed(): Track[] {
    return first.filter((t) => !seen.has(t.videoId) && seen.add(t.videoId)).slice(0, RECENT_LIMIT);
  }
  
@@ -3491,12 +4049,13 @@ index 10424f4..cbb0b80 100644
    const home = useHome();
    const recent = useRecentlyPlayed();
 +  const hidden = useHidden((s) => s.ids);
++  const muted = useMuted((s) => s.artists);
 +  const { hideRecents, hideHomeVideos } = usePreferences();
 +  const blocks = useLayout((s) => s.home);
    const sentinel = useRef<HTMLDivElement>(null);
  
    // Loads the next shelves before the bottom comes into view; after a failed
-@@ -65,13 +78,25 @@ export default function HomePage() {
+@@ -65,13 +80,25 @@ export default function HomePage() {
    if (!home.data) return <HomeSkeleton />;
  
    // YouTube's feed can carry its own, older Recently Played; the history wins, as on the phone.
@@ -3504,13 +4063,13 @@ index 10424f4..cbb0b80 100644
 -    .flatMap((page) => page.data)
 -    .filter((shelf) => !(recent.length > 0 && shelf.title.trim().toLowerCase() === RECENT_TITLE.toLowerCase()));
 +  const recents = hideRecents ? [] : recent.filter((track) => !hidden.has(track.videoId));
++  const isRecents = (shelf: Shelf) => shelf.title.trim().toLowerCase() === RECENT_TITLE.toLowerCase();
 +  const shelves = visibleShelves(
-+    home.data.pages
-+      .flatMap((page) => page.data)
-+      .filter((shelf) => !((hideRecents || recent.length > 0) && shelf.title.trim().toLowerCase() === RECENT_TITLE.toLowerCase())),
++    home.data.pages.flatMap((page) => page.data).filter((shelf) => !((hideRecents || recent.length > 0) && isRecents(shelf))),
 +    hidden,
 +    hideHomeVideos,
-+  );
++    // No suggestion of an artist they don't want; what they played themselves stays.
++  ).flatMap((shelf) => (isRecents(shelf) ? [shelf] : muted.shelves([shelf])));
    return (
      <>
        <PageHeader title="Home" />
@@ -6038,7 +6597,7 @@ index 43bdd90..edf069d 100644
                videoId={nowPlaying.videoId}
                className={actionPillStyle}
 diff --git a/app/src/shell/LyricsPanel.tsx b/app/src/shell/LyricsPanel.tsx
-index ed16fbd..751c2f2 100644
+index ed16fbd..080311c 100644
 --- a/app/src/shell/LyricsPanel.tsx
 +++ b/app/src/shell/LyricsPanel.tsx
 @@ -9,6 +9,7 @@ import { getBridge } from '@/extension/bridge';
@@ -6049,9 +6608,11 @@ index ed16fbd..751c2f2 100644
  import type { LyricsResult, LyricsResultSource, SourceState } from '@/lyrics/repository';
  import {
    adjustedLyricsPositionMs,
-@@ -17,9 +18,11 @@ import {
+@@ -16,10 +17,13 @@ import {
+   enabledSources,
    useLyricsSettings,
  } from '@/lyrics/settings';
++import { useLyricsDelayMs } from '@/lyrics/songDelays';
  import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
 +import { translateLines } from '@/lyrics/translate';
  import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
@@ -6061,7 +6622,7 @@ index ed16fbd..751c2f2 100644
  import { KaraokeControl, KaraokeNote } from './KaraokeControl';
  import { LyricsSettings } from './LyricsSettings';
  
-@@ -34,7 +37,9 @@ type AmLyricsElement = HTMLElement & {
+@@ -34,7 +38,9 @@ type AmLyricsElement = HTMLElement & {
    showRomanization: boolean;
    showTranslation: boolean;
    toggleRomanization: () => Promise<void>;
@@ -6072,7 +6633,30 @@ index ed16fbd..751c2f2 100644
    updateComplete?: Promise<unknown>;
  };
  
-@@ -231,6 +236,8 @@ function LyricsView({
+@@ -202,6 +208,7 @@ const FULL_SIZE =
+  */
+ function LyricsView({
+   ttml,
++  source,
+   full,
+   trackId,
+   paused = false,
+@@ -210,6 +217,7 @@ function LyricsView({
+   darkSurface = false,
+ }: {
+   ttml: string;
++  source: LyricsResultSource;
+   full: boolean;
+   trackId?: string;
+   paused?: boolean;
+@@ -225,12 +233,14 @@ function LyricsView({
+   const mixing = usePlayer((s) => s.mixing);
+   const liveVideoId = usePlayer((s) => s.nowPlaying?.videoId);
+   const videoId = trackId ?? liveVideoId;
+-  const offsetMs = useLyricsSettings((s) => s.offsetMs);
++  const offsetMs = useLyricsDelayMs(videoId ?? '', source);
+   const offsetRef = useRef(offsetMs);
+   const offsetEpochRef = useRef(0);
    const [elReady, setElReady] = useState(false);
    const [romanization, setRomanization] = useState(false);
    const [translation, setTranslation] = useState(false);
@@ -6081,7 +6665,7 @@ index ed16fbd..751c2f2 100644
    const isDarkTheme = useIsDarkTheme();
    // Keep light dark-text styling on the light frosted glass panel (`!isDarkTheme`) unless Canvas/fullscreen provides dark backing.
    const isLightPanel = !full && !hasCanvas && !darkSurface && !isDarkTheme;
-@@ -333,6 +340,12 @@ function LyricsView({
+@@ -333,6 +343,12 @@ function LyricsView({
      let cancelled = false;
      // Pause time pushes while TTML updates so Lit never sees `ttml` and `currentTime` dirty together.
      setElReady(false);
@@ -6094,7 +6678,7 @@ index ed16fbd..751c2f2 100644
      el.ttml = ttml;
      void (async () => {
        await Promise.resolve(el.updateComplete);
-@@ -475,12 +488,40 @@ function LyricsView({
+@@ -475,12 +491,40 @@ function LyricsView({
      void el.toggleRomanization();
      setRomanization(el.showRomanization);
    };
@@ -6140,7 +6724,7 @@ index ed16fbd..751c2f2 100644
  
    // am-lyrics renders and scrolls itself; it only needs the space. Full screen fades it out at the top and bottom.
    return (
-@@ -494,8 +535,11 @@ function LyricsView({
+@@ -494,8 +538,11 @@ function LyricsView({
          }
        />
        {/* A floating glass capsule over the lines, revealed with the provider
@@ -6154,7 +6738,7 @@ index ed16fbd..751c2f2 100644
          <button
            type="button"
            className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
-@@ -518,7 +562,7 @@ function LyricsView({
+@@ -518,7 +565,7 @@ function LyricsView({
            aria-pressed={translation}
            onClick={toggleTranslation}
          >
@@ -6163,6 +6747,14 @@ index ed16fbd..751c2f2 100644
          </button>
        </div>
      </div>
+@@ -810,6 +857,7 @@ export function LyricsPanel({
+         mountReady ? (
+           <LyricsView
+             ttml={displayResult.ttml}
++            source={displayResult.source}
+             full={full}
+             trackId={displayVideoId}
+             paused={paused || holdingPrevious}
 diff --git a/app/src/shell/NerdStats.tsx b/app/src/shell/NerdStats.tsx
 index 483445e..3d6791b 100644
 --- a/app/src/shell/NerdStats.tsx
@@ -6615,20 +7207,21 @@ index 4f3a53b..eb969c0 100644
    const fractionAt = (event: React.PointerEvent<HTMLElement>) => {
      const rect = event.currentTarget.getBoundingClientRect();
 diff --git a/app/src/state/player.ts b/app/src/state/player.ts
-index 10bfb24..a7b08bd 100644
+index 10bfb24..51c7cd9 100644
 --- a/app/src/state/player.ts
 +++ b/app/src/state/player.ts
-@@ -4,7 +4,8 @@ import type { Track } from '@/data/music/types';
+@@ -4,7 +4,9 @@ import type { Track } from '@/data/music/types';
  import { extensionQueryKey } from '@/extension/useExtension';
  import { artworkAtPixels } from '@/lib/artwork';
  import { queryClient } from '@/lib/queryClient';
 -import { extendStation } from '@/playback/queue/builder';
 +import { extendStation, type Candidate } from '@/playback/queue/builder';
++import { useMuted } from '@/state/mutedArtists';
 +import { useHidden, usePreferences } from '@/state/preferences';
  import {
    applyJump,
    asEntry,
-@@ -18,6 +19,7 @@ import {
+@@ -18,6 +20,7 @@ import {
    shuffledUpcomingOrder,
    upcomingUserQueueIndices,
    userQueueInsertionIndex,
@@ -6636,7 +7229,7 @@ index 10bfb24..a7b08bd 100644
    type QueueEntry,
    type QueueSource,
  } from '@/playback/queue/timeline';
-@@ -29,8 +31,19 @@ import { getExclusiveFallbackReason } from '@/playback/exclusiveTransport';
+@@ -29,8 +32,19 @@ import { getExclusiveFallbackReason } from '@/playback/exclusiveTransport';
  import { toast } from '@/state/toast';
  import { equalPowerCrossfade } from '@/playback/equalPowerFade';
  import { hasLocalDownload } from '@/playback/downloadedStore';
@@ -6656,7 +7249,7 @@ index 10bfb24..a7b08bd 100644
  import { trackLog } from '@/playback/trackLog';
  import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
  import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
-@@ -206,6 +219,11 @@ interface Deck {
+@@ -206,6 +220,11 @@ interface Deck {
    audio: HTMLAudioElement;
    /** The crossfade's share of the volume, 0–1. */
    gain: number;
@@ -6668,7 +7261,7 @@ index 10bfb24..a7b08bd 100644
  }
  
  let decks: Deck[] | null = null;
-@@ -225,6 +243,14 @@ export function isRestoredPlayback(): boolean {
+@@ -225,6 +244,14 @@ export function isRestoredPlayback(): boolean {
  /** Background prefetch state for a restored/synced track before the user clicks Play. */
  let prefetching: { token: number; videoId: string; startPlay: boolean; seekToSec: number | null } | null = null;
  let prefetchedVideoId: string | null = null;
@@ -6683,7 +7276,7 @@ index 10bfb24..a7b08bd 100644
  let applyingPrefetch = false;
  
  /** Background read-ahead of the next upcoming track onto the spare deck while the front track plays. */
-@@ -375,7 +401,20 @@ function getDecks(): Promise<Deck[]> {
+@@ -375,7 +402,20 @@ function getDecks(): Promise<Deck[]> {
        // is fetched with CORS (prompt §6, the Web Audio caveat).
        audio.crossOrigin = 'anonymous';
        const engine = new YouTubeEngine(audio);
@@ -6705,7 +7298,7 @@ index 10bfb24..a7b08bd 100644
        engine.onFatal = (videoId, message) => {
          if (decks?.[active] !== deck) return;
          trackLog.e(`stopped: ${message}`, videoId);
-@@ -458,18 +497,45 @@ function applyVolumes() {
+@@ -458,18 +498,45 @@ function applyVolumes() {
    }
    exclusiveMuteHold = false;
    const level = (muted ? 0 : Math.min(1, Math.max(0, volume))) * sleepGain;
@@ -6754,7 +7347,7 @@ index 10bfb24..a7b08bd 100644
  
  // ---- AutoMix (playback/automix): the two decks routed through Web Audio, mixed like a DJ ----
  
-@@ -482,7 +548,7 @@ let mixLoaded: { videoId: string; track: LoadedTrack } | null = null;
+@@ -482,7 +549,7 @@ let mixLoaded: { videoId: string; track: LoadedTrack } | null = null;
  function ensureAutomix(): Promise<AutomixGraph | null> {
    const all = decks;
    if (!all) return Promise.resolve(null);
@@ -6763,7 +7356,7 @@ index 10bfb24..a7b08bd 100644
      const built = createAutomixGraph(
        all.map((d) => d.audio),
        (routed) => ({
-@@ -493,6 +559,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
+@@ -493,6 +560,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
            if (partyHooks?.inParty()) return null;
            // Nor under Karaoke: the cut runs on the front deck only (the setting stays as it is).
            if (useKaraoke.getState().on) return null;
@@ -6772,7 +7365,7 @@ index 10bfb24..a7b08bd 100644
            const { queue, index, status } = usePlayer.getState();
            const entry = queue[index];
            return entry && status === 'playing' ? queued(entry) : null;
-@@ -626,6 +694,99 @@ useKaraoke.subscribe((state, before) => {
+@@ -626,6 +695,99 @@ useKaraoke.subscribe((state, before) => {
    });
  });
  
@@ -6872,7 +7465,7 @@ index 10bfb24..a7b08bd 100644
  /** syncAutomix held the mix back until something plays. */
  let automixDeferred = false;
  
-@@ -642,8 +803,9 @@ function syncAutomix() {
+@@ -642,8 +804,9 @@ function syncAutomix() {
    // A party never mixes, as on the phone (CrossfadeController.mixingHeld): every
    // member would start the next track at a moment of their own. Nor does Karaoke, whose
    // cut runs on the front deck only.
@@ -6883,7 +7476,7 @@ index 10bfb24..a7b08bd 100644
      return;
    }
    // A live AudioContext opened while nothing plays (a startup restore) would open the output device early,
-@@ -655,7 +817,7 @@ function syncAutomix() {
+@@ -655,7 +818,7 @@ function syncAutomix() {
    }
    void ensureAutomix().then((g) => {
      const current = usePlayer.getState();
@@ -6892,7 +7485,7 @@ index 10bfb24..a7b08bd 100644
      void g.ctx.resume();
      g.dj.transitionBars = current.automixBars;
      g.dj.mixSameAlbum = current.automixSameAlbum;
-@@ -860,6 +1022,12 @@ export interface RemoteHooks {
+@@ -860,6 +1023,12 @@ export interface RemoteHooks {
    shuffleForPhone(on: boolean): boolean;
  }
  
@@ -6905,25 +7498,25 @@ index 10bfb24..a7b08bd 100644
  let remoteHooks: RemoteHooks | null = null;
  export function setRemoteHooks(hooks: RemoteHooks | null): void {
    remoteHooks = hooks;
-@@ -964,7 +1132,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -964,7 +1133,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
      if (activeRemote) {
        const { fetchRadio } = await import('@/data/music/api');
        const { candidates, seedIsVideo } = await fetchRadio(track.videoId).catch(() => ({ candidates: [], seedIsVideo: false }));
 -      const extra = extendStation([track], candidates, RADIO_LENGTH, seedIsVideo && !musicOnlyActive());
-+      const extra = extendStation([track], notHidden(candidates), RADIO_LENGTH, seedIsVideo && !musicOnlyActive());
++      const extra = extendStation([track], wanted(candidates), RADIO_LENGTH, seedIsVideo && !musicOnlyActive());
        const stillRemote = remote();
        if (stillRemote) {
          stillRemote.playTracks([track, ...extra], 0);
-@@ -995,7 +1163,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -995,7 +1164,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
        if (myRadioToken !== radioToken || !now.radioActive || now.queue[now.index]?.track.videoId !== track.videoId) return;
        const extra = extendStation(
          now.queue.map((e) => e.track),
 -        candidates,
-+        notHidden(candidates),
++        wanted(candidates),
          RADIO_LENGTH,
          seedIsVideo && !musicOnlyActive(),
        );
-@@ -1131,7 +1299,10 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -1131,7 +1300,10 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
      const audio = front?.audio ?? null;
      const exclusive = front?.engine.isExclusiveActive() ?? false;
      const { nowPlaying, status, index } = get();
@@ -6935,7 +7528,7 @@ index 10bfb24..a7b08bd 100644
      if (prefetching && prefetching.videoId === nowPlaying.videoId) {
        prefetching.startPlay = !prefetching.startPlay;
        usePlayer.setState({ status: prefetching.startPlay ? 'loading' : 'paused' });
-@@ -1198,6 +1369,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -1198,6 +1370,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
      cancelCrossfade();
      const limit = front.engine.durationSec();
      const clamped = Math.max(0, limit > 0 ? Math.min(seconds, limit) : seconds);
@@ -6943,12 +7536,24 @@ index 10bfb24..a7b08bd 100644
      front.engine.seekControl(clamped);
      graph?.dj.noteSeek(clamped);
      updatePositionState();
-@@ -1352,9 +1524,14 @@ function positions(queue: readonly QueueEntry[]): Map<string, number> {
+@@ -1352,9 +1525,26 @@ function positions(queue: readonly QueueEntry[]): Map<string, number> {
    return new Map(queue.map((e, i) => [e.entryId, i]));
  }
  
-+/** Radio and AutoPlay leave the hidden songs out, as on the iPhone. */
-+const notHidden = (candidates: Candidate[]): Candidate[] => candidates.filter(({ track }) => !useHidden.getState().ids.has(track.videoId));
++/** Radio and AutoPlay leave out the hidden songs and the artists not to recommend, as on the iPhone. */
++const wanted = (candidates: Candidate[]): Candidate[] =>
++  useMuted.getState().artists.without(
++    candidates.filter(({ track }) => !useHidden.getState().ids.has(track.videoId)),
++    ({ track }) => track,
++  );
++
++/** Takes out what AutoPlay lined up of the artists not to recommend; what the listener queued stays. */
++export function dropMutedAutoplay(): void {
++  const { queue, index } = usePlayer.getState();
++  const { artists } = useMuted.getState();
++  const kept = queue.filter((e, i) => i <= index || e.tier !== 'autoplay' || !artists.mutes(e.track));
++  if (kept.length < queue.length) usePlayer.setState({ queue: kept });
++}
 +
  function insertUser(tracks: Track[], source: QueueSource | null, isNext: boolean) {
 +  let { queue } = usePlayer.getState();
@@ -6959,7 +7564,7 @@ index 10bfb24..a7b08bd 100644
    const entries = tracks.map((t) => asEntry(t, 'user', source));
    if (index < 0) {
      usePlayer.setState({ queue: entries });
-@@ -1518,7 +1695,7 @@ async function advance(auto: boolean, autoplay = true): Promise<void> {
+@@ -1518,7 +1708,7 @@ async function advance(auto: boolean, autoplay = true): Promise<void> {
  }
  
  /** Once a track is under way: prune hand-queued tracks already played, and top up AutoPlay. */
@@ -6968,7 +7573,7 @@ index 10bfb24..a7b08bd 100644
    const { queue, index } = usePlayer.getState();
    const played = new Set(playedUserQueueIndices(queue.map((e) => e.tier), index));
    if (played.size) {
-@@ -1529,7 +1706,7 @@ function afterTrackStarted() {
+@@ -1529,7 +1719,7 @@ function afterTrackStarted() {
    }
    void refillAutoplay();
    if (extensionReady() && decks?.[0]) void decks[0].engine.warm().catch(() => {});
@@ -6977,7 +7582,7 @@ index 10bfb24..a7b08bd 100644
    scheduleNextPrefetch();
  }
  
-@@ -1736,9 +1913,9 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
+@@ -1736,9 +1926,9 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
    // Seeded from the playing track (loadAutoplayForCurrentTrack), not the queue's tail.
    const playing = queue[index]?.track;
    // An addon or disk-only track has no YouTube radio: the latest YouTube track before it seeds instead.
@@ -6989,16 +7594,16 @@ index 10bfb24..a7b08bd 100644
      seed = queue
        .slice(0, index)
        .reverse()
-@@ -1754,7 +1931,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
+@@ -1754,7 +1944,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
        const current = usePlayer.getState();
        const extra = extendStation(
          current.queue.map((e) => e.track),
 -        candidates,
-+        notHidden(candidates),
++        wanted(candidates),
          needed,
          // Music-only stations stay on catalogue cuts even when a video seeded them.
          seedIsVideo && !musicOnlyActive(),
-@@ -1796,8 +1973,8 @@ function ensureAutoplay() {
+@@ -1796,8 +1986,8 @@ function ensureAutoplay() {
    const { autoplay, repeat, queue, index, status } = usePlayer.getState();
    if (!autoplay || repeat !== 'off' || index < 0 || status !== 'playing' || partyHooks?.inParty()) return;
    if (index + 1 < queue.length || refilling) return;
@@ -7009,7 +7614,7 @@ index 10bfb24..a7b08bd 100644
    const now = Date.now();
    if (now - lastEmptyRetry < EMPTY_RETRY_MS) return;
    lastEmptyRetry = now;
-@@ -1984,7 +2161,7 @@ const VERSION_FADE_MS = 1000;
+@@ -1984,7 +2174,7 @@ const VERSION_FADE_MS = 1000;
  export async function convertVersion(): Promise<void> {
    const { queue, index } = usePlayer.getState();
    const entry = queue[index];
@@ -7018,7 +7623,7 @@ index 10bfb24..a7b08bd 100644
    const { otherVersionOf, markMissing, useVersionSwitch } = await import('@/playback/versionSwitch');
    if (useVersionSwitch.getState().switching) return;
    const stillHere = () => usePlayer.getState().queue[usePlayer.getState().index]?.entryId === entry.entryId;
-@@ -2300,7 +2477,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
+@@ -2300,7 +2490,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
      streamInfo: `${track.format} via ${track.client}`,
      stream: { ...track.stream, client: track.client },
      format: track.format,
@@ -7027,7 +7632,7 @@ index 10bfb24..a7b08bd 100644
    };
    usePlayer.setState({ nowPlaying, error: null });
    updateMediaSession(nowPlaying);
-@@ -2452,13 +2629,37 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
+@@ -2452,13 +2642,37 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
  function bindElement(deck: Deck, n: number) {
    const element = deck.audio;
    const inFront = () => active === n;
@@ -7066,7 +7671,7 @@ index 10bfb24..a7b08bd 100644
    element.addEventListener('playing', () => {
      set('playing');
      if (inFront() && !remote() && automixDeferred) syncAutomix();
-@@ -2472,6 +2673,7 @@ function bindElement(deck: Deck, n: number) {
+@@ -2472,6 +2686,7 @@ function bindElement(deck: Deck, n: number) {
      handleFrontEnded();
    });
    element.addEventListener('timeupdate', () => {
@@ -7074,7 +7679,7 @@ index 10bfb24..a7b08bd 100644
      if (!inFront()) return;
      maybeCrossfade();
      ensureAutoplay();
-@@ -2492,6 +2694,22 @@ function bindElement(deck: Deck, n: number) {
+@@ -2492,6 +2707,22 @@ function bindElement(deck: Deck, n: number) {
  // ---- Media Session (prompt §5.2 step 6) ---------------------------------------------
  
  let handlersBound = false;
@@ -7097,7 +7702,7 @@ index 10bfb24..a7b08bd 100644
  
  function updateMediaSession(track: NowPlaying | null) {
    if (!('mediaSession' in navigator)) return;
-@@ -2500,13 +2718,16 @@ function updateMediaSession(track: NowPlaying | null) {
+@@ -2500,13 +2731,16 @@ function updateMediaSession(track: NowPlaying | null) {
      session.metadata = null;
      return;
    }
@@ -7119,7 +7724,7 @@ index 10bfb24..a7b08bd 100644
  
    if (handlersBound) return;
    handlersBound = true;
-@@ -2751,7 +2972,10 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2751,7 +2985,10 @@ export async function prefetchRestoredTrack(): Promise<void> {
    if (!nowPlaying || index < 0 || status !== 'paused' || (!extensionReady() && !hasLocalDownload(nowPlaying.videoId))) return;
    let entry = queue[index];
    if (!entry || entry.track.videoId !== nowPlaying.videoId) return;
@@ -7130,7 +7735,7 @@ index 10bfb24..a7b08bd 100644
  
    const token = ++loadToken;
    const job = { token, videoId: entry.track.videoId, startPlay: false, seekToSec: null as number | null };
-@@ -2794,6 +3018,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2794,6 +3031,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
        meta: metaOf(entry.track),
        inParty: inParty(),
        prefetch: true,
@@ -7138,7 +7743,7 @@ index 10bfb24..a7b08bd 100644
      });
      if (token !== loadToken || remote()) {
        if (remote()) void deck.engine.stop().catch(() => {});
-@@ -2808,6 +3033,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2808,6 +3046,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
      const shouldPlay = job.startPlay;
      prefetching = null;
      prefetchedVideoId = entry.track.videoId;
@@ -7146,7 +7751,7 @@ index 10bfb24..a7b08bd 100644
      restoredPositionSec = null;
  
      applyingPrefetch = true;
-@@ -2823,17 +3049,51 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2823,17 +3062,51 @@ export async function prefetchRestoredTrack(): Promise<void> {
        applyingPrefetch = false;
      }
  

@@ -6,6 +6,7 @@ import { shelfSection } from '@/components/shelf';
 import { MOODS, moodQueue, pickId, pickQueue, type Mood, type TopPick } from '@/data/music/topPicks';
 import type { Track } from '@/data/music/types';
 import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
+import { useMuted } from '@/state/mutedArtists';
 import { useHidden, usePreferences } from '@/state/preferences';
 import { toast } from '@/state/toast';
 import { useTopPicks } from '@/state/topPicks';
@@ -34,12 +35,13 @@ function useStation(): [asking: string | null, play: (id: string, songs: () => P
     if (asking) return;
     setAsking(id);
     const hidden = useHidden.getState().ids;
-    const tracks = (
+    const found = (
       await songs().catch((error: unknown) => {
         trackLog.w(`${id} station failed: ${String(error)}`);
         return [];
       })
     ).filter((track) => !hidden.has(track.videoId));
+    const tracks = useMuted.getState().artists.without(found, (track) => track);
     setAsking(null);
     if (!tracks.length) return toast('Could not load these tracks');
     playList(tracks, 0, { source: { title: TITLE, type: 'home' } });
@@ -121,7 +123,9 @@ function Card({ over, title, under, children }: { over: string; title: string; u
 
 /** Top Picks for You: a release and a few stations made from what the account listens to. */
 export function TopPicksShelf() {
-  const { picks, loading, listenerName } = useTopPicks();
+  const { picks: all, loading, listenerName } = useTopPicks();
+  const muted = useMuted((s) => s.artists);
+  const picks = all.filter((pick) => !muted.mutesPick(pick));
   const [asking, play] = useStation();
   if (loading) return <ShelfSkeleton kind="square" />;
   if (!picks.length) return null;

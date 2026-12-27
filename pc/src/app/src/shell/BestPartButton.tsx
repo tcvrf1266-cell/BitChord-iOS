@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Flame } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useLyricsDelayMs } from '@/lyrics/songDelays';
 import { useLyrics } from '@/lyrics/useLyrics';
 import { AHEAD_SLACK_MS, bestPartMs, HEARD_WINDOW_MS, parseHeatmap } from '@/playback/bestPart';
 import { getInnertube } from '@/playback/youtube/innertube';
@@ -42,9 +43,10 @@ function Offer({ videoId, className }: { videoId: string; className: string }) {
   const heat = useHeatmap(videoId, true);
   const lyrics = useLyrics();
   const lines = lyrics.data?.lines;
+  const delayMs = useLyricsDelayMs(videoId, lyrics.data?.source);
   const waiting = heat.isLoading;
   // The words alone don't answer while the curve, which goes first, is on its way.
-  const start = useMemo(() => (waiting ? null : bestPartMs(heat.data ?? null, lines ?? [], durationMs)), [waiting, heat.data, lines, durationMs]);
+  const start = useMemo(() => (waiting ? null : bestPartMs(heat.data ?? null, lines ?? [], durationMs, delayMs)), [waiting, heat.data, lines, durationMs, delayMs]);
   const [ahead, setAhead] = useState(false);
   const [heard, setHeard] = useState(false);
 

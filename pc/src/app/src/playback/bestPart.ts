@@ -134,8 +134,13 @@ export function snap(target: number, starts: number[]): number {
   return Math.max(0, near !== undefined ? near - 250 : target - 1_000);
 }
 
-/** Where the best part starts, from the heat curve or else the chorus; null when it would be a guess. */
-export function bestPartMs(heat: Heatmap | null, lines: LyricLine[], durationMs: number): number | null {
-  const at = (heat && peakMs(heat, durationMs)) ?? chorusMs(lines, durationMs);
-  return at === null ? null : snap(at, lines.filter((line) => line.timeMs >= 0 && !isGap(line)).map((line) => line.timeMs));
+/**
+ * Where the best part starts, from the heat curve or else the chorus; null when it would be a
+ * guess. [delayMs] is the listener's delay for these lyrics, so a line's start is where it is sung.
+ */
+export function bestPartMs(heat: Heatmap | null, lines: LyricLine[], durationMs: number, delayMs = 0): number | null {
+  const sung = (ms: number) => Math.max(0, ms + delayMs);
+  const chorus = chorusMs(lines, durationMs);
+  const at = (heat && peakMs(heat, durationMs)) ?? (chorus === null ? null : sung(chorus));
+  return at === null ? null : snap(at, lines.filter((line) => line.timeMs >= 0 && !isGap(line)).map((line) => sung(line.timeMs)));
 }
