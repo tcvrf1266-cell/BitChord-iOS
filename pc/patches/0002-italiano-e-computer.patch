@@ -1203,8 +1203,39 @@ index 4c8f065..4c5bd1b 100644
            value={value}
            placeholder="Artists, Songs, Lyrics, and More"
            aria-label="Search"
+diff --git a/app/src/components/music/TrackList.tsx b/app/src/components/music/TrackList.tsx
+index 6099e88..ed83cc0 100644
+--- a/app/src/components/music/TrackList.tsx
++++ b/app/src/components/music/TrackList.tsx
+@@ -31,6 +31,8 @@ interface TrackListProps {
+   source?: ListContext['source'];
+   /** Optional override when playing a filtered subset while queueing from the full list. */
+   onPlayTrack?: (track: Track, index: number) => void;
++  /** The column names over a playlist's rows. */
++  header?: boolean;
+ }
+ 
+ /* Track lists (report §3 album rows, §14 playlist rows). */
+@@ -227,7 +229,7 @@ function Header() {
+  * hover fill, the number (or artwork) turning into a play button. Long lists
+  * are virtualized against the page's scroll container (prompt §3).
+  */
+-export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, onNearEnd, source, onPlayTrack }: TrackListProps) {
++export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, onNearEnd, source, onPlayTrack, header = true }: TrackListProps) {
+   const playRow = (i: number) => {
+     const track = tracks[i]!;
+     if (onPlayTrack) return onPlayTrack(track, i);
+@@ -260,7 +262,7 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
+ 
+   return (
+     <div className="mx-(--body-gutter) type-callout text-secondary" data-variant={variant} role="table" aria-label="Songs">
+-      {variant === 'playlist' && <Header />}
++      {variant === 'playlist' && header && <Header />}
+       <div ref={container}>
+         {virtual ? (
+           <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
 diff --git a/app/src/components/music/TrackMenu.tsx b/app/src/components/music/TrackMenu.tsx
-index 8deac82..882f9f5 100644
+index 8deac82..aeb032c 100644
 --- a/app/src/components/music/TrackMenu.tsx
 +++ b/app/src/components/music/TrackMenu.tsx
 @@ -1,5 +1,5 @@
@@ -1414,7 +1445,7 @@ index 8deac82..882f9f5 100644
    if (view === 'sleep-timer') {
      return <SleepTimerChoices onBack={() => setView('main')} onDone={onClose} />;
    }
-@@ -674,17 +737,18 @@ function TrackMenuItems({
+@@ -674,17 +737,17 @@ function TrackMenuItems({
    }
  
    const { playNext, addToQueue, startRadio } = usePlayer.getState();
@@ -1430,7 +1461,6 @@ index 8deac82..882f9f5 100644
        ? track.historyToken!
        : null;
 -  const showPlaylistGroup = (signedIn && !isAddonTrack) || !!removal;
-+  const showPlaylistGroup = (signedIn && !offYouTube) || !!removal;
    const artistNames = artistTarget?.artists.map((a) => a.name).join(', ') ?? '';
 -  const showAlbum = !isAddonTrack && Boolean(track.album?.id || track.album?.name || nowPlaying);
 -  const showArtist = !isAddonTrack && artistTarget !== null;
@@ -1439,29 +1469,176 @@ index 8deac82..882f9f5 100644
    const fallbackQuery = [track.title, artistNames].filter(Boolean).join(' ');
  
    return (
-@@ -696,7 +760,7 @@ function TrackMenuItems({
-       {showPlaylistGroup && (
-         <>
-           <MenuSeparator />
--          {signedIn && !isAddonTrack && (
-+          {signedIn && !offYouTube && (
-             <MenuItem
-               icon={<AddToPlaylistIcon size={17} />}
-               trailing={<ChevronRight size={14} />}
-@@ -726,7 +790,7 @@ function TrackMenuItems({
-       )}
+@@ -693,40 +756,15 @@ function TrackMenuItems({
  
+       {nowPlaying && <NowPlayingItems track={track} onClose={onClose} />}
+ 
+-      {showPlaylistGroup && (
+-        <>
+-          <MenuSeparator />
+-          {signedIn && !isAddonTrack && (
+-            <MenuItem
+-              icon={<AddToPlaylistIcon size={17} />}
+-              trailing={<ChevronRight size={14} />}
+-              onSelect={() => setView('playlists')}
+-            >
+-              Add to playlist
+-            </MenuItem>
+-          )}
+-          {removal && (
+-            <MenuItem
+-              icon={<RemoveFromPlaylistIcon size={17} />}
+-              onSelect={() => {
+-                onClose();
+-                removeFromPlaylist.mutate(
+-                  { playlistId: removal.playlistId, videoId: track.videoId, setVideoId: removal.setVideoId },
+-                  {
+-                    onSuccess: () => toast('Removed from playlist'),
+-                    onError: () => toast('Couldn’t remove it from the playlist'),
+-                  },
+-                );
+-              }}
+-            >
+-              Remove from this playlist
+-            </MenuItem>
+-          )}
+-        </>
+-      )}
+-
++      {/* The iPhone's order: what is asked of a song most, keeping it, where it comes from, the player's own, and at the foot what is rarely needed. */}
        <MenuSeparator />
 -      {!isAddonTrack && (
++      <MenuItem icon={<PlayNextIcon size={17} />} onSelect={() => (onClose(), playNext([track]), toast('Playing next'))}>
++        Play next
++      </MenuItem>
++      <MenuItem icon={<PlayLastIcon size={17} />} onSelect={() => (onClose(), addToQueue([track]), toast('Added to queue'))}>
++        Add to queue
++      </MenuItem>
 +      {!offYouTube && (
          <MenuItem
            icon={<RadioIcon size={17} />}
            onSelect={() => {
-@@ -744,6 +808,20 @@ function TrackMenuItems({
-         Add to queue
-       </MenuItem>
+@@ -737,29 +775,38 @@ function TrackMenuItems({
+           Start radio
+         </MenuItem>
+       )}
+-      <MenuItem icon={<PlayNextIcon size={17} />} onSelect={() => (onClose(), playNext([track]), toast('Playing next'))}>
+-        Play next
+-      </MenuItem>
+-      <MenuItem icon={<PlayLastIcon size={17} />} onSelect={() => (onClose(), addToQueue([track]), toast('Added to queue'))}>
+-        Add to queue
+-      </MenuItem>
++
++      <MenuSeparator />
++      {signedIn && !offYouTube && (
++        <MenuItem
++          icon={<AddToPlaylistIcon size={17} />}
++          trailing={<ChevronRight size={14} />}
++          onSelect={() => setView('playlists')}
++        >
++          Add to playlist
++        </MenuItem>
++      )}
        <DownloadMenuRow track={track} onClose={onClose} />
+-      {historyToken && (
 +      {!offYouTube && <PinItem item={trackPin(track)} onClose={onClose} />}
++      {removal && (
+         <MenuItem
+-          icon={<HistoryIcon size={17} />}
++          icon={<RemoveFromPlaylistIcon size={17} />}
+           onSelect={() => {
+             onClose();
+-            removeFromHistory.mutate({ token: historyToken }, {
+-              onSuccess: () => toast('Removed from history'),
+-              onError: () => toast('Couldn’t remove it from history'),
+-            });
++            removeFromPlaylist.mutate(
++              { playlistId: removal.playlistId, videoId: track.videoId, setVideoId: removal.setVideoId },
++              {
++                onSuccess: () => toast('Removed from playlist'),
++                onError: () => toast('Couldn’t remove it from the playlist'),
++              },
++            );
+           }}
+         >
+-          Remove from history
++          Remove from this playlist
+         </MenuItem>
+       )}
+ 
+-      <MenuSeparator />
++      {(showAlbum || showArtist) && <MenuSeparator />}
+       {showAlbum && (
+         <MenuItem
+           icon={<AlbumIcon size={17} />}
+@@ -785,21 +832,10 @@ function TrackMenuItems({
+           Open artist
+         </MenuItem>
+       )}
+-      <MenuItem icon={<InfoIcon size={17} />} onSelect={() => (onClose(), openSongInfo(track))}>
+-        Song Info
+-      </MenuItem>
+ 
+       {nowPlaying && (
+         <>
+           <MenuSeparator />
+-          <MenuItem
+-            icon={<SlidersIcon size={17} />}
+-            description={lyricsOffsetMs !== 0 ? formatLyricsOffset(lyricsOffsetMs) : null}
+-            trailing={<ChevronRight size={14} />}
+-            onSelect={() => setView('lyrics-offset')}
+-          >
+-            Lyrics offset
+-          </MenuItem>
+           <MenuItem
+             icon={<SleepTimerIcon size={17} />}
+             description={sleepEndsAt !== null ? 'On' : sleepAfterTrack ? 'After this song' : null}
+@@ -808,11 +844,70 @@ function TrackMenuItems({
+           >
+             Sleep timer
+           </MenuItem>
++          <MenuItem
++            icon={<SpeedIcon size={17} />}
++            description={speed === 1 ? null : speedLabel(speed)}
++            trailing={<ChevronRight size={14} />}
++            onSelect={() => setView('speed')}
++          >
++            Playback speed
++          </MenuItem>
++          <MenuItem
++            icon={<SlidersIcon size={17} />}
++            description={lyricsOffsetMs !== 0 ? formatLyricsOffset(lyricsOffsetMs) : null}
++            trailing={<ChevronRight size={14} />}
++            onSelect={() => setView('lyrics-offset')}
++          >
++            Lyrics offset
++          </MenuItem>
+           {automix && (
+             <MenuItem icon={<AutomixIcon size={17} />} onSelect={() => (onClose(), useUi.getState().setAutomixOverviewOpen(true))}>
+               Automix overview
+             </MenuItem>
+           )}
++        </>
++      )}
++
++      <MenuSeparator />
++      <MenuItem icon={<InfoIcon size={17} />} onSelect={() => (onClose(), openSongInfo(track))}>
++        Song Info
++      </MenuItem>
++      {historyToken && (
++        <MenuItem
++          icon={<HistoryIcon size={17} />}
++          onSelect={() => {
++            onClose();
++            removeFromHistory.mutate({ token: historyToken }, {
++              onSuccess: () => toast('Removed from history'),
++              onError: () => toast('Couldn’t remove it from history'),
++            });
++          }}
++        >
++          Remove from history
++        </MenuItem>
++      )}
 +      {!offYouTube && (
 +        <MenuItem
 +          icon={<HideIcon size={17} />}
@@ -1475,36 +1652,18 @@ index 8deac82..882f9f5 100644
 +          {hidden ? 'Show song again' : 'Hide song'}
 +        </MenuItem>
 +      )}
-       {historyToken && (
-         <MenuItem
-           icon={<HistoryIcon size={17} />}
-@@ -808,6 +886,14 @@ function TrackMenuItems({
-           >
-             Sleep timer
-           </MenuItem>
-+          <MenuItem
-+            icon={<SpeedIcon size={17} />}
-+            description={speed === 1 ? null : speedLabel(speed)}
-+            trailing={<ChevronRight size={14} />}
-+            onSelect={() => setView('speed')}
-+          >
-+            Playback speed
-+          </MenuItem>
-           {automix && (
-             <MenuItem icon={<AutomixIcon size={17} />} onSelect={() => (onClose(), useUi.getState().setAutomixOverviewOpen(true))}>
-               Automix overview
-@@ -816,6 +902,11 @@ function TrackMenuItems({
-           <MenuItem icon={<CopyLogIcon size={17} />} onSelect={() => (onClose(), copyLog(track))}>
-             Copy log
-           </MenuItem>
++
++      {nowPlaying && (
++        <>
++          <MenuSeparator />
 +          {desktop?.diagnostics && (
 +            <MenuItem icon={<Flag size={17} />} onSelect={() => (onClose(), markHere())}>
 +              Mark a problem here
 +            </MenuItem>
 +          )}
-         </>
-       )}
-     </>
+           <MenuItem icon={<CopyLogIcon size={17} />} onSelect={() => (onClose(), copyLog(track))}>
+             Copy log
+           </MenuItem>
 diff --git a/app/src/config.ts b/app/src/config.ts
 index 1b5fd77..31c7954 100644
 --- a/app/src/config.ts
@@ -1989,10 +2148,10 @@ index 5067d1d..680de23 100644
    return album?.trim() ? parseTitle(album).versions : new Set();
  }
 diff --git a/app/src/data/music/api.ts b/app/src/data/music/api.ts
-index 6f7f382..eaec02e 100644
+index 6f7f382..4b1f502 100644
 --- a/app/src/data/music/api.ts
 +++ b/app/src/data/music/api.ts
-@@ -3,7 +3,9 @@ import type { Candidate } from '@/playback/queue/builder';
+@@ -3,11 +3,14 @@ import type { Candidate } from '@/playback/queue/builder';
  import { getInnertube, getMusicClient, getSignedInnertube } from '@/playback/youtube/innertube';
  import { isExactArtistMatch, normalizedArtistName } from '@/lib/artistCredits';
  import { best, queries, type MatchTarget } from '@/data/match/trackMatcher';
@@ -2002,7 +2161,12 @@ index 6f7f382..eaec02e 100644
  import {
    mapAlbum,
    mapArtist,
-@@ -181,6 +183,38 @@ export async function fetchBrowse({ browseId, params }: BrowseLink): Promise<Bro
+   mapBrowse,
++  mapHistoryDays,
+   mapCategories,
+   mapHomeResponse,
+   mapPlaylist,
+@@ -181,6 +184,38 @@ export async function fetchBrowse({ browseId, params }: BrowseLink): Promise<Bro
    return mapBrowse({ header, sections }, '');
  }
  
@@ -2041,10 +2205,16 @@ index 6f7f382..eaec02e 100644
  // ---- Signed in (prompt §5.3) ------------------------------------------------------
  
  export type Raw = Record<string, unknown>;
-@@ -218,6 +252,26 @@ export async function fetchLibrary(section: LibrarySection): Promise<Paged<Brows
-   return { data: { ...page, title }, next: token ? () => orEnd(() => libraryContinuation(token, title), emptyPage(title)) : null };
- }
- 
+@@ -214,8 +249,29 @@ export async function fetchLibrary(section: LibrarySection): Promise<Paged<Brows
+   const carousels = memo?.getType(YTNodes.MusicCarouselShelf) ?? [];
+   const page = mapBrowse({ sections: [...grids, ...lists, ...carousels] }, title);
+   // History is several lists ("Today", "Yesterday"); the rest is one grid or one list.
++  const days = section === 'recent' ? mapHistoryDays(lists) : undefined;
+   const token = (grids[0]?.continuation ?? (lists.length === 1 ? lists[0]?.continuation : null)) || null;
+-  return { data: { ...page, title }, next: token ? () => orEnd(() => libraryContinuation(token, title), emptyPage(title)) : null };
++  return { data: { ...page, title, days }, next: token ? () => orEnd(() => libraryContinuation(token, title), emptyPage(title)) : null };
++}
++
 +/** The "Mixed for you" cards, each with its English title (mixes.ts sorts them by it). */
 +export async function fetchMixes(): Promise<KeyedMix[]> {
 +  const yt = await getSignedInnertube();
@@ -2063,12 +2233,10 @@ index 6f7f382..eaec02e 100644
 +  const [shown, english] = await Promise.all([page(shownIn), shownIn.startsWith('en') ? [] : page('en').catch(() => [])]);
 +  const titles = new Map(english.map((item) => [item.id, item.title]));
 +  return shown.map((item) => ({ item, english: titles.get(item.id) ?? item.title }));
-+}
-+
- const emptyPage = (title: string): BrowsePage => ({ title, shelves: [], grid: [], tracks: [] });
+ }
  
- async function libraryContinuation(token: string, title: string): Promise<Paged<BrowsePage>> {
-@@ -327,16 +381,18 @@ export async function addToPlaylist(playlistId: string, videoId: string | string
+ const emptyPage = (title: string): BrowsePage => ({ title, shelves: [], grid: [], tracks: [] });
+@@ -327,16 +383,18 @@ export async function addToPlaylist(playlistId: string, videoId: string | string
    });
  }
  
@@ -2090,7 +2258,26 @@ index 6f7f382..eaec02e 100644
      videoIds,
      client: 'YTMUSIC',
    });
-@@ -387,6 +443,19 @@ export async function fetchRadio(videoId: string): Promise<Radio> {
+@@ -345,6 +403,18 @@ export async function createPlaylist(title: string, videoIds: string[], descript
+   return id;
+ }
+ 
++/** YouTube Music takes this many songs in one request. */
++const SONGS_PER_REQUEST = 50;
++
++/** A new playlist holding a list of any length, sent in parts. */
++export async function createPlaylistOf(title: string, videoIds: string[], privacy: PlaylistPrivacy): Promise<string> {
++  const id = await createPlaylist(title, videoIds.slice(0, SONGS_PER_REQUEST), '', privacy);
++  for (let at = SONGS_PER_REQUEST; at < videoIds.length; at += SONGS_PER_REQUEST) {
++    await addToPlaylist(id, videoIds.slice(at, at + SONGS_PER_REQUEST));
++  }
++  return id;
++}
++
+ // ---- AutoPlay (phase 6) -------------------------------------------------------------
+ 
+ /**
+@@ -387,6 +457,19 @@ export async function fetchRadio(videoId: string): Promise<Radio> {
    };
  }
  
@@ -2111,10 +2298,16 @@ index 6f7f382..eaec02e 100644
   * A watch-queue row's cuts. A wrapper pairs the two cuts of one track (song
   * and music video), with either as its primary.
 diff --git a/app/src/data/music/mappers.ts b/app/src/data/music/mappers.ts
-index 009ef1a..a27bd5c 100644
+index 009ef1a..d708350 100644
 --- a/app/src/data/music/mappers.ts
 +++ b/app/src/data/music/mappers.ts
-@@ -263,7 +263,7 @@ export function mapTrack(node: unknown): Track | null {
+@@ -1,4 +1,5 @@
+ import type { YTMusic, YTNodes } from 'youtubei.js/web';
++import type { HistoryDay } from './historyDays';
+ import type {
+   AlbumPage,
+   AlbumRef,
+@@ -263,7 +264,7 @@ export function mapTrack(node: unknown): Track | null {
    const index = Number.parseInt(text(n.index), 10);
    const plays = n.flex_columns
      ?.map((c) => text(c.title))
@@ -2123,7 +2316,7 @@ index 009ef1a..a27bd5c 100644
    const statedArtists = artistsOf(n.artists ?? n.authors);
    return {
      videoId: n.id,
-@@ -308,7 +308,7 @@ function menuActions(menu: unknown): Pick<Track, 'removal' | 'historyToken'> {
+@@ -308,7 +309,7 @@ function menuActions(menu: unknown): Pick<Track, 'removal' | 'historyToken'> {
          }
        }
      }
@@ -2132,7 +2325,7 @@ index 009ef1a..a27bd5c 100644
      if (typeof o.feedbackToken === 'string') {
        anyToken ??= o.feedbackToken;
        if (history) labelled ??= o.feedbackToken;
-@@ -383,8 +383,14 @@ export function mapShelves(sections: readonly unknown[] | undefined): Shelf[] {
+@@ -383,8 +384,14 @@ export function mapShelves(sections: readonly unknown[] | undefined): Shelf[] {
  
  // ---- Pages ---------------------------------------------------------------------
  
@@ -2148,7 +2341,7 @@ index 009ef1a..a27bd5c 100644
  }
  
  export interface HomePageResult {
-@@ -408,10 +414,10 @@ export function mapHomeResponse(response: unknown): HomePageResult {
+@@ -408,10 +415,10 @@ export function mapHomeResponse(response: unknown): HomePageResult {
  
    const resolve = (raw: unknown, memo: Map<string, unknown[]> | undefined, continuation: unknown): HomePageResult => {
      const token = typeof continuation === 'string' && continuation ? continuation : null;
@@ -2161,7 +2354,7 @@ index 009ef1a..a27bd5c 100644
    };
  
    if (r?.continuation_contents) {
-@@ -538,7 +544,7 @@ export function mapSearch(search: { contents?: readonly unknown[] | null }): Sea
+@@ -538,7 +545,7 @@ export function mapSearch(search: { contents?: readonly unknown[] | null }): Sea
        const id = link?.browseId ?? videoId;
        if (id) {
          const subtitle = text(card.subtitle);
@@ -2170,7 +2363,7 @@ index 009ef1a..a27bd5c 100644
          // Only a song or video card is read again: one the subtitle bills as an
          // artist, album or playlist keeps that kind, even with a watch endpoint.
          const classified = videoId && (base === 'song' || base === 'video')
-@@ -634,8 +640,10 @@ export function mapCategories(raw: unknown): CategoryGroup[] {
+@@ -634,8 +641,10 @@ export function mapCategories(raw: unknown): CategoryGroup[] {
            | undefined;
          const browse = button?.clickCommand?.browseEndpoint;
          if (!button || !browse?.browseId) continue;
@@ -2182,6 +2375,23 @@ index 009ef1a..a27bd5c 100644
            color: argbToCss(button.solid?.leftStripeColor ?? 0xff444444),
            link: { browseId: browse.browseId, params: browse.params ?? null },
          });
+@@ -669,6 +678,16 @@ export function firstBrowseArtwork(page: BrowsePage): { thumbnail: string; wide:
+   return null;
+ }
+ 
++/** The history's lists, each under its heading. */
++export function mapHistoryDays(lists: readonly unknown[]): HistoryDay[] {
++  return (lists as AnyNode[])
++    .map((list) => ({
++      title: text(list.title as TextLike),
++      tracks: ((list.contents as unknown[] | undefined) ?? []).map(mapTrack).filter((track): track is Track => track !== null),
++    }))
++    .filter((day) => day.tracks.length);
++}
++
+ /** A See All, mood or genre page: shelves, or a single grid, or a track list. */
+ export function mapBrowse(page: { header?: unknown; sections?: readonly unknown[] }, fallbackTitle: string): BrowsePage {
+   const sections = (page.sections ?? []) as AnyNode[];
 diff --git a/app/src/data/music/queries.ts b/app/src/data/music/queries.ts
 index 79b7869..57adb1f 100644
 --- a/app/src/data/music/queries.ts
@@ -2228,6 +2438,26 @@ index 2eb0fea..fac26e0 100644
          return {
            browseId: browse.browseId,
            ...(typeof browse.params === 'string' ? { params: browse.params } : {}),
+diff --git a/app/src/data/music/types.ts b/app/src/data/music/types.ts
+index aef52a2..42c6e04 100644
+--- a/app/src/data/music/types.ts
++++ b/app/src/data/music/types.ts
+@@ -4,6 +4,8 @@
+  * a YouTube.js node directly.
+  */
+ 
++import type { HistoryDay } from './historyDays';
++
+ export type ItemKind = 'song' | 'video' | 'album' | 'playlist' | 'spotify-playlist' | 'artist' | 'episode' | 'podcast' | 'unknown';
+ 
+ export interface ArtistRef {
+@@ -170,4 +172,6 @@ export interface BrowsePage {
+   /** A flat grid, when the page is one. */
+   grid: MusicItem[];
+   tracks: Track[];
++  /** The history's songs, under the days it is divided into. */
++  days?: HistoryDay[];
+ }
 diff --git a/app/src/desktop.ts b/app/src/desktop.ts
 index c534702..7a5ec0e 100644
 --- a/app/src/desktop.ts
@@ -3296,6 +3526,37 @@ index 10424f4..cbb0b80 100644
        <Shelves shelves={shelves} />
        <div ref={sentinel} />
        {home.isFetchingNextPage && <ShelfSkeleton kind="square" />}
+diff --git a/app/src/pages/LibraryPage.tsx b/app/src/pages/LibraryPage.tsx
+index a1494d5..ab92968 100644
+--- a/app/src/pages/LibraryPage.tsx
++++ b/app/src/pages/LibraryPage.tsx
+@@ -8,6 +8,7 @@ import { isLibrarySection, LIBRARY_SECTIONS } from '@/data/music/library';
+ import { useLibrary, useSignedIn, useYouTubeReady } from '@/data/music/queries';
+ import { useYtAuth } from '@/extension/useYtAuth';
+ import { PlainSkeleton } from '@/skeletons/PageSkeletons';
++import { HistoryDays } from './HistoryDays';
+ import { seeAllGrid, seeAllTracks } from './pageStyles';
+ 
+ /** Asks for the next page when [target] scrolls into view. */
+@@ -57,6 +58,7 @@ export default function LibraryPage() {
+ 
+   const grid = library.data.pages.flatMap((page) => page.data.grid);
+   const tracks = library.data.pages.flatMap((page) => page.data.tracks);
++  const days = library.data.pages[0]?.data.days?.length ? library.data.pages[0].data.days : null;
+   return (
+     <>
+       <PageHeader title={title} />
+@@ -76,7 +78,9 @@ export default function LibraryPage() {
+           ))}
+         </ul>
+       )}
+-      {tracks.length > 0 && (
++      {days ? (
++        <HistoryDays days={days} source={{ title, type: 'library', id: section }} />
++      ) : tracks.length > 0 && (
+         <div className={seeAllTracks}>
+           <TrackList
+             tracks={tracks}
 diff --git a/app/src/pages/ListenTogetherPage.tsx b/app/src/pages/ListenTogetherPage.tsx
 index c92d1ab..84020bc 100644
 --- a/app/src/pages/ListenTogetherPage.tsx
@@ -6161,10 +6422,51 @@ index 59bb511..7b9e252 100644
    const loading = canFetchRemote && query.isPending;
  
 diff --git a/app/src/shell/UpNext.tsx b/app/src/shell/UpNext.tsx
-index 1d3c8c6..983d714 100644
+index 1d3c8c6..d752f72 100644
 --- a/app/src/shell/UpNext.tsx
 +++ b/app/src/shell/UpNext.tsx
-@@ -411,7 +411,7 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
+@@ -5,6 +5,10 @@ import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
+ import { desktop, useBitPerfectBypass } from '@/desktop';
+ import { Artwork } from '@/components/music/Artwork';
+ import { formatDuration } from '@/components/music/links';
++import { AddToPlaylistIcon } from '@/components/icons/MenuIcons';
++import { useSignedIn } from '@/data/music/queries';
++import { isOffYouTube } from '@/playback/ownFiles';
++import { SaveQueueDialog } from '@/shell/SaveQueueDialog';
+ import { autoplaySectionStart, upcomingUserQueueIndices, type QueueEntry } from '@/playback/queue/timeline';
+ import { useTurnOnAutomix } from '@/shell/AutomixWarning';
+ import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
+@@ -326,6 +330,11 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
+   const [dragFrom, setDragFrom] = useState<number | null>(null);
+   const close = useCallback(() => setAnchor(null), []);
+ 
++  const signedIn = useSignedIn();
++  const [saving, setSaving] = useState<string[] | null>(null);
++  // What a playlist can keep, in running order and with what has already played: YouTube Music's songs, once each.
++  const savable = [...new Set(queue.map((e) => e.track.videoId).filter((id) => !isOffYouTube(id)))];
++
+   const tiers = queue.map((e) => e.tier);
+   const autoplayAt = autoplaySectionStart(tiers, index);
+   const canClear = upcomingUserQueueIndices(tiers, index).length > 0;
+@@ -361,6 +370,17 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
+             Clear
+           </button>
+         )}
++        {signedIn && savable.length > 0 && (
++          <button
++            className={circleButton}
++            aria-label="Save the queue as a playlist"
++            title="Save the queue as a playlist"
++            onClick={() => setSaving(savable)}
++          >
++            <AddToPlaylistIcon size={17} />
++          </button>
++        )}
++        {saving && <SaveQueueDialog videoIds={saving} onClose={() => setSaving(null)} />}
+         <button
+           className={circleButton}
+           aria-label="AutoPlay"
+@@ -411,7 +431,7 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
                <h4 className="mx-2.5 mt-[18px] mb-0.5 flex items-center gap-1.5 type-callout-emphasized">
                  <InfinityIcon size={14} strokeWidth={2.4} /> AutoPlay
                </h4>

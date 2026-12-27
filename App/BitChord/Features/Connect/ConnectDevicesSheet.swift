@@ -6,6 +6,8 @@ import SwiftUI
 /// one plays, pairing by code and forgetting. Opened from Settings, from the player's output sheet,
 /// and by itself when another device asks to pair.
 struct ConnectDevicesSheet: View {
+    /// The device just picked in the player: what is asked about it comes first.
+    var picked: String?
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
     @Environment(PlayerController.self) private var player
@@ -150,10 +152,10 @@ struct ConnectDevicesSheet: View {
     private var devices: some View {
         let speaker = hub.speaker
         header(symbol: "tv.and.hifispeaker.fill", title: L10n.connectDeviceList)
-        if let device = app.connect.asksForProfile {
-            profileQuestion(device)
-        } else if let device = app.connect.undecided {
-            sourcesQuestion(device)
+        switch picked.flatMap({ app.connect.question(about: $0) }) ?? app.connect.question() {
+        case .profile(let device): profileQuestion(device)
+        case .sources(let device): sourcesQuestion(device)
+        case nil: EmptyView()
         }
         title(L10n.connectThisDevice)
         card {

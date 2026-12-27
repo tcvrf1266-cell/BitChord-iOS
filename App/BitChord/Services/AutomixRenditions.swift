@@ -204,6 +204,8 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
         } catch {
             // Another refresh of the same track (the analyzer's and an alignment's) made it first.
             if Self.sameFile(link, data) { return link }
+            // Or the cache dropped the copy since the check above, to fetch it whole.
+            guard manager.fileExists(atPath: data.path(percentEncoded: false)) else { return nil }
             DebugLog.w("Automix", "could not link the cached rendition \(key) for analysis", error: error)
             return nil
         }

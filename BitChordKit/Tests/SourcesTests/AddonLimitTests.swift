@@ -208,25 +208,45 @@ final class AddonLimitTests: XCTestCase {
         let sounding = await SourceResolver(registry: registry).soundingCopy(of: found("https://cdn1.test/a", mirrors: ["https://cdn2.test/a"]))
         XCTAssertEqual(sounding?.url.host(), "cdn2.test")
         XCTAssertNil(sounding?.mirrors)
-        XCTAssertEqual((registry.instance("key-one") as? AddonSource)?.activity.filesRefused, false)
+        XCTAssertEqual((registry.instance("key-one") as? AddonSource)?.activity.files, .open)
     }
 
-    /// 22 songs in five minutes found in FLAC, and refused by the server holding them (log 2026-12-27).
+    /// 22 songs in five minutes found in FLAC, and refused by the server holding them; with the older
+    /// add-on 14 of 28 opened, and Sources still said that its files don't (log 2026-12-27).
     @MainActor
-    func testFilesRefusedOneSongAfterAnotherAreToldUntilOneOpens() async {
-        server.route("cdn1.test/ok", .data(Data("fLaC".utf8), status: 206))
+    func testRefusedFilesAreToldApartFromSomeRefusedFiles() async {
+        for file in ["ok", "d", "e", "f", "g", "h", "i", "j"] {
+            server.route("cdn1.test/" + file, .data(Data("fLaC".utf8), status: 206))
+        }
         let registry = registry()
         let resolver = SourceResolver(registry: registry)
-        func refused() -> Bool? { (registry.instance("key-one") as? AddonSource)?.activity.filesRefused }
+        func files() -> AddonActivity.Files? { (registry.instance("key-one") as? AddonSource)?.activity.files }
         for file in ["a?sig=1", "a?sig=2", "a?sig=3", "b"] {
             let sounding = await resolver.soundingCopy(of: found("https://cdn1.test/" + file, mirrors: []))
             XCTAssertNil(sounding)
         }
-        XCTAssertEqual(refused(), false, "two songs, however often one of them was asked for")
+        XCTAssertEqual(files(), .open, "two songs, however often one of them was asked for")
         _ = await resolver.soundingCopy(of: found("https://cdn1.test/c", mirrors: []))
-        XCTAssertEqual(refused(), true)
+        XCTAssertEqual(files(), .allRefused)
         _ = await resolver.soundingCopy(of: found("https://cdn1.test/ok", mirrors: []))
-        XCTAssertEqual(refused(), false)
+        XCTAssertEqual(files(), .someRefused)
+        for file in ["d", "e", "f", "g", "h", "i", "j"] {
+            _ = await resolver.soundingCopy(of: found("https://cdn1.test/" + file, mirrors: []))
+        }
+        XCTAssertEqual(files(), .open, "the refusals are too long ago to say anything")
+    }
+
+    /// The player said "no better copy" of songs the add-on had in FLAC.
+    @MainActor
+    func testTheSongWhoseFileWasRefusedIsRememberedUntilItOpens() async {
+        let resolver = SourceResolver(registry: registry())
+        let flac = found("https://cdn1.test/a", mirrors: [])
+        _ = await resolver.soundingCopy(of: flac, for: "jxHq7y23tw0")
+        XCTAssertEqual(resolver.refusedCopy(for: "jxHq7y23tw0"), .init(source: "Muzo Data", format: flac.format))
+        XCTAssertNil(resolver.refusedCopy(for: "E0ozmU9cJDg"))
+        server.route("cdn1.test/a", .data(Data("fLaC".utf8), status: 206))
+        _ = await resolver.soundingCopy(of: flac, for: "jxHq7y23tw0")
+        XCTAssertNil(resolver.refusedCopy(for: "jxHq7y23tw0"))
     }
 
     func testAPageInTheAudiosPlaceIsNotASong() async {
