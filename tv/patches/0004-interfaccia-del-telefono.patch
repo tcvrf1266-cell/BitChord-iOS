@@ -14836,7 +14836,7 @@ index 0000000..3bf1cca
 +    }
 +}
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/HistoryScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/HistoryScreen.kt
-index a4b991d..f446cb6 100644
+index a4b991d..2848501 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/HistoryScreen.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/HistoryScreen.kt
 @@ -4,29 +4,45 @@ import com.music.bitchord.R
@@ -14919,7 +14919,7 @@ index a4b991d..f446cb6 100644
          contentPadding = contentPadding,
      ) {
          when (state) {
-@@ -56,33 +82,57 @@ fun HistoryScreen(
+@@ -56,33 +82,58 @@ fun HistoryScreen(
              is UiState.Error -> item(key = "history:message") {
                  MessageState(
                      message = state.message,
@@ -14952,6 +14952,7 @@ index a4b991d..f446cb6 100644
 +                        onQueryChange = { query = it },
 +                        onSubmit = {},
 +                        placeholder = stringResource(R.string.find_in_history),
++                        answersAsTyped = true,
 +                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
                      )
 -                    if (index < songs.lastIndex) {
@@ -14998,7 +14999,7 @@ index a4b991d..f446cb6 100644
                      }
                  }
              }
-@@ -90,11 +140,10 @@ fun HistoryScreen(
+@@ -90,11 +141,10 @@ fun HistoryScreen(
      }
  }
  
@@ -15265,7 +15266,7 @@ index 0000000..f9a4655
 +    color = MaterialTheme.colorScheme.onSurfaceVariant,
 +)
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
-index 34cb7cc..a1bd53a 100644
+index 34cb7cc..cc589c0 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 @@ -1,7 +1,14 @@
@@ -15376,7 +15377,15 @@ index 34cb7cc..a1bd53a 100644
              .verticalScroll(scrollState)
              .padding(contentPadding),
      ) {
-@@ -521,6 +541,10 @@ fun SettingsScreen(
+@@ -493,6 +513,7 @@ fun SettingsScreen(
+                 onQueryChange = { searchQuery = it },
+                 onSubmit = {},
+                 placeholder = stringResource(R.string.settings_search_hint),
++                answersAsTyped = true,
+                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
+             )
+ 
+@@ -521,6 +542,10 @@ fun SettingsScreen(
                          onClick = onAccountScrobbling,
                      )
                  }
@@ -15387,7 +15396,7 @@ index 34cb7cc..a1bd53a 100644
                  // Sits with the account rather than with Playback: a party is up to
                  // five signed-in people, and being signed in is the whole of what
                  // the row needs before it will do anything.
-@@ -588,7 +612,7 @@ fun SettingsScreen(
+@@ -588,7 +613,7 @@ fun SettingsScreen(
                      )
                  }
                  val onMobileDataTitle = stringResource(R.string.on_mobile_data)
@@ -15396,7 +15405,7 @@ index 34cb7cc..a1bd53a 100644
                      SettingsRow(
                          icon = SfIcons.SignalCellularAlt,
                          title = onMobileDataTitle,
-@@ -597,6 +621,23 @@ fun SettingsScreen(
+@@ -597,6 +622,23 @@ fun SettingsScreen(
                          onClick = { onOpenChoice(SettingsChoiceKind.AUDIO_QUALITY_CELLULAR) },
                      )
                  }
@@ -15420,7 +15429,7 @@ index 34cb7cc..a1bd53a 100644
                  // Sits with the quality ceilings rather than with Playback: it
                  // decides which version of a track gets fetched, the same question
                  // the two rows above answer, and not how one is played back.
-@@ -666,7 +707,7 @@ fun SettingsScreen(
+@@ -666,7 +708,7 @@ fun SettingsScreen(
              // of its own — same treatment as Play animated cover over
              // cellular gets under Animated cover art.
              val downloadWifiOnlyTitle = stringResource(R.string.download_wifi_only)
@@ -15429,7 +15438,7 @@ index 34cb7cc..a1bd53a 100644
                  SettingsSubRow(
                      title = downloadWifiOnlyTitle,
                      checked = wifiOnlyDownloads,
-@@ -706,7 +747,7 @@ fun SettingsScreen(
+@@ -706,7 +748,7 @@ fun SettingsScreen(
          if (shows(SettingsCategory.PLAYBACK)) SearchableSettingsGroup(
              search,
              header = stringResource(R.string.playback),
@@ -15438,7 +15447,7 @@ index 34cb7cc..a1bd53a 100644
          ) {
              val outputPrecisionTitle = stringResource(R.string.output_precision)
              row(outputPrecisionTitle, "pcm", "bit depth", "sample rate", "dac") {
-@@ -724,7 +765,12 @@ fun SettingsScreen(
+@@ -724,7 +766,12 @@ fun SettingsScreen(
                      },
                  )
                  SegmentedControl(
@@ -15452,7 +15461,7 @@ index 34cb7cc..a1bd53a 100644
                      selectedIndex = OutputPcmMode.entries.indexOf(outputPcmMode),
                      onSelect = { AppSettings.setOutputPcmMode(OutputPcmMode.entries[it]) },
                      modifier = Modifier.padding(start = TEXT_INSET, end = ROW_INSET, bottom = 14.dp),
-@@ -859,8 +905,10 @@ fun SettingsScreen(
+@@ -859,8 +906,10 @@ fun SettingsScreen(
              val artTransitionTitle = stringResource(R.string.automix_art_transition)
              val miniArtTransitionTitle = stringResource(R.string.automix_mini_art_transition)
              val automixSameAlbumTitle = stringResource(R.string.automix_same_album)
@@ -15463,7 +15472,7 @@ index 34cb7cc..a1bd53a 100644
                  automixSameAlbumTitle.takeIf { smartFade }, "album".takeIf { smartFade }, "gapless".takeIf { smartFade },
                  artTransitionTitle.takeIf { smartFade }, miniArtTransitionTitle.takeIf { smartFade },
              ) {
-@@ -890,6 +938,14 @@ fun SettingsScreen(
+@@ -890,6 +939,14 @@ fun SettingsScreen(
                              enabled = !bitPerfectReady,
                              subtitleEndPadding = 12.dp,
                          )
@@ -15478,7 +15487,7 @@ index 34cb7cc..a1bd53a 100644
                          SettingsSubRow(
                              title = artTransitionTitle,
                              subtitle = stringResource(R.string.automix_art_transition_subtitle),
-@@ -1078,7 +1134,7 @@ fun SettingsScreen(
+@@ -1078,7 +1135,7 @@ fun SettingsScreen(
                  )
              }
              val hapticFeedbackTitle = stringResource(R.string.haptic_feedback)
@@ -15487,7 +15496,7 @@ index 34cb7cc..a1bd53a 100644
                  SettingsRow(
                      icon = SfIcons.SmartButton,
                      title = hapticFeedbackTitle,
-@@ -1169,13 +1225,13 @@ fun SettingsScreen(
+@@ -1169,13 +1226,13 @@ fun SettingsScreen(
          }
  
          if (shows(SettingsCategory.CONTENT_PREFERENCES)) SearchableSettingsGroup(search, header = stringResource(R.string.content_preferences)) {
@@ -15506,7 +15515,7 @@ index 34cb7cc..a1bd53a 100644
                  )
              }
              val speedDialTitle = stringResource(R.string.speed_dial)
-@@ -1222,6 +1278,10 @@ fun SettingsScreen(
+@@ -1222,6 +1279,10 @@ fun SettingsScreen(
                      onClick = { AppSettings.setHideRecents(!hideRecents) },
                  )
              }
@@ -15517,7 +15526,7 @@ index 34cb7cc..a1bd53a 100644
              val hideHomeVideosTitle = stringResource(R.string.hide_home_videos)
              row(hideHomeVideosTitle, "video", "music video", "feed", "home") {
                  SettingsRow(
-@@ -1307,6 +1367,16 @@ fun SettingsScreen(
+@@ -1307,6 +1368,16 @@ fun SettingsScreen(
                      modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                  )
              }
@@ -15534,7 +15543,7 @@ index 34cb7cc..a1bd53a 100644
              val fontTitle = stringResource(R.string.font)
              row(fontTitle, "typeface", "sf pro", "legacy") {
                  SettingsRow(
-@@ -1363,7 +1433,8 @@ fun SettingsScreen(
+@@ -1363,7 +1434,8 @@ fun SettingsScreen(
                  )
              }
              val liquidGlassTitle = stringResource(R.string.liquid_glass)
@@ -15544,7 +15553,7 @@ index 34cb7cc..a1bd53a 100644
                  SettingsRow(
                      icon = SfIcons.AutoAwesome,
                      title = liquidGlassTitle,
-@@ -1488,6 +1559,16 @@ fun SettingsScreen(
+@@ -1488,6 +1560,16 @@ fun SettingsScreen(
                      modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                  )
              }
@@ -15561,7 +15570,7 @@ index 34cb7cc..a1bd53a 100644
              val animatedCoverArtTitle = stringResource(R.string.animated_cover_art)
              // Carries the keywords of the rows that only appear once it is on,
              // so searching "spotify" with animated covers switched off turns up
-@@ -1526,7 +1607,7 @@ fun SettingsScreen(
+@@ -1526,7 +1608,7 @@ fun SettingsScreen(
              // is off. Defaults to off: a clip loops for as long as its track
              // plays, so on cellular this is not a one-time video cost but
              // that cost repeated on every loop — see AppSettings.canvasOverCellular.
@@ -15570,7 +15579,7 @@ index 34cb7cc..a1bd53a 100644
                  val coverCellularTitle = stringResource(R.string.animated_cover_cellular)
                  row(coverCellularTitle, "canvas", "cellular", divided = false) {
                      SettingsSubRow(
-@@ -1674,7 +1755,7 @@ fun SettingsScreen(
+@@ -1674,7 +1756,7 @@ fun SettingsScreen(
              }
          }
  
@@ -15579,7 +15588,7 @@ index 34cb7cc..a1bd53a 100644
              search,
              header = stringResource(R.string.lock_screen),
              footer = stringResource(R.string.lock_screen_footer),
-@@ -1909,7 +1990,11 @@ fun SettingsScreen(
+@@ -1909,7 +1991,11 @@ fun SettingsScreen(
                      title = localMusicFolderTitle,
                      subtitle = LocalMediaRepository.selectedFolderLabel(localMusicFolderUri)
                          ?: stringResource(R.string.all_audio_folders),
@@ -15592,7 +15601,7 @@ index 34cb7cc..a1bd53a 100644
                  )
              }
              if (localMusicFolderUri.isNotBlank()) {
-@@ -2074,7 +2159,9 @@ fun SettingsScreen(
+@@ -2074,7 +2160,9 @@ fun SettingsScreen(
                      icon = SfIcons.FileUpload,
                      title = exportDataTitle,
                      subtitle = exportStatus ?: stringResource(R.string.export_data_subtitle),
@@ -15603,7 +15612,7 @@ index 34cb7cc..a1bd53a 100644
                  )
              }
              val importDataTitle = stringResource(R.string.import_data)
-@@ -2086,9 +2173,15 @@ fun SettingsScreen(
+@@ -2086,9 +2174,15 @@ fun SettingsScreen(
                      onClick = { confirmImport = true },
                  )
              }
@@ -15622,7 +15631,7 @@ index 34cb7cc..a1bd53a 100644
              }
          }
  
-@@ -2096,7 +2189,7 @@ fun SettingsScreen(
+@@ -2096,7 +2190,7 @@ fun SettingsScreen(
          // which sits four rows above it and says the same thing in fewer words.
          if (shows(SettingsCategory.MISCELLANEOUS)) SearchableSettingsGroup(search, header = stringResource(R.string.miscellaneous)) {
              val playNextOnSwipeTitle = stringResource(R.string.play_next_on_swipe)
@@ -15631,7 +15640,7 @@ index 34cb7cc..a1bd53a 100644
                  SettingsRow(
                      icon = SfIcons.PlaylistPlay,
                      title = playNextOnSwipeTitle,
-@@ -2114,6 +2207,16 @@ fun SettingsScreen(
+@@ -2114,6 +2208,16 @@ fun SettingsScreen(
                      onClick = { AppSettings.setSwipeToPlayNext(!swipeToPlayNext) },
                  )
              }
@@ -15648,7 +15657,7 @@ index 34cb7cc..a1bd53a 100644
              val dontRepeatSongsTitle = stringResource(R.string.dont_repeat_songs)
              row(dontRepeatSongsTitle, "radio", "suggestions") {
                  SettingsRow(
-@@ -2205,7 +2308,7 @@ fun SettingsScreen(
+@@ -2205,7 +2309,7 @@ fun SettingsScreen(
                  )
              }
              val hideStatusBarTitle = stringResource(R.string.hide_status_bar_in_player)
@@ -15657,7 +15666,7 @@ index 34cb7cc..a1bd53a 100644
                  SettingsRow(
                      icon = SfIcons.WebAssetOff,
                      title = hideStatusBarTitle,
-@@ -2295,7 +2398,7 @@ fun SettingsScreen(
+@@ -2295,7 +2399,7 @@ fun SettingsScreen(
                  )
              }
              val appIconTitle = stringResource(R.string.app_icon)
@@ -15666,7 +15675,7 @@ index 34cb7cc..a1bd53a 100644
                  var selectedIcon by remember { mutableStateOf(AppIcon.current(context)) }
                  SettingsRow(icon = SfIcons.Apps, title = appIconTitle)
                  Row(
-@@ -2355,6 +2458,10 @@ fun SettingsScreen(
+@@ -2355,6 +2459,10 @@ fun SettingsScreen(
                      }
                  }
              }
@@ -15677,7 +15686,7 @@ index 34cb7cc..a1bd53a 100644
          }
  
          if (shows(SettingsCategory.LANGUAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
-@@ -2377,12 +2484,25 @@ fun SettingsScreen(
+@@ -2377,12 +2485,25 @@ fun SettingsScreen(
              MessageState(stringResource(R.string.settings_search_empty, searchQuery))
          }
  
@@ -15704,7 +15713,7 @@ index 34cb7cc..a1bd53a 100644
                  val linkStyles = TextLinkStyles(
                      style = SpanStyle(
                          color = MaterialTheme.colorScheme.primary,
-@@ -2394,7 +2514,7 @@ fun SettingsScreen(
+@@ -2394,7 +2515,7 @@ fun SettingsScreen(
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx", linkStyles)) {
@@ -15713,7 +15722,7 @@ index 34cb7cc..a1bd53a 100644
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://discord.gg/pDdKfrdHY6", linkStyles)) {
-@@ -2402,7 +2522,7 @@ fun SettingsScreen(
+@@ -2402,7 +2523,7 @@ fun SettingsScreen(
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://bitchord.kushagrasingh.in/", linkStyles)) {
@@ -15722,7 +15731,7 @@ index 34cb7cc..a1bd53a 100644
                  }
                  append("\n~YouTube Music & Listen Together Backend")
              },
-@@ -2485,7 +2605,9 @@ fun SettingsScreen(
+@@ -2485,7 +2606,9 @@ fun SettingsScreen(
              confirmButton = {
                  TextButton(onClick = {
                      confirmImport = false
@@ -15733,7 +15742,7 @@ index 34cb7cc..a1bd53a 100644
                  }) {
                      Text(stringResource(R.string.choose_file))
                  }
-@@ -2561,7 +2683,7 @@ fun SettingsScreen(
+@@ -2561,7 +2684,7 @@ fun SettingsScreen(
                      onValueChange = { tokenInput = it },
                      label = { Text(stringResource(R.string.api_token)) },
                      singleLine = true,
@@ -15742,7 +15751,7 @@ index 34cb7cc..a1bd53a 100644
                  )
              },
              confirmButton = {
-@@ -2913,17 +3035,13 @@ private class SettingsSearch(
+@@ -2913,17 +3036,13 @@ private class SettingsSearch(
      /** Drawing one category's page rather than the main one: its top bar names it. */
      val inPage: Boolean = false,
  ) {
@@ -15762,7 +15771,7 @@ index 34cb7cc..a1bd53a 100644
          if (hit) anyMatch = true
          return hit
      }
-@@ -2933,8 +3051,10 @@ private class SettingsSearch(
+@@ -2933,8 +3052,10 @@ private class SettingsSearch(
  private class SettingsGroupScope(
      private val search: SettingsSearch,
      private val header: String?,
@@ -15774,7 +15783,7 @@ index 34cb7cc..a1bd53a 100644
  
      val entries = mutableListOf<Entry>()
  
-@@ -2955,7 +3075,7 @@ private class SettingsGroupScope(
+@@ -2955,7 +3076,7 @@ private class SettingsGroupScope(
      ) {
          // The header counts for every row beneath it: searching "playback"
          // should turn up the playback group entire, not nothing at all.
@@ -15783,7 +15792,7 @@ index 34cb7cc..a1bd53a 100644
      }
  }
  
-@@ -2979,7 +3099,9 @@ private inline fun SearchableSettingsGroup(
+@@ -2979,7 +3100,9 @@ private inline fun SearchableSettingsGroup(
      topSpacing: Dp = 26.dp,
      content: @Composable SettingsGroupScope.() -> Unit,
  ) {
@@ -15794,7 +15803,7 @@ index 34cb7cc..a1bd53a 100644
      scope.content()
      if (scope.entries.isEmpty()) return
      // A category's page is titled by its large heading; the header over its
-@@ -2992,15 +3114,20 @@ private inline fun SearchableSettingsGroup(
+@@ -2992,15 +3115,20 @@ private inline fun SearchableSettingsGroup(
          topSpacing = if (inPageHeader) 0.dp else topSpacing,
      ) {
          scope.entries.forEachIndexed { index, entry ->
@@ -15824,7 +15833,7 @@ index 34cb7cc..a1bd53a 100644
              }
          }
      }
-@@ -3440,6 +3567,10 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
+@@ -3440,6 +3568,10 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
              MISCELLANEOUS -> SfIcons.Miscellaneous
              LANGUAGE -> SfIcons.Language
          }
@@ -15835,7 +15844,7 @@ index 34cb7cc..a1bd53a 100644
  }
  
  /** The settings whose options are a page of their own — see [SettingsChoicePage]. */
-@@ -3450,13 +3581,14 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
+@@ -3450,13 +3582,14 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
      AUTOMIX_PERFORMANCE(R.string.automix_performance),
      BIT_PERFECT(R.string.bit_perfect_output),
      FONT(R.string.font),
@@ -15851,7 +15860,7 @@ index 34cb7cc..a1bd53a 100644
              if (index > 0) RowDivider()
              SettingsRow(
                  icon = category.icon,
-@@ -3499,7 +3631,16 @@ fun SettingsChoicePage(
+@@ -3499,7 +3632,16 @@ fun SettingsChoicePage(
                      options = AudioQuality.entries.reversed(),
                      selected = if (wifi) wifiQuality else cellularQuality,
                      label = { it.localizedLabel() },
@@ -15869,7 +15878,7 @@ index 34cb7cc..a1bd53a 100644
                      footer = stringResource(
                          R.string.audio_quality_connection,
                          stringResource(if (wifi) R.string.wifi else R.string.mobile_data).lowercase(Locale.getDefault()),
-@@ -3569,6 +3710,23 @@ fun SettingsChoicePage(
+@@ -3569,6 +3711,23 @@ fun SettingsChoicePage(
                  }
              }
  
@@ -15893,7 +15902,7 @@ index 34cb7cc..a1bd53a 100644
              SettingsChoiceKind.FONT -> {
                  val selected by AppSettings.appFont.collectAsStateWithLifecycle()
                  ChoiceGroup(
-@@ -3602,6 +3760,8 @@ internal fun <T> ChoiceGroup(
+@@ -3602,6 +3761,8 @@ internal fun <T> ChoiceGroup(
      enabled: (T) -> Boolean = { true },
      /** Set where the card is one of several on its page rather than the whole of it. */
      header: String? = null,
@@ -15902,7 +15911,7 @@ index 34cb7cc..a1bd53a 100644
      onSelect: (T) -> Unit,
  ) {
      val haptics = LocalHapticFeedback.current
-@@ -3631,6 +3791,10 @@ internal fun <T> ChoiceGroup(
+@@ -3631,6 +3792,10 @@ internal fun <T> ChoiceGroup(
                      .padding(horizontal = ROW_INSET, vertical = 12.dp),
                  verticalAlignment = Alignment.CenterVertically,
              ) {
@@ -21737,18 +21746,39 @@ index 9834193..af7f0e0 100644
              drawContent()
              // Reading the counter is what subscribes this draw to a hold;
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/SearchField.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/SearchField.kt
-index b3734f3..a50cca2 100644
+index b3734f3..835d397 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/SearchField.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/components/SearchField.kt
-@@ -1,5 +1,7 @@
+@@ -1,5 +1,8 @@
  package com.music.bitchord.ui.components
  
 +import com.music.bitchord.ui.remote.RemoteControl
++import com.music.bitchord.ui.remote.rememberLeaveField
 +import com.music.bitchord.ui.remote.remoteField
  import com.music.bitchord.sharedui.resources.*
  import org.jetbrains.compose.resources.stringResource
  import androidx.compose.foundation.background
-@@ -129,7 +131,7 @@ fun SearchField(
+@@ -61,15 +64,18 @@ fun SearchField(
+     focusRequester: FocusRequester = remember { FocusRequester() },
+     /** What the empty field says it is for — the one part that changes per screen. */
+     placeholder: String = stringResource(Res.string.search_hint),
++    /** The page under it answers letter by letter, so the search key has only to lead there. */
++    answersAsTyped: Boolean = false,
+     modifier: Modifier = Modifier,
+ ) {
+     val focusManager = LocalFocusManager.current
++    val leave = rememberLeaveField()
+     val keyboardController = LocalSoftwareKeyboardController.current
+     // Both ways of saying "search this" do the same two things, so they're
+     // written once here rather than twice.
+     val submit = {
+         onSubmit()
+-        focusManager.clearFocus()
++        if (answersAsTyped) leave() else focusManager.clearFocus()
+     }
+     Row(
+         modifier = modifier
+@@ -129,7 +135,7 @@ fun SearchField(
                  keyboardActions = KeyboardActions(onSearch = { submit() }),
                  modifier = Modifier
                      .fillMaxWidth()
@@ -21757,7 +21787,7 @@ index b3734f3..a50cca2 100644
              )
          }
          // Emptying the field is also how the recent searches are got back to,
-@@ -144,7 +146,7 @@ fun SearchField(
+@@ -144,7 +150,7 @@ fun SearchField(
                          // Clearing is an edit, not a dismissal: leave the user
                          // ready to immediately type their next search.
                          focusRequester.requestFocus()
@@ -22930,10 +22960,10 @@ index 0000000..63a2896
 +    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
 new file mode 100644
-index 0000000..3bf8321
+index 0000000..cda8b1e
 --- /dev/null
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
-@@ -0,0 +1,574 @@
+@@ -0,0 +1,584 @@
 +package com.music.bitchord.ui.remote
 +
 +import androidx.compose.foundation.ExperimentalFoundationApi
@@ -23507,6 +23537,16 @@ index 0000000..3bf8321
 +                typing = false
 +            }
 +        }
++}
++
++/**
++ * Leaves a field that has answered while it was typed in: a remote goes on to the first answer. Only
++ * let go of, the focus would land on the first button of the page, over the field.
++ */
++@Composable
++fun rememberLeaveField(): () -> Unit {
++    val focus = LocalFocusManager.current
++    return { if (!RemoteControl.active || !focus.moveFocus(FocusDirection.Down)) focus.clearFocus() }
 +}
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/ExploreScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/ExploreScreen.kt
 index e0e2cfc..c79675a 100644
@@ -24164,16 +24204,25 @@ index 7a6c2de..138994d 100644
          // A recent track gets the same menu and swipe as a result row, so it can
          // be queued without interrupting what's playing. The ids an old build
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SpotifyStyleLibraryPage.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SpotifyStyleLibraryPage.kt
-index d2abbb9..ec6b2cc 100644
+index d2abbb9..028631e 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SpotifyStyleLibraryPage.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SpotifyStyleLibraryPage.kt
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,7 @@
  package com.music.bitchord.ui.screens
  
++import com.music.bitchord.ui.remote.rememberLeaveField
 +import com.music.bitchord.ui.remote.remoteField
  import androidx.compose.foundation.background
  import androidx.compose.foundation.clickable
  import androidx.compose.foundation.layout.Arrangement
+@@ -54,7 +56,6 @@ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.graphics.SolidColor
+ import androidx.compose.ui.layout.ContentScale
+-import androidx.compose.ui.platform.LocalFocusManager
+ import androidx.compose.ui.semantics.Role
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.text.input.ImeAction
 @@ -92,6 +93,8 @@ import com.music.bitchord.ui.components.libraryGrid
  import com.music.bitchord.ui.components.longPressMenuClickable
  import com.music.bitchord.ui.components.thumbnailBorder
@@ -24192,11 +24241,22 @@ index d2abbb9..ec6b2cc 100644
          ) {
              val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
              item(key = "search", span = full) {
-@@ -258,7 +261,7 @@ internal fun LibrarySearchField(
+@@ -223,7 +226,7 @@ internal fun LibrarySearchField(
+     placeholder: String,
+     modifier: Modifier = Modifier,
+ ) {
+-    val focus = LocalFocusManager.current
++    val leave = rememberLeaveField()
+     Row(
+         verticalAlignment = Alignment.CenterVertically,
+         modifier = modifier
+@@ -257,8 +260,8 @@ internal fun LibrarySearchField(
+                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                  cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                  keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                 keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
 -                modifier = Modifier.fillMaxWidth(),
++                keyboardActions = KeyboardActions(onSearch = { leave() }),
 +                modifier = Modifier.fillMaxWidth().remoteField(),
              )
          }
@@ -29544,10 +29604,10 @@ index 0000000..9efcbda
 +}
 diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
 new file mode 100644
-index 0000000..7c24e14
+index 0000000..5b1ae6c
 --- /dev/null
 +++ b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-@@ -0,0 +1,1016 @@
+@@ -0,0 +1,1022 @@
 +package com.music.bitchord.ui.remote
 +
 +import android.app.Application
@@ -29916,6 +29976,12 @@ index 0000000..7c24e14
 +        assertEquals(listOf("one", "two", "three", "one"), List(4) { press(DOWN); texts(activity) })
 +        press(OK)
 +        assertEquals("two three one at 2", chosen)
++        // The keyboard's search key goes on to what the field has already found.
++        while (texts(activity) != "field") press(UP)
++        press(OK)
++        settle(300)
++        press(KeyEvent.KEYCODE_ENTER)
++        assertEquals("one", texts(activity))
 +    }
 +
 +    private fun theLibraryLeadsToTheAiCard(activity: ComponentActivity) {

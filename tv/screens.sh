@@ -73,7 +73,7 @@ adb shell dumpsys input_method | grep -q 'mInputShown=true' && back
 down; shot cerca-suggerimenti; up; ok; key ENTER; shot cerca-risultati 8; down; shot cerca-risultati-giu; down; down; shot cerca-risultati-giu-2
 hold; shot cerca-menu 2; back; ok; shot cerca-aperto 5; back; shot cerca-indietro 2; part ricerca
 # Out to the TV's own Home and in again after typing: the arrows are still the app's.
-key HOME; sleep 4; launch; sleep 5; back; back; up; shot cerca-rientro; ok; shot cerca-rientro-lettore 4
+key HOME; sleep 4; launch; sleep 5; back; up; shot cerca-rientro; ok; shot cerca-rientro-lettore 4
 
 fresh; back; up; shot mini-lettore; ok; shot lettore 4; up; up; up; shot lettore-su; key DPAD_RIGHT DPAD_RIGHT; ok; shot lettore-menu 2; back; key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; shot lettore-volume; down; shot lettore-coda; ok; shot lettore-coda-aperta 2; part lettore
 
@@ -82,7 +82,7 @@ for i in 1 2 3; do down; down; down; down; down; shot "impostazioni-$i"; done; u
 
 # The diagnostic log, and its page, found by searching. Switched off, it deletes the log: taken first.
 adb shell "cat /sdcard/Android/data/$id/files/log/bitchord*.log" > "$out/bitchord.log" 2>&1; tail -5 "$out/bitchord.log" | cut -c1-300
-fresh; up; ok; sleep 4; ok; adb shell input text diagnostic; sleep 2; key ENTER; down; shot registro-cercato; ok; shot registro 4; ok; shot registro-spento 2; ok; shot registro-riacceso 2; part registro
+fresh; up; ok; sleep 4; ok; adb shell input text diagnostic; sleep 2; key ENTER; sleep 1; shot registro-cercato; ok; shot registro 4; ok; shot registro-spento 2; ok; shot registro-riacceso 2; part registro
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
 adb shell pidof "$id" && echo "still running" || echo "NOT RUNNING"
 # Before Android 10 the app has itself compiled straight after an update, then ends (TvCompile): the same APK over itself is one.
