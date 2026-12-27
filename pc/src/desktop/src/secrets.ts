@@ -1,7 +1,6 @@
 import { app, safeStorage } from 'electron';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeFileAtomic } from './appPaths';
+import { readKeptJson, writeFileAtomic } from './appPaths';
 
 /**
  * Keys and tokens of the listener's own, sealed with the system's keychain (DPAPI on Windows, the
@@ -17,11 +16,7 @@ const file = () => join(app.getPath('userData'), 'bitchord-secrets.json');
 
 function read(): Record<string, Sealed> {
   if (stored) return stored;
-  try {
-    stored = JSON.parse(readFileSync(file(), 'utf8')) as Record<string, Sealed>;
-  } catch {
-    stored = {};
-  }
+  stored = readKeptJson<Record<string, Sealed>>(file()) ?? {};
   return stored;
 }
 

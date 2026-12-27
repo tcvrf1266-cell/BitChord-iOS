@@ -5,7 +5,7 @@ import { accountGroup, accountTurns } from './turns';
 const call = vi.fn();
 vi.mock('@/extension/bridge', () => ({ getBridge: () => ({ call }) }));
 
-import { AddonClient, AddonUnavailable, REST_BASE_MS, REST_CAP_MS } from './client';
+import { AddonClient, AddonUnavailable, accountUsage, REST_BASE_MS, REST_CAP_MS } from './client';
 import { withinBudget } from '@/playback/quality';
 
 const slot = (id: string, baseUrl: string, resting = false) => ({ id, baseUrl, resting });
@@ -99,6 +99,46 @@ describe('an addon that refuses', () => {
     vi.advanceTimersByTime(61_000);
     await client.refreshAllowance();
     expect(asked).toHaveLength(3);
+  });
+
+  it('reads the day from the headers of an answer, and only from a server that counts days', async () => {
+    const client = new AddonClient('https://addon.example/addon/key');
+    const counted = { 'x-ratelimit-limit': '100', 'x-ratelimit-remaining': '87.75' };
+    answer = { status: 200, headers: counted, body: '{"tracks":[]}' };
+    await client.search('a');
+    expect(client.activity().allowance).toBeNull();
+    answer.headers = { ...counted, 'x-ratelimit-cost': '0.25' };
+    await client.search('b');
+    expect(client.activity().allowance).toEqual({ remainingToday: 87.75, dailyLimit: 100 });
+    answer = { status: 404, headers: { ...counted, 'x-ratelimit-remaining': '0', 'x-ratelimit-stream': 'unlimited' }, body: '' };
+    await expect(client.search('c')).rejects.toThrow();
+    expect(client.activity().atLimit).toBe(true);
+  });
+
+  it('asks the account itself when the addon has no count of its own, with the key in a header', async () => {
+    const sent: { url: string; headers?: Record<string, string> }[] = [];
+    call.mockImplementation((_name: string, params: { url: string; headers?: Record<string, string> }) => {
+      sent.push(params);
+      return Promise.resolve(
+        params.url.endsWith('/user/usage')
+          ? { status: 200, headers: {}, body: '{"usageToday":12.5,"dailyLimit":100}' }
+          : { status: 404, headers: {}, body: '' },
+      );
+    });
+    const client = new AddonClient('https://addon.example/addon/muzo_1');
+    await client.refreshAllowance();
+    expect(sent.map((s) => s.url)).toEqual(['https://addon.example/addon/muzo_1/usage', 'https://addon.example/api/v1/user/usage']);
+    expect(sent[1]?.headers).toEqual({ 'X-API-Key': 'muzo_1' });
+    expect(client.activity().allowance).toEqual({ remainingToday: 87.5, dailyLimit: 100 });
+    // An answer's own headers are newer than the account's page.
+    call.mockResolvedValue({ status: 200, headers: { 'x-ratelimit-cost': '1', 'x-ratelimit-limit': '100', 'x-ratelimit-remaining': '86.5' }, body: '{"tracks":[]}' });
+    await client.search('a');
+    vi.advanceTimersByTime(61_000);
+    call.mockResolvedValue({ status: 200, headers: {}, body: '{"remainingToday":87.5,"dailyLimit":100}' });
+    await client.refreshAllowance();
+    expect(client.activity().allowance?.remainingToday).toBe(86.5);
+    expect(accountUsage('http://addon.example/addon/key1')).toBeNull();
+    expect(accountUsage('https://addon.example/key1')).toBeNull();
   });
 
   it('rests once its server is down twice running', async () => {

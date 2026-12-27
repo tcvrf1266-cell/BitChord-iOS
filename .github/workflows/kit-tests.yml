@@ -4,11 +4,14 @@
 name: Kit tests
 
 on:
-  pull_request:
-    paths:
+  push:
+    branches: [main]
+    paths: &paths
       - "BitChordKit/**"
       - "scripts/linux-tests/**"
       - ".github/workflows/kit-tests.yml"
+  pull_request:
+    paths: *paths
   workflow_dispatch:
 
 permissions:
