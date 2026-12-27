@@ -20,6 +20,10 @@ struct HistoryScreen: View {
                 switch store.history {
                 case .loading:
                     ForEach(0..<10, id: \.self) { _ in SongRowSkeleton() }
+                case .error(let message) where !store.service.isSignedIn:
+                    MessageState(message: message, actionLabel: L10n.signIn) {
+                        model.router.present(.googleSignIn)
+                    }
                 case .error(let message):
                     MessageState(message: message, actionLabel: L10n.tryAgain) {
                         Task { await store.loadHistory() }

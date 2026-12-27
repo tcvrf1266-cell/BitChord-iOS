@@ -567,7 +567,8 @@ private struct MoodArtwork: View {
                 Text(mood.title)
                     .font(large ? .title2.weight(.bold) : .headline.weight(.bold))
                     .foregroundStyle(.white)
-                    .lineLimit(2)
+                    .lineLimit(mood.title.contains(" ") ? 2 : 1)
+                    .minimumScaleFactor(0.75)
                     .padding(large ? 18 : 12)
             }
     }

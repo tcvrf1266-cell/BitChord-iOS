@@ -127,7 +127,7 @@ struct SearchScreen: View {
                     ForEach(0..<8, id: \.self) { BrowseRowSkeleton(index: $0, circular: search.filter == .artists) }
                 }
             case .error(let message):
-                BrowseMessage(message: message)
+                BrowseMessage(message: message, actionTitle: search.canRetry ? L10n.retry : nil) { search.retry() }
             case .success(let rows):
                 resultList(rows)
             }
