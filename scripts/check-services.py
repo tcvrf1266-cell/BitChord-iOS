@@ -190,7 +190,17 @@ def lyrics_plus():
 
 def our_files():
     """The addresses Feather and the installed apps update from."""
-    for path in ("test-build/source.json", "test-build/BitChord-full.ipa", "tv/BitChordTV.apk", "pc/BitChordPC.exe", "mac/BitChordMac.dmg"):
+    paths = ["test-build/source.json", "test-build/BitChord-full.ipa"]
+    token = os.environ.get("GITHUB_TOKEN")
+    for tag, start in (("tv", "BitChordTV-"), ("pc", "BitChordPC-"), ("mac", "BitChordMac-")):
+        # The file's name holds the version, and is what the installed app looks for.
+        release = json.loads(fetch(f"https://api.github.com/repos/{REPO}/releases/tags/{tag}",
+                                   headers={"Authorization": f"Bearer {token}"} if token else None))
+        name = next((file["name"] for file in release["assets"] if file["name"].startswith(start)), None)
+        if not name:
+            raise Down(f"{tag}: nessun file {start}…")
+        paths.append(f"{tag}/{name}")
+    for path in paths:
         try:
             fetch(f"https://github.com/{REPO}/releases/download/{path}", headers={"Range": "bytes=0-99"}, limit=100)
         except Down as error:

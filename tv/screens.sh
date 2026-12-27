@@ -20,8 +20,9 @@ hold() {
 }
 booted() { until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && adb shell pm path android >/dev/null 2>&1; do sleep 3; done; }
 launch() { adb shell monkey -p "$id" -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1; }
-# Each part starts from Home with the app just opened, so one part can't lead the next astray.
-fresh() { adb shell am force-stop "$id"; launch; sleep 12; }
+# Each part starts from Home with the app just opened, so one part can't lead the next astray. Google's
+# keyboard starts again too: closing an app that was typed in leaves it taking the arrows for itself.
+fresh() { [ -z "${ime:-}" ] || adb shell am force-stop "$ime"; adb shell am force-stop "$id"; launch; sleep 12; }
 part() { echo "$1: $(adb shell dumpsys window | grep -m1 mCurrentFocus | tr -d '\r')"; }
 
 booted
@@ -35,6 +36,7 @@ if [ "$(adb shell id -u | tr -d '\r')" = 0 ]; then
   echo "keyboard: ${keyboard:-none}"
 fi
 sleep 15
+[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -lt 30 ] || ime=$(adb shell settings get secure default_input_method | tr -d '\r' | cut -d/ -f1)
 adb install -r "$apk" || exit 1
 adb logcat -c
 launch; sleep 15
@@ -70,15 +72,21 @@ fresh; back; key $steps DPAD_CENTER; sleep 3; down; key DPAD_RIGHT; shot cerca-f
 adb shell dumpsys input_method | grep -q 'mInputShown=true' && back
 down; shot cerca-suggerimenti; up; ok; key ENTER; shot cerca-risultati 8; down; shot cerca-risultati-giu; down; down; shot cerca-risultati-giu-2
 hold; shot cerca-menu 2; back; ok; shot cerca-aperto 5; back; shot cerca-indietro 2; part ricerca
+# Out to the TV's own Home and in again after typing: the arrows are still the app's.
+key HOME; sleep 4; launch; sleep 5; back; up; shot cerca-rientro; ok; shot cerca-rientro-lettore 4
 
 fresh; back; up; shot mini-lettore; ok; shot lettore 4; up; up; up; shot lettore-su; key DPAD_RIGHT DPAD_RIGHT; ok; shot lettore-menu 2; back; key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; shot lettore-volume; down; shot lettore-coda; ok; shot lettore-coda-aperta 2; part lettore
 
-fresh; up; shot profilo; ok; shot impostazioni 4; down; down; ok; shot impostazioni-voce 3; down; shot impostazioni-voce-giu; back; shot impostazioni-indietro 2
-for i in 1 2 3; do down; down; down; down; down; shot "impostazioni-$i"; done; up; ok; shot impostazioni-voce-2 3; part impostazioni
+# Settings: the main page, then each of its pages, opened from it and left again.
+fresh; up; shot profilo; ok; shot impostazioni 4; down; down; down; down
+for one in audio riproduzione download locale tema lettore copertine contenuti memoria dati lingua avanzate; do
+  down; ok; shot "impostazioni-$one" 2; [ $one != riproduzione ] || { for n in 1 2 3 4 5 6 7 8 9; do down; done; shot impostazioni-riproduzione-giu; }
+  back; sleep 1
+done; shot impostazioni-indietro; part impostazioni
 
 # The diagnostic log, and its page, found by searching. Switched off, it deletes the log: taken first.
 adb shell "cat /sdcard/Android/data/$id/files/log/bitchord*.log" > "$out/bitchord.log" 2>&1; tail -5 "$out/bitchord.log" | cut -c1-300
-fresh; up; ok; sleep 4; ok; adb shell input text diagnostic; sleep 2; key ENTER; down; shot registro-cercato; ok; shot registro 4; ok; shot registro-spento 2; ok; shot registro-riacceso 2; part registro
+fresh; up; ok; sleep 4; ok; adb shell input text diagnostic; sleep 2; key ENTER; sleep 1; shot registro-cercato; ok; shot registro 4; ok; shot registro-spento 2; ok; shot registro-riacceso 2; part registro
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
 adb shell pidof "$id" && echo "still running" || echo "NOT RUNNING"
 # Before Android 10 the app has itself compiled straight after an update, then ends (TvCompile): the same APK over itself is one.

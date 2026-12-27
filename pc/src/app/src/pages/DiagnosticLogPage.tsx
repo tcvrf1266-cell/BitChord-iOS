@@ -22,7 +22,7 @@ export default function DiagnosticLogPage() {
 
   return (
     <div className={settingsUi.centered}>
-      <PageHeader title="Diagnostic log" back fallback="/settings" />
+      <PageHeader title="Diagnostic log" back fallback="/settings/advanced" />
       <div className={settingsUi.body}>
         <section className={settingsUi.group}>
           <Toggle

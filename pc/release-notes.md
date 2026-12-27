@@ -1,9 +1,13 @@
 **Novità**
 
-- Il menu del brano parte da ciò che si usa di più: riproduci dopo, aggiungi alla coda, avvia radio.
-- Ascoltati di recente è diviso per giorni e ha una ricerca.
-- La coda si può salvare come playlist, dal pulsante in cima a In arrivo.
-- La ricerca nelle impostazioni trova anche quello che c'è dentro ogni pagina.
+- I testi rispettano la versione che ascolti: remix, acustica e dal vivo non prendono più quelli del brano normale.
+- Il ritardo dei testi si può regolare per un solo brano, oltre che per tutti, e segue il brano su ogni dispositivo.
+- "Non consigliare questo artista": sparisce da consigli, radio e riproduzione automatica. Si rimette dalla sua pagina o da Brani nascosti.
+- La correzione delle cuffie si può leggere da un file (AutoEq, Equalizer APO).
+- "Migliora qualità" vale anche per i video: la copia migliore entra solo se combacia con le immagini. Un video cercato non perde più la sua immagine da solo.
+- La pagina Cerca ricorda le ultime ricerche, e "Cancella" si può annullare.
+- Le Impostazioni sono divise in pagine come sull'iPhone: qualità audio, riproduzione, download, tema, copertine e testi, dati e opzioni avanzate. La ricerca dice quale voce ha trovato e in quale pagina.
+- Se un add-on trova un brano ma il suo file non si apre, l'app lo dice.
 
 BitChord per Windows 11 e 10 (64 bit): la stessa app dell'iPhone, della TV e del Mac. I brani scaricati vanno in Musica\BitChord. Si aggiorna da sola e non tocca l'app BitChord ufficiale.
 

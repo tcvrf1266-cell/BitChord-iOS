@@ -34,7 +34,7 @@ export default function NetworkLibraryPage() {
     return (
       <div className={stateStyles.state}>
         <p className={stateStyles.title}>{kind === 'webdav' ? 'Music on your server' : 'Music on a file share'}</p>
-        <p className={stateStyles.detail}>Connect it in Settings, under Addons.</p>
+        <p className={stateStyles.detail}>Connect it in Settings, Audio Quality, Addons.</p>
         <PrefetchLink to="/settings/addons" className={stateStyles.button}>
           Open Settings
         </PrefetchLink>
@@ -111,7 +111,7 @@ function Library({ kind }: { kind: NetworkKind }) {
       {!found.length ? (
         <EmptyState
           title={all.length ? 'Nothing here with these words' : 'No audio files found'}
-          detail={all.length ? undefined : 'Check the address and the folder in Settings, under Addons.'}
+          detail={all.length ? undefined : 'Check the address and the folder in Settings, Audio Quality, Addons.'}
         />
       ) : tab === 'songs' ? (
         <div className={seeAllTracks}>

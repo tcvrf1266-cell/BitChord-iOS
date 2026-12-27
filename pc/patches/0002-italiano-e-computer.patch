@@ -1,5 +1,5 @@
 diff --git a/app/src/addons/client.ts b/app/src/addons/client.ts
-index 93c565d..cd6d097 100644
+index 93c565d..d3b3e9d 100644
 --- a/app/src/addons/client.ts
 +++ b/app/src/addons/client.ts
 @@ -1,5 +1,6 @@
@@ -27,7 +27,7 @@ index 93c565d..cd6d097 100644
  /** The main process gives an addon 45 s; this waits a little longer for its answer. */
  const CALL_TIMEOUT_MS = 50_000;
  /** An ordinary word, so a working addon usually answers with rows (AddonClient.PROBE_QUERY). */
-@@ -119,6 +131,80 @@ class SharedCalls<T> {
+@@ -119,6 +131,82 @@ class SharedCalls<T> {
    }
  }
  
@@ -53,7 +53,8 @@ index 93c565d..cd6d097 100644
 +  /** What is left of the day's requests, for an addon that says. */
 +  allowance: AddonAllowance | null;
 +  /** It finds songs, but the servers holding their files refused the last few, one song after another. */
-+  filesRefused: boolean;
++  /** Several of the last files were refused, and none or some of the others opened. */
++  files: 'fine' | 'someRefused' | 'allRefused';
 +}
 +
 +/** An account's daily quota: not part of the addon protocol, but Muzo tells it at an address of its own and in its answers' headers. */
@@ -102,13 +103,14 @@ index 93c565d..cd6d097 100644
 +const ALLOWANCE_INTERVAL_MS = 60_000;
 +/** Songs in a row whose file was refused before the addon's row says so. */
 +const REFUSED_FILES_TO_TELL = 3;
++const RECENT_FILES_KEPT = 10;
 +/** Quotas are counted by the UTC day. */
 +const utcDay = (at: number) => Math.floor(at / 86_400_000);
 +
  const keyOf = (...parts: string[]) => parts.map((p) => `${p.length}:${p}`).join('|');
  
  export class AddonClient {
-@@ -130,6 +216,31 @@ export class AddonClient {
+@@ -130,6 +218,31 @@ export class AddonClient {
    private quietUntil = 0;
    /** Learned from the manifest or a `401 WWW-Authenticate: BitChord`; until then nothing is sent. */
    private authRequired = false;
@@ -133,14 +135,14 @@ index 93c565d..cd6d097 100644
 +  private limitEnds: number | null = null;
 +  private allowance: { at: number; value: AddonAllowance } | null = null;
 +  private allowanceAskedAt = -Infinity;
-+  /** The files refused since one last opened, see [noteFile]. */
-+  private readonly refusedFiles = new Set<string>();
++  /** The last files it named and whether each opened, oldest first; see [noteFile]. */
++  private readonly recentFiles = new Map<string, boolean>();
 +  /** False once the addon said it keeps no count. */
 +  private offersUsage = true;
  
    /** [pickedQuality]: the `quality` value chosen for this addon, or null for its first option. */
    constructor(
-@@ -139,6 +250,108 @@ export class AddonClient {
+@@ -139,6 +252,115 @@ export class AddonClient {
      this.baseUrl = normalizeBase(rawBaseUrl);
    }
  
@@ -163,25 +165,32 @@ index 93c565d..cd6d097 100644
 +
 +  /**
 +   * Notes whether the file this addon named for [trackId] was there. A few
-+   * refusals with nothing opened in between say the trouble isn't one song's.
++   * refusals among the last files say the trouble isn't one song's.
 +   */
 +  noteFile(trackId: string, opened: boolean): void {
-+    if (opened) this.refusedFiles.clear();
-+    else this.refusedFiles.add(trackId);
++    this.recentFiles.delete(trackId);
++    this.recentFiles.set(trackId, opened);
++    if (this.recentFiles.size > RECENT_FILES_KEPT) this.recentFiles.delete([...this.recentFiles.keys()][0]!);
++  }
++
++  private files(): AddonActivity['files'] {
++    const opened = [...this.recentFiles.values()];
++    if (opened.filter((there) => !there).length < REFUSED_FILES_TO_TELL) return 'fine';
++    return opened.includes(true) ? 'someRefused' : 'allRefused';
 +  }
 +
 +  /** How it has been answering, without asking it anything. */
 +  activity(): AddonActivity {
 +    const now = Date.now();
 +    const allowance = this.allowanceToday();
-+    const filesRefused = this.refusedFiles.size >= REFUSED_FILES_TO_TELL;
++    const files = this.files();
 +    const rest = this.restUntil > now ? this.restUntil : null;
 +    const stated = this.limitEnds !== null && this.limitEnds > now ? this.limitEnds : null;
-+    if (rest !== null && this.restReason === SERVER_DOWN) return { atLimit: false, limitEnds: null, downUntil: rest, allowance, filesRefused };
++    if (rest !== null && this.restReason === SERVER_DOWN) return { atLimit: false, limitEnds: null, downUntil: rest, allowance, files };
 +    if (this.limited && (rest !== null || stated !== null)) {
-+      return { atLimit: true, limitEnds: Math.max(rest ?? 0, stated ?? 0), downUntil: null, allowance, filesRefused };
++      return { atLimit: true, limitEnds: Math.max(rest ?? 0, stated ?? 0), downUntil: null, allowance, files };
 +    }
-+    return { atLimit: allowance?.remainingToday === 0, limitEnds: null, downUntil: null, allowance, filesRefused };
++    return { atLimit: allowance?.remainingToday === 0, limitEnds: null, downUntil: null, allowance, files };
 +  }
 +
 +  /**
@@ -249,7 +258,7 @@ index 93c565d..cd6d097 100644
    /** What the addon says it is, or a failure saying why it can't be used. */
    manifest(): Promise<AddonManifest> {
      return this.manifests.get(this.baseUrl, async () => {
-@@ -167,10 +380,10 @@ export class AddonClient {
+@@ -167,10 +389,10 @@ export class AddonClient {
    }
  
    /** Tracks the addon holds for [query]; [title] and [artist] go along apart so it can tell them from `q`. */
@@ -262,7 +271,7 @@ index 93c565d..cd6d097 100644
      if (title.trim()) params.title = title.trim();
      if (artist.trim()) params.artist = artist.trim();
      return this.searches.get(keyOf(q, JSON.stringify(params)), async () => {
-@@ -180,8 +393,8 @@ export class AddonClient {
+@@ -180,8 +402,8 @@ export class AddonClient {
    }
  
    /** A playable URL for one of the addon's own ids. [stereoOnly]: a stereo row picked by hand. */
@@ -273,7 +282,7 @@ index 93c565d..cd6d097 100644
      return this.streams.get(keyOf(trackId, JSON.stringify(params)), async () =>
        parseStream(await this.fetchJson(endpoint(this.baseUrl, ['stream', trackId], params))),
      );
-@@ -190,20 +403,22 @@ export class AddonClient {
+@@ -190,20 +412,22 @@ export class AddonClient {
    /**
     * The query parameters every request carries (AddonClient.settingsFor): the
     * addon's declared defaults first, then `quality` set to the listener's pick
@@ -301,7 +310,7 @@ index 93c565d..cd6d097 100644
      if (stereoOnly) {
        const atmos = declared.find((s) => s.key === ATMOS_KEY);
        if (!atmos) delete params[ATMOS_KEY];
-@@ -217,6 +432,7 @@ export class AddonClient {
+@@ -217,6 +441,7 @@ export class AddonClient {
      const bridge = getBridge();
      if (!bridge) throw new AddonUnavailable('Addons need the BitChord desktop app');
      for (let attempt = 0; ; attempt++) {
@@ -309,7 +318,7 @@ index 93c565d..cd6d097 100644
        const wait = this.quietUntil - Date.now();
        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
        let response;
-@@ -230,8 +446,16 @@ export class AddonClient {
+@@ -230,8 +455,16 @@ export class AddonClient {
          throw error;
        }
        if (response.authed) this.authRequired = true;
@@ -326,7 +335,7 @@ index 93c565d..cd6d097 100644
          if (!response.body.trim()) throw new AddonRejected('Empty response');
          try {
            return JSON.parse(response.body) as unknown;
-@@ -239,13 +463,29 @@ export class AddonClient {
+@@ -239,13 +472,29 @@ export class AddonClient {
            throw new AddonRejected('The addon didn’t answer with JSON');
          }
        }
@@ -361,7 +370,7 @@ index 93c565d..cd6d097 100644
        this.quietUntil = Date.now() + backoff;
      }
    }
-@@ -273,6 +513,15 @@ export class AddonClient {
+@@ -273,6 +522,15 @@ export class AddonClient {
      this.searches.clear();
      this.streams.clear();
      this.quietUntil = 0;
@@ -371,7 +380,7 @@ index 93c565d..cd6d097 100644
 +    this.limited = false;
 +    this.limitEnds = null;
 +    this.allowance = null;
-+    this.refusedFiles.clear();
++    this.recentFiles.clear();
 +    this.allowanceAskedAt = -Infinity;
 +    this.offersUsage = true;
      this.authRequired = false;
@@ -411,7 +420,7 @@ index ed9eee1..28607aa 100644
      qualityText,
      statedCodec,
 diff --git a/app/src/addons/resolve.ts b/app/src/addons/resolve.ts
-index 36f92a7..44788db 100644
+index 36f92a7..da40fc7 100644
 --- a/app/src/addons/resolve.ts
 +++ b/app/src/addons/resolve.ts
 @@ -1,9 +1,12 @@
@@ -446,7 +455,7 @@ index 36f92a7..44788db 100644
    } catch (error) {
      if (!(error instanceof AddonNotFound)) trackLog.w(`${name}: stream failed for ${trackId}: ${describe(error)}`);
      return fromRow();
-@@ -123,11 +126,16 @@ async function streamOf(source: AddonConfig, trackId: string, stereoOnly = false
+@@ -123,11 +126,39 @@ async function streamOf(source: AddonConfig, trackId: string, stereoOnly = false
      trackLog.w(`${name}: no stream for ${trackId}${answer.error ? `: ${answer.error}` : ''}`);
      return fromRow();
    }
@@ -455,7 +464,30 @@ index 36f92a7..44788db 100644
 +  if (!urls.length || answer.transport || answer.isEncrypted || !shouldAsk(urls)) return openable(source, trackId, answer, answer.url);
 +  const found = await firstOpen(urls, name);
 +  if (found.proven || !found.url) client.noteFile(trackId, found.url !== null);
++  const key = trackKey(source.id, trackId);
++  if (found.url) refusedRows.delete(key);
++  else refusedRows.set(key, { source: name, format: formatOf(answer, answer.url) });
 +  return found.url ? openable(source, trackId, answer, found.url) : null;
++}
++
++/** Rows whose file its server refused the last time it was asked for, and what that file was said to be. */
++const refusedRows = new Map<string, RefusedCopy>();
++/** The same by song, from its last search. */
++const refusedCopies = new Map<string, RefusedCopy>();
++
++export interface RefusedCopy {
++  source: string;
++  format: StreamFormat;
++}
++
++const songKey = (target: MatchTarget) => `${target.title}|${target.artist ?? ''}`;
++
++/** The addon that has [target] and the file it named, when its server refused to send it. */
++export const refusedCopyOf = (target: MatchTarget): RefusedCopy | null => refusedCopies.get(songKey(target)) ?? null;
++
++function noteRefused(target: MatchTarget, key: string): void {
++  const copy = refusedRows.get(key);
++  if (copy) refusedCopies.set(songKey(target), copy);
  }
  
  const emptyStream: AddonStream = {
@@ -464,7 +496,7 @@ index 36f92a7..44788db 100644
    format: '',
    qualityText: '',
    statedCodec: null,
-@@ -172,12 +180,40 @@ async function downloadPermitted(source: AddonConfig): Promise<boolean> {
+@@ -172,12 +203,41 @@ async function downloadPermitted(source: AddonConfig): Promise<boolean> {
    }
  }
  
@@ -484,6 +516,7 @@ index 36f92a7..44788db 100644
 +  for (const match of preferred(unmeasured, target, SAME_RECORDING_SEC).slice(0, MEASURED_ROWS)) {
 +    if (signal?.aborted) return null;
 +    const stream = await streamOf(source, match.id, opts.tier);
++    if (!stream) noteRefused(target, trackKey(source.id, match.id));
 +    if (!stream || !withinBudget(stream.format, opts.tier)) continue;
 +    const durationSec = stream.transport || isLossless(stream.format) !== true ? null : await flacSecondsOf(stream.url, signal);
 +    if (durationSec != null && withinSeconds({ ...candidate(match), durationSec }, target, slack)) {
@@ -507,7 +540,7 @@ index 36f92a7..44788db 100644
  ): Promise<ResolvedAddonStream | null> {
    const client = clientFor(source);
    const name = addonName(source);
-@@ -187,7 +223,7 @@ async function matchAndStream(
+@@ -187,7 +247,7 @@ async function matchAndStream(
      if (signal?.aborted) return null;
      let found: AddonTrack[];
      try {
@@ -516,7 +549,7 @@ index 36f92a7..44788db 100644
      } catch (error) {
        trackLog.w(`${name}: search failed: ${describe(error)}`);
        return null;
-@@ -204,19 +240,29 @@ async function matchAndStream(
+@@ -204,19 +264,32 @@ async function matchAndStream(
        if (outside.length) {
          trackLog.d(`${name}: ${outside.length} match(es) for '${target.title}' outside ±${slack}s of ${target.durationSec}s`);
        }
@@ -534,8 +567,12 @@ index 36f92a7..44788db 100644
      for (const match of preferred(matches, target, strict ? Math.max(SAME_RECORDING_SEC, slack) : SAME_RECORDING_SEC).slice(0, STREAM_ATTEMPTS)) {
        if (signal?.aborted) return null;
 -      const stream = await streamOf(source, match.id);
+-      if (!stream) continue;
 +      const stream = await streamOf(source, match.id, opts.tier);
-       if (!stream) continue;
++      if (!stream) {
++        noteRefused(target, trackKey(source.id, match.id));
++        continue;
++      }
        if (opts.forDownload && stream.transport && !DOWNLOADABLE_SEGMENTED_CODECS.has(stream.format.codec ?? '')) continue;
        const served = stream.format;
        if (opts.requireLossless && isLossless(served) !== true) continue;
@@ -548,7 +585,7 @@ index 36f92a7..44788db 100644
          trackLog.d(`${name} matched '${match.title}' by '${match.artist}' (${match.durationSec ?? '?'}s) → ${summary(served)}`);
          return stream;
        }
-@@ -246,15 +292,35 @@ export async function addonStreamFor(
+@@ -246,15 +319,36 @@ export async function addonStreamFor(
    }: { exclude?: string | null; forDownload?: boolean; requireLossless?: boolean } = {},
  ): Promise<ResolvedAddonStream | null> {
    await ensureAddonsLoaded();
@@ -557,6 +594,7 @@ index 36f92a7..44788db 100644
 +  // What a saved file is worth is the download quality's question, not this one's.
 +  const tier = forDownload ? 'LOSSLESS' : addonTier();
 +  if (!tier || !useAddons.getState().playFromAddons || !target.title.trim() || target.isVideo) return null;
++  refusedCopies.delete(songKey(target));
 +  const asked = new Set<string>();
 +  // An account that ran out while it was being asked: the other one on its server takes its turn at once.
 +  for (;;) {
@@ -588,7 +626,7 @@ index 36f92a7..44788db 100644
    const answers: (ResolvedAddonStream | null | undefined)[] = sources.map(() => undefined);
    return new Promise((resolve) => {
      const settle = () => {
-@@ -281,13 +347,14 @@ export async function addonStreamFor(
+@@ -281,13 +375,14 @@ export async function addonStreamFor(
  export async function streamForKey(key: string, opts: { fresh?: boolean; forDownload?: boolean } = {}): Promise<ResolvedAddonStream | null> {
    await ensureAddonsLoaded();
    const parsed = parseTrackKey(key);
@@ -605,7 +643,7 @@ index 36f92a7..44788db 100644
  }
  
  /** Rows for the Addons search: every enabled addon at once, each addon's rows in its own order. */
-@@ -318,10 +385,11 @@ export async function searchAddons(query: string): Promise<{ key: string; row: A
+@@ -318,10 +413,11 @@ export async function searchAddons(query: string): Promise<{ key: string; row: A
   */
  export async function warmAddonSearch(target: MatchTarget): Promise<void> {
    await ensureAddonsLoaded();
@@ -1174,18 +1212,28 @@ index 88b3ad9..8c79f44 100644
      const el = video.current;
      if (!el) return;
 diff --git a/app/src/components/music/SearchField.tsx b/app/src/components/music/SearchField.tsx
-index 4c8f065..4c5bd1b 100644
+index 4c8f065..884284f 100644
 --- a/app/src/components/music/SearchField.tsx
 +++ b/app/src/components/music/SearchField.tsx
-@@ -1,6 +1,7 @@
+@@ -1,8 +1,10 @@
  import { Search, X } from 'lucide-react';
  import { useCallback, useEffect, useId, useRef, useState } from 'react';
  import { useNavigate } from 'react-router';
 +import { desktop } from '@/desktop';
  import { useSuggestions } from '@/data/music/queries';
  import type { MusicItem } from '@/data/music/types';
++import { useRecentSearches } from '@/state/recentSearches';
  import { Artwork } from './Artwork';
-@@ -58,7 +59,7 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch:
+ import { hrefFor } from './links';
+ import { playTrack, toTrack } from './play';
+@@ -52,13 +54,14 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch:
+       setValue(option.text);
+       return onSearch(option.text);
+     }
++    useRecentSearches.getState().record(option.item);
+     const href = hrefFor(option.item);
+     if (href) navigate(href);
+     else playTrack(option.item);
    };
  
    return (
@@ -1194,7 +1242,7 @@ index 4c8f065..4c5bd1b 100644
        <form
          className="relative flex items-center"
          role="search"
-@@ -72,6 +73,8 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch:
+@@ -72,6 +75,8 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch:
            ref={input}
            className="h-[38px] w-full rounded-pill border border-search-border bg-page pt-1.5 pr-[30px] pb-[5px] pl-7 type-body text-primary placeholder:text-tertiary [&::-webkit-search-cancel-button]:hidden"
            type="search"
@@ -1235,13 +1283,13 @@ index 6099e88..ed83cc0 100644
          {virtual ? (
            <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
 diff --git a/app/src/components/music/TrackMenu.tsx b/app/src/components/music/TrackMenu.tsx
-index 8deac82..aeb032c 100644
+index 8deac82..fccb880 100644
 --- a/app/src/components/music/TrackMenu.tsx
 +++ b/app/src/components/music/TrackMenu.tsx
 @@ -1,5 +1,5 @@
  import { useQuery } from '@tanstack/react-query';
 -import { AlertCircle, ChevronLeft, ChevronRight, Minus, MoreHorizontal, Plus } from 'lucide-react';
-+import { AlertCircle, ChevronLeft, ChevronRight, Flag, Minus, MoreHorizontal, Plus } from 'lucide-react';
++import { AlertCircle, ChevronLeft, ChevronRight, Flag, Minus, MoreHorizontal, Plus, UserRoundCheck, UserRoundMinus } from 'lucide-react';
  import { useCallback, useEffect, useRef, useState } from 'react';
  import { useNavigate } from 'react-router';
  import {
@@ -1261,7 +1309,12 @@ index 8deac82..aeb032c 100644
    SlidersIcon,
    UpgradeIcon,
    VideoIcon,
-@@ -51,7 +53,7 @@ import type { Track } from '@/data/music/types';
+@@ -48,10 +50,12 @@ import {
+   useSignedIn,
+ } from '@/data/music/queries';
+ import type { Track } from '@/data/music/types';
++import { isDolbyAtmos } from '@/addons/format';
++import { refusedCopyOf } from '@/addons/resolve';
  import { ensureAddonsLoaded, useAddons } from '@/addons/store';
  import { useUpgrades } from '@/addons/upgrade';
  import { config } from '@/config';
@@ -1270,7 +1323,16 @@ index 8deac82..aeb032c 100644
  import { useParty } from '@/party/listenTogether';
  import {
    cancelDownload,
-@@ -83,22 +85,27 @@ import {
+@@ -69,6 +73,8 @@ import {
+   MIN_LYRICS_OFFSET_MS,
+   useLyricsSettings,
+ } from '@/lyrics/settings';
++import { SONG_DELAY_STEP_MS, steppedDelay, useLyricsDelayMs, useSongDelayMs, useSongDelays } from '@/lyrics/songDelays';
++import { useLyrics } from '@/lyrics/useLyrics';
+ import {
+   cancelSleepTimer,
+   CUSTOM_MAX,
+@@ -83,22 +89,29 @@ import {
    startSleepTimer,
    useSleepTimer,
  } from '@/playback/sleepTimer';
@@ -1290,6 +1352,8 @@ index 8deac82..aeb032c 100644
 +import { convertVersion, getPlayhead, revertToOriginal, upgradeQuality, usePlayer } from '@/state/player';
 +import { trackPin } from '@/state/pins';
 +import { PinItem } from './PinItem';
++import { useMuted } from '@/state/mutedArtists';
++import { toggleMuted } from '@/state/toggleMuted';
 +import { useHidden } from '@/state/preferences';
  import { copyText, toast } from '@/state/toast';
  import { useUi } from '@/state/ui';
@@ -1301,10 +1365,11 @@ index 8deac82..aeb032c 100644
  /** The link YouTube Music's own Share gives. */
  const shareUrl = (videoId: string) => `https://music.youtube.com/watch?v=${videoId}`;
  
-@@ -253,6 +260,47 @@ function SleepTimerChoices({ onBack, onDone }: { onBack: () => void; onDone: ()
+@@ -253,10 +266,69 @@ function SleepTimerChoices({ onBack, onDone }: { onBack: () => void; onDone: ()
    );
  }
  
+-/** Android's LyricsOffsetSheet as a subpage of the player's three-dot menu. */
 +/** The iPhone's speed panel: its presets, and a step either way for what lies between them. */
 +function SpeedChoices({ onBack }: { onBack: () => void }) {
 +  const speed = useSpeed((s) => s.speed);
@@ -1346,19 +1411,147 @@ index 8deac82..aeb032c 100644
 +  );
 +}
 +
- /** Android's LyricsOffsetSheet as a subpage of the player's three-dot menu. */
++/**
++ * The phones' lyrics offset sheet as a subpage of the player's three-dot menu:
++ * the delay of the song playing, with the lyrics it shows, and the one of
++ * every song. There is nothing to move in plain words, so those have only the second.
++ */
  function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
-   const offsetMs = useLyricsSettings((s) => s.offsetMs);
-@@ -372,7 +420,7 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+-  const offsetMs = useLyricsSettings((s) => s.offsetMs);
+-  const setOffsetMs = useLyricsSettings((s) => s.setOffsetMs);
++  const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? '');
++  const lyrics = useLyrics().data;
++  const source = lyrics?.synced ? lyrics.source : null;
++  const [scope, setScope] = useState<'song' | 'all'>('song');
++  const own = scope === 'song' && source !== null;
++  const allMs = useLyricsSettings((s) => s.offsetMs);
++  const songMs = useSongDelayMs(videoId, source);
++  const offsetMs = own ? songMs : allMs;
++  // One song is set by ear against its own voice, so it moves in finer steps.
++  const step = own ? SONG_DELAY_STEP_MS : LYRICS_OFFSET_STEP_MS;
++  const setOffsetMs = (ms: number) => {
++    if (own) useSongDelays.getState().set(videoId, source, ms);
++    else useLyricsSettings.getState().setOffsetMs(ms);
++  };
++  const move = (later: boolean) => setOffsetMs(steppedDelay(offsetMs, step, later));
++  const readout = formatLyricsOffset(offsetMs, own ? 2 : 1);
+   const [dragging, setDragging] = useState(false);
+ 
+   const fraction =
+@@ -266,7 +338,7 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+     if (rect.width <= 0) return;
+     const f = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+     const raw = MIN_LYRICS_OFFSET_MS + f * (MAX_LYRICS_OFFSET_MS - MIN_LYRICS_OFFSET_MS);
+-    setOffsetMs(Math.round(raw / LYRICS_OFFSET_STEP_MS) * LYRICS_OFFSET_STEP_MS);
++    setOffsetMs(Math.round(raw / step) * step);
+   };
+ 
+   return (
+@@ -279,17 +351,34 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+         <div className="type-[700_15px/19px] text-primary">Lyrics offset</div>
+         <p className="mt-0.5 type-caption-1 text-secondary">Positive values show lyrics later</p>
+ 
++        {source !== null && (
++          <div className="mt-3 flex gap-0.5 rounded-[9px] bg-segmented p-0.5" role="group" aria-label="Lyrics offset">
++            {(['song', 'all'] as const).map((value) => (
++              <button
++                key={value}
++                type="button"
++                className="flex-1 rounded-[7px] px-3 py-[3px] type-callout-emphasized text-secondary aria-pressed:bg-segmented-selected aria-pressed:text-primary aria-pressed:shadow-[0_1px_3px_rgb(0_0_0/0.12)]"
++                aria-pressed={scope === value}
++                onClick={() => setScope(value)}
++              >
++                {value === 'song' ? 'This song' : 'All songs'}
++              </button>
++            ))}
++          </div>
++        )}
++
+         <div className="mt-3 rounded-[14px] bg-quinary px-2.5 py-3 text-center">
+           <div className="type-[600_21px/26px] tabular-nums text-primary" data-testid="lyrics-offset-readout">
+-            {formatLyricsOffset(offsetMs)}
++            {readout}
+           </div>
++          {own && allMs !== 0 && <p className="type-caption-1 text-secondary">{`Added to the one for all songs: ${formatLyricsOffset(allMs)}`}</p>}
+           <div className="mt-2.5 flex items-center gap-1.5">
+             <button
+               type="button"
+               className="grid size-7 flex-none place-items-center rounded-full text-primary/85 transition-colors hover:bg-quaternary disabled:opacity-25"
+               aria-label="Decrease lyrics offset"
+               disabled={offsetMs <= MIN_LYRICS_OFFSET_MS}
+-              onClick={() => setOffsetMs(offsetMs - LYRICS_OFFSET_STEP_MS)}
++              onClick={() => move(false)}
+             >
+               <Minus size={14} strokeWidth={2.2} />
+             </button>
+@@ -300,7 +389,7 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+               aria-valuemin={MIN_LYRICS_OFFSET_MS}
+               aria-valuemax={MAX_LYRICS_OFFSET_MS}
+               aria-valuenow={offsetMs}
+-              aria-valuetext={formatLyricsOffset(offsetMs)}
++              aria-valuetext={readout}
+               data-dragging={dragging || undefined}
+               className="group/offset flex h-7 flex-1 cursor-pointer touch-none items-center outline-none"
+               onPointerDown={(e) => {
+@@ -317,11 +406,11 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+                 if (e.key === 'ArrowLeft') {
+                   e.stopPropagation();
+                   e.preventDefault();
+-                  setOffsetMs(offsetMs - LYRICS_OFFSET_STEP_MS);
++                  move(false);
+                 } else if (e.key === 'ArrowRight') {
+                   e.stopPropagation();
+                   e.preventDefault();
+-                  setOffsetMs(offsetMs + LYRICS_OFFSET_STEP_MS);
++                  move(true);
+                 } else if (e.key === 'Home') {
+                   e.stopPropagation();
+                   e.preventDefault();
+@@ -345,7 +434,7 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+               className="grid size-7 flex-none place-items-center rounded-full text-primary/85 transition-colors hover:bg-quaternary disabled:opacity-25"
+               aria-label="Increase lyrics offset"
+               disabled={offsetMs >= MAX_LYRICS_OFFSET_MS}
+-              onClick={() => setOffsetMs(offsetMs + LYRICS_OFFSET_STEP_MS)}
++              onClick={() => move(true)}
+             >
+               <Plus size={14} strokeWidth={2.2} />
+             </button>
+@@ -366,13 +455,33 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+             Reset
+           </button>
+         </div>
++        {own && (
++          <p className="mt-1 max-w-[230px] type-caption-1 text-secondary">
++            Kept for this song with these lyrics, and added to the one for all songs. If only some words are out of time, try another lyrics source.
++          </p>
++        )}
+       </div>
+     </>
+   );
  }
  
++/** The way there, saying how late the words of the song playing are. */
++function LyricsOffsetItem({ onSelect }: { onSelect: () => void }) {
++  const delayMs = useLyricsDelayMs(usePlayer((s) => s.nowPlaying?.videoId ?? ''), useLyrics().data?.source);
++  return (
++    <MenuItem
++      icon={<SlidersIcon size={17} />}
++      description={delayMs !== 0 ? formatLyricsOffset(delayMs, 2) : null}
++      trailing={<ChevronRight size={14} />}
++      onSelect={onSelect}
++    >
++      Lyrics offset
++    </MenuItem>
++  );
++}
++
  function QuickActionsGroup({ track, signedIn, nowPlaying }: { track: Track; signedIn: boolean; nowPlaying: boolean }) {
 -  const ownSong = !isAddonKey(track.videoId);
 +  const ownSong = !isOffYouTube(track.videoId);
    const status = useLikeStatus(signedIn && ownSong ? track.videoId : null);
    const setLiked = useSetLiked();
    const setDisliked = useSetDisliked();
-@@ -436,7 +484,7 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
+@@ -436,7 +545,7 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
    const upgrading = useUpgrades((s) => s.upgrading.includes(track.videoId));
    const noBetter = useUpgrades((s) => s.noBetter?.videoId === track.videoId);
    const inParty = useParty((s) => !!s.code);
@@ -1367,7 +1560,41 @@ index 8deac82..aeb032c 100644
    // The addon list loads lazily; the row needs it to know addons are set up.
    useEffect(() => void ensureAddonsLoaded(), []);
    const versions = useQuery({
-@@ -539,6 +587,14 @@ function copyLog(track: Track) {
+@@ -456,12 +565,20 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
+   const versionRow = !inParty;
+   if (!copyRow && !versionRow) return null;
+ 
++  /** "Muzo Data has it in FLAC, but it doesn’t open": found, and refused by the server that holds it. */
++  const refused = () => {
++    const copy = refusedCopyOf({ title: track.title, artist: track.artists.map((a) => a.name).join(', ') });
++    if (!copy) return null;
++    const format = isDolbyAtmos(copy.format) ? 'Dolby Atmos' : (copy.format.codec?.toUpperCase() ?? 'FLAC');
++    return `${copy.source} has it in ${format}, but it doesn’t open`;
++  };
++
+   const upgrade = async () => {
+     onClose();
+     toast('Looking for a better copy…');
+-    const upgraded = await upgradeQuality();
++    const upgraded = await upgradeQuality(isVideo);
+     if (upgraded === true) toast('Upgraded to the addon’s copy');
+-    else if (upgraded === false) toast('No better copy found');
++    else if (upgraded === false) toast(refused() ?? (isVideo ? 'The video keeps its own sound' : 'No better copy found'));
+     else toast('Nothing to upgrade right now');
+   };
+ 
+@@ -483,8 +600,8 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
+         ) : (
+           <MenuItem
+             icon={<UpgradeIcon size={17} />}
+-            description={isVideo ? 'Music videos play from YouTube' : stream ? null : 'Waiting for the stream…'}
+-            disabled={upgrading || noBetter || isVideo || !stream}
++            description={isVideo ? 'Only if another copy lines up with the video' : stream ? null : 'Waiting for the stream…'}
++            disabled={upgrading || noBetter || !stream}
+             onSelect={() => void upgrade()}
+           >
+             {upgrading ? 'Upgrading Quality…' : noBetter ? 'No Better Copy Found' : 'Upgrade Quality'}
+@@ -539,6 +656,14 @@ function copyLog(track: Track) {
    void copyText(text, `Copied ${lineCount} log line${lineCount === 1 ? '' : 's'}`);
  }
  
@@ -1382,7 +1609,7 @@ index 8deac82..aeb032c 100644
  /** Android-parity Download row: stays open to show live progress ring + %, flips to Downloaded, then auto-collapses. */
  function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void }) {
    const downloading = useDownloads((s) => s.active[track.videoId]);
-@@ -596,20 +652,23 @@ function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void
+@@ -596,20 +721,23 @@ function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void
  
    if (downloadedPath) {
      return (
@@ -1420,7 +1647,7 @@ index 8deac82..aeb032c 100644
      );
    }
  
-@@ -631,12 +690,13 @@ function TrackMenuItems({
+@@ -631,12 +759,12 @@ function TrackMenuItems({
    source?: QueueSource | null;
    onClose: () => void;
  }) {
@@ -1428,14 +1655,14 @@ index 8deac82..aeb032c 100644
 +  const [view, setView] = useState<'main' | 'playlists' | 'sleep-timer' | 'speed' | 'lyrics-offset' | 'artist'>('main');
    const signedIn = useSignedIn();
    const automix = usePlayer((s) => s.automix);
-   const lyricsOffsetMs = useLyricsSettings((s) => s.offsetMs);
+-  const lyricsOffsetMs = useLyricsSettings((s) => s.offsetMs);
    const sleepEndsAt = useSleepTimer((s) => s.endsAt);
    const sleepAfterTrack = useSleepTimer((s) => s.afterTrack);
 +  const speed = useSpeed((s) => s.speed);
    const navigate = useNavigate();
    const removeFromPlaylist = useRemoveFromPlaylist();
    const removeFromHistory = useRemoveFromHistory();
-@@ -657,6 +717,9 @@ function TrackMenuItems({
+@@ -657,6 +785,9 @@ function TrackMenuItems({
    if (view === 'playlists') {
      return <PlaylistChoices videoId={track.videoId} onDone={onClose} onBack={() => setView('main')} />;
    }
@@ -1445,11 +1672,13 @@ index 8deac82..aeb032c 100644
    if (view === 'sleep-timer') {
      return <SleepTimerChoices onBack={() => setView('main')} onDone={onClose} />;
    }
-@@ -674,17 +737,17 @@ function TrackMenuItems({
+@@ -674,17 +805,19 @@ function TrackMenuItems({
    }
  
    const { playNext, addToQueue, startRadio } = usePlayer.getState();
 +  const hidden = useHidden.getState().ids.has(track.videoId);
++  const mainArtist = artistTarget?.artists[0];
++  const muted = !!mainArtist && useMuted.getState().artists.has(mainArtist.name, mainArtist.id);
    const nowPlaying = variant === 'now-playing';
 -  const isAddonTrack = isAddonKey(track.videoId);
 -  const removal = !nowPlaying && signedIn && !isAddonTrack ? (track.removal ?? null) : null;
@@ -1469,7 +1698,7 @@ index 8deac82..aeb032c 100644
    const fallbackQuery = [track.title, artistNames].filter(Boolean).join(' ');
  
    return (
-@@ -693,40 +756,15 @@ function TrackMenuItems({
+@@ -693,40 +826,15 @@ function TrackMenuItems({
  
        {nowPlaying && <NowPlayingItems track={track} onClose={onClose} />}
  
@@ -1518,7 +1747,7 @@ index 8deac82..aeb032c 100644
          <MenuItem
            icon={<RadioIcon size={17} />}
            onSelect={() => {
-@@ -737,29 +775,38 @@ function TrackMenuItems({
+@@ -737,29 +845,38 @@ function TrackMenuItems({
            Start radio
          </MenuItem>
        )}
@@ -1571,7 +1800,7 @@ index 8deac82..aeb032c 100644
        {showAlbum && (
          <MenuItem
            icon={<AlbumIcon size={17} />}
-@@ -785,21 +832,10 @@ function TrackMenuItems({
+@@ -785,21 +902,10 @@ function TrackMenuItems({
            Open artist
          </MenuItem>
        )}
@@ -1593,7 +1822,7 @@ index 8deac82..aeb032c 100644
            <MenuItem
              icon={<SleepTimerIcon size={17} />}
              description={sleepEndsAt !== null ? 'On' : sleepAfterTrack ? 'After this song' : null}
-@@ -808,11 +844,70 @@ function TrackMenuItems({
+@@ -808,11 +914,71 @@ function TrackMenuItems({
            >
              Sleep timer
            </MenuItem>
@@ -1605,14 +1834,7 @@ index 8deac82..aeb032c 100644
 +          >
 +            Playback speed
 +          </MenuItem>
-+          <MenuItem
-+            icon={<SlidersIcon size={17} />}
-+            description={lyricsOffsetMs !== 0 ? formatLyricsOffset(lyricsOffsetMs) : null}
-+            trailing={<ChevronRight size={14} />}
-+            onSelect={() => setView('lyrics-offset')}
-+          >
-+            Lyrics offset
-+          </MenuItem>
++          <LyricsOffsetItem onSelect={() => setView('lyrics-offset')} />
            {automix && (
              <MenuItem icon={<AutomixIcon size={17} />} onSelect={() => (onClose(), useUi.getState().setAutomixOverviewOpen(true))}>
                Automix overview
@@ -1650,6 +1872,14 @@ index 8deac82..aeb032c 100644
 +          }}
 +        >
 +          {hidden ? 'Show song again' : 'Hide song'}
++        </MenuItem>
++      )}
++      {!offYouTube && mainArtist && (
++        <MenuItem
++          icon={muted ? <UserRoundCheck size={17} /> : <UserRoundMinus size={17} />}
++          onSelect={() => (onClose(), toggleMuted(mainArtist.name, mainArtist.id))}
++        >
++          {muted ? 'Recommend this artist again' : 'Don’t recommend this artist'}
 +        </MenuItem>
 +      )}
 +
@@ -2752,8 +2982,343 @@ index 99d9194..a8760e4 100644
          playbackApi.sendTrayRpcResult?.({
            id: request.id,
            ok: false,
+diff --git a/app/src/lyrics/offset.test.tsx b/app/src/lyrics/offset.test.tsx
+index fbf7571..d833cf0 100644
+--- a/app/src/lyrics/offset.test.tsx
++++ b/app/src/lyrics/offset.test.tsx
+@@ -5,7 +5,9 @@ import { createRoot, type Root } from 'react-dom/client';
+ import { MemoryRouter } from 'react-router';
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ 
+-const { mockConfigGet, mockConfigSet } = vi.hoisted(() => ({
++const { mockConfigGet, mockConfigSet, timed } = vi.hoisted(() => ({
++  /** What the lyrics lookup answered for the song playing. */
++  timed: { data: null as unknown },
+   mockConfigGet: vi.fn(),
+   mockConfigSet: vi.fn().mockResolvedValue(undefined),
+ }));
+@@ -19,6 +21,8 @@ vi.mock('@/desktop', () => ({
+   },
+ }));
+ 
++vi.mock('./useLyrics', () => ({ useLyrics: () => timed }));
++
+ vi.mock('@/addons/store', () => ({
+   ensureAddonsLoaded: vi.fn().mockResolvedValue(undefined),
+   useAddons: (selector: (s: { playFromAddons: boolean; sources: unknown[] }) => unknown) =>
+@@ -36,6 +40,8 @@ vi.mock('@/data/music/queries', () => ({
+   useAddToPlaylist: () => ({ mutate: vi.fn(), isPending: false }),
+ }));
+ 
++import { usePlayer } from '@/state/player';
++import { lyricsDelayMs, useSongDelays } from './songDelays';
+ import { startConfigSync } from '@/desktopConfigSync';
+ import { TrackMenu } from '@/components/music/TrackMenu';
+ import {
+@@ -58,6 +64,8 @@ beforeEach(() => {
+   mockConfigGet.mockResolvedValue({});
+   mockConfigSet.mockClear();
+   useLyricsSettings.setState({ offsetMs: 0 });
++  useSongDelays.getState().take('');
++  timed.data = null;
+   host = document.createElement('div');
+   document.body.append(host);
+   root = createRoot(host);
+@@ -161,4 +169,32 @@ describe('lyrics offset', () => {
+     expect(useLyricsSettings.getState().offsetMs).toBe(0);
+     expect(resetBtn.disabled).toBe(true);
+   });
++
++  it('sets the playing song on its own when its lyrics are timed', () => {
++    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
++    timed.data = { source: 'lrclib', synced: true };
++    usePlayer.setState({ nowPlaying: { videoId: 'a', title: 'A', artist: 'B', stream: { mode: 'SABR' } } as never });
++    useLyricsSettings.setState({ offsetMs: 300 });
++    const track = { videoId: 'a', title: 'A', artists: [], album: null, durationSec: 180, explicit: false, thumbnail: null, index: null, plays: null };
++    act(() => {
++      root.render(
++        <QueryClientProvider client={queryClient}>
++          <MemoryRouter>
++            <TrackMenu track={track} variant="now-playing" />
++          </MemoryRouter>
++        </QueryClientProvider>,
++      );
++    });
++    act(() => (host.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement).click());
++    const button = (text: string) => Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.includes(text))!;
++    const readout = () => document.body.querySelector('[data-testid="lyrics-offset-readout"]')?.textContent;
++    act(() => button('Lyrics offset').click());
++    expect(readout()).toBe('+0.00 s');
++    expect(document.body.textContent).toContain('Added to the one for all songs: +0.3 s');
++    act(() => (document.body.querySelector('button[aria-label="Decrease lyrics offset"]') as HTMLButtonElement).click());
++    expect(readout()).toBe('-0.05 s');
++    expect(lyricsDelayMs('a', 'lrclib')).toBe(250);
++    act(() => button('All songs').click());
++    expect(readout()).toBe('+0.3 s');
++  });
+ });
+diff --git a/app/src/lyrics/providers.ts b/app/src/lyrics/providers.ts
+index c2a8f57..873769a 100644
+--- a/app/src/lyrics/providers.ts
++++ b/app/src/lyrics/providers.ts
+@@ -2,6 +2,7 @@ import { INSTRUMENTAL_NOTICE, line, lineAlignments, withInstrumentalGaps, wordsF
+ import { decodeEntities, parseEnhancedLrc, parseLrc, parseProvider, parseTtml, plainLines, type Parsed } from './parse';
+ import { findLyricsBrowseId, timedYoutubeLyrics } from './youtube';
+ import { lyricsGet, urlWith } from './http';
++import { isLatin, RecordingName, withoutTimes } from './recordingName';
+ 
+ /**
+  * Every provider, ported from shared/…/data/lyrics/<Name>.kt. Each takes the
+@@ -60,47 +61,13 @@ interface LrcRedHit {
+   duration?: number;
+ }
+ 
+-const VERSION_WORDS = new Set([
+-  'live', 'remix', 'remixed', 'mix', 'acoustic', 'unplugged', 'instrumental', 'karaoke', 'cappella', 'acapella',
+-  'demo', 'edit', 'version', 'cover', 'sped', 'slowed', 'reverb', 'nightcore', 'lofi', 'orchestral', 'extended',
+-]);
+-const BRACKETED = /[([][^)\]]*[)\]]/g;
+-const ARTIST_SEPARATORS = /\s*(?:,|&|;|\/|\s+and\s+|\s+x\s+|\s+with\s+|\s+feat\.?\s+|\s+ft\.?\s+)\s*/i;
+-
+-/** Lower case, accents off ("ROSÉ" is "rose"), letters and digits only. */
+-const normalized = (value: string) =>
+-  value
+-    .normalize('NFD')
+-    .replace(/\p{Mn}+/gu, '')
+-    .toLowerCase()
+-    .replace(/[^\p{L}\p{N}]/gu, ' ')
+-    .replace(/\s+/g, ' ')
+-    .trim();
+-const coreOf = (title: string) => normalized(title.replace(BRACKETED, ' ').split(' - ')[0]!) || normalized(title);
+-const versionOf = (title: string) =>
+-  new Set(
+-    normalized(`${(title.match(BRACKETED) ?? []).join(' ')} ${title.includes(' - ') ? title.slice(title.indexOf(' - ') + 3) : ''}`)
+-      .split(' ')
+-      .filter((w) => VERSION_WORDS.has(w)),
+-  );
+-const artistsOf = (artist: string) => new Set(artist.split(ARTIST_SEPARATORS).map(normalized).filter(Boolean));
+-const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
+-
+ /** The hit that is this recording, or null: every test a requirement, the closest length wins. */
+ export function bestLrcRedHit(hits: LrcRedHit[], title: string, artist: string, durationMs: number): LrcRedHit | null {
+-  const wantedTitle = coreOf(title);
+-  const wantedVersion = versionOf(title);
+-  const wantedArtists = artistsOf(artist);
++  const wanted = new RecordingName(title, artist);
+   const secs = durationMs / 1000;
+   const distance = (hit: LrcRedHit) => (durationMs > 0 && hit.duration != null ? Math.abs(hit.duration - secs) : 0);
+   const passing = hits.filter(
+-    (hit) =>
+-      !!hit.title &&
+-      !!lrcRedDocument(hit.isrc) &&
+-      coreOf(hit.title) === wantedTitle &&
+-      sameSet(versionOf(hit.title), wantedVersion) &&
+-      (!wantedArtists.size || [...artistsOf(hit.artist ?? '')].some((a) => wantedArtists.has(a))) &&
+-      distance(hit) <= 3,
++    (hit) => !!hit.title && !!lrcRedDocument(hit.isrc) && wanted.isSame(new RecordingName(hit.title, hit.artist ?? '')) && distance(hit) <= 3,
+   );
+   return passing.sort((a, b) => distance(a) - distance(b))[0] ?? null;
+ }
+@@ -338,18 +305,46 @@ export function isKugouInstrumentalNotice(lrc: string): boolean {
+   return lines.length > 0 && lines.every((l) => INSTRUMENTAL_NOTICE.test(l));
+ }
+ 
++interface KugouSong {
++  hash: string;
++  songname?: string;
++  singername?: string;
++  duration?: number;
++}
++
++/**
++ * Whether a result can be the song wanted, as far as the two names can be
++ * compared: in Latin letters on both sides. KuGou answers a song it lacks with
++ * others of about the same length. A lyric file's own title is no help
++ * ("Radio Edit" for "Get Lucky"), so without one only the singer counts.
++ */
++function mayBe(wanted: RecordingName, title: string | null, singer: string | undefined): boolean {
++  const found = new RecordingName(title ?? '', singer ?? '');
++  const comparable = found.hasLatinArtists && wanted.hasLatinArtists;
++  if (!title?.trim()) return !comparable || wanted.sharesArtist(found);
++  if (!isLatin(wanted.core) || !isLatin(found.core)) return true;
++  return (comparable ? wanted.isSameSong(found) : wanted.sharesTitle(found)) && !wanted.isOtherTake(found);
++}
++
++/** The songs worth trying: this one, in cuts within 8 s of what plays, closest first. */
++export function kugouHashes(songs: KugouSong[], secs: number, wanted: RecordingName): string[] {
++  const distance = (s: KugouSong) => Math.abs((s.duration ?? -1) - secs);
++  return songs
++    .filter((s) => (secs <= 0 || distance(s) <= TIMING_TOLERANCE_S) && mayBe(wanted, s.songname ?? null, s.singername))
++    .sort((a, b) => distance(a) - distance(b))
++    .map((s) => s.hash);
++}
++
+ export async function kugou(q: LyricsQuery): Promise<Parsed | null> {
+   const keyword = `${stripParenthetical(q.title)} - ${stripParenthetical(q.artist)}${q.album ? ` ${q.album}` : ''}`;
+   const secs = Math.floor(q.durationMs / 1000);
+   const ext = { route: 'extension' as const };
+-  const songs = json<{ data?: { info?: { hash: string; duration?: number }[] } }>(
++  const wanted = new RecordingName(lrclibClean(q.title), q.artist);
++  const songs = json<{ data?: { info?: KugouSong[] } }>(
+     await lyricsGet(urlWith('https://mobileservice.kugou.com/api/v3/search/song', { version: 9108, plat: 0, pagesize: 8, showtype: 0, keyword }), ext),
+   );
+-  const hashes = (songs?.data?.info ?? [])
+-    .filter((s) => secs <= 0 || Math.abs((s.duration ?? -1) - secs) <= 8)
+-    .sort((a, b) => Math.abs((a.duration ?? 0) - secs) - Math.abs((b.duration ?? 0) - secs))
+-    .map((s) => s.hash);
+-  type Candidates = { candidates?: { id: string; accesskey: string }[] };
++  const hashes = kugouHashes(songs?.data?.info ?? [], secs, wanted);
++  type Candidates = { candidates?: { id: string; accesskey: string; singer?: string }[] };
+   let candidate: { id: string; accesskey: string } | undefined;
+   for (const hash of hashes) {
+     candidate = json<Candidates>(await lyricsGet(urlWith('https://lyrics.kugou.com/search', { ver: 1, man: 'yes', client: 'pc', hash }), ext))?.candidates?.[0];
+@@ -357,7 +352,7 @@ export async function kugou(q: LyricsQuery): Promise<Parsed | null> {
+   }
+   candidate ??= json<Candidates>(
+     await lyricsGet(urlWith('https://lyrics.kugou.com/search', { ver: 1, man: 'yes', client: 'pc', keyword, duration: secs > 0 ? secs * 1000 : null }), ext),
+-  )?.candidates?.[0];
++  )?.candidates?.find((c) => mayBe(wanted, null, c.singer));
+   if (!candidate) return null;
+   const download = json<{ content?: string }>(
+     await lyricsGet(urlWith('https://lyrics.kugou.com/download', { fmt: 'lrc', charset: 'utf8', client: 'pc', ver: 1, id: candidate.id, accesskey: candidate.accesskey }), ext),
+@@ -375,24 +370,71 @@ export async function kugou(q: LyricsQuery): Promise<Parsed | null> {
+ 
+ // ---- LRCLIB (LrcLib.kt) ---------------------------------------------------------------------------
+ 
+-const LRCLIB_NOISE = /\((?:from|feat\.?|official|lyrical|video|audio|remix)[^)]*\)|\[[^\]]*\]|\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\b/gi;
+-const lrclibClean = (s: string) => s.replace(LRCLIB_NOISE, ' ').split(' | ')[0]!.replace(/\s+/g, ' ').trim() || s;
++const LRCLIB_NOISE = /\((?:from|feat\.?|official|lyrical|video|audio)[^)]*\)|\[[^\]]*\]|\b(?:official (?:video|audio|music video)|lyrical|full song|4k video)\b/gi;
++/** The plain song name LRCLIB matches on. "(Remix)" stays: it names another recording. */
++export const lrclibClean = (s: string) => s.replace(LRCLIB_NOISE, ' ').split(' | ')[0]!.replace(/\s+/g, ' ').trim() || s;
++
++/**
++ * How far a record's length may be from the song's for its times to be used.
++ * Measured on LRCLIB (27 Dec 2026, 30 songs): up to 8 s apart two in three
++ * records keep within 2 s of each other, past that about half, and by tens of
++ * seconds when they don't.
++ */
++const TIMING_TOLERANCE_S = 8;
++/** How much farther in length a record timed word by word may be and still be preferred. */
++const WORD_TOLERANCE_S = 2;
++
++interface LrclibHit {
++  trackName?: string;
++  artistName?: string;
++  duration?: number;
++  syncedLyrics?: string | null;
++}
++
++/**
++ * The best of a search: this song's records only, and of those the ones timed
++ * on a recording as long as this one, word by word first, then the closest in
++ * length. When every record is of another cut or take, the closest one's words
++ * are given without their times. `wordsWithin`: only a record timed word by
++ * word, at most that many seconds off.
++ */
++export function bestLrclibLines(hits: LrclibHit[], secs: number, wanted: RecordingName, wordsWithin?: number): Parsed | null {
++  const found = hits.flatMap((hit) => {
++    const name = new RecordingName(hit.trackName ?? '', hit.artistName ?? '');
++    if (!hit.syncedLyrics?.trim() || !wanted.isSameSong(name)) return [];
++    const parsed = fromLines(parseLrc(hit.syncedLyrics), hit.syncedLyrics);
++    if (!parsed) return [];
++    // An unknown length, on either side, says nothing against the record.
++    const distance = secs > 0 && hit.duration ? Math.abs(hit.duration - secs) : 0;
++    return [{ parsed, distance, byWord: parsed.lines.some((l) => l.words.length), otherTake: wanted.isOtherTake(name) }];
++  });
++  found.sort((a, b) => a.distance - b.distance);
++  const fitting = found.filter((f) => !f.otherTake && f.distance <= TIMING_TOLERANCE_S);
++  const closest = fitting[0];
++  const byWord = fitting.find((f) => f.byWord);
++  if (wordsWithin !== undefined) return byWord && byWord.distance <= wordsWithin ? byWord.parsed : null;
++  if (closest) return byWord && byWord.distance <= closest.distance + WORD_TOLERANCE_S ? byWord.parsed : closest.parsed;
++  return found[0] ? fromLines(withoutTimes(found[0].parsed.lines)) : null;
++}
+ 
+ export async function lrclib(q: LyricsQuery): Promise<Parsed | null> {
+   const title = lrclibClean(q.title);
+   const artist = lrclibClean(q.artist);
+   const secs = Math.floor(q.durationMs / 1000);
+-  const exact = json<{ syncedLyrics?: string }>(
++  const wanted = new RecordingName(title, artist);
++  const search = async (wordsWithin?: number) =>
++    bestLrclibLines(
++      json<LrclibHit[]>(await lyricsGet(urlWith('https://lrclib.net/api/search', { track_name: title, artist_name: artist }))) ?? [],
++      secs,
++      wanted,
++      wordsWithin,
++    );
++  const synced = json<{ syncedLyrics?: string | null }>(
+     await lyricsGet(urlWith('https://lrclib.net/api/get', { track_name: title, artist_name: artist, duration: secs })),
+   )?.syncedLyrics;
+-  let synced = exact;
+-  if (!synced) {
+-    const hits = json<{ syncedLyrics?: string; duration?: number }[]>(await lyricsGet(urlWith('https://lrclib.net/api/search', { track_name: title, artist_name: artist })));
+-    synced = (hits ?? [])
+-      .filter((h) => h.syncedLyrics?.trim())
+-      .sort((a, b) => Math.abs((a.duration ?? 0) - secs) - Math.abs((b.duration ?? 0) - secs))[0]?.syncedLyrics;
+-  }
+-  return synced ? fromLines(parseLrc(synced), synced) : null;
++  const exact = synced?.trim() ? fromLines(parseLrc(synced), synced) : null;
++  if (!exact) return search();
++  return exact.lines.some((l) => l.words.length) ? exact : ((await search(WORD_TOLERANCE_S)) ?? exact);
+ }
+ 
+ // ---- Genius (Genius.kt) ---------------------------------------------------------------------------
+@@ -439,6 +481,24 @@ export function parseGeniusHtml(html: string): LyricLine[] {
+   return out;
+ }
+ 
++/** The page of this song: title and artist both have to agree, another song by the same artist being the usual second result. */
++export function bestGeniusUrl(hits: Obj[], title: string, artist: string): string | null {
++  const wanted = new RecordingName(title, artist);
++  const scored = hits.flatMap((hit) => {
++    const found = new RecordingName(String(hit.title ?? ''), String(hit.artist_names ?? ''));
++    if (typeof hit.url !== 'string' || !wanted.isSameSong(found)) return [];
++    let score = 50;
++    if (wanted.core === found.core) score += 25;
++    if (wanted.isSameVersion(found)) score += 20;
++    if (wanted.isOtherTake(found)) score -= 30;
++    const path = String(hit.path ?? '');
++    if (/translation/i.test(path) && !/translation/i.test(title)) score -= 30;
++    if (/tracklist|album-art/i.test(path)) score -= 50;
++    return score > 0 ? [{ url: hit.url, score }] : [];
++  });
++  return scored.sort((x, y) => y.score - x.score)[0]?.url ?? null;
++}
++
+ export async function genius(q: LyricsQuery): Promise<Parsed | null> {
+   const title = geniusClean(q.title);
+   const artist = geniusClean(q.artist);
+@@ -449,25 +509,8 @@ export async function genius(q: LyricsQuery): Promise<Parsed | null> {
+       await lyricsGet(urlWith('https://genius.com/api/search/multi', { q: query }), { route: 'extension' }),
+     );
+     const hits = body?.response?.sections?.find((s) => s.type === 'song')?.hits?.map((h) => h.result).filter((r): r is Obj => !!r) ?? [];
+-    const t = (bare || title).toLowerCase();
+-    const a = artist.toLowerCase();
+-    const scored = hits
+-      .map((hit) => {
+-        const ht = String(hit.title ?? '').toLowerCase();
+-        const ha = String(hit.artist_names ?? '').toLowerCase();
+-        const titleMatch = !!t && (ht === t || ht.includes(t) || t.includes(ht));
+-        const artistMatch = !!a && (ha === a || ha.includes(a) || a.includes(ha));
+-        if (!titleMatch && !artistMatch) return null;
+-        let score = (ht === t ? 50 : titleMatch ? 25 : 0) + (artistMatch ? (ha === a ? 40 : 20) : 0);
+-        const path = String(hit.path ?? '');
+-        if (/translation/i.test(path) && !t.includes('translation')) score -= 30;
+-        if (/tracklist|album-art/i.test(path)) score -= 50;
+-        return score > 0 ? { hit, score } : null;
+-      })
+-      .filter((x): x is { hit: Obj; score: number } => !!x)
+-      .sort((x, y) => y.score - x.score);
+-    const url = scored[0]?.hit.url;
+-    if (typeof url !== 'string') continue;
++    const url = bestGeniusUrl(hits, title, artist);
++    if (!url) continue;
+     const html = await lyricsGet(url, { route: 'extension' });
+     const lines = html ? parseGeniusHtml(html) : [];
+     if (lines.length) return { lines, ttml: null };
 diff --git a/app/src/lyrics/settings.ts b/app/src/lyrics/settings.ts
-index ef7fbc6..4d50c36 100644
+index ef7fbc6..ababe5e 100644
 --- a/app/src/lyrics/settings.ts
 +++ b/app/src/lyrics/settings.ts
 @@ -1,4 +1,5 @@
@@ -2762,6 +3327,18 @@ index ef7fbc6..4d50c36 100644
  import { LYRICS_SOURCES, orderedSources, type LyricsSourceId } from './sources';
  
  export const MIN_LYRICS_OFFSET_MS = -5_000;
+@@ -20,9 +21,9 @@ export function adjustedLyricsSeekTargetSec(lineTimeMs: number, offsetMs: number
+   return Math.max(0, (lineTimeMs + offsetMs) / 1000);
+ }
+ 
+-export function formatLyricsOffset(offsetMs: number): string {
++export function formatLyricsOffset(offsetMs: number, decimals = 1): string {
+   const sec = offsetMs / 1000;
+-  return `${sec >= 0 ? '+' : ''}${sec.toFixed(1)} s`;
++  return `${sec >= 0 ? '+' : ''}${sec.toFixed(decimals)} s`;
+ }
+ 
+ /**
 @@ -36,16 +37,19 @@ interface LyricsSettings {
    preferSyllables: boolean;
    /** Positive values delay synced lyrics; negative values bring them forward. */
@@ -2843,7 +3420,7 @@ index b37010a..a18856b 100644
  
  createRoot(document.getElementById('root')!).render(
 diff --git a/app/src/pageRegistry.tsx b/app/src/pageRegistry.tsx
-index ec53c0d..0d0d815 100644
+index ec53c0d..49a1975 100644
 --- a/app/src/pageRegistry.tsx
 +++ b/app/src/pageRegistry.tsx
 @@ -26,6 +26,8 @@ interface PageRoute {
@@ -2855,7 +3432,7 @@ index ec53c0d..0d0d815 100644
    { path: '/search', load: () => import('@/pages/SearchPage'), skeleton: <SearchSkeleton /> },
    { path: '/album/:id', load: () => import('@/pages/AlbumPage'), skeleton: <AlbumSkeleton /> },
    { path: '/artist/:id', load: () => import('@/pages/ArtistPage'), skeleton: <ArtistSkeleton /> },
-@@ -33,15 +35,23 @@ export const pages: PageRoute[] = [
+@@ -33,15 +35,27 @@ export const pages: PageRoute[] = [
    { path: '/browse/:id', load: () => import('@/pages/BrowsePage'), skeleton: <PlainSkeleton /> },
    { path: '/library/:section', load: () => import('@/pages/LibraryPage'), skeleton: <PlainSkeleton /> },
    { path: '/downloads', load: () => import('@/pages/DownloadsPage'), skeleton: <AlbumSkeleton /> },
@@ -2870,6 +3447,10 @@ index ec53c0d..0d0d815 100644
 +  { path: '/settings/layout', load: () => import('@/pages/LayoutSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/content', load: () => import('@/pages/ContentSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/appearance', load: () => import('@/pages/AppearanceSettingsPage'), skeleton: <PlainSkeleton /> },
++  { path: '/settings/audio', load: () => import('@/pages/AudioQualitySettingsPage'), skeleton: <PlainSkeleton /> },
++  { path: '/settings/covers', load: () => import('@/pages/CoversLyricsSettingsPage'), skeleton: <PlainSkeleton /> },
++  { path: '/settings/your-data', load: () => import('@/pages/YourDataSettingsPage'), skeleton: <PlainSkeleton /> },
++  { path: '/settings/advanced', load: () => import('@/pages/AdvancedSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/desktop', load: () => import('@/pages/DesktopSettingsPage'), skeleton: <PlainSkeleton /> },
 +  { path: '/ai-playlist', load: () => import('@/pages/AiPlaylistPage'), skeleton: <PlainSkeleton /> },
 +  { path: '/replay', load: () => import('@/pages/ReplayPage'), skeleton: <PlainSkeleton /> },
@@ -2880,7 +3461,7 @@ index ec53c0d..0d0d815 100644
    { path: '/settings/discord', load: () => import('@/pages/DiscordSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/scrobbling', load: () => import('@/pages/ScrobblingSettingsPage'), skeleton: <PlainSkeleton /> },
 diff --git a/app/src/pages/AddonsPage.tsx b/app/src/pages/AddonsPage.tsx
-index b2c86a6..6495d25 100644
+index b2c86a6..4b9456b 100644
 --- a/app/src/pages/AddonsPage.tsx
 +++ b/app/src/pages/AddonsPage.tsx
 @@ -12,6 +12,7 @@ import {
@@ -2900,7 +3481,25 @@ index b2c86a6..6495d25 100644
  import { Toggle } from './IntegrationSettings';
  import { settingsUi } from './settingsStyles';
  
-@@ -102,11 +105,28 @@ export default function AddonsPage() {
+@@ -47,7 +50,7 @@ export default function AddonsPage() {
+   if (!config.desktop) {
+     return (
+       <div className={settingsUi.centered}>
+-        <PageHeader title="Addons" back fallback="/settings" />
++        <PageHeader title="Addons" back fallback="/settings/audio" />
+         <p className={`${settingsUi.footer} mt-5`}>Addons are available in the BitChord desktop app and the Android app.</p>
+       </div>
+     );
+@@ -55,7 +58,7 @@ export default function AddonsPage() {
+ 
+   return (
+     <div className={settingsUi.centered}>
+-      <PageHeader title="Addons" back fallback="/settings" />
++      <PageHeader title="Addons" back fallback="/settings/audio" />
+       <div className={settingsUi.body}>
+         <section className={settingsUi.group}>
+           <Toggle
+@@ -102,11 +105,29 @@ export default function AddonsPage() {
            An addon is a server you host or were given a link to. BitChord asks it for songs over plain HTTP; no code is downloaded or run.
            Addons are asked in this order, before YouTube Music.
          </p>
@@ -2920,16 +3519,17 @@ index b2c86a6..6495d25 100644
 + * What an addon answered to the last real request, when that outranks its
 + * manifest: at its limit, or its server down. Null leaves the word to [healthLine].
 + */
-+function limitLine({ atLimit, limitEnds, downUntil, filesRefused }: AddonActivity): string | null {
++function limitLine({ atLimit, limitEnds, downUntil, files }: AddonActivity): string | null {
 +  if (atLimit) return limitEnds ? `Request limit reached · tries again at ${clock(limitEnds)}` : 'Request limit reached';
 +  if (downUntil) return `Not answering · tries again at ${clock(downUntil)}`;
-+  return filesRefused ? 'Finds songs, but their files don’t open' : null;
++  if (files === 'allRefused') return 'Finds songs, but their files don’t open';
++  return files === 'someRefused' ? 'Working, but some files don’t open' : null;
 +}
 +
  function healthLine(health: AddonHealth | undefined, pending: boolean): { text: string; tone: string } {
    if (pending || !health) return { text: 'Checking…', tone: 'text-secondary' };
    if (health.kind === 'ok') return { text: health.detail ? `Working · ${health.detail}` : 'Working', tone: 'text-secondary' };
-@@ -122,8 +142,24 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
+@@ -122,8 +143,24 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
      staleTime: 60_000,
      enabled: source.enabled,
    });
@@ -2956,7 +3556,7 @@ index b2c86a6..6495d25 100644
    let host = '';
    try {
      host = new URL(source.baseUrl).host;
-@@ -139,6 +175,11 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
+@@ -139,6 +176,11 @@ function AddonRow({ source, first, last }: { source: AddonConfig; first: boolean
            <span className="truncate">{addonName(source)}</span>
            <span className={`${settingsUi.rowDetail} truncate`}>{host}</span>
            <span className={`${settingsUi.rowDetail} ${line.tone}`}>{line.text}</span>
@@ -2981,37 +3581,41 @@ index b0e3d6f..e4a0178 100644
              context={context}
              sort={controls.sortOrder}
 diff --git a/app/src/pages/AppearanceSettingsPage.tsx b/app/src/pages/AppearanceSettingsPage.tsx
-index 4e1c340..2545d69 100644
+index 4e1c340..b1005d8 100644
 --- a/app/src/pages/AppearanceSettingsPage.tsx
 +++ b/app/src/pages/AppearanceSettingsPage.tsx
-@@ -1,7 +1,9 @@
+@@ -1,22 +1,13 @@
 -﻿import { lazy, Suspense, useEffect, useState } from 'react';
 -import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
-+﻿import { useReducedMotion } from '@/data/spotify/canvas';
-+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-+import { AudioLines, ChevronRight, Gauge, Languages, Layers, Link2, Maximize2, Moon, Palette, PenTool, Quote, ShieldCheck, SwatchBook } from 'lucide-react';
- import { config } from '@/config';
+-import { config } from '@/config';
++﻿import { Layers, ListOrdered, Maximize2, Moon, Palette, SwatchBook } from 'lucide-react';
  import { PageHeader } from '@/components/PageHeader';
+-import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
+-import {
+-  checkSignatureHealth,
+-  isValidSignatureApiUrl,
+-  normalizeSignatureApiUrl,
+-  useArtistSignatureSettings,
+-} from '@/data/artistSignature';
+-import { useExtension } from '@/extension/useExtension';
+-import { queryClient } from '@/lib/queryClient';
+-import { useLyricsSettings } from '@/lyrics/settings';
+-import { AppleMusicToggles, LyricSourcesAccess, Toggle } from './IntegrationSettings';
+-import { settingsUi } from './settingsStyles';
 +import { Select } from '@/components/Select';
- import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
- import {
-   checkSignatureHealth,
-@@ -10,10 +12,14 @@ import {
-   useArtistSignatureSettings,
- } from '@/data/artistSignature';
- import { useExtension } from '@/extension/useExtension';
 +import { swatch, type Palette as AccentPalette } from '@/lib/accentPalette';
- import { queryClient } from '@/lib/queryClient';
 +import { useIsDarkTheme } from '@/lib/usePageTint';
-+import { appLanguage, languageName, translationLanguages } from '@/lyrics/languages';
- import { useLyricsSettings } from '@/lyrics/settings';
- import { AppleMusicToggles, LyricSourcesAccess, Toggle } from './IntegrationSettings';
- import { settingsUi } from './settingsStyles';
 +import { usePreferences } from '@/state/preferences';
  import { useUi, type FullScreenTheme, type ThemePreference } from '@/state/ui';
+-
+-const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
++import { Toggle } from './IntegrationSettings';
++import { LinkRow } from './SettingsPage';
++import { settingsUi } from './settingsStyles';
  
- const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
-@@ -24,6 +30,15 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
+ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
+   { value: 'dark', label: 'Dark' },
+@@ -24,18 +15,49 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
    { value: 'light', label: 'Light' },
  ];
  
@@ -3027,11 +3631,13 @@ index 4e1c340..2545d69 100644
  const FULLSCREEN_THEME_OPTIONS: { value: FullScreenTheme; label: string }[] = [
    { value: 'simple', label: 'Simple' },
    { value: 'glassy', label: 'Glassy' },
-@@ -35,7 +50,35 @@ const MOTION_QUALITY_OPTIONS: { value: MotionQuality; label: string }[] = [
-   { value: 'low', label: 'Low' },
  ];
  
--function SegmentedPills<T extends string>({
+-const MOTION_QUALITY_OPTIONS: { value: MotionQuality; label: string }[] = [
+-  { value: 'auto', label: 'Auto' },
+-  { value: 'high', label: 'High' },
+-  { value: 'low', label: 'Low' },
+-];
 +/** The accent of the whole app, with a colour of one's own for the custom palette. */
 +function PaletteRow() {
 +  const { palette, customAccent, change } = usePreferences();
@@ -3059,33 +3665,145 @@ index 4e1c340..2545d69 100644
 +    </div>
 +  );
 +}
-+
+ 
+-function SegmentedPills<T extends string>({
 +export function SegmentedPills<T extends string>({
    label,
    value,
    options,
-@@ -186,13 +229,19 @@ export default function AppearanceSettingsPage() {
-   const present = extension.state === 'present';
-   const [lyrics, setLyrics] = useState(false);
+@@ -75,128 +97,17 @@ function SegmentedPills<T extends string>({
+   );
+ }
+ 
+-/** Artist Signatures toggle + inline API URL editor mirroring Android's SignatureApiEditor. */
+-function ArtistSignatureSettings() {
+-  const { enabled, apiUrl, setEnabled, setApiUrl } = useArtistSignatureSettings();
+-  const [draft, setDraft] = useState(apiUrl);
+-  const [busy, setBusy] = useState(false);
+-  const [status, setStatus] = useState<{ text: string; ok: boolean } | null>(null);
+-
+-  useEffect(() => {
+-    setDraft(apiUrl);
+-  }, [apiUrl]);
+-
+-  const verify = async (saveOnSuccess: boolean) => {
+-    const normalized = normalizeSignatureApiUrl(draft);
+-    if (!isValidSignatureApiUrl(normalized)) {
+-      setStatus({ text: 'Enter a valid http:// or https:// URL.', ok: false });
+-      return;
+-    }
+-    setBusy(true);
+-    setStatus(null);
+-    const ok = await checkSignatureHealth(normalized);
+-    setBusy(false);
+-    setStatus({
+-      text: ok ? 'Connected' : 'Could not reach the API at that URL',
+-      ok,
+-    });
+-    if (ok && saveOnSuccess) {
+-      setApiUrl(normalized);
+-      void queryClient.invalidateQueries({ queryKey: ['artist-signature'] });
+-    }
+-  };
+-
+-  const removeUrl = () => {
+-    setApiUrl('');
+-    setDraft('');
+-    setStatus(null);
+-    void queryClient.invalidateQueries({ queryKey: ['artist-signature'] });
+-  };
+-
+-  return (
+-    <>
+-      <Toggle
+-        label="Artist Signatures"
+-        detail="Shows a handwritten signature when Apple Music has no title logo."
+-        icon={<PenTool size={18} />}
+-        checked={enabled}
+-        onChange={setEnabled}
+-      />
+-      {enabled && (
+-        <div className="relative flex flex-col items-stretch gap-2 px-4 py-[11px] hairline-[16px]">
+-          <div className="flex items-center gap-2">
+-            <span className={settingsUi.rowIcon} aria-hidden="true"><Link2 size={18} /></span>
+-            <input
+-              type="url"
+-              value={draft}
+-              onChange={(e) => {
+-                setDraft(e.target.value);
+-                setStatus(null);
+-              }}
+-              onKeyDown={(e) => {
+-                if (e.key === 'Enter' && !busy && draft.trim()) void verify(true);
+-              }}
+-              placeholder="https://signatures.example.com"
+-              aria-label="Signature API URL"
+-              className={settingsUi.inputWide}
+-            />
+-            <div className="flex flex-none items-center gap-2">
+-              <button
+-                type="button"
+-                disabled={busy || !draft.trim()}
+-                onClick={() => void verify(false)}
+-                className={settingsUi.secondaryButton}
+-              >
+-                {busy ? 'Testing…' : 'Test'}
+-              </button>
+-              <button
+-                type="button"
+-                disabled={busy || !draft.trim()}
+-                onClick={() => void verify(true)}
+-                className={settingsUi.primaryButton}
+-              >
+-                Save
+-              </button>
+-              {apiUrl && (
+-                <button
+-                  type="button"
+-                  disabled={busy}
+-                  onClick={removeUrl}
+-                  className={`${settingsUi.secondaryButton} text-destructive!`}
+-                >
+-                  Remove
+-                </button>
+-              )}
+-            </div>
+-          </div>
+-          {status && (
+-            <p className={`pl-8 type-callout ${status.ok ? 'text-green' : 'text-destructive'}`}>
+-              {status.text}
+-            </p>
+-          )}
+-        </div>
+-      )}
+-    </>
+-  );
+-}
+-
+-/** Appearance: theme, artwork and lyric sources. */
++/** Theme and colours: the look of the app, of the full-screen player, and the order of its pages. */
+ export default function AppearanceSettingsPage() {
+-  const extension = useExtension();
+-  const present = extension.state === 'present';
+-  const [lyrics, setLyrics] = useState(false);
    const theme = useUi((s) => s.theme);
-+  const { pureBlack, pureBlackPlayer, change } = usePreferences();
    const setTheme = useUi((s) => s.setTheme);
++  const { pureBlack, pureBlackPlayer, change } = usePreferences();
    const fullScreenTheme = useUi((s) => s.fullScreenTheme);
    const setFullScreenTheme = useUi((s) => s.setFullScreenTheme);
-+  const still = useReducedMotion();
-   const motion = useAppleSettings((s) => s.motion);
-   const motionQuality = useAppleSettings((s) => s.motionQuality);
-   const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
+-  const motion = useAppleSettings((s) => s.motion);
+-  const motionQuality = useAppleSettings((s) => s.motionQuality);
+-  const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
 -  const { preferSyllables, setPreferSyllables } = useLyricsSettings();
-+  const { preferSyllables, setPreferSyllables, translateTo, setTranslateTo } = useLyricsSettings();
-+  const languages = useMemo(
-+    () => [{ value: '', label: `App language (${languageName(appLanguage())})` }, ...translationLanguages()],
-+    [],
-+  );
  
    return (
      <div className={settingsUi.centered}>
-@@ -204,6 +253,25 @@ export default function AppearanceSettingsPage() {
+-      <PageHeader title="Appearance" back fallback="/settings" />
++      <PageHeader title="Theme & colours" back fallback="/settings" />
+       <div className={settingsUi.body}>
+         <section className={settingsUi.group}>
+           <div className={`${settingsUi.row} gap-4`}>
+@@ -204,25 +115,28 @@ export default function AppearanceSettingsPage() {
              <span className={settingsUi.rowLabel}>Theme</span>
              <SegmentedPills label="Theme" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
            </div>
@@ -3111,41 +3829,83 @@ index 4e1c340..2545d69 100644
          </section>
  
          <section className={`${settingsUi.group} mt-3`}>
-@@ -213,7 +281,11 @@ export default function AppearanceSettingsPage() {
-               <span className={settingsUi.rowIcon} aria-hidden="true"><Gauge size={18} /></span>
-               <span className={settingsUi.rowText}>
-                 <span>Animated Artwork Quality</span>
+-          <AppleMusicToggles />
+-          {motion && (
+-            <div className={`${settingsUi.row} gap-4`}>
+-              <span className={settingsUi.rowIcon} aria-hidden="true"><Gauge size={18} /></span>
+-              <span className={settingsUi.rowText}>
+-                <span>Animated Artwork Quality</span>
 -                <span className={settingsUi.rowDetail}>Auto adjusts to your connection speed; High uses max quality with fallback.</span>
-+                <span className={settingsUi.rowDetail}>
-+                  {still
-+                    ? 'Covers stay still because animation effects are off in Windows. Turn them on in Windows Settings, Accessibility, Visual effects.'
-+                    : 'Auto adjusts to your connection speed; High uses max quality with fallback.'}
-+                </span>
-               </span>
-               <SegmentedPills
-                 label="Animated Artwork Quality"
-@@ -269,6 +341,14 @@ export default function AppearanceSettingsPage() {
-             checked={preferSyllables}
-             onChange={setPreferSyllables}
-           />
-+          <div className={`${settingsUi.row} gap-4`}>
-+            <span className={settingsUi.rowIcon} aria-hidden="true"><Languages size={18} /></span>
-+            <span className={settingsUi.rowText}>
-+              <span>Translation language</span>
-+              <span className={settingsUi.rowDetail}>The language the translate button turns lyrics into.</span>
-+            </span>
-+            <Select label="Translation language" value={translateTo} options={languages} onChange={setTranslateTo} />
-+          </div>
+-              </span>
+-              <SegmentedPills
+-                label="Animated Artwork Quality"
+-                value={motionQuality}
+-                options={MOTION_QUALITY_OPTIONS}
+-                onChange={setMotionQuality}
+-              />
+-            </div>
+-          )}
+           <div className={`${settingsUi.row} gap-4`}>
+             <span className={settingsUi.rowIcon} aria-hidden="true"><Layers size={18} /></span>
+             <span className={settingsUi.rowLabel}>Full Screen Theme</span>
+@@ -233,49 +147,9 @@ export default function AppearanceSettingsPage() {
+               onChange={setFullScreenTheme}
+             />
+           </div>
+-        </section>
+-
+-        {!config.desktop && (
+-          <section className={`${settingsUi.group} mt-3`}>
+-            <div className={settingsUi.integration}>
+-              <span className={settingsUi.rowIcon} aria-hidden="true"><ShieldCheck size={18} /></span>
+-              <span className={settingsUi.integrationName}>Lyric Sources Access</span>
+-              {present ? <LyricSourcesAccess /> : <span className={settingsUi.value}>Needs the extension</span>}
+-            </div>
+-          </section>
+-        )}
+-
+-        <section className={`${settingsUi.group} mt-3`}>
+-          <ArtistSignatureSettings />
+-          <button
+-            type="button"
+-            className={`${settingsUi.controlRow} w-full text-start`}
+-            onClick={() => setLyrics(true)}
+-          >
+-            <span className={settingsUi.rowIcon} aria-hidden="true"><Quote size={18} /></span>
+-            <span className={settingsUi.rowText}>
+-              <span>Lyric Sources</span>
+-              <span className={settingsUi.rowDetail}>Order and enabled providers</span>
+-            </span>
+-            <ChevronRight size={16} className={settingsUi.chevron} />
+-          </button>
+-        </section>
+-
+-        <section className={`${settingsUi.group} mt-3`}>
+-          <Toggle
+-            label="Prefer syllable timing"
+-            detail="Keep looking past a line-timed answer for a word-timed one."
+-            icon={<AudioLines size={18} />}
+-            checked={preferSyllables}
+-            onChange={setPreferSyllables}
+-          />
++          <LinkRow to="/settings/layout" icon={<span className={settingsUi.rowIcon}><ListOrdered size={18} /></span>} title="Tabs and sections" value="What the sidebar and Home show" />
          </section>
        </div>
-       {lyrics && (
+-      {lyrics && (
+-        <Suspense fallback={null}>
+-          <LyricsSettings onClose={() => setLyrics(false)} />
+-        </Suspense>
+-      )}
+     </div>
+   );
+ }
 diff --git a/app/src/pages/ArtistPage.tsx b/app/src/pages/ArtistPage.tsx
-index 85bdaa8..eba9362 100644
+index 85bdaa8..72d819a 100644
 --- a/app/src/pages/ArtistPage.tsx
 +++ b/app/src/pages/ArtistPage.tsx
 @@ -1,4 +1,5 @@
  import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-+import { Pin, PinOff } from 'lucide-react';
++import { Pin, PinOff, UserRoundCheck, UserRoundMinus } from 'lucide-react';
  import { useMemo, useState, type CSSProperties } from 'react';
  import { useParams } from 'react-router';
  import { PrefetchLink } from '@/components/PrefetchLink';
@@ -3157,8 +3917,13 @@ index 85bdaa8..eba9362 100644
  import { playList, playTrack } from '@/components/music/play';
  import {
    ShelfArrows,
-@@ -37,6 +39,16 @@ import { ArtistSkeleton } from '@/skeletons/PageSkeletons';
+@@ -34,9 +36,41 @@ import { useArtworkColor, type ArtworkColor } from '@/lib/artworkColor';
+ import { useArtistIconColor, useIsDarkTheme, usePageTint } from '@/lib/usePageTint';
+ import { queryClient } from '@/lib/queryClient';
+ import { ArtistSkeleton } from '@/skeletons/PageSkeletons';
++import { useMuted } from '@/state/mutedArtists';
  import { copyText } from '@/state/toast';
++import { toggleMuted } from '@/state/toggleMuted';
  import { useUi } from '@/state/ui';
  
 +function PinArtistButton({ artist, className }: { artist: MusicItem; className: string }) {
@@ -3171,10 +3936,30 @@ index 85bdaa8..eba9362 100644
 +  );
 +}
 +
++/** Last on the page, out of the way of Play: whether the app may suggest this artist. */
++function RecommendRow({ id, name, image }: { id: string; name: string; image: string | null }) {
++  const muted = useMuted((s) => s.artists.has(name, id));
++  return (
++    <div className="mx-(--body-gutter) mb-10 flex flex-col items-center gap-1 text-center">
++      <button
++        type="button"
++        className="flex items-center gap-2 rounded-pill px-3 py-1.5 type-body text-secondary hover:bg-quinary hover:text-primary"
++        onClick={() => toggleMuted(name, id, image)}
++      >
++        {muted ? <UserRoundCheck size={17} aria-hidden="true" /> : <UserRoundMinus size={17} aria-hidden="true" />}
++        {muted ? 'Recommend this artist again' : 'Don’t recommend this artist'}
++      </button>
++      <p className="max-w-[560px] type-callout text-tertiary">
++        Their songs and releases don’t come up on Home, in radio or in AutoPlay. You still find them in search, on their page and in your playlists.
++      </p>
++    </div>
++  );
++}
++
  function upgradeSquareYoutubeHero(url: string | null | undefined): string | null {
    if (!url) return null;
    if (!/googleusercontent\.com|ggpht\.com/.test(url)) return url;
-@@ -140,7 +152,7 @@ function pickLatestRelease(shelves: Shelf[]): MusicItem | null {
+@@ -140,7 +174,7 @@ function pickLatestRelease(shelves: Shelf[]): MusicItem | null {
  }
  
  function extractSongCount(meta: string | undefined, trackCount: number | undefined): string | null {
@@ -3183,7 +3968,7 @@ index 85bdaa8..eba9362 100644
    if (match) {
      const count = Number(match[1]);
      return `${count} ${count === 1 ? 'song' : 'songs'}`;
-@@ -546,6 +558,10 @@ export default function ArtistPage() {
+@@ -546,6 +580,10 @@ export default function ArtistPage() {
          >
            <ShareIcon size={17} />
          </button>
@@ -3194,6 +3979,14 @@ index 85bdaa8..eba9362 100644
          <div className="relative size-full">
            {ytHeroSrc && (
              <img
+@@ -715,6 +753,7 @@ export default function ArtistPage() {
+           {aboutSignature && <AboutSignature signature={aboutSignature} name={data.name} darkSurface={darkSurface} />}
+         </section>
+       )}
++      <RecommendRow id={data.id} name={data.name} image={data.heroImage} />
+     </>
+   );
+ }
 diff --git a/app/src/pages/ConnectSettingsPage.tsx b/app/src/pages/ConnectSettingsPage.tsx
 index d5ed7c6..5ebdb26 100644
 --- a/app/src/pages/ConnectSettingsPage.tsx
@@ -3220,22 +4013,52 @@ index d5ed7c6..5ebdb26 100644
        {addons.length > 0 && (
          <div className="px-4 pb-3">
 diff --git a/app/src/pages/ContentSettingsPage.tsx b/app/src/pages/ContentSettingsPage.tsx
-index b0a509b..c00d39a 100644
+index b0a509b..449e632 100644
 --- a/app/src/pages/ContentSettingsPage.tsx
 +++ b/app/src/pages/ContentSettingsPage.tsx
-@@ -1,13 +1,58 @@
+@@ -1,13 +1,84 @@
 -import { Music } from 'lucide-react';
-+import { ChartNoAxesColumn, Clapperboard, History, Music, Smile, Sparkles } from 'lucide-react';
++import { Clapperboard, History, Smile, Sparkles } from 'lucide-react';
 +import { Artwork } from '@/components/music/Artwork';
  import { PageHeader } from '@/components/PageHeader';
-+import { desktop } from '@/desktop';
-+import { useReplaySettings } from '@/playback/listening';
- import { usePlayer } from '@/state/player';
+-import { usePlayer } from '@/state/player';
++import { useMuted } from '@/state/mutedArtists';
 +import { useHidden, usePreferences } from '@/state/preferences';
  import { Toggle } from './IntegrationSettings';
  import { settingsUi } from './settingsStyles';
  
 -/** Content preference: music-only playback. */
++/** The artists not to recommend, each with a way back. */
++function MutedArtists() {
++  const { artists, unmute } = useMuted();
++  if (!artists.entries.length) return null;
++  return (
++    <>
++      <h2 className={settingsUi.sectionHeader}>Artists not recommended</h2>
++      <section className={settingsUi.group}>
++        <ul className="max-h-[420px] overflow-y-auto">
++          {artists.entries.map(({ name, artistId, thumbnailUrl }) => (
++            <li key={name} className={`${settingsUi.row} gap-3`}>
++              <div className="w-10 flex-none">
++                <Artwork src={thumbnailUrl ?? null} displayWidth={40} radius="50%" />
++              </div>
++              <span className={settingsUi.rowText}>
++                <span className="truncate">{name}</span>
++              </span>
++              <button type="button" className={settingsUi.secondaryButton} onClick={() => unmute(name, artistId)}>
++                Show again
++              </button>
++            </li>
++          ))}
++        </ul>
++      </section>
++      <p className={settingsUi.footer}>
++        Their songs and releases don’t come up on Home, in radio or in AutoPlay. You still find them in search, on their page and in your playlists.
++      </p>
++    </>
++  );
++}
++
 +/** The songs hidden from a track's menu, each with a way back. */
 +function HiddenSongs() {
 +  const { entries, unhide, unhideAll } = useHidden();
@@ -3243,7 +4066,7 @@ index b0a509b..c00d39a 100644
 +    <>
 +      <h2 className={settingsUi.sectionHeader}>Hidden songs</h2>
 +      <section className={settingsUi.group}>
-+        {entries.length === 0 && <p className={`${settingsUi.row} text-secondary`}>Nothing hidden. Open a song’s menu and choose Hide song.</p>}
++        {entries.length === 0 && <p className={`${settingsUi.row} text-secondary`}>Nothing hidden. Open a song’s menu and choose Hide song, or Don’t recommend this artist to stop its artist being suggested.</p>}
 +        {entries.length > 0 && (
 +          <ul className="max-h-[420px] overflow-y-auto">
 +            {entries.map((entry) => (
@@ -3275,20 +4098,23 @@ index b0a509b..c00d39a 100644
 +  );
 +}
 +
-+/** Content preference: music-only playback, what Home leaves out, the Replay's genres and the hidden songs. */
++/** Content preference: what Home leaves out, the artists not recommended and the hidden songs. */
  export default function ContentSettingsPage() {
-   const preferMusicOnly = usePlayer((s) => s.preferMusicOnly);
-   const setPreferMusicOnly = usePlayer.getState().setPreferMusicOnly;
-+  const { genres, setGenres } = useReplaySettings();
+-  const preferMusicOnly = usePlayer((s) => s.preferMusicOnly);
+-  const setPreferMusicOnly = usePlayer.getState().setPreferMusicOnly;
 +  const { hideRecents, hideHomeVideos, hideTopPicks, hideHomeMoods, change } = usePreferences();
  
    return (
      <div className={settingsUi.centered}>
-@@ -21,7 +66,45 @@ export default function ContentSettingsPage() {
-             checked={preferMusicOnly}
-             onChange={setPreferMusicOnly}
-           />
-+          <Toggle
+@@ -15,13 +86,36 @@ export default function ContentSettingsPage() {
+       <div className={settingsUi.body}>
+         <section className={settingsUi.group}>
+           <Toggle
+-            label="Prefer Music Only"
+-            detail="Music videos play their catalogue song, without the picture. Off in Listen Together, where everyone hears the same cut."
+-            icon={<Music size={18} />}
+-            checked={preferMusicOnly}
+-            onChange={setPreferMusicOnly}
 +            label="Hide Recently Played"
 +            detail="Takes your latest songs off Home. They stay in the Library."
 +            icon={<History size={18} />}
@@ -3315,36 +4141,26 @@ index b0a509b..c00d39a 100644
 +            icon={<Clapperboard size={18} />}
 +            checked={hideHomeVideos}
 +            onChange={(on) => change({ hideHomeVideos: on })}
-+          />
-+          {desktop?.listening && (
-+            <Toggle
-+              label="Genres in Replay"
-+              detail="Asks MusicBrainz for the genres of the artists you listen to. Only the artist’s name is sent."
-+              icon={<ChartNoAxesColumn size={18} />}
-+              checked={genres}
-+              onChange={setGenres}
-+            />
-+          )}
+           />
          </section>
++        <MutedArtists />
 +        <HiddenSongs />
        </div>
      </div>
    );
 diff --git a/app/src/pages/DesktopSettingsPage.tsx b/app/src/pages/DesktopSettingsPage.tsx
-index a2676b0..12bbf61 100644
+index a2676b0..19693ba 100644
 --- a/app/src/pages/DesktopSettingsPage.tsx
 +++ b/app/src/pages/DesktopSettingsPage.tsx
-@@ -1,6 +1,8 @@
+@@ -1,5 +1,6 @@
 -import { Monitor } from 'lucide-react';
 +import { Languages, Monitor } from 'lucide-react';
  import { PageHeader } from '@/components/PageHeader';
 +import { Select } from '@/components/Select';
  import { desktop, useDesktopSettings, useSetDesktopSettings } from '@/desktop';
-+import { BackupSection } from './BackupSection';
  import { Toggle } from './IntegrationSettings';
  import { settingsUi } from './settingsStyles';
- 
-@@ -8,6 +10,11 @@ import { settingsUi } from './settingsStyles';
+@@ -8,6 +9,11 @@ import { settingsUi } from './settingsStyles';
  export default function DesktopSettingsPage() {
    const settings = useDesktopSettings();
    const set = useSetDesktopSettings();
@@ -3356,7 +4172,7 @@ index a2676b0..12bbf61 100644
    const mac = desktop?.platform === 'darwin';
  
    return (
-@@ -26,7 +33,21 @@ export default function DesktopSettingsPage() {
+@@ -26,6 +32,19 @@ export default function DesktopSettingsPage() {
              checked={settings.data?.closeToTray ?? true}
              onChange={(on) => set.mutate({ closeToTray: on })}
            />
@@ -3374,10 +4190,8 @@ index a2676b0..12bbf61 100644
 +            />
 +          </div>
          </section>
-+        <BackupSection />
        </div>
      </div>
-   );
 diff --git a/app/src/pages/DownloadsPage.test.tsx b/app/src/pages/DownloadsPage.test.tsx
 index dfd78ad..e9c09c8 100644
 --- a/app/src/pages/DownloadsPage.test.tsx
@@ -3455,10 +4269,10 @@ index 257c092..3a7123b 100644
      </div>
    );
 diff --git a/app/src/pages/HomePage.tsx b/app/src/pages/HomePage.tsx
-index 10424f4..cbb0b80 100644
+index 10424f4..30ec94d 100644
 --- a/app/src/pages/HomePage.tsx
 +++ b/app/src/pages/HomePage.tsx
-@@ -1,10 +1,14 @@
+@@ -1,10 +1,15 @@
 -import { useEffect, useRef } from 'react';
 +import { Fragment, useEffect, useRef } from 'react';
  import { PageHeader } from '@/components/PageHeader';
@@ -3467,15 +4281,17 @@ index 10424f4..cbb0b80 100644
 +import { MoodShelf, TopPicksShelf } from '@/components/music/TopPicks';
  import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
  import { useHome, useLibrary, useYouTubeReady } from '@/data/music/queries';
- import type { Track } from '@/data/music/types';
+-import type { Track } from '@/data/music/types';
++import type { Shelf, Track } from '@/data/music/types';
  import { HomeSkeleton } from '@/skeletons/PageSkeletons';
++import { useMuted } from '@/state/mutedArtists';
 +import { useHidden, usePreferences, visibleShelves } from '@/state/preferences';
 +import { shown, useLayout } from '@/state/layout';
 +import { usePins } from '@/state/pins';
  import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
  
  const RECENT_TITLE = 'Recently Played';
-@@ -23,11 +27,20 @@ function useRecentlyPlayed(): Track[] {
+@@ -23,11 +28,21 @@ function useRecentlyPlayed(): Track[] {
    return first.filter((t) => !seen.has(t.videoId) && seen.add(t.videoId)).slice(0, RECENT_LIMIT);
  }
  
@@ -3491,12 +4307,13 @@ index 10424f4..cbb0b80 100644
    const home = useHome();
    const recent = useRecentlyPlayed();
 +  const hidden = useHidden((s) => s.ids);
++  const muted = useMuted((s) => s.artists);
 +  const { hideRecents, hideHomeVideos } = usePreferences();
 +  const blocks = useLayout((s) => s.home);
    const sentinel = useRef<HTMLDivElement>(null);
  
    // Loads the next shelves before the bottom comes into view; after a failed
-@@ -65,13 +78,25 @@ export default function HomePage() {
+@@ -65,13 +80,25 @@ export default function HomePage() {
    if (!home.data) return <HomeSkeleton />;
  
    // YouTube's feed can carry its own, older Recently Played; the history wins, as on the phone.
@@ -3504,13 +4321,13 @@ index 10424f4..cbb0b80 100644
 -    .flatMap((page) => page.data)
 -    .filter((shelf) => !(recent.length > 0 && shelf.title.trim().toLowerCase() === RECENT_TITLE.toLowerCase()));
 +  const recents = hideRecents ? [] : recent.filter((track) => !hidden.has(track.videoId));
++  const isRecents = (shelf: Shelf) => shelf.title.trim().toLowerCase() === RECENT_TITLE.toLowerCase();
 +  const shelves = visibleShelves(
-+    home.data.pages
-+      .flatMap((page) => page.data)
-+      .filter((shelf) => !((hideRecents || recent.length > 0) && shelf.title.trim().toLowerCase() === RECENT_TITLE.toLowerCase())),
++    home.data.pages.flatMap((page) => page.data).filter((shelf) => !((hideRecents || recent.length > 0) && isRecents(shelf))),
 +    hidden,
 +    hideHomeVideos,
-+  );
++    // No suggestion of an artist they don't want; what they played themselves stays.
++  ).flatMap((shelf) => (isRecents(shelf) ? [shelf] : muted.shelves([shelf])));
    return (
      <>
        <PageHeader title="Home" />
@@ -3607,24 +4424,22 @@ index c92d1ab..84020bc 100644
              </button>
            </span>
 diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
-index f373a9d..8a65175 100644
+index f373a9d..64d254f 100644
 --- a/app/src/pages/PlaybackSettingsPage.tsx
 +++ b/app/src/pages/PlaybackSettingsPage.tsx
 @@ -1,4 +1,4 @@
 -import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
-+import { AudioLines, Flame, AudioWaveform, Disc3, Gauge, ListChecks, ListMusic, MicVocal, MonitorSmartphone, Music4, RefreshCw, Shuffle, Signal, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
++import { AudioLines, AudioWaveform, Disc3, ListChecks, ListMusic, MicVocal, MonitorSmartphone, Music, RefreshCw, Shuffle, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
  import { useEffect, useMemo } from 'react';
  import { PageHeader } from '@/components/PageHeader';
  import { Select } from '@/components/Select';
-@@ -14,16 +14,32 @@ import {
+@@ -14,14 +14,20 @@ import {
    useExclusiveSupported,
    useSetDesktopSettings,
  } from '@/desktop';
 +import { useLoudness } from '@/playback/loudness';
 +import { useSkipSilence } from '@/playback/skipSilence/store';
 +import { useSpeed } from '@/playback/speed';
-+import { lowerStep, speedText, useConnection } from '@/playback/adaptiveQuality';
-+import { QUALITY_STEPS, useQuality, type QualityStep } from '@/playback/quality';
  import { useParty } from '@/party/listenTogether';
  import { AUTOMIX_BARS } from '@/playback/automix/choices';
  import { useTurnOnAutomix } from '@/shell/AutomixWarning';
@@ -3638,39 +4453,27 @@ index f373a9d..8a65175 100644
 +import { LinkRow } from './SettingsPage';
  import { settingsUi } from './settingsStyles';
  
-+const QUALITY_LABEL: Record<QualityStep, string> = { LOSSLESS: 'Lossless', HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low' };
-+const QUALITY_DETAIL: Record<QualityStep, string> = {
-+  LOSSLESS: 'FLAC from your addons, from CD quality up to 24-bit/192 kHz. About 450 MB an hour, 1 GB or more in Hi-Res.',
-+  HIGH: 'Compressed at 256 to 320 kbps, from your addons. About 115 to 145 MB an hour.',
-+  MEDIUM: 'YouTube Music only, usually about 130 kbps. About 60 MB an hour.',
-+  LOW: 'YouTube Music at its smallest, about 64 kbps. About 30 MB an hour.',
-+};
-+
  const AUTO_EXTERNAL_VALUE = '__auto__';
+@@ -32,18 +38,25 @@ function formatRateKhz(hz: number): string {
+   return Number.isInteger(khz) ? `${khz} kHz` : `${khz.toFixed(1)} kHz`;
+ }
  
- function formatRateKhz(hz: number): string {
-@@ -35,15 +51,30 @@ function formatRateKhz(hz: number): string {
- /** Playback settings: autoplay, crossfade, automix, nerd stats, and experimental direct DAC output. */
+-/** Playback settings: autoplay, crossfade, automix, nerd stats, and experimental direct DAC output. */
++/** Playback settings: loudness, crossfade, automix, karaoke, the queue, and experimental direct DAC output. */
  export default function PlaybackSettingsPage() {
++  const preferMusicOnly = usePlayer((s) => s.preferMusicOnly);
    const autoplay = usePlayer((s) => s.autoplay);
 +  const noDuplicates = usePreferences((s) => s.noDuplicates);
 +  const shuffleWhenEmpty = usePreferences((s) => s.shuffleWhenEmpty);
-+  const bestPart = usePreferences((s) => s.bestPart);
    const crossfadeSec = usePlayer((s) => s.crossfadeSec);
    const automix = usePlayer((s) => s.automix);
    const automixBars = usePlayer((s) => s.automixBars);
    const automixSameAlbum = usePlayer((s) => s.automixSameAlbum);
-   const showNerdStats = usePlayer((s) => s.showNerdStats);
-+  const quality = useQuality((s) => s.step);
-+  const adaptive = usePreferences((s) => s.adaptiveQuality);
+-  const showNerdStats = usePlayer((s) => s.showNerdStats);
 +  const automixLyricSafe = usePreferences((s) => s.automixLyricSafe);
-+  const connection = useConnection();
-+  const limited = adaptive && connection.cap && lowerStep(quality, connection.cap) !== quality ? connection.cap : null;
-+  const connectionWords = ['Plays a lighter copy while the connection is too slow for your choice, never a heavier one.'];
-+  if (adaptive && connection.kbps !== null) connectionWords.push(`Measured now: ${speedText(connection.kbps)}.`);
-+  if (limited) connectionWords.push(`Limited to ${QUALITY_LABEL[limited]}.`);
    const syncSong = usePlayer((s) => s.syncSong);
-   const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setAutomixSameAlbum, setShowNerdStats, setSyncSong } = usePlayer.getState();
+-  const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setAutomixSameAlbum, setShowNerdStats, setSyncSong } = usePlayer.getState();
++  const { setPreferMusicOnly, setAutoplay, setCrossfade, setAutomix, setAutomixBars, setAutomixSameAlbum, setSyncSong } = usePlayer.getState();
    const automixWarning = useTurnOnAutomix();
    const karaokeOn = useKaraoke((s) => s.on);
 +  const loudness = useLoudness((s) => s.on);
@@ -3680,35 +4483,21 @@ index f373a9d..8a65175 100644
  
    const settings = useDesktopSettings();
    const set = useSetDesktopSettings();
-@@ -127,6 +158,47 @@ export default function PlaybackSettingsPage() {
-       <PageHeader title="Playback" back fallback="/settings" />
+@@ -128,11 +141,19 @@ export default function PlaybackSettingsPage() {
        <div className={settingsUi.body}>
          <section className={settingsUi.group}>
-+          <label className={settingsUi.controlRow}>
-+            <span className={settingsUi.rowIcon} aria-hidden="true">
-+              <Music4 size={18} />
-+            </span>
-+            <span className={settingsUi.rowText}>
-+              <span>Audio Quality</span>
-+              <span className={settingsUi.rowDetail}>{QUALITY_DETAIL[quality]}</span>
-+            </span>
-+            <Select
-+              label="Audio Quality"
-+              value={quality}
-+              options={QUALITY_STEPS.map((step) => ({ value: step, label: QUALITY_LABEL[step] }))}
-+              onChange={useQuality.getState().setStep}
-+            />
-+          </label>
-+          <Toggle
-+            label="Adapt to the connection"
-+            detail={connectionWords.join(' ')}
-+            icon={<Signal size={18} />}
-+            checked={adaptive}
-+            onChange={(on) => usePreferences.getState().change({ adaptiveQuality: on })}
+           <Toggle
+-            label="AutoPlay"
+-            detail="When the queue ends, keep playing similar music."
+-            icon={<ListMusic size={18} />}
+-            checked={autoplay}
+-            onChange={setAutoplay}
++            label="Prefer Music Only"
++            detail="Music videos play their catalogue song, without the picture. Off in Listen Together, where everyone hears the same cut."
++            icon={<Music size={18} />}
++            checked={preferMusicOnly}
++            onChange={setPreferMusicOnly}
 +          />
-+          <LinkRow to="/settings/equalizer" icon={<span className={settingsUi.rowIcon}><SlidersHorizontal size={18} /></span>} title="Equalizer" value={equalizerOn ? 'On' : 'Off'} />
-+        </section>
-+        <section className={`${settingsUi.group} mt-5`}>
 +          <Toggle
 +            label="Loudness normalization"
 +            detail={mixerBypassed ? 'Unavailable while Bit-Perfect DAC output is active' : 'Levels every track to the same loudness'}
@@ -3716,22 +4505,66 @@ index f373a9d..8a65175 100644
 +            checked={loudness}
 +            disabled={mixerBypassed}
 +            onChange={useLoudness.getState().setOn}
-+          />
-+          <Toggle
+           />
+           <label
+             className={`${settingsUi.controlRow} ${crossfadeHeld ? 'cursor-not-allowed opacity-50 hover:bg-transparent' : ''}`}
+@@ -163,6 +184,8 @@ export default function PlaybackSettingsPage() {
+             detail={
+               karaokeOn && automix
+                 ? 'Stopped while Karaoke is on.'
++                : speed !== 1 && automix
++                  ? 'Stopped while the playback speed isn’t normal.'
+                 : 'Beat-matched DJ blends between songs. Overrides Crossfade.'
+             }
+             icon={<AudioWaveform size={18} />}
+@@ -205,15 +228,27 @@ export default function PlaybackSettingsPage() {
+               onChange={setAutomixSameAlbum}
+             />
+           )}
+-          <KaraokeToggle />
+-          <ModelsRow />
++          {automix && (
++            <Toggle
++              label="Respect the lyrics"
++              detail="Never blends two voices: the mix waits for the singing to end and still follows the beat, with a shorter steady mix where needed"
++              icon={<MicVocal size={18} />}
++              checked={automixLyricSafe}
++              disabled={mixingHeld}
++              onChange={(on) => usePreferences.getState().change({ automixLyricSafe: on })}
++            />
++          )}
+           <Toggle
+-            label="Show Stats for Nerds"
+-            detail="Codec, bitrate and sample rate under the artist in the full-screen player, and what Automix is doing."
+-            icon={<Gauge size={18} />}
+-            checked={showNerdStats}
+-            onChange={setShowNerdStats}
 +            label="Skip silence"
 +            detail={mixerBypassed ? 'Unavailable while Bit-Perfect DAC output is active' : 'Trim gaps longer than a second'}
 +            icon={<VolumeX size={18} />}
 +            checked={skipSilence}
 +            disabled={mixerBypassed}
 +            onChange={useSkipSilence.getState().setOn}
-+          />
-           <Toggle
-             label="AutoPlay"
-             detail="When the queue ends, keep playing similar music."
-@@ -134,6 +206,27 @@ export default function PlaybackSettingsPage() {
-             checked={autoplay}
-             onChange={setAutoplay}
            />
++          <KaraokeToggle />
++          <ModelsRow />
++          <LinkRow to="/settings/equalizer" icon={<span className={settingsUi.rowIcon}><SlidersHorizontal size={18} /></span>} title="Equalizer" value={equalizerOn ? 'On' : 'Off'} />
+           <Toggle
+             label="Sync Song"
+             detail="Sync your song across Desktop and Mobile Application logged in with same Account"
+@@ -231,6 +266,31 @@ export default function PlaybackSettingsPage() {
+           </p>
+         )}
+ 
++        <h2 className={settingsUi.sectionHeader}>Queue</h2>
++        <section className={settingsUi.group}>
++          <Toggle
++            label="AutoPlay"
++            detail="When the queue ends, keep playing similar music."
++            icon={<ListMusic size={18} />}
++            checked={autoplay}
++            onChange={setAutoplay}
++          />
 +          <Toggle
 +            label="No duplicates in the queue"
 +            detail="A song already coming up moves to where you add it instead of playing twice."
@@ -3746,42 +4579,11 @@ index f373a9d..8a65175 100644
 +            checked={shuffleWhenEmpty}
 +            onChange={(on) => usePreferences.getState().change({ shuffleWhenEmpty: on })}
 +          />
-+          <Toggle
-+            label="Best Part button"
-+            detail="A button in the full-screen player that jumps to the part of the song people replay the most."
-+            icon={<Flame size={18} />}
-+            checked={bestPart}
-+            onChange={(on) => usePreferences.getState().change({ bestPart: on })}
-+          />
-           <label
-             className={`${settingsUi.controlRow} ${crossfadeHeld ? 'cursor-not-allowed opacity-50 hover:bg-transparent' : ''}`}
-           >
-@@ -163,6 +256,8 @@ export default function PlaybackSettingsPage() {
-             detail={
-               karaokeOn && automix
-                 ? 'Stopped while Karaoke is on.'
-+                : speed !== 1 && automix
-+                  ? 'Stopped while the playback speed isn’t normal.'
-                 : 'Beat-matched DJ blends between songs. Overrides Crossfade.'
-             }
-             icon={<AudioWaveform size={18} />}
-@@ -205,6 +300,16 @@ export default function PlaybackSettingsPage() {
-               onChange={setAutomixSameAlbum}
-             />
-           )}
-+          {automix && (
-+            <Toggle
-+              label="Respect the lyrics"
-+              detail="Never blends two voices: the mix waits for the singing to end and still follows the beat, with a shorter steady mix where needed"
-+              icon={<MicVocal size={18} />}
-+              checked={automixLyricSafe}
-+              disabled={mixingHeld}
-+              onChange={(on) => usePreferences.getState().change({ automixLyricSafe: on })}
-+            />
-+          )}
-           <KaraokeToggle />
-           <ModelsRow />
-           <Toggle
++        </section>
++
+         {supportsPlatformAudio && (
+           <div className="mt-5">
+             <h2 className={settingsUi.sectionHeader}>
 diff --git a/app/src/pages/PlaylistPage.tsx b/app/src/pages/PlaylistPage.tsx
 index a7dd8ac..7f7538e 100644
 --- a/app/src/pages/PlaylistPage.tsx
@@ -3852,10 +4654,16 @@ index 942e26f..9275b97 100644
              </div>
              <Toggle
 diff --git a/app/src/pages/SearchPage.tsx b/app/src/pages/SearchPage.tsx
-index d1a6bbe..a2eef12 100644
+index d1a6bbe..02042c0 100644
 --- a/app/src/pages/SearchPage.tsx
 +++ b/app/src/pages/SearchPage.tsx
-@@ -5,6 +5,7 @@ import { searchAddons } from '@/addons/resolve';
+@@ -1,10 +1,12 @@
+ import { useQuery } from '@tanstack/react-query';
+-import { useEffect } from 'react';
++import { X } from 'lucide-react';
++import { useEffect, type MouseEvent } from 'react';
+ import { useSearchParams } from 'react-router';
+ import { searchAddons } from '@/addons/resolve';
  import { addonName, ensureAddonsLoaded, useAddons } from '@/addons/store';
  import { TrackList } from '@/components/music/TrackList';
  import { config } from '@/config';
@@ -3863,15 +4671,17 @@ index d1a6bbe..a2eef12 100644
  import type { Track } from '@/data/music/types';
  import { PrefetchLink } from '@/components/PrefetchLink';
  import { Artwork } from '@/components/music/Artwork';
-@@ -22,6 +23,7 @@ import { PlayingIndicator } from '@/components/music/PlayingIndicator';
+@@ -22,6 +24,9 @@ import { PlayingIndicator } from '@/components/music/PlayingIndicator';
  import { SkeletonBlock, SkeletonLine } from '@/components/Skeleton';
  import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
  import { usePlayer } from '@/state/player';
 +import { useHidden, visibleItems, visibleShelves } from '@/state/preferences';
++import { resultAt, useRecentSearches } from '@/state/recentSearches';
++import { toast } from '@/state/toast';
  
  const KIND_LABEL: Record<MusicItem['kind'], string> = {
    song: 'Song',
-@@ -143,20 +145,22 @@ function ResultsSkeleton() {
+@@ -143,27 +148,119 @@ function ResultsSkeleton() {
  
  function Results({ query }: { query: string }) {
    const search = useSearch(query);
@@ -3886,9 +4696,28 @@ index d1a6bbe..a2eef12 100644
 +  if (!best.length && !shelves.length) {
      return <EmptyState title="No Results" detail={`Try a new search for something other than “${query}”.`} />;
    }
++  // The shelves open and play what they show by themselves, so what was chosen is told from the
++  // click: the link's own page, or the song playing once the click has been answered.
++  const remember = (e: MouseEvent) => {
++    const all = [...best, ...shelves.flatMap((shelf) => shelf.items)];
++    const { record } = useRecentSearches.getState();
++    const link = (e.target as Element).closest('a[href]')?.getAttribute('href');
++    if (link) {
++      const opened = resultAt(link, all);
++      if (opened) record(opened);
++      return;
++    }
++    const before = usePlayer.getState().nowPlaying?.videoId;
++    setTimeout(() => {
++      const now = usePlayer.getState().nowPlaying?.videoId;
++      const played = now && now !== before ? all.find((item) => item.id === now) : undefined;
++      if (played) record(played);
++    });
++  };
    return (
-     <>
+-    <>
 -      {results.top.length > 0 && (
++    <div onClickCapture={remember}>
 +      {best.length > 0 && (
          <section aria-label="Top Results">
            <h2 className={sectionTitle}>Top Results</h2>
@@ -3898,7 +4727,87 @@ index d1a6bbe..a2eef12 100644
                <TopResult key={item.id} item={item} />
              ))}
            </div>
-@@ -253,7 +257,10 @@ export default function SearchPage() {
+         </section>
+       )}
+       <Shelves shelves={shelves} />
+-    </>
++    </div>
++  );
++}
++
++const recentRow = 'grid h-[55px] w-full grid-cols-[40px_minmax(0,1fr)] items-center gap-x-3 pr-9 text-left';
++
++/** What was opened or played from Search lately, over the categories; Clear can be taken back. */
++function RecentSearches() {
++  const recent = useRecentSearches((s) => s.items);
++  const hidden = useHidden((s) => s.ids);
++  const items = visibleItems(recent, hidden);
++  if (!items.length) return null;
++  const { record, remove, clear, restore } = useRecentSearches.getState();
++  return (
++    <section aria-label="Recent searches" className="mx-(--body-gutter) mt-3 mb-8">
++      <div className="mb-1 flex items-baseline justify-between">
++        <h2 className="type-title-2-emphasized">Recent searches</h2>
++        <button
++          type="button"
++          className="type-body text-key hover:underline"
++          onClick={() => {
++            const cleared = clear();
++            toast('Recent searches cleared', { label: 'Undo', run: () => restore(cleared) }, 5000);
++          }}
++        >
++          Clear
++        </button>
++      </div>
++      <ul className="grid grid-cols-3 gap-x-5 max-lg:grid-cols-2 max-[607px]:grid-cols-[minmax(0,1fr)]">
++        {items.map((item) => {
++          const href = hrefFor(item);
++          const body = (
++            <>
++              <Artwork src={item.thumbnail} displayWidth={40} radius={item.kind === 'artist' ? '50%' : 'var(--radius-artwork-small)'} />
++              <span className="flex min-w-0 flex-col">
++                <span className="truncate type-body group-hover/recent:underline">{item.title}</span>
++                <span className="truncate type-callout text-secondary">
++                  {[KIND_LABEL[item.kind], item.kind === 'artist' ? null : item.artists.map((a) => a.name).join(', ')].filter(Boolean).join(' · ')}
++                </span>
++              </span>
++            </>
++          );
++          return (
++            <li key={item.id} className="group/recent relative">
++              {href ? (
++                <PrefetchLink to={href} className={recentRow} onClick={() => record(item)}>
++                  {body}
++                </PrefetchLink>
++              ) : (
++                <button
++                  type="button"
++                  className={recentRow}
++                  onClick={() => {
++                    record(item);
++                    playTrack(item);
++                  }}
++                >
++                  {body}
++                </button>
++              )}
++              <button
++                type="button"
++                className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-full text-secondary opacity-0 transition-opacity duration-100 ease-in group-hover/recent:opacity-100 focus-visible:opacity-100 hover:bg-quinary"
++                aria-label={`Remove ${item.title} from recent searches`}
++                onClick={() => remove(item)}
++              >
++                <X size={14} />
++              </button>
++            </li>
++          );
++        })}
++      </ul>
++    </section>
+   );
+ }
+ 
+@@ -253,7 +350,10 @@ export default function SearchPage() {
          a layer behind it, not on the bar: an element with a backdrop-filter is a backdrop root, so
          the suggestions inside it could only blur the bar itself and showed the page underneath unblurred.
        */}
@@ -3910,8 +4819,20 @@ index d1a6bbe..a2eef12 100644
          <SearchField initial={query} onSearch={(q) => setSearch(q)} />
        </div>
        <ScopePicker scope={scope} onChange={(next) => setSearch(query, next)} />
+@@ -268,7 +368,10 @@ export default function SearchPage() {
+       ) : query ? (
+         <Results query={query} />
+       ) : (
+-        <Landing />
++        <>
++          <RecentSearches />
++          <Landing />
++        </>
+       )}
+     </>
+   );
 diff --git a/app/src/pages/SettingsPage.test.tsx b/app/src/pages/SettingsPage.test.tsx
-index 518efde..ee6d8f7 100644
+index 518efde..5e22a1e 100644
 --- a/app/src/pages/SettingsPage.test.tsx
 +++ b/app/src/pages/SettingsPage.test.tsx
 @@ -67,7 +67,7 @@ describe('SettingsPage colophon', () => {
@@ -3934,6 +4855,38 @@ index 518efde..ee6d8f7 100644
      expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/TeamBitChord/BitChord-PC');
  
      const devLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'Developer')!;
+@@ -91,3 +95,31 @@ describe('SettingsPage colophon', () => {
+     expect(host.querySelector('footer')).toBeNull();
+   });
+ });
++
++describe('the search in Settings', () => {
++  const show = () => {
++    root = createRoot(host);
++    act(() =>
++      root.render(
++        <MemoryRouter>
++          <SettingsPage />
++        </MemoryRouter>,
++      ),
++    );
++    return host.querySelector('input[aria-label="Search settings"]') as HTMLInputElement;
++  };
++  const type = (input: HTMLInputElement, text: string) =>
++    act(() => {
++      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
++      input.dispatchEvent(new Event('input', { bubbles: true }));
++    });
++
++  it('names the setting on the page that has it, and is still there on the way back', () => {
++    type(show(), 'crossfade');
++    expect(host.querySelector('a[href="/settings/playback"]')!.textContent).toContain('Crossfade');
++    expect(host.querySelector('a[href="/settings/advanced"]')).toBeNull();
++    act(() => root.unmount());
++    expect(show().value).toBe('crossfade');
++    type(host.querySelector('input')!, '');
++  });
++});
 diff --git a/app/src/pages/SpotifyPlaylistPage.tsx b/app/src/pages/SpotifyPlaylistPage.tsx
 index 2052197..92d93c5 100644
 --- a/app/src/pages/SpotifyPlaylistPage.tsx
@@ -4017,6 +4970,19 @@ index c8a8517..7d9f1c5 100644
      };
      const natural = planTransition(input);
      const seamReason = this.seamReason(cur, queued, natural.mixOutTrackTime);
+diff --git a/app/src/playback/automix/engine/deck.ts b/app/src/playback/automix/engine/deck.ts
+index 5b53e35..7a7e046 100644
+--- a/app/src/playback/automix/engine/deck.ts
++++ b/app/src/playback/automix/engine/deck.ts
+@@ -52,7 +52,7 @@ const ECHO_FEEDBACK = 0.45;
+ export class Deck {
+   readonly eq: ThreeBandEQ;
+   /** BitChord: the element's own output, so a stage can sit between it and the EQ. */
+-  private readonly source: MediaElementAudioSourceNode;
++  readonly source: MediaElementAudioSourceNode;
+   private insert: AudioNode | null = null;
+   readonly gain: GainNode;
+   /** The player's plain-crossfade share and nothing else; AutoMix never touches it. */
 diff --git a/app/src/playback/automix/engine/planner.test.ts b/app/src/playback/automix/engine/planner.test.ts
 index 56f9a9c..4f9f08a 100644
 --- a/app/src/playback/automix/engine/planner.test.ts
@@ -4268,7 +5234,7 @@ index 2019c35..c8cb236 100644
        if (itag !== undefined) break;
        attempt.skip.add(resolved.client);
 diff --git a/app/src/playback/automix/index.ts b/app/src/playback/automix/index.ts
-index 2cf25ca..161b397 100644
+index 2cf25ca..1b21e20 100644
 --- a/app/src/playback/automix/index.ts
 +++ b/app/src/playback/automix/index.ts
 @@ -1,6 +1,8 @@
@@ -4280,7 +5246,36 @@ index 2cf25ca..161b397 100644
  
  export type { AutomixHost, AutoDJSnapshot, TransitionPlan };
  export type { MixWindow } from './engine/autodj';
-@@ -44,6 +46,14 @@ export function createAutomixGraph(
+@@ -28,6 +30,22 @@ export interface AutomixGraph {
+   dj: AutoDJ;
+ }
+ 
++/** Below this an output is a call, not music: a headset whose microphone is open says 8 or 16 kHz. */
++const LOWEST_MUSIC_RATE = 44_100;
++
++/**
++ * The context the songs run in, at the output's own rate, so nothing is converted twice. It keeps
++ * the rate it was born with: one opened while a headset was in a call would hold every later song
++ * at a telephone's sound, headphones or not, so that one starts at 48 kHz instead.
++ */
++function musicContext(): AudioContext {
++  const ctx = new AudioContext({ latencyHint: 'playback' });
++  if (ctx.sampleRate >= LOWEST_MUSIC_RATE) return ctx;
++  trackLog.w(`the output says ${ctx.sampleRate} Hz; the songs run at 48000`);
++  void ctx.close();
++  return new AudioContext({ latencyHint: 'playback', sampleRate: 48_000 });
++}
++
+ /**
+  * Routes the player's two <audio> elements through Web Audio, one AutoMix
+  * deck each, and builds the mix loop over them. A media element can be
+@@ -39,11 +57,19 @@ export function createAutomixGraph(
+   host: (decks: Deck[]) => Omit<AutomixHost, 'ctx'>,
+   onUpdate?: (snap: AutoDJSnapshot) => void,
+ ): AutomixGraph {
+-  const ctx = new AudioContext({ latencyHint: 'playback' });
++  const ctx = musicContext();
+   void ctx.resume();
    const master = new GainNode(ctx, { gain: 1 });
    master.connect(ctx.destination);
    const decks = audios.map((audio, n) => new Deck(n === 0 ? 'A' : 'B', ctx, audio, master));
@@ -4650,7 +5645,7 @@ index 9117251..c5781f3 100644
          shaka.net.NetworkingEngine.unregisterScheme('https');
          shaka.net.NetworkingEngine.registerScheme(
 diff --git a/app/src/playback/youtube/engine.coldStart.test.ts b/app/src/playback/youtube/engine.coldStart.test.ts
-index 04cd0ff..2217687 100644
+index 04cd0ff..203aa28 100644
 --- a/app/src/playback/youtube/engine.coldStart.test.ts
 +++ b/app/src/playback/youtube/engine.coldStart.test.ts
 @@ -11,6 +11,9 @@ const botguardInitMock = vi.fn(async () => {});
@@ -4764,8 +5759,40 @@ index 04cd0ff..2217687 100644
    it('pre-fetches addon Hi-Res directly when preferAddonWaitMs is set even with Direct Source Stream off', async () => {
      directSourceStreamFlag = false;
      addonStreamForMock.mockResolvedValue(sampleStream);
+@@ -411,6 +478,31 @@ describe('YouTubeEngine cold-start fast playback + background addon fusion', ()
+     });
+   });
+ 
++  it('leaves a music video on its own sound until the listener asks, and swaps only what lines up', async () => {
++    addonStreamForMock.mockResolvedValue(sampleStream);
++    const engine = new YouTubeEngine(makeAudio());
++    const startAddonMock = vi.fn(async () => sampleLoaded('TestAddon', 'addon'));
++    const mergeMock = vi.fn<() => Promise<'failed' | 'cutover' | 'merged'>>().mockResolvedValueOnce('failed').mockResolvedValueOnce('cutover').mockResolvedValue('merged');
++    engine.onMergeSource = mergeMock;
++    Object.assign(engine as unknown as Record<string, unknown>, {
++      ensurePlayer: vi.fn(async () => ({ unload: vi.fn(async () => {}) })),
++      startStream: vi.fn(async () => sampleLoaded('VISIONOS', 'direct')),
++      startAddonStream: startAddonMock,
++    });
++
++    const video = { ...meta, isVideo: true };
++    expect((await engine.load('vid-video', { autoplay: true, meta: video })).client).toBe('VISIONOS');
++    expect(addonStreamForMock).not.toHaveBeenCalled();
++
++    // Neither a copy that doesn't line up nor a cut: the video plays on as it was.
++    expect(await engine.upgradeNow()).toBe(false);
++    expect(await engine.upgradeNow()).toBe(false);
++    expect(startAddonMock).not.toHaveBeenCalled();
++    expect(refuseUpgradesMock).not.toHaveBeenCalled();
++    expect(await engine.upgradeNow()).toBe(true);
++    expect(mergeMock).toHaveBeenLastCalledWith('vid-video', video, sampleStream);
++  });
++
+   it('warms InnerTube, BotGuard, and desktop addons in parallel', async () => {
+     await warmYouTubePlayback();
+     expect(getInnertubeMock).toHaveBeenCalledTimes(1);
 diff --git a/app/src/playback/youtube/engine.ts b/app/src/playback/youtube/engine.ts
-index 31617b1..bad0987 100644
+index 31617b1..395b159 100644
 --- a/app/src/playback/youtube/engine.ts
 +++ b/app/src/playback/youtube/engine.ts
 @@ -5,10 +5,13 @@ import shaka from 'shaka-player/dist/shaka-player.compiled';
@@ -4818,7 +5845,19 @@ index 31617b1..bad0987 100644
  
  /** What the engine knows about the track it loaded. */
  export interface LoadedTrack {
-@@ -101,6 +110,9 @@ export interface TrackMeta {
+@@ -92,6 +101,11 @@ export interface TrackMeta {
+   album: string | null;
+   durationSec: number | null;
+   artworkUrl: string | null;
++  /**
++   * A music video: it opens on its own sound, and only the listener asks for another copy of it
++   * ("Upgrade quality"), which must line up with it to the letter or the video keeps its own.
++   */
++  isVideo?: boolean;
+ }
+ 
+ /**
+@@ -101,6 +115,9 @@ export interface TrackMeta {
   */
  const LOOKUP_TIMEOUT_MS = 15_000;
  
@@ -4828,7 +5867,12 @@ index 31617b1..bad0987 100644
  export interface LoadOptions {
    startSec?: number;
    autoplay?: boolean;
-@@ -114,6 +126,8 @@ export interface LoadOptions {
+@@ -110,10 +127,12 @@ export interface LoadOptions {
+   inParty?: boolean;
+   /** YouTube's own copy only: a revert, or a substitute that broke. */
+   youtubeOnly?: boolean;
+-  /** A music video, heard for its own audio: no addon stands in for it, then or later. */
++  /** A music video, whatever [meta] says: see TrackMeta.isVideo. */
    isVideo?: boolean;
    /** True when preloading onto the spare deck while another track plays: defers mid-song upgrades until promoted. */
    prefetch?: boolean;
@@ -4837,7 +5881,7 @@ index 31617b1..bad0987 100644
    /** On background preloads (e.g. Automix), wait up to this many ms for an addon even when Direct Source Stream is off. */
    preferAddonWaitMs?: number;
    /** False when Web Audio mixing (Automix) requires the <audio> deck rather than Bit-Perfect exclusive hardware output. */
-@@ -133,6 +147,8 @@ const targetOf = (meta: TrackMeta) => ({ title: meta.title, artist: meta.artist,
+@@ -133,6 +152,8 @@ const targetOf = (meta: TrackMeta) => ({ title: meta.title, artist: meta.artist,
  export interface VideoStream {
    videoId: string;
    manifest: string;
@@ -4846,7 +5890,7 @@ index 31617b1..bad0987 100644
    /** Width over height of the largest rendition, e.g. 16/9. */
    aspect: number;
    /** Every height the response offers, largest first: what the quality switcher lists. */
-@@ -213,12 +229,15 @@ export class YouTubeEngine {
+@@ -213,12 +234,19 @@ export class YouTubeEngine {
    private loading = false;
    private reverting = false;
    private current: { videoId: string; client: PlayerClientName; signed: boolean } | null = null;
@@ -4854,6 +5898,10 @@ index 31617b1..bad0987 100644
 -  private direct: ResolvedPlayer | null = null;
 +  /** The response the playing track streams from; the video's picture starts from it too. */
 +  private streaming: ResolvedPlayer | null = null;
++  /** The video whose picture plays over an addon's copy of its sound: YouTube's answer for it. */
++  private picture: ResolvedPlayer | null = null;
++  /** How far this copy's sound runs ahead of YouTube's own, whose clock the picture is on. */
++  leadSec = 0;
 +  /** Music videos whose picture wasn't served by its own URLs. */
 +  private readonly pictureRefused = new Set<string>();
    /** An addon stream is loaded: Shaka's requests go through bitchord-media:// (addons/media.ts). */
@@ -4864,7 +5912,7 @@ index 31617b1..bad0987 100644
    /** A YouTube Music track playing YouTube's own copy: what a second look searches with, and the bitrate it has to beat. */
    private onYouTube: { videoId: string; meta: TrackMeta; kbps: number | null } | null = null;
    /** A local downloaded audio file is attached directly to this.audio (Shaka detached). */
-@@ -252,6 +271,9 @@ export class YouTubeEngine {
+@@ -252,6 +280,9 @@ export class YouTubeEngine {
    private trackAbort: AbortController | null = null;
    private preferredCodecs: string[];
  
@@ -4874,7 +5922,7 @@ index 31617b1..bad0987 100644
    /** Raised when a track can't be played at all, after every fallback. */
    onFatal: (videoId: string, message: string, permanent: boolean) => void = () => {};
    /** Raised when the engine moved a track to another client mid-playback. */
-@@ -382,6 +404,12 @@ export class YouTubeEngine {
+@@ -382,6 +413,12 @@ export class YouTubeEngine {
      // otherwise, which is Safari: unsupported, but it must not crash.
      const opus = typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported('audio/webm; codecs="opus"');
      this.preferredCodecs = opus ? ['opus', 'mp4a'] : ['mp4a'];
@@ -4887,22 +5935,31 @@ index 31617b1..bad0987 100644
    }
  
    private async ensurePlayer(): Promise<shaka.Player> {
-@@ -451,12 +479,14 @@ export class YouTubeEngine {
+@@ -446,17 +483,21 @@ export class YouTubeEngine {
+     {
+       startSec = 0,
+       autoplay = true,
+-      meta = null,
++      meta: givenMeta = null,
+       inParty = false,
        youtubeOnly = false,
-       isVideo = false,
+-      isVideo = false,
++      isVideo: givenVideo = false,
        prefetch = false,
 +      addonsOnPlay = false,
        preferAddonWaitMs = 0,
        allowExclusive = true,
      }: LoadOptions = {},
    ): Promise<LoadedTrack> {
++    const isVideo = givenVideo || givenMeta?.isVideo === true;
++    const meta = givenMeta && isVideo ? { ...givenMeta, isVideo } : givenMeta;
      const generation = ++this.generation;
      this.loading = true;
 +    this.videoId = videoId;
      this.allowExclusive = allowExclusive;
      this.abandonTrack();
      const started = performance.now();
-@@ -474,11 +504,16 @@ export class YouTubeEngine {
+@@ -474,11 +515,16 @@ export class YouTubeEngine {
            } catch (error) {
              if (error instanceof SupersededError) throw error;
              this.clearLocalAudio();
@@ -4919,7 +5976,7 @@ index 31617b1..bad0987 100644
          } else if (videoId.startsWith('disk:')) {
            throw new UnplayableError('Downloaded file is missing from Music/BitChord/songs');
          }
-@@ -496,7 +531,8 @@ export class YouTubeEngine {
+@@ -496,7 +542,8 @@ export class YouTubeEngine {
        }
        // A YouTube Music track: its addon copy is looked for from the start
        // (SourceResolver). A track put back on YouTube's own copy isn't.
@@ -4929,7 +5986,7 @@ index 31617b1..bad0987 100644
        const exclusiveRequested = allowExclusive ? await isExclusiveAudioRequested() : false;
        this.checkCurrent(generation);
        const direct = useAddons.getState().directSourceStream && !inParty;
-@@ -554,10 +590,14 @@ export class YouTubeEngine {
+@@ -554,10 +601,14 @@ export class YouTubeEngine {
        // YouTube Premium audio: only a signed-in session is offered itag 774
        // (~256 kbps Opus), so ask as the signed-in user first. If that route
        // can't play the track, the anonymous one still can.
@@ -4948,7 +6005,7 @@ index 31617b1..bad0987 100644
          void getInnertube()
            .then((anon) => {
              this.yt ??= anon;
-@@ -568,9 +608,9 @@ export class YouTubeEngine {
+@@ -568,9 +619,9 @@ export class YouTubeEngine {
        } else {
          yt = this.yt ??= await timed('InnerTube session', videoId, getInnertube);
        }
@@ -4961,7 +6018,7 @@ index 31617b1..bad0987 100644
          this.yt ??= await timed('InnerTube session', videoId, getInnertube);
          yt = this.yt;
          signed = false;
-@@ -581,17 +621,30 @@ export class YouTubeEngine {
+@@ -581,17 +632,30 @@ export class YouTubeEngine {
          try {
            resolved = await timed('player request', videoId, () => resolvePlayer(yt, videoId, skip, signed));
          } catch (error) {
@@ -4996,18 +6053,23 @@ index 31617b1..bad0987 100644
            skip.clear();
            attempt = -1;
            continue;
-@@ -618,7 +671,9 @@ export class YouTubeEngine {
-           if (meta && config.desktop && !isVideo) {
+@@ -615,10 +679,13 @@ export class YouTubeEngine {
+             `playing via ${track.client}, ${track.format}, first audio after ${Math.round(performance.now() - started)}ms`,
+             videoId,
+           );
+-          if (meta && config.desktop && !isVideo) {
++          if (meta && config.desktop) {
              this.onYouTube = { videoId, meta, kbps: track.stream.bitrateKbps };
              // Started on less than an addon may have: the second look, with the lookup still running handed over.
 -            if (lookup && !addonFailed) {
++            // A video plays its own sound unless the listener asks (upgradeNow): nothing was looked up for it.
 +            if (mayUpgrade && addonsOnPlay) {
 +              this.deferredSecondLook = { videoId, meta, kbps: track.stream.bitrateKbps, inFlight: null };
 +            } else if (lookup && !addonFailed) {
                if (prefetch) {
                  this.deferredSecondLook = {
                    videoId,
-@@ -637,8 +692,8 @@ export class YouTubeEngine {
+@@ -637,8 +704,8 @@ export class YouTubeEngine {
            lastError = error;
            skip.add(resolved.client);
            excludeClient(videoId, resolved.client, `streaming failed: ${describe(error)}`, resolved.signed);
@@ -5018,7 +6080,7 @@ index 31617b1..bad0987 100644
              attempt = -1;
            }
          }
-@@ -661,10 +716,26 @@ export class YouTubeEngine {
+@@ -661,10 +728,26 @@ export class YouTubeEngine {
        }
        throw error;
      } finally {
@@ -5046,7 +6108,22 @@ index 31617b1..bad0987 100644
    private checkCurrent(generation: number) {
      if (generation !== this.generation) throw new SupersededError('Replaced by a newer load');
    }
-@@ -834,6 +905,7 @@ export class YouTubeEngine {
+@@ -696,6 +779,14 @@ export class YouTubeEngine {
+     this.deferredSecondLook = null;
+     if (this.onYouTube) endUpgrade(this.onYouTube.videoId);
+     this.onYouTube = null;
++    this.picture = null;
++    this.leadSec = 0;
++  }
++
++  /** Takes a video's picture over from the engine that played its own sound, [leadSec] behind this one's. */
++  followPictureOf(other: YouTubeEngine, leadSec: number): void {
++    this.picture = other.streaming ?? other.picture;
++    this.leadSec = leadSec;
+   }
+ 
+   /** Starts any deferred mid-song addon upgrade check once a prefetched track starts playing in front. */
+@@ -834,6 +925,7 @@ export class YouTubeEngine {
    ): Promise<LoadedTrack> {
      const generation = ++this.generation;
      this.loading = true;
@@ -5054,7 +6131,7 @@ index 31617b1..bad0987 100644
      this.allowExclusive = allowExclusive;
      this.abandonTrack();
      try {
-@@ -883,9 +955,10 @@ export class YouTubeEngine {
+@@ -883,9 +975,10 @@ export class YouTubeEngine {
        this.adapter?.dispose();
        this.adapter = null;
        this.current = null;
@@ -5066,7 +6143,50 @@ index 31617b1..bad0987 100644
  
        const nativeState = exclusive.state;
        const durationSec = meta?.durationSec ?? stream.durationSec ?? Math.round(nativeState.durationSec || 0);
-@@ -1041,6 +1114,43 @@ export class YouTubeEngine {
+@@ -941,6 +1034,7 @@ export class YouTubeEngine {
+     retriesLeft = MERGE_RETRIES,
+   ): Promise<'swapped' | 'merged' | 'stopped'> {
+     const preferExclusiveCutover =
++      !meta.isVideo &&
+       this.allowExclusive && isEligibleAddonStreamForExclusive(stream) && (await isExclusiveAudioRequested());
+     if (preferExclusiveCutover) {
+       const transitioned = await this.smoothSwapToExclusive(videoId, meta, stream, this.generation);
+@@ -962,6 +1056,11 @@ export class YouTubeEngine {
+         if (generation !== this.generation || signal?.aborted || this.onYouTube?.videoId !== videoId) return 'stopped';
+         return this.swapIn(videoId, meta, stream, retriesLeft - 1);
+       }
++      // From here on a song would be swapped some other way; under a picture only a copy that lines up will do.
++      if (meta.isVideo) {
++        trackLog.i(`the video keeps its own sound (${merged})`, videoId);
++        return 'stopped';
++      }
+       if (merged === 'unavailable') {
+         // The spare deck is currently busy (e.g. an Automix blend or crossfade in flight):
+         // defer the seamless merge rather than hard-cutting the active audio element mid-mix.
+@@ -1011,6 +1110,11 @@ export class YouTubeEngine {
+     }
+   }
+ 
++  /** Where the music is on YouTube's own copy. */
++  private youTubeTimeSec(): number {
++    return Math.max(0, this.currentTimeSec() - this.leadSec);
++  }
++
+   /** The same track from YouTube's own copy, where it was. */
+   private resumeOnYouTube(videoId: string, meta: TrackMeta | null, at: number, wasPlaying: boolean) {
+     this.load(videoId, { startSec: at, autoplay: wasPlaying, meta, youtubeOnly: true, allowExclusive: this.allowExclusive })
+@@ -1029,8 +1133,9 @@ export class YouTubeEngine {
+    *
+    * @returns whether a better copy was swapped in; null when there's nothing to look for.
+    */
+-  async upgradeNow(): Promise<boolean | null> {
++  async upgradeNow(isVideo = false): Promise<boolean | null> {
+     const on = this.onYouTube;
++    if (on && isVideo) on.meta = { ...on.meta, isVideo };
+     if (!on || this.loading || useUpgrades.getState().upgrading.includes(on.videoId)) return null;
+     unpin(on.videoId);
+     allowUpgrades(on.videoId);
+@@ -1041,6 +1146,43 @@ export class YouTubeEngine {
      return swapped;
    }
  
@@ -5103,14 +6223,32 @@ index 31617b1..bad0987 100644
 +    trackLog.i(`quality step now ${qualityStep()}`, on.videoId);
 +    const { label, stats } = this.selectAudio(this.player);
 +    on.kbps = stats.bitrateKbps;
-+    if (tier && !isPinned(on.videoId)) void this.secondLook(on.videoId, on.meta, on.kbps, null, false);
++    if (tier && !on.meta.isVideo && !isPinned(on.videoId)) void this.secondLook(on.videoId, on.meta, on.kbps, null, false);
 +    return { format: label, stream: { ...stats, mode: this.adapter ? 'SABR' : 'direct' } };
 +  }
 +
    /**
     * "Revert to original": the playing substitute back to YouTube's own
     * upload, where it is, and kept there (no lookup or second look) until the
-@@ -1091,7 +1201,7 @@ export class YouTubeEngine {
+@@ -1057,7 +1199,7 @@ export class YouTubeEngine {
+         .then((result) => {
+           // Anything short of a seamless merge still reverts, as a cut, while the addon plays on.
+           if (result !== 'merged' && this.addonPlaying?.key === playing.key) {
+-            this.resumeOnYouTube(playing.key, playing.meta, this.currentTimeSec(), !this.isPaused());
++            this.resumeOnYouTube(playing.key, playing.meta, this.youTubeTimeSec(), !this.isPaused());
+           }
+         })
+         .finally(() => {
+@@ -1065,7 +1207,7 @@ export class YouTubeEngine {
+         });
+       return true;
+     }
+-    this.resumeOnYouTube(playing.key, playing.meta, this.currentTimeSec(), !this.isPaused());
++    this.resumeOnYouTube(playing.key, playing.meta, this.youTubeTimeSec(), !this.isPaused());
+     return true;
+   }
+ 
+@@ -1091,7 +1233,7 @@ export class YouTubeEngine {
      this.adapter?.dispose();
      this.adapter = null;
      this.current = null;
@@ -5119,7 +6257,7 @@ index 31617b1..bad0987 100644
      // The SABR adapter's dispose() unregisters Shaka's http(s) schemes; the addon's go through ours too.
      for (const scheme of ['http', 'https', MEDIA_SCHEME]) {
        shaka.net.NetworkingEngine.registerScheme(scheme, shaka.net.HttpFetchPlugin.parse, shaka.net.NetworkingEngine.PluginPriority.FALLBACK);
-@@ -1099,6 +1209,7 @@ export class YouTubeEngine {
+@@ -1099,6 +1241,7 @@ export class YouTubeEngine {
      this.proxyMedia = true;
      this.onYouTube = null;
      this.addonPlaying = { key, meta, retried: this.addonPlaying?.key === key ? this.addonPlaying.retried : false };
@@ -5127,7 +6265,33 @@ index 31617b1..bad0987 100644
      // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
      this.audio.muted = !autoplay;
  
-@@ -1344,24 +1455,29 @@ export class YouTubeEngine {
+@@ -1237,13 +1380,14 @@ export class YouTubeEngine {
+     if (!playing || this.loading || error.severity !== shaka.util.Error.Severity.CRITICAL) return;
+     trackLog.w(`addon stream failed: ${describe(error)}`, playing.key);
+     const resumeAt = this.audio.currentTime;
++    const lead = this.leadSec;
+     const wasPlaying = !this.audio.paused;
+     const picked = isAddonKey(playing.key);
+ 
+     const fallbackToYouTube = () => {
+       refuseUpgrades(playing.key);
+       this.load(playing.key, {
+-        startSec: resumeAt,
++        startSec: Math.max(0, resumeAt - lead),
+         autoplay: wasPlaying,
+         meta: playing.meta,
+         youtubeOnly: true,
+@@ -1257,7 +1401,8 @@ export class YouTubeEngine {
+         });
+     };
+ 
+-    if (playing.retried) {
++    // A video's other sound was lined up once, by ear: another file of it may start elsewhere.
++    if (playing.retried || playing.meta?.isVideo) {
+       this.addonPlaying = null;
+       if (picked) {
+         void this.stop();
+@@ -1344,24 +1489,29 @@ export class YouTubeEngine {
      this.adapter?.dispose();
      this.adapter = null;
      this.current = { videoId, client, signed };
@@ -5163,7 +6327,7 @@ index 31617b1..bad0987 100644
  
      if (autoplay) {
        this.audio.muted = false;
-@@ -1388,7 +1504,7 @@ export class YouTubeEngine {
+@@ -1388,7 +1538,7 @@ export class YouTubeEngine {
        addon: null,
        format,
        stream: { ...selected.stats, mode },
@@ -5172,12 +6336,12 @@ index 31617b1..bad0987 100644
      };
    }
  
-@@ -1435,35 +1551,81 @@ export class YouTubeEngine {
+@@ -1435,35 +1585,81 @@ export class YouTubeEngine {
     * manifest cut down to them.
     */
    async videoStream(height: number | null = null, maxHeight: number | null = null): Promise<VideoStream | null> {
 -    const resolved = this.direct;
-+    const resolved = this.streaming;
++    const resolved = this.streaming ?? this.picture;
      if (!resolved) return null;
      const { videoId, client, info } = resolved;
 -    const pictures = (info.streaming_data?.adaptive_formats ?? []).filter(
@@ -5227,7 +6391,7 @@ index 31617b1..bad0987 100644
 +
 +  /** googlevideo refused the picture's own URLs: from now on this video's come over SABR. */
 +  refusePicture(videoId: string): boolean {
-+    const resolved = this.streaming;
++    const resolved = this.streaming ?? this.picture;
 +    if (resolved?.videoId !== videoId || !hasDirectAudio(resolved.info) || this.pictureRefused.has(videoId)) return false;
 +    trackLog.w(`${resolved.client} refused the picture; asking for it over SABR`, videoId);
 +    this.pictureRefused.add(videoId);
@@ -5263,7 +6427,7 @@ index 31617b1..bad0987 100644
      const streaming = info.streaming_data!;
      const sessionClient = yt.session.context.client;
      // Kira and googlevideo's example describe the session's own client here.
-@@ -1506,19 +1668,20 @@ export class YouTubeEngine {
+@@ -1506,19 +1702,20 @@ export class YouTubeEngine {
      });
  
      adapter.attach(player);
@@ -5290,7 +6454,7 @@ index 31617b1..bad0987 100644
      const tracks = player.getVariantTracks().filter((t) => !/drc/i.test(t.originalAudioId ?? ''));
      const statsOf = (t: shaka.extern.Track) => ({
        codec: codecName(t.audioCodec),
-@@ -1528,9 +1691,8 @@ export class YouTubeEngine {
+@@ -1528,9 +1725,8 @@ export class YouTubeEngine {
        channels: t.channelsCount,
      });
      for (const codec of this.preferredCodecs) {
@@ -5302,7 +6466,7 @@ index 31617b1..bad0987 100644
        if (best) {
          if (!best.active) player.selectVariantTrack(best, true);
          const itag = (best.originalAudioId ?? '').split('-')[0];
-@@ -1581,6 +1743,11 @@ export class YouTubeEngine {
+@@ -1581,6 +1777,11 @@ export class YouTubeEngine {
      // Recover once per track and client; later errors from the same stream are echoes.
      this.current = null;
      excludeClient(current.videoId, current.client, `stream error ${error.code}`, current.signed);
@@ -5314,7 +6478,7 @@ index 31617b1..bad0987 100644
      const resumeAt = this.audio.currentTime;
      const wasPlaying = !this.audio.paused;
      this.load(current.videoId, { startSec: resumeAt, autoplay: wasPlaying })
-@@ -1619,7 +1786,7 @@ export class YouTubeEngine {
+@@ -1619,7 +1820,7 @@ export class YouTubeEngine {
      this.adapter?.dispose();
      this.adapter = null;
      this.current = null;
@@ -5323,7 +6487,7 @@ index 31617b1..bad0987 100644
      this.proxyMedia = false;
      this.addonPlaying = null;
      this.onYouTube = null;
-@@ -1701,7 +1868,7 @@ export class YouTubeEngine {
+@@ -1701,7 +1902,7 @@ export class YouTubeEngine {
        author: local.meta?.track.artists.map((a) => a.name).join(', ') || meta?.artist || '',
        durationSec,
        thumbnails: artwork ? [{ url: artwork, width: 0, height: 0 }] : [],
@@ -5332,7 +6496,7 @@ index 31617b1..bad0987 100644
        addon: null,
        format,
        stream: {
-@@ -1723,7 +1890,7 @@ export class YouTubeEngine {
+@@ -1723,7 +1924,7 @@ export class YouTubeEngine {
      this.allowExclusive = true;
      this.abandonTrack();
      this.current = null;
@@ -5341,7 +6505,7 @@ index 31617b1..bad0987 100644
      this.addonPlaying = null;
      await this.clearExclusiveSessionAsync();
      this.audio.muted = false;
-@@ -1753,16 +1920,31 @@ function codecName(codec: string | null): string | null {
+@@ -1753,16 +1954,31 @@ function codecName(codec: string | null): string | null {
  }
  
  /** Whether the response carries audio URLs to fetch directly (VISIONOS does; the web clients only offer SABR). */
@@ -5354,14 +6518,8 @@ index 31617b1..bad0987 100644
 +  if (hls) return { url: hls, mime: 'application/x-mpegurl' };
 +  if (dash) return { url: dash, mime: 'application/dash+xml' };
 +  return null;
- }
- 
--/** googlevideo saying no to this client, as opposed to pacing or a network blip. */
--function isRefusal(error: shaka.util.Error): boolean {
--  const status = error.data?.[1];
--  if (error.code === shaka.util.Error.Code.BAD_HTTP_STATUS && (status === 401 || status === 403)) return true;
--  // The adapter's "Server streaming error": stream protection status 3, a token is required.
--  return error.code === shaka.util.Error.Code.HTTP_ERROR && error.data?.[0] === 'Server streaming error';
++}
++
 +/**
 + * A broadcast's sound comes with its picture, which nobody sees here. The smallest rendition with the
 + * full sound (AAC LC; the ones under it carry a thinner HE-AAC) is a tenth of the largest.
@@ -5374,8 +6532,14 @@ index 31617b1..bad0987 100644
 +    label: `live ${pick?.audioCodec ?? '?'} in ${Math.round((pick?.bandwidth ?? 0) / 1000)}kbps`,
 +    stats: { codec: codecName(pick?.audioCodec ?? null), itag: null, bitrateKbps: null, sampleRateHz: pick?.audioSamplingRate ?? null, channels: pick?.channelsCount ?? null },
 +  };
-+}
-+
+ }
+ 
+-/** googlevideo saying no to this client, as opposed to pacing or a network blip. */
+-function isRefusal(error: shaka.util.Error): boolean {
+-  const status = error.data?.[1];
+-  if (error.code === shaka.util.Error.Code.BAD_HTTP_STATUS && (status === 401 || status === 403)) return true;
+-  // The adapter's "Server streaming error": stream protection status 3, a token is required.
+-  return error.code === shaka.util.Error.Code.HTTP_ERROR && error.data?.[0] === 'Server streaming error';
 +function hasDirectAudio(info: YT.VideoInfo): boolean {
 +  return !!info.streaming_data?.adaptive_formats.some((f) => f.has_audio && !f.has_video && (f.url || f.signature_cipher || f.cipher));
  }
@@ -5697,7 +6861,7 @@ index ccac6d1..3e77607 100644
 +  return error.code === shaka.util.Error.Code.HTTP_ERROR && error.data?.[0] === 'Server streaming error';
 +}
 diff --git a/app/src/playback/youtube/videoDeck.ts b/app/src/playback/youtube/videoDeck.ts
-index 90a2745..b42675c 100644
+index 90a2745..0d35718 100644
 --- a/app/src/playback/youtube/videoDeck.ts
 +++ b/app/src/playback/youtube/videoDeck.ts
 @@ -1,7 +1,8 @@
@@ -5733,7 +6897,17 @@ index 90a2745..b42675c 100644
    });
    // Auto moves between renditions as it measures the connection; the switcher shows where it landed.
    for (const event of ['adaptation', 'variantchanged'] as const) {
-@@ -152,7 +160,16 @@ async function refresh(): Promise<void> {
+@@ -143,7 +151,8 @@ async function refresh(): Promise<void> {
+   if (stream.videoId === loaded && quality === loadedQuality && miniOnly === loadedMini) return;
+   // A quality or mini/full tier change reloads the same picture, picking up where it was.
+   // Its surface stays on screen through the swap so we avoid flashing back to static art.
+-  const resumeAt = wanted!.audio.currentTime;
++  const now = () => pictureTime(wanted!);
++  const resumeAt = now();
+   await unload(stream.videoId === loaded);
+   loaded = stream.videoId;
+   loadedQuality = quality;
+@@ -152,7 +161,16 @@ async function refresh(): Promise<void> {
    try {
      const shakaPlayer = await ensurePlayer();
      configureQuality(shakaPlayer, quality, miniOnly);
@@ -5746,12 +6920,12 @@ index 90a2745..b42675c 100644
 +      }
 +      endSession = end;
 +    }
-+    const at = stream.attach ? wanted!.audio.currentTime : resumeAt;
++    const at = stream.attach ? now() : resumeAt;
 +    await shakaPlayer.load(`data:application/dash+xml;base64,${btoa(stream.manifest)}`, at, 'application/dash+xml');
      if (run !== generation) return;
      if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
        await new Promise<void>((resolve) => video.addEventListener('loadeddata', () => resolve(), { once: true }));
-@@ -160,8 +177,14 @@ async function refresh(): Promise<void> {
+@@ -160,8 +178,14 @@ async function refresh(): Promise<void> {
      if (run !== generation) return;
      const active = shakaPlayer.getVariantTracks().find((t) => t.active);
      const label = miniOnly ? `mini ${active?.height ?? '?'}p` : quality === 'auto' ? 'auto' : qualityLabel(quality);
@@ -5768,7 +6942,7 @@ index 90a2745..b42675c 100644
      sync();
      timer ??= setInterval(sync, SYNC_EVERY_MS);
    } catch (error) {
-@@ -170,7 +193,7 @@ async function refresh(): Promise<void> {
+@@ -170,7 +194,7 @@ async function refresh(): Promise<void> {
      loaded = null;
      loadedQuality = null;
      loadedMini = null;
@@ -5777,7 +6951,7 @@ index 90a2745..b42675c 100644
      // A height this machine can't decode shouldn't cost the picture: back to Auto, which is H.264.
      if (!miniOnly && quality !== 'auto') {
        trackLog.w(`video: ${qualityLabel(quality)} wouldn't play; back to Auto`, stream.videoId);
-@@ -186,13 +209,17 @@ async function unload(keepPicture = false): Promise<void> {
+@@ -186,13 +210,17 @@ async function unload(keepPicture = false): Promise<void> {
    loaded = null;
    loadedQuality = null;
    loadedMini = null;
@@ -5796,7 +6970,7 @@ index 90a2745..b42675c 100644
      if (video.getAttribute('src') || video.src) {
        video.removeAttribute('src');
        video.load();
-@@ -203,6 +230,21 @@ async function unload(keepPicture = false): Promise<void> {
+@@ -203,6 +231,21 @@ async function unload(keepPicture = false): Promise<void> {
    await player?.unload().catch(() => {});
  }
  
@@ -5818,14 +6992,30 @@ index 90a2745..b42675c 100644
  function listen(audio: HTMLAudioElement) {
    if (listening === audio) return;
    for (const type of ['play', 'pause', 'seeked', 'ratechange'] as const) {
-@@ -221,6 +263,7 @@ function sync() {
+@@ -212,6 +255,9 @@ function listen(audio: HTMLAudioElement) {
+   listening = audio;
+ }
+ 
++/** Where the picture belongs: the audio's time, less what another copy of the sound runs ahead by. */
++const pictureTime = ({ engine, audio }: { engine: YouTubeEngine; audio: HTMLAudioElement }) => Math.max(0, audio.currentTime - engine.leadSec);
++
+ /** Holds the picture to the audio: same play state, same rate, the same moment. */
+ function sync() {
+   const audio = source?.audio;
+@@ -221,9 +267,11 @@ function sync() {
      if (!video.paused) video.pause();
      return;
    }
+-  const drift = video.currentTime - audio.currentTime;
 +  if (!useVideo.getState().started && pictureStarted(audio)) useVideo.setState({ started: true });
-   const drift = video.currentTime - audio.currentTime;
++  const at = pictureTime(source!);
++  const drift = video.currentTime - at;
    if (Math.abs(drift) > SEEK_DRIFT_SEC || audio.paused) {
-     if (Math.abs(drift) > IGNORE_DRIFT_SEC) video.currentTime = audio.currentTime;
+-    if (Math.abs(drift) > IGNORE_DRIFT_SEC) video.currentTime = audio.currentTime;
++    if (Math.abs(drift) > IGNORE_DRIFT_SEC) video.currentTime = at;
+     video.playbackRate = audio.playbackRate;
+   } else {
+     // Catch up (or wait) over about a second, rather than jumping.
 diff --git a/app/src/routes.tsx b/app/src/routes.tsx
 index 0e61a78..e933df7 100644
 --- a/app/src/routes.tsx
@@ -6038,7 +7228,7 @@ index 43bdd90..edf069d 100644
                videoId={nowPlaying.videoId}
                className={actionPillStyle}
 diff --git a/app/src/shell/LyricsPanel.tsx b/app/src/shell/LyricsPanel.tsx
-index ed16fbd..751c2f2 100644
+index ed16fbd..080311c 100644
 --- a/app/src/shell/LyricsPanel.tsx
 +++ b/app/src/shell/LyricsPanel.tsx
 @@ -9,6 +9,7 @@ import { getBridge } from '@/extension/bridge';
@@ -6049,9 +7239,11 @@ index ed16fbd..751c2f2 100644
  import type { LyricsResult, LyricsResultSource, SourceState } from '@/lyrics/repository';
  import {
    adjustedLyricsPositionMs,
-@@ -17,9 +18,11 @@ import {
+@@ -16,10 +17,13 @@ import {
+   enabledSources,
    useLyricsSettings,
  } from '@/lyrics/settings';
++import { useLyricsDelayMs } from '@/lyrics/songDelays';
  import { sourceById, type LyricsSourceId } from '@/lyrics/sources';
 +import { translateLines } from '@/lyrics/translate';
  import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
@@ -6061,7 +7253,7 @@ index ed16fbd..751c2f2 100644
  import { KaraokeControl, KaraokeNote } from './KaraokeControl';
  import { LyricsSettings } from './LyricsSettings';
  
-@@ -34,7 +37,9 @@ type AmLyricsElement = HTMLElement & {
+@@ -34,7 +38,9 @@ type AmLyricsElement = HTMLElement & {
    showRomanization: boolean;
    showTranslation: boolean;
    toggleRomanization: () => Promise<void>;
@@ -6072,7 +7264,30 @@ index ed16fbd..751c2f2 100644
    updateComplete?: Promise<unknown>;
  };
  
-@@ -231,6 +236,8 @@ function LyricsView({
+@@ -202,6 +208,7 @@ const FULL_SIZE =
+  */
+ function LyricsView({
+   ttml,
++  source,
+   full,
+   trackId,
+   paused = false,
+@@ -210,6 +217,7 @@ function LyricsView({
+   darkSurface = false,
+ }: {
+   ttml: string;
++  source: LyricsResultSource;
+   full: boolean;
+   trackId?: string;
+   paused?: boolean;
+@@ -225,12 +233,14 @@ function LyricsView({
+   const mixing = usePlayer((s) => s.mixing);
+   const liveVideoId = usePlayer((s) => s.nowPlaying?.videoId);
+   const videoId = trackId ?? liveVideoId;
+-  const offsetMs = useLyricsSettings((s) => s.offsetMs);
++  const offsetMs = useLyricsDelayMs(videoId ?? '', source);
+   const offsetRef = useRef(offsetMs);
+   const offsetEpochRef = useRef(0);
    const [elReady, setElReady] = useState(false);
    const [romanization, setRomanization] = useState(false);
    const [translation, setTranslation] = useState(false);
@@ -6081,7 +7296,7 @@ index ed16fbd..751c2f2 100644
    const isDarkTheme = useIsDarkTheme();
    // Keep light dark-text styling on the light frosted glass panel (`!isDarkTheme`) unless Canvas/fullscreen provides dark backing.
    const isLightPanel = !full && !hasCanvas && !darkSurface && !isDarkTheme;
-@@ -333,6 +340,12 @@ function LyricsView({
+@@ -333,6 +343,12 @@ function LyricsView({
      let cancelled = false;
      // Pause time pushes while TTML updates so Lit never sees `ttml` and `currentTime` dirty together.
      setElReady(false);
@@ -6094,7 +7309,7 @@ index ed16fbd..751c2f2 100644
      el.ttml = ttml;
      void (async () => {
        await Promise.resolve(el.updateComplete);
-@@ -475,12 +488,40 @@ function LyricsView({
+@@ -475,12 +491,40 @@ function LyricsView({
      void el.toggleRomanization();
      setRomanization(el.showRomanization);
    };
@@ -6140,7 +7355,7 @@ index ed16fbd..751c2f2 100644
  
    // am-lyrics renders and scrolls itself; it only needs the space. Full screen fades it out at the top and bottom.
    return (
-@@ -494,8 +535,11 @@ function LyricsView({
+@@ -494,8 +538,11 @@ function LyricsView({
          }
        />
        {/* A floating glass capsule over the lines, revealed with the provider
@@ -6154,7 +7369,7 @@ index ed16fbd..751c2f2 100644
          <button
            type="button"
            className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
-@@ -518,7 +562,7 @@ function LyricsView({
+@@ -518,7 +565,7 @@ function LyricsView({
            aria-pressed={translation}
            onClick={toggleTranslation}
          >
@@ -6163,6 +7378,14 @@ index ed16fbd..751c2f2 100644
          </button>
        </div>
      </div>
+@@ -810,6 +857,7 @@ export function LyricsPanel({
+         mountReady ? (
+           <LyricsView
+             ttml={displayResult.ttml}
++            source={displayResult.source}
+             full={full}
+             trackId={displayVideoId}
+             paused={paused || holdingPrevious}
 diff --git a/app/src/shell/NerdStats.tsx b/app/src/shell/NerdStats.tsx
 index 483445e..3d6791b 100644
 --- a/app/src/shell/NerdStats.tsx
@@ -6615,20 +7838,21 @@ index 4f3a53b..eb969c0 100644
    const fractionAt = (event: React.PointerEvent<HTMLElement>) => {
      const rect = event.currentTarget.getBoundingClientRect();
 diff --git a/app/src/state/player.ts b/app/src/state/player.ts
-index 10bfb24..a7b08bd 100644
+index 10bfb24..f781733 100644
 --- a/app/src/state/player.ts
 +++ b/app/src/state/player.ts
-@@ -4,7 +4,8 @@ import type { Track } from '@/data/music/types';
+@@ -4,7 +4,9 @@ import type { Track } from '@/data/music/types';
  import { extensionQueryKey } from '@/extension/useExtension';
  import { artworkAtPixels } from '@/lib/artwork';
  import { queryClient } from '@/lib/queryClient';
 -import { extendStation } from '@/playback/queue/builder';
 +import { extendStation, type Candidate } from '@/playback/queue/builder';
++import { useMuted } from '@/state/mutedArtists';
 +import { useHidden, usePreferences } from '@/state/preferences';
  import {
    applyJump,
    asEntry,
-@@ -18,6 +19,7 @@ import {
+@@ -18,6 +20,7 @@ import {
    shuffledUpcomingOrder,
    upcomingUserQueueIndices,
    userQueueInsertionIndex,
@@ -6636,7 +7860,7 @@ index 10bfb24..a7b08bd 100644
    type QueueEntry,
    type QueueSource,
  } from '@/playback/queue/timeline';
-@@ -29,8 +31,19 @@ import { getExclusiveFallbackReason } from '@/playback/exclusiveTransport';
+@@ -29,8 +32,19 @@ import { getExclusiveFallbackReason } from '@/playback/exclusiveTransport';
  import { toast } from '@/state/toast';
  import { equalPowerCrossfade } from '@/playback/equalPowerFade';
  import { hasLocalDownload } from '@/playback/downloadedStore';
@@ -6656,7 +7880,7 @@ index 10bfb24..a7b08bd 100644
  import { trackLog } from '@/playback/trackLog';
  import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
  import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
-@@ -206,6 +219,11 @@ interface Deck {
+@@ -206,6 +220,11 @@ interface Deck {
    audio: HTMLAudioElement;
    /** The crossfade's share of the volume, 0–1. */
    gain: number;
@@ -6668,7 +7892,7 @@ index 10bfb24..a7b08bd 100644
  }
  
  let decks: Deck[] | null = null;
-@@ -225,6 +243,14 @@ export function isRestoredPlayback(): boolean {
+@@ -225,6 +244,14 @@ export function isRestoredPlayback(): boolean {
  /** Background prefetch state for a restored/synced track before the user clicks Play. */
  let prefetching: { token: number; videoId: string; startPlay: boolean; seekToSec: number | null } | null = null;
  let prefetchedVideoId: string | null = null;
@@ -6683,7 +7907,21 @@ index 10bfb24..a7b08bd 100644
  let applyingPrefetch = false;
  
  /** Background read-ahead of the next upcoming track onto the spare deck while the front track plays. */
-@@ -375,7 +401,20 @@ function getDecks(): Promise<Deck[]> {
+@@ -250,10 +277,11 @@ export function getAudio(): HTMLAudioElement | null {
+ 
+ /**
+  * "Upgrade quality" for the song in front: its addons asked again now (engine.upgradeNow).
++ * [isVideo]: a music video, whose picture only a copy that lines up with its own sound may play under.
+  * Null when it isn't on YouTube's own copy, or a look is already running.
+  */
+-export function upgradeQuality(): Promise<boolean | null> {
+-  return decks?.[active]?.engine.upgradeNow() ?? Promise.resolve(null);
++export function upgradeQuality(isVideo = false): Promise<boolean | null> {
++  return decks?.[active]?.engine.upgradeNow(isVideo) ?? Promise.resolve(null);
+ }
+ 
+ /** "Revert to original": the song in front, from an addon back to YouTube's own upload. */
+@@ -375,7 +403,20 @@ function getDecks(): Promise<Deck[]> {
        // is fetched with CORS (prompt §6, the Web Audio caveat).
        audio.crossOrigin = 'anonymous';
        const engine = new YouTubeEngine(audio);
@@ -6705,7 +7943,7 @@ index 10bfb24..a7b08bd 100644
        engine.onFatal = (videoId, message) => {
          if (decks?.[active] !== deck) return;
          trackLog.e(`stopped: ${message}`, videoId);
-@@ -458,18 +497,45 @@ function applyVolumes() {
+@@ -458,18 +499,45 @@ function applyVolumes() {
    }
    exclusiveMuteHold = false;
    const level = (muted ? 0 : Math.min(1, Math.max(0, volume))) * sleepGain;
@@ -6754,7 +7992,7 @@ index 10bfb24..a7b08bd 100644
  
  // ---- AutoMix (playback/automix): the two decks routed through Web Audio, mixed like a DJ ----
  
-@@ -482,7 +548,7 @@ let mixLoaded: { videoId: string; track: LoadedTrack } | null = null;
+@@ -482,7 +550,7 @@ let mixLoaded: { videoId: string; track: LoadedTrack } | null = null;
  function ensureAutomix(): Promise<AutomixGraph | null> {
    const all = decks;
    if (!all) return Promise.resolve(null);
@@ -6763,7 +8001,7 @@ index 10bfb24..a7b08bd 100644
      const built = createAutomixGraph(
        all.map((d) => d.audio),
        (routed) => ({
-@@ -493,6 +559,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
+@@ -493,6 +561,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
            if (partyHooks?.inParty()) return null;
            // Nor under Karaoke: the cut runs on the front deck only (the setting stays as it is).
            if (useKaraoke.getState().on) return null;
@@ -6772,7 +8010,7 @@ index 10bfb24..a7b08bd 100644
            const { queue, index, status } = usePlayer.getState();
            const entry = queue[index];
            return entry && status === 'playing' ? queued(entry) : null;
-@@ -626,6 +694,99 @@ useKaraoke.subscribe((state, before) => {
+@@ -626,6 +696,99 @@ useKaraoke.subscribe((state, before) => {
    });
  });
  
@@ -6872,7 +8110,7 @@ index 10bfb24..a7b08bd 100644
  /** syncAutomix held the mix back until something plays. */
  let automixDeferred = false;
  
-@@ -642,8 +803,9 @@ function syncAutomix() {
+@@ -642,8 +805,9 @@ function syncAutomix() {
    // A party never mixes, as on the phone (CrossfadeController.mixingHeld): every
    // member would start the next track at a moment of their own. Nor does Karaoke, whose
    // cut runs on the front deck only.
@@ -6883,7 +8121,7 @@ index 10bfb24..a7b08bd 100644
      return;
    }
    // A live AudioContext opened while nothing plays (a startup restore) would open the output device early,
-@@ -655,7 +817,7 @@ function syncAutomix() {
+@@ -655,7 +819,7 @@ function syncAutomix() {
    }
    void ensureAutomix().then((g) => {
      const current = usePlayer.getState();
@@ -6892,7 +8130,15 @@ index 10bfb24..a7b08bd 100644
      void g.ctx.resume();
      g.dj.transitionBars = current.automixBars;
      g.dj.mixSameAlbum = current.automixSameAlbum;
-@@ -860,6 +1022,12 @@ export interface RemoteHooks {
+@@ -678,6 +842,7 @@ function metaOf(track: Track): TrackMeta {
+     album: track.album?.name ?? null,
+     durationSec: track.durationSec,
+     artworkUrl: track.thumbnail,
++    isVideo: track.video === true,
+   };
+ }
+ 
+@@ -860,6 +1025,12 @@ export interface RemoteHooks {
    shuffleForPhone(on: boolean): boolean;
  }
  
@@ -6905,25 +8151,25 @@ index 10bfb24..a7b08bd 100644
  let remoteHooks: RemoteHooks | null = null;
  export function setRemoteHooks(hooks: RemoteHooks | null): void {
    remoteHooks = hooks;
-@@ -964,7 +1132,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -964,7 +1135,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
      if (activeRemote) {
        const { fetchRadio } = await import('@/data/music/api');
        const { candidates, seedIsVideo } = await fetchRadio(track.videoId).catch(() => ({ candidates: [], seedIsVideo: false }));
 -      const extra = extendStation([track], candidates, RADIO_LENGTH, seedIsVideo && !musicOnlyActive());
-+      const extra = extendStation([track], notHidden(candidates), RADIO_LENGTH, seedIsVideo && !musicOnlyActive());
++      const extra = extendStation([track], wanted(candidates), RADIO_LENGTH, seedIsVideo && !musicOnlyActive());
        const stillRemote = remote();
        if (stillRemote) {
          stillRemote.playTracks([track, ...extra], 0);
-@@ -995,7 +1163,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -995,7 +1166,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
        if (myRadioToken !== radioToken || !now.radioActive || now.queue[now.index]?.track.videoId !== track.videoId) return;
        const extra = extendStation(
          now.queue.map((e) => e.track),
 -        candidates,
-+        notHidden(candidates),
++        wanted(candidates),
          RADIO_LENGTH,
          seedIsVideo && !musicOnlyActive(),
        );
-@@ -1131,7 +1299,10 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -1131,7 +1302,10 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
      const audio = front?.audio ?? null;
      const exclusive = front?.engine.isExclusiveActive() ?? false;
      const { nowPlaying, status, index } = get();
@@ -6935,7 +8181,7 @@ index 10bfb24..a7b08bd 100644
      if (prefetching && prefetching.videoId === nowPlaying.videoId) {
        prefetching.startPlay = !prefetching.startPlay;
        usePlayer.setState({ status: prefetching.startPlay ? 'loading' : 'paused' });
-@@ -1198,6 +1369,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+@@ -1198,6 +1372,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
      cancelCrossfade();
      const limit = front.engine.durationSec();
      const clamped = Math.max(0, limit > 0 ? Math.min(seconds, limit) : seconds);
@@ -6943,12 +8189,24 @@ index 10bfb24..a7b08bd 100644
      front.engine.seekControl(clamped);
      graph?.dj.noteSeek(clamped);
      updatePositionState();
-@@ -1352,9 +1524,14 @@ function positions(queue: readonly QueueEntry[]): Map<string, number> {
+@@ -1352,9 +1527,26 @@ function positions(queue: readonly QueueEntry[]): Map<string, number> {
    return new Map(queue.map((e, i) => [e.entryId, i]));
  }
  
-+/** Radio and AutoPlay leave the hidden songs out, as on the iPhone. */
-+const notHidden = (candidates: Candidate[]): Candidate[] => candidates.filter(({ track }) => !useHidden.getState().ids.has(track.videoId));
++/** Radio and AutoPlay leave out the hidden songs and the artists not to recommend, as on the iPhone. */
++const wanted = (candidates: Candidate[]): Candidate[] =>
++  useMuted.getState().artists.without(
++    candidates.filter(({ track }) => !useHidden.getState().ids.has(track.videoId)),
++    ({ track }) => track,
++  );
++
++/** Takes out what AutoPlay lined up of the artists not to recommend; what the listener queued stays. */
++export function dropMutedAutoplay(): void {
++  const { queue, index } = usePlayer.getState();
++  const { artists } = useMuted.getState();
++  const kept = queue.filter((e, i) => i <= index || e.tier !== 'autoplay' || !artists.mutes(e.track));
++  if (kept.length < queue.length) usePlayer.setState({ queue: kept });
++}
 +
  function insertUser(tracks: Track[], source: QueueSource | null, isNext: boolean) {
 +  let { queue } = usePlayer.getState();
@@ -6959,7 +8217,7 @@ index 10bfb24..a7b08bd 100644
    const entries = tracks.map((t) => asEntry(t, 'user', source));
    if (index < 0) {
      usePlayer.setState({ queue: entries });
-@@ -1518,7 +1695,7 @@ async function advance(auto: boolean, autoplay = true): Promise<void> {
+@@ -1518,7 +1710,7 @@ async function advance(auto: boolean, autoplay = true): Promise<void> {
  }
  
  /** Once a track is under way: prune hand-queued tracks already played, and top up AutoPlay. */
@@ -6968,7 +8226,7 @@ index 10bfb24..a7b08bd 100644
    const { queue, index } = usePlayer.getState();
    const played = new Set(playedUserQueueIndices(queue.map((e) => e.tier), index));
    if (played.size) {
-@@ -1529,7 +1706,7 @@ function afterTrackStarted() {
+@@ -1529,7 +1721,7 @@ function afterTrackStarted() {
    }
    void refillAutoplay();
    if (extensionReady() && decks?.[0]) void decks[0].engine.warm().catch(() => {});
@@ -6977,7 +8235,7 @@ index 10bfb24..a7b08bd 100644
    scheduleNextPrefetch();
  }
  
-@@ -1736,9 +1913,9 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
+@@ -1736,9 +1928,9 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
    // Seeded from the playing track (loadAutoplayForCurrentTrack), not the queue's tail.
    const playing = queue[index]?.track;
    // An addon or disk-only track has no YouTube radio: the latest YouTube track before it seeds instead.
@@ -6989,16 +8247,16 @@ index 10bfb24..a7b08bd 100644
      seed = queue
        .slice(0, index)
        .reverse()
-@@ -1754,7 +1931,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
+@@ -1754,7 +1946,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
        const current = usePlayer.getState();
        const extra = extendStation(
          current.queue.map((e) => e.track),
 -        candidates,
-+        notHidden(candidates),
++        wanted(candidates),
          needed,
          // Music-only stations stay on catalogue cuts even when a video seeded them.
          seedIsVideo && !musicOnlyActive(),
-@@ -1796,8 +1973,8 @@ function ensureAutoplay() {
+@@ -1796,8 +1988,8 @@ function ensureAutoplay() {
    const { autoplay, repeat, queue, index, status } = usePlayer.getState();
    if (!autoplay || repeat !== 'off' || index < 0 || status !== 'playing' || partyHooks?.inParty()) return;
    if (index + 1 < queue.length || refilling) return;
@@ -7009,7 +8267,7 @@ index 10bfb24..a7b08bd 100644
    const now = Date.now();
    if (now - lastEmptyRetry < EMPTY_RETRY_MS) return;
    lastEmptyRetry = now;
-@@ -1984,7 +2161,7 @@ const VERSION_FADE_MS = 1000;
+@@ -1984,7 +2176,7 @@ const VERSION_FADE_MS = 1000;
  export async function convertVersion(): Promise<void> {
    const { queue, index } = usePlayer.getState();
    const entry = queue[index];
@@ -7018,7 +8276,145 @@ index 10bfb24..a7b08bd 100644
    const { otherVersionOf, markMissing, useVersionSwitch } = await import('@/playback/versionSwitch');
    if (useVersionSwitch.getState().switching) return;
    const stillHere = () => usePlayer.getState().queue[usePlayer.getState().index]?.entryId === entry.entryId;
-@@ -2300,7 +2477,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
+@@ -2118,6 +2310,12 @@ async function crossfadeToBackDeck(
+   videoId: string,
+   logMessage: (initialAt: number) => string,
+   loadBack: (back: Deck, initialAt: number) => Promise<LoadedTrack>,
++  /**
++   * How far the back copy's time runs ahead of the front's, asked once it plays unheard. Null is no
++   * certain answer: the swap goes by the clock, or, when [certainOnly], not at all.
++   */
++  apart: (back: Deck, stop: () => boolean) => Promise<number | null> = () => Promise.resolve(null),
++  certainOnly = false,
+ ): Promise<SourceMergeResult> {
+   if (!decks || decks[active] !== fromDeck) return 'unavailable';
+   // A blend or fade in flight: the caller tries again once it settles.
+@@ -2157,6 +2355,15 @@ async function crossfadeToBackDeck(
+     return 'cancelled';
+   }
+ 
++  /** The back copy won't do: the front one plays on as if nothing had happened. */
++  const letGo = (): SourceMergeResult => {
++    fade = null;
++    back.gain = 1;
++    void back.engine.stop().catch(() => {});
++    applyVolumes();
++    syncNextPrefetch();
++    return 'failed';
++  };
+   const wasPlaying = !front.audio.paused;
+   // Re-align the newly buffered lossless deck to the normal deck's live playhead before fading.
+   const driftSec = Math.abs(back.audio.currentTime - front.audio.currentTime);
+@@ -2198,10 +2405,29 @@ async function crossfadeToBackDeck(
+         return 'cancelled';
+       }
+     }
++    const gone = () => fade?.token !== token || !decks || decks[active] !== front;
++    const lead = await apart(back, gone);
++    const off = lead === null || gone() ? null : await bringBackTo(front, back, lead, gone);
++    if (gone()) {
++      back.gain = 1;
++      // Another load may have the deck already.
++      if (!fade && decks?.[1 - active] === back) void back.engine.stop().catch(() => {});
++      applyVolumes();
++      return 'cancelled';
++    }
++    if (certainOnly && (off === null || front.audio.paused)) return letGo();
++    if (off !== null) {
++      back.engine.followPictureOf(front.engine, track.stream.mode === 'addon' ? front.engine.leadSec + lead! : 0);
++      // YouTube's copy gives way to the add-on's: the delays set on one move with the other.
++      if (track.stream.mode === 'addon' && !front.engine.leadSec) {
++        void import('@/lyrics/songDelays').then((m) => m.useSongDelays.getState().measured(videoId, Math.round(lead! * 1_000)));
++      }
++      trackLog.i(`copies lined up: ${Math.round(lead! * 1_000)} ms apart, held to ${Math.round(off * 1_000)} ms`, videoId);
++    }
+     // Only re-seek on large drift (> 200ms), and wait for buffered frames before flipping decks
+     // so a freshly decoded Hi-Res FLAC buffer isn't flushed right as audio hands over.
+     const postPlayDrift = Math.abs(back.audio.currentTime - front.audio.currentTime);
+-    if (postPlayDrift > 0.2) {
++    if (off === null && postPlayDrift > 0.2) {
+       await waitForAudioSeek(back.audio, front.audio.currentTime);
+       if (!fade || fade.token !== token || !decks || decks[active] !== front) {
+         back.gain = 1;
+@@ -2210,9 +2436,8 @@ async function crossfadeToBackDeck(
+         return 'cancelled';
+       }
+     }
+-  } else {
+-    back.audio.muted = false;
+-  }
++  } else if (certainOnly) return letGo();
++  else back.audio.muted = false;
+ 
+   fade.pending = false;
+   const from = front;
+@@ -2257,18 +2482,48 @@ async function crossfadeToBackDeck(
+   return 'merged';
+ }
+ 
++/** By ear, how far apart the copy in front and the unheard one behind are; null when it can't be told. */
++async function heardApart(front: Deck, back: Deck, videoId: string, stop: () => boolean): Promise<number | null> {
++  // The two are only heard through the graph; off normal speed they are stretched, each its own way.
++  if (!graph || !decks || speed() !== 1) return null;
++  const started = performance.now();
++  try {
++    const [{ measureOffset }] = await Promise.all([import('@/playback/align/session'), graph.ctx.resume()]);
++    const [a, b] = [front, back].map((deck) => ({ audio: deck.audio, source: graph!.decks[decks!.indexOf(deck)]!.source }));
++    const found = await measureOffset(graph.ctx, a!, b!, stop);
++    trackLog.i(
++      found ? `the copies agree at ${found.confidence.toFixed(2)}` : "the copies couldn't be lined up with certainty",
++      `${videoId}`,
++    );
++    return found && found.sec;
++  } catch (error) {
++    trackLog.w(`the copies couldn't be compared after ${Math.round(performance.now() - started)}ms: ${String(error)}`, videoId);
++    return null;
++  }
++}
++
++async function bringBackTo(front: Deck, back: Deck, lead: number, stop: () => boolean): Promise<number | null> {
++  const { bringTogether } = await import('@/playback/align/session');
++  return bringTogether(front.audio, back.audio, lead, stop);
++}
++
+ async function swapSourceUpgrade(
+   fromDeck: Deck,
+   videoId: string,
+   meta: TrackMeta,
+   stream: ResolvedAddonStream,
+ ): Promise<SourceMergeResult> {
+-  const allowExclusive = !(usePlayer.getState().automix && !inParty() && !fromDeck.engine.isExclusiveActive());
++  const isVideo = meta.isVideo === true;
++  // The picture follows the shared output's clock, and the copies are compared through the graph.
++  const allowExclusive = !isVideo && !(usePlayer.getState().automix && !inParty() && !fromDeck.engine.isExclusiveActive());
++  if (isVideo) await ensureAutomix();
+   return crossfadeToBackDeck(
+     fromDeck,
+     videoId,
+     (at) => `merging ${summary(stream.format)} from ${stream.sourceName} via equal-power crossfade at ${at.toFixed(1)}s`,
+     (back, at) => back.engine.loadAddonStream(videoId, stream, meta, at, false, allowExclusive),
++    (back, stop) => heardApart(fromDeck, back, videoId, stop),
++    isVideo,
+   );
+ }
+ 
+@@ -2277,11 +2532,14 @@ async function swapRevertToYouTube(
+   videoId: string,
+   meta: TrackMeta | null,
+ ): Promise<SourceMergeResult> {
++  const lead = fromDeck.engine.leadSec;
+   return crossfadeToBackDeck(
+     fromDeck,
+     videoId,
+     (at) => `reverting to YouTube via equal-power crossfade at ${at.toFixed(1)}s`,
+-    (back, at) => back.engine.load(videoId, { startSec: at, autoplay: false, meta, youtubeOnly: true }),
++    (back, at) => back.engine.load(videoId, { startSec: Math.max(0, at - lead), autoplay: false, meta, youtubeOnly: true }),
++    // Lined up when the addon's copy came in, or never.
++    () => Promise.resolve(lead ? -lead : null),
+   );
+ }
+ 
+@@ -2300,7 +2558,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
      streamInfo: `${track.format} via ${track.client}`,
      stream: { ...track.stream, client: track.client },
      format: track.format,
@@ -7027,7 +8423,7 @@ index 10bfb24..a7b08bd 100644
    };
    usePlayer.setState({ nowPlaying, error: null });
    updateMediaSession(nowPlaying);
-@@ -2452,13 +2629,37 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
+@@ -2452,13 +2710,37 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
  function bindElement(deck: Deck, n: number) {
    const element = deck.audio;
    const inFront = () => active === n;
@@ -7066,7 +8462,7 @@ index 10bfb24..a7b08bd 100644
    element.addEventListener('playing', () => {
      set('playing');
      if (inFront() && !remote() && automixDeferred) syncAutomix();
-@@ -2472,6 +2673,7 @@ function bindElement(deck: Deck, n: number) {
+@@ -2472,6 +2754,7 @@ function bindElement(deck: Deck, n: number) {
      handleFrontEnded();
    });
    element.addEventListener('timeupdate', () => {
@@ -7074,7 +8470,7 @@ index 10bfb24..a7b08bd 100644
      if (!inFront()) return;
      maybeCrossfade();
      ensureAutoplay();
-@@ -2492,6 +2694,22 @@ function bindElement(deck: Deck, n: number) {
+@@ -2492,6 +2775,22 @@ function bindElement(deck: Deck, n: number) {
  // ---- Media Session (prompt §5.2 step 6) ---------------------------------------------
  
  let handlersBound = false;
@@ -7097,7 +8493,7 @@ index 10bfb24..a7b08bd 100644
  
  function updateMediaSession(track: NowPlaying | null) {
    if (!('mediaSession' in navigator)) return;
-@@ -2500,13 +2718,16 @@ function updateMediaSession(track: NowPlaying | null) {
+@@ -2500,13 +2799,16 @@ function updateMediaSession(track: NowPlaying | null) {
      session.metadata = null;
      return;
    }
@@ -7119,7 +8515,7 @@ index 10bfb24..a7b08bd 100644
  
    if (handlersBound) return;
    handlersBound = true;
-@@ -2751,7 +2972,10 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2751,7 +3053,10 @@ export async function prefetchRestoredTrack(): Promise<void> {
    if (!nowPlaying || index < 0 || status !== 'paused' || (!extensionReady() && !hasLocalDownload(nowPlaying.videoId))) return;
    let entry = queue[index];
    if (!entry || entry.track.videoId !== nowPlaying.videoId) return;
@@ -7130,7 +8526,7 @@ index 10bfb24..a7b08bd 100644
  
    const token = ++loadToken;
    const job = { token, videoId: entry.track.videoId, startPlay: false, seekToSec: null as number | null };
-@@ -2794,6 +3018,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2794,6 +3099,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
        meta: metaOf(entry.track),
        inParty: inParty(),
        prefetch: true,
@@ -7138,7 +8534,7 @@ index 10bfb24..a7b08bd 100644
      });
      if (token !== loadToken || remote()) {
        if (remote()) void deck.engine.stop().catch(() => {});
-@@ -2808,6 +3033,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2808,6 +3114,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
      const shouldPlay = job.startPlay;
      prefetching = null;
      prefetchedVideoId = entry.track.videoId;
@@ -7146,7 +8542,7 @@ index 10bfb24..a7b08bd 100644
      restoredPositionSec = null;
  
      applyingPrefetch = true;
-@@ -2823,17 +3049,51 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2823,17 +3130,51 @@ export async function prefetchRestoredTrack(): Promise<void> {
        applyingPrefetch = false;
      }
  

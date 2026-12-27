@@ -93,14 +93,14 @@ export function parseGraphicEq(raw: string): Point[] {
 const SAMPLE_RATE = 48_000;
 
 /** One filter's gain at [hz] in decibels, for the digital filters as filters.ts runs them. */
-function filterDb(kind: FilterKind, centre: number, gainDb: number, hz: number): number {
+export function filterDb(kind: FilterKind, centre: number, gainDb: number, hz: number, q: number = MANUAL_Q): number {
   if (Math.abs(gainDb) <= 1e-6) return 0;
   const a = 10 ** (gainDb / 40);
   const w = Math.tan((Math.PI * Math.min(hz, SAMPLE_RATE * 0.49)) / SAMPLE_RATE) / Math.tan((Math.PI * centre) / SAMPLE_RATE);
-  const s = Math.sqrt(a) / MANUAL_Q;
+  const s = Math.sqrt(a) / q;
   const c =
     kind === 'bell'
-      ? [1, a / MANUAL_Q, 1, 1, 1 / (a * MANUAL_Q), 1]
+      ? [1, a / q, 1, 1, 1 / (a * q), 1]
       : kind === 'lowShelf'
         ? [a, a * s, a * a, a, s, 1]
         : [a * a, a * s, a, 1, s, a];

@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { Headphones, SlidersHorizontal, TriangleAlert } from 'lucide-react';
+import { FilePlus2, Headphones, SlidersHorizontal, TriangleAlert } from 'lucide-react';
 import { useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { Dialog, DialogButton, dialogField } from '@/components/Dialog';
 import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
-import { fetchCorrection, fetchHeadphones, searchHeadphones, type Headphone } from '@/playback/equalizer/autoEq';
+import { fetchCorrection, fetchHeadphones, fitBands, searchHeadphones, type Headphone } from '@/playback/equalizer/autoEq';
+import { readCurveFile } from '@/playback/equalizer/curveFile';
 import { BANDS_HZ, PRESETS, presetOf, RANGE_DB, snapGain, TONE_STEPS, type Preset } from '@/playback/equalizer/curve';
 import { correctedFor, setEqualizer, useEqualizer, type EqualizerMode } from '@/playback/equalizer/store';
 import { logTo } from '@/playback/trackLog';
@@ -303,14 +304,32 @@ function HeadphonePicker({ onClose }: { onClose: () => void }) {
   const list = useQuery({ queryKey: ['autoeq'], queryFn: fetchHeadphones, staleTime: Infinity, retry: 1 });
   const results = searchHeadphones(query, list.data ?? []);
 
+  const use = (name: string, bands: number[]) => {
+    setEqualizer({ enabled: true, mode: 'MANUAL', bands, headphones: { name, bands } });
+    onClose();
+  };
+
+  const [fileFailed, setFileFailed] = useState(false);
+  const applyFile = async (file: File) => {
+    setFileFailed(false);
+    const found = await readCurveFile(file).catch(() => null);
+    if (!found) {
+      logTo('equalizer', 'warn', 'no correction in the file picked');
+      setFileFailed(true);
+      return;
+    }
+    const bands = fitBands(found.points);
+    logTo('equalizer', 'info', `from a file: ${bands.join(' ')}`);
+    use(found.name ?? file.name.replace(/\.[^.]+$/, ''), bands);
+  };
+
   const apply = async (headphone: Headphone) => {
     setApplying(headphone.path);
     setFailed(null);
     try {
       const bands = await fetchCorrection(headphone);
       logTo('equalizer', 'info', `${headphone.name} (${headphone.measuredBy}): ${bands.join(' ')}`);
-      setEqualizer({ enabled: true, mode: 'MANUAL', bands, headphones: { name: headphone.name, bands } });
-      onClose();
+      use(headphone.name, bands);
     } catch (error) {
       logTo('equalizer', 'warn', `${headphone.name}: ${String(error)}`);
       setApplying(null);
@@ -336,6 +355,30 @@ function HeadphonePicker({ onClose }: { onClose: () => void }) {
         value={query}
         onChange={(e) => setQuery(e.currentTarget.value)}
       />
+      {!query.trim() && (
+        <label className="flex cursor-pointer items-center gap-3 rounded-[8px] px-2 py-1.5 hover:bg-quinary has-focus-visible:bg-quinary">
+          <FilePlus2 size={18} className="shrink-0 text-key" aria-hidden="true" />
+          <span className="flex min-w-0 flex-col">
+            <span className="type-body">Choose a file</span>
+            <span className={`type-callout ${fileFailed ? 'text-destructive' : 'text-secondary'}`}>
+              {fileFailed
+                ? 'There is no correction to read in this file. It has to be a .txt from AutoEq, squig.link or Equalizer APO, or a .json preset from Poweramp.'
+                : 'A correction from AutoEq, squig.link, Equalizer APO or Poweramp'}
+            </span>
+          </span>
+          <input
+            type="file"
+            accept=".txt,.json"
+            className="sr-only"
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0];
+              // The same file again is a new pick.
+              e.currentTarget.value = '';
+              if (file) void applyFile(file);
+            }}
+          />
+        </label>
+      )}
       <div className="h-[280px] overflow-y-auto">
         {list.isPending ? (
           <p className="type-body text-secondary">Loading the headphone list…</p>
