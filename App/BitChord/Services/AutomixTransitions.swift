@@ -68,17 +68,20 @@ final class AutomixTransitionPlanner: TransitionPlanning {
     /// Whether the listener asked for lyric-safe Automix (``VocalGuard/lyricSafe(_:outgoing:incoming:outgoingSung:incomingSung:outgoingLength:playbackTime:)``).
     /// Off, the planner's mix plays as planned: on the music alone, as Automix always mixed.
     @ObservationIgnored var lyricSafe: @MainActor () -> Bool = { false }
-    /// The listener's lyrics offset (Settings ▸ lyrics timing), so the words are placed where the
-    /// listener hears them. Set by the app model.
-    @ObservationIgnored var lyricsOffsetMs: @MainActor () -> Int = { 0 }
+    /// The listener's delay for a track's lyrics from a source (``LyricsDelay``: the one for every
+    /// song plus the song's own), so the words are placed where the listener hears them. Set by the
+    /// app model.
+    @ObservationIgnored var lyricsDelayMs: @MainActor (_ trackId: String, _ source: Lyrics.LyricsSource?) -> Int = { _, _ in 0 }
     /// Each track's lyric shift against its vocal model (``LyricTiming``), with what it was worked
     /// out from, so it is estimated once rather than every tick.
     @ObservationIgnored private var lyricShifts: [String: (key: String, shift: LyricTiming.Shift?)] = [:]
     /// A track's synced lyric lines, for the loop mix (nil: none). Set by the app model.
-    @ObservationIgnored var loopMixLyrics: (@MainActor (Song, Double) async -> [LyricLine]?)?
+    @ObservationIgnored var loopMixLyrics: (@MainActor (Song, Double) async -> LyricsResult?)?
     /// Each track's sung stretches once its lyrics have been asked for: `.some(nil)` when it has
     /// no synced lines (the vocal model decides alone), absent while the answer is on its way.
     @ObservationIgnored private var lyricSpans: [String: [LoopMix.Span]?] = [:]
+    /// The database each track's stretches came from: its delay goes with it.
+    @ObservationIgnored private var lyricSources: [String: Lyrics.LyricsSource] = [:]
     @ObservationIgnored private var lyricsAsked: Set<String> = []
     /// The pair, analyses and playhead the cached loop plan belongs to, and that plan (nil: none).
     @ObservationIgnored private var loopKey: String?
@@ -264,7 +267,10 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             return noteLoop(pair, refused: "waiting on lyrics")
         }
 
-        let key = "\(pair)|\(Self.fingerprint(current))|\(Self.fingerprint(next))|\(outLyrics != nil)\(inLyrics != nil)"
+        // Each song's words where the listener has put them, as for the lyric-safe mix.
+        let outDelay = lyricsDelay(outgoing.videoId)
+        let inDelay = lyricsDelay(incoming.videoId)
+        let key = "\(pair)|\(Self.fingerprint(current))|\(Self.fingerprint(next))|\(outLyrics != nil)\(inLyrics != nil)|\(outDelay)|\(inDelay)"
         // Kept while its loop is still far enough ahead to set up; a seek past that plans again
         // from the new playhead.
         if key == loopKey, let cached = loopCached {
@@ -278,8 +284,8 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             incoming: next,
             inDuration: incomingDuration,
             earliestOutSec: context.position + Self.loopSetupSeconds,
-            sungOut: outLyrics,
-            sungIn: inLyrics,
+            sungOut: outLyrics.map { LyricTiming.shifted($0, by: Double(outDelay) / 1000) },
+            sungIn: inLyrics.map { LyricTiming.shifted($0, by: Double(inDelay) / 1000) },
             why: { why = $0 }
         )
         let lyricsNote = "lyrics \(outLyrics != nil ? "out" : "-")/\(inLyrics != nil ? "in" : "-")"
@@ -369,24 +375,29 @@ final class AutomixTransitionPlanner: TransitionPlanning {
         if lyricsAsked.count > 64 {
             lyricsAsked = [id]
             lyricSpans = [:]
+            lyricSources = [:]
         }
         guard let lookup = loopMixLyrics else {
             lyricSpans[id] = .some(nil)
             return
         }
         Task { [weak self] in
-            let lines = await lookup(song, seconds)
-            self?.lyricSpans[id] = .some(Self.spans(lines))
+            let found = await lookup(song, seconds)
+            self?.lyricSources[id] = found?.source
+            self?.lyricSpans[id] = .some(Self.spans(found?.lines))
         }
     }
 
+    private func lyricsDelay(_ trackId: String) -> Int { lyricsDelayMs(trackId, lyricSources[trackId]) }
+
     /// A track's sung stretches for lyric-safe mixing and the audit: its synced lines placed by the
-    /// listener's lyrics offset and, when the vocal model clearly hears them elsewhere, added again
+    /// listener's lyrics delay and, when the vocal model clearly hears them elsewhere, added again
     /// at that shift too (``LyricTiming``). Nil while the lyrics are unknown or there are none.
     func sungSpans(for trackId: String, analysis: TrackAnalysis) -> [LoopMix.Span]? {
         guard let raw = lyricSpans[trackId] ?? nil else { return nil }
-        let placed = LyricTiming.shifted(raw, by: Double(lyricsOffsetMs()) / 1000)
-        let key = "\(Self.fingerprint(analysis))|\(raw.count)|\(lyricsOffsetMs())"
+        let delay = lyricsDelay(trackId)
+        let placed = LyricTiming.shifted(raw, by: Double(delay) / 1000)
+        let key = "\(Self.fingerprint(analysis))|\(raw.count)|\(delay)"
         let shift: LyricTiming.Shift?
         if let cached = lyricShifts[trackId], cached.key == key {
             shift = cached.shift

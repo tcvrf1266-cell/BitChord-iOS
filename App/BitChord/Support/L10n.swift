@@ -845,6 +845,18 @@ enum L10n {
     static var lyricsOffsetDescription: String { tr("lyrics_offset_description") }
     /// Reset
     static var lyricsOffsetReset: String { tr("lyrics_offset_reset") }
+    /// This song
+    static var lyricsOffsetThisSong: String { tr("lyrics_offset_this_song") }
+    /// All songs
+    static var lyricsOffsetAllSongs: String { tr("lyrics_offset_all_songs") }
+    /// Plus %1$@ for all songs
+    static func lyricsOffsetPlusAll(_ a1: String) -> String { String(format: tr("lyrics_offset_plus_all"), locale: LanguageBundle.locale, a1) }
+    /// Moves the words earlier or later against the music, for this song or for every song.
+    static var lyricsOffsetInfo: String { tr("lyrics_offset_info") }
+    /// If the words light up before the voice, raise the value; if they light up after it, lower it.
+    static var lyricsOffsetInfoMore: String { tr("lyrics_offset_info_more") }
+    /// Use This song when one song is out of time. Use All songs only if they all are, for example with Bluetooth headphones.
+    static var lyricsOffsetInfoTip: String { tr("lyrics_offset_info_tip") }
     /// Current provider
     static var lyricsProviderCurrent: String { tr("lyrics_provider_current") }
     /// Fetching lyrics…

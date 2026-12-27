@@ -192,14 +192,16 @@ enum BestPart {
     }
 
     /// The best part of a song `durationMs` long, from its heat curve if it has one, else the
-    /// chorus in its synced lines, else ``fallbackMs(_:)``.
-    static func pick(_ heat: Heatmap?, lines: [LyricLine], durationMs: Int64) -> BestPartStart {
-        let lineStarts = lines.filter { $0.timeMs >= 0 && !$0.isGap }.map { Int64($0.timeMs) }
+    /// chorus in its synced lines, else ``fallbackMs(_:)``. `delayMs` is the
+    /// listener's delay for these lyrics, so a line's start is where it is sung.
+    static func pick(_ heat: Heatmap?, lines: [LyricLine], delayMs: Int = 0, durationMs: Int64) -> BestPartStart {
+        let delay = Int64(delayMs)
+        let lineStarts = lines.filter { $0.timeMs >= 0 && !$0.isGap }.map { max(Int64($0.timeMs) + delay, 0) }
         if let heat, let peak = peakMs(heat, durationMs: durationMs) {
             return BestPartStart(startMs: snap(peak, lineStarts: lineStarts), source: .heatmap)
         }
         if let chorus = chorusMs(lines, durationMs: durationMs) {
-            return BestPartStart(startMs: snap(chorus, lineStarts: lineStarts), source: .lyrics)
+            return BestPartStart(startMs: snap(max(chorus + delay, 0), lineStarts: lineStarts), source: .lyrics)
         }
         return BestPartStart(startMs: fallbackMs(durationMs), source: .fallback)
     }

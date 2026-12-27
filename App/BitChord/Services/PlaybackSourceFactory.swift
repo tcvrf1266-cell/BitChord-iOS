@@ -1,6 +1,7 @@
 import AudioCache
 import AVFoundation
 import BitChordCore
+import Lyrics
 import Playback
 import PlaybackPolicy
 import Sources
@@ -213,6 +214,12 @@ final class PlaybackSourceFactory {
     /// this entry's size; Android read it back off the item's URI (`AudioCache.contentLengthOf`).
     func playingCacheKey(for videoId: String) -> AudioCacheKey? {
         playingKeys.key(for: videoId).map { AudioCacheKey(rawValue: $0) }
+    }
+
+    /// Which of a track's two recordings plays: YouTube's upload, or the copy an add-on found for it.
+    /// Nil when nothing says (not opened yet, or no cache).
+    func playingCopy(of videoId: String) -> SongLyricDelays.Copy? {
+        playingCacheKey(for: videoId).map { $0.isSubstitute || Self.isUpgradeCopy($0) ? .addon : .youtube }
     }
 
     /// The full size in bytes of the cache entry the row is playing from, or 0 when nothing is

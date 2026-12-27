@@ -115,6 +115,9 @@ final class QualityUpgradeController {
     @ObservationIgnored weak var player: PlayerController?
     /// The cache's copies on disk, for lining an upgrade's copy up with the playing one.
     @ObservationIgnored var renditions: AudioCacheRenditions?
+    /// Told how much later (ms) the same music comes on the add-on's copy that just replaced
+    /// YouTube's, so what is placed on the song's clock can follow. Set by the app model.
+    @ObservationIgnored var copiesMeasured: @MainActor (_ videoId: String, _ shiftMs: Int) -> Void = { _, _ in }
     @ObservationIgnored private let search: SourceUpgradeSearch?
     @ObservationIgnored private let nerdStats: NerdStats
     @ObservationIgnored private let settings: AppSettings
@@ -859,6 +862,7 @@ final class QualityUpgradeController {
         let previousTag = player.sources.renditionTag(for: song)
         let previousStream = player.sources.forcedStream(for: song)
         let playingStream = player.currentStream
+        let leavesYouTube = player.sources.playingCopy(of: song.videoId) == .youtube && found.origin != .youtube
         // The engine says how it landed: crossed over with no gap, or not at all (the copy wasn't
         // ready in time, and the track played on rather than cut over mid-song).
         Self.log("upgrade swap at \(String(format: "%.1f", player.engine.position)) s, "
@@ -872,7 +876,7 @@ final class QualityUpgradeController {
 
         switch await watch(song, previousSeconds: reference) {
         case .held:
-            break
+            if leavesYouTube { copiesMeasured(song.videoId, Int((contentOffset * 1_000).rounded())) }
         case .stayed:
             // Nothing was heard: the row is still on the copy it played, so the sources name that
             // copy again, and the proved one waits for a replay (from the top, with no swap).

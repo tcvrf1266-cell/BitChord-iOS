@@ -67,6 +67,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(s.syncedLyrics)
         XCTAssertTrue(s.lyricsBlur)
         XCTAssertEqual(s.lyricsOffsetMs, 0)
+        XCTAssertEqual(s.songLyricsOffsets, "")
         XCTAssertEqual(s.translationLanguage, "")
         XCTAssertEqual(s.lyricsSources, Set(LyricsSource.allCases))
         XCTAssertEqual(s.lyricsSourceOrder, LyricsSource.offered)

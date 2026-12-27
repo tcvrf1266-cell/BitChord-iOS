@@ -114,6 +114,9 @@ final class AppModel {
     /// shows them (Android: MainViewModel's lyrics state). Follows the player from ``start()``.
     @ObservationIgnored private(set) lazy var currentLyrics = CurrentTrackLyrics(repository: lyrics)
 
+    /// How late the lyrics show, for each song.
+    @ObservationIgnored let lyricsDelay: LyricsDelay
+
     /// The playing track's animated cover for the lock screen: the engine needs its
     /// `MPMediaItemAnimatedArtwork` resolved as the track and the ``CanvasPolicy`` inputs change,
     /// whether or not Now Playing is open. Follows the player from ``start()`` like
@@ -302,6 +305,8 @@ final class AppModel {
         launch: AppLaunchOptions
     ) {
         self.settings = settings
+        let lyricsDelay = LyricsDelay(settings: settings)
+        self.lyricsDelay = lyricsDelay
         self.likeState = likeState
         self.searchHistory = searchHistory
         self.network = network
@@ -447,7 +452,7 @@ final class AppModel {
         }
 
         automixPlanner.lyricSafe = { [settings] in settings.automixLyricSafe }
-        automixPlanner.lyricsOffsetMs = { [settings] in settings.lyricsOffsetMs }
+        automixPlanner.lyricsDelayMs = { [lyricsDelay] in lyricsDelay.totalMs(videoId: $0, source: $1) }
         automix = automixPlanner
 
         versionAlignment = VersionAlignmentService(
@@ -469,6 +474,13 @@ final class AppModel {
         )
 
         sources.savedFile = { [weak self] song in self?.savedFile(for: song) }
+        lyricsDelay.playingCopy = { [weak self] videoId in
+            // A download doesn't say which copy it was made from. The stream is read for the views'
+            // sake: it changes with the copy.
+            guard let self, self.downloadLibrary.savedFileURL(for: videoId) == nil else { return nil }
+            _ = self.player.currentStream
+            return self.player.sources.playingCopy(of: videoId)
+        }
         sources.forgetMissing = { [weak self] song in self?.downloadLibrary.forgetMissing(song.videoId) }
         // One pass that also drops records whose file is gone, so those tracks stay in the backup.
         offlineBackup.savedSongs = { [weak self] in self?.downloadLibrary.songs(includeImported: false) ?? [] }
@@ -486,6 +498,7 @@ final class AppModel {
         player.automix = automix
         player.qualityUpgrades = qualityUpgrades
         qualityUpgrades.renditions = automixRenditions
+        qualityUpgrades.copiesMeasured = { [lyricsDelay] in lyricsDelay.copiesMeasured(videoId: $0, shiftMs: $1) }
         qualityUpgrades.follow(ceiling)
         let alignment = versionAlignment
         player.versionAligner = { source, target in await alignment.offset(from: source, to: target) }
@@ -921,7 +934,7 @@ extension AppModel {
     /// which lets a loop be vouched instrumental by when its lines are sung rather than by the vocal
     /// model. Only with synced lyrics switched on, and never for longer than four seconds: the
     /// vocal mask stands in for whatever doesn't come.
-    func loopMixLyrics(for song: Song, seconds: Double) async -> [LyricLine]? {
+    func loopMixLyrics(for song: Song, seconds: Double) async -> LyricsResult? {
         let preferences = LyricsPreferences(settings: settings)
         guard preferences.syncedLyricsEnabled else { return nil }
         let track = LyricsTrack(
@@ -930,8 +943,8 @@ extension AppModel {
             localFileURL: PlaybackSourceFactory.localFileURL(of: song)
         )
         let repository = lyrics
-        return await withTaskGroup(of: [LyricLine]?.self) { group in
-            group.addTask { await repository.lyrics(for: track, preferences: preferences)?.lines }
+        return await withTaskGroup(of: LyricsResult?.self) { group in
+            group.addTask { await repository.lyrics(for: track, preferences: preferences) }
             group.addTask {
                 try? await Task.sleep(for: .seconds(4))
                 return nil

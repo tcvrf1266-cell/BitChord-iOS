@@ -49019,6 +49019,108 @@
         }
       }
     },
+    "lyrics_offset_this_song" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This song"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo brano"
+          }
+        }
+      }
+    },
+    "lyrics_offset_all_songs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All songs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutti i brani"
+          }
+        }
+      }
+    },
+    "lyrics_offset_plus_all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus %1$@ for all songs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Più %1$@ di tutti i brani"
+          }
+        }
+      }
+    },
+    "lyrics_offset_info" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moves the words earlier or later against the music, for this song or for every song."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anticipa o ritarda le parole rispetto alla musica, per questo brano o per tutti."
+          }
+        }
+      }
+    },
+    "lyrics_offset_info_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If the words light up before the voice, raise the value; if they light up after it, lower it.\n\nThe offset of This song is kept for this song only, with the lyrics source in use, and is added to the one of All songs. Automix takes it into account. Karaoke doesn't use the lyrics, so nothing changes there.\n\nIt moves the whole song. If only some words are out of time, try another lyrics source."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se le parole si illuminano prima della voce, aumenta il valore; se si illuminano dopo, abbassalo.\n\nLo sfasamento di Questo brano vale solo per questo brano e per la fonte dei testi in uso, e si somma a quello di Tutti i brani. Automix ne tiene conto. Il karaoke non usa i testi, quindi lì non cambia nulla.\n\nSposta il brano intero. Se sono fuori tempo solo alcune parole, prova un'altra fonte dei testi."
+          }
+        }
+      }
+    },
+    "lyrics_offset_info_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use This song when one song is out of time. Use All songs only if they all are, for example with Bluetooth headphones."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa Questo brano quando un solo brano è fuori tempo. Usa Tutti i brani solo se lo sono sempre, per esempio con le cuffie Bluetooth."
+          }
+        }
+      }
+    },
     "lyrics_provider_current" : {
       "extractionState" : "manual",
       "localizations" : {
