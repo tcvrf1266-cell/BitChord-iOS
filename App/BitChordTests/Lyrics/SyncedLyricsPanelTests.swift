@@ -533,19 +533,25 @@ final class SyncedLyricsPanelTests: XCTestCase {
 
     /// A line that lands while the page is still moving to the last one comes to rest at
     /// the follow top. An animated scrollTo issued mid-move used to be lost, leaving the sung line a
-    /// row low in about half the runs, so the handover is repeated.
+    /// row low in about half the runs, so the handover is repeated. The same goes for a move that a
+    /// slow frame held up: it is still running when the clock says it is over.
     func testALineLandingMidMoveStillComesToRestAtTheFollowTop() throws {
         try XCTSkipIf(UIAccessibility.isReduceMotionEnabled, "system Reduce Motion is on in this simulator: the first move is as short as the wait, so nothing lands mid-move")
         let next = lyricsHandoverLines[5].text
         var rests: [CGFloat] = []
-        for _ in 0..<6 {
+        // How long a frame hangs just after the page sets off, and when the next line lands.
+        let cases: [(stall: TimeInterval, lands: TimeInterval)] = [(0, 0.2), (0.1, 0.5), (0.35, 0.5)]
+        for (stall, lands) in cases + cases {
             let clock = LyricFrameClock()
             clock.reset(positionMs: 10_000, isPlaying: false)
             let host = hostLyricsPanel(lines: lyricsHandoverLines, clock: clock, settings: makeTestSettings())
             RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+            let start = Date()
             clock.report(positionMs: 11_700, isPlaying: false)      // row 4's run-up: the page sets off
-            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-            clock.report(positionMs: 14_600, isPlaying: false)      // row 5's, 200 ms into that move
+            RunLoop.main.run(until: start.addingTimeInterval(0.02))
+            Thread.sleep(forTimeInterval: stall)
+            RunLoop.main.run(until: start.addingTimeInterval(lands))
+            clock.report(positionMs: 14_600, isPlaying: false)      // row 5's, while that move is still running
             RunLoop.main.run(until: Date().addingTimeInterval(1.2))
             rests.append((host.lyricsVoice(next)?.drawnTopInWindow ?? 0) - 120)
             host.view.window?.isHidden = true
@@ -656,5 +662,8 @@ final class SyncedLyricsPanelTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(scroll.remaining(track: "a", now: start.addingTimeInterval(0.2))), 0.3, accuracy: 0.001)
         XCTAssertNil(scroll.remaining(track: "b", now: start.addingTimeInterval(0.2)), "another track has no move to wait for")
         XCTAssertNil(scroll.remaining(track: "a", now: start.addingTimeInterval(0.6)), "the move is over")
+        scroll.isAnimating = true
+        XCTAssertEqual(scroll.remaining(track: "a", now: start.addingTimeInterval(0.6)), 0.02, "it set off late and is still running")
+        XCTAssertNil(scroll.remaining(track: "a", now: start.addingTimeInterval(1.1)), "never held for longer than half a second")
     }
 }
