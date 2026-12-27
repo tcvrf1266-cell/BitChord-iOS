@@ -58,6 +58,16 @@ struct ListenTogetherPage: View {
                 }
             }
 
+            // Before the buttons it is about, so it is read before they are tried.
+            if !model.inParty, model.connection == .offline {
+                Section {
+                    Label(L10n.partyServerDown, systemImage: "icloud.slash")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("party.serverDown")
+                }
+            }
+
             if !model.inParty {
                 Section {
                     PartyLanding(avatarUrl: model.myAvatarUrl, enabled: model.canStart && !model.busy,
@@ -74,7 +84,7 @@ struct ListenTogetherPage: View {
 
             if let message = model.pageError {
                 Section {
-                    Text(message)
+                    Text(PartyMessages.text(message))
                         .font(.subheadline)
                         .foregroundStyle(.red)
                         .listRowBackground(Color.clear)
@@ -331,7 +341,9 @@ private struct InAPartySections: View {
         } header: {
             Text(L10n.listenTogetherListening(state.members.count, state.maxMembers))
         } footer: {
-            Text(L10n.listenTogetherMembersFooter(state.maxMembers))
+            Text(state.hostOnlyControl
+                 ? L10n.listenTogetherMembersFooterHostOnly(state.maxMembers)
+                 : L10n.listenTogetherMembersFooter(state.maxMembers))
         }
 
         Section {

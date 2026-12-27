@@ -219,6 +219,8 @@ struct SpotifyPlaylistScreen: View {
     @State private var rows: [Song] = []
     @State private var cover: String?
     @State private var error: String?
+    /// The request failed (rather than the playlist being empty), so trying again can help.
+    @State private var failed = false
     @State private var loading = true
     @State private var showingMenu = false
 
@@ -240,7 +242,8 @@ struct SpotifyPlaylistScreen: View {
                         header(artwork: artwork, palette: palette, artHeight: artHeight)
                         LazyVStack(spacing: 0) {
                             if let error {
-                                MessageState(message: error, textColor: palette.onBackgroundVariantColor)
+                                MessageState(message: error, actionLabel: failed ? L10n.retry : nil, action: { Task { await load() } },
+                                             textColor: palette.onBackgroundVariantColor)
                             } else if loading && rows.isEmpty {
                                 ForEach(0..<8, id: \.self) { _ in SongRowSkeleton() }
                             }
@@ -356,6 +359,9 @@ struct SpotifyPlaylistScreen: View {
     }
 
     private func load() async {
+        error = nil
+        failed = false
+        loading = true
         let library = app.spotifyLibrary
         let repository = app.repository
         let id = route.id
@@ -370,7 +376,8 @@ struct SpotifyPlaylistScreen: View {
                 }
             }
         } catch {
-            self.error = error.localizedDescription
+            self.error = BrowseErrorText.friendly(error)
+            failed = true
             loading = false
             return
         }

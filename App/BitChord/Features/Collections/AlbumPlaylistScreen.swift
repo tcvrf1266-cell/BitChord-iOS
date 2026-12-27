@@ -252,7 +252,9 @@ struct AlbumPlaylistScreen: View {
         case .loading:
             ForEach(0..<8, id: \.self) { _ in SongRowSkeleton() }
         case .error(let message):
-            MessageState(message: message, textColor: palette.onBackgroundVariantColor)
+            MessageState(message: message, actionLabel: store.pageFailed(browseId) ? L10n.retry : nil,
+                         action: { Task { await store.openPage(browseId, seed: seed, type: type) } },
+                         textColor: palette.onBackgroundVariantColor)
         case .success(let all):
             // Every row on an album carries the same sleeve, so an album numbers its rows instead.
             let numbered = page.type == .album
