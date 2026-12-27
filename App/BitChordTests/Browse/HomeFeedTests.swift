@@ -113,8 +113,10 @@ final class HomeFeedTests: XCTestCase {
     func testTheCoreFeedFailingIsOnlyAnErrorWhenNothingElseArrived() async throws {
         let catalog = ScriptedCatalog()
         catalog.homeAnswer = { throw InnerTubeError.httpStatus(403, endpoint: "browse") }
+        // A listener of its own: the page another test's listener left on disk would be shown instead.
+        let listener = UUID().uuidString
         let feed = HomeFeedModel(supplementIds: [])
-        await feed.load(catalog, listener: nil, signedIn: false)
+        await feed.load(catalog, listener: listener, signedIn: false)
         XCTAssertEqual(feed.state.errorMessage, L10n.youtubeRequestRejected)
 
         catalog.supplementAnswers["FEmusic_explore"] = { [shelf("Charts", ["x"])] }
@@ -123,7 +125,7 @@ final class HomeFeedTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(50))
             throw URLError(.timedOut)
         }
-        await withSupplement.load(catalog, listener: nil, signedIn: false)
+        await withSupplement.load(catalog, listener: listener, signedIn: false)
         XCTAssertEqual(withSupplement.state.value?.map(\.title), ["Charts"], "a supplement already on screen stays")
     }
 

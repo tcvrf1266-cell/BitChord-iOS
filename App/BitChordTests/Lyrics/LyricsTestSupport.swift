@@ -68,20 +68,6 @@ extension UIView {
     /// Where the view is drawn now, in window coordinates: the presentation layer, so a move that
     /// Core Animation or SwiftUI is part way through is seen part way through.
     var drawnTopInWindow: CGFloat { (layer.presentation() ?? layer).convert(CGPoint.zero, to: nil).y }
-
-    /// Whether the layers on screen reach from this view up to its window. SwiftUI rebuilds the
-    /// layers around a row when an effect on it starts or ends; until that commit is drawn the
-    /// screen still shows the old ones, and the new ones measure from the row's own container
-    /// rather than from the window.
-    var isDrawnInWindow: Bool {
-        guard let window else { return false }
-        var drawn = layer.presentation() as CALayer?
-        while let layer = drawn {
-            if layer.model() === window.layer { return true }
-            drawn = layer.superlayer
-        }
-        return false
-    }
 }
 
 @MainActor

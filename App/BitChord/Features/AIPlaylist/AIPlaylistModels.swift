@@ -522,30 +522,7 @@ enum AIPlaylistPrompt {
         return parts.joined(separator: "\n\n")
     }
 
-    /// The answer's shape as JSON Schema (Claude and OpenAI).
-    static var jsonSchema: [String: Any] {
-        let string: [String: Any] = ["type": "string"]
-        let track: [String: Any] = [
-            "type": "object",
-            "properties": ["title": string, "artist": string] as [String: Any],
-            "required": ["title", "artist"],
-            "additionalProperties": false,
-        ]
-        let tracks: [String: Any] = ["type": "array", "items": track]
-        let properties: [String: Any] = [
-            "title": ["type": "string", "description": "A short name for the playlist"] as [String: Any],
-            "description": ["type": "string", "description": "One sentence about the playlist"] as [String: Any],
-            "tracks": tracks,
-        ]
-        return [
-            "type": "object",
-            "properties": properties,
-            "required": ["title", "description", "tracks"],
-            "additionalProperties": false,
-        ]
-    }
-
-    /// The same shape in the OpenAPI subset Gemini's `responseSchema` reads.
+    /// The answer's shape in the OpenAPI subset Gemini's `responseSchema` reads.
     static var geminiSchema: [String: Any] {
         let string: [String: Any] = ["type": "STRING"]
         let track: [String: Any] = [
