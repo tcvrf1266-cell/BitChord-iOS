@@ -821,8 +821,8 @@ final class RequestCounter: @unchecked Sendable {
 }
 
 /// A connection a test flips, readable inside an observation like the real monitor's status.
-@MainActor @Observable
-final class FlippableConnection {
+@Observable
+final class FlippableConnection: @unchecked Sendable {
     var unmetered = true
 }
 
