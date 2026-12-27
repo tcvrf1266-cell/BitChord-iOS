@@ -13,13 +13,15 @@ private let songMenuQualityLog = Logger(subsystem: "com.music.bitchord", categor
 /// The song menu (ports ui/components/SongActionsSheet.kt, with the callbacks MainActivity.kt wires
 /// into it).
 ///
-/// Painted in the track's own colours. From the top: the track; the player's version rows (revert /
-/// upgrade quality, song ↔ video — only for the playing track opened from the player); the account
-/// rows (like, dislike, add to playlist, remove from this playlist on an editable playlist page) —
-/// hidden signed out and for a file on the device, which has no YouTube identity to rate; the
-/// download row carrying the download's whole life; start radio, play next, add to queue; open
-/// album and open artist when the track knows them (resolved on the fly from the player); the
-/// player's sleep timer and lyrics offset; share; and the player's copy-log row.
+/// Painted in the track's own colours, in groups with a line between them. From the top: the track;
+/// the player's version rows (revert / upgrade quality, song ↔ video — only for the playing track
+/// opened from the player); play next, add to queue and start radio; keeping it — the account rows
+/// (like, dislike, add to playlist, remove from this playlist on an editable playlist page), hidden
+/// signed out and for a file on the device, which has no YouTube identity to rate, the download row
+/// carrying the download's whole life, and the pin on Home, which needs no account; open album and
+/// open artist when the track knows them (resolved on the fly from the player), and share; the
+/// player's sleep timer, speed and lyrics offset; audio quality, song info, remove from history and
+/// hide; and the player's problem and copy-log rows.
 struct SongActionsSheet: View {
     let song: Song
 
@@ -168,6 +170,20 @@ struct SongActionsSheet: View {
 
         versionRows(palette: palette)
 
+        // What is asked of a song most, first (Android opens with the rating); then keeping it, where it comes from, and at the foot what is rarely needed.
+        SheetActionRow(symbol: AppSymbol.playNext, label: L10n.playNext, accent: palette.accentColor, identifier: "songActions.playNext") {
+            close()
+            player.playNext([song])
+        }
+        SheetActionRow(symbol: AppSymbol.addToQueue, label: L10n.addToQueue, accent: palette.accentColor, identifier: "songActions.addToQueue") {
+            close()
+            player.addToQueue([song])
+        }
+        SheetActionRow(symbol: AppSymbol.radio, label: L10n.startRadio, accent: palette.accentColor, identifier: "songActions.radio") {
+            close()
+            Task { await player.startRadio(from: song) }
+        }
+        if keepsSomething { SheetDivider(color: palette.dividerColor, vertical: 6) }
         if store.service.isSignedIn && !isOffline {
             let status = player.likeStatus(of: song)
             let liked = status == .like
@@ -192,6 +208,9 @@ struct SongActionsSheet: View {
                 // The picker is the next step, replacing this sheet rather than stacking on it.
                 model.router.present(.playlistPicker([song]))
             }
+        }
+        SongDownloadRow(song: song, isOffline: isOffline, accent: palette.accentColor)
+        if !isOffline {
             // Songs and videos pin to the top of Home too, to play from there with one tap.
             let onHome = HomePins.shared.containsTrack(song.videoId)
             SheetActionRow(symbol: onHome ? "pin.slash" : AppSymbol.pin, label: onHome ? L10n.unpinFromHome : L10n.pinToHome,
@@ -203,6 +222,8 @@ struct SongActionsSheet: View {
                 }
                 close()
             }
+        }
+        if store.service.isSignedIn && !isOffline {
             if let editable = editablePlaylist {
                 SheetActionRow(symbol: "text.badge.minus", label: L10n.removeFromPlaylist, accent: palette.accentColor,
                                identifier: "songActions.removeFromPlaylist") {
@@ -210,10 +231,57 @@ struct SongActionsSheet: View {
                     Task { await store.removeFromPlaylist(editable.browseId, song: song) }
                 }
             }
-            SheetDivider(color: palette.dividerColor, vertical: 6)
         }
+        laterRows(palette: palette)
+    }
 
-        SongDownloadRow(song: song, isOffline: isOffline, accent: palette.accentColor)
+    /// The second half of the menu, on its own so the compiler has less to weigh at once.
+    @ViewBuilder
+    private func laterRows(palette: ArtworkPalette) -> some View {
+        if leadsSomewhere { SheetDivider(color: palette.dividerColor, vertical: 6) }
+        if let albumId {
+            SheetActionRow(symbol: AppSymbol.album, label: L10n.openAlbum, accent: palette.accentColor, identifier: "songActions.openAlbum") {
+                // The track's cover stands in for the album's until the page loads its own.
+                openPage(.album(browseId: albumId, seed: BrowseItem(browseId: albumId, title: song.albumName ?? song.title,
+                                                                     subtitle: song.artist, thumbnailUrl: song.thumbnailUrl, type: .album)))
+            }
+        } else if resolvingLinks {
+            loadingRow(symbol: AppSymbol.album, label: L10n.openAlbum, palette: palette)
+        }
+        if resolvingArtists {
+            loadingRow(symbol: "person", label: L10n.openArtist, palette: palette)
+        } else if let artistId {
+            SheetActionRow(symbol: "person", label: L10n.openArtist, accent: palette.accentColor, identifier: "songActions.openArtist") {
+                chooseArtist(lead: artistId)
+            }
+        } else if resolvingLinks {
+            loadingRow(symbol: "person", label: L10n.openArtist, palette: palette)
+        }
+        if !isOffline, !song.videoId.isEmpty, let url = DetailText.shareURL(videoId: song.videoId) {
+            ShareLink(item: url, subject: Text(song.title)) {
+                SheetActionRowLabel(symbol: AppSymbol.share, label: L10n.share, accent: palette.accentColor)
+            }
+            .buttonStyle(SheetRowButtonStyle())
+            .accessibilityIdentifier("songActions.share")
+        }
+        if fromPlayer {
+            SheetDivider(color: palette.dividerColor, vertical: 6)
+            SheetActionRow(symbol: AppSymbol.sleepTimer, label: L10n.sleepTimer, value: sleepTimerStatus,
+                           accent: palette.accentColor, identifier: "songActions.sleepTimer") {
+                pickingSleepTimer = true
+            }
+            SheetActionRow(symbol: "gauge.with.dots.needle.50percent", label: L10n.playbackSpeed,
+                           value: PlaybackSpeedPicker.label(for: player.settings.playbackSpeed),
+                           accent: palette.accentColor, identifier: "songActions.playbackSpeed") {
+                pickingSpeed = true
+            }
+            // Local files use the same lyric clock, so this sits outside the online-only rows.
+            SheetActionRow(symbol: "slider.horizontal.3", label: L10n.lyricsOffset, accent: palette.accentColor,
+                           identifier: "songActions.lyricsOffset") {
+                model.router.present(.lyricsOffset)
+            }
+        }
+        SheetDivider(color: palette.dividerColor, vertical: 6)
         if let specs = resolvedAudioSpecs {
             SheetActionRow(
                 symbol: specs.tier.symbol,
@@ -226,6 +294,9 @@ struct SongActionsSheet: View {
                     viewingAudioQuality = true
                 }
             }
+        }
+        SheetActionRow(symbol: "info.circle", label: L10n.songInfo, accent: palette.accentColor, identifier: "songActions.songInfo") {
+            showingSongInfo = true
         }
         // Android 1.9: only a history row carries the token (its own menu's DELETE item).
         if let token = song.feedbackToken, store.service.isSignedIn {
@@ -246,63 +317,8 @@ struct SongActionsSheet: View {
                 player.notice = QueueNotice(message: song.isVideo ? L10n.videoHidden : L10n.songHidden, symbol: "eye.slash")
             }
         }
-        SheetActionRow(symbol: AppSymbol.radio, label: L10n.startRadio, accent: palette.accentColor, identifier: "songActions.radio") {
-            close()
-            Task { await player.startRadio(from: song) }
-        }
-        SheetActionRow(symbol: AppSymbol.playNext, label: L10n.playNext, accent: palette.accentColor, identifier: "songActions.playNext") {
-            close()
-            player.playNext([song])
-        }
-        SheetActionRow(symbol: AppSymbol.addToQueue, label: L10n.addToQueue, accent: palette.accentColor, identifier: "songActions.addToQueue") {
-            close()
-            player.addToQueue([song])
-        }
-        if let albumId {
-            SheetActionRow(symbol: AppSymbol.album, label: L10n.openAlbum, accent: palette.accentColor, identifier: "songActions.openAlbum") {
-                // The track's cover stands in for the album's until the page loads its own.
-                openPage(.album(browseId: albumId, seed: BrowseItem(browseId: albumId, title: song.albumName ?? song.title,
-                                                                     subtitle: song.artist, thumbnailUrl: song.thumbnailUrl, type: .album)))
-            }
-        } else if resolvingLinks {
-            loadingRow(symbol: AppSymbol.album, label: L10n.openAlbum, palette: palette)
-        }
-        if resolvingArtists {
-            loadingRow(symbol: "person", label: L10n.openArtist, palette: palette)
-        } else if let artistId {
-            SheetActionRow(symbol: "person", label: L10n.openArtist, accent: palette.accentColor, identifier: "songActions.openArtist") {
-                chooseArtist(lead: artistId)
-            }
-        } else if resolvingLinks {
-            loadingRow(symbol: "person", label: L10n.openArtist, palette: palette)
-        }
-        SheetActionRow(symbol: "info.circle", label: L10n.songInfo, accent: palette.accentColor, identifier: "songActions.songInfo") {
-            showingSongInfo = true
-        }
         if fromPlayer {
-            SheetActionRow(symbol: AppSymbol.sleepTimer, label: L10n.sleepTimer, value: sleepTimerStatus,
-                           accent: palette.accentColor, identifier: "songActions.sleepTimer") {
-                pickingSleepTimer = true
-            }
-            SheetActionRow(symbol: "gauge.with.dots.needle.50percent", label: L10n.playbackSpeed,
-                           value: PlaybackSpeedPicker.label(for: player.settings.playbackSpeed),
-                           accent: palette.accentColor, identifier: "songActions.playbackSpeed") {
-                pickingSpeed = true
-            }
-            // Local files use the same lyric clock, so this sits outside the online-only rows.
-            SheetActionRow(symbol: "slider.horizontal.3", label: L10n.lyricsOffset, accent: palette.accentColor,
-                           identifier: "songActions.lyricsOffset") {
-                model.router.present(.lyricsOffset)
-            }
-        }
-        if !isOffline, !song.videoId.isEmpty, let url = DetailText.shareURL(videoId: song.videoId) {
-            ShareLink(item: url, subject: Text(song.title)) {
-                SheetActionRowLabel(symbol: AppSymbol.share, label: L10n.share, accent: palette.accentColor)
-            }
-            .buttonStyle(SheetRowButtonStyle())
-            .accessibilityIdentifier("songActions.share")
-        }
-        if fromPlayer {
+            SheetDivider(color: palette.dividerColor, vertical: 6)
             // Last, and only from the player: it is about the track playing now.
             SheetActionRow(symbol: "exclamationmark.bubble", label: L10n.markProblem, accent: palette.accentColor,
                            identifier: "songActions.markProblem") {
@@ -318,6 +334,16 @@ struct SongActionsSheet: View {
                 close()
             }
         }
+    }
+
+    /// Whether the group about keeping the song has a row: a file that was brought in has none.
+    private var keepsSomething: Bool {
+        !isOffline || store.service.isDownloaded(song.videoId) || store.service.downloadState(song.videoId) != nil
+    }
+
+    /// Whether there is an album, an artist or a link to offer.
+    private var leadsSomewhere: Bool {
+        !isOffline || albumId != nil || artistId != nil || resolvingLinks || resolvingArtists
     }
 
     /// The version rows: which recording is playing, answered before anything else on the menu.
