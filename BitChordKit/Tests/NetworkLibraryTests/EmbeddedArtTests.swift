@@ -112,6 +112,17 @@ final class EmbeddedArtTests: XCTestCase {
         u32be(3) + u32be(mime.count) + Data(mime.utf8) + u32be(0) + Data(repeating: 0, count: 16) + u32be(art.count) + art
     }
 
+    /// Taggers write the picture's own name or a caption before the image, at any length.
+    func testAFlacPictureWithALongDescriptionIsFound() {
+        let caption = Data(String(repeating: "Front cover, remastered edition. ", count: 20).utf8)
+        var payload = u32be(3) + u32be(9)
+        payload += Data("image/png".utf8) + u32be(caption.count)
+        payload += caption + Data(repeating: 0, count: 16)
+        payload += u32be(png.count) + png
+        let file = Data("fLaC".utf8) + flacBlock(type: 6, payload: payload, last: true)
+        XCTAssertEqual(EmbeddedArt.extract(MemReader(bytes: file))?.bytes, png)
+    }
+
     func testFlacPictureExtracts() {
         let file = Data("fLaC".utf8)
             + flacBlock(type: 0, payload: Data(repeating: 0, count: 34), last: false)
