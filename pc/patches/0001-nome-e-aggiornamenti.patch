@@ -238,7 +238,7 @@ index c365dd8..1c9bddf 100644
  win:
    target:
 diff --git a/desktop/package.json b/desktop/package.json
-index 11aa54e..09fab94 100644
+index 11aa54e..2a5655b 100644
 --- a/desktop/package.json
 +++ b/desktop/package.json
 @@ -1,8 +1,9 @@
@@ -248,7 +248,7 @@ index 11aa54e..09fab94 100644
    "private": true,
 -  "version": "1.12.0",
 -  "description": "BitChord for Windows, macOS and Linux",
-+  "version": "2.0.25",
++  "version": "2.0.26",
 +  "description": "BitChord for Windows and macOS",
    "author": "Kushagra Singh",
    "homepage": "https://bitchord.in",
@@ -767,7 +767,7 @@ index c9bb616..8957f19 100644
        if (!res.headersSent) res.writeHead(502);
        res.end();
 diff --git a/desktop/src/main.ts b/desktop/src/main.ts
-index 9c11ae4..cc5568d 100644
+index 9c11ae4..9796119 100644
 --- a/desktop/src/main.ts
 +++ b/desktop/src/main.ts
 @@ -1,4 +1,6 @@
@@ -791,7 +791,7 @@ index 9c11ae4..cc5568d 100644
  import { installEngine, type RequestContext } from './dnr';
  import { releaseMemoryWhileHidden } from './memory';
 -import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
-+import { attachTrayWindow, closeToTray, desktopSettings, flushDesktopSettings, isQuitting, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
++import { attachTrayWindow, closeToTray, desktopSettings, flushDesktopSettings, isQuitting, onSessionEnd, resolveTrayRpc, retranslateTrayPopup, settingsNow, setUpTray, updateTrayPlayback } from './tray';
  import { setUpThumbar, type ThumbarController } from './thumbar';
 +import { serveAi } from './ai';
  import { ensureAppFolders } from './appPaths';
@@ -903,7 +903,7 @@ index 9c11ae4..cc5568d 100644
  /** Brings the window back: from the tray, the dock, or launching BitChord again. */
  function showMainWindow(): void {
    if (!mainWindow) return createMainWindow();
-@@ -404,9 +448,17 @@ async function serveDesktopSettings(): Promise<void> {
+@@ -404,9 +448,20 @@ async function serveDesktopSettings(): Promise<void> {
    const update = await setUpTray(() => mainWindow, createMainWindow);
    const deviceHeading = detectDesktopLogHeading(app.getVersion());
    ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? settingsNow() : null));
@@ -917,14 +917,17 @@ index 9c11ae4..cc5568d 100644
 +  ipcMain.handle('bitchord-desktop:set-settings', async (event, change: unknown) => {
 +    if (!fromPage(event) || !change || typeof change !== 'object') return null;
 +    const settings = await update(change);
-+    if ('language' in change) setLanguage(settings.language);
++    if ('language' in change) {
++      setLanguage(settings.language);
++      retranslateTrayPopup();
++    }
 +    if ('diagnosticLog' in change) await setDiagnosticLog(settings.diagnosticLog);
 +    return settings;
 +  });
    ipcMain.handle('bitchord-desktop:device-heading', (event) => (fromPage(event) ? deviceHeading : null));
  }
  
-@@ -433,6 +485,8 @@ function serveDownloadedCovers(): void {
+@@ -433,6 +488,8 @@ function serveDownloadedCovers(): void {
  }
  
  app.whenReady().then(async () => {
@@ -933,7 +936,7 @@ index 9c11ae4..cc5568d 100644
    try {
      ensureAppFolders();
    } catch (error) {
-@@ -440,21 +494,36 @@ app.whenReady().then(async () => {
+@@ -440,21 +497,36 @@ app.whenReady().then(async () => {
    }
    serveRenderer();
    serveAddonMedia(PAGE_ORIGIN);
@@ -972,7 +975,7 @@ index 9c11ae4..cc5568d 100644
  
    // The app's own folder in the user's Music directory, and its JSON config.
    ipcMain.handle('bitchord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));
-@@ -582,11 +651,18 @@ app.on('window-all-closed', () => {
+@@ -582,11 +654,18 @@ app.on('window-all-closed', () => {
    if (process.platform !== 'darwin') app.quit();
  });
  
@@ -1484,7 +1487,7 @@ index 534b772..14ada9d 100644
      this.writing = undefined;
      try {
 diff --git a/desktop/src/tray.ts b/desktop/src/tray.ts
-index 660bb17..f94a75f 100644
+index 660bb17..24d98ce 100644
 --- a/desktop/src/tray.ts
 +++ b/desktop/src/tray.ts
 @@ -26,6 +26,10 @@ export interface DesktopSettings {
@@ -1507,7 +1510,25 @@ index 660bb17..f94a75f 100644
  };
  const TRAY_POPUP_WIDTH = 268;
  const TRAY_POPUP_DEFAULT_HEIGHT = 290;
-@@ -568,6 +574,8 @@ export async function setUpTray(
+@@ -475,11 +481,16 @@ function ensureTrayPopup(): BrowserWindow {
+     trayPopupReady = false;
+   });
+ 
+-  void popup.loadFile(join(__dirname, 'tray.html'));
++  void popup.loadFile(join(__dirname, 'tray.html'), { query: { language: globalThis.BITCHORD_LANGUAGE ?? '' } });
+   trayPopup = popup;
+   return popup;
+ }
+ 
++/** The little window is made again in the new language the next time it opens. */
++export function retranslateTrayPopup(): void {
++  if (trayPopup && !trayPopup.isDestroyed()) trayPopup.destroy();
++}
++
+ function toggleTrayPopup(): void {
+   const popup = ensureTrayPopup();
+   if (popup.isVisible()) {
+@@ -568,6 +579,8 @@ export async function setUpTray(
      current = {
        ...current,
        ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }),

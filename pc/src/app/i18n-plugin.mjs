@@ -192,7 +192,7 @@ export function italianPage(html) {
   const at = html.lastIndexOf('<script');
   const script = html.slice(at).replace(/'([^'\n]+)'/g, (whole, text) => (/^[A-Z]/.test(text) && known(text) ? `tr(${whole})` : whole));
   const start = `<script>
-      const trWords = /^it\\b/i.test(navigator.language) ? ${JSON.stringify(used)} : {};
+      const trWords = /^it\\b/i.test(new URLSearchParams(location.search).get('language') || navigator.language) ? ${JSON.stringify(used)} : {};
       const tr = (text) => trWords[text] ?? text;
       for (const el of document.querySelectorAll('body *')) {
         for (const name of ['title', 'aria-label']) if (el.hasAttribute(name)) el.setAttribute(name, tr(el.getAttribute(name)));
