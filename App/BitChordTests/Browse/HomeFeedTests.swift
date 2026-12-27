@@ -367,8 +367,10 @@ final class HomeFeedTests: XCTestCase {
         navigator.openCardMenu(album)
         XCTAssertEqual(app.router.sheet, .browseActions(try XCTUnwrap(album.shelfBrowseItem)))
         app.router.dismissSheet()
-        navigator.openCardMenu(ShelfItem(title: "Daft Punk", subtitle: "Artist", thumbnailUrl: nil, videoId: nil, browseId: "UCabc"))
-        XCTAssertNil(app.router.sheet, "holding an artist does nothing")
+        let artist = ShelfItem(title: "Daft Punk", subtitle: "Artist", thumbnailUrl: nil, videoId: nil, browseId: "UCabc")
+        navigator.openCardMenu(artist)
+        XCTAssertEqual(app.router.sheet, .browseActions(try XCTUnwrap(artist.shelfBrowseItem)), "an artist can be pinned to Home")
+        app.router.dismissSheet()
         let song = ShelfItem(title: "One More Time", subtitle: "Song • Daft Punk", thumbnailUrl: nil, videoId: "v1", browseId: nil)
         navigator.openCardMenu(song)
         XCTAssertEqual(app.router.sheet, .songActions(try XCTUnwrap(song.shelfSong)))
@@ -397,9 +399,8 @@ extension HomeFeedTests {
     /// the reader was, so opening Home walked the whole continuation chain with the list at the
     /// top. HomeScreen.kt only pages while one of the last three shelves is on screen.
     ///
-    /// The recorded first page is short (four shelves, the tail on screen), so it legitimately
-    /// asks for page two once. That page adds two shelves and pushes the tail below the fold: no
-    /// further request may follow while the reader stays at the top.
+    /// The reader stays at the top. The recorded first page fills the screen by itself, or is one
+    /// page short of it on a taller layout, so page two may be asked for once and never a third.
     func testHomeDoesNotPageWhileTheTailIsOffScreen() async throws {
         let app = makeBrowseTestApp()
         await host(HomeScreen(), app: app, timeout: 5) { Self.continuationRequests() > 0 }
@@ -413,7 +414,7 @@ extension HomeFeedTests {
             let now = Self.continuationRequests()
             if now != seen { seen = now; quietSince = Date() }
         }
-        XCTAssertEqual(Self.continuationRequests(), 1, InnerTubeStub.requests.joined(separator: "\n"))
+        XCTAssertLessThanOrEqual(Self.continuationRequests(), 1, InnerTubeStub.requests.joined(separator: "\n"))
     }
 
     /// With the whole feed on screen (a very tall window), the real shelves' rows appear — so the

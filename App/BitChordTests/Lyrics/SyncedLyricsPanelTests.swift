@@ -576,6 +576,7 @@ final class SyncedLyricsPanelTests: XCTestCase {
         let after = "Back again now"
         let below = [after, "And on we go"]
         var jumps: [String] = []
+        var steps = 0
         // Plays from `from` to `to`, noting a row below the break that moves faster than the
         // page's glide. The limit is per elapsed time, not per runner frame, so a loaded runner
         // does not turn one sparse sample into a false jump.
@@ -584,11 +585,12 @@ final class SyncedLyricsPanelTests: XCTestCase {
             var last: (tops: [CGFloat], at: Date)?
             while clock.positionMs < to {
                 RunLoop.main.run(until: Date().addingTimeInterval(0.008))
-                // A row's layer seen before its first commit reads as the window's origin: skipped.
-                let tops = below.compactMap { host.lyricsVoice($0)?.drawnTopInWindow }.filter { abs($0) > 0.5 }
+                // A row whose layers aren't on screen yet has no place in the window to measure.
+                let tops = below.compactMap { host.lyricsVoice($0) }.filter(\.isDrawnInWindow).map(\.drawnTopInWindow)
                 let now = Date()
                 guard tops.count == below.count else { last = nil; continue }
                 if let last {
+                    steps += 1
                     let maximumTravel = CGFloat(1_400 * now.timeIntervalSince(last.at) + 8)
                     for ((text, was), top) in zip(zip(below, last.tops), tops) where abs(top - was) > maximumTravel {
                         jumps.append("\(text) \(Int(was - 120)) to \(Int(top - 120)) at \(clock.positionMs) ms")
@@ -601,6 +603,7 @@ final class SyncedLyricsPanelTests: XCTestCase {
         uiSnapshot(host, "lyrics-break-open")
         play(from: 6_900, to: 8_300)    // and off it, onto the line after it
         clock.report(positionMs: 8_300, isPlaying: false)
+        XCTAssertGreaterThan(steps, 20, "the rows were on screen to be measured")
         XCTAssertEqual(jumps, [], "the rows below the dots moved with the page, not in one frame")
 
         var rested = 0

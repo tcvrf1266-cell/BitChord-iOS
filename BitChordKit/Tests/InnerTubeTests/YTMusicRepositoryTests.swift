@@ -91,7 +91,7 @@ final class YTMusicRepositoryTests: XCTestCase {
         XCTAssertEqual(YTMusicRepository.homeSupplementBrowseIds, ["FEmusic_new_releases", "FEmusic_explore"])
         try stub.onBrowse("FEmusic_new_releases", fixture: "new_releases.json")
         let shelves = try await repository.homeSupplement(browseId: "FEmusic_new_releases")
-        XCTAssertEqual(shelves.map(\.title), ["Albums & singles"])
+        XCTAssertEqual(shelves.map(\.title), ["Albums & singles", "Music videos"])
     }
 
     func testQuickPicksPreferTheQuickPicksShelfAndSkipExcludedTracks() async throws {

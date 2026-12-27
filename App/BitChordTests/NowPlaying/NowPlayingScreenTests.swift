@@ -5,6 +5,12 @@ import SwiftUI
 import XCTest
 @testable import BitChord
 
+/// Where the player was (0 on the mini player, 1 open) as its cover was told to go.
+@MainActor
+private final class CoverGone {
+    var fraction: CGFloat?
+}
+
 /// PORTING.md 2.3 "Now Playing screen" — done: the user can scrub, skip, and open the lyrics and
 /// queue panels.
 @MainActor
@@ -307,6 +313,14 @@ final class NowPlayingScreenTests: XCTestCase {
         let handle = try await openPlayersHandle(host: host, router: app.router)
         let rest = handle.accessibilityFrame.minY
 
+        // Read as the cover is told to go, not off the last frame sampled before it: a loaded runner
+        // skips frames, and the last one it saw could be anywhere on the way down.
+        let dock = app.router.nowPlaying
+        let gone = CoverGone()
+        withObservationTracking { _ = dock.isPresented } onChange: {
+            MainActor.assumeIsolated { gone.fraction = dock.fraction }
+        }
+
         XCTAssertTrue(handle.accessibilityActivate())
         var coverSlid: CGFloat = 0
         var animatedDismissal = false
@@ -332,7 +346,7 @@ final class NowPlayingScreenTests: XCTestCase {
         XCTAssertFalse(app.router.nowPlaying.isPresented)
         XCTAssertEqual(coverSlid, 0, accuracy: 0.5, "the cover slid on its own instead of the player carrying on")
         XCTAssertFalse(animatedDismissal, "the cover went with an animation of its own")
-        XCTAssertGreaterThanOrEqual(lastWhileUp - rest, window.bounds.height - 1, "the cover went while the player was still on the window")
+        XCTAssertEqual(gone.fraction, 0, "the cover went while the player was still on the window")
         XCTAssertFalse(movedBackUp, "the player moved back up on its way off")
         let frame = try XCTUnwrap(midway, "the player never got a third of the way down while it was up")
         // Above the player: the tabs, under a scrim that has thinned, not the player's dark floor.

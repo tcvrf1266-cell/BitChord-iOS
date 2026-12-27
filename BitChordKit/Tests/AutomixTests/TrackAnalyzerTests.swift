@@ -8,6 +8,9 @@ final class TrackAnalyzerTests: XCTestCase {
 
     override func setUpWithError() throws {
         directory = try SyntheticAudio.temporaryDirectory(for: self)
+        // Whole passes over 90 s of audio took up to 60 s on a loaded runner; past the default
+        // allowance the whole bundle is killed and started again.
+        executionTimeAllowance = 180
     }
 
     /// A drum track written to disk as stereo (22.05 kHz unless asked otherwise: generating the

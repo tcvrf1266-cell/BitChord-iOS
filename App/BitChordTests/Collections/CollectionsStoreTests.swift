@@ -113,7 +113,7 @@ final class AlbumPlaylistPageTests: XCTestCase {
         model.settings.animatedCanvas = true
 
         _ = await host(AlbumPlaylistScreen(browseId: CollectionsFixtures.albumId, seed: nil), model: model)
-        XCTAssertEqual(service.albumCanvasRequests.last, "Discovery|Daft Punk")
+        await waitUntil("the album asks for its canvas") { service.albumCanvasRequests.last == "Discovery|Daft Punk" }
         XCTAssertFalse(service.albumCanvasRequests.contains { $0.hasPrefix("|") || $0.hasSuffix("|") },
                        "never asked before the title and credit are known")
 
@@ -761,11 +761,12 @@ final class PlaylistManagementTests: XCTestCase {
     }
 
     /// Pinning is on the device only, in pin order, and refused past five rather than evicting.
-    func testPinningIsCappedAtFive() {
+    func testPinningIsCapped() {
         let settings = makeTestSettings()
-        for index in 1...5 { XCTAssertTrue(settings.togglePinnedPlaylist("VL\(index)")) }
-        XCTAssertFalse(settings.togglePinnedPlaylist("VL6"))
-        XCTAssertEqual(settings.pinnedPlaylists, ["VL1", "VL2", "VL3", "VL4", "VL5"])
+        let cap = AppSettings.maxPinnedPlaylists
+        for index in 1...cap { XCTAssertTrue(settings.togglePinnedPlaylist("VL\(index)")) }
+        XCTAssertFalse(settings.togglePinnedPlaylist("VL\(cap + 1)"))
+        XCTAssertEqual(settings.pinnedPlaylists, (1...cap).map { "VL\($0)" })
         XCTAssertFalse(settings.togglePinnedPlaylist("VL1"))
         XCTAssertEqual(settings.pinnedPlaylists.first, "VL2")
     }
