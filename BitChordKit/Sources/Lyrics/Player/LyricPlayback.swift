@@ -145,15 +145,15 @@ public enum LyricsOffset {
         Float(offsetMs - minMs) / Float(maxMs - minMs)
     }
 
-    /// The offset for a slider position, snapped to `stepMs` (Kotlin's `roundToInt`, which
+    /// The offset for a slider position, snapped to `step` (Kotlin's `roundToInt`, which
     /// rounds halves up).
-    public static func offset(forFraction fraction: Float) -> Int {
+    public static func offset(forFraction fraction: Float, step: Int = stepMs) -> Int {
         let raw = Float(minMs) + kClamp(fraction, 0, 1) * Float(maxMs - minMs)
-        return Int((raw / Float(stepMs) + 0.5).rounded(.down)) * stepMs
+        return Int((raw / Float(step) + 0.5).rounded(.down)) * step
     }
 
     /// "+0.5 s", "−1.2 s": the sheet's readout, with the sign always shown.
-    public static func formatted(_ offsetMs: Int, locale: Locale = .current) -> String {
-        String(format: "%+.1f s", locale: locale, Double(Float(offsetMs) / 1_000))
+    public static func formatted(_ offsetMs: Int, decimals: Int = 1, locale: Locale = .current) -> String {
+        String(format: "%+.\(decimals)f s", locale: locale, Double(Float(offsetMs) / 1_000))
     }
 }

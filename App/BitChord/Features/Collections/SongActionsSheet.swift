@@ -316,6 +316,16 @@ struct SongActionsSheet: View {
                 HiddenSongs.shared.hide(song)
                 player.notice = QueueNotice(message: song.isVideo ? L10n.videoHidden : L10n.songHidden, symbol: "eye.slash")
             }
+            // Only out of what the app suggests, on every device of the profile (same list to undo).
+            if let artist = nonEmpty(song.primaryArtist) {
+                let muted = MutedArtistsStore.shared.artists.contains(name: artist, artistId: artistId)
+                SheetActionRow(symbol: muted ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.minus",
+                               label: muted ? L10n.unmuteArtist : L10n.muteArtist,
+                               accent: palette.accentColor, identifier: "songActions.muteArtist") {
+                    close()
+                    MutedArtistsStore.shared.toggle(name: artist, artistId: artistId, thumbnailUrl: nil, player: player)
+                }
+            }
         }
         if fromPlayer {
             SheetDivider(color: palette.dividerColor, vertical: 6)

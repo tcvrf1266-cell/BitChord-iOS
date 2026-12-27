@@ -78,7 +78,8 @@ public enum LyricTiming {
 
     /// `spans` together with the same lines moved by `shift`: covers the voice wherever it is.
     public static func widened(_ spans: [LoopMix.Span], by shift: Double) -> [LoopMix.Span] {
-        spans + spans.map { LoopMix.Span(start: $0.start + shift, end: $0.end + shift, certainUntil: $0.certainUntil + shift) }
+        guard shift != 0 else { return spans }
+        return spans + spans.map { LoopMix.Span(start: $0.start + shift, end: $0.end + shift, certainUntil: $0.certainUntil + shift) }
     }
 
     /// `spans` moved by `seconds` (the listener's own lyrics offset).

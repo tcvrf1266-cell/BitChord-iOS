@@ -269,5 +269,6 @@ final class LyricTimingTests: XCTestCase {
         let widened = LyricTiming.widened(lines(early: 1), by: 1)
         XCTAssertEqual(widened.count, 10)
         XCTAssertEqual(widened[5].start, lines(early: 1)[0].start + 1, accuracy: 1e-9)
+        XCTAssertEqual(LyricTiming.widened(lines(early: 1), by: 0).count, 5, "no delay, nothing to add")
     }
 }
