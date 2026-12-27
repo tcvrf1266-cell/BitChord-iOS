@@ -550,6 +550,22 @@ public enum InnerTubeParser {
         return order.compactMap { byId[$0] }
     }
 
+    /// The account's listening history as YouTube Music files it: a shelf per day ("Today",
+    /// "Yesterday", "Last week"…, named in the language the request asked for), newest first.
+    ///
+    /// A song is listed once in each day it was played on, not once in all: looking for what was on
+    /// last night, it must be there even if it was played again today. Rows outside any shelf come
+    /// as one day without a name, so a page laid out differently still lists its songs.
+    static func parseHistory(_ root: InnerTubeJSON) -> [HistoryDay] {
+        let days = collectRenderers(root, "musicShelfRenderer").compactMap { shelf -> HistoryDay? in
+            let songs = collectSongsDeep(shelf)
+            return songs.isEmpty ? nil : HistoryDay(title: shelf.o("title").runs(), songs: songs)
+        }
+        if !days.isEmpty { return days }
+        let songs = collectSongsDeep(root)
+        return songs.isEmpty ? [] : [HistoryDay(title: "", songs: songs)]
+    }
+
     /// The show a podcast page lists episodes for, off its own header, or nil on a page that lists
     /// no episodes (Android 1.10).
     ///

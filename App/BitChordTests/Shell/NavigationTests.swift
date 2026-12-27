@@ -168,7 +168,7 @@ final class TabNavigationTests: XCTestCase {
         for route in routes { _ = RouteDestination(route: route).body }
         let song = Song(videoId: "v", title: "t", artist: "a")
         let item = BrowseItem(browseId: "MPREb", title: "t", subtitle: "s", thumbnailUrl: nil, type: .album)
-        let sheets: [AppSheet] = [.songActions(song), .browseActions(item), .playlistPicker([song]), .downloadManager, .lyricsSources,
+        let sheets: [AppSheet] = [.songActions(song), .browseActions(item), .playlistPicker([song]), .saveAsPlaylist([song]), .downloadManager, .lyricsSources,
                                   .lyricsProvider, .lyricsOffset, .translationLanguage, .profileSwitcher, .googleSignIn,
                                   .partyInvite(code: "ABC234", server: nil)]
         for sheet in sheets { _ = SheetDestination(sheet: sheet).body }

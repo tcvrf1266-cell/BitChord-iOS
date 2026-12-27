@@ -64,8 +64,10 @@ final class CollectionsDemoService: CollectionsService {
         }
     }
 
-    func history() async throws -> [Song] {
-        try await repository.search(query: "Daft Punk", filter: .songs).compactMap(\.song)
+    func historyDays() async throws -> [HistoryDay] {
+        let songs = try await repository.search(query: "Daft Punk", filter: .songs).compactMap(\.song)
+        return [HistoryDay(title: "Today", songs: Array(songs.prefix(6))), HistoryDay(title: "Yesterday", songs: Array(songs.dropFirst(6)))]
+            .filter { !$0.songs.isEmpty }
     }
 
     func browseSongs(_ browseId: String) async throws -> YTMusicRepository.SongPage {
@@ -106,7 +108,7 @@ final class CollectionsDemoService: CollectionsService {
     func replayCards() async -> (cards: [ReplayHeroCard], memberSince: String?) {
         // `-collectionsDemoNoReplay`: a listener with nothing to show yet, so the banner is drawn.
         if ProcessInfo.processInfo.arguments.contains("-collectionsDemoNoReplay") { return ([], nil) }
-        let songs = (try? await history()) ?? []
+        let songs = (try? await historyDays())?.flatMap(\.songs) ?? []
         guard let top = songs.first else { return ([], nil) }
         return ([
             ReplayHeroCard(label: L10n.minutesListened, value: "5,231", detail: "1,204 plays · 2026", artworkUrl: top.thumbnailUrl, page: .minutes),

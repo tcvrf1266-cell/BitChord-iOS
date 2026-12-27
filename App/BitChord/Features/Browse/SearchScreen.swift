@@ -24,6 +24,8 @@ struct SearchScreen: View {
     @State private var search = SearchModel()
     @State private var pendingPlay: String?
     @FocusState private var fieldFocused: Bool
+    /// The recent searches just cleared, while they can still be put back.
+    @State private var cleared: [SearchHistoryEntity] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -50,6 +52,7 @@ struct SearchScreen: View {
                 // swap, so neither does this.
                 .onChange(of: search.scrollResetTrigger) { _, _ in proxy.scrollTo(Self.topAnchor, anchor: .top) }
             }
+            .overlay(alignment: .bottom) { clearedNotice }
         }
         // Search has no big in-list heading to hand its title to — the field takes that space —
         // so the bar's title is always up, as on Android.
@@ -174,7 +177,7 @@ struct SearchScreen: View {
                     .font(BrowseFont.headline)
                     .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button(L10n.clear) { history.clear() }
+                Button(L10n.clear, action: clearRecent)
                     .font(BrowseFont.title)
                     .buttonStyle(.borderless)
                     .accessibilityIdentifier("search.clearHistory")
@@ -248,7 +251,40 @@ struct SearchScreen: View {
         }
     }
 
+    @ViewBuilder
+    private var clearedNotice: some View {
+        if !cleared.isEmpty {
+            QueueUndoNotice(message: L10n.recentSearchesCleared, identifier: "search.undoClear") {
+                Haptics.shared.play(.tap)
+                withAnimation(.easeOut(duration: 0.2)) {
+                    history.restore(cleared)
+                    cleared = []
+                }
+            }
+            .frame(maxWidth: 520)
+            .padding(.horizontal, BrowseMetrics.gutter)
+            .padding(.bottom, 10)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .task {
+                // The offer lapses after a moment, like the queue's.
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.25)) { cleared = [] }
+            }
+        }
+    }
+
     // MARK: - Actions
+
+    /// One tap clears them all, so it can be taken back.
+    private func clearRecent() {
+        let entries = history.recent
+        withAnimation(.easeOut(duration: 0.2)) {
+            history.clear()
+            cleared = entries
+        }
+        AccessibilityNotification.Announcement(L10n.recentSearchesCleared).post()
+    }
 
     /// The cover a result row draws; the top result is its own card.
     private static func cover(_ row: SearchResult) -> [String?] {
