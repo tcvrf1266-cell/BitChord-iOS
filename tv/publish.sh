@@ -29,7 +29,10 @@ old=$(gh release view "$tag" --json assets --jq '.assets[].name' | grep -E '^Bit
 plus="BitChordPlusTV-v$version.apk"
 for copy in BitChordTV.apk "$plus" BitChordPlusTV.apk; do cp "$work/$name" "$work/$copy"; done
 gh release upload "$tag" "$work/$name" "$work/BitChordTV.apk" "$work/$plus" "$work/BitChordPlusTV.apk" --clobber
-gh release edit "$tag" --title "BitChord per TV" --notes-file "$here/release-notes.md"
+# Its notes link to the source it was built from.
+source=$("$here/../scripts/tag-version.sh" "tv-v$version")
+sed -E "s#/(tree|blob)/main/#/\1/$source/#g" "$here/release-notes.md" > "$work/notes.md"
+gh release edit "$tag" --title "BitChord per TV" --notes-file "$work/notes.md"
 for asset in $old; do
   case $asset in "$name"|"$plus") ;; *) gh release delete-asset "$tag" "$asset" --yes ;; esac
 done

@@ -5,16 +5,18 @@ name: TV
 # the version is a new one, `publish` signs the APK again with our key and puts it on the `tv`
 # release, where the TVs download it and look for updates.
 on:
+  workflow_dispatch:
   push:
-    # Published from this branch alone, so the others don't take a machine or put a build out.
-    branches: [claude/project-thread-lsvf86]
+    # Published from main alone. Any other branch is built and photographed only when started by hand.
+    branches: [main]
     paths:
       - 'tv/**'
       - '.github/workflows/tv.yml'
 
 concurrency:
   group: tv-${{ github.ref }}
-  cancel-in-progress: true
+  # On main it could stop halfway through a release.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -111,7 +113,7 @@ jobs:
   # The key is in the repository's secrets, and only this job, which builds nothing, can read it.
   publish:
     needs: screens
-    if: github.ref == 'refs/heads/claude/project-thread-lsvf86'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

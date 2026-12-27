@@ -7,8 +7,8 @@
 name: Tests
 
 on:
-  push:
-    branches: [main]
+  # Not at each merge into main: that run takes a Mac for 90 minutes. There kit-tests.yml runs, and
+  # this whole plan is started by hand before a release.
   # Only for what the tests cover, and not while a pull request is a draft (see the job's `if`):
   # of 218 runs started by pull requests in December 2026 none finished green, 154 were cancelled
   # by the next push, and the five Macs were busy with them. Drafts get kit-tests.yml, on Linux,

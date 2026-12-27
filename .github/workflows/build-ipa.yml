@@ -208,6 +208,7 @@ jobs:
           gh release upload "$TAG" build/BitChord-full.ipa build/BitChord-lite.ipa build/source.json --clobber
           echo "Source: $BASE/source.json"
           echo "IPA: $BASE/BitChord-full.ipa"
+          scripts/tag-version.sh "ios-$VERSION.$RUN"
 
   # As in tests.yml: a build no Mac took ends by itself after 15 minutes. With `tries` left it is
   # queued again: only then, never after a failure of its own or a cancellation.

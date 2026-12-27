@@ -3,16 +3,18 @@ name: PC
 # Builds our app for Windows (pc/README.md), installs it on GitHub's own Windows, opens every page
 # with pictures, and puts the installer on the `pc` release, where the app looks for its updates.
 on:
+  workflow_dispatch:
   push:
-    # Published from this branch alone, so the others don't take a machine or put a build out.
-    branches: [claude/project-thread-lsvf86]
+    # Published from main alone. Any other branch is built and photographed only when started by hand.
+    branches: [main]
     paths:
       - 'pc/**'
       - '.github/workflows/pc.yml'
 
 concurrency:
   group: pc-${{ github.ref }}
-  cancel-in-progress: true
+  # On main it could stop halfway through a release.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -93,7 +95,7 @@ jobs:
 
   publish:
     needs: windows
-    if: github.ref == 'refs/heads/claude/project-thread-lsvf86'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

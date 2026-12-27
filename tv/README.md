@@ -30,7 +30,10 @@ APK is signed with the debug key and can't update an installed copy.
 
 ## Publish
 
-The TV workflow does it by itself: raise `versionCode` and `versionName` in the last patch (`tv/build.gradle.kts`) and push.
+The TV workflow does it by itself: raise `versionCode` and `versionName` in the last patch (`tv/build.gradle.kts`) and
+merge into `main`. Any merge that leaves the number alone is built and tested, and publishes nothing.
+To try a branch, start the workflow on it by hand: it never publishes from there. Each version leaves
+a tag, `tv-v2.0.21`, on the commit it was built from.
 The version is 2.0.x like on every device: the third number is this app's own.
 It needs the secrets `TV_KEYSTORE` (the keystore in base64) and `TV_KEYSTORE_PASSWORD`; without them
 it builds and tests, and publishes nothing. `publish.sh` names the certificate it expects: the
