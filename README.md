@@ -152,7 +152,7 @@ The scripts in `scripts/` wrap the common builds. They can be run from any direc
 ```sh
 scripts/kit-test.sh                      # BitChordKit tests on the Mac, no simulator
 scripts/kit-test.sh --filter LyricsTests # one module's tests
-scripts/linux-tests/run.py               # most BitChordKit tests on Linux, in half a minute
+scripts/linux-tests/run.py               # most BitChordKit tests on Linux, in a minute
 scripts/kit-build-ios.sh                 # compile BitChordKit for the iOS Simulator
 scripts/app-build.sh                     # compile the app, extensions and test bundles
 scripts/sim-test.sh                      # run the BitChord test plan on the "iPhone 16" simulator

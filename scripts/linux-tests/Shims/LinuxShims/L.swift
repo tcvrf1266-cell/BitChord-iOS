@@ -31,3 +31,9 @@ extension URLSession {
         return (AsyncBytes(data: data, task: dataTask(with: request)), response)
     }
 }
+/// Darwin's clock in one call, for the one clock asked of it (the monotonic one).
+public func clock_gettime_nsec_np(_ clock: clockid_t) -> UInt64 {
+    var time = timespec()
+    clock_gettime(clock, &time)
+    return UInt64(time.tv_sec) * 1_000_000_000 + UInt64(time.tv_nsec)
+}

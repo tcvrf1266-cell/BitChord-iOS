@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds the parts of BitChordKit that need no Apple framework on Linux and runs their tests.
 
-    scripts/linux-tests/run.py                                    # everything (about 25 s once built)
+    scripts/linux-tests/run.py                                    # everything (about a minute once built)
     scripts/linux-tests/run.py Lyrics                             # one module
     scripts/linux-tests/run.py SourcesTests.AddonSourceTests      # one class
     scripts/linux-tests/run.py --build | --no-build               # only one half
@@ -27,7 +27,7 @@ KIT = os.path.join(HERE, "..", "..", "BitChordKit")
 WORK = os.environ.get("KIT_WORK", os.path.join(HERE, "..", "..", ".derived-linux"))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
-from config import CUT_TESTS, FROM_LINE, MODULES, REPLACE, SKIP_FILES, SKIP_TESTS  # noqa: E402
+from config import CUT_TESTS, FROM_LINE, MODULES, REPLACE, SKIP_FILES, SKIP_TESTS, UP_TO_LINE  # noqa: E402
 
 
 # --- preparing the sources ---------------------------------------------------------------------
@@ -60,6 +60,8 @@ def prepared(path, relative, tests):
     name, text = os.path.basename(path), data.decode()
     if relative in FROM_LINE:
         text = "import Foundation\n" + text[text.index(FROM_LINE[relative]):]
+    if relative in UP_TO_LINE:
+        text = "import Foundation\n" + re.sub(r"(?m)^import .*$", "", text[:text.index(UP_TO_LINE[relative])])
     for test in CUT_TESTS.get(name, ()):
         text, cut = re.subn(rf"(?ms)^    func {test}\(\).*?^    }}\n", "", text)
         if not cut:
