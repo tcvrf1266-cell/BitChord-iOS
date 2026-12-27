@@ -177,7 +177,7 @@ struct QueuePanel: View {
                 .accessibilityLabel(L10n.queueCloseSelection)
             } else {
                 let savable = Self.savableSongs(player.songs)
-                if model.accounts.isSignedIn, !savable.isEmpty {
+                if CollectionsStore.shared(for: model).service.isSignedIn, !savable.isEmpty {
                     Button {
                         Haptics.shared.play(.tap)
                         model.router.present(.saveAsPlaylist(savable))

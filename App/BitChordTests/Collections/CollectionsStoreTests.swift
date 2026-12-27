@@ -49,7 +49,7 @@ final class AlbumPlaylistPageTests: XCTestCase {
         await waitUntil("the selection panel is up") { host.view.renderedLabels.contains(L10n.queueSelectAll) }
         XCTAssertNil(store.selectionRequest)
         for title in ["Digital Love", "One More Time"] {
-            let row = try XCTUnwrap(host.view.accessibleControls(identifier: "songRow").first { $0.accessibilityLabel?.contains(title) == true })
+            let row = try XCTUnwrap(host.view.element(labelContaining: title), "\(title) is not on screen: \(host.view.renderedLabels)")
             XCTAssertTrue(row.accessibilityActivate())
         }
         await waitUntil("two are picked") { host.view.renderedLabels.contains(L10n.queueSelectedCount(2)) }
