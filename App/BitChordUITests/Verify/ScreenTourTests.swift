@@ -70,9 +70,7 @@ final class ScreenTourTests: XCTestCase {
             app.swipeUp()
             settle(1)
             capture(app, "22-song-menu-below")
-            app.swipeDown(velocity: .fast)
-            app.swipeDown(velocity: .fast)
-            settle(1)
+            pullDownSheet(app, "sheet.songActions")
         }
         for (filter, name) in [("ALBUMS", "23-album"), ("ARTISTS", "25-artist")] {
             let pill = element(app, "search.filter.\(filter)")
@@ -86,31 +84,20 @@ final class ScreenTourTests: XCTestCase {
             app.swipeUp()
             settle(1)
             capture(app, name + "-below")
-            if name == "23-album" { captureSelection(app) }
             app.navigationBars.buttons.element(boundBy: 0).tap()
             settle(1)
         }
     }
 
-    /// The page's menu, and two of its songs picked.
-    private func captureSelection(_ app: XCUIApplication) {
-        app.swipeDown(velocity: .fast)
-        settle(1)
-        let more = element(app, "detail.more")
-        guard more.waitForExistence(timeout: 5), more.isHittable else { return }
-        more.tap()
-        settle(2)
-        capture(app, "24-album-menu")
-        let select = element(app, "browseActions.select")
-        guard select.waitForExistence(timeout: 5) else { return }
-        select.tap()
-        settle(2)
-        app.swipeUp()
-        settle(1)
-        let rows = app.descendants(matching: .any).matching(identifier: "songRow").allElementsBoundByIndex.filter(\.isHittable)
-        rows.prefix(2).forEach { $0.tap() }
-        settle(1)
-        capture(app, "24-album-selection")
+    /// Closes a sheet by its grabber, however far it was pulled up: a swipe over its rows only
+    /// scrolls them.
+    private func pullDownSheet(_ app: XCUIApplication, _ identifier: String) {
+        let sheet = element(app, identifier)
+        for _ in 0..<3 where sheet.exists {
+            let top = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
+            top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+            settle(1)
+        }
     }
 
     /// The history under its days and searched, and the recent searches cleared by one tap.
