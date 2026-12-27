@@ -48,17 +48,21 @@ done; echo "language: $(tr -d '\r' < "$out/language.txt" | tr '\n' ' ')"
 shot benvenuto 10; down; down; shot benvenuto-giu; ok
 shot home 12
 steps='DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT'
-fresh; back; key $steps DPAD_CENTER; sleep 3; down; key DPAD_RIGHT; shot cerca-fonti; up; ok; adb shell input text queen; shot cerca-scritto 4
-# The arrows type on a keyboard that is on the screen: it goes away first.
-adb shell dumpsys input_method | grep -q 'mInputShown=true' && back
-down; shot cerca-suggerimenti; up; ok; key ENTER; shot cerca-risultati 8; down; shot cerca-risultati-giu; down; down; shot cerca-risultati-giu-2
-hold; shot cerca-menu 2; back; ok; shot cerca-aperto 5; back; shot cerca-indietro 2; part ricerca
-
-where() { echo "$1: $(adb shell dumpsys window | grep mCurrentFocus | tr -d '\r') $(adb shell dumpsys input | grep -A3 FocusedWindows | tr -d '\r' | tr '\n' ' ')"; }
-fresh; shot prima; back; where back; shot indietro; up; where up; shot mini-lettore; ok; shot lettore 4; where ok; up; shot su; key DPAD_RIGHT; shot destra; ok; shot ok 3; back; shot indietro-2; where fine
-fresh; back; sleep 3; up; shot mini-lento 3; ok; shot lettore-lento 5; where lento
-fresh; back; key DPAD_RIGHT; shot destra-prima; up; shot su-dopo 2; ok; shot lettore-dopo 5; where dopo
-adb shell settings list global | grep -i 'anim\|media' ; adb shell getprop ro.product.model
+ime() { adb shell settings get secure default_input_method | tr -d '\r' | cut -d/ -f1; }
+note() { adb shell "log -t System.out 'TRACE ==== $1'"; echo "$1 $(adb shell dumpsys input_method | grep -E 'mInputShown|mCurMethodId|mCurClient=|inputType=|mShowImeWithHard' | tr -d '\r' | tr -s ' ' | sort -u | tr '\n' ' ')"; }
+echo "keyboard app: $(ime)"
+walk() { note "$1"; back; up; shot "$1-mini"; ok; shot "$1-lettore" 4; note "$1-fine"; }
+fresh; back; key $steps DPAD_CENTER; sleep 3; ok; adb shell input text queen; sleep 4; shot scritto; note scritto; adb shell dumpsys input_method | grep -q "mInputShown=true" && back; key ENTER; sleep 6; down; down; down; ok; sleep 4; shot suona
+fresh; walk chiusa
+fresh; back; key $steps DPAD_CENTER; sleep 3; ok; adb shell input text queen; sleep 4; shot scritto; note scritto; adb shell dumpsys input_method | grep -q "mInputShown=true" && back; key ENTER; sleep 6; down; down; down; ok; sleep 4; shot suona
+key HOME; sleep 4; launch; sleep 5; walk casa
+fresh; back; key $steps DPAD_CENTER; sleep 3; ok; adb shell input text queen; sleep 4; shot scritto; note scritto; adb shell dumpsys input_method | grep -q "mInputShown=true" && back; key ENTER; sleep 6; down; down; down; ok; sleep 4; shot suona
+adb shell am force-stop "$(ime)"; fresh; walk tastiera-chiusa
+adb shell settings put secure show_ime_with_hard_keyboard 1
+fresh; back; key $steps DPAD_CENTER; sleep 3; ok; adb shell input text queen; sleep 4; shot scritto; note scritto; adb shell dumpsys input_method | grep -q "mInputShown=true" && back; key ENTER; sleep 6; down; down; down; ok; sleep 4; shot suona
+fresh; walk tastiera-vista
+fresh; back; key $steps DPAD_CENTER; sleep 3; ok; adb shell input text queen; sleep 4; shot scritto; note scritto; adb shell dumpsys input_method | grep -q "mInputShown=true" && back; key ENTER; sleep 6; down; down; down; ok; sleep 4; shot suona
+key HOME; sleep 4; launch; sleep 5; walk tastiera-vista-casa
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
 adb shell pidof "$id" && echo "still running" || echo "NOT RUNNING"
 # Before Android 10 the app has itself compiled straight after an update, then ends (TvCompile): the same APK over itself is one.
