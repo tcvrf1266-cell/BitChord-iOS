@@ -117151,7 +117151,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scrive un segno nel log diagnostico in questo momento, con il brano e il punto in riproduzione, così il problema si ritrova nel log."
+            "value" : "Scrive un segno nel registro diagnostico in questo momento, con il brano e il punto in riproduzione, così il problema si ritrova nel registro."
           }
         }
       }
@@ -120373,7 +120373,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Parte migliore, statistiche, log diagnostico"
+            "value" : "Parte migliore, statistiche, registro diagnostico"
           }
         }
       }
