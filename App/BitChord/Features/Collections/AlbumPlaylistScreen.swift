@@ -34,6 +34,9 @@ struct AlbumPlaylistScreen: View {
     /// The album's looping clip over the sleeve, when its label published one.
     @State private var canvas: CanvasArtwork?
     @FocusState private var searchFocused: Bool
+    /// The songs being picked, while the page is selecting (the page menu's "Select songs").
+    @State private var selection: SongSelection?
+    @State private var confirmingRemoval = false
 
     private var store: CollectionsStore { CollectionsStore.shared(for: model) }
 
@@ -60,6 +63,11 @@ struct AlbumPlaylistScreen: View {
             .environment(\.colorScheme, palette.background.luminance < 0.5 ? .dark : .light)
         }
         .modifier(DetailBar(state: bar, title: page.title))
+        .onChange(of: store.selectionRequest) { _, requested in
+            guard requested == browseId else { return }
+            store.selectionRequest = nil
+            withAnimation(.easeOut(duration: 0.2)) { selection = SongSelection() }
+        }
         .navigationBarTitleDisplayMode(.inline)
         .task(id: store.service.listenerKey) {
             let listener = store.service.listenerKey
@@ -128,8 +136,9 @@ struct AlbumPlaylistScreen: View {
                 }
                 }
                 .padding(.bottom, detailBottomInset(bottomInset: bottomInset, isPlaying: player.currentSong != nil,
-                                                    clearance: accessoryClearance))
+                                                    clearance: accessoryClearance) + (selection == nil ? 0 : Self.selectionPanelRoom))
             }
+            .overlay(alignment: .bottom) { selectionPanel(rows: tracks.rows, page: page, palette: palette) }
             .ignoresSafeArea(edges: .top)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: searching) { _, isSearching in
@@ -270,9 +279,15 @@ struct AlbumPlaylistScreen: View {
                     subtitleColor: palette.onBackgroundVariantColor,
                     titleColor: palette.onBackgroundColor,
                     downloadedTint: downloadedTint,
-                    activeTint: palette.accentColor
+                    activeTint: palette.accentColor,
+                    selection: selection?.contains(song)
                 ) {
-                    player.play(queue, startAt: entry.index, source: source(page))
+                    if selection == nil {
+                        player.play(queue, startAt: entry.index, source: source(page))
+                    } else {
+                        Haptics.shared.play(.select)
+                        selection?.toggle(song)
+                    }
                 } onMore: {
                     openSongMenu(song, page: page)
                 }
@@ -283,6 +298,87 @@ struct AlbumPlaylistScreen: View {
                 if entry.index < queue.count - 1 { RowDivider(color: palette.dividerColor) }
             }
         }
+    }
+
+    // MARK: - Selection
+
+    /// What the panel takes at the foot of the page, so the last rows can scroll clear of it.
+    private static let selectionPanelRoom: CGFloat = 128
+
+    /// How many are picked, all of them at once, and what to do with them. Over the page rather
+    /// than in its list, so it stays in reach however long the playlist is.
+    @ViewBuilder
+    private func selectionPanel(rows: [Song], page: DetailPage, palette: ArtworkPalette) -> some View {
+        if let selection {
+            let picked = selection.songs(in: rows)
+            let editable = store.service.isSignedIn && store.editablePlaylist(browseId) != nil && rows.contains { $0.setVideoId != nil }
+            VStack(spacing: 0) {
+                HStack(spacing: 4) {
+                    Text(L10n.queueSelectedCount(picked.count))
+                        .font(CollectionsType.title)
+                        .contentTransition(.numericText())
+                    Spacer(minLength: 8)
+                    Button(L10n.queueSelectAll) {
+                        Haptics.shared.play(.select)
+                        self.selection = SongSelection(rows)
+                    }
+                    .font(CollectionsType.title)
+                    .buttonStyle(.plain)
+                    .disabled(rows.isEmpty)
+                    .accessibilityIdentifier("selection.all")
+                    Button { endSelection() } label: {
+                        Image(systemName: AppSymbol.close)
+                            .font(.headline)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.queueCloseSelection)
+                    .accessibilityIdentifier("selection.close")
+                }
+                .foregroundStyle(palette.onBackgroundColor)
+                .padding(.leading, 16)
+                .padding(.trailing, 6)
+                .padding(.top, 4)
+                SongSelectionBar(
+                    enabled: !picked.isEmpty,
+                    color: palette.onBackgroundColor,
+                    onPlaylist: store.service.isSignedIn ? { addToPlaylist(picked, page: page) } : nil,
+                    onRemove: editable ? { confirmingRemoval = true } : nil,
+                    onDownload: { download(picked, page: page) }
+                )
+            }
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .frame(maxWidth: 560)
+            .padding(.horizontal, CollectionsMetrics.gutter)
+            .padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .confirmationDialog(L10n.removeSelectionConfirm(L10n.songCountPlural(picked.count)), isPresented: $confirmingRemoval,
+                                titleVisibility: .visible) {
+                Button(L10n.queueSelectionRemove, role: .destructive) { remove(picked) }
+            }
+        }
+    }
+
+    private func endSelection() {
+        withAnimation(.easeOut(duration: 0.2)) { selection = nil }
+    }
+
+    private func addToPlaylist(_ songs: [Song], page: DetailPage) {
+        endSelection()
+        model.router.present(.playlistPicker(songs.map { withAlbum($0, page: page) }))
+    }
+
+    private func download(_ songs: [Song], page: DetailPage) {
+        Haptics.shared.play(.tap)
+        endSelection()
+        store.enqueueDownloads(songs.map { withAlbum($0, page: page) }, nil)
+    }
+
+    private func remove(_ songs: [Song]) {
+        Haptics.shared.play(.tap)
+        endSelection()
+        Task { await store.removeFromPlaylist(browseId, songs: songs) }
     }
 
     // MARK: - Canvas
@@ -353,6 +449,26 @@ struct AlbumPlaylistScreen: View {
         model.router.present(.browseActions(BrowseItem(browseId: browseId, title: page.title, subtitle: page.subtitle,
                                                        thumbnailUrl: page.thumbnailUrl, type: page.type)))
     }
+}
+
+/// The songs picked on an album or playlist page. A playlist can hold a song twice: its entries are
+/// told apart by their own id where YouTube gives one.
+struct SongSelection: Equatable {
+    private var keys: Set<String> = []
+
+    init(_ songs: [Song] = []) { keys = Set(songs.map(Self.key)) }
+
+    private static func key(_ song: Song) -> String { song.setVideoId ?? song.videoId }
+
+    func contains(_ song: Song) -> Bool { keys.contains(Self.key(song)) }
+
+    mutating func toggle(_ song: Song) {
+        if keys.remove(Self.key(song)) == nil { keys.insert(Self.key(song)) }
+    }
+
+    /// The picked ones among `songs`, in the page's order: a row the filter hides, or that left the
+    /// playlist, is not acted on.
+    func songs(in songs: [Song]) -> [Song] { songs.filter(contains) }
 }
 
 /// Whether an album or playlist page has scrolled its header under the bar.

@@ -86,9 +86,31 @@ final class ScreenTourTests: XCTestCase {
             app.swipeUp()
             settle(1)
             capture(app, name + "-below")
+            if name == "23-album" { captureSelection(app) }
             app.navigationBars.buttons.element(boundBy: 0).tap()
             settle(1)
         }
+    }
+
+    /// The page's menu, and two of its songs picked.
+    private func captureSelection(_ app: XCUIApplication) {
+        app.swipeDown(velocity: .fast)
+        settle(1)
+        let more = element(app, "detail.more")
+        guard more.waitForExistence(timeout: 5), more.isHittable else { return }
+        more.tap()
+        settle(2)
+        capture(app, "24-album-menu")
+        let select = element(app, "browseActions.select")
+        guard select.waitForExistence(timeout: 5) else { return }
+        select.tap()
+        settle(2)
+        app.swipeUp()
+        settle(1)
+        let rows = app.descendants(matching: .any).matching(identifier: "songRow").allElementsBoundByIndex.filter(\.isHittable)
+        rows.prefix(2).forEach { $0.tap() }
+        settle(1)
+        capture(app, "24-album-selection")
     }
 
     // MARK: - Settings

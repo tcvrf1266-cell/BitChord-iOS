@@ -159,6 +159,13 @@ struct BrowseActionsSheet: View {
         if remote {
             downloadAllRow
         }
+        // Only from the page itself, which is where the songs are to be picked.
+        if remote, !fromCard, songs.count >= 2 {
+            SheetActionRow(symbol: "checkmark.circle", label: L10n.selectSongs, identifier: "browseActions.select") {
+                close()
+                store.selectionRequest = item.browseId
+            }
+        }
         if fromCard {
             SheetActionRow(symbol: AppSymbol.chevronRight, label: DetailText.openLabel(of: item.type), identifier: "browseActions.open") {
                 close()

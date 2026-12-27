@@ -162880,6 +162880,40 @@
           }
         }
       }
+    },
+    "select_songs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select songs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seleziona brani"
+          }
+        }
+      }
+    },
+    "remove_selection_confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %1$@ from this playlist?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Togliere %1$@ da questa playlist?"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -4023,4 +4023,8 @@ enum L10n {
     static var settingsPageYourDataSubtitle: String { tr("settings_page_your_data_subtitle") }
     /// Best part, statistics, diagnostic log
     static var settingsPageAdvancedSubtitle: String { tr("settings_page_advanced_subtitle") }
+    /// Select songs
+    static var selectSongs: String { tr("select_songs") }
+    /// Remove %1$@ from this playlist?
+    static func removeSelectionConfirm(_ a1: String) -> String { String(format: tr("remove_selection_confirm"), locale: LanguageBundle.locale, a1) }
 }

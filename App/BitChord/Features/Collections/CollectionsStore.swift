@@ -519,14 +519,21 @@ final class CollectionsStore {
     /// Drops `song` from the playlist page it is being read on, taking the row out from under the
     /// reader rather than waiting for a re-fetch.
     func removeFromPlaylist(_ browseId: String, song: Song) async {
-        guard let setVideoId = song.setVideoId, service.isSignedIn else { return }
+        await removeFromPlaylist(browseId, songs: [song])
+    }
+
+    /// Several at once, in one request; a row without its per-entry id is left where it is.
+    func removeFromPlaylist(_ browseId: String, songs: [Song]) async {
+        let entries = songs.compactMap { song in song.setVideoId.map { PlaylistEntryRef(setVideoId: $0, videoId: song.videoId) } }
+        guard !entries.isEmpty, service.isSignedIn else { return }
         let playlistId = browseId.hasPrefix("VL") ? String(browseId.dropFirst(2)) : browseId
         do {
-            try await service.removeFromPlaylist(playlistId: playlistId, entries: [PlaylistEntryRef(setVideoId: setVideoId, videoId: song.videoId)])
+            try await service.removeFromPlaylist(playlistId: playlistId, entries: entries)
             libraryStale = true
+            let removed = Set(entries.map(\.setVideoId))
             updatePage(browseId) { page in
                 guard let songs = page.songs.value else { return }
-                page.songs = .success(songs.filter { $0.setVideoId != setVideoId })
+                page.songs = .success(songs.filter { song in !(song.setVideoId.map(removed.contains) ?? false) })
             }
         } catch is CancellationError {
         } catch {
@@ -951,6 +958,9 @@ final class CollectionsStore {
     /// beside the one that opened it (BrowseTarget's `fromCard = false`). Set just before the page
     /// presents the sheet; a card's long-press never sets it.
     @ObservationIgnored var pageMenuContext: (browseId: String, songs: [Song])?
+
+    /// The page whose More menu asked to pick songs; the page takes it up and clears it.
+    var selectionRequest: String?
 
     /// Hands `action` the release's whole track list (MainActivity's `withBrowseSongs`): the rows
     /// already in hand, or the full listing fetched for a card whose page was never opened. Album
