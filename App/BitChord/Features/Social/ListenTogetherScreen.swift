@@ -72,7 +72,7 @@ struct ListenTogetherPage: View {
                 }
             }
 
-            if !model.inParty, model.signedIn, model.connection == .offline {
+            if !model.inParty, model.connection == .offline {
                 Section {
                     Label(L10n.partyServerDown, systemImage: "icloud.slash")
                         .font(.subheadline)

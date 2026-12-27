@@ -11,7 +11,7 @@ final class ScreenTourTests: XCTestCase {
     override func setUp() {
         super.setUp()
         continueAfterFailure = true
-        executionTimeAllowance = 180
+        executionTimeAllowance = 900
         XCUIDevice.shared.orientation = .portrait
     }
 

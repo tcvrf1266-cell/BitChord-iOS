@@ -183,11 +183,13 @@ jobs:
           fi
           xcrun simctl bootstatus "$SIM_UDID" -b > /dev/null
 
-      # Each test may take 60 s (180 s at most); a failed test is retried once.
+      # Each test may take 60 s (180 s at most; the UI tests 900 s, when they ask for it: on the
+      # Intel Macs one screen can take half a minute); a failed test is retried once.
       - name: Test
         env:
           ONLY: ${{ inputs.only }}
           PLAN: ${{ inputs.plan || 'BitChord' }}
+          MOST_SECONDS: ${{ inputs.plan == 'BitChordE2E' && '900' || '180' }}
           # xcodebuild hands the test process TEST_RUNNER_ variables without the prefix.
           TEST_RUNNER_BITCHORD_LIVE_TESTS: ${{ inputs.live && '1' || '0' }}
         run: |
@@ -201,7 +203,7 @@ jobs:
               -destination "platform=iOS Simulator,id=$SIM_UDID" -destination-timeout 180 \
               -resultBundlePath "$RUNNER_TEMP/BitChord.xcresult" \
               -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
-              -maximum-test-execution-time-allowance 180 \
+              -maximum-test-execution-time-allowance "$MOST_SECONDS" \
               -retry-tests-on-failure -test-iterations 2 \
               -collect-test-diagnostics never \
               | xcbeautify --is-ci --renderer github-actions
