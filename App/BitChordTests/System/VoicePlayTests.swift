@@ -90,6 +90,18 @@ final class VoicePlayTests: XCTestCase {
         XCTAssertEqual(BitChordShortcuts.appShortcuts.count, 3, "play, search, and mark a problem")
     }
 
+    /// Siri takes the phrases of the language it speaks, so the app has to carry them in Italian.
+    func testTheAppCarriesItalianSiriPhrases() throws {
+        let folder = try XCTUnwrap(Bundle.main.url(forResource: "it", withExtension: "lproj"))
+        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("AppShortcuts") }
+        let phrases = files.compactMap { NSDictionary(contentsOf: $0)?.description }.joined()
+        for phrase in ["Riproduci musica con ${applicationName}", "Cerca una canzone su ${applicationName}",
+                       "Segnala un problema su ${applicationName}"] {
+            XCTAssertTrue(phrases.contains(phrase), "\(phrase) is not in \(files.map(\.lastPathComponent)): \(phrases)")
+        }
+    }
+
     func testTheAppShortcutsFailWhenNothingPlays() async {
         SystemIntentBridge.handlerOverride = RecordingIntentHandler.self
         defer { SystemIntentBridge.handlerOverride = nil }

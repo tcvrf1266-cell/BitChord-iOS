@@ -1,16 +1,15 @@
 diff --git a/app/src/pages/SettingsPage.tsx b/app/src/pages/SettingsPage.tsx
-index 4459c9e..9e9c91e 100644
+index 4459c9e..6190437 100644
 --- a/app/src/pages/SettingsPage.tsx
 +++ b/app/src/pages/SettingsPage.tsx
-@@ -1,12 +1,15 @@
+@@ -1,5 +1,5 @@
  import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 -import { ChevronRight, Download, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
 +import { ChevronRight, CloudCog, ListOrdered, Download, FileText, Headphones, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, SlidersHorizontal, Sparkles, User, Users, Video, X } from 'lucide-react';
  import { ensureAddonsLoaded, useAddons } from '@/addons/store';
  import { config } from '@/config';
  import { desktop } from '@/desktop';
-+import { t } from '@/i18n/t';
- import { PageHeader } from '@/components/PageHeader';
+@@ -7,8 +7,11 @@ import { PageHeader } from '@/components/PageHeader';
  import { PrefetchLink } from '@/components/PrefetchLink';
  import { useParty } from '@/party/useParty';
  import { useConnect } from '@/connect/session';
@@ -18,7 +17,10 @@ index 4459c9e..9e9c91e 100644
 +import { openListeningQuiz } from '@/shell/ListeningQuiz';
  import { useSoftwareUpdate } from '@/shell/softwareUpdate';
  import { VersionNotesDialog } from '@/shell/VersionNotesDialog';
++import { answers, wordsOf } from './settingsSearch';
  import { settingsUi } from './settingsStyles';
+ 
+ export function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
 @@ -63,7 +66,8 @@ const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tra
  const DEVELOPER_HREF = 'https://github.com/kushagrasinghx';
  const DESKTOP_DEVELOPER_HREF = 'https://github.com/TeamBitChord/BitChord-PC/graphs/contributors';
@@ -29,26 +31,30 @@ index 4459c9e..9e9c91e 100644
    { label: 'Developer', href: desktop || config.desktop ? DESKTOP_DEVELOPER_HREF : DEVELOPER_HREF },
    { label: 'Discord', href: 'https://discord.gg/pDdKfrdHY6' },
    { label: 'Website', href: 'https://bitchord.kushagrasingh.in/' },
-@@ -77,20 +81,29 @@ export default function SettingsPage() {
+@@ -76,21 +80,29 @@ export default function SettingsPage() {
+   const appVersion = useSoftwareUpdate()?.currentVersion ?? null;
    const [notesOpen, setNotesOpen] = useState(false);
    const [query, setQuery] = useState('');
-   const q = query.trim().toLowerCase();
+-  const q = query.trim().toLowerCase();
 -  const match = (title: string) => !q || title.toLowerCase().includes(q);
-+  const match = (title: string) => !q || title.toLowerCase().includes(q) || t(title).toLowerCase().includes(q);
-   const accountMatch = match('Accounts') || match('Account & Integrations');
+-  const accountMatch = match('Accounts') || match('Account & Integrations');
++  const words = wordsOf(query);
++  const match = (title: string) => answers(title, words);
++  const accountMatch = match('Account & Integrations');
 +  const profile = useProfile((s) => s.view);
 +  const profileMatch = profileOffered(profile) && match('Profile on every device');
    const listenTogetherMatch = match('Listen Together');
-   const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
+-  const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
 -  const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
-+  const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar') || match('Export data') || match('Import data'));
-+  const aiMatch = !!desktop?.ai && (match('AI for playlists') || match('Gemini') || match('OpenRouter'));
-+  const logMatch = config.desktop && match('Diagnostic log');
-   const playbackMatch =
+-  const playbackMatch =
 -    match('Playback') || (config.desktop && (match('Bit-Perfect') || match('Bit Perfect') || match('DAC') || match('WASAPI')));
-+    match('Playback') || match('Loudness normalization') || match('Skip silence') || (config.desktop && (match('Bit-Perfect') || match('Bit Perfect') || match('DAC') || match('WASAPI')));
++  const addonsMatch = config.desktop && match('Addons');
++  const desktopMatch = config.desktop && match('Desktop');
++  const aiMatch = !!desktop?.ai && match('AI for playlists');
++  const logMatch = config.desktop && match('Diagnostic log');
++  const playbackMatch = match('Playback');
 +  // It lives in Playback; a search finds it directly.
-+  const equalizerMatch = !!q && (match('Equalizer') || match('Balance') || match('Headphone correction'));
++  const equalizerMatch = words.length > 0 && match('Equalizer');
    const generalMatch =
 +    equalizerMatch ||
      addonsMatch ||
@@ -64,7 +70,7 @@ index 4459c9e..9e9c91e 100644
  
    return (
      <div className={settingsUi.centered}>
-@@ -123,13 +136,21 @@ export default function SettingsPage() {
+@@ -123,13 +135,21 @@ export default function SettingsPage() {
          </div>
  
          {/* Accounts */}
@@ -87,7 +93,7 @@ index 4459c9e..9e9c91e 100644
                {listenTogetherMatch && (
                  <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'} />
                )}
-@@ -145,6 +166,7 @@ export default function SettingsPage() {
+@@ -145,6 +165,7 @@ export default function SettingsPage() {
              {match('Downloads') && (
                <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value="Offline playback" />
              )}
@@ -95,7 +101,7 @@ index 4459c9e..9e9c91e 100644
              {playbackMatch && (
                <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Autoplay, crossfade, Automix, Karaoke" />
              )}
-@@ -154,9 +176,18 @@ export default function SettingsPage() {
+@@ -154,17 +175,39 @@ export default function SettingsPage() {
              {match('Appearance') && (
                <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title="Appearance" value="Theme and artwork" />
              )}
@@ -114,10 +120,12 @@ index 4459c9e..9e9c91e 100644
            </Card>
          )}
  
-@@ -164,6 +195,19 @@ export default function SettingsPage() {
+-        {q && !anyMatch && (
++        {words.length > 0 && !anyMatch && (
            <p className="py-10 text-center type-body text-secondary">No settings match “{query.trim()}”</p>
          )}
  
+-        {!q && (
 +        {match('Redo the listening quiz') && (
 +          <Card>
 +            <button type="button" className={`${settingsUi.integration} ${settingsUi.linkRow}`} onClick={openListeningQuiz}>
@@ -131,10 +139,11 @@ index 4459c9e..9e9c91e 100644
 +          </Card>
 +        )}
 +
-         {!q && (
++        {!words.length && (
            <footer className="mt-6 mb-2 text-center type-caption-1 leading-[18px] text-secondary">
              <p className="flex flex-wrap items-center justify-center gap-x-2">
-@@ -174,10 +218,10 @@ export default function SettingsPage() {
+               {appVersion ? (
+@@ -174,10 +217,10 @@ export default function SettingsPage() {
                    className="cursor-pointer rounded-xs transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
                    title="What’s new in this version"
                  >
@@ -238,7 +247,7 @@ index c365dd8..1c9bddf 100644
  win:
    target:
 diff --git a/desktop/package.json b/desktop/package.json
-index 11aa54e..2a5655b 100644
+index 11aa54e..4965ac4 100644
 --- a/desktop/package.json
 +++ b/desktop/package.json
 @@ -1,8 +1,9 @@
@@ -248,7 +257,7 @@ index 11aa54e..2a5655b 100644
    "private": true,
 -  "version": "1.12.0",
 -  "description": "BitChord for Windows, macOS and Linux",
-+  "version": "2.0.26",
++  "version": "2.0.27",
 +  "description": "BitChord for Windows and macOS",
    "author": "Kushagra Singh",
    "homepage": "https://bitchord.in",

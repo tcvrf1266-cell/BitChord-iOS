@@ -1804,6 +1804,190 @@ index 7280106..e08536b 100644
    }
    return null;
  }
+diff --git a/app/src/data/match/trackMatcher.ts b/app/src/data/match/trackMatcher.ts
+index 5067d1d..680de23 100644
+--- a/app/src/data/match/trackMatcher.ts
++++ b/app/src/data/match/trackMatcher.ts
+@@ -36,6 +36,10 @@ interface TitleParts {
+   core: string;
+   versions: Set<string>;
+   context: Set<string>;
++  /** Languages the title says it is sung in: "(Spanish Version)" and "(Versione spagnola)" are both `es`. */
++  languages: Set<string>;
++  /** The first of those labels as printed, for the search box. */
++  languageWords: string[];
+ }
+ 
+ // ── Weights ─────────────────────────────────────────────────────────────
+@@ -60,6 +64,7 @@ const BRACKETED = /[([]([^()[\]]*)[)\]]/g;
+ const BRACKETED_TEST = /[([]([^()[\]]*)[)\]]/;
+ const DASH = /\s+[-–—|]+\s+/;
+ const FEATURING = /\b(feat|ft|featuring|with)\b.*/g;
++const PT_BR_FEATURING = /[([]\s*part(?:\.\s+(?!(?:\d|(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|dez|dos|cuatro|siete|ocho|nueve|diez)\b|[a-z]\s*(?:$|[()[\]–—|-])))|\s+(?:esp\.?|especial)\b)(?:(?!\s[-–—|]+\s)[^()[\]])*[)\]]?|\bpart(?:\.\s+(?!(?:\d|(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|dez|dos|cuatro|siete|ocho|nueve|diez)\b|[a-z]\s*(?:$|[()[\]–—|-])))|\s+(?:esp\.?|especial)\b)(?:(?!\s[-–—|]+\s)[^()[\]])*/giu;
+ const WORD_SPLIT = /[\s.·~〜]+/u;
+ const NON_ALNUM = /[^\p{L}\p{N}]/gu;
+ const LATIN = /[a-z0-9]/;
+@@ -87,6 +92,32 @@ const VERSION_WORDS = new Set([
+   '커버', '라이브', '리믹스',
+ ]);
+ const TRAILING_TAKES = new Set(['instrumental', 'karaoke', 'acapella', 'acappella', 'remix', 'rmx', 'nightcore']);
++/** Words a language label may carry besides the language. */
++const LANGUAGE_LABEL_WORDS = new Set([
++  'version', 'versione', 'versao', 'ver', 'in', 'en', 'lingua', 'language', 'edition', 'dubbed', 'audio', 'song',
++]);
++/** Languages as titles name them: in English, in Italian, and in the language itself. */
++const LANGUAGE_NAMES = new Map(Object.entries({
++  italian: 'it', italiano: 'it', italiana: 'it',
++  english: 'en', inglese: 'en', ingles: 'en', inglesa: 'en',
++  spanish: 'es', spagnolo: 'es', spagnola: 'es', espanol: 'es', espanola: 'es', castellano: 'es',
++  french: 'fr', francese: 'fr', francais: 'fr', francaise: 'fr',
++  german: 'de', tedesco: 'de', tedesca: 'de', deutsch: 'de', deutsche: 'de',
++  portuguese: 'pt', portoghese: 'pt', portugues: 'pt', portuguesa: 'pt',
++  arabic: 'ar', arabo: 'ar', araba: 'ar',
++  japanese: 'ja', giapponese: 'ja', korean: 'ko', coreano: 'ko', coreana: 'ko',
++  chinese: 'zh', cinese: 'zh', mandarin: 'zh',
++  hindi: 'hi', tamil: 'ta', telugu: 'te', kannada: 'kn', malayalam: 'ml', punjabi: 'pa',
++  marathi: 'mr', bengali: 'bn', bhojpuri: 'bho', gujarati: 'gu', urdu: 'ur',
++}));
++/** What an album adds to a take that is all of it: "Karaoke Version", "Instrumental Edition". */
++const ALBUM_TAKE_LABELS = new Set([
++  'version', 'versions', 'ver', 'versione', 'edition', 'album', 'track', 'tracks', 'only', 'mix', 'the',
++]);
++/** What an album says when a take is only a part of it: "with Instrumental". */
++const ALBUM_JOINING_WORDS = new Set([
++  'and', 'with', 'plus', 'incl', 'include', 'includes', 'including', 'bonus', 'e', 'y', 'con', 'com',
++]);
+ const NOVOCAL_TAKES = new Set(['instrumental', 'karaoke', 'acapella', 'acappella', 'backing', 'stems', 'stem']);
+ const NEUTRAL_SEGMENTS = new Set([
+   'albumversion', 'originalversion', 'originalmix', 'singleversion',
+@@ -161,7 +192,7 @@ export function queries(target: MatchTarget): string[] {
+ 
+ export function searchableTitle(title: string, artist = ''): string {
+   const parts = parseTitle(title, artist);
+-  return [...parts.words, ...parts.versions].join(' ');
++  return [...parts.words, ...parts.languageWords, ...parts.versions].join(' ');
+ }
+ 
+ export function primaryArtist(artist: string): string {
+@@ -198,14 +229,14 @@ export function score(candidate: MatchCandidate, target: MatchTarget): number |
+   const isTitleMatch =
+     wanted.core === got.core ||
+     romajiOf(wanted.core) === romajiOf(got.core) ||
+-    isTranslationMatch(wanted, got) ||
+-    (!([...wanted.core].length <= 3 || [...got.core].length <= 3) &&
+-      (wanted.core.includes(got.core) || got.core.includes(wanted.core)));
++    isTranslationMatch(wanted, got);
+   if (!isTitleMatch) return null;
+ 
+-  const albumMarks = albumVersionMarkers(candidate.album);
+-  const effectiveVersions = union(got.versions, intersect(albumMarks, NOVOCAL_TAKES), intersect(albumMarks, wanted.versions));
++  const albumMarks = [...albumVersionMarkers(candidate.album)].filter((m) => wanted.versions.has(m) && !NOVOCAL_TAKES.has(m));
++  const effectiveVersions = union(got.versions, albumMarks, noVocalAlbum(candidate.album));
+   if (!sameSet(wanted.versions, effectiveVersions)) return null;
++  // One song sung in two languages shares title, artist, album and length.
++  if (!sameSet(wanted.languages, got.languages)) return null;
+ 
+   const creditedArtist = artistScore(target.artist ?? '', candidate.artist);
+   const duration = durationScore(target.durationSec ?? null, positive(candidate.durationSec), creditedArtist !== null);
+@@ -265,18 +296,26 @@ function positive(seconds: number | null | undefined): number | null {
+ export function parseTitle(raw: string, artist = ''): TitleParts {
+   const versions = new Set<string>();
+   const context = new Set<string>();
+-  let text = normalize(raw);
++  const languages: { words: string[]; code: string }[] = [];
++  /** A dropped segment: a language label, or whatever `classify` makes of it. */
++  const file = (segment: string): void => {
++    const label = languageLabel(segment);
++    if (label) languages.push(label);
++    else classify(segment, versions, context);
++  };
++  // "(part. Clara Lima)" is a guest credit as YouTube Music Brazil prints it, not a part of the song.
++  let text = normalize(raw).replace(PT_BR_FEATURING, ' ');
+ 
+   for (let pass = 0; pass < BRACKET_PASSES; pass++) {
+     if (!BRACKETED_TEST.test(text)) continue;
+     text = text.replace(BRACKETED, (_, inner: string) => {
+-      classify(inner, versions, context);
++      file(inner);
+       return ' ';
+     });
+   }
+   const open = text.search(/[([]/);
+   if (open >= 0) {
+-    classify(text.slice(open), versions, context);
++    file(text.slice(open));
+     text = text.slice(0, open);
+   }
+ 
+@@ -292,7 +331,7 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
+       classify(head, versions, context);
+       text = tail;
+     } else {
+-      classify(tail, versions, context);
++      file(tail);
+       text = head;
+     }
+   }
+@@ -311,7 +350,26 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
+   }
+ 
+   const core = containsCJK ? text.replace(CJK_CORE_STRIP, '') : foldLatin(words.join(''));
+-  return { words, core, versions, context };
++  return {
++    words,
++    core,
++    versions,
++    context,
++    languages: new Set(languages.map((label) => label.code)),
++    languageWords: languages[0]?.words ?? [],
++  };
++}
++
++/**
++ * The language a dropped segment names, when naming one is all it does: "Spanish Version",
++ * "Versione spagnola", "en español". Null for "French Montana Remix".
++ */
++function languageLabel(segment: string): { words: string[]; code: string } | null {
++  const words = wordsOf(segment).map(foldLatin);
++  const codes = new Set(words.flatMap((w) => LANGUAGE_NAMES.get(w) ?? []));
++  const [code] = codes;
++  if (codes.size !== 1 || !code) return null;
++  return words.every((w) => LANGUAGE_NAMES.has(w) || LANGUAGE_LABEL_WORDS.has(w)) ? { words, code } : null;
+ }
+ 
+ function classify(segment: string, versions: Set<string>, context: Set<string>): void {
+@@ -529,6 +587,31 @@ function explicitScore(wanted: boolean | null, got: boolean | null): number | nu
+   return wanted !== got ? null : EXPLICIT_EXACT;
+ }
+ 
++/**
++ * The missing voice or band an album declares for all its rows: "(Karaoke Version)", "[Instrumental]".
++ * Nothing for "Album + Instrumental" or "(Instrumental & Vocal)", which hold the sung one as well.
++ */
++function noVocalAlbum(album: string | null | undefined): Set<string> {
++  let text = normalize(album ?? '');
++  const segments: string[] = [];
++  for (let pass = 0; pass < BRACKET_PASSES; pass++) {
++    text = text.replace(BRACKETED, (_, inner: string) => {
++      segments.push(inner);
++      return ' ';
++    });
++  }
++  segments.push(...text.split(DASH).slice(1));
++  const takes = new Set<string>();
++  for (const segment of segments) {
++    const words = segment.split(WORD_SPLIT).map(strip).filter(Boolean);
++    if (/[+/,]/.test(segment) || words.some((w) => ALBUM_JOINING_WORDS.has(w))) continue;
++    const named = words.some((w, i) => NOVOCAL_TAKES.has(w) && ALBUM_TAKE_LABELS.has(words[i + 1] ?? ''));
++    if (!named && !words.every((w) => NOVOCAL_TAKES.has(w) || ALBUM_TAKE_LABELS.has(w))) continue;
++    words.filter((w) => NOVOCAL_TAKES.has(w)).forEach((w) => takes.add(w));
++  }
++  return takes;
++}
++
+ export function albumVersionMarkers(album: string | null | undefined): Set<string> {
+   return album?.trim() ? parseTitle(album).versions : new Set();
+ }
 diff --git a/app/src/data/music/api.ts b/app/src/data/music/api.ts
 index 6f7f382..eaec02e 100644
 --- a/app/src/data/music/api.ts
@@ -5024,17 +5208,19 @@ index 535689a..52b7289 100644
 +  return useYoutubePremium.getState().enabled && youtubeMaxKbps() === null && ytAuthSnapshot().signedIn;
  }
 diff --git a/app/src/playback/youtube/resolver.ts b/app/src/playback/youtube/resolver.ts
-index 469b19c..6aadf30 100644
+index 469b19c..486de16 100644
 --- a/app/src/playback/youtube/resolver.ts
 +++ b/app/src/playback/youtube/resolver.ts
-@@ -1,4 +1,6 @@
+@@ -1,5 +1,8 @@
  import type { ApiResponse, Innertube, YT } from 'youtubei.js/web';
 +import { ytAuthSnapshot } from '@/extension/useYtAuth';
 +import { noteLoudness } from '../loudness';
  import { trackLog } from '../trackLog';
++import { remoteFirst } from '../../data/remoteValues';
  import { botguard } from './botguard';
  
-@@ -62,6 +64,23 @@ export class UnplayableError extends Error {
+ /**
+@@ -62,6 +65,23 @@ export class UnplayableError extends Error {
    }
  }
  
@@ -5058,7 +5244,7 @@ index 469b19c..6aadf30 100644
  /** A client answered OK, with a stream to play (direct URLs, a SABR URL, or both). */
  export interface ResolvedPlayer {
    videoId: string;
-@@ -114,6 +133,76 @@ export function excludeClient(videoId: string, client: PlayerClientName, why: st
+@@ -114,6 +134,76 @@ export function excludeClient(videoId: string, client: PlayerClientName, why: st
    entries.set(client, Date.now() + EXCLUDE_MS);
  }
  
@@ -5135,16 +5321,16 @@ index 469b19c..6aadf30 100644
  /** Debug override (Debug page): localStorage "bitchord:debug:clients" = "YTMUSIC,WEB". */
  export const DEBUG_CLIENTS_KEY = 'bitchord:debug:clients';
  
-@@ -122,7 +211,7 @@ function clientOrder(): readonly PlayerClientName[] {
+@@ -122,7 +212,7 @@ function clientOrder(): readonly PlayerClientName[] {
      ?.split(',')
      .map((c) => c.trim())
      .filter((c): c is PlayerClientName => (CLIENT_ORDER as readonly string[]).includes(c));
 -  return forced?.length ? forced : CLIENT_ORDER;
-+  return forced?.length ? forced : trustedFirst(CLIENT_ORDER);
++  return forced?.length ? forced : trustedFirst(remoteFirst(CLIENT_ORDER));
  }
  
  /**
-@@ -146,6 +235,7 @@ export function clientsFor(videoId: string, signed = false): PlayerClientName[]
+@@ -146,6 +236,7 @@ export function clientsFor(videoId: string, signed = false): PlayerClientName[]
  export function onSessionChanged() {
    unplayable.clear();
    excluded.clear();
@@ -5152,7 +5338,7 @@ index 469b19c..6aadf30 100644
  }
  
  // ---- The player request ------------------------------------------------------
-@@ -180,8 +270,11 @@ export async function playerRequest(
+@@ -180,8 +271,11 @@ export async function playerRequest(
    });
  }
  
@@ -5165,7 +5351,7 @@ index 469b19c..6aadf30 100644
  
  function permanentReason(status: string | undefined, reason: string | undefined, signedIn: boolean): string | null {
    const text = (reason ?? '').toLowerCase();
-@@ -190,14 +283,24 @@ function permanentReason(status: string | undefined, reason: string | undefined,
+@@ -190,14 +284,24 @@ function permanentReason(status: string | undefined, reason: string | undefined,
        ? 'YouTube won’t serve this age-restricted track to this account. Check the account’s age is verified on YouTube.'
        : 'This track is age-restricted. Sign in to YouTube Music in this browser to play it.';
    }
@@ -5194,7 +5380,7 @@ index 469b19c..6aadf30 100644
  /**
   * Walks the clients until one answers OK. Each refusal is logged; if every
   * client refuses for a reason that is about the track, the verdict is
-@@ -220,6 +323,7 @@ export async function resolvePlayer(
+@@ -220,6 +324,7 @@ export async function resolvePlayer(
    let lastReason = 'No YouTube client would play this track';
    let permanent: string | null = null;
    let ageGated = false;
@@ -5202,7 +5388,7 @@ index 469b19c..6aadf30 100644
  
    for (const client of candidates) {
      const started = performance.now();
-@@ -231,11 +335,19 @@ export async function resolvePlayer(
+@@ -231,11 +336,19 @@ export async function resolvePlayer(
        const streaming = info.streaming_data;
        const playable = !!streaming?.server_abr_streaming_url || !!streaming?.adaptive_formats.some((f) => f.has_audio && !f.has_video);
        if (status === 'OK' && playable) {
@@ -5223,7 +5409,7 @@ index 469b19c..6aadf30 100644
        const verdict = permanentReason(status, reason, signed);
        if (verdict) {
          permanent = verdict;
-@@ -252,5 +364,9 @@ export async function resolvePlayer(
+@@ -252,5 +365,9 @@ export async function resolvePlayer(
      rememberUnplayable(videoId, signed, permanent, ageGated);
      throw new UnplayableError(permanent, ageGated);
    }
