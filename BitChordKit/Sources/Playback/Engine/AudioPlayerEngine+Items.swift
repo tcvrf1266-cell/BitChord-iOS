@@ -226,8 +226,12 @@ extension AudioPlayerEngine {
         } onCancel: {
             flight.leave()
         }
-        openedAudio[item.id] = opened
-        pruneCaches()
+        // Kept only while it is still the open for this item. One given up on, or forgotten since (the
+        // quality changed), can finish late all the same, and would put the copy it was for back.
+        if source != nil || (openingAudio[item.id] === flight && !flight.isAbandoned) {
+            openedAudio[item.id] = opened
+            pruneCaches()
+        }
         return opened
     }
 

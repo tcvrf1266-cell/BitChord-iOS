@@ -386,7 +386,7 @@ private struct LyricsList: View {
             .mask(fadingEdges)
             .padding(.horizontal, -chrome.bleed)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { viewportHeight = $0 }
-            .modifier(ScrollInteractionTracking(model: model, onTravel: travel))
+            .modifier(ScrollInteractionTracking(model: model, followScroll: followScroll, onTravel: travel))
             .simultaneousGesture(SpatialTapGesture(coordinateSpace: .local).onEnded { value in
                 // With the controls away, the lower half of the page is the way to bring them back;
                 // a tap there reveals instead of seeking (LyricsControlsGesture.kt). A pick has the
@@ -641,6 +641,7 @@ private struct LyricsList: View {
 /// scrolls itself every time a line lands, and that is not somebody reading on.
 private struct ScrollInteractionTracking: ViewModifier {
     let model: LyricsPanelModel
+    let followScroll: FollowScroll
     let onTravel: (CGFloat) -> Void
 
     @State private var interacting = false
@@ -652,6 +653,7 @@ private struct ScrollInteractionTracking: ViewModifier {
         if #available(iOS 18.0, *) {
             content
                 .onScrollPhaseChange { _, phase in
+                    followScroll.isAnimating = phase == .animating
                     interacting = phase == .interacting
                     if phase == .interacting, !model.browsing { model.browsing = true }
                     let scrolling = phase == .interacting || phase == .decelerating
@@ -707,12 +709,18 @@ private struct LyricFan: Equatable {
 final class FollowScroll {
     private var busyUntil: Date?
     private var busyTrack: String?
+    /// The scroll view's own word on whether a move is running (iOS 18 and later). A move that set
+    /// off late, behind a slow frame, is still running when the clock says it is over, and the next
+    /// line's was lost (from maanya145/BitChord-iOS 2b5ef8e).
+    var isAnimating = false
 
     /// Seconds until the page's move is over, or nil when it is free to take another. A move over
     /// another track's lines says nothing about this one's.
     func remaining(track: String, now: Date) -> TimeInterval? {
-        guard busyTrack == track, let busy = busyUntil, now < busy else { return nil }
-        return busy.timeIntervalSince(now)
+        guard busyTrack == track, let busy = busyUntil else { return nil }
+        if now < busy { return busy.timeIntervalSince(now) }
+        // Half a second at most, so a missed end never holds the page still.
+        return isAnimating && now < busy.addingTimeInterval(0.5) ? 0.02 : nil
     }
 
     func began(track: String, now: Date, duration: TimeInterval) {
