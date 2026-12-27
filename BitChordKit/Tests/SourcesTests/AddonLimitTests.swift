@@ -106,6 +106,147 @@ final class AddonLimitTests: XCTestCase {
         XCTAssertFalse(client.isResting)
     }
 
+    // MARK: Muzo Data 2.0.0
+
+    private let muzoKey = "muzo_live_0123"
+    private func muzo() -> AddonClient { client("addon/" + muzoKey) }
+    private func quota(_ remaining: String, cost: String? = "1", limit: String = "100") -> [String: String] {
+        var headers = ["X-RateLimit-Limit": limit, "X-RateLimit-Remaining": remaining, "X-RateLimit-Stream": "unlimited"]
+        headers["X-RateLimit-Cost"] = cost
+        return headers
+    }
+
+    /// 2.0.0 answers 404 to `/usage`, so the Sources screen lost the count (log 2026-12-27); its
+    /// account API still has it, for the key in a header.
+    func testAKeyOnMuzosOwnServerIsAskedAboutAtItsAccountAPI() async throws {
+        server.route("/api/v1/user/usage", .json(#"{"remainingToday":40.5,"dailyLimit":100,"usageToday":59.5}"#))
+        let client = muzo()
+        await client.refreshAllowance()
+        XCTAssertEqual(client.activity().allowance, AddonAllowance(remainingToday: 40.5, dailyLimit: 100))
+        let asked = try XCTUnwrap(server.requests(to: "/api/v1/user/usage").first)
+        XCTAssertEqual(asked.value(forHTTPHeaderField: "X-API-Key"), muzoKey)
+        XCTAssertNil(asked.url?.query())
+    }
+
+    /// After a search the headers said 98 and the account API still 100 (2026-12-27).
+    func testTheAccountAPIRunningBehindDoesNotRaiseWhatAnAnswerSaid() async {
+        let client = muzo()
+        server.route("/addon/\(muzoKey)/search", .json(rows, headers: quota("98")))
+        server.route("/api/v1/user/usage", .json(#"{"remainingToday":100,"dailyLimit":100}"#))
+        _ = await client.search("a", tier: "LOSSLESS")
+        await client.refreshAllowance()
+        XCTAssertEqual(client.activity().allowance?.remainingToday, 98)
+    }
+
+    func testAnotherAddonsAddressIsNeverTakenForAMuzoKey() async {
+        for path in ["key-one", "addon/secret", "muzo_live_1", "deep/addon/muzo_live_1"] { await client(path).refreshAllowance() }
+        XCTAssertTrue(server.requests(to: "/api/v1/user/usage").isEmpty)
+    }
+
+    func testWhatIsLeftIsReadOffEveryAnswer() async {
+        let client = muzo()
+        server.route("/addon/\(muzoKey)/search", .json(rows, headers: quota("99.75", cost: "0.25")))
+        server.route("/addon/\(muzoKey)/stream/missing", .json(#"{"error":"queued"}"#, status: 404, headers: quota("98.75")))
+        _ = await client.search("a", tier: "LOSSLESS")
+        XCTAssertEqual(client.activity().allowance, AddonAllowance(remainingToday: 99.75, dailyLimit: 100))
+        _ = await client.stream("missing", tier: "LOSSLESS")
+        XCTAssertEqual(client.activity().allowance?.remainingToday, 98.75)
+        // Neither place has it: what the answers said stays.
+        await client.refreshAllowance()
+        XCTAssertEqual(client.activity().allowance?.remainingToday, 98.75)
+        XCTAssertFalse(client.isAtLimit)
+    }
+
+    func testTheLastRequestOfTheDayPutsTheAccountAtItsLimit() async {
+        let client = muzo()
+        server.route("/addon/\(muzoKey)/stream/a", .json(flac, headers: quota("0")))
+        _ = await client.stream("a", tier: "LOSSLESS")
+        XCTAssertTrue(client.isAtLimit)
+        XCTAssertTrue(client.activity().atLimit)
+        XCTAssertFalse(client.activity(now: Date().addingTimeInterval(48 * 3_600)).atLimit)
+    }
+
+    /// The usual meaning of these headers is a minute's or an hour's worth, not a day's.
+    func testAnotherServersRateHeadersAreNotADaysCount() async {
+        server.route("/key-one/search", .json(rows, headers: ["X-RateLimit-Limit": "60", "X-RateLimit-Remaining": "0"]))
+        server.route("/key-two/search", .json(rows, headers: quota("0").merging(["X-RateLimit-Reset": "30"]) { $1 }))
+        for key in ["key-one", "key-two"] {
+            let client = client(key)
+            _ = await client.search("a", tier: "LOSSLESS")
+            XCTAssertNil(client.activity().allowance)
+            XCTAssertFalse(client.isAtLimit)
+        }
+        server.route("/key-one/stream/a", .json(flac, headers: quota("unlimited", limit: "unlimited")))
+        let unlimited = client()
+        _ = await unlimited.stream("a", tier: "LOSSLESS")
+        XCTAssertNil(unlimited.activity().allowance)
+    }
+
+    // MARK: Files that don't open
+
+    @MainActor
+    private func found(_ url: String, mirrors: [String]) -> ResolvedStream {
+        var stream = ResolvedStream(url: URL(string: url)!, origin: .addon, format: StreamFormat(codec: "flac"))
+        stream.mirrors = mirrors.compactMap(URL.init(string:))
+        stream.sourceConfigId = "key-one"
+        return stream
+    }
+
+    func testAnAddonsOtherServersComeWithItsAnswer() async throws {
+        server.route("/key-one/stream/a", .json(#"{"url":"https://cdn1.test/a?sig=1","urls":["https://cdn1.test/a?sig=1","https://cdn2.test/a?sig=1"],"format":"flac"}"#))
+        let source = AddonSource(config: SourceConfig(id: "key-one", kind: .addon, label: "Muzo Data", baseUrl: FakeAddonServer.base + "/key-one"),
+                                 environment: SourceEnvironment(session: server.stub.makeSession(), dolbyAtmosEnabled: { false }))
+        let stream = try await source.stream(trackId: "a", tier: .lossless)
+        XCTAssertEqual(stream?.mirrors, [URL(string: "https://cdn2.test/a?sig=1")!])
+    }
+
+    @MainActor
+    func testARefusedFileIsAskedOfTheNextServer() async {
+        server.route("cdn1.test/a", .json(#"{"error":"Missing bearer token"}"#, status: 401))
+        server.route("cdn2.test/a", .data(Data("fLaC".utf8), status: 206))
+        let registry = registry()
+        let sounding = await SourceResolver(registry: registry).soundingCopy(of: found("https://cdn1.test/a", mirrors: ["https://cdn2.test/a"]))
+        XCTAssertEqual(sounding?.url.host(), "cdn2.test")
+        XCTAssertNil(sounding?.mirrors)
+        XCTAssertEqual((registry.instance("key-one") as? AddonSource)?.activity.filesRefused, false)
+    }
+
+    /// 22 songs in five minutes found in FLAC, and refused by the server holding them (log 2026-12-27).
+    @MainActor
+    func testFilesRefusedOneSongAfterAnotherAreToldUntilOneOpens() async {
+        server.route("cdn1.test/ok", .data(Data("fLaC".utf8), status: 206))
+        let registry = registry()
+        let resolver = SourceResolver(registry: registry)
+        func refused() -> Bool? { (registry.instance("key-one") as? AddonSource)?.activity.filesRefused }
+        for file in ["a?sig=1", "a?sig=2", "a?sig=3", "b"] {
+            let sounding = await resolver.soundingCopy(of: found("https://cdn1.test/" + file, mirrors: []))
+            XCTAssertNil(sounding)
+        }
+        XCTAssertEqual(refused(), false, "two songs, however often one of them was asked for")
+        _ = await resolver.soundingCopy(of: found("https://cdn1.test/c", mirrors: []))
+        XCTAssertEqual(refused(), true)
+        _ = await resolver.soundingCopy(of: found("https://cdn1.test/ok", mirrors: []))
+        XCTAssertEqual(refused(), false)
+    }
+
+    func testAPageInTheAudiosPlaceIsNotASong() async {
+        server.route("cdn1.test/a", .data(Data("<!doctype html>".utf8), headers: ["Content-Type": "audio/flac"]))
+        let stream = ResolvedStream(url: URL(string: "https://cdn1.test/a")!, origin: .addon, format: StreamFormat(codec: "flac"))
+        let sounding = await SourceResolver(registry: await registry()).soundingCopy(of: stream)
+        XCTAssertNil(sounding)
+    }
+
+    func testARefusalsWordsAreItsErrorOrItsPagesTitleWithoutAddresses() {
+        XCTAssertEqual(SourceResolver.refusalWords(in: Data(#"{"error":"Invalid signature for https://cdn.test/a?sig=secret"}"#.utf8)), "Invalid signature for ***")
+        XCTAssertEqual(SourceResolver.refusalWords(in: Data("<html><head><title>404 – Hugging Face</title>".utf8)), "404 – Hugging Face")
+        XCTAssertNil(SourceResolver.refusalWords(in: Data("fLaC".utf8)))
+    }
+
+    func testAFilesPlaceIsLoggedWithoutItsIdOrSignature() {
+        XCTAssertEqual(SourceResolver.place(URL(string: "https://cdn.test/muzo/cnd/2/flac/lossless/R-hYM3BqTbA?exp=1&sig=secret")!),
+                       "cdn.test/muzo/cnd/2/flac/lossless/***")
+    }
+
     // MARK: Who is asked
 
     /// The first account's 404 and 429 used to end the lookup, and the song stayed on YouTube's copy.

@@ -67,6 +67,9 @@ public struct ResolvedStream: Codable, Hashable, Sendable {
     /// under High is the right answer to High, and no answer to Lossless: see
     /// ``isOutgrown(by:)``. Nil when nobody noted it.
     public var askedFor: StreamRequest?
+    /// The same file on other servers, to try when `url` is refused before anything has played. Nil
+    /// once one of them has been found to answer.
+    public var mirrors: [URL]?
 
     public init(
         url: URL,

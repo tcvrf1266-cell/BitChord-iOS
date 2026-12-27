@@ -63,10 +63,15 @@ final class AddonClient: @unchecked Sendable {
     private var atLimit = false
     /// When the limit ends, as `Retry-After` put it: not capped, unlike the cooldown.
     private var statedLimitEnd: Date?
-    /// The day's quota as `/usage` last told it, and when; `offersUsage` false once it said it has none.
+    /// The day's quota as the addon last told it, and when.
     private var allowance: (at: Date, value: AddonAllowance)?
     private var allowanceAskedAt: Date = .distantPast
-    private var offersUsage = true
+    /// Where the quota can still be asked for, first choice first. A place that turned out not to
+    /// have it is dropped; with none left, only the headers of an answer can tell.
+    private var usagePlaces = UsagePlace.allCases
+    private enum UsagePlace: CaseIterable { case addon, account }
+    /// The files refused since one last opened. See ``noteFile(_:opened:)``.
+    private var refusedFiles: Set<String> = []
     /// Origin-down answers in a row (see `originDown`); the second sends the addon into a cooldown.
     private var downStrikes = 0
     /// The derived request parameters, per tier, with when they were derived. See `settings(for:)`.
@@ -300,7 +305,7 @@ final class AddonClient: @unchecked Sendable {
         do {
             let data = try await body(url, trace: trace)
             let decoded = try JSONDecoder().decode(T.self, from: data)
-            SourcesLog.d("  ✓ addon call \(call) answered in \(TrackLog.ms(since: started))ms")
+            SourcesLog.d("  ✓ addon call \(call) answered in \(TrackLog.ms(since: started))ms\(trace.quota)")
             return .success(decoded)
         } catch {
             if !trace.sent {
@@ -356,6 +361,11 @@ final class AddonClient: @unchecked Sendable {
             let (data, response) = answer
             let status = (response as? HTTPURLResponse)?.statusCode ?? 200
             usage.record(host: host, call: callName, outcome: .of(status: status))
+            if let http = response as? HTTPURLResponse, let told = AddonAllowance(headers: http) {
+                quietLock.withLock { allowance = (Date(), told) }
+                trace.quota = " (cost \(http.value(forHTTPHeaderField: "X-RateLimit-Cost") ?? "?"), "
+                    + "\(told.remainingToday) of \(told.dailyLimit) left today)"
+            }
             switch status {
             case 200..<300:
                 quietLock.withLock {
@@ -374,7 +384,7 @@ final class AddonClient: @unchecked Sendable {
                 return data
             case 404:
                 if let words = refusalWords(in: data) {
-                    SourcesLog.d("  · addon \(host) said of its 404 to /\(callName): \(words)")
+                    SourcesLog.d("  · addon \(host) said of its 404 to /\(callName): \(words)\(trace.quota)")
                 }
                 throw AddonError.notFound
             // A 5xx is a bad minute and will be tried again next track; a 4xx is the app asking for
@@ -468,8 +478,20 @@ final class AddonClient: @unchecked Sendable {
     /// In a cooldown after a rate limit (or a run of server errors): calls fail at once until it ends.
     var isResting: Bool { quietLock.withLock { cooldownUntil > Date() } }
 
-    /// Its last word was a rate limit that, as far as anyone said, still stands.
-    var isAtLimit: Bool { quietLock.withLock { limitStands(Date()) } }
+    /// Its last word was a rate limit that, as far as anyone said, still stands; or it said the day's
+    /// quota is gone, and the next request would be refused.
+    var isAtLimit: Bool {
+        quietLock.withLock {
+            let now = Date()
+            return limitStands(now) || allowanceStanding(now)?.isSpent == true
+        }
+    }
+
+    /// What was told of today's quota; yesterday's says nothing. Call with `quietLock` held.
+    private func allowanceStanding(_ now: Date) -> AddonAllowance? {
+        guard let allowance, AddonUsageLedger.dayKey(allowance.at) == AddonUsageLedger.dayKey(now) else { return nil }
+        return allowance.value
+    }
 
     /// Call with `quietLock` held.
     private func limitStands(_ now: Date) -> Bool {
@@ -480,9 +502,8 @@ final class AddonClient: @unchecked Sendable {
     func activity(now: Date = Date()) -> AddonActivity {
         quietLock.withLock {
             var activity = AddonActivity()
-            if let allowance, AddonUsageLedger.dayKey(allowance.at) == AddonUsageLedger.dayKey(now) {
-                activity.allowance = allowance.value
-            }
+            activity.allowance = allowanceStanding(now)
+            activity.filesRefused = refusedFiles.count >= Self.refusedFilesToTell
             let resting = cooldownUntil > now
             if resting, cooldownReason == Self.serverDown {
                 activity.downUntil = cooldownUntil
@@ -496,43 +517,95 @@ final class AddonClient: @unchecked Sendable {
         }
     }
 
+    /// Notes whether the audio this addon sent to was there: `url` is a file of its own, and its
+    /// server either sent sound or refused. A few refusals with nothing opened in between say the
+    /// trouble isn't one song's.
+    func noteFile(_ url: URL, opened: Bool) {
+        quietLock.withLock {
+            // Without the query: a signature makes the same file a new address every time.
+            if opened { refusedFiles = [] } else { refusedFiles.insert((url.host ?? "") + url.path) }
+        }
+    }
+
     // MARK: Allowance
 
-    /// Asks `/usage` what is left of the day, at most once a minute, and never again (until the
-    /// source is edited) once the addon said it has no such thing. Outside ``body(_:trace:)``: it is
-    /// asked while searches are refused too, which is when it matters, and its own failure says
-    /// nothing about searches.
+    /// Asks what is left of the day, at most once a minute, and never again (until the source is
+    /// edited) once nothing that could say does. Outside ``body(_:trace:)``: it is asked while
+    /// searches are refused too, which is when it matters, and its own failure says nothing about
+    /// searches.
     func refreshAllowance() async {
-        let due = quietLock.withLock { () -> Bool in
-            guard offersUsage, Date().timeIntervalSince(allowanceAskedAt) >= Self.allowanceInterval else { return false }
+        let places = quietLock.withLock { () -> [UsagePlace] in
+            guard !usagePlaces.isEmpty, Date().timeIntervalSince(allowanceAskedAt) >= Self.allowanceInterval else { return [] }
             allowanceAskedAt = Date()
-            return true
+            return usagePlaces
         }
-        guard due, let url = endpoint([Self.usageCall], []) else { return }
-        var request = URLRequest(url: url)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(BitChordHTTP.UserAgent.addon, forHTTPHeaderField: "User-Agent")
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.timeoutInterval = Self.allowanceTimeout
-        let host = url.host ?? "?"
+        for place in places {
+            guard let request = usageRequest(place) else {
+                quietLock.withLock { usagePlaces.removeAll { $0 == place } }
+                continue
+            }
+            guard await askAllowance(request, at: place) else { return }
+        }
+    }
+
+    /// One question about the quota. True when `place` doesn't have it and the next may be asked.
+    private func askAllowance(_ request: URLRequest, at place: UsagePlace) async -> Bool {
+        let host = request.url?.host ?? "?"
         do {
             let (data, response) = try await session.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 200
             usage.record(host: host, call: Self.usageCall, outcome: .of(status: status))
-            if status == 429 || status >= 500 { return }
+            if status == 429 || status >= 500 { return false }
             guard (200..<300).contains(status), let told = try? JSONDecoder().decode(AddonAllowance.self, from: data) else {
-                quietLock.withLock { offersUsage = false; allowance = nil }
-                SourcesLog.d("addon \(host) doesn't say what is left of the day (HTTP \(status))")
-                return
+                quietLock.withLock { usagePlaces.removeAll { $0 == place } }
+                SourcesLog.d("addon \(host) doesn't say what is left of the day \(place == .account ? "from its account API " : "")(HTTP \(status))")
+                return true
             }
-            quietLock.withLock { allowance = (Date(), told) }
-            SourcesLog.d("addon \(host) has \(told.remainingToday) of \(told.dailyLimit) left today")
+            // Muzo's account API runs behind: after a search the headers said 98 while it still said
+            // 100 (2026-12-27). A lower count read off a recent answer stands.
+            let kept = quietLock.withLock { () -> AddonAllowance in
+                if let known = allowance, Date().timeIntervalSince(known.at) < Self.allowanceLag, let standing = allowanceStanding(Date()),
+                   standing.dailyLimit == told.dailyLimit, standing.remainingToday < told.remainingToday { return standing }
+                allowance = (Date(), told)
+                return told
+            }
+            SourcesLog.d("addon \(host) has \(kept.remainingToday) of \(kept.dailyLimit) left today"
+                + (kept == told ? "" : " (it said \(told.remainingToday), behind its own answers)"))
         } catch {
             let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
             usage.record(host: host, call: Self.usageCall, outcome: cancelled ? .cancelled : .failed)
             // The screen closed before the answer: the next opening may ask at once.
             if cancelled { quietLock.withLock { allowanceAskedAt = .distantPast } }
         }
+        return false
+    }
+
+    /// The request that asks `place` for the quota, or nil when this addon has no such place.
+    ///
+    /// Muzo Data 2.0.0 lives at `<its API>/addon/<key>` and dropped `/usage`; its API gives the same
+    /// answer at `/api/v1/user/usage`, free of charge, for the key in a header. The key only goes
+    /// back to the server its own address names, over https.
+    private func usageRequest(_ place: UsagePlace) -> URLRequest? {
+        var request: URLRequest
+        switch place {
+        case .addon:
+            guard let url = endpoint([Self.usageCall], []) else { return nil }
+            request = URLRequest(url: url)
+        case .account:
+            guard var parts = URLComponents(string: baseUrl), parts.scheme?.lowercased() == "https" else { return nil }
+            let path = parts.path.split(separator: "/").map(String.init)
+            guard path.count == 2, path[0] == "addon", path[1].hasPrefix("muzo_") else { return nil }
+            parts.path = "/api/v1/user/usage"
+            parts.query = nil
+            guard let url = parts.url else { return nil }
+            request = URLRequest(url: url)
+            request.setValue(path[1], forHTTPHeaderField: "X-API-Key")
+        }
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(BitChordHTTP.UserAgent.addon, forHTTPHeaderField: "User-Agent")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = Self.allowanceTimeout
+        return request
     }
 
     // MARK: Lifecycle
@@ -552,7 +625,8 @@ final class AddonClient: @unchecked Sendable {
             statedLimitEnd = nil
             allowance = nil
             allowanceAskedAt = .distantPast
-            offersUsage = true
+            usagePlaces = UsagePlace.allCases
+            refusedFiles = []
             settingsMemo = [:]
         }
     }
@@ -617,7 +691,11 @@ final class AddonClient: @unchecked Sendable {
     private static let cooldownCap: TimeInterval = 5 * 60
     private static let manifestCall = "manifest"
     private static let usageCall = "usage"
+    /// Songs in a row whose file was refused before the Sources screen says so.
+    private static let refusedFilesToTell = 3
     private static let allowanceInterval: TimeInterval = 60
+    /// How long a count read off an answer outranks a higher one asked for.
+    private static let allowanceLag: TimeInterval = 10 * 60
     private static let allowanceTimeout: TimeInterval = 8
     static let rateLimited = "This addon is rate limiting BitChord"
     static let serverDown = "This addon's server is unreachable for now"
@@ -692,4 +770,6 @@ func withDeadline<T: Sendable>(_ seconds: TimeInterval, _ operation: @escaping @
 /// Whether a call got as far as sending a request, which is what decides how its failure is logged.
 private final class CallTrace: @unchecked Sendable {
     var sent = false
+    /// What the answer said the request cost and left of the day, for its log line; often nothing.
+    var quota = ""
 }
