@@ -1,5 +1,10 @@
-BitChord per Windows 11 e 10 (64 bit).
+**Novità**
 
-La stessa app dell'iPhone, della TV e del Mac: la versione è 2.0 per tutte e l'ultimo numero conta le correzioni di ciascuna. I brani scaricati vanno in Musica\BitChord. Ha aggiornamenti suoi e non tocca l'app BitChord ufficiale. Parla italiano su un computer in italiano, inglese su tutti gli altri.
+- Il menu del brano parte da ciò che si usa di più: riproduci dopo, aggiungi alla coda, avvia radio.
+- Ascoltati di recente è diviso per giorni e ha una ricerca.
+- La coda si può salvare come playlist, dal pulsante in cima a In arrivo.
+- La ricerca nelle impostazioni trova anche quello che c'è dentro ogni pagina.
 
-Based on [BitChord-PC 1.12](https://github.com/TeamBitChord/BitChord-PC) (GPL-3.0). The complete changes are in [`pc/`](https://github.com/tcvrf1266-cell/BitChord-iOS/tree/main/pc): run `pc/prepare.sh` to get the source of this build.
+BitChord per Windows 11 e 10 (64 bit): la stessa app dell'iPhone, della TV e del Mac. I brani scaricati vanno in Musica\BitChord. Si aggiorna da sola e non tocca l'app BitChord ufficiale.
+
+Nasce da [BitChord-PC 1.12](https://github.com/TeamBitChord/BitChord-PC), con licenza GPL-3.0. [Il codice di questa versione](https://github.com/tcvrf1266-cell/BitChord-iOS/tree/main/pc).
