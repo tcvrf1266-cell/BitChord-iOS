@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { pack, packState, unpackState } from './coding';
-import { Drive, DriveError, type Remote, type RemoteFile } from './drive';
+import { Drive, DriveError, type Grant, type Remote, type RemoteFile } from './drive';
 import type { State } from './merge';
 import { ProfileSync, type Host, type Kept, type ProfileView } from './sync';
-import { addonKey, changesOf, snapshotOf, type Holding, type SharedAddon } from './values';
+import { addonKey, changesOf, snapshotOf, type Holding, type SharedAddon, plistOf, textOfPlist } from './values';
 
 /** The hidden folder, as a map. */
 class Folder implements Remote {
@@ -78,7 +79,8 @@ class Computer implements Host {
     }
     if (addons) this.held.addons = addons;
   }
-  openLink() {}
+  asks = 0;
+  askPhones = () => void this.asks++;
   /** What the listening was asked, a word for each time. */
   heard: string[] = [];
   listening = {
@@ -295,47 +297,101 @@ describe('what is lost is not removed', () => {
 describe('signing in', () => {
   const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
-  it('waits for the listener, keeps the sign-in, and uses a fresh token when one ends early', async () => {
-    let token: string | null = null;
+  it('uses what the iPhone gave, without a secret, and a fresh token when one ends early', async () => {
+    let kept: Grant | null = null;
     const asked: string[] = [];
+    const bodies: string[] = [];
     const replies = [
-      answer(200, { user_code: 'ABCD-EFGH', device_code: 'd', verification_url: 'https://www.google.com/device', interval: 5, expires_in: 1800 }),
-      answer(428, { error: 'authorization_pending' }),
-      answer(403, { error: 'slow_down' }),
-      answer(200, { access_token: 'a1', refresh_token: 'r1', expires_in: 3600, scope: 'https://www.googleapis.com/auth/drive.appdata' }),
+      answer(200, { access_token: 'a1', expires_in: 3600 }),
       answer(401, { error: { errors: [{ reason: 'authError' }] } }),
       answer(200, { access_token: 'a2', expires_in: 3600 }),
       answer(200, { files: [{ id: '1', name: 'profile', appProperties: { kind: 'state' } }] }),
     ];
-    const waits: number[] = [];
-    const drive = new Drive(
-      'id',
-      'secret',
-      { load: () => token, save: (next) => (token = next) },
-      async (url, init) => {
-        asked.push(`${init.method} ${url.split('?')[0]} ${(init.headers as Record<string, string>).Authorization ?? ''}`.trim());
-        return replies.shift()!;
-      },
-      async (ms) => void waits.push(ms),
-    );
-    const code = await drive.requestCode();
-    expect(code.link).toBe('https://www.google.com/device?user_code=ABCD-EFGH');
-    expect(await drive.awaitApproval(code, () => false)).toBe(true);
-    expect(waits).toEqual([5000, 5000, 10000]);
-    expect(token).toBe('r1');
+    const drive = new Drive({ load: () => kept, save: (next) => (kept = next) }, async (url, init) => {
+      asked.push(`${init.method} ${url.split('?')[0]} ${(init.headers as Record<string, string>).Authorization ?? ''}`.trim());
+      if (init.method === 'POST') bodies.push(String(init.body));
+      return replies.shift()!;
+    });
+    expect(drive.isSignedIn).toBe(false);
+    drive.signIn({ client: 'phone', token: 'r1' });
+    expect([drive.holds({ client: 'phone', token: 'r1' }), drive.holds({ client: 'phone', token: 'r2' })]).toEqual([true, false]);
     expect(await drive.list()).toEqual([{ id: '1', name: 'profile', properties: { kind: 'state' } }]);
+    expect(bodies[0]).toBe('client_id=phone&refresh_token=r1&grant_type=refresh_token');
     expect(asked.slice(-3)).toEqual([
       'GET https://www.googleapis.com/drive/v3/files Bearer a1',
       'POST https://oauth2.googleapis.com/token',
       'GET https://www.googleapis.com/drive/v3/files Bearer a2',
     ]);
+    drive.signOut();
+    expect(kept).toBeNull();
   });
 
-  it('tells a refusal from an ended sign-in', async () => {
-    const drive = (status: number, body: unknown) => new Drive('id', 's', { load: () => 'r', save: () => {} }, async () => answer(status, body), async () => {});
-    const code = { userCode: '', link: '', deviceCode: '', intervalMs: 1, expiresAt: Date.now() + 9_000 };
-    await expect(drive(403, { error: 'access_denied' }).awaitApproval(code, () => false)).rejects.toMatchObject({ problem: 'declined' });
-    await expect(drive(400, { error: 'invalid_grant' }).list()).rejects.toMatchObject({ problem: 'signed-out' });
-    expect(await drive(200, {}).awaitApproval(code, () => true)).toBe(false);
+  it('says when Google no longer accepts it', async () => {
+    const drive = new Drive({ load: () => ({ client: 'c', token: 't' }), save: () => {} }, async () => answer(400, { error: 'invalid_grant' }));
+    await expect(drive.list()).rejects.toMatchObject({ problem: 'signed-out' });
+  });
+
+  const given = (token = 't') => ({ answer: 'given', client: 'c', token });
+
+  it('is given by the iPhone, and only that one can take it back', async () => {
+    const pc = new Computer(new Folder());
+    await pc.sync.localChange();
+    expect(pc.sync.wantsProfile).toBe(true);
+    pc.sync.startSignIn();
+    expect([pc.asks, pc.seen!.signIn]).toEqual([1, { state: 'looking' }]);
+    pc.sync.askedOn('iPhone');
+    expect(pc.seen!.signIn).toEqual({ state: 'asking', name: 'iPhone' });
+    await pc.sync.answered('phone', 'iPhone', { answer: 'unavailable' });
+    expect(pc.seen!.signIn).toEqual({ state: 'refused', reason: 'unavailable' });
+
+    // Said later, with nobody on the page.
+    pc.sync.cancelSignIn();
+    await pc.sync.answered('phone', 'iPhone', given());
+    expect([pc.seen!.status, pc.seen!.signIn.state, pc.sync.wantsProfile]).toEqual(['connected', 'idle', false]);
+
+    // A guest's iPhone neither replaces the profile nor signs it out.
+    await pc.sync.answered('guest', 'Guest', given('theirs'));
+    await pc.sync.answered('guest', 'Guest', { answer: 'withdrawn' });
+    expect([pc.seen!.status, pc.kept!.giver]).toEqual(['connected', 'phone']);
+
+    await pc.sync.answered('phone', 'iPhone', { answer: 'withdrawn' });
+    expect([pc.seen!.status, pc.sync.wantsProfile]).toEqual(['off', true]);
+    expect(pc.said.join()).not.toContain('theirs');
+  });
+
+  it('comes back after a disconnection only when the listener asks', async () => {
+    const pc = new Computer(new Folder());
+    await pc.sync.connect();
+    await pc.sync.disconnect();
+    expect(pc.sync.wantsProfile).toBe(false);
+    await pc.sync.answered('phone', 'iPhone', given());
+    expect(pc.seen!.status).toBe('off');
+    pc.sync.startSignIn();
+    await pc.sync.answered('phone', 'iPhone', given());
+    expect(pc.seen!.status).toBe('connected');
+  });
+});
+
+describe('the iPhone’s lists', () => {
+  // Written by Python's plistlib, byte for byte what Apple writes for a piece of data alone.
+  it('are property lists holding one piece of data', () => {
+    expect(plistOf('[]')).toBe('YnBsaXN0MDBCW10IAAAAAAAAAQEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAs=');
+    expect(plistOf('x'.repeat(20))).toBe('YnBsaXN0MDBPEBR4eHh4eHh4eHh4eHh4eHh4eHh4eAgAAAAAAAABAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAHw==');
+    const mark = (length: number) => createHash('sha256').update(Buffer.from(plistOf('y'.repeat(length)), 'base64')).digest('hex').slice(0, 16);
+    expect([200, 40_000, 70_000].map(mark)).toEqual(['21b360a93175d1be', 'd47bdf1cee1e899a', '53c0d3b688fc27a4']);
+    for (const text of ['[]', 'à'.repeat(20), 'z'.repeat(300), 'z'.repeat(70_000)]) expect(textOfPlist(plistOf(text))).toBe(text);
+    expect(textOfPlist('')).toBeNull();
+    expect(textOfPlist(Buffer.from('bplist00'.padEnd(60, 'q')).toString('base64'))).toBeNull();
+  });
+
+  it('go from one computer to the other, and never back empty', async () => {
+    const folder = new Folder();
+    const [one, two] = [new Computer(folder), new Computer(folder)];
+    one.held.settings.hidden_songs_v1 = '[{"videoId":"a"}]';
+    two.held.settings.hidden_songs_v1 = '';
+    await one.sync.connect();
+    await two.sync.connect();
+    await one.sync.sync();
+    expect([one, two].map((computer) => computer.held.settings.hidden_songs_v1)).toEqual(['[{"videoId":"a"}]', '[{"videoId":"a"}]']);
   });
 });

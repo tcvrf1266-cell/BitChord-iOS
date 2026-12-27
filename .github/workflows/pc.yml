@@ -48,9 +48,6 @@ jobs:
         env:
           # The server of Listen Together: the listener can write their own in the app's settings.
           VITE_PARTY_SERVER_URL: ${{ secrets.VITE_PARTY_SERVER_URL || vars.VITE_PARTY_SERVER_URL || 'https://party.example.com' }}
-          # Google's client for the profile sync, the television's. Without it the feature doesn't show.
-          BITCHORD_GOOGLE_CLIENT_ID: ${{ secrets.TV_GOOGLE_CLIENT_ID }}
-          BITCHORD_GOOGLE_CLIENT_SECRET: ${{ secrets.TV_GOOGLE_CLIENT_SECRET }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
           pnpm --filter @bitchord/desktop build:app
@@ -75,6 +72,15 @@ jobs:
           $app = Get-Item "$env:LOCALAPPDATA/Programs/BitChord 2/BitChord.exe"
           if (-not $app) { throw 'not installed' }
           Write-Host $app.FullName ("{0:N0} MB" -f ((Get-ChildItem $app.DirectoryName -Recurse | Measure-Object Length -Sum).Sum / 1MB))
+          # A folder shared as a NAS shares it, with a user of its own that lasts as long as this machine.
+          $env:SHARE_USER = 'bitchordtest'
+          $env:SHARE_PASSWORD = "Aa1!$([guid]::NewGuid().ToString('N'))"
+          New-LocalUser $env:SHARE_USER -Password (ConvertTo-SecureString $env:SHARE_PASSWORD -AsPlainText -Force) | Out-Null
+          $music = "$env:RUNNER_TEMP/music/Dalla"
+          New-Item -ItemType Directory $music | Out-Null
+          Copy-Item "$env:WINDIR/Media/tada.wav" "$music/02 - Futura.wav"
+          New-SmbShare -Name BitChordMusic -Path "$env:RUNNER_TEMP/music" -ReadAccess $env:SHARE_USER | Out-Null
+          icacls "$env:RUNNER_TEMP/music" /grant "$($env:SHARE_USER):(OI)(CI)RX" /T | Out-Null
           node "$env:RUNNER_TEMP/smoke.mjs" pictures $app.FullName
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # What it leaves behind when it is removed.

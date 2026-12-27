@@ -1,9 +1,9 @@
-# BitChord Plus for TV
+# BitChord for TV
 
 Our version of BitChord for Google TV, Android TV and Fire TV. It is the official TV app
 ([TeamBitChord/BitChord](https://github.com/TeamBitChord/BitChord), GPL-3.0) with the changes in
 `patches/` on top. It has its own app id (`com.music.bitchord.tv.plus`) and signing key, so it
-installs beside the official app and never replaces it.
+never replaces the official app, where that one is installed. The name on the screen is "BitChord".
 
 It opens the phone's interface, the one our iPhone app is made after, and not the official TV
 screens: `TvHomeActivity` turns on the remote control layer in `ui/remote` (arrows, OK, Back, and
@@ -30,7 +30,8 @@ APK is signed with the debug key and can't update an installed copy.
 
 ## Publish
 
-The TV workflow does it by itself: raise `versionCode` and `versionName` in `patches/0001` and push.
+The TV workflow does it by itself: raise `versionCode` and `versionName` in the last patch (`tv/build.gradle.kts`) and push.
+The version is 2.0.x like on every device: the third number is this app's own.
 It needs the secrets `TV_KEYSTORE` (the keystore in base64) and `TV_KEYSTORE_PASSWORD`; without them
 it builds and tests, and publishes nothing. `publish.sh` names the certificate it expects: the
 key itself is only in those secrets and in its owner's own copy.
