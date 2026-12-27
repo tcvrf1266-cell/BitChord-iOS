@@ -224,51 +224,33 @@ private final class ScrobbleGate: @unchecked Sendable {
 @MainActor
 final class DiscordPresenceObserver: PlaybackEventObserver {
     private let settings: AppSettings
-    private let network: any NetworkStatusProviding
-    private let makeClient: (String) -> DiscordPresenceClient
     private var client: DiscordPresenceClient?
     private var clientToken: String?
-    /// Has the client try again as soon as the network is back.
-    private var reconnecting: Task<Void, Never>?
     private let speed: () -> Float
     /// What the decoder measured for a track, once it has; nil while the figures on hand would be
     /// another track's (Android's `NerdStats.current`).
     private let stats: (Song) -> PlaybackStats?
 
-    init(settings: AppSettings, network: any NetworkStatusProviding, speed: @escaping () -> Float,
-         stats: @escaping (Song) -> PlaybackStats?,
-         makeClient: @escaping (String) -> DiscordPresenceClient = { DiscordPresenceClient(token: $0) }) {
+    init(settings: AppSettings, speed: @escaping () -> Float, stats: @escaping (Song) -> PlaybackStats?) {
         self.settings = settings
-        self.network = network
         self.speed = speed
         self.stats = stats
-        self.makeClient = makeClient
     }
 
     private func activeClient() -> DiscordPresenceClient? {
         guard settings.discordRpcEnabled, !settings.discordToken.isEmpty else {
-            dropClient()
+            if let client {
+                Task { await client.clear(); await client.close() }
+                self.client = nil
+                clientToken = nil
+            }
             return nil
         }
         if client == nil || clientToken != settings.discordToken {
-            // Another account's: left open, it kept its card up beside the new one's.
-            dropClient()
-            let made = makeClient(settings.discordToken)
-            client = made
+            client = DiscordPresenceClient(token: settings.discordToken)
             clientToken = settings.discordToken
-            reconnecting = Task { [network] in await made.reconnect(following: network) }
         }
         return client
-    }
-
-    /// Takes the card down and hangs up.
-    private func dropClient() {
-        reconnecting?.cancel()
-        reconnecting = nil
-        guard let client else { return }
-        Task { await client.clear(); await client.close() }
-        self.client = nil
-        clientToken = nil
     }
 
     /// The sleeve's hover line: a premium format, when "Show audio quality" is on (Android
@@ -329,13 +311,7 @@ final class DiscordPresenceObserver: PlaybackEventObserver {
 
     func playback(progress song: Song, positionMs: Int64, durationMs: Int64, isPlaying: Bool) {
         // Cheap on every tick: only a card that isn't up for this track under this token, or whose
-        // quality line has changed since it went out, is sent. Switched off or signed out mid-song,
-        // the card comes down now rather than at the next track.
-        if client != nil, !settings.discordRpcEnabled || settings.discordToken.isEmpty {
-            dropClient()
-            publishedKey = nil
-            publishedLine = nil
-        }
+        // quality line has changed since it went out, is sent.
         guard isPlaying, settings.discordRpcEnabled, !settings.discordToken.isEmpty,
               publishedKey != "\(settings.discordToken)\u{1F}\(song.videoId)"
                 || publishedLine != qualityLine(for: song) else { return }
