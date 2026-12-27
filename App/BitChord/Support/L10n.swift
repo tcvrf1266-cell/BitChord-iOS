@@ -2463,8 +2463,28 @@ enum L10n {
     static func imageCacheClearedFreed(_ a1: String) -> String { String(format: tr("image_cache_cleared_freed"), locale: LanguageBundle.locale, a1) }
     /// Hidden songs
     static var hiddenSongs: String { tr("hidden_songs") }
+    /// Hidden songs
+    static var hiddenSongsOnly: String { tr("hidden_songs_only") }
     /// Songs and videos you hid with a long press
     static var hiddenSongsSubtitle: String { tr("hidden_songs_subtitle") }
+    /// Don't recommend this artist
+    static var muteArtist: String { tr("mute_artist") }
+    /// Recommend this artist again
+    static var unmuteArtist: String { tr("unmute_artist") }
+    /// %1$@ won't be recommended any more
+    static func artistMuted(_ a1: String) -> String { String(format: tr("artist_muted"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ can be recommended again
+    static func artistUnmuted(_ a1: String) -> String { String(format: tr("artist_unmuted"), locale: LanguageBundle.locale, a1) }
+    /// Artists not recommended
+    static var mutedArtists: String { tr("muted_artists") }
+    /// Their songs and releases don't come up on Home, in radio or in autoplay. You still find them in search, on their page and in your playlists.
+    static var mutedArtistsFooter: String { tr("muted_artists_footer") }
+    /// Keeps an artist out of what the app suggests to you.
+    static var muteArtistInfo: String { tr("mute_artist_info") }
+    /// Their songs and releases no longer come up on Home, in radio or in autoplay, also when they are a guest on someone else's song. Nothing is deleted: you still find them in search, on their page and in your playlists.
+    static var muteArtistInfoMore: String { tr("mute_artist_info_more") }
+    /// Use it for an artist you never want suggested. For a single song, hide that song instead.
+    static var muteArtistInfoTip: String { tr("mute_artist_info_tip") }
     /// %1$lld hidden: not on Home, in search or in radio
     static func hiddenSongsCount(_ a1: Int) -> String { String(format: tr("hidden_songs_count"), locale: LanguageBundle.locale, a1) }
     /// Nothing hidden. Hold a song or video and choose Hide to keep it out of Home, search and radio.

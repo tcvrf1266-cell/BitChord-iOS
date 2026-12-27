@@ -747,6 +747,7 @@ final class AppModel {
     private func profileWritten(_ keys: Set<String>) {
         HomePins.shared.reload()
         HiddenSongs.shared.reload()
+        MutedArtistsStore.shared.reload()
         TabLayout.shared.reload()
         AIPlaylistAccounts.shared.reload()
         searchHistory.reload()

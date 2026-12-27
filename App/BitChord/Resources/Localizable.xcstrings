@@ -31577,13 +31577,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hidden songs"
+            "value" : "Hidden songs and artists"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Brani nascosti"
+            "value" : "Brani e artisti nascosti"
           }
         }
       }
@@ -31594,13 +31594,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld hidden: not on Home, in search or in radio"
+            "value" : "%1$lld hidden or not recommended"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld nascosti: non compaiono in Home, nella ricerca e nella radio"
+            "value" : "%1$lld tra nascosti e non consigliati"
           }
         }
       }
@@ -31611,13 +31611,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nothing hidden. Hold a song or video and choose Hide to keep it out of Home, search and radio."
+            "value" : "Nothing hidden. Hold a song or video and choose Hide to keep it out of Home, search and radio, or Don't recommend this artist to stop its artist being suggested."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nessun elemento nascosto. Tieni premuto un brano o un video e scegli Nascondi per toglierlo da Home, ricerca e radio."
+            "value" : "Nessun elemento nascosto. Tieni premuto un brano o un video e scegli Nascondi per toglierlo da Home, ricerca e radio, oppure Non consigliare questo artista per non vederti più proporre il suo artista."
           }
         }
       }
@@ -31645,13 +31645,166 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Songs and videos you hid with a long press"
+            "value" : "Songs, videos and artists you asked not to see"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Brani e video nascosti con una pressione prolungata"
+            "value" : "Brani, video e artisti che hai chiesto di non vedere"
+          }
+        }
+      }
+    },
+    "mute_artist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don't recommend this artist"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non consigliare questo artista"
+          }
+        }
+      }
+    },
+    "unmute_artist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recommend this artist again"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consiglia di nuovo questo artista"
+          }
+        }
+      }
+    },
+    "artist_muted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ won't be recommended any more"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ non verrà più consigliato"
+          }
+        }
+      }
+    },
+    "artist_unmuted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ can be recommended again"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ potrà essere consigliato di nuovo"
+          }
+        }
+      }
+    },
+    "muted_artists" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artists not recommended"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artisti non consigliati"
+          }
+        }
+      }
+    },
+    "muted_artists_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their songs and releases don't come up on Home, in radio or in autoplay. You still find them in search, on their page and in your playlists."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I loro brani e le loro uscite non compaiono in Home, nella radio e nella riproduzione automatica. Li trovi comunque nella ricerca, nella loro pagina e nelle tue playlist."
+          }
+        }
+      }
+    },
+    "mute_artist_info" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps an artist out of what the app suggests to you."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toglie un artista da ciò che l'app ti propone."
+          }
+        }
+      }
+    },
+    "mute_artist_info_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their songs and releases no longer come up on Home, in radio or in autoplay, also when they are a guest on someone else's song. Nothing is deleted: you still find them in search, on their page and in your playlists.\n\nThe choice reaches your other devices. To undo it, come back here or open Settings, Hidden songs and artists."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I suoi brani e le sue uscite non compaiono più in Home, nella radio e nella riproduzione automatica, anche quando è ospite nel brano di un altro. Non viene cancellato nulla: lo trovi comunque nella ricerca, nella sua pagina e nelle tue playlist.\n\nLa scelta arriva agli altri tuoi dispositivi. Per annullarla torna qui oppure apri Impostazioni, Brani e artisti nascosti."
+          }
+        }
+      }
+    },
+    "mute_artist_info_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use it for an artist you never want suggested. For a single song, hide that song instead."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usalo per un artista che non vuoi mai vederti proporre. Per un solo brano, nascondi quel brano."
           }
         }
       }
@@ -85000,13 +85153,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The songs and videos you hid with a long press, and a way to bring them back."
+            "value" : "The songs and videos you hid and the artists you don't want suggested, and a way to bring them back."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I brani e i video che hai nascosto con una pressione prolungata, e il modo per farli tornare."
+            "value" : "I brani e i video che hai nascosto e gli artisti che non vuoi vederti proporre, e il modo per farli tornare."
           }
         }
       }
@@ -85017,13 +85170,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A hidden song no longer shows up on Home, in search or in radio suggestions. Here you see the whole list and can unhide any of them."
+            "value" : "A hidden song no longer shows up on Home, in search or in radio suggestions. An artist not recommended stays out of Home, radio and autoplay, but you still find them in search. Here you see the whole list and can undo any of them."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un brano nascosto non compare più in Home, nella ricerca e nei suggerimenti della radio. Qui vedi l'elenco completo e puoi farne ricomparire qualsiasi."
+            "value" : "Un brano nascosto non compare più in Home, nella ricerca e nei suggerimenti della radio. Un artista non consigliato resta fuori da Home, radio e riproduzione automatica, ma lo trovi nella ricerca. Qui vedi l'elenco completo e puoi annullare ogni scelta."
           }
         }
       }
@@ -85034,13 +85187,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nothing to set: open it only to bring back a song you hid."
+            "value" : "Nothing to set: open it only to bring back a song or an artist."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Niente da impostare: aprila solo per ripristinare un brano che hai nascosto."
+            "value" : "Niente da impostare: aprila solo per far tornare un brano o un artista."
           }
         }
       }
@@ -120323,6 +120476,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trova un brano o un artista"
+          }
+        }
+      }
+    },
+    "hidden_songs_only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden songs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brani nascosti"
           }
         }
       }

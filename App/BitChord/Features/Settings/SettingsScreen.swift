@@ -285,7 +285,7 @@ struct SettingsScreen: View {
             SettingsToggleRow(symbol: "play.slash", title: L10n.hideHomeVideos,
                               subtitle: L10n.hideHomeVideosSubtitle, isOn: $settings.hideHomeVideos)
         case .hiddenSongs:
-            let count = HiddenSongs.shared.entries.count
+            let count = HiddenSongs.shared.entries.count + MutedArtistsStore.shared.artists.entries.count
             SettingsRow(symbol: "eye.slash", title: L10n.hiddenSongs,
                         subtitle: count == 0 ? L10n.hiddenSongsSubtitle : L10n.hiddenSongsCount(count)) {
                 showingHiddenSongs = true
