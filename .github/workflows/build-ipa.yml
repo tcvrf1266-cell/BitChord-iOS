@@ -199,7 +199,14 @@ jobs:
           ICON="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/App/BitChord/Assets.xcassets/AppIconPreviews/AppIconGlassDarkPreview.imageset/light.png"
           NOTE="Build #$RUN, $BRANCH @ ${GITHUB_SHA:0:7}, $NOW UTC"
           python3 scripts/feather-source.py "$VERSION.$RUN" "$NOW" "$SIZE" "$BASE/BitChord-full.ipa" "$ICON" "$NOTE" > build/source.json
-          NOTES="$NOTE. SHA-256 of BitChord-full.ipa: $SHA"
+          # Shown on the release page, to people choosing a file.
+          NOTES="**BitChord $VERSION.$RUN per iPhone e iPad. Quale file scegliere:**
+
+          - **BitChord-full.ipa**: per chi firma con un certificato a pagamento o Enterprise (Feather, ESign). È l'app completa.
+          - **BitChord-lite.ipa**: per chi firma con un Apple ID gratuito (AltStore, SideStore). È la stessa app senza il widget e senza la voce nel menu Condividi.
+          - **source.json**: è l'indirizzo da aggiungere una volta in Feather per ricevere gli aggiornamenti. Non va scaricato.
+
+          $NOTE. SHA-256 of BitChord-full.ipa: $SHA"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --notes "$NOTES"
           else
