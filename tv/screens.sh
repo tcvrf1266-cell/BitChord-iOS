@@ -20,8 +20,9 @@ hold() {
 }
 booted() { until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && adb shell pm path android >/dev/null 2>&1; do sleep 3; done; }
 launch() { adb shell monkey -p "$id" -c android.intent.category.LEANBACK_LAUNCHER 1 >/dev/null 2>&1; }
-# Each part starts from Home with the app just opened, so one part can't lead the next astray.
-fresh() { adb shell am force-stop "$id"; launch; sleep 12; }
+# Each part starts from Home with the app just opened, so one part can't lead the next astray. Google's
+# keyboard starts again too: closing an app that was typed in leaves it taking the arrows for itself.
+fresh() { [ -z "${ime:-}" ] || adb shell am force-stop "$ime"; adb shell am force-stop "$id"; launch; sleep 12; }
 part() { echo "$1: $(adb shell dumpsys window | grep -m1 mCurrentFocus | tr -d '\r')"; }
 
 booted
@@ -35,6 +36,7 @@ if [ "$(adb shell id -u | tr -d '\r')" = 0 ]; then
   echo "keyboard: ${keyboard:-none}"
 fi
 sleep 15
+[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -lt 30 ] || ime=$(adb shell settings get secure default_input_method | tr -d '\r' | cut -d/ -f1)
 adb install -r "$apk" || exit 1
 adb logcat -c
 launch; sleep 15
@@ -47,22 +49,40 @@ done; echo "language: $(tr -d '\r' < "$out/language.txt" | tr '\n' ' ')"
 # Past the first set-up.
 shot benvenuto 10; down; down; shot benvenuto-giu; ok
 shot home 12
-steps='DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT'
-ime() { adb shell settings get secure default_input_method | tr -d '\r' | cut -d/ -f1; }
-note() { adb shell "log -t System.out 'TRACE ==== $1'"; adb shell dumpsys input_method > "$out/ime-$1.txt"; }
-walk() { note "$1"; back; up; shot "$1-mini"; ok; shot "$1-lettore" 4; key DPAD_RIGHT; shot "$1-destra"; }
-search() {
-fresh; back; key $steps DPAD_CENTER; sleep 3; down; key DPAD_RIGHT; sleep 1; up; ok; adb shell input text queen; sleep 4
+down; down; down; key DPAD_RIGHT; shot home-album
+hold; shot menu-tenuto-premuto 2
+down; down; shot menu-giu; back; shot menu-chiuso; ok; shot album 7; down; shot album-giu; down; down; shot album-giu-2; back; shot album-indietro 2; part home
+
+# Back leads from any page to Home, as on the phone, so every tab starts from a fresh Home.
+steps=
+for t in esplora radio libreria cerca; do
+  fresh; back; steps="$steps DPAD_RIGHT"; [ "$t" = esplora ] && shot barra
+  key $steps DPAD_CENTER; shot "$t" 6; up; shot "$t-su"; down; shot "$t-giu"; ok; shot "$t-ok" 5; back; shot "$t-indietro" 2
+done; part sezioni
+
+# A mood opened from the middle of the tiles: back finds that tile again.
+fresh; back; key DPAD_RIGHT DPAD_CENTER; sleep 5; up; down; key DPAD_RIGHT DPAD_RIGHT; shot umore-scelto; ok; shot umore 5; back; shot umore-indietro 3; part umore
+
+# AI playlists, from the card in the Library to the page of the keys.
+fresh; back; key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 5; up; shot libreria-inizio; down; down; shot libreria-playlist; key DPAD_RIGHT; shot libreria-ai; ok; shot ai 3; ok; shot ai-chiavi 3; ok; shot ai-chiave 2; down; down; shot ai-collega; back; back; shot ai-indietro 2; part ai
+
+# A real search: typed, sent, walked and opened.
+fresh; back; key $steps DPAD_CENTER; sleep 3; down; key DPAD_RIGHT; shot cerca-fonti; up; ok; adb shell input text queen; shot cerca-scritto 4
 # The arrows type on a keyboard that is on the screen: it goes away first.
 adb shell dumpsys input_method | grep -q 'mInputShown=true' && back
-down; sleep 1; up; ok; key ENTER; sleep 8; down; sleep 1; down; down; sleep 1
-hold; sleep 2; back; ok; sleep 5; back; sleep 2; shot ricerca
-}
-search; fresh; walk chiusa
-search; back; walk stessa
-search; key HOME; sleep 4; launch; sleep 5; walk casa
-search; key HOME; sleep 4; adb shell am kill "$id"; launch; sleep 12; walk uccisa
-search; adb shell am force-stop "$(ime)"; fresh; walk tastiera-chiusa
+down; shot cerca-suggerimenti; up; ok; key ENTER; shot cerca-risultati 8; down; shot cerca-risultati-giu; down; down; shot cerca-risultati-giu-2
+hold; shot cerca-menu 2; back; ok; shot cerca-aperto 5; back; shot cerca-indietro 2; part ricerca
+# Out to the TV's own Home and in again after typing: the arrows are still the app's.
+key HOME; sleep 4; launch; sleep 5; back; back; up; shot cerca-rientro; ok; shot cerca-rientro-lettore 4
+
+fresh; back; up; shot mini-lettore; ok; shot lettore 4; up; up; up; shot lettore-su; key DPAD_RIGHT DPAD_RIGHT; ok; shot lettore-menu 2; back; key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; shot lettore-volume; down; shot lettore-coda; ok; shot lettore-coda-aperta 2; part lettore
+
+fresh; up; shot profilo; ok; shot impostazioni 4; down; down; ok; shot impostazioni-voce 3; down; shot impostazioni-voce-giu; back; shot impostazioni-indietro 2
+for i in 1 2 3; do down; down; down; down; down; shot "impostazioni-$i"; done; up; ok; shot impostazioni-voce-2 3; part impostazioni
+
+# The diagnostic log, and its page, found by searching. Switched off, it deletes the log: taken first.
+adb shell "cat /sdcard/Android/data/$id/files/log/bitchord*.log" > "$out/bitchord.log" 2>&1; tail -5 "$out/bitchord.log" | cut -c1-300
+fresh; up; ok; sleep 4; ok; adb shell input text diagnostic; sleep 2; key ENTER; down; shot registro-cercato; ok; shot registro 4; ok; shot registro-spento 2; ok; shot registro-riacceso 2; part registro
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
 adb shell pidof "$id" && echo "still running" || echo "NOT RUNNING"
 # Before Android 10 the app has itself compiled straight after an update, then ends (TvCompile): the same APK over itself is one.
