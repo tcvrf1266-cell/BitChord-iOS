@@ -1,3 +1,14 @@
+**Novità**
+
+- Le Impostazioni sono divise in pagine, e la ricerca le guarda tutte.
+- I testi rispettano la versione che ascolti: remix, acustica e dal vivo non prendono più quelli del brano normale.
+- Il ritardo dei testi si può regolare per un solo brano, oltre che per tutti, e segue il brano su ogni dispositivo.
+- "Non consigliare questo artista": sparisce da consigli, radio e riproduzione automatica.
+- La correzione delle cuffie si può leggere da un file (AutoEq, Equalizer APO).
+- "Migliora qualità" vale anche per i video: la copia migliore entra solo se combacia con le immagini.
+- La coda si può salvare come playlist, la cronologia è divisa per giorni e le ricerche recenti cancellate si possono rimettere.
+- Se un add-on trova un brano ma il suo file non si apre, l'app lo dice.
+
 BitChord per Mac, sia con processore Apple (M1 e successivi) sia Intel, da macOS 14 (Sonoma) in poi.
 
 È la stessa app dell'iPhone, dell'iPad, della TV e di Windows (la versione è 2.0 per tutte, l'ultimo numero conta le correzioni di ciascuna), con la barra dei menu, le scorciatoie da tastiera, il tasto destro e un volume suo.
