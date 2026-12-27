@@ -130,6 +130,13 @@ describe('an addon that refuses', () => {
     expect(sent.map((s) => s.url)).toEqual(['https://addon.example/addon/muzo_1/usage', 'https://addon.example/api/v1/user/usage']);
     expect(sent[1]?.headers).toEqual({ 'X-API-Key': 'muzo_1' });
     expect(client.activity().allowance).toEqual({ remainingToday: 87.5, dailyLimit: 100 });
+    // An answer's own headers are newer than the account's page.
+    call.mockResolvedValue({ status: 200, headers: { 'x-ratelimit-cost': '1', 'x-ratelimit-limit': '100', 'x-ratelimit-remaining': '86.5' }, body: '{"tracks":[]}' });
+    await client.search('a');
+    vi.advanceTimersByTime(61_000);
+    call.mockResolvedValue({ status: 200, headers: {}, body: '{"remainingToday":87.5,"dailyLimit":100}' });
+    await client.refreshAllowance();
+    expect(client.activity().allowance?.remainingToday).toBe(86.5);
     expect(accountUsage('http://addon.example/addon/key1')).toBeNull();
     expect(accountUsage('https://addon.example/key1')).toBeNull();
   });

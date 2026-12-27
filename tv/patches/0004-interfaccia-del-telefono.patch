@@ -6794,7 +6794,7 @@ index 0000000..6785d8e
 +@Serializable
 +internal data class AddonRefusal(val error: String = "")
 diff --git a/app/src/main/java/com/music/bitchord/data/sources/addon/AddonClient.kt b/app/src/main/java/com/music/bitchord/data/sources/addon/AddonClient.kt
-index ded4b09..94e7221 100644
+index ded4b09..50c1d77 100644
 --- a/app/src/main/java/com/music/bitchord/data/sources/addon/AddonClient.kt
 +++ b/app/src/main/java/com/music/bitchord/data/sources/addon/AddonClient.kt
 @@ -16,6 +16,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -6818,7 +6818,7 @@ index ded4b09..94e7221 100644
  
      /** Where this addon lives, with `/manifest.json` and trailing slashes off. */
      val baseUrl: String = normalizeBase(rawBaseUrl)
-@@ -69,6 +74,163 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -69,6 +74,167 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
      @Volatile
      private var quietUntilMs = 0L
  
@@ -6930,7 +6930,11 @@ index ded4b09..94e7221 100644
 +                        response.code to response.takeIf { it.isSuccessful }?.body?.string()?.let(::allowanceIn)
 +                    }
 +                    if (told != null) {
-+                        allowance = nowMs() to told
++                        // This count lags behind the one in the answers' headers, and within a day it only falls.
++                        val known = allowanceToday()
++                        if (known == null || known.dailyLimit != told.dailyLimit || told.remainingToday < known.remainingToday) {
++                            allowance = nowMs() to told
++                        }
 +                        TrackLog.d(TAG, "addon ${redact(baseUrl)}: ${told.remainingToday} of ${told.dailyLimit} left today")
 +                        return@runCatching
 +                    }
@@ -6982,7 +6986,7 @@ index ded4b09..94e7221 100644
      /**
       * Whether this addon only answers the genuine app, so every request has to
       * carry [AddonAuth]'s token and proof.
-@@ -258,7 +420,9 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -258,7 +424,9 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
              }
              params[QUALITY_KEY] = chosen ?: tier
          }
@@ -6993,7 +6997,7 @@ index ded4b09..94e7221 100644
              // Asked for the stereo mix by name, so nothing that lets the addon
              // swap in an immersive one: no hint, and a declared `atmos`
              // setting pinned to its "off" value rather than its default.
-@@ -362,7 +526,9 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -362,7 +530,9 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
       * caller above this reads a failure as "this addon does not have the
       * track", which is a different and wrong conclusion. `Retry-After` is
       * believed when sent; otherwise the wait doubles. Both are capped, so a
@@ -7004,7 +7008,7 @@ index ded4b09..94e7221 100644
       *
       * A 404 is deliberately its own exception. On `/stream/{id}` it is the
       * protocol's way of saying this addon does not hold that recording, which
-@@ -384,15 +550,9 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -384,15 +554,9 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
          var rejectedToken: String? = null
          while (true) {
              while (true) {
@@ -7022,7 +7026,7 @@ index ded4b09..94e7221 100644
                  delay(waitMs)
              }
  
-@@ -405,6 +565,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -405,6 +569,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
  
              var redirect: String? = null
              val wait = client.newCall(request).execute().use { response ->
@@ -7030,7 +7034,7 @@ index ded4b09..94e7221 100644
                  if (response.code in 300..399) {
                      // Followed by hand because OkHttp strips only Authorization;
                      // the addon's token and proof are custom headers and would
-@@ -418,9 +579,18 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -418,9 +583,18 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                          ?.header("WWW-Authenticate")
                          ?.takeIf { it.trimStart().startsWith("BitChord", ignoreCase = true) }
                      when {
@@ -7050,7 +7054,7 @@ index ded4b09..94e7221 100644
                          authChallenge != null -> {
                              if (!authAllowed) {
                                  throw AddonException("Addon redirected to another host and asked for credentials")
-@@ -435,16 +605,32 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -435,16 +609,32 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                              authRetries++
                              RETRY_NOW
                          }
@@ -7091,7 +7095,7 @@ index ded4b09..94e7221 100644
                      }
                  }
              }
-@@ -456,7 +642,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -456,7 +646,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                  continue
              }
              if (wait == RETRY_NOW) continue
@@ -7100,7 +7104,7 @@ index ded4b09..94e7221 100644
              if (next > quietUntilMs) quietUntilMs = next
              attempt++
          }
-@@ -489,22 +675,20 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -489,22 +679,20 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
          runCatching { authHeaders(baseUrl, rejectedToken = null); Unit }
              .onFailure { if (it is CancellationException) throw it }
  
@@ -7127,7 +7131,7 @@ index ded4b09..94e7221 100644
      }
  
      // ── Lifecycle ─────────────────────────────────────────────────────────
-@@ -521,6 +705,15 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -521,6 +709,15 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
          searches.clear()
          streams.clear()
          quietUntilMs = 0L
@@ -7143,7 +7147,7 @@ index ded4b09..94e7221 100644
          authRequired = false
      }
  
-@@ -638,12 +831,27 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -638,12 +835,27 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
          /** The `error="..."` parameter of a `WWW-Authenticate: BitChord` challenge. */
          private val AUTH_ERROR = Regex("""error="([^"]*)"""")
          private const val BACKOFF_BASE_MS = 500L
@@ -7174,7 +7178,7 @@ index ded4b09..94e7221 100644
          private val USER_AGENT = "BitChord/v${com.music.bitchord.BuildConfig.VERSION_NAME}"
  
          /**
-@@ -682,9 +890,38 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
+@@ -682,9 +894,38 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                  .callTimeout(45, TimeUnit.SECONDS)
                  .build()
          }
@@ -14770,10 +14774,10 @@ index f3329f3..123074f 100644
  </data-extraction-rules>
 diff --git a/app/src/test/java/com/music/bitchord/AddonAllowanceTest.kt b/app/src/test/java/com/music/bitchord/AddonAllowanceTest.kt
 new file mode 100644
-index 0000000..e847144
+index 0000000..5ce4be7
 --- /dev/null
 +++ b/app/src/test/java/com/music/bitchord/AddonAllowanceTest.kt
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,109 @@
 +package com.music.bitchord
 +
 +import com.music.bitchord.data.sources.DeviceCodecs
@@ -14838,11 +14842,13 @@ index 0000000..e847144
 +    }
 +
 +    @Test
-+    fun `an addon without a count of its own keeps what its headers said`() = runBlocking {
++    fun `what its headers said stands beside a count that is behind`() = runBlocking {
 +        val client = client()
 +        search = counted("X-RateLimit-Stream" to "unlimited")
 +        client.search("a", "LOSSLESS")
++        usage = MockResponse().setBody("""{"remainingToday":99,"dailyLimit":100}""")
 +        client.refreshAllowance()
++        assertEquals("the account's page lags", AddonAllowance(87.75, 100.0), client.activity().allowance)
 +        assertEquals(AddonAllowance(87.75, 100.0), client.activity().allowance)
 +    }
 +
@@ -19215,7 +19221,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..5ed0f08 100644
+index f62b461..903afc3 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,10 +88,10 @@ android {
@@ -19227,8 +19233,8 @@ index f62b461..5ed0f08 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20017
-+        versionName = "2.0.17"
++        versionCode = 20018
++        versionName = "2.0.18"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
