@@ -511,6 +511,14 @@ final class PlayerController {
         return result
     }
 
+    /// Takes out what AutoPlay lined up after the playing song and `isUnwanted`; what the listener
+    /// queued stays. AutoPlay fills the gap by itself.
+    func dropRecommended(where isUnwanted: (Song) -> Bool) {
+        let state = queue.state
+        let doomed = state.songs.indices.filter { $0 > state.currentIndex && state.songs[$0].fromAutoplay && isUnwanted(state.songs[$0]) }
+        if !doomed.isEmpty { _ = queue.removeEntries(at: doomed) }
+    }
+
     /// Puts the last removal back.
     func undoQueueRemoval() {
         guard let undo = queueUndo else { return }

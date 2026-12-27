@@ -133,3 +133,17 @@ final class RecordedTranslateURLProtocol: URLProtocol {
         return String(decoding: data, as: UTF8.self)
     }
 }
+
+extension XCTestCase {
+    /// Keeps a picture of what `view` shows with the results, to look a screen over.
+    @MainActor
+    func attachPicture(of view: UIView, named name: String) {
+        let image = UIGraphicsImageRenderer(bounds: view.bounds).image { _ in
+            _ = view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
+        }
+        let attachment = XCTAttachment(image: image)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

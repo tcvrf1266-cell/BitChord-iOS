@@ -716,7 +716,8 @@ private struct BestPartSegment: View {
     private func startMs(for song: Song) -> Int64? {
         let durationMs = Int64(max(player.duration, 0) * 1000)
         let lines = app.currentLyrics.trackId == song.videoId ? (app.currentLyrics.session.lines ?? []) : []
-        let pick = BestPart.pick(heat, lines: lines, durationMs: durationMs)
+        let delay = lines.isEmpty ? 0 : app.lyricsDelay.totalMs(videoId: song.videoId, source: app.currentLyrics.session.source)
+        let pick = BestPart.pick(heat, lines: lines, delayMs: delay, durationMs: durationMs)
         return pick.source == .fallback ? nil : pick.startMs
     }
 }

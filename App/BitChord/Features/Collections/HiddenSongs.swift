@@ -3,7 +3,7 @@ import Observation
 import SwiftUI
 
 /// Songs and videos hidden from a long press: gone from Home, search and the radio's picks on this
-/// device, and listed in Settings → Hidden songs to bring back. Each id keeps its title and artist
+/// device, and listed in Settings → Hidden songs and artists to bring back. Each id keeps its title and artist
 /// so that list can name it. A playlist or album opened on purpose still plays everything in it.
 @MainActor @Observable
 final class HiddenSongs {
@@ -102,24 +102,28 @@ final class HiddenSongs {
     }
 }
 
-/// Settings → Hidden songs: what has been hidden, newest first, each brought back with a swipe or
-/// all at once.
+/// Settings → Hidden songs and artists: what has been hidden and who isn't to be recommended, newest
+/// first, each brought back with a swipe or all at once.
 struct HiddenSongsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingAll = false
     private var hidden: HiddenSongs { .shared }
+    private var muted: MutedArtistsStore { .shared }
+    private var isEmpty: Bool { hidden.entries.isEmpty && muted.artists.isEmpty }
 
     var body: some View {
         NavigationStack {
             List {
-                if hidden.entries.isEmpty {
+                if isEmpty {
                     Text(L10n.hiddenSongsEmpty)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
                         .multilineTextAlignment(.center)
                         .padding(.vertical, 24)
                         .listRowBackground(Color.clear)
-                } else {
+                }
+                if !muted.artists.isEmpty { mutedSection }
+                if !hidden.entries.isEmpty {
                     Section {
                         ForEach(hidden.entries) { entry in
                             HStack(spacing: 12) {
@@ -143,27 +147,59 @@ struct HiddenSongsSheet: View {
                                     .tint(.accentColor)
                             }
                         }
+                    } header: {
+                        Text(L10n.hiddenSongsOnly)
                     } footer: {
                         Text(L10n.hiddenSongsFooter)
                     }
                 }
             }
-            .navigationTitle(L10n.hiddenSongs)
+            .navigationTitle(L10n.hiddenSongsTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L10n.done) { dismiss() }
                 }
-                if !hidden.entries.isEmpty {
+                if !isEmpty {
                     ToolbarItem(placement: .topBarLeading) {
                         Button(L10n.unhideAll) { confirmingAll = true }
                     }
                 }
             }
             .confirmationDialog(L10n.unhideAll, isPresented: $confirmingAll, titleVisibility: .visible) {
-                Button(L10n.unhideAll) { withAnimation { hidden.unhideAll() } }
+                Button(L10n.unhideAll) { withAnimation {
+                    hidden.unhideAll()
+                    muted.unmuteAll()
+                } }
                 Button(L10n.cancel, role: .cancel) {}
             }
+        }
+    }
+
+    private var mutedSection: some View {
+        Section {
+            ForEach(muted.artists.entries) { entry in
+                HStack(spacing: 12) {
+                    Image(systemName: "person.crop.circle.badge.minus")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44)
+                        .accessibilityHidden(true)
+                    Text(entry.name).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Button(L10n.unmuteArtistShort) { withAnimation { muted.unmute(name: entry.name, artistId: entry.artistId) } }
+                        .buttonStyle(.borderless)
+                        .font(.footnote.weight(.semibold))
+                }
+                .swipeActions {
+                    Button(L10n.unmuteArtistShort) { withAnimation { muted.unmute(name: entry.name, artistId: entry.artistId) } }
+                        .tint(.accentColor)
+                }
+            }
+        } header: {
+            Text(L10n.mutedArtists)
+        } footer: {
+            Text(L10n.mutedArtistsFooter)
         }
     }
 }

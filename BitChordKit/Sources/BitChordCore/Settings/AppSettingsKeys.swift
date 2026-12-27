@@ -97,6 +97,7 @@ extension AppSettings {
         case syncedLyrics = "synced_lyrics"
         case lyricsBlur = "lyrics_blur"
         case lyricsOffsetMs = "lyrics_offset_ms"
+        case songLyricsOffsets = "song_lyrics_offsets"
         case translationLanguage = "translation_language"
         case lyricsSources = "lyrics_sources"
         case lyricsSourcesSeen = "lyrics_sources_seen"
@@ -183,7 +184,7 @@ extension AppSettings {
             case .audioQualityLegacy, .audioQualityWifi, .audioQualityCellular, .downloadQuality,
                  .directSourceStream, .automixPerformanceMode, .equalizerMode, .equalizerBands, .themeMode,
                  .accentPalette, .customAccentHex,
-                 .lastPlayerScreen, .translationLanguage, .lyricsSources, .lyricsSourcesSeen,
+                 .lastPlayerScreen, .songLyricsOffsets, .translationLanguage, .lyricsSources, .lyricsSourcesSeen,
                  .lyricsSourceOrder, .localMusicSort, .downloadedMusicSort, .librarySort,
                  .detailSongSorts, .localMusicViewType, .downloadedMusicViewType,
                  .homeRecentsViewType, .libraryViewType, .pinnedPlaylists, .searchHistory, .webdavUrl,

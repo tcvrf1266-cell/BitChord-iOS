@@ -105,8 +105,8 @@ struct InnerTubeRadioSource: AutoplayRadioSource {
     func radio(seedVideoId: String) async throws -> [Song] {
         let songs = try await repository.radio(videoId: seedVideoId)
         // Nothing the listener hid comes back through a station or AutoPlay.
-        let hidden = await MainActor.run { HiddenSongs.shared.ids }
-        return hidden.isEmpty ? songs : songs.filter { !hidden.contains($0.videoId) }
+        let (hidden, muted) = await MainActor.run { (HiddenSongs.shared.ids, MutedArtistsStore.shared.artists) }
+        return muted.withoutMuted(hidden.isEmpty ? songs : songs.filter { !hidden.contains($0.videoId) })
     }
 }
 

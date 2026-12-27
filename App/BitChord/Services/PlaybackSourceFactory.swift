@@ -1,6 +1,7 @@
 import AudioCache
 import AVFoundation
 import BitChordCore
+import Lyrics
 import Playback
 import PlaybackPolicy
 import Sources
@@ -213,6 +214,12 @@ final class PlaybackSourceFactory {
     /// this entry's size; Android read it back off the item's URI (`AudioCache.contentLengthOf`).
     func playingCacheKey(for videoId: String) -> AudioCacheKey? {
         playingKeys.key(for: videoId).map { AudioCacheKey(rawValue: $0) }
+    }
+
+    /// Which of a track's two recordings plays: YouTube's upload, or the copy an add-on found for it.
+    /// Nil when nothing says (not opened yet, or no cache).
+    func playingCopy(of videoId: String) -> SongLyricDelays.Copy? {
+        playingCacheKey(for: videoId).map { $0.isSubstitute || Self.isUpgradeCopy($0) ? .addon : .youtube }
     }
 
     /// The full size in bytes of the cache entry the row is playing from, or 0 when nothing is
@@ -690,8 +697,10 @@ final class PlaybackSourceFactory {
                         asksFirst = await MainActor.run { factory.map { !$0.isPlaying(song.videoId) } ?? false }
                     }
                     let known = await cache.renditions(ofTrack: song.videoId)
+                    // A music video opens on its own sound even with an upgrade's copy on disk: from the
+                    // top, unmeasured, that one would run out of step with the picture.
                     cachedKey = PlaybackSourceFactory.cachedCopy(
-                        among: known, videoId: song.videoId, pinned: pinned,
+                        among: known, videoId: song.videoId, pinned: pinned || song.isVideo,
                         wantsLossless: wanted.wantsLossless, atmosAllowed: atmos, offline: isOffline(), asksSourcesFirst: asksFirst,
                         capped: wanted.maxKbps != nil, unmetered: isUnmetered())
                     if cachedKey == nil, asksFirst, known.contains(where: { $0.isComplete && $0.key == .youtube(videoId: song.videoId) }) {

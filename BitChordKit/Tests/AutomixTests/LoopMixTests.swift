@@ -136,6 +136,19 @@ final class LoopMixTests: XCTestCase {
         XCTAssertNil(plan(analysis(bpm: 120, duration: 200), analysis(bpm: 120, duration: 180), sungOut: [LoopMix.Span(start: 0, end: 200)]))
     }
 
+    func testABarClearOnlyWhereTheDelayPutsTheWordsIsNotLooped() {
+        let out = analysis(bpm: 120, duration: 200)
+        let incoming = analysis(bpm: 120, duration: 180)
+        // Sung to the very end; a delay of -30 s would leave the last half minute looking clear.
+        let sung = [LoopMix.Span(start: 100, end: 200)]
+        XCTAssertNotNil(plan(out, incoming, sungOut: LyricTiming.shifted(sung, by: -30)), "the delayed words alone would allow it")
+        XCTAssertNil(plan(out, incoming, sungOut: LyricTiming.widened(sung, by: -30)))
+        // The same on the way in: sung from the start, put a minute later by the delay.
+        let opening = [LoopMix.Span(start: 0, end: 90)]
+        XCTAssertNotNil(plan(out, incoming, sungIn: LyricTiming.shifted(opening, by: 60)))
+        XCTAssertNil(plan(out, incoming, sungIn: LyricTiming.widened(opening, by: 60)))
+    }
+
     func testMakesNoLoopMixWithoutAMaskOrLyrics() {
         XCTAssertNil(plan(analysis(bpm: 120, duration: 200), analysis(bpm: 120, duration: 180), sungOut: nil, sungIn: nil))
     }
