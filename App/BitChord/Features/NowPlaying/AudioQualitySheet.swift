@@ -97,21 +97,23 @@ struct AudioQualitySheet: View {
             }
         }
         .padding(.vertical, 4)
-        // Why this song isn't in a better copy, when it is the add-ons that can't be asked.
+        // Why this song isn't in a better copy, when the add-ons can't be asked, or have one that doesn't open.
         let limit = couldBeBetter(snapshot) ? PlayerQuality.addonLimitLine(app: app) : nil
-        if let upgrade = PlayerQuality.upgradeLine(player: player, app: app), upgrade.text != limit {
+        let refused = couldBeBetter(snapshot) && limit == nil ? PlayerQuality.refusedCopyLine(player: player, app: app) : nil
+        let reason = limit ?? refused
+        if let upgrade = PlayerQuality.upgradeLine(player: player, app: app), upgrade.text != reason {
             Label(upgrade.text, systemImage: upgrade.working ? "arrow.up.circle" : "info.circle")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
-        if let limit {
+        if let reason {
             HStack(spacing: 12) {
-                Image(systemName: "hourglass")
+                Image(systemName: limit != nil ? "hourglass" : "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .frame(width: 32)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(limit).font(.body.weight(.semibold))
-                    Text(L10n.addonLimitExplained).font(.footnote).foregroundStyle(.secondary)
+                    Text(reason).font(.body.weight(.semibold))
+                    Text(limit != nil ? L10n.addonLimitExplained : L10n.addonFileRefusedExplained).font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .accessibilityElement(children: .combine)

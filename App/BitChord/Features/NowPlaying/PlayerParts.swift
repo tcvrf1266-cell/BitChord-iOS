@@ -411,7 +411,8 @@ enum PlayerQuality {
             return PlayerUpgradeLine(text: L10n.upgradeDeferred(shortName(format)), fraction: nil, working: false)
         case .unavailable:
             // Not "none better" when nobody could be asked.
-            return PlayerUpgradeLine(text: addonLimitLine(app: app) ?? L10n.upgradeNoneBetter, fraction: nil, working: false)
+            return PlayerUpgradeLine(text: addonLimitLine(app: app) ?? refusedCopyLine(player: player, app: app) ?? L10n.upgradeNoneBetter,
+                                     fraction: nil, working: false)
         case .upgraded:
             return nil
         }
@@ -422,6 +423,14 @@ enum PlayerQuality {
     static func addonLimitLine(app: AppModel) -> String? {
         guard app.qualityCeiling.effectiveQuality.permits(.addon), let limit = app.sourceRegistry.addonsAtLimit() else { return nil }
         return limit.until.map { L10n.addonLimitLineUntil(limit.name, AddonState.time($0)) } ?? L10n.addonLimitLine(limit.name)
+    }
+
+    /// "Muzo Data ha il FLAC, ma non si apre", for a song an add-on found and its server refused;
+    /// nil otherwise.
+    static func refusedCopyLine(player: PlayerController, app: AppModel) -> String? {
+        guard player.remote == nil, app.qualityCeiling.effectiveQuality.permits(.addon), let song = player.currentSong,
+              let copy = app.sourceResolver.refusedCopy(for: song.videoId) else { return nil }
+        return L10n.addonFileRefusedLine(copy.source, shortName(copy.format))
     }
 
     /// The stream named plainly where no badge is drawn ("AAC · 256 kbps"), so the quality in
