@@ -40,4 +40,24 @@ final class LyricsfileFormatTests: XCTestCase {
         XCTAssertNil(LyricsfileFormat.parse("lines:\n- text: no time\n"))
         XCTAssertNil(LyricsfileFormat.parse(""))
     }
+
+    /// A provider's times are its own (or whoever wrote the lyrics'): one past any song is cut
+    /// short, where the conversion and every sum made with it afterwards used to trap.
+    func testTimesNoSongHasAreCutShort() throws {
+        let yaml = """
+        version: '1.0'
+        lines:
+          - text: hi there
+            start_ms: 1000
+            end_ms: 2.0e+300
+            words:
+              - text: hi
+                start_ms: 9223372036854775807
+        """
+        XCTAssertEqual(LyricsfileFormat.parse(yaml)?.first?.timeMs, 1_000)
+        XCTAssertEqual(LyricsJSON.parse(#"{"time":9223372036854775807}"#)?["time"]?.long, providerNumberLimit)
+        XCTAssertEqual(LyricsJSON.parse(#"{"id":"73125374"}"#)?["id"]?.long, 73_125_374)
+        XCTAssertEqual(TTMLLyrics.time("1e300"), providerNumberLimit)
+        XCTAssertEqual(BiniLyricsProvider.hits(#"{"results":[{"duration":"1e300"}]}"#).first?.duration, providerNumberLimit)
+    }
 }

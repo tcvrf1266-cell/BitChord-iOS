@@ -219,9 +219,7 @@ public enum LyricsfileFormat {
 
     private static func parseInt(_ raw: String) -> Int? {
         let token = unquote(raw).kTrimmed
-        if let direct = Int(token) { return direct }
-        if let number = Double(token), number.isFinite { return Int(number) }
-        return nil
+        return Double(token).flatMap { $0.isFinite ? kLong($0) : nil }
     }
 
     private static func unquote(_ raw: String) -> String {

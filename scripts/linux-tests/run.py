@@ -6,6 +6,8 @@
     scripts/linux-tests/run.py SourcesTests.AddonSourceTests      # one class
     scripts/linux-tests/run.py --build | --no-build               # only one half
 
+Bend/ holds tests that only run here: the parsers read bent copies of their fixtures (Bend.swift).
+
 Needs Swift 6.2 for Linux (swift.org) on the PATH or in SWIFT. Nothing reaches the network while
 the tests run: each module is run in a network namespace of its own where that is allowed, and
 KIT_OFFLINE=1 says the caller has already cut it off. A test that crashes or hangs is named and
@@ -104,6 +106,10 @@ def prepare():
         drop_others(f"{WORK}/Sources/{module}", kept)
     for tests in (f"{module}Tests" for module in MODULES):
         kept = copy(f"{KIT}/Tests/{tests}", f"{WORK}/Tests/{tests}", SKIP_FILES.get(tests, ()), tests=True)
+        for name in ("Bend.swift", f"{tests.removesuffix('Tests')}.swift"):
+            if os.path.exists(f"{HERE}/Bend/{tests.removesuffix('Tests')}.swift"):
+                shutil.copy2(f"{HERE}/Bend/{name}", f"{WORK}/Tests/{tests}/Bent{name}")
+                kept.add(f"Bent{name}")
         os.makedirs(f"{WORK}/Tests/{tests}/Fixtures", exist_ok=True)
         drop_others(f"{WORK}/Tests/{tests}", kept)
 
