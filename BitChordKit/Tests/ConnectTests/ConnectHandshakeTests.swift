@@ -7,6 +7,7 @@ final class PipeSocket: ConnectSocket, @unchecked Sendable {
     private var inbox: [ConnectFrame] = []
     private var waiter: CheckedContinuation<ConnectFrame, any Error>?
     private var closedFor: String?
+    /// Set once by `pair`; the two keep each other for as long as the test runs.
     private var peer: PipeSocket?
 
     static func pair() -> (PipeSocket, PipeSocket) {
@@ -48,21 +49,22 @@ final class PipeSocket: ConnectSocket, @unchecked Sendable {
         }
     }
 
+    /// Both ends are closed before either is told: the first to hear closes too, for a reason of its
+    /// own, and must find the other already closed.
     func close(reason: String) {
-        shut(reason)
-        peer?.shut(reason)
-        peer?.peer = nil
-        peer = nil
+        let other = peer
+        let mine = shut(reason), theirs = other?.shut(reason)
+        mine?.resume(throwing: ConnectFailure.closed(reason))
+        theirs?.resume(throwing: ConnectFailure.closed(reason))
     }
 
-    private func shut(_ reason: String) {
+    private func shut(_ reason: String) -> CheckedContinuation<ConnectFrame, any Error>? {
         lock.lock()
-        guard closedFor == nil else { return lock.unlock() }
+        defer { lock.unlock() }
+        guard closedFor == nil else { return nil }
         closedFor = reason
-        let waiting = waiter
-        waiter = nil
-        lock.unlock()
-        waiting?.resume(throwing: ConnectFailure.closed(reason))
+        defer { waiter = nil }
+        return waiter
     }
 }
 
