@@ -311,6 +311,23 @@ final class LibraryFixtureParsingTests: XCTestCase {
         XCTAssertEqual(Set(songs.map(\.videoId)).count, songs.count)
     }
 
+    func testHistoryKeepsItsDaysAndASongInEachDayItWasPlayed() throws {
+        let days = InnerTubeParser.parseHistory(try Fixtures.json("signed_in/history.json"))
+        XCTAssertEqual(days.map(\.title), ["Today", "Yesterday"])
+        XCTAssertEqual(days.map(\.songs.count), [3, 4])
+        XCTAssertEqual(days[0].songs.first?.videoId, "H9gERrxL78U")
+        // Seven listens of six songs: one was played on both days.
+        XCTAssertEqual(Set(days.flatMap(\.songs).map(\.videoId)).count, 6)
+    }
+
+    func testAHistoryWithoutShelvesIsOneDayWithoutAName() throws {
+        let row = #"{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"abcdefghijk"},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"One"}]}}}]}}"#
+        let days = InnerTubeParser.parseHistory(try InnerTubeJSON.parse(Data("{\"contents\":[\(row)]}".utf8)))
+        XCTAssertEqual(days.map(\.title), [""])
+        XCTAssertEqual(days.first?.songs.map(\.videoId), ["abcdefghijk"])
+        XCTAssertTrue(InnerTubeParser.parseHistory(try InnerTubeJSON.parse(Data("{}".utf8))).isEmpty)
+    }
+
     func testLibrarySongsFeed() throws {
         let songs = InnerTubeParser.collectSongsDeep(try Fixtures.json("signed_in/library_songs.json"))
         XCTAssertEqual(songs.count, 7)

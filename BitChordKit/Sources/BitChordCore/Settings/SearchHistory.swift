@@ -56,6 +56,12 @@ public final class SearchHistory {
         save([])
     }
 
+    /// Puts a cleared list back, under whatever has been searched for since.
+    public func restore(_ entries: [SearchHistoryEntity]) {
+        let ids = Set(recent.map { $0.id.lowercased() })
+        save(Array((recent + entries.filter { !ids.contains($0.id.lowercased()) }).prefix(Self.maxEntries)))
+    }
+
     private func save(_ entries: [SearchHistoryEntity]) {
         recent = entries
         guard let data = try? JSONEncoder().encode(entries), let json = String(data: data, encoding: .utf8) else {

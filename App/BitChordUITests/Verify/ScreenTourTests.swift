@@ -91,6 +91,30 @@ final class ScreenTourTests: XCTestCase {
         }
     }
 
+    /// The history under its days and searched, and the recent searches cleared by one tap.
+    func testHistoryAndUndo() {
+        let app = tour(["-collectionsDemo"])
+        settle(3)
+        visit(app, "history", "26-history")
+        let find = app.textFields["history.search"]
+        if find.waitForExistence(timeout: 5) {
+            find.tap()
+            find.typeText("one more")
+            settle(1)
+            capture(app, "26-history-search")
+        }
+        let recent = tour(["-browseOpen", "recents"])
+        let clear = element(recent, "search.clearHistory")
+        guard clear.waitForExistence(timeout: 15) else { return capture(recent, "27-recent-searches") }
+        clear.tap()
+        settle(1)
+        capture(recent, "27-recent-searches-cleared")
+        let undo = element(recent, "search.undoClear")
+        if undo.exists { undo.tap() }
+        settle(1)
+        capture(recent, "27-recent-searches-back")
+    }
+
     // MARK: - Settings
 
     func testSettings() {
@@ -179,16 +203,7 @@ final class ScreenTourTests: XCTestCase {
         mini.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).tap()
         settle(6)
         capture(app, "81-player")
-        for (id, name) in [("nowPlaying.lyrics", "82-player-lyrics"), ("nowPlaying.queue", "83-player-queue")] {
-            let button = element(app, id)
-            guard button.exists, button.isHittable else { continue }
-            button.tap()
-            settle(5)
-            capture(app, name)
-            if button.exists, button.isHittable { button.tap() }
-            settle(1)
-        }
-        for (id, name) in [("nowPlaying.more", "84-player-menu"), ("nowPlaying.output", "85-player-output")] {
+        for (id, name) in [("nowPlaying.more", "82-player-menu"), ("nowPlaying.output", "83-player-output")] {
             let button = element(app, id)
             guard button.exists, button.isHittable else { continue }
             button.tap()
@@ -196,6 +211,14 @@ final class ScreenTourTests: XCTestCase {
             capture(app, name)
             app.swipeDown(velocity: .fast)
             settle(2)
+        }
+        // The lyrics last: they put the buttons away after a moment.
+        for (id, name) in [("nowPlaying.queue", "84-player-queue"), ("nowPlaying.lyrics", "85-player-lyrics")] {
+            let button = element(app, id)
+            guard button.exists, button.isHittable else { continue }
+            button.tap()
+            settle(5)
+            capture(app, name)
         }
     }
 
