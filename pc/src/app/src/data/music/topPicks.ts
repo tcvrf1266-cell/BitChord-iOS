@@ -1,4 +1,5 @@
 import { fetchArtist, fetchLibrary, fetchMixes, fetchMoodShelves, fetchPlaylist, fetchPlaylistSongs, fetchRadio } from './api';
+import { moodId } from '../remoteValues';
 import type { KeyedMix } from './mixes';
 import type { ArtistPage, MusicItem, Shelf, Track } from './types';
 
@@ -169,7 +170,8 @@ export async function moodQueue(mood: Mood, random = Math.random): Promise<Track
   const { words, ...category } = CATEGORY[mood];
   const playlists = (shelf: Shelf) => shelf.items.filter(({ kind, id }) => kind === 'playlist' && id.startsWith('VL'));
   const score = (shelf: Shelf) => words.filter((word) => shelf.title.toLowerCase().includes(word)).length;
-  const candidates = (await fetchMoodShelves(category)).filter((shelf) => playlists(shelf).length);
+  const known = { ...category, params: moodId(category.name, category.params) };
+  const candidates = (await fetchMoodShelves(known)).filter((shelf) => playlists(shelf).length);
   if (!candidates.length) return [];
   const best = Math.max(...candidates.map(score));
   const shelf = anyOf(candidates.filter((candidate) => score(candidate) === best), random);

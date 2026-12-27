@@ -24,6 +24,8 @@ RAW = "https://raw.githubusercontent.com/ZemerTeam/zemer-cipher/master/library/s
 TITLE, ARTIST, SECONDS, VIDEO = "Bohemian Rhapsody", "Queen", 354, "fJ9rUzIMcZQ"
 PLAYED = "dQw4w9WgXcQ"  # a video YouTube gives data centres too, unlike most songs
 
+PC_CLIENTS = ("VISIONOS", "YTMUSIC", "WEB", "MWEB")  # CLIENT_ORDER in BitChord-PC's resolver.ts
+
 # What was already down when it was last looked at, and why: told, but no alarm. Take the line away
 # when the service is back or the app stops asking it.
 KNOWN = {
@@ -96,6 +98,7 @@ def remote_values():
     wrong = [params for params in values["moods"].values() if not re.fullmatch(r"[A-Za-z0-9_=%-]{8,80}", params)]
     wrong += [str(client) for client in values.get("streamClients", [])
               if client["id"] not in known or not re.fullmatch(r"[0-9]+(\.[0-9]+){1,4}", client.get("version", "1.0"))]
+    wrong += [name for name in values.get("pcClients", []) if name not in PC_CLIENTS]
     if wrong:
         raise Down(f"in remote/youtube.json le app non accettano {', '.join(wrong)}")
     return values
