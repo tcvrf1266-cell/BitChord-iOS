@@ -16,9 +16,12 @@ import UniformTypeIdentifiers
 // bar's large title and its always-visible search field here — the native form of the same
 // layout. Rows are grouped in an inset grouped list, which is what Android drew by hand.
 
-/// Grouped settings with search. Opened from the account avatar (signed out) or the account
-/// selector's "Open settings" (`AppRoute.settings`).
+/// Settings, with search. Opened from the account avatar (signed out) or the account selector's
+/// "Open settings" (`AppRoute.settings`). Without a page it is the first screen, which names the
+/// pages and searches all of them; with one it is that page's rows (`AppRoute.settingsPage`).
 struct SettingsScreen: View {
+    var page: SettingsPage?
+
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
     @Environment(AppRouter.self) private var router
@@ -53,59 +56,9 @@ struct SettingsScreen: View {
     @State private var askingAboutKaraokeModel = false
 
     var body: some View {
-        let search = SettingsSearch(query)
-        let groups = SettingsCatalog.groups(visibility: visibility, search: search)
-        ScrollViewReader { proxy in
-            List {
-                ForEach(groups) { group in
-                    SettingsGroup(header: group.header) {
-                        ForEach(Array(group.rows.enumerated()), id: \.element.id) { index, spec in
-                            let nextIsSub = index + 1 < group.rows.count && group.rows[index + 1].isSubRow
-                            rowView(spec.id)
-                                .environment(\.settingsInfo, spec.id.info)
-                                .id(spec.id)
-                                .listRowSeparator(nextIsSub ? .hidden : .automatic, edges: .bottom)
-                                .listRowSeparator(spec.isSubRow && index > 0 ? .hidden : .automatic, edges: .top)
-                        }
-                    }
-                    .id(group.id)
-                }
-
-                // Read after every group has had its turn at the query, which is what makes this
-                // an accurate "nothing here" rather than a guess.
-                if groups.isEmpty {
-                    Section {
-                        Text(L10n.settingsSearchEmpty(query))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity)
-                            .multilineTextAlignment(.center)
-                            .padding(.vertical, 24)
-                            .listRowBackground(Color.clear)
-                    }
-                }
-
-                // The version line is the page's colophon, not a setting: it goes when the list is
-                // narrowed to a few rows.
-                if search.isBlank {
-                    Section {
-                        SettingsColophon()
-                            .padding(.top, 8)
-                            .padding(.bottom, 16)
-                            .listRowBackground(Color.clear)
-                    }
-                }
-            }
-            .settingsGroupList()
-            // What is left after a keystroke is a different list, and the offset the last one was
-            // scrolled to means nothing in it.
-            .onChange(of: query) { _, _ in
-                if let first = groups.first { proxy.scrollTo(first.id, anchor: .top) }
-            }
-        }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L10n.settingsSearchHint)
-        .background { SearchFieldRedraw() }
-        .navigationTitle(L10n.settings)
-        .navigationBarTitleDisplayMode(.large)
+        content
+        .navigationTitle(page?.title ?? L10n.settings)
+        .navigationBarTitleDisplayMode(page == nil ? .large : .inline)
         .navigationDestination(isPresented: $openingSpotifyCanvas) { SpotifyCanvasSetupScreen() }
         .task {
             for await status in app.network.statusUpdates() {
@@ -172,6 +125,102 @@ struct SettingsScreen: View {
         .fileImporter(isPresented: $showImporter, allowedContentTypes: SettingsBackupDocument.readableContentTypes) { result in
             guard case .success(let url) = result else { return }
             importStatus = SettingsBackup.importStatus(Result { try backup.restore(from: Self.read(url)) })
+        }
+    }
+
+    // MARK: - Lists
+
+    @ViewBuilder
+    private var content: some View {
+        if let page {
+            let groups = SettingsCatalog.groups(on: page, visibility: visibility)
+            List {
+                ForEach(groups) { group in
+                    // The page's title already says it when the group is alone there.
+                    SettingsGroup(header: groups.count > 1 ? group.header : nil) { rows(of: group) }
+                }
+            }
+            .settingsGroupList()
+            .accessibilityIdentifier("screen.settings.\(page.rawValue)")
+        } else {
+            firstScreen
+                .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L10n.settingsSearchHint)
+                .background { SearchFieldRedraw() }
+        }
+    }
+
+    /// The pages; or, once something is typed, every row that answers it, whichever page it is on.
+    private var firstScreen: some View {
+        let search = SettingsSearch(query)
+        let groups = SettingsCatalog.groups(visibility: visibility, search: search)
+        return ScrollViewReader { proxy in
+            List {
+                if search.isBlank {
+                    ForEach(SettingsCatalog.rootSections) { section in
+                        SettingsGroup(header: section.header) {
+                            ForEach(section.entries, id: \.self) { entry in
+                                switch entry {
+                                case .page(let page): pageRow(page)
+                                case .group(let id):
+                                    if let group = groups.first(where: { $0.id == id }) { rows(of: group) }
+                                }
+                            }
+                        }
+                        .id(section.id)
+                    }
+                    // The version line is the page's colophon, not a setting: it goes when the list
+                    // is narrowed to a few rows.
+                    Section {
+                        SettingsColophon()
+                            .padding(.top, 8)
+                            .padding(.bottom, 16)
+                            .listRowBackground(Color.clear)
+                    }
+                } else {
+                    ForEach(groups) { group in
+                        SettingsGroup(header: group.header) { rows(of: group) }
+                            .id(group.id)
+                    }
+                    // Read after every group has had its turn at the query, which is what makes
+                    // this an accurate "nothing here" rather than a guess.
+                    if groups.isEmpty {
+                        Section {
+                            Text(L10n.settingsSearchEmpty(query))
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity)
+                                .multilineTextAlignment(.center)
+                                .padding(.vertical, 24)
+                                .listRowBackground(Color.clear)
+                        }
+                    }
+                }
+            }
+            .settingsGroupList()
+            // What is left after a keystroke is a different list, and the offset the last one was
+            // scrolled to means nothing in it.
+            .onChange(of: query) { _, _ in
+                if let first = search.isBlank ? SettingsCatalog.rootSections.first?.id : groups.first?.id {
+                    proxy.scrollTo(first, anchor: .top)
+                }
+            }
+        }
+    }
+
+    private func pageRow(_ page: SettingsPage) -> some View {
+        SettingsRow(symbol: page.symbol, title: page.title, subtitle: page.subtitle) {
+            router.open(.settingsPage(page))
+        }
+        .accessibilityIdentifier("settings.page.\(page.rawValue)")
+    }
+
+    private func rows(of group: SettingsGroupSpec) -> some View {
+        ForEach(Array(group.rows.enumerated()), id: \.element.id) { index, spec in
+            let nextIsSub = index + 1 < group.rows.count && group.rows[index + 1].isSubRow
+            rowView(spec.id)
+                .environment(\.settingsInfo, spec.id.info)
+                .id(spec.id)
+                .listRowSeparator(nextIsSub ? .hidden : .automatic, edges: .bottom)
+                .listRowSeparator(spec.isSubRow && index > 0 ? .hidden : .automatic, edges: .top)
         }
     }
 
