@@ -1212,18 +1212,28 @@ index 88b3ad9..8c79f44 100644
      const el = video.current;
      if (!el) return;
 diff --git a/app/src/components/music/SearchField.tsx b/app/src/components/music/SearchField.tsx
-index 4c8f065..4c5bd1b 100644
+index 4c8f065..884284f 100644
 --- a/app/src/components/music/SearchField.tsx
 +++ b/app/src/components/music/SearchField.tsx
-@@ -1,6 +1,7 @@
+@@ -1,8 +1,10 @@
  import { Search, X } from 'lucide-react';
  import { useCallback, useEffect, useId, useRef, useState } from 'react';
  import { useNavigate } from 'react-router';
 +import { desktop } from '@/desktop';
  import { useSuggestions } from '@/data/music/queries';
  import type { MusicItem } from '@/data/music/types';
++import { useRecentSearches } from '@/state/recentSearches';
  import { Artwork } from './Artwork';
-@@ -58,7 +59,7 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch:
+ import { hrefFor } from './links';
+ import { playTrack, toTrack } from './play';
+@@ -52,13 +54,14 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch:
+       setValue(option.text);
+       return onSearch(option.text);
+     }
++    useRecentSearches.getState().record(option.item);
+     const href = hrefFor(option.item);
+     if (href) navigate(href);
+     else playTrack(option.item);
    };
  
    return (
@@ -1232,7 +1242,7 @@ index 4c8f065..4c5bd1b 100644
        <form
          className="relative flex items-center"
          role="search"
-@@ -72,6 +73,8 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch:
+@@ -72,6 +75,8 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch:
            ref={input}
            className="h-[38px] w-full rounded-pill border border-search-border bg-page pt-1.5 pr-[30px] pb-[5px] pl-7 type-body text-primary placeholder:text-tertiary [&::-webkit-search-cancel-button]:hidden"
            type="search"
@@ -4489,10 +4499,16 @@ index 942e26f..9275b97 100644
              </div>
              <Toggle
 diff --git a/app/src/pages/SearchPage.tsx b/app/src/pages/SearchPage.tsx
-index d1a6bbe..a2eef12 100644
+index d1a6bbe..02042c0 100644
 --- a/app/src/pages/SearchPage.tsx
 +++ b/app/src/pages/SearchPage.tsx
-@@ -5,6 +5,7 @@ import { searchAddons } from '@/addons/resolve';
+@@ -1,10 +1,12 @@
+ import { useQuery } from '@tanstack/react-query';
+-import { useEffect } from 'react';
++import { X } from 'lucide-react';
++import { useEffect, type MouseEvent } from 'react';
+ import { useSearchParams } from 'react-router';
+ import { searchAddons } from '@/addons/resolve';
  import { addonName, ensureAddonsLoaded, useAddons } from '@/addons/store';
  import { TrackList } from '@/components/music/TrackList';
  import { config } from '@/config';
@@ -4500,15 +4516,17 @@ index d1a6bbe..a2eef12 100644
  import type { Track } from '@/data/music/types';
  import { PrefetchLink } from '@/components/PrefetchLink';
  import { Artwork } from '@/components/music/Artwork';
-@@ -22,6 +23,7 @@ import { PlayingIndicator } from '@/components/music/PlayingIndicator';
+@@ -22,6 +24,9 @@ import { PlayingIndicator } from '@/components/music/PlayingIndicator';
  import { SkeletonBlock, SkeletonLine } from '@/components/Skeleton';
  import { ShelfSkeleton } from '@/skeletons/ShelfSkeleton';
  import { usePlayer } from '@/state/player';
 +import { useHidden, visibleItems, visibleShelves } from '@/state/preferences';
++import { resultAt, useRecentSearches } from '@/state/recentSearches';
++import { toast } from '@/state/toast';
  
  const KIND_LABEL: Record<MusicItem['kind'], string> = {
    song: 'Song',
-@@ -143,20 +145,22 @@ function ResultsSkeleton() {
+@@ -143,27 +148,119 @@ function ResultsSkeleton() {
  
  function Results({ query }: { query: string }) {
    const search = useSearch(query);
@@ -4523,9 +4541,28 @@ index d1a6bbe..a2eef12 100644
 +  if (!best.length && !shelves.length) {
      return <EmptyState title="No Results" detail={`Try a new search for something other than “${query}”.`} />;
    }
++  // The shelves open and play what they show by themselves, so what was chosen is told from the
++  // click: the link's own page, or the song playing once the click has been answered.
++  const remember = (e: MouseEvent) => {
++    const all = [...best, ...shelves.flatMap((shelf) => shelf.items)];
++    const { record } = useRecentSearches.getState();
++    const link = (e.target as Element).closest('a[href]')?.getAttribute('href');
++    if (link) {
++      const opened = resultAt(link, all);
++      if (opened) record(opened);
++      return;
++    }
++    const before = usePlayer.getState().nowPlaying?.videoId;
++    setTimeout(() => {
++      const now = usePlayer.getState().nowPlaying?.videoId;
++      const played = now && now !== before ? all.find((item) => item.id === now) : undefined;
++      if (played) record(played);
++    });
++  };
    return (
-     <>
+-    <>
 -      {results.top.length > 0 && (
++    <div onClickCapture={remember}>
 +      {best.length > 0 && (
          <section aria-label="Top Results">
            <h2 className={sectionTitle}>Top Results</h2>
@@ -4535,7 +4572,87 @@ index d1a6bbe..a2eef12 100644
                <TopResult key={item.id} item={item} />
              ))}
            </div>
-@@ -253,7 +257,10 @@ export default function SearchPage() {
+         </section>
+       )}
+       <Shelves shelves={shelves} />
+-    </>
++    </div>
++  );
++}
++
++const recentRow = 'grid h-[55px] w-full grid-cols-[40px_minmax(0,1fr)] items-center gap-x-3 pr-9 text-left';
++
++/** What was opened or played from Search lately, over the categories; Clear can be taken back. */
++function RecentSearches() {
++  const recent = useRecentSearches((s) => s.items);
++  const hidden = useHidden((s) => s.ids);
++  const items = visibleItems(recent, hidden);
++  if (!items.length) return null;
++  const { record, remove, clear, restore } = useRecentSearches.getState();
++  return (
++    <section aria-label="Recent searches" className="mx-(--body-gutter) mt-3 mb-8">
++      <div className="mb-1 flex items-baseline justify-between">
++        <h2 className="type-title-2-emphasized">Recent searches</h2>
++        <button
++          type="button"
++          className="type-body text-key hover:underline"
++          onClick={() => {
++            const cleared = clear();
++            toast('Recent searches cleared', { label: 'Undo', run: () => restore(cleared) }, 5000);
++          }}
++        >
++          Clear
++        </button>
++      </div>
++      <ul className="grid grid-cols-3 gap-x-5 max-lg:grid-cols-2 max-[607px]:grid-cols-[minmax(0,1fr)]">
++        {items.map((item) => {
++          const href = hrefFor(item);
++          const body = (
++            <>
++              <Artwork src={item.thumbnail} displayWidth={40} radius={item.kind === 'artist' ? '50%' : 'var(--radius-artwork-small)'} />
++              <span className="flex min-w-0 flex-col">
++                <span className="truncate type-body group-hover/recent:underline">{item.title}</span>
++                <span className="truncate type-callout text-secondary">
++                  {[KIND_LABEL[item.kind], item.kind === 'artist' ? null : item.artists.map((a) => a.name).join(', ')].filter(Boolean).join(' · ')}
++                </span>
++              </span>
++            </>
++          );
++          return (
++            <li key={item.id} className="group/recent relative">
++              {href ? (
++                <PrefetchLink to={href} className={recentRow} onClick={() => record(item)}>
++                  {body}
++                </PrefetchLink>
++              ) : (
++                <button
++                  type="button"
++                  className={recentRow}
++                  onClick={() => {
++                    record(item);
++                    playTrack(item);
++                  }}
++                >
++                  {body}
++                </button>
++              )}
++              <button
++                type="button"
++                className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-full text-secondary opacity-0 transition-opacity duration-100 ease-in group-hover/recent:opacity-100 focus-visible:opacity-100 hover:bg-quinary"
++                aria-label={`Remove ${item.title} from recent searches`}
++                onClick={() => remove(item)}
++              >
++                <X size={14} />
++              </button>
++            </li>
++          );
++        })}
++      </ul>
++    </section>
+   );
+ }
+ 
+@@ -253,7 +350,10 @@ export default function SearchPage() {
          a layer behind it, not on the bar: an element with a backdrop-filter is a backdrop root, so
          the suggestions inside it could only blur the bar itself and showed the page underneath unblurred.
        */}
@@ -4547,6 +4664,18 @@ index d1a6bbe..a2eef12 100644
          <SearchField initial={query} onSearch={(q) => setSearch(q)} />
        </div>
        <ScopePicker scope={scope} onChange={(next) => setSearch(query, next)} />
+@@ -268,7 +368,10 @@ export default function SearchPage() {
+       ) : query ? (
+         <Results query={query} />
+       ) : (
+-        <Landing />
++        <>
++          <RecentSearches />
++          <Landing />
++        </>
+       )}
+     </>
+   );
 diff --git a/app/src/pages/SettingsPage.test.tsx b/app/src/pages/SettingsPage.test.tsx
 index 518efde..ee6d8f7 100644
 --- a/app/src/pages/SettingsPage.test.tsx
@@ -4918,7 +5047,7 @@ index 2019c35..c8cb236 100644
        if (itag !== undefined) break;
        attempt.skip.add(resolved.client);
 diff --git a/app/src/playback/automix/index.ts b/app/src/playback/automix/index.ts
-index 2cf25ca..161b397 100644
+index 2cf25ca..1b21e20 100644
 --- a/app/src/playback/automix/index.ts
 +++ b/app/src/playback/automix/index.ts
 @@ -1,6 +1,8 @@
@@ -4930,7 +5059,36 @@ index 2cf25ca..161b397 100644
  
  export type { AutomixHost, AutoDJSnapshot, TransitionPlan };
  export type { MixWindow } from './engine/autodj';
-@@ -44,6 +46,14 @@ export function createAutomixGraph(
+@@ -28,6 +30,22 @@ export interface AutomixGraph {
+   dj: AutoDJ;
+ }
+ 
++/** Below this an output is a call, not music: a headset whose microphone is open says 8 or 16 kHz. */
++const LOWEST_MUSIC_RATE = 44_100;
++
++/**
++ * The context the songs run in, at the output's own rate, so nothing is converted twice. It keeps
++ * the rate it was born with: one opened while a headset was in a call would hold every later song
++ * at a telephone's sound, headphones or not, so that one starts at 48 kHz instead.
++ */
++function musicContext(): AudioContext {
++  const ctx = new AudioContext({ latencyHint: 'playback' });
++  if (ctx.sampleRate >= LOWEST_MUSIC_RATE) return ctx;
++  trackLog.w(`the output says ${ctx.sampleRate} Hz; the songs run at 48000`);
++  void ctx.close();
++  return new AudioContext({ latencyHint: 'playback', sampleRate: 48_000 });
++}
++
+ /**
+  * Routes the player's two <audio> elements through Web Audio, one AutoMix
+  * deck each, and builds the mix loop over them. A media element can be
+@@ -39,11 +57,19 @@ export function createAutomixGraph(
+   host: (decks: Deck[]) => Omit<AutomixHost, 'ctx'>,
+   onUpdate?: (snap: AutoDJSnapshot) => void,
+ ): AutomixGraph {
+-  const ctx = new AudioContext({ latencyHint: 'playback' });
++  const ctx = musicContext();
+   void ctx.resume();
    const master = new GainNode(ctx, { gain: 1 });
    master.connect(ctx.destination);
    const decks = audios.map((audio, n) => new Deck(n === 0 ? 'A' : 'B', ctx, audio, master));

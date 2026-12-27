@@ -41,6 +41,20 @@ It needs the secrets `TV_KEYSTORE` (the keystore in base64) and `TV_KEYSTORE_PAS
 it builds and tests, and publishes nothing. `publish.sh` names the certificate it expects: the
 key itself is only in those secrets and in its owner's own copy.
 
+## What reaches the loudspeakers
+
+"Output precision" is Automatic: a song's 24 bits go out as float wherever the connected output lists more than 16
+(a USB DAC, a soundbar over HDMI), and as dithered 16-bit everywhere else, the television's own speakers included. The
+route is looked at again each time something is plugged in or out. HDMI eARC counts as HDMI, optical as a cable; upstream
+took both for the built-in speaker. From Android 13 the system says whether an attached soundbar is really in use
+(`AudioRouting.activeOf`). Nothing is tuned to a model.
+
+## Copies lined up by ear
+
+`CopyAligner` compares two copies of a song from the PCM each player decodes (`CopyTap`) and says how far apart they
+start, or that it isn't sure. An upgrade waits for it. A video is only upgraded when asked by hand and only when the
+answer is certain; the picture then follows YouTube's clock (`HeardApart`), and lyric delays use the same distance.
+
 ## A new official version
 
 Put its commit in `upstream.txt`, run `prepare.sh`, fix the patch that no longer applies, and write

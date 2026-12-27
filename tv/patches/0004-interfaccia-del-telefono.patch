@@ -6385,7 +6385,7 @@ index 0000000..c7f4067
 +    }
 +}
 diff --git a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
-index 53f1189..275aafc 100644
+index 53f1189..c03157a 100644
 --- a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
 +++ b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
 @@ -1,5 +1,6 @@
@@ -6412,7 +6412,21 @@ index 53f1189..275aafc 100644
      AudioQuality.MEDIUM, AudioQuality.LOW -> kind == SourceKind.YOUTUBE
  }
  
-@@ -344,6 +345,9 @@ object AppSettings {
+@@ -66,9 +67,10 @@ fun AudioQuality.permits(kind: SourceKind): Boolean = when (this) {
+  * PCM_FLOAT. Android may still route/resample it according to the selected
+  * output device, which is why the player exposes the negotiated format.
+  */
+-enum class OutputPcmMode(val label: String) {
+-    PCM_16("16-bit PCM"),
+-    FLOAT_32("32-bit float"),
++enum class OutputPcmMode {
++    /** The default: float wherever the connected output carries more than 16 bits, 16-bit everywhere else. */
++    FLOAT_32,
++    PCM_16,
+ }
+ 
+ /**
+@@ -344,6 +346,9 @@ object AppSettings {
       * default: an album runs gapless, the way it was mastered.
       */
      val automixSameAlbum = MutableStateFlow(false)
@@ -6422,7 +6436,16 @@ index 53f1189..275aafc 100644
      val skipSilence = MutableStateFlow(false)
  
      /**
-@@ -513,6 +517,10 @@ object AppSettings {
+@@ -356,7 +361,7 @@ object AppSettings {
+     val smartTrackBuffering = MutableStateFlow(SmartBufferingPreference.DEFAULT)
+ 
+     /** Requested PCM representation at the Android AudioTrack boundary. */
+-    val outputPcmMode = MutableStateFlow(OutputPcmMode.PCM_16)
++    val outputPcmMode = MutableStateFlow(OutputPcmMode.FLOAT_32)
+ 
+     /** Prefer an attached USB audio output over the system's normal route. */
+     val preferUsbDac = MutableStateFlow(false)
+@@ -513,6 +518,10 @@ object AppSettings {
      val themeMode = MutableStateFlow(ThemeMode.DARK)
      val appFont = MutableStateFlow(AppFont.DEFAULT)
  
@@ -6433,7 +6456,7 @@ index 53f1189..275aafc 100644
      /** Keep playing similar music once the queue runs out. */
      val autoplay = MutableStateFlow(true)
  
-@@ -620,6 +628,30 @@ object AppSettings {
+@@ -620,6 +629,30 @@ object AppSettings {
      /** Home's Recents shelf. */
      val hideRecents = MutableStateFlow(false)
  
@@ -6464,7 +6487,7 @@ index 53f1189..275aafc 100644
      /** Music videos come off the Home feed, along with any shelf left with nothing else on it. */
      val hideHomeVideos = MutableStateFlow(false)
  
-@@ -685,6 +717,9 @@ object AppSettings {
+@@ -685,6 +718,9 @@ object AppSettings {
      /** Positive values delay synced lyrics; negative values bring them forward. */
      val lyricsOffsetMs = MutableStateFlow(0)
  
@@ -6474,7 +6497,7 @@ index 53f1189..275aafc 100644
      /**
       * Which language the lyrics translate button translates *into*.
       *
-@@ -1108,7 +1143,14 @@ object AppSettings {
+@@ -1108,7 +1144,14 @@ object AppSettings {
              cellular = audioQualityCellular.value,
              metered = meteredConnection.value,
              override = streamCeilingOverride.value,
@@ -6490,7 +6513,7 @@ index 53f1189..275aafc 100644
  
      /**
       * [effectiveAudioQuality] from values a caller already holds — a screen
-@@ -1230,6 +1272,7 @@ object AppSettings {
+@@ -1230,6 +1273,7 @@ object AppSettings {
      private fun putSecret(key: String, value: String) = authStore.setSettingSecret(key, value)
  
      private fun readAll() {
@@ -6498,7 +6521,7 @@ index 53f1189..275aafc 100644
          proxyEnabled.value = prefs.getBoolean(KEY_PROXY_ENABLED, false)
          proxyProtocol.value = runCatching {
              ProxyProtocol.valueOf(prefs.getString(KEY_PROXY_PROTOCOL, null).orEmpty())
-@@ -1263,6 +1306,7 @@ object AppSettings {
+@@ -1263,6 +1307,7 @@ object AppSettings {
          )
          sleepTimerFadeOut.value = prefs.getBoolean(KEY_SLEEP_TIMER_FADE_OUT, true)
          automixSameAlbum.value = prefs.getBoolean(KEY_AUTOMIX_SAME_ALBUM, false)
@@ -6506,7 +6529,21 @@ index 53f1189..275aafc 100644
          automixPerformanceMode.value = runCatching {
              AutomixPerformanceMode.valueOf(
                  prefs.getString(KEY_AUTOMIX_PERFORMANCE_MODE, null) ?: AutomixPerformanceMode.BALANCED.name,
-@@ -1311,6 +1355,8 @@ object AppSettings {
+@@ -1272,10 +1317,10 @@ object AppSettings {
+         smartTrackBuffering.value = SmartBufferingPreference.read(prefs)
+         outputPcmMode.value = runCatching {
+             OutputPcmMode.valueOf(
+-                prefs.getString(KEY_OUTPUT_PCM_MODE, OutputPcmMode.PCM_16.name)
+-                    ?: OutputPcmMode.PCM_16.name,
++                prefs.getString(KEY_OUTPUT_PCM_MODE, OutputPcmMode.FLOAT_32.name)
++                    ?: OutputPcmMode.FLOAT_32.name,
+             )
+-        }.getOrDefault(OutputPcmMode.PCM_16)
++        }.getOrDefault(OutputPcmMode.FLOAT_32)
+         preferUsbDac.value = prefs.getBoolean(KEY_PREFER_USB_DAC, false)
+         bitPerfectMode.value = runCatching {
+             BitPerfectMode.valueOf(prefs.getString(KEY_BIT_PERFECT_MODE, null) ?: BitPerfectMode.OFF.name)
+@@ -1311,6 +1356,8 @@ object AppSettings {
          appFont.value = runCatching {
              AppFont.valueOf(prefs.getString(KEY_APP_FONT, null) ?: AppFont.DEFAULT.name)
          }.getOrDefault(AppFont.DEFAULT)
@@ -6515,7 +6552,7 @@ index 53f1189..275aafc 100644
          autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
          autoPlayOnBluetoothConnection.value = prefs.getBoolean(KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION, false)
          shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
-@@ -1344,6 +1390,14 @@ object AppSettings {
+@@ -1344,6 +1391,14 @@ object AppSettings {
          dontRepeatSuggestions.value = prefs.getBoolean(KEY_DONT_REPEAT_SUGGESTIONS, false)
          preferMusicOnly.value = prefs.getBoolean(KEY_PREFER_MUSIC_ONLY, false)
          hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
@@ -6530,7 +6567,7 @@ index 53f1189..275aafc 100644
          hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
          hideTopPicks.value = prefs.getBoolean(KEY_HIDE_TOP_PICKS, false)
          homeSpeedDial.value = prefs.getBoolean(KEY_HOME_SPEED_DIAL, false)
-@@ -1366,6 +1420,7 @@ object AppSettings {
+@@ -1366,6 +1421,7 @@ object AppSettings {
          lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
          lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
              .coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
@@ -6538,7 +6575,7 @@ index 53f1189..275aafc 100644
          translationLanguage.value = prefs.getString(KEY_TRANSLATION_LANGUAGE, "").orEmpty()
          if (highPerformanceMode.value) {
              reduceAnimation.value = false
-@@ -1552,9 +1607,12 @@ object AppSettings {
+@@ -1552,9 +1608,12 @@ object AppSettings {
       */
      private fun watchConnection(context: Context) {
          val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
@@ -6552,7 +6589,7 @@ index 53f1189..275aafc 100644
              }.getOrNull()
          }
          refresh()
-@@ -1562,7 +1620,10 @@ object AppSettings {
+@@ -1562,7 +1621,10 @@ object AppSettings {
              manager.registerDefaultNetworkCallback(
                  object : ConnectivityManager.NetworkCallback() {
                      override fun onAvailable(network: Network) = refresh()
@@ -6564,7 +6601,7 @@ index 53f1189..275aafc 100644
                      override fun onCapabilitiesChanged(
                          network: Network,
                          capabilities: NetworkCapabilities,
-@@ -1674,6 +1735,11 @@ object AppSettings {
+@@ -1674,6 +1736,11 @@ object AppSettings {
          prefs.edit().putBoolean(KEY_SLEEP_TIMER_FADE_OUT, value).apply()
      }
  
@@ -6576,7 +6613,7 @@ index 53f1189..275aafc 100644
      fun setAutomixSameAlbum(value: Boolean) {
          automixSameAlbum.value = value
          prefs.edit().putBoolean(KEY_AUTOMIX_SAME_ALBUM, value).apply()
-@@ -1774,6 +1840,18 @@ object AppSettings {
+@@ -1774,6 +1841,18 @@ object AppSettings {
          setEqualizerBands(preset.bands)
      }
  
@@ -6595,7 +6632,7 @@ index 53f1189..275aafc 100644
      private fun readEqualizerBands(): List<Float> {
          val stored = prefs.getString(KEY_EQ_BANDS, null)
              ?.split(",")
-@@ -1868,6 +1946,11 @@ object AppSettings {
+@@ -1868,6 +1947,11 @@ object AppSettings {
          prefs.edit().putString(KEY_APP_FONT, value.name).apply()
      }
  
@@ -6607,7 +6644,7 @@ index 53f1189..275aafc 100644
      fun setReduceAnimation(value: Boolean) {
          reduceAnimation.value = value
          if (value) highPerformanceMode.value = false
-@@ -1876,6 +1959,12 @@ object AppSettings {
+@@ -1876,6 +1960,12 @@ object AppSettings {
          editor.apply()
      }
  
@@ -6620,7 +6657,7 @@ index 53f1189..275aafc 100644
      fun setOnboardingComplete() {
          onboardingComplete.value = true
          prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETE, true).apply()
-@@ -1941,6 +2030,50 @@ object AppSettings {
+@@ -1941,6 +2031,50 @@ object AppSettings {
          prefs.edit().putBoolean(KEY_HIDE_RECENTS, value).apply()
      }
  
@@ -6671,7 +6708,7 @@ index 53f1189..275aafc 100644
      fun setHideHomeVideos(value: Boolean) {
          hideHomeVideos.value = value
          prefs.edit().putBoolean(KEY_HIDE_HOME_VIDEOS, value).apply()
-@@ -2046,6 +2179,11 @@ object AppSettings {
+@@ -2046,6 +2180,11 @@ object AppSettings {
          prefs.edit().putBoolean(KEY_LYRICS_BLUR, value).apply()
      }
  
@@ -6683,7 +6720,7 @@ index 53f1189..275aafc 100644
      fun setLyricsOffsetMs(value: Int) {
          val normalized = value.coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
          if (lyricsOffsetMs.value == normalized) return
-@@ -2778,6 +2916,29 @@ object AppSettings {
+@@ -2778,6 +2917,29 @@ object AppSettings {
          reload()
      }
  
@@ -6713,7 +6750,7 @@ index 53f1189..275aafc 100644
      /**
       * Preferences an export must not carry — credentials, not configuration.
       * See [exportPrefs].
-@@ -2853,6 +3014,7 @@ object AppSettings {
+@@ -2853,6 +3015,7 @@ object AppSettings {
      private const val KEY_AUTOMIX_MINI_ART_TRANSITION = "automix_mini_art_transition"
      private const val KEY_SLEEP_TIMER_FADE_OUT = "sleep_timer_fade_out"
      private const val KEY_AUTOMIX_SAME_ALBUM = "automix_same_album"
@@ -6721,7 +6758,7 @@ index 53f1189..275aafc 100644
      private const val KEY_AUTOMIX_PERFORMANCE_MODE = "automix_performance_mode"
      private const val KEY_SKIP_SILENCE = "skip_silence"
      private const val KEY_OUTPUT_PCM_MODE = "output_pcm_mode"
-@@ -2912,6 +3074,19 @@ object AppSettings {
+@@ -2912,6 +3075,19 @@ object AppSettings {
      private const val KEY_DONT_REPEAT_SUGGESTIONS = "dont_repeat_suggestions"
      private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
      private const val KEY_HIDE_RECENTS = "hide_recents"
@@ -6741,7 +6778,7 @@ index 53f1189..275aafc 100644
      private const val KEY_HIDE_HOME_VIDEOS = "hide_home_videos"
      private const val KEY_HIDE_TOP_PICKS = "hide_top_picks"
      private const val KEY_HOME_SPEED_DIAL = "home_speed_dial"
-@@ -2928,6 +3103,7 @@ object AppSettings {
+@@ -2928,6 +3104,7 @@ object AppSettings {
      private const val KEY_PROGRESSIVE_BLUR = "progressive_blur"
      private const val KEY_LYRICS_BLUR = "lyrics_blur"
      private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"
@@ -8383,6 +8420,192 @@ index b262660..00309e1 100644
              .maxOfOrNull { it.cachedPrefix } ?: 0L
          if (sameSource >= MIN_ALIGNMENT_PREFIX_BYTES) return sameSource
          return maxOf(
+diff --git a/app/src/main/java/com/music/bitchord/playback/AudioOutputPolicy.kt b/app/src/main/java/com/music/bitchord/playback/AudioOutputPolicy.kt
+index 7c0df79..1df9266 100644
+--- a/app/src/main/java/com/music/bitchord/playback/AudioOutputPolicy.kt
++++ b/app/src/main/java/com/music/bitchord/playback/AudioOutputPolicy.kt
+@@ -1,5 +1,6 @@
+ package com.music.bitchord.playback
+ 
++import android.media.AudioFormat
+ import com.music.bitchord.data.settings.OutputPcmMode
+ 
+ /**
+@@ -46,6 +47,19 @@ internal object AudioOutputPolicy {
+         return advertisesPcmFloat
+     }
+ 
++    /**
++     * Whether a route says it takes samples wider than 16 bits, in any of the
++     * forms Android names. A soundbar or a USB DAC usually lists packed 24-bit
++     * and never float; a float track is still what gets the 24 bits there,
++     * because the sink can only open float or 16-bit ones and the system turns
++     * float into the device's own form.
++     */
++    fun carriesMoreThan16Bits(encodings: Collection<Int>): Boolean = encodings.any {
++        it == AudioFormat.ENCODING_PCM_FLOAT ||
++            it == AudioFormat.ENCODING_PCM_24BIT_PACKED ||
++            it == AudioFormat.ENCODING_PCM_32BIT
++    }
++
+     /** Samsung's vendor FLAC decoder emits invalid timestamps with PCM float. */
+     fun isUnsafeFloatFlacDecoder(name: String): Boolean {
+         val normalized = name.lowercase()
+diff --git a/app/src/main/java/com/music/bitchord/playback/AudioOutputStatus.kt b/app/src/main/java/com/music/bitchord/playback/AudioOutputStatus.kt
+index 2b02f12..11e9ca1 100644
+--- a/app/src/main/java/com/music/bitchord/playback/AudioOutputStatus.kt
++++ b/app/src/main/java/com/music/bitchord/playback/AudioOutputStatus.kt
+@@ -221,27 +221,9 @@ object AudioOutputStatus {
+             AudioDeviceInfo.TYPE_USB_HEADSET,
+             AudioDeviceInfo.TYPE_USB_ACCESSORY,
+         )
+-        val computedRouteKind = routeKind ?: when {
+-            isUsbDevice -> AudioRouting.Kind.USB
+-            device?.type in setOf(
+-                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+-                AudioDeviceInfo.TYPE_BLE_HEADSET,
+-                AudioDeviceInfo.TYPE_BLE_SPEAKER,
+-                AudioDeviceInfo.TYPE_BLE_BROADCAST,
+-                AudioDeviceInfo.TYPE_HEARING_AID,
+-            ) -> AudioRouting.Kind.BLUETOOTH
+-            device?.type in setOf(
+-                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+-                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+-                AudioDeviceInfo.TYPE_LINE_ANALOG,
+-                AudioDeviceInfo.TYPE_AUX_LINE,
+-            ) -> AudioRouting.Kind.WIRED
+-            device?.type in setOf(
+-                AudioDeviceInfo.TYPE_HDMI,
+-                AudioDeviceInfo.TYPE_HDMI_ARC,
+-            ) -> AudioRouting.Kind.HDMI
+-            else -> AudioRouting.Kind.PHONE
+-        }
++        val computedRouteKind = routeKind
++            ?: device?.let { AudioRouting.kindOf(it.type) }
++            ?: AudioRouting.Kind.PHONE
+ 
+         val bluetoothProfile = when (device?.type) {
+             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "A2DP"
+@@ -260,16 +242,19 @@ object AudioOutputStatus {
+         }
+ 
+         val fallback = requestedPcmMode == OutputPcmMode.FLOAT_32 && !floatEnabled
++        // "Automatic" asks for float everywhere, so a 16-bit route is only worth
++        // a word when the song playing has more than 16 bits to lose.
++        val losesBits = fallback && (com.music.bitchord.data.NerdStats.current.value?.bitDepth ?: 16) > 16
+         val (reason, detail) = when {
+-            computedRouteKind == AudioRouting.Kind.PHONE && fallback ->
++            computedRouteKind == AudioRouting.Kind.PHONE && losesBits ->
+                 Pair(FallbackReason.ROUTE_LIMITATION, "Speaker output capped at 16-bit to avoid OEM mixer distortion")
+-            computedRouteKind == AudioRouting.Kind.USB && fallback ->
++            computedRouteKind == AudioRouting.Kind.USB && losesBits ->
+                 Pair(FallbackReason.ROUTE_LIMITATION, "USB route does not advertise Float32 output")
+-            computedRouteKind == AudioRouting.Kind.BLUETOOTH && fallback -> {
++            computedRouteKind == AudioRouting.Kind.BLUETOOTH && losesBits -> {
+                 val btCode = bluetoothTelemetry?.codecName?.let { " ($it)" }.orEmpty()
+                 Pair(FallbackReason.ROUTE_LIMITATION, "Bluetooth route$btCode does not advertise Float32 output")
+             }
+-            fallback ->
++            losesBits ->
+                 Pair(FallbackReason.ROUTE_LIMITATION, "${computedRouteKind.name} route does not advertise Float32")
+             else ->
+                 Pair(FallbackReason.NONE, null)
+@@ -591,7 +576,7 @@ object AudioOutputStatus {
+         AudioFormat.ENCODING_PCM_24BIT_PACKED -> "24-bit PCM"
+         AudioFormat.ENCODING_PCM_32BIT -> "32-bit PCM"
+         AudioFormat.ENCODING_PCM_16BIT -> if (snapshot.floatFallback) "16-bit fallback" else "16-bit PCM"
+-        null -> if (snapshot.floatFallback) "16-bit fallback" else snapshot.requestedPcmMode.label
++        null -> if (snapshot.floatFallback || snapshot.requestedPcmMode == OutputPcmMode.PCM_16) "16-bit PCM" else "32-bit float"
+         else -> "PCM (${snapshot.actualEncoding})"
+     }
+ }
+diff --git a/app/src/main/java/com/music/bitchord/playback/AudioRouting.kt b/app/src/main/java/com/music/bitchord/playback/AudioRouting.kt
+index edaa209..26b30b4 100644
+--- a/app/src/main/java/com/music/bitchord/playback/AudioRouting.kt
++++ b/app/src/main/java/com/music/bitchord/playback/AudioRouting.kt
+@@ -2,6 +2,7 @@ package com.music.bitchord.playback
+ 
+ import android.bluetooth.BluetoothAdapter
+ import android.bluetooth.BluetoothClass
++import android.media.AudioAttributes
+ import android.media.AudioDeviceInfo
+ import android.media.AudioManager
+ import android.os.Build
+@@ -111,7 +112,7 @@ object AudioRouting {
+         val infos = runCatching { manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS) }
+             .getOrNull()
+             ?: return emptyList()
+-        val active = activeOf(infos, _selectedId.value)
++        val active = activeOf(infos, _selectedId.value, systemRoute(manager))
+         return infos
+             .mapNotNull { info -> kindOf(info.type)?.let { info to it } }
+             .map { (info, kind) ->
+@@ -137,17 +138,41 @@ object AudioRouting {
+      * Which device the audio is actually reaching.
+      *
+      * The chosen one when it is still connected. Otherwise Android's own order
+-     * of preference, reproduced here rather than asked for, because there is no
+-     * API that answers it for a sink this app has not opened yet — and because a
+-     * pure function of the connected-device list is steady, where reading the
++     * of preference, reproduced here rather than asked for, because a pure
++     * function of the connected-device list is steady, where reading the
+      * system's current route is a value that flickers while a Bluetooth profile
+      * is negotiating.
++     *
++     * One thing the list cannot tell: whether a television with a soundbar
++     * attached is playing through it or through its own speakers, which is a
++     * choice made in the television's settings. [systemRoute] answers that
++     * where Android can, and is asked only between those two.
+      */
+-    fun activeOf(infos: Array<AudioDeviceInfo>, chosenId: Int?): AudioDeviceInfo? {
++    fun activeOf(infos: Array<AudioDeviceInfo>, chosenId: Int?, systemRoute: Set<Int> = emptySet()): AudioDeviceInfo? {
+         chosenId?.let { id -> infos.firstOrNull { it.id == id } }?.let { return it }
+-        return systemDefault(infos)
++        val expected = systemDefault(infos)
++        if (expected != null && staysPlugged(expected.type)) {
++            infos.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER && it.type in systemRoute }
++                ?.let { return it }
++        }
++        return expected
+     }
+ 
++    /** The types of the sinks Android itself would play music through now; empty where it doesn't say (before Android 13). */
++    fun systemRoute(manager: AudioManager): Set<Int> {
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return emptySet()
++        val music = AudioAttributes.Builder()
++            .setUsage(AudioAttributes.USAGE_MEDIA)
++            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
++            .build()
++        return runCatching { manager.getAudioDevicesForAttributes(music).mapTo(mutableSetOf()) { it.type } }
++            .getOrDefault(emptySet())
++    }
++
++    /** A soundbar's or an amplifier's cable, plugged in whether or not the sound goes there. */
++    private fun staysPlugged(type: Int): Boolean =
++        kindOf(type) == Kind.HDMI || type == AudioDeviceInfo.TYPE_LINE_DIGITAL
++
+     /**
+      * Which of several entries for one device to offer, lowest first.
+      *
+@@ -178,6 +203,8 @@ object AudioRouting {
+         AudioDeviceInfo.TYPE_WIRED_HEADSET,
+         AudioDeviceInfo.TYPE_LINE_ANALOG,
+         AudioDeviceInfo.TYPE_AUX_LINE,
++        // A television's optical socket.
++        AudioDeviceInfo.TYPE_LINE_DIGITAL,
+         -> Kind.WIRED
+         AudioDeviceInfo.TYPE_USB_DEVICE,
+         AudioDeviceInfo.TYPE_USB_HEADSET,
+@@ -197,6 +224,9 @@ object AudioRouting {
+         -> Kind.BLUETOOTH
+         AudioDeviceInfo.TYPE_HDMI,
+         AudioDeviceInfo.TYPE_HDMI_ARC,
++        // A soundbar on a recent television. Left out, it was taken for the
++        // television's own speaker and held to 16 bits.
++        AudioDeviceInfo.TYPE_HDMI_EARC,
+         -> Kind.HDMI
+         else -> null
+     }
 diff --git a/app/src/main/java/com/music/bitchord/playback/AutomixWords.kt b/app/src/main/java/com/music/bitchord/playback/AutomixWords.kt
 new file mode 100644
 index 0000000..73453ca
@@ -8770,7 +8993,7 @@ index 6644d74..9dd85e8 100644
      val currentUri = localConfiguration?.uri ?: return null
      if (currentUri.authority != "source") return null
 diff --git a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
-index d052ae3..ec14637 100644
+index d052ae3..cdec9ac 100644
 --- a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
 @@ -15,6 +15,7 @@ import android.widget.Toast
@@ -9958,6 +10181,35 @@ index d052ae3..ec14637 100644
  
          val newCrossfade = createCrossfadeController()
          crossfade = newCrossfade
+@@ -8908,7 +9414,7 @@ class PlaybackService : MediaLibraryService() {
+         val infos = runCatching { manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS) }.getOrNull() ?: return null
+         val chosen = AudioRouting.infoFor(manager, AudioRouting.selectedId.value)
+         val preferred = chosen ?: preferredUsbDevice().takeIf { AppSettings.preferUsbDac.value }
+-        return preferred ?: AudioRouting.activeOf(infos, null)
++        return preferred ?: AudioRouting.activeOf(infos, null, AudioRouting.systemRoute(manager))
+     }
+ 
+     private fun resolveActiveRouteKind(device: AudioDeviceInfo?): AudioRouting.Kind {
+@@ -8919,7 +9425,7 @@ class PlaybackService : MediaLibraryService() {
+     private fun shouldEnableFloatOutput(): Boolean {
+         val activeDevice = resolveActiveOutputDevice()
+         val routeKind = resolveActiveRouteKind(activeDevice)
+-        val advertisesFloat = activeDevice?.encodings?.contains(AudioFormat.ENCODING_PCM_FLOAT) == true
++        val advertisesFloat = AudioOutputPolicy.carriesMoreThan16Bits(activeDevice?.encodings?.toList().orEmpty())
+         val directFloatSupported = audioManager?.let { mgr ->
+             DirectAudioProbe.probeDirectSupport(mgr, 48000, 2, activeDevice).supportsFloat
+         } ?: false
+@@ -8927,8 +9433,8 @@ class PlaybackService : MediaLibraryService() {
+         // off, Media3 downconverts *every* input encoding to 16-bit, because
+         // float and 16-bit are the only two linear-PCM tracks its sink can
+         // open. Float is what carries a 24-bit sample to the hardware intact,
+-        // so "32-bit float" in Output precision is the setting that preserves
+-        // a hi-res source, not the one that embellishes it.
++        // so "Automatic" in Output precision, which asks for it wherever the
++        // route can carry it, is what preserves a hi-res source.
+         return AudioOutputPolicy.shouldUseFloatOutput(
+             requestedMode = AppSettings.outputPcmMode.value,
+             routeKind = routeKind,
 @@ -8974,6 +9480,15 @@ class PlaybackService : MediaLibraryService() {
          scope.launch {
              AppSettings.skipSilence.collect { on -> eachPlayer { it.skipSilenceEnabled = on } }
@@ -10651,6 +10903,52 @@ index 9359516..66349f5 100644
  ) : FloatAudioProcessor {
  
      private var currentSampleRate: Int = 0
+diff --git a/app/src/main/java/com/music/bitchord/playback/audio/OutputNegotiator.kt b/app/src/main/java/com/music/bitchord/playback/audio/OutputNegotiator.kt
+index 5526cb8..cd7e7ae 100644
+--- a/app/src/main/java/com/music/bitchord/playback/audio/OutputNegotiator.kt
++++ b/app/src/main/java/com/music/bitchord/playback/audio/OutputNegotiator.kt
+@@ -199,7 +199,7 @@ object OutputNegotiator {
+ 
+         // 1. Phone Speaker Safety Rule: Always cap at PCM16
+         if (routeKind == AudioRouting.Kind.PHONE) {
+-            val fallbackReason = if (requestedMode == OutputPcmMode.FLOAT_32) {
++            val fallbackReason = if (requestedMode == OutputPcmMode.FLOAT_32 && (source.bitDepth ?: 16) > 16) {
+                 FallbackReason.ROUTE_LIMITATION
+             } else {
+                 FallbackReason.NONE
+@@ -337,6 +337,23 @@ object OutputNegotiator {
+             )
+         }
+ 
++        // A route that takes wide samples but has no sink here that writes them
++        // packed: float carries them, and the system packs them for the device.
++        if (requestedMode != OutputPcmMode.PCM_16 && delegateSupportsFloat &&
++            AudioOutputPolicy.carriesMoreThan16Bits(advertisedEncodings)
++        ) {
++            return OutputDescriptor(
++                transport = TransportType.AUDIO_TRACK,
++                encoding = PcmEncoding.PCM_FLOAT,
++                sampleRateHz = sampleRateHz,
++                channelCount = channelCount,
++                isDirect = false,
++                systemMixerRateHz = knownSystemMixerRateHz,
++                fallbackReason = FallbackReason.NONE,
++                fallbackDetail = null,
++            )
++        }
++
+         // 4. 16-bit PCM Fallback
+         val (reason, detail) = when {
+             // The request itself caused the loss, not the route: say so rather
+@@ -358,7 +375,7 @@ object OutputNegotiator {
+                 }
+                 Pair(FallbackReason.ROUTE_LIMITATION, detail)
+             }
+-            requestedMode == OutputPcmMode.FLOAT_32 -> {
++            requestedMode == OutputPcmMode.FLOAT_32 && isSourceHighRes -> {
+                 Pair(
+                     FallbackReason.ROUTE_LIMITATION,
+                     "${routeKind.name} route advertises 16-bit PCM only",
 diff --git a/app/src/main/java/com/music/bitchord/playback/audio/PrecisionAudioSink.kt b/app/src/main/java/com/music/bitchord/playback/audio/PrecisionAudioSink.kt
 index 952b99d..1786d36 100644
 --- a/app/src/main/java/com/music/bitchord/playback/audio/PrecisionAudioSink.kt
@@ -14967,7 +15265,7 @@ index 0000000..f9a4655
 +    color = MaterialTheme.colorScheme.onSurfaceVariant,
 +)
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
-index 34cb7cc..d7d1107 100644
+index 34cb7cc..a1bd53a 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 @@ -1,7 +1,14 @@
@@ -15131,7 +15429,30 @@ index 34cb7cc..d7d1107 100644
                  SettingsSubRow(
                      title = downloadWifiOnlyTitle,
                      checked = wifiOnlyDownloads,
-@@ -859,8 +900,10 @@ fun SettingsScreen(
+@@ -706,7 +747,7 @@ fun SettingsScreen(
+         if (shows(SettingsCategory.PLAYBACK)) SearchableSettingsGroup(
+             search,
+             header = stringResource(R.string.playback),
+-            footer = stringResource(R.string.bit_perfect_bypassed_footer).takeIf { bitPerfectReady },
++            footer = stringResource(if (bitPerfectReady) R.string.bit_perfect_bypassed_footer else R.string.output_precision_footer),
+         ) {
+             val outputPrecisionTitle = stringResource(R.string.output_precision)
+             row(outputPrecisionTitle, "pcm", "bit depth", "sample rate", "dac") {
+@@ -724,7 +765,12 @@ fun SettingsScreen(
+                     },
+                 )
+                 SegmentedControl(
+-                    options = OutputPcmMode.entries.map(OutputPcmMode::label),
++                    options = OutputPcmMode.entries.map {
++                        when (it) {
++                            OutputPcmMode.FLOAT_32 -> stringResource(R.string.output_precision_automatic)
++                            OutputPcmMode.PCM_16 -> stringResource(R.string.output_precision_16_bit)
++                        }
++                    },
+                     selectedIndex = OutputPcmMode.entries.indexOf(outputPcmMode),
+                     onSelect = { AppSettings.setOutputPcmMode(OutputPcmMode.entries[it]) },
+                     modifier = Modifier.padding(start = TEXT_INSET, end = ROW_INSET, bottom = 14.dp),
+@@ -859,8 +905,10 @@ fun SettingsScreen(
              val artTransitionTitle = stringResource(R.string.automix_art_transition)
              val miniArtTransitionTitle = stringResource(R.string.automix_mini_art_transition)
              val automixSameAlbumTitle = stringResource(R.string.automix_same_album)
@@ -15142,7 +15463,7 @@ index 34cb7cc..d7d1107 100644
                  automixSameAlbumTitle.takeIf { smartFade }, "album".takeIf { smartFade }, "gapless".takeIf { smartFade },
                  artTransitionTitle.takeIf { smartFade }, miniArtTransitionTitle.takeIf { smartFade },
              ) {
-@@ -890,6 +933,14 @@ fun SettingsScreen(
+@@ -890,6 +938,14 @@ fun SettingsScreen(
                              enabled = !bitPerfectReady,
                              subtitleEndPadding = 12.dp,
                          )
@@ -15157,7 +15478,7 @@ index 34cb7cc..d7d1107 100644
                          SettingsSubRow(
                              title = artTransitionTitle,
                              subtitle = stringResource(R.string.automix_art_transition_subtitle),
-@@ -1078,7 +1129,7 @@ fun SettingsScreen(
+@@ -1078,7 +1134,7 @@ fun SettingsScreen(
                  )
              }
              val hapticFeedbackTitle = stringResource(R.string.haptic_feedback)
@@ -15166,7 +15487,7 @@ index 34cb7cc..d7d1107 100644
                  SettingsRow(
                      icon = SfIcons.SmartButton,
                      title = hapticFeedbackTitle,
-@@ -1169,13 +1220,13 @@ fun SettingsScreen(
+@@ -1169,13 +1225,13 @@ fun SettingsScreen(
          }
  
          if (shows(SettingsCategory.CONTENT_PREFERENCES)) SearchableSettingsGroup(search, header = stringResource(R.string.content_preferences)) {
@@ -15185,7 +15506,7 @@ index 34cb7cc..d7d1107 100644
                  )
              }
              val speedDialTitle = stringResource(R.string.speed_dial)
-@@ -1222,6 +1273,10 @@ fun SettingsScreen(
+@@ -1222,6 +1278,10 @@ fun SettingsScreen(
                      onClick = { AppSettings.setHideRecents(!hideRecents) },
                  )
              }
@@ -15196,7 +15517,7 @@ index 34cb7cc..d7d1107 100644
              val hideHomeVideosTitle = stringResource(R.string.hide_home_videos)
              row(hideHomeVideosTitle, "video", "music video", "feed", "home") {
                  SettingsRow(
-@@ -1307,6 +1362,16 @@ fun SettingsScreen(
+@@ -1307,6 +1367,16 @@ fun SettingsScreen(
                      modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                  )
              }
@@ -15213,7 +15534,7 @@ index 34cb7cc..d7d1107 100644
              val fontTitle = stringResource(R.string.font)
              row(fontTitle, "typeface", "sf pro", "legacy") {
                  SettingsRow(
-@@ -1363,7 +1428,8 @@ fun SettingsScreen(
+@@ -1363,7 +1433,8 @@ fun SettingsScreen(
                  )
              }
              val liquidGlassTitle = stringResource(R.string.liquid_glass)
@@ -15223,7 +15544,7 @@ index 34cb7cc..d7d1107 100644
                  SettingsRow(
                      icon = SfIcons.AutoAwesome,
                      title = liquidGlassTitle,
-@@ -1488,6 +1554,16 @@ fun SettingsScreen(
+@@ -1488,6 +1559,16 @@ fun SettingsScreen(
                      modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                  )
              }
@@ -15240,7 +15561,7 @@ index 34cb7cc..d7d1107 100644
              val animatedCoverArtTitle = stringResource(R.string.animated_cover_art)
              // Carries the keywords of the rows that only appear once it is on,
              // so searching "spotify" with animated covers switched off turns up
-@@ -1526,7 +1602,7 @@ fun SettingsScreen(
+@@ -1526,7 +1607,7 @@ fun SettingsScreen(
              // is off. Defaults to off: a clip loops for as long as its track
              // plays, so on cellular this is not a one-time video cost but
              // that cost repeated on every loop — see AppSettings.canvasOverCellular.
@@ -15249,7 +15570,7 @@ index 34cb7cc..d7d1107 100644
                  val coverCellularTitle = stringResource(R.string.animated_cover_cellular)
                  row(coverCellularTitle, "canvas", "cellular", divided = false) {
                      SettingsSubRow(
-@@ -1674,7 +1750,7 @@ fun SettingsScreen(
+@@ -1674,7 +1755,7 @@ fun SettingsScreen(
              }
          }
  
@@ -15258,7 +15579,7 @@ index 34cb7cc..d7d1107 100644
              search,
              header = stringResource(R.string.lock_screen),
              footer = stringResource(R.string.lock_screen_footer),
-@@ -1909,7 +1985,11 @@ fun SettingsScreen(
+@@ -1909,7 +1990,11 @@ fun SettingsScreen(
                      title = localMusicFolderTitle,
                      subtitle = LocalMediaRepository.selectedFolderLabel(localMusicFolderUri)
                          ?: stringResource(R.string.all_audio_folders),
@@ -15271,7 +15592,7 @@ index 34cb7cc..d7d1107 100644
                  )
              }
              if (localMusicFolderUri.isNotBlank()) {
-@@ -2074,7 +2154,9 @@ fun SettingsScreen(
+@@ -2074,7 +2159,9 @@ fun SettingsScreen(
                      icon = SfIcons.FileUpload,
                      title = exportDataTitle,
                      subtitle = exportStatus ?: stringResource(R.string.export_data_subtitle),
@@ -15282,7 +15603,7 @@ index 34cb7cc..d7d1107 100644
                  )
              }
              val importDataTitle = stringResource(R.string.import_data)
-@@ -2086,9 +2168,15 @@ fun SettingsScreen(
+@@ -2086,9 +2173,15 @@ fun SettingsScreen(
                      onClick = { confirmImport = true },
                  )
              }
@@ -15301,7 +15622,7 @@ index 34cb7cc..d7d1107 100644
              }
          }
  
-@@ -2096,7 +2184,7 @@ fun SettingsScreen(
+@@ -2096,7 +2189,7 @@ fun SettingsScreen(
          // which sits four rows above it and says the same thing in fewer words.
          if (shows(SettingsCategory.MISCELLANEOUS)) SearchableSettingsGroup(search, header = stringResource(R.string.miscellaneous)) {
              val playNextOnSwipeTitle = stringResource(R.string.play_next_on_swipe)
@@ -15310,7 +15631,7 @@ index 34cb7cc..d7d1107 100644
                  SettingsRow(
                      icon = SfIcons.PlaylistPlay,
                      title = playNextOnSwipeTitle,
-@@ -2114,6 +2202,16 @@ fun SettingsScreen(
+@@ -2114,6 +2207,16 @@ fun SettingsScreen(
                      onClick = { AppSettings.setSwipeToPlayNext(!swipeToPlayNext) },
                  )
              }
@@ -15327,7 +15648,7 @@ index 34cb7cc..d7d1107 100644
              val dontRepeatSongsTitle = stringResource(R.string.dont_repeat_songs)
              row(dontRepeatSongsTitle, "radio", "suggestions") {
                  SettingsRow(
-@@ -2205,7 +2303,7 @@ fun SettingsScreen(
+@@ -2205,7 +2308,7 @@ fun SettingsScreen(
                  )
              }
              val hideStatusBarTitle = stringResource(R.string.hide_status_bar_in_player)
@@ -15336,7 +15657,7 @@ index 34cb7cc..d7d1107 100644
                  SettingsRow(
                      icon = SfIcons.WebAssetOff,
                      title = hideStatusBarTitle,
-@@ -2295,7 +2393,7 @@ fun SettingsScreen(
+@@ -2295,7 +2398,7 @@ fun SettingsScreen(
                  )
              }
              val appIconTitle = stringResource(R.string.app_icon)
@@ -15345,7 +15666,7 @@ index 34cb7cc..d7d1107 100644
                  var selectedIcon by remember { mutableStateOf(AppIcon.current(context)) }
                  SettingsRow(icon = SfIcons.Apps, title = appIconTitle)
                  Row(
-@@ -2355,6 +2453,10 @@ fun SettingsScreen(
+@@ -2355,6 +2458,10 @@ fun SettingsScreen(
                      }
                  }
              }
@@ -15356,7 +15677,7 @@ index 34cb7cc..d7d1107 100644
          }
  
          if (shows(SettingsCategory.LANGUAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
-@@ -2377,12 +2479,25 @@ fun SettingsScreen(
+@@ -2377,12 +2484,25 @@ fun SettingsScreen(
              MessageState(stringResource(R.string.settings_search_empty, searchQuery))
          }
  
@@ -15383,7 +15704,7 @@ index 34cb7cc..d7d1107 100644
                  val linkStyles = TextLinkStyles(
                      style = SpanStyle(
                          color = MaterialTheme.colorScheme.primary,
-@@ -2394,7 +2509,7 @@ fun SettingsScreen(
+@@ -2394,7 +2514,7 @@ fun SettingsScreen(
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx", linkStyles)) {
@@ -15392,7 +15713,7 @@ index 34cb7cc..d7d1107 100644
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://discord.gg/pDdKfrdHY6", linkStyles)) {
-@@ -2402,7 +2517,7 @@ fun SettingsScreen(
+@@ -2402,7 +2522,7 @@ fun SettingsScreen(
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://bitchord.kushagrasingh.in/", linkStyles)) {
@@ -15401,7 +15722,7 @@ index 34cb7cc..d7d1107 100644
                  }
                  append("\n~YouTube Music & Listen Together Backend")
              },
-@@ -2485,7 +2600,9 @@ fun SettingsScreen(
+@@ -2485,7 +2605,9 @@ fun SettingsScreen(
              confirmButton = {
                  TextButton(onClick = {
                      confirmImport = false
@@ -15412,7 +15733,7 @@ index 34cb7cc..d7d1107 100644
                  }) {
                      Text(stringResource(R.string.choose_file))
                  }
-@@ -2561,7 +2678,7 @@ fun SettingsScreen(
+@@ -2561,7 +2683,7 @@ fun SettingsScreen(
                      onValueChange = { tokenInput = it },
                      label = { Text(stringResource(R.string.api_token)) },
                      singleLine = true,
@@ -15421,7 +15742,7 @@ index 34cb7cc..d7d1107 100644
                  )
              },
              confirmButton = {
-@@ -2913,17 +3030,13 @@ private class SettingsSearch(
+@@ -2913,17 +3035,13 @@ private class SettingsSearch(
      /** Drawing one category's page rather than the main one: its top bar names it. */
      val inPage: Boolean = false,
  ) {
@@ -15441,7 +15762,7 @@ index 34cb7cc..d7d1107 100644
          if (hit) anyMatch = true
          return hit
      }
-@@ -2933,8 +3046,10 @@ private class SettingsSearch(
+@@ -2933,8 +3051,10 @@ private class SettingsSearch(
  private class SettingsGroupScope(
      private val search: SettingsSearch,
      private val header: String?,
@@ -15453,7 +15774,7 @@ index 34cb7cc..d7d1107 100644
  
      val entries = mutableListOf<Entry>()
  
-@@ -2955,7 +3070,7 @@ private class SettingsGroupScope(
+@@ -2955,7 +3075,7 @@ private class SettingsGroupScope(
      ) {
          // The header counts for every row beneath it: searching "playback"
          // should turn up the playback group entire, not nothing at all.
@@ -15462,7 +15783,7 @@ index 34cb7cc..d7d1107 100644
      }
  }
  
-@@ -2979,7 +3094,9 @@ private inline fun SearchableSettingsGroup(
+@@ -2979,7 +3099,9 @@ private inline fun SearchableSettingsGroup(
      topSpacing: Dp = 26.dp,
      content: @Composable SettingsGroupScope.() -> Unit,
  ) {
@@ -15473,7 +15794,7 @@ index 34cb7cc..d7d1107 100644
      scope.content()
      if (scope.entries.isEmpty()) return
      // A category's page is titled by its large heading; the header over its
-@@ -2992,15 +3109,20 @@ private inline fun SearchableSettingsGroup(
+@@ -2992,15 +3114,20 @@ private inline fun SearchableSettingsGroup(
          topSpacing = if (inPageHeader) 0.dp else topSpacing,
      ) {
          scope.entries.forEachIndexed { index, entry ->
@@ -15503,7 +15824,7 @@ index 34cb7cc..d7d1107 100644
              }
          }
      }
-@@ -3440,6 +3562,10 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
+@@ -3440,6 +3567,10 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
              MISCELLANEOUS -> SfIcons.Miscellaneous
              LANGUAGE -> SfIcons.Language
          }
@@ -15514,7 +15835,7 @@ index 34cb7cc..d7d1107 100644
  }
  
  /** The settings whose options are a page of their own — see [SettingsChoicePage]. */
-@@ -3450,13 +3576,14 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
+@@ -3450,13 +3581,14 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
      AUTOMIX_PERFORMANCE(R.string.automix_performance),
      BIT_PERFECT(R.string.bit_perfect_output),
      FONT(R.string.font),
@@ -15530,7 +15851,7 @@ index 34cb7cc..d7d1107 100644
              if (index > 0) RowDivider()
              SettingsRow(
                  icon = category.icon,
-@@ -3499,7 +3626,16 @@ fun SettingsChoicePage(
+@@ -3499,7 +3631,16 @@ fun SettingsChoicePage(
                      options = AudioQuality.entries.reversed(),
                      selected = if (wifi) wifiQuality else cellularQuality,
                      label = { it.localizedLabel() },
@@ -15548,7 +15869,7 @@ index 34cb7cc..d7d1107 100644
                      footer = stringResource(
                          R.string.audio_quality_connection,
                          stringResource(if (wifi) R.string.wifi else R.string.mobile_data).lowercase(Locale.getDefault()),
-@@ -3569,6 +3705,23 @@ fun SettingsChoicePage(
+@@ -3569,6 +3710,23 @@ fun SettingsChoicePage(
                  }
              }
  
@@ -15572,7 +15893,7 @@ index 34cb7cc..d7d1107 100644
              SettingsChoiceKind.FONT -> {
                  val selected by AppSettings.appFont.collectAsStateWithLifecycle()
                  ChoiceGroup(
-@@ -3602,6 +3755,8 @@ internal fun <T> ChoiceGroup(
+@@ -3602,6 +3760,8 @@ internal fun <T> ChoiceGroup(
      enabled: (T) -> Boolean = { true },
      /** Set where the card is one of several on its page rather than the whole of it. */
      header: String? = null,
@@ -15581,7 +15902,7 @@ index 34cb7cc..d7d1107 100644
      onSelect: (T) -> Unit,
  ) {
      val haptics = LocalHapticFeedback.current
-@@ -3631,6 +3786,10 @@ internal fun <T> ChoiceGroup(
+@@ -3631,6 +3791,10 @@ internal fun <T> ChoiceGroup(
                      .padding(horizontal = ROW_INSET, vertical = 12.dp),
                  verticalAlignment = Alignment.CenterVertically,
              ) {
@@ -16424,7 +16745,7 @@ index 0000000..5f18605
 +    false
 +}
 diff --git a/app/src/main/res/values-it/strings.xml b/app/src/main/res/values-it/strings.xml
-index 7031ca0..ed42561 100644
+index 7031ca0..0f78120 100644
 --- a/app/src/main/res/values-it/strings.xml
 +++ b/app/src/main/res/values-it/strings.xml
 @@ -127,10 +127,10 @@
@@ -16551,7 +16872,7 @@ index 7031ca0..ed42561 100644
  
  
      <string name="blur_unfocused_lyrics">Sfoca testi non a fuoco</string>
-@@ -955,14 +972,14 @@
+@@ -955,20 +972,23 @@
      <string name="playlist_sync_done_title">Aggiunti a %1$s: %2$d</string>
      <string name="playlist_updates_channel">Aggiornamenti playlist</string>
  
@@ -16569,7 +16890,16 @@ index 7031ca0..ed42561 100644
  
      <string name="lyrics_debug_logs">Log di debug dei testi</string>
  
-@@ -980,7 +997,7 @@
+     <string name="lyrics_debug_logs_subtitle">Mostra query API in tempo reale e attività dello scraper nel pannello dei testi</string>
+ 
+     <string name="output_precision">Precisione di uscita</string>
++    <string name="output_precision_automatic">Automatica</string>
++    <string name="output_precision_16_bit">16 bit</string>
++    <string name="output_precision_footer">Con la precisione di uscita automatica ogni bit del brano arriva alle uscite che lo portano, come un DAC USB o una soundbar in HDMI, e 16 bit alle altre. Se colleghi qualcos\'altro, si adatta da sola.</string>
+ 
+     <string name="prefer_usb_dac">Preferisci DAC USB</string>
+     <string name="loudness_normalization">Normalizzazione del volume</string>
+@@ -980,7 +1000,7 @@
      <string name="pipeline_loudness">Intensità</string>
      <string name="pipeline_loudness_gain">Guadagno</string>
      <string name="pipeline_loudness_measured">Misurata</string>
@@ -16578,7 +16908,7 @@ index 7031ca0..ed42561 100644
      <string name="loudness_measuring">Misurazione…</string>
      <string name="loudness_gain_db">%1$s dB</string>
      <string name="loudness_lufs">%1$s LUFS</string>
-@@ -1082,103 +1099,104 @@
+@@ -1082,103 +1102,104 @@
  
      <string name="unsubscribe">Annulla iscrizione</string>
  
@@ -16726,7 +17056,7 @@ index 7031ca0..ed42561 100644
  
      <string name="eq_preset_rock">Rock</string>
  
-@@ -1186,91 +1204,91 @@
+@@ -1186,91 +1207,91 @@
  
      <string name="eq_preset_jazz">Jazz</string>
  
@@ -16861,7 +17191,7 @@ index 7031ca0..ed42561 100644
      <string name="song_added_to_playlist">Aggiunto alla playlist</string>
      <string name="song_already_in_playlist">Già nella playlist</string>
      <plurals name="add_to_playlists_count">
-@@ -1354,8 +1372,8 @@
+@@ -1354,8 +1375,8 @@
      <string name="artist_signatures_url_hint">https://signatures.example.com</string>
      <string name="artist_signatures_unconfigured">Non configurato — tocca per impostare l\'URL dell\'API</string>
      <string name="artist_signatures_test_failed">Impossibile raggiungere l\'API a questo URL</string>
@@ -16872,7 +17202,7 @@ index 7031ca0..ed42561 100644
      <string name="app_icon">Icona dell’app</string>
      <string name="app_icon_default">Predefinita</string>
      <string name="show_queue_history">Mostra cronologia della coda</string>
-@@ -1422,9 +1440,9 @@
+@@ -1422,9 +1443,9 @@
      <string name="song_info_unavailable">Non disponibile</string>
      <string name="song_info_error">Impossibile caricare alcune informazioni.</string>
      <string name="song_info_retry">Riprova</string>
@@ -16885,7 +17215,7 @@ index 7031ca0..ed42561 100644
      <string name="opened_file">File aperto</string>
      <string name="folders">Cartelle</string>
      <string name="folder">Cartella</string>
-@@ -1432,21 +1450,21 @@
+@@ -1432,21 +1453,21 @@
      <string name="offline_playlist_empty">Questa playlist è ancora vuota. Aggiungi brani dal loro menu.</string>
      <string name="offline_liked_empty">I brani che ti piacciono su questo dispositivo compaiono qui</string>
      <string name="saved_on_this_device">Salvata su questo dispositivo</string>
@@ -16915,7 +17245,7 @@ index 7031ca0..ed42561 100644
      <string name="font">Carattere</string>
      <string name="font_default">Predefinito</string>
      <string name="font_legacy">Classico</string>
-@@ -1489,7 +1507,7 @@
+@@ -1489,7 +1510,7 @@
      <string name="sleep_timer_fade_out">Dissolvenza prima della pausa</string>
      <string name="sleep_timer_fade_out_subtitle">Abbassa gradualmente il volume negli ultimi 30 secondi</string>
      <string name="disable_spotify_canvas">Disattiva Spotify Canvas</string>
@@ -16924,7 +17254,7 @@ index 7031ca0..ed42561 100644
      <plurals name="queue_removed_count">
          <item quantity="one">%1$d brano rimosso</item>
          <item quantity="other">%1$d brani rimossi</item>
-@@ -1671,7 +1689,7 @@
+@@ -1671,7 +1692,7 @@
      <string name="proxy_username">Nome utente (facoltativo)</string>
      <string name="source_proxy">Proxy</string>
      <string name="source_proxy_custom">Proxy personalizzato</string>
@@ -16933,7 +17263,7 @@ index 7031ca0..ed42561 100644
      <string name="source_proxy_direct">Connessione diretta</string>
      <string name="source_proxy_direct_detail">Connettiti sempre senza proxy, anche quando ne è attivo uno.</string>
      <string name="source_proxy_edit">Impostazioni proxy</string>
-@@ -1680,7 +1698,7 @@
+@@ -1680,7 +1701,7 @@
      <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
      <string name="source_proxy_summary_direct">Connessione diretta</string>
      <string name="source_proxy_summary_inherit">Uso del proxy dell\'app</string>
@@ -16942,7 +17272,7 @@ index 7031ca0..ed42561 100644
      <string name="auto_play_on_bluetooth_connection">Riproduzione automatica alla connessione Bluetooth</string>
      <string name="auto_play_on_bluetooth_connection_subtitle">Riprende la riproduzione quando si collegano cuffie o un altoparlante Bluetooth, a meno che tu non l\'abbia messa in pausa</string>
      <string name="disable_artist_video">Disattiva il video in loop dell\'artista</string>
-@@ -1690,7 +1708,7 @@
+@@ -1690,7 +1711,7 @@
      <string name="connect_track_not_portable">Questo brano non può essere riprodotto su %1$s</string>
      <string name="connect_now_playing_here">In riproduzione qui, da %1$s</string>
      <string name="connect_pair_title">Associare con %1$s?</string>
@@ -16951,7 +17281,7 @@ index 7031ca0..ed42561 100644
      <string name="connect_pair_accept">Associa</string>
      <string name="connect_pair_decline">Non ora</string>
      <string name="connect_playing_on">In riproduzione su %1$s</string>
-@@ -1709,7 +1727,7 @@
+@@ -1709,7 +1730,7 @@
      <string name="connect_peer_playing">In riproduzione: %1$s</string>
      <string name="connect_peer_away">Non su questa rete</string>
      <string name="connect_forget">Dimentica</string>
@@ -16960,7 +17290,7 @@ index 7031ca0..ed42561 100644
      <string name="connect_addon_add">Aggiungi</string>
      <string name="connect_addon_added_short">Aggiunto</string>
      <string name="connect_addon_added">%1$s aggiunto</string>
-@@ -1718,4 +1736,252 @@
+@@ -1718,4 +1739,252 @@
      <string name="connect_footer">Funziona sulla stessa rete Wi-Fi o Ethernet, sull’hotspot di questo telefono e tramite tethering USB. Un PC associato si riconnette da solo, anche dopo un riavvio o un cambio di indirizzo IP.</string>
      <string name="connect_download_pc">Scarica BitChord per PC</string>
      <string name="connect_download_pc_subtitle">L’app desktop, gratis su GitHub</string>
@@ -17214,7 +17544,7 @@ index 7031ca0..ed42561 100644
 +    <string name="find_in_history">Trova un brano o un artista</string>
  </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index 167b1a4..7e492e2 100644
+index 167b1a4..7394846 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -34,8 +34,8 @@
@@ -17298,7 +17628,17 @@ index 167b1a4..7e492e2 100644
      <string name="jiosaavn_mismatch_warning">May match the wrong version of a song. Enable at your own risk.</string>
      <string name="enable_jiosaavn">Enable JioSaavn?</string>
      <string name="enable_anyway">Enable anyway</string>
-@@ -1655,4 +1673,256 @@
+@@ -1183,6 +1201,9 @@
+     <string name="playlist_updates_channel">Playlist updates</string>
+ 
+     <string name="output_precision">Output precision</string>
++    <string name="output_precision_automatic">Automatic</string>
++    <string name="output_precision_16_bit">16-bit</string>
++    <string name="output_precision_footer">Automatic output precision sends every bit of a song to an output that carries them, such as a USB DAC or a soundbar over HDMI, and 16 bits to the others. When you connect something else, it adapts by itself.</string>
+ 
+     <string name="prefer_usb_dac">Prefer USB DAC</string>
+ 
+@@ -1655,4 +1676,256 @@
      <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
      <string name="connect_download_pc">Download BitChord for PC</string>
      <string name="connect_download_pc_subtitle">The desktop app, free on GitHub</string>
@@ -17974,6 +18314,42 @@ index 0000000..1bea25d
 +        assertEquals(mapOf("2026-10.json" to "old"), held())
 +    }
 +}
+diff --git a/app/src/test/java/com/music/bitchord/playback/AudioOutputPolicyTest.kt b/app/src/test/java/com/music/bitchord/playback/AudioOutputPolicyTest.kt
+index 4351d93..4844993 100644
+--- a/app/src/test/java/com/music/bitchord/playback/AudioOutputPolicyTest.kt
++++ b/app/src/test/java/com/music/bitchord/playback/AudioOutputPolicyTest.kt
+@@ -1,6 +1,9 @@
+ package com.music.bitchord.playback
+ 
++import android.media.AudioDeviceInfo
++import android.media.AudioFormat
+ import com.music.bitchord.data.settings.OutputPcmMode
++import org.junit.Assert.assertEquals
+ import org.junit.Assert.assertFalse
+ import org.junit.Assert.assertTrue
+ import org.junit.Test
+@@ -149,4 +152,21 @@ class AudioOutputPolicyTest {
+         assertTrue(AudioOutputPolicy.isUnsafeFloatFlacDecoder("OMX.SEC.FLAC.Decoder"))
+         assertFalse(AudioOutputPolicy.isUnsafeFloatFlacDecoder("c2.android.flac.decoder"))
+     }
++
++    @Test
++    fun aSoundbarOverEarcIsNotTheTelevisionsOwnSpeaker() {
++        assertEquals(AudioRouting.Kind.HDMI, AudioRouting.kindOf(AudioDeviceInfo.TYPE_HDMI_EARC))
++        assertEquals(AudioRouting.Kind.HDMI, AudioRouting.kindOf(AudioDeviceInfo.TYPE_HDMI_ARC))
++        assertEquals(AudioRouting.Kind.WIRED, AudioRouting.kindOf(AudioDeviceInfo.TYPE_LINE_DIGITAL))
++        assertEquals(AudioRouting.Kind.PHONE, AudioRouting.kindOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
++    }
++
++    @Test
++    fun packed24BitIsMoreThan16() {
++        assertTrue(AudioOutputPolicy.carriesMoreThan16Bits(listOf(AudioFormat.ENCODING_PCM_16BIT, AudioFormat.ENCODING_PCM_24BIT_PACKED)))
++        assertTrue(AudioOutputPolicy.carriesMoreThan16Bits(listOf(AudioFormat.ENCODING_PCM_FLOAT)))
++        // What the Fire TV's speakers list: 16-bit and the Dolby formats.
++        assertFalse(AudioOutputPolicy.carriesMoreThan16Bits(listOf(2, 5, 6, 17)))
++        assertFalse(AudioOutputPolicy.carriesMoreThan16Bits(emptyList()))
++    }
+ }
 diff --git a/app/src/test/java/com/music/bitchord/playback/SameSongBlendTest.kt b/app/src/test/java/com/music/bitchord/playback/SameSongBlendTest.kt
 new file mode 100644
 index 0000000..03dab3c

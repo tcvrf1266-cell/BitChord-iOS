@@ -15,8 +15,8 @@
     "asked": "offline cache storage scaricare scaricati preferiti mi piace spazio memoria archiviazione"
   },
   "Playback": {
-    "holds": ["Audio Quality", "Adapt to the connection", "Crossfade", "Automix", "Respect the lyrics", "Mix Album Tracks", "Blend Length", "Loudness normalization", "Skip silence", "AutoPlay", "Sync Song", "Best Part button", "No duplicates in the queue", "Play with an empty queue shuffles", "Output DAC / Speaker", "Show Stats for Nerds"],
-    "asked": "karaoke vocals bit-perfect bit perfect wasapi dac speaker volume bitrate radio passaggio transizione dj sfumare normalizza livello silenzio pause ritornello doppioni coda casse cuffie voce dettagli tecnici"
+    "holds": ["Audio Quality", "Adapt to the connection", "Crossfade", "Automix", "Respect the lyrics", "Mix Album Tracks", "Blend Length", "Loudness normalization", "Skip silence", "AutoPlay", "Sync Song", "Best Part button", "No duplicates in the queue", "Play with an empty queue shuffles", "Show Stats for Nerds"],
+    "asked": "karaoke vocals volume bitrate radio passaggio transizione dj sfumare normalizza livello silenzio pause ritornello doppioni coda casse cuffie voce dettagli tecnici"
   },
   "Equalizer": { "holds": ["Balance", "Headphone correction"], "asked": "eq bass treble bassi alti acuti medi toni suono cuffie preimpostazione" },
   "Content Preference": {

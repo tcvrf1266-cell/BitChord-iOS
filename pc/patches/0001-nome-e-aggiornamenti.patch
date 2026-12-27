@@ -1,5 +1,5 @@
 diff --git a/app/src/pages/SettingsPage.tsx b/app/src/pages/SettingsPage.tsx
-index 4459c9e..1b71ccb 100644
+index 4459c9e..5ba4534 100644
 --- a/app/src/pages/SettingsPage.tsx
 +++ b/app/src/pages/SettingsPage.tsx
 @@ -1,14 +1,18 @@
@@ -18,7 +18,7 @@ index 4459c9e..1b71ccb 100644
 +import { openListeningQuiz } from '@/shell/ListeningQuiz';
  import { useSoftwareUpdate } from '@/shell/softwareUpdate';
  import { VersionNotesDialog } from '@/shell/VersionNotesDialog';
-+import { answers, wordsOf } from './settingsSearch';
++import { answers, settingsFound, wordsOf } from './settingsSearch';
  import { settingsUi } from './settingsStyles';
  
  export function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
@@ -32,7 +32,7 @@ index 4459c9e..1b71ccb 100644
    { label: 'Developer', href: desktop || config.desktop ? DESKTOP_DEVELOPER_HREF : DEVELOPER_HREF },
    { label: 'Discord', href: 'https://discord.gg/pDdKfrdHY6' },
    { label: 'Website', href: 'https://bitchord.kushagrasingh.in/' },
-@@ -76,60 +81,54 @@ export default function SettingsPage() {
+@@ -76,59 +81,55 @@ export default function SettingsPage() {
    const appVersion = useSoftwareUpdate()?.currentVersion ?? null;
    const [notesOpen, setNotesOpen] = useState(false);
    const [query, setQuery] = useState('');
@@ -41,6 +41,8 @@ index 4459c9e..1b71ccb 100644
 -  const accountMatch = match('Accounts') || match('Account & Integrations');
 +  const words = wordsOf(query);
 +  const match = (title: string) => answers(title, words);
++  /** While searching, a row says which of its page's settings answer, so the way there is clear. */
++  const found = (title: string) => settingsFound(title, words).join(', ') || null;
 +  const accountMatch = match('Account & Integrations');
 +  const profile = useProfile((s) => s.view);
 +  const profileMatch = profileOffered(profile) && match('Profile on every device');
@@ -107,8 +109,9 @@ index 4459c9e..1b71ccb 100644
              <h2 className={settingsUi.sectionHeaderFirst}>Accounts</h2>
              <Card>
                {accountMatch && (
-                 <LinkRow to="/settings/account" icon={<User size={20} />} title="Account & Integrations" value="YouTube Music, Spotify, Discord and more" />
-               )}
+-                <LinkRow to="/settings/account" icon={<User size={20} />} title="Account & Integrations" value="YouTube Music, Spotify, Discord and more" />
++                <LinkRow to="/settings/account" icon={<User size={20} />} title="Account & Integrations" value={found('Account & Integrations') ?? 'YouTube Music, Spotify, Discord and more'} />
++              )}
 +              {profileMatch && (
 +                <LinkRow
 +                  to="/settings/profile"
@@ -116,34 +119,42 @@ index 4459c9e..1b71ccb 100644
 +                  title="Profile on every device"
 +                  value={profile?.status === 'connected' ? 'On' : profile?.status === 'reconnect' ? 'Reconnect' : 'The same settings, keys and add-ons everywhere'}
 +                />
-+              )}
+               )}
                {listenTogetherMatch && (
                  <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'} />
-               )}
-@@ -145,6 +144,7 @@ export default function SettingsPage() {
+@@ -143,28 +144,51 @@ export default function SettingsPage() {
+           <Card>
+             {addonsMatch && <AddonsLinkRow />}
              {match('Downloads') && (
-               <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value="Offline playback" />
+-              <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value="Offline playback" />
++              <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value={found('Downloads') ?? 'Offline playback'} />
              )}
-+            {equalizerMatch && <LinkRow to="/settings/equalizer" icon={<SlidersHorizontal size={20} />} title="Equalizer" value="Tone, seven bands, headphones and balance" />}
++            {equalizerMatch && <LinkRow to="/settings/equalizer" icon={<SlidersHorizontal size={20} />} title="Equalizer" value={found('Equalizer') ?? 'Tone, seven bands, headphones and balance'} />}
              {playbackMatch && (
-               <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Autoplay, crossfade, Automix, Karaoke" />
+-              <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Autoplay, crossfade, Automix, Karaoke" />
++              <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value={found('Playback') ?? 'Autoplay, crossfade, Automix, Karaoke'} />
              )}
-@@ -154,17 +154,39 @@ export default function SettingsPage() {
+             {match('Content Preference') && (
+-              <LinkRow to="/settings/content" icon={<Video size={20} />} title="Content Preference" value="Music-only playback" />
++              <LinkRow to="/settings/content" icon={<Video size={20} />} title="Content Preference" value={found('Content Preference') ?? 'Music-only playback'} />
+             )}
              {match('Appearance') && (
-               <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title="Appearance" value="Theme and artwork" />
-             )}
-+            {match('Tabs and sections') && (
-+              <LinkRow to="/settings/layout" icon={<ListOrdered size={20} />} title="Tabs and sections" value="What the sidebar and Home show" />
+-              <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title="Appearance" value="Theme and artwork" />
++              <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title="Appearance" value={found('Appearance') ?? 'Theme and artwork'} />
 +            )}
-             {desktopMatch && (
-               <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />
++            {match('Tabs and sections') && (
++              <LinkRow to="/settings/layout" icon={<ListOrdered size={20} />} title="Tabs and sections" value={found('Tabs and sections') ?? 'What the sidebar and Home show'} />
              )}
+             {desktopMatch && (
+-              <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />
++              <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={found('Desktop') ?? DESKTOP_DETAIL} />
++            )}
 +            {aiMatch && (
 +              <LinkRow to="/settings/ai" icon={<Sparkles size={20} />} title="AI for playlists" value="Gemini, Groq, OpenRouter" />
 +            )}
 +            {logMatch && (
 +              <LinkRow to="/settings/diagnostic-log" icon={<FileText size={20} />} title="Diagnostic log" value="Helps find bugs" />
-+            )}
+             )}
            </Card>
          )}
  
@@ -170,7 +181,7 @@ index 4459c9e..1b71ccb 100644
            <footer className="mt-6 mb-2 text-center type-caption-1 leading-[18px] text-secondary">
              <p className="flex flex-wrap items-center justify-center gap-x-2">
                {appVersion ? (
-@@ -174,10 +196,10 @@ export default function SettingsPage() {
+@@ -174,10 +198,10 @@ export default function SettingsPage() {
                    className="cursor-pointer rounded-xs transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
                    title="What’s new in this version"
                  >

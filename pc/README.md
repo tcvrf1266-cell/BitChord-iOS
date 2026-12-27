@@ -99,6 +99,19 @@ turned up only as far as the volume leaves room, so nothing needs a limiter. `sp
 iPhone's 0.5× to 2×; Automix rests while it isn't 1×, Karaoke and Listen Together play at 1×.
 
 
+## What reaches the headphones
+
+Chromium hands Windows 32-bit float, so a song's 24 bits arrive whole at whatever format the device is set to in Windows.
+The audio graph runs at the output's own rate, read when the first song starts: after changing to headphones with a higher
+rate, opening the app again gives songs over 48 kHz their full rate. A headset in a call says 8 or 16 kHz, and the graph
+then takes 48 (`playback/automix/index.ts`). Upstream hides WASAPI Exclusive (`BIT_PERFECT_HIDDEN`), and so do we: it
+would silence Automix, Karaoke, the equaliser and every other program, only to skip Windows' own mixer.
+
+## Videos upgraded by ear
+
+`playback/align/` compares the two copies' sound before a swap. A video is only upgraded when asked by hand and only
+when they line up for certain; `youtube/videoDeck.ts` then keeps the picture on YouTube's clock.
+
 ## Skip silence
 
 `src/app/src/playback/skipSilence/`, off until asked for, with the iPhone's levels: a second below
@@ -175,6 +188,11 @@ up in Settings > Addons and shown as a library beside Downloads (`app/src/networ
 Songs have the phones' ids (`webdav:…`, `smb:…`) and play through `bitchord-net:`, which adds the password in the main process
 and reaches only the server that was set up. The address travels in the shared profile as `webdav_url`, `smb_host`…, the
 password as `cred.webdav_password` and `cred.smb_password`; neither is in an exported file.
+
+## Recent searches
+
+`state/recentSearches.ts`, on the Search page: what was opened or played from the results, twenty at most, with Clear
+and Undo as on the iPhone. They stay on this computer.
 
 ## Export and import
 

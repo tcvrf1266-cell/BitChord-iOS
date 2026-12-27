@@ -22,6 +22,14 @@ export function wordsOf(query: string): string[] {
   return telling.length ? telling : all;
 }
 
+/** The settings on the page of [title], in the app's language, that say every one of [words]. */
+export function settingsFound(title: string, words: string[]): string[] {
+  if (!words.length) return [];
+  return ((rows as Record<string, Row>)[title]?.holds ?? [])
+    .filter((text) => words.every((word) => plain(`${text}\n${t(text)}`).includes(word)))
+    .map((text) => t(text));
+}
+
 /** Whether the row called [title] (in English, as in the code) answers [words]. No words, every row. */
 export function answers(title: string, words: string[]): boolean {
   if (!words.length) return true;
