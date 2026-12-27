@@ -1,0 +1,82 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Play music in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Play music in ${applicationName}",
+              "Play ${applicationName}",
+              "Resume ${applicationName}"
+            ]
+          }
+        },
+        "it" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Riproduci musica con ${applicationName}",
+              "Riproduci musica su ${applicationName}",
+              "Metti la musica su ${applicationName}",
+              "Riproduci ${applicationName}",
+              "Riprendi ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Play something in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Play something in ${applicationName}",
+              "Search ${applicationName}"
+            ]
+          }
+        },
+        "it" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Riproduci una canzone con ${applicationName}",
+              "Riproduci una canzone su ${applicationName}",
+              "Metti una canzone su ${applicationName}",
+              "Cerca una canzone su ${applicationName}",
+              "Cerca su ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Mark a problem in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Mark a problem in ${applicationName}",
+              "Log a problem in ${applicationName}"
+            ]
+          }
+        },
+        "it" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Segnala un problema su ${applicationName}",
+              "Segnala un problema in ${applicationName}"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
