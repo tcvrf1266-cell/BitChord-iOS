@@ -31588,6 +31588,23 @@
         }
       }
     },
+    "hidden_songs_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nascosti"
+          }
+        }
+      }
+    },
     "hidden_songs_count" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31686,6 +31703,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Consiglia di nuovo questo artista"
+          }
+        }
+      }
+    },
+    "unmute_artist_short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recommend"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consiglia"
           }
         }
       }
@@ -49314,13 +49348,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plus %1$@ for all songs"
+            "value" : "Added to the one for all songs: %1$@"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Più %1$@ di tutti i brani"
+            "value" : "Si somma a quello di tutti i brani: %1$@"
           }
         }
       }

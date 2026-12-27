@@ -849,7 +849,7 @@ enum L10n {
     static var lyricsOffsetThisSong: String { tr("lyrics_offset_this_song") }
     /// All songs
     static var lyricsOffsetAllSongs: String { tr("lyrics_offset_all_songs") }
-    /// Plus %1$@ for all songs
+    /// Added to the one for all songs: %1$@
     static func lyricsOffsetPlusAll(_ a1: String) -> String { String(format: tr("lyrics_offset_plus_all"), locale: LanguageBundle.locale, a1) }
     /// Moves the words earlier or later against the music, for this song or for every song.
     static var lyricsOffsetInfo: String { tr("lyrics_offset_info") }
@@ -2463,6 +2463,8 @@ enum L10n {
     static func imageCacheClearedFreed(_ a1: String) -> String { String(format: tr("image_cache_cleared_freed"), locale: LanguageBundle.locale, a1) }
     /// Hidden songs
     static var hiddenSongs: String { tr("hidden_songs") }
+    /// Hidden
+    static var hiddenSongsTitle: String { tr("hidden_songs_title") }
     /// Hidden songs
     static var hiddenSongsOnly: String { tr("hidden_songs_only") }
     /// Songs and videos you hid with a long press
@@ -2471,6 +2473,8 @@ enum L10n {
     static var muteArtist: String { tr("mute_artist") }
     /// Recommend this artist again
     static var unmuteArtist: String { tr("unmute_artist") }
+    /// Recommend
+    static var unmuteArtistShort: String { tr("unmute_artist_short") }
     /// %1$@ won't be recommended any more
     static func artistMuted(_ a1: String) -> String { String(format: tr("artist_muted"), locale: LanguageBundle.locale, a1) }
     /// %1$@ can be recommended again

@@ -154,7 +154,7 @@ struct HiddenSongsSheet: View {
                     }
                 }
             }
-            .navigationTitle(L10n.hiddenSongs)
+            .navigationTitle(L10n.hiddenSongsTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -187,12 +187,12 @@ struct HiddenSongsSheet: View {
                         .accessibilityHidden(true)
                     Text(entry.name).lineLimit(1)
                     Spacer(minLength: 8)
-                    Button(L10n.unhide) { withAnimation { muted.unmute(name: entry.name, artistId: entry.artistId) } }
+                    Button(L10n.unmuteArtistShort) { withAnimation { muted.unmute(name: entry.name, artistId: entry.artistId) } }
                         .buttonStyle(.borderless)
                         .font(.footnote.weight(.semibold))
                 }
                 .swipeActions {
-                    Button(L10n.unhide) { withAnimation { muted.unmute(name: entry.name, artistId: entry.artistId) } }
+                    Button(L10n.unmuteArtistShort) { withAnimation { muted.unmute(name: entry.name, artistId: entry.artistId) } }
                         .tint(.accentColor)
                 }
             }
