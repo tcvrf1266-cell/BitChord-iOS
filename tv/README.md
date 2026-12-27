@@ -36,6 +36,7 @@ merge into `main`. Any merge that leaves the number alone is built and tested, a
 To try a branch, start the workflow on it by hand: it never publishes from there. Each version leaves
 a tag, `tv-v2.0.21`, on the commit it was built from.
 The version is 2.0.x like on every device: the third number is this app's own.
+Say what is new, in Italian, at the top of `release-notes.md`: the app shows it with the update.
 It needs the secrets `TV_KEYSTORE` (the keystore in base64) and `TV_KEYSTORE_PASSWORD`; without them
 it builds and tests, and publishes nothing. `publish.sh` names the certificate it expects: the
 key itself is only in those secrets and in its owner's own copy.

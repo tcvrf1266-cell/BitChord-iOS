@@ -14,17 +14,24 @@ public struct AddonActivity: Equatable, Sendable {
     public var downUntil: Date?
     /// What is left of the day's requests, for an addon that says.
     public var allowance: AddonAllowance?
-    /// It finds songs, but the servers it sends to for their audio refused the last few files, one
-    /// song after another: to the listener that looks just like an addon that has nothing.
-    public var filesRefused = false
+    /// Whether the files it sends to open.
+    public var files = Files.open
+
+    /// It finds songs, but the servers it sends to for their audio may refuse them: to the listener
+    /// that looks just like an addon that has nothing. Some refused is not all refused: Muzo Data
+    /// keeps its files in several stores, and with one of them gone 14 songs of 28 still opened
+    /// (log 2026-12-27).
+    public enum Files: Equatable, Sendable {
+        case open, someRefused, allRefused
+    }
 
     public init(atLimit: Bool = false, limitEnds: Date? = nil, downUntil: Date? = nil, allowance: AddonAllowance? = nil,
-                filesRefused: Bool = false) {
+                files: Files = .open) {
         self.atLimit = atLimit
         self.limitEnds = limitEnds
         self.downUntil = downUntil
         self.allowance = allowance
-        self.filesRefused = filesRefused
+        self.files = files
     }
 }
 
