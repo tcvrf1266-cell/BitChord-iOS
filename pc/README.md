@@ -143,6 +143,7 @@ says where a song is sung (synced lyrics, moved where the vocal model hears the 
 `engine/wordGuard.ts` measures what a planned blend does to those words and, if it loses any, takes the nearest one that
 loses none: the same style moved by bars or shortened, a quick swap, a crossfade around the words, and last the next
 song whole on the last word. `playback/automixWords.ts` fetches the lyrics. Its tests hold 300 random pairs to no word lost.
+From BitChord-PC 1.12.1 (131a06f): no blend starts before the last quarter of the song, whatever dip the analysis took for an outro.
 
 ## When YouTube cuts a song off
 

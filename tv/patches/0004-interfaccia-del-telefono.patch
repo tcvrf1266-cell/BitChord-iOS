@@ -16534,7 +16534,7 @@ index b7da17d..a4e5922 100644
   * One credit string into its individual artists. Every service picks its own
   * separator — commas, ampersands, "feat.", a bare "x" between collaborators —
 diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnerTubeXResolver.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnerTubeXResolver.kt
-index fb34d95..b0a1a94 100644
+index fb34d95..658f50b 100644
 --- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnerTubeXResolver.kt
 +++ b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnerTubeXResolver.kt
 @@ -75,6 +75,10 @@ object InnerTubeXResolver {
@@ -16557,8 +16557,80 @@ index fb34d95..b0a1a94 100644
          }
      }
  
-@@ -554,6 +558,5 @@ object InnerTubeXResolver {
-     private const val SIGNED_IN_PAUSE_MS = 30 * 60 * 1000L
+@@ -329,13 +333,7 @@ object InnerTubeXResolver {
+ 
+     // ---- Signed in first ----------------------------------------------------
+ 
+-    /** Signed-in asks that found nothing or whose link was refused, in a row. */
+-    @Volatile
+-    private var signedInFailures = 0
+-
+-    /** Until when ([MonotonicClock]) ordinary songs skip the signed-in ask. */
+-    @Volatile
+-    private var signedInPausedUntil = 0L
++    private val signedInPause = SignedInPause { MonotonicClock.nowMs() }
+ 
+     /**
+      * Whether to ask the signed-in [SIGNED_IN_CLIENT] before InnerTubeX's usual
+@@ -350,15 +348,15 @@ object InnerTubeXResolver {
+      * InnerTubeX has no hint meaning "prefer the account".
+      *
+      * Not tried when the client has already been refused for this track. After
+-     * [SIGNED_IN_FAILURE_LIMIT] failures in a row it is paused for
+-     * [SIGNED_IN_PAUSE_MS]. A free account's WEB_REMIX links can be refused past
++     * a few failures in a row it is paused, longer each time it fails again: see
++     * [SignedInPause]. A free account's WEB_REMIX links can be refused past
+      * the first megabyte, and every track shouldn't pay a request for that.
+      */
+     private fun signedInFirst(premiumOpus: Boolean, uploaded: Boolean, excludedClients: Set<String>): Boolean =
+         !premiumOpus && !uploaded &&
+             !Innertube.cookie.isNullOrBlank() &&
+             excludedClients.none(::isSignedInClient) &&
+-            MonotonicClock.nowMs() >= signedInPausedUntil
++            !signedInPause.active
+ 
+     private fun isSignedInClient(profileId: String): Boolean =
+         profileId == SIGNED_IN_CLIENT || profileId.startsWith("${SIGNED_IN_CLIENT}__")
+@@ -369,14 +367,13 @@ object InnerTubeXResolver {
+      */
+     fun onProbed(profileId: String, playable: Boolean) {
+         if (!isSignedInClient(profileId)) return
+-        if (playable) signedInFailures = 0 else onSignedInFirstFailed()
++        if (playable) signedInPause.worked() else onSignedInFirstFailed()
+     }
+ 
+     private fun onSignedInFirstFailed() {
+-        if (++signedInFailures < SIGNED_IN_FAILURE_LIMIT) return
+-        signedInFailures = 0
+-        signedInPausedUntil = MonotonicClock.nowMs() + SIGNED_IN_PAUSE_MS
+-        TrackLog.w(TAG, "signed-in $SIGNED_IN_CLIENT failed $SIGNED_IN_FAILURE_LIMIT times in a row; anonymous first for a while")
++        signedInPause.failed()?.let { minutes ->
++            TrackLog.w(TAG, "signed-in $SIGNED_IN_CLIENT keeps failing; anonymous first for $minutes min")
++        }
+     }
+ 
+     /** A music video's picture: a video-only stream, and the identity its fetch has to wear. */
+@@ -508,8 +505,7 @@ object InnerTubeXResolver {
+         excluded.clear()
+         minted.clear()
+         // Another account, or none: what the last one's signed-in asks met says nothing of it.
+-        signedInFailures = 0
+-        signedInPausedUntil = 0L
++        signedInPause.reset()
+         // A new cookie or visitor means a new player config and PoToken binding.
+         if (prefs != null) warm(0)
+         _sessionGeneration.update { it + 1 }
+@@ -545,15 +541,12 @@ object InnerTubeXResolver {
+ 
+     /** The signed-in client an ordinary song is asked of first: YouTube Music's own web app. */
+     private const val SIGNED_IN_CLIENT = "WEB_REMIX"
+-    private const val SIGNED_IN_FAILURE_LIMIT = 3
+ 
+     /** Every client in InnerTubeX's catalog that sends the account's cookie when there is one. */
+     private val ACCOUNT_CLIENT_IDS: Set<String> by lazy {
+         PlaybackClientCatalog.manifests.filter { it.client.loginSupported }.mapTo(HashSet()) { it.id }
+     }
+-    private const val SIGNED_IN_PAUSE_MS = 30 * 60 * 1000L
      private const val MAX_REMEMBERED = 64
      /** Off the cold-start path; the first tap on a track is rarely sooner. */
 -    private const val WARM_DELAY_MS = 2_000L
@@ -16668,6 +16740,60 @@ index 5616c62..3c4d9c6 100644
      )
      /**
       * Flags a browse card as video content: "50 videos" in a subtitle
+diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/SignedInPause.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/SignedInPause.kt
+new file mode 100644
+index 0000000..9baaa68
+--- /dev/null
++++ b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/SignedInPause.kt
+@@ -0,0 +1,48 @@
++package com.music.bitchord.data.innertube
++
++/**
++ * How long ordinary songs leave the listener's own account out of the asking.
++ *
++ * Some accounts have every link refused, and each refusal is a request the song
++ * waits for. After [LIMIT] in a row the account is left alone for half an hour;
++ * the ask that follows is a single try, and if that is refused too the wait
++ * doubles, up to [LONGEST_MS]. A link that plays starts it all over.
++ */
++internal class SignedInPause(private val now: () -> Long) {
++    private var failures = 0
++    private var until = 0L
++    private var pauseMs = 0L
++
++    val active: Boolean @Synchronized get() = now() < until
++
++    /** An account link played. During a pause it was some other kind of song, an upload say, and proves little. */
++    @Synchronized
++    fun worked() {
++        if (now() >= until) reset()
++    }
++
++    /** Another account, or none: nothing known of it yet. */
++    @Synchronized
++    fun reset() {
++        failures = 0
++        until = 0L
++        pauseMs = 0L
++    }
++
++    /** Counts a refusal. The minutes of the pause it begins, or null when it begins none. */
++    @Synchronized
++    fun failed(): Long? {
++        // One that was already under way when the pause began says nothing new.
++        if (now() < until) return null
++        if (pauseMs == 0L && ++failures < LIMIT) return null
++        pauseMs = if (pauseMs == 0L) FIRST_MS else (pauseMs * 2).coerceAtMost(LONGEST_MS)
++        until = now() + pauseMs
++        return pauseMs / 60_000
++    }
++
++    private companion object {
++        const val LIMIT = 3
++        const val FIRST_MS = 30 * 60 * 1000L
++        const val LONGEST_MS = 4 * 60 * 60 * 1000L
++    }
++}
 diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/potoken/PoTokenPage.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/potoken/PoTokenPage.kt
 index 6f47d2f..c6fbfef 100644
 --- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/potoken/PoTokenPage.kt
@@ -17073,6 +17199,56 @@ index 0000000..9b7dece
 +            "contents":[${shelf("Le festività natalizie")},${shelf("Mix per te")},${shelf("Happy Christmas")}]}}}}]}}}""",
 +        ).jsonObject
 +        assertEquals(listOf("Mix per te"), InnertubeParser.parseHome(home).map { it.title })
++    }
++}
+diff --git a/shared/src/jvmTest/kotlin/com/music/bitchord/data/innertube/SignedInPauseTest.kt b/shared/src/jvmTest/kotlin/com/music/bitchord/data/innertube/SignedInPauseTest.kt
+new file mode 100644
+index 0000000..8115038
+--- /dev/null
++++ b/shared/src/jvmTest/kotlin/com/music/bitchord/data/innertube/SignedInPauseTest.kt
+@@ -0,0 +1,44 @@
++package com.music.bitchord.data.innertube
++
++import kotlin.test.Test
++import kotlin.test.assertEquals
++import kotlin.test.assertFalse
++import kotlin.test.assertNull
++import kotlin.test.assertTrue
++
++class SignedInPauseTest {
++    private var minutes = 0L
++    private val pause = SignedInPause { minutes * 60_000 }
++
++    @Test
++    fun anAccountThatIsAlwaysRefusedIsAskedLessAndLess() {
++        assertNull(pause.failed())
++        assertNull(pause.failed())
++        val pauses = List(5) {
++            pause.failed().also {
++                assertTrue(pause.active)
++                minutes += it!!
++                assertFalse(pause.active)
++            }
++        }
++        assertEquals(listOf<Long?>(30, 60, 120, 240, 240), pauses)
++    }
++
++    @Test
++    fun aLinkThatPlaysStartsItOver() {
++        repeat(3) { pause.failed() }
++        pause.worked()
++        assertTrue(pause.active, "an upload that plays during the pause does not end it")
++        minutes += 30
++        pause.worked()
++        assertNull(pause.failed())
++        assertFalse(pause.active)
++    }
++
++    @Test
++    fun anotherAccountIsAskedAtOnce() {
++        repeat(3) { pause.failed() }
++        pause.reset()
++        assertFalse(pause.active)
 +    }
 +}
 diff --git a/shared/src/jvmTest/kotlin/com/music/bitchord/playback/smart/DownsamplerTest.kt b/shared/src/jvmTest/kotlin/com/music/bitchord/playback/smart/DownsamplerTest.kt
@@ -19705,7 +19881,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..55b3e19 100644
+index f62b461..3cf9026 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,10 +88,10 @@ android {
@@ -19717,8 +19893,8 @@ index f62b461..55b3e19 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20019
-+        versionName = "2.0.19"
++        versionCode = 20020
++        versionName = "2.0.20"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
