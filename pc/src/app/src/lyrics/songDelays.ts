@@ -98,15 +98,31 @@ export function delayOn(entry: SongDelay | undefined, copy: Copy | null): number
 }
 
 /** [delays] with one set as heard on [copy]; 0 takes the song off the list. */
-export function withDelay(delays: SongDelays, key: string, ms: number, copy: Copy | null, at: number): SongDelays {
+export function withDelay(delays: SongDelays, key: string, ms: number, copy: Copy | null, at: number, measured?: number): SongDelays {
   const { [key]: before, ...others } = delays;
   const kept = normalizeLyricsOffsetMs(ms);
   if (!kept) return others;
-  const all = { ...others, [key]: { ms: kept, ...(copy && { copy }), ...(before?.shift !== undefined && { shift: before.shift }), at } };
+  const shift = measured ?? before?.shift;
+  const all = { ...others, [key]: { ms: kept, ...(copy && { copy }), ...(shift !== undefined && { shift }), at } };
   const extra = Object.keys(all).length - MAX_SONG_DELAYS;
   if (extra <= 0) return all;
   const newest = Object.entries(all).sort(([a, x], [b, y]) => x.at - y.at || (a < b ? -1 : 1));
   return Object.fromEntries(newest.slice(extra));
+}
+
+/**
+ * [delays] with the distance just measured between [videoId]'s two copies kept beside every delay it
+ * has. Another distance than the one kept means another file of the add-on's: a delay set on that
+ * copy was heard on the earlier one, and moves by the difference.
+ */
+export function withShift(delays: SongDelays, videoId: string, shift: number): SongDelays {
+  return Object.fromEntries(
+    Object.entries(delays).map(([key, entry]) => {
+      if (!key.startsWith(`${videoId}|`)) return [key, entry];
+      const moved = entry.copy === 'addon' && entry.shift !== undefined ? entry.ms + shift - entry.shift : entry.ms;
+      return [key, { ...entry, ms: normalizeLyricsOffsetMs(moved), shift }];
+    }),
+  );
 }
 
 /** One step from [ms], on the grid of [step]: a delay moved to the other copy (+132 ms) lands on a whole step first. */
@@ -120,6 +136,8 @@ interface SongDelaysState {
   /** The list as written, here or on another device: handed back to the profile as it came. */
   text: string;
   set: (videoId: string, source: LyricsResultSource, ms: number) => void;
+  /** The add-on's copy of [videoId] was found to hold the same music [shiftMs] later than YouTube's. */
+  measured: (videoId: string, shiftMs: number) => void;
   /** The list another device wrote. */
   take: (text: string) => void;
 }
@@ -142,11 +160,18 @@ export const useSongDelays = create<SongDelaysState>()((set, get) => {
     set({ text, delays: readDelays(text) });
   };
   const text = stored();
+  /** The distances measured on this visit: a delay set after one keeps it too. */
+  const shifts = new Map<string, number>();
   return {
     text,
     delays: readDelays(text),
     set: (videoId, source, ms) =>
-      take(writeDelays(withDelay(get().delays, keyOf(videoId, source), ms, playingCopy(videoId), Math.floor(Date.now() / 1_000)))),
+      take(writeDelays(withDelay(get().delays, keyOf(videoId, source), ms, playingCopy(videoId), Math.floor(Date.now() / 1_000), shifts.get(videoId)))),
+    measured: (videoId, shiftMs) => {
+      shifts.set(videoId, shiftMs);
+      const text = writeDelays(withShift(get().delays, videoId, shiftMs));
+      if (text !== writeDelays(get().delays)) take(text);
+    },
     take,
   };
 });

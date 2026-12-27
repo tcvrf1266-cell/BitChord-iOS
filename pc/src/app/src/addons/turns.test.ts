@@ -55,6 +55,19 @@ describe('an addon that refuses', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('says so when several of its last files were refused, and apart when none opened', () => {
+    const client = new AddonClient('https://addon.example/key');
+    for (const id of ['1', '2', '2']) client.noteFile(id, false);
+    expect(client.activity().files).toBe('fine');
+    client.noteFile('3', false);
+    expect(client.activity().files).toBe('allRefused');
+    client.noteFile('4', true);
+    expect(client.activity().files).toBe('someRefused');
+    // Ten files on, the refused ones are too old to count.
+    for (let id = 5; id < 14; id++) client.noteFile(`${id}`, true);
+    expect(client.activity().files).toBe('fine');
+  });
+
   it('rests after a long refusal, without being contacted, and no longer than the cap', async () => {
     const client = new AddonClient('https://addon.example/key');
     answer = { status: 429, headers: { 'retry-after': '86400' }, body: '' };

@@ -1,9 +1,12 @@
 **Novità**
 
-- Il menu del brano parte da ciò che si usa di più: riproduci dopo, aggiungi alla coda, avvia radio.
-- La cronologia è divisa per giorni e ha una ricerca.
-- Le ricerche recenti cancellate si possono riprendere con Annulla, nello stesso punto.
-- La ricerca nelle impostazioni capisce più parole, e c'è Riprova dove una pagina non si è caricata.
+- I testi rispettano la versione che ascolti: remix, acustica e dal vivo non prendono più quelli del brano normale.
+- Il ritardo dei testi si può regolare per un solo brano, oltre che per tutti, e segue il brano su ogni dispositivo.
+- "Non consigliare questo artista": sparisce da consigli, radio e riproduzione automatica. Si rimette dalla sua pagina o da Brani nascosti.
+- La correzione delle cuffie si può leggere da un file (AutoEq, Equalizer APO).
+- "Migliora qualità" vale anche per i video: la copia migliore entra solo se combacia con le immagini.
+- Quando arriva la copia migliore di un brano la musica resta allineata: l'app ascolta le due copie prima di cambiare.
+- Se un add-on trova un brano ma il suo file non si apre, l'app lo dice.
 
 BitChord per TV: Google TV, Android TV e Fire TV con Fire OS 7 o successivo. Si aggiorna da sola e non tocca l'app ufficiale, se c'è. Apre la stessa interfaccia del telefono, comandata con il telecomando.
 

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { usePlayer, type NowPlaying } from '@/state/player';
 import { useLyricsSettings } from './settings';
-import { delayOn, lyricsDelayMs, MAX_SONG_DELAYS, readDelays, songDelayMs, steppedDelay, useSongDelays, withDelay, writeDelays, type SongDelays } from './songDelays';
+import { delayOn, lyricsDelayMs, MAX_SONG_DELAYS, readDelays, songDelayMs, steppedDelay, useSongDelays, withDelay, withShift, writeDelays, type SongDelays } from './songDelays';
 
 /** The iPhone's SongLyricDelaysTests, on the same text. */
 const KEY = 'a|LRCLIB';
@@ -68,5 +68,16 @@ describe('song delays', () => {
     expect(lyricsDelayMs('b', 'lrclib')).toBe(300);
     play('a', 'addon');
     expect(songDelayMs('a', 'lrclib')).toBe(-250);
+  });
+
+  it('keep the distance measured between the copies, and follow another file of the add-on’s', () => {
+    const entry = (copy: 'youtube' | 'addon', shift?: number) => ({ ms: 200, copy, at: 1, ...(shift !== undefined && { shift }) });
+    const before: SongDelays = { 'a|LRCLIB': entry('youtube'), 'a|BINI': entry('addon', 100), 'ab|LRCLIB': entry('addon', 100) };
+    const after = withShift(before, 'a', 130);
+    expect(after['a|LRCLIB']).toEqual({ ...entry('youtube'), shift: 130 });
+    expect(delayOn(after['a|LRCLIB'], 'addon')).toBe(330);
+    expect(after['a|BINI']).toEqual({ ...entry('addon', 130), ms: 230 });
+    expect(after['ab|LRCLIB']).toBe(before['ab|LRCLIB']);
+    expect(withDelay({}, 'a|LRCLIB', 100, 'youtube', 2, 40)['a|LRCLIB']).toEqual({ ms: 100, copy: 'youtube', shift: 40, at: 2 });
   });
 });
