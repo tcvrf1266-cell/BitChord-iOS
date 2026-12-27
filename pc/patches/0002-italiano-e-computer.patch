@@ -5058,8 +5058,29 @@ index 90a2745..b42675c 100644
    const drift = video.currentTime - audio.currentTime;
    if (Math.abs(drift) > SEEK_DRIFT_SEC || audio.paused) {
      if (Math.abs(drift) > IGNORE_DRIFT_SEC) video.currentTime = audio.currentTime;
+diff --git a/app/src/routes.tsx b/app/src/routes.tsx
+index 0e61a78..e933df7 100644
+--- a/app/src/routes.tsx
++++ b/app/src/routes.tsx
+@@ -1,13 +1,15 @@
+ import { Navigate, type RouteObject } from 'react-router';
++import { PageFailed, WindowFailed } from '@/components/Contained';
+ import { notFound, pageElement, pages } from '@/pageRegistry';
+ import { AppShell } from '@/shell/AppShell';
+ 
+ export const routes: RouteObject[] = [
+   {
+     element: <AppShell />,
++    errorElement: <WindowFailed />,
+     children: [
+       { index: true, element: <Navigate to="/home" replace /> },
+-      ...pages.map((page) => ({ path: page.path, element: pageElement(page) })),
++      ...pages.map((page) => ({ path: page.path, element: pageElement(page), errorElement: <PageFailed /> })),
+       { path: notFound.path, element: pageElement(notFound) },
+     ],
+   },
 diff --git a/app/src/shell/AppShell.tsx b/app/src/shell/AppShell.tsx
-index 7c96ce4..4c2a9d8 100644
+index 7c96ce4..b2e7057 100644
 --- a/app/src/shell/AppShell.tsx
 +++ b/app/src/shell/AppShell.tsx
 @@ -1,9 +1,11 @@
@@ -5082,7 +5103,7 @@ index 7c96ce4..4c2a9d8 100644
  import { useDesktopPlaybackSync } from '@/desktopPlaybackSync';
  import { useKeyboardShortcuts } from './useKeyboardShortcuts';
  import { Banner, bannerButtonClass } from './Banner';
-@@ -22,6 +25,7 @@ import { SidePanel } from './SidePanel';
+@@ -22,9 +25,11 @@ import { SidePanel } from './SidePanel';
  import { Sidebar } from './Sidebar';
  import { WindowControls } from './WindowControls';
  import { AudioPipelineDialog } from './AudioPipelineDialog';
@@ -5090,7 +5111,26 @@ index 7c96ce4..4c2a9d8 100644
  import { AutomixOverviewDialog } from './AutomixOverviewDialog';
  import { SongInfoDialog } from './SongInfoDialog';
  import { SoftwareUpdateHost } from './UpdateDialog';
-@@ -58,10 +62,13 @@ export function AppShell() {
++import { Contained } from '@/components/Contained';
+ import { Toaster } from '@/components/Toaster';
+ import { FullScreenPlayer } from './fullScreenLoader';
+ import { useRouteMemoryAndScroll } from './navigationMemory';
+@@ -40,9 +45,11 @@ function FullScreenHost() {
+   const mounted = useUi((s) => s.fullScreenPhase !== 'closed');
+   if (!mounted) return null;
+   return (
+-    <Suspense fallback={null}>
+-      <FullScreenPlayer />
+-    </Suspense>
++    <Contained name="the full-screen player" onFail={() => useUi.getState().setFullScreenPhase('closed')}>
++      <Suspense fallback={null}>
++        <FullScreenPlayer />
++      </Suspense>
++    </Contained>
+   );
+ }
+ export function AppShell() {
+@@ -58,10 +65,13 @@ export function AppShell() {
    useEffect(() => startHistoryReporting(), []);
    // Desktop app: Last.fm, ListenBrainz and Resonance (Settings › Account & Integrations › Scrobbling).
    useEffect(() => startScrobbling(), []);
@@ -5104,7 +5144,7 @@ index 7c96ce4..4c2a9d8 100644
    // Desktop app: BitChord Connect, phones running BitChord on this network.
    useEffect(() => startConnect(), []);
    // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
-@@ -139,7 +146,9 @@ export function AppShell() {
+@@ -139,7 +149,9 @@ export function AppShell() {
        {/* Frameless window drag region for the desktop app. */}
        {config.desktop && (
          <div
@@ -5115,7 +5155,18 @@ index 7c96ce4..4c2a9d8 100644
            style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
          />
        )}
-@@ -180,6 +189,8 @@ export function AppShell() {
+@@ -171,7 +183,9 @@ export function AppShell() {
+             className="pointer-events-none absolute inset-y-0 left-0 z-(--z-default) w-(--web-navigation-width) bg-[linear-gradient(90deg_in_oklab,var(--pageBG)_0%,var(--pageBG)_12%,color-mix(in_oklab,var(--pageBG)_99.0%,transparent)_17.5%,color-mix(in_oklab,var(--pageBG)_96.2%,transparent)_23.0%,color-mix(in_oklab,var(--pageBG)_91.6%,transparent)_28.5%,color-mix(in_oklab,var(--pageBG)_85.4%,transparent)_34.0%,color-mix(in_oklab,var(--pageBG)_77.8%,transparent)_39.5%,color-mix(in_oklab,var(--pageBG)_69.1%,transparent)_45.0%,color-mix(in_oklab,var(--pageBG)_59.8%,transparent)_50.5%,color-mix(in_oklab,var(--pageBG)_50.0%,transparent)_56.0%,color-mix(in_oklab,var(--pageBG)_40.2%,transparent)_61.5%,color-mix(in_oklab,var(--pageBG)_30.9%,transparent)_67.0%,color-mix(in_oklab,var(--pageBG)_22.2%,transparent)_72.5%,color-mix(in_oklab,var(--pageBG)_14.6%,transparent)_78.0%,color-mix(in_oklab,var(--pageBG)_8.4%,transparent)_83.5%,color-mix(in_oklab,var(--pageBG)_3.8%,transparent)_89.0%,color-mix(in_oklab,var(--pageBG)_1.0%,transparent)_94.5%,transparent_100%)] max-sm:hidden"
+             aria-hidden="true"
+           />
+-          <SidePanel />
++          <Contained name="the side panel" onFail={() => useUi.getState().closeSidePanel()}>
++            <SidePanel />
++          </Contained>
+         </div>
+         <PlayerBar />
+       </div>
+@@ -180,6 +194,8 @@ export function AppShell() {
        <AudioPipelineDialog />
        <AutomixOverviewDialog />
        <SongInfoDialog />

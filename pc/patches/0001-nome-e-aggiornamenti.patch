@@ -238,7 +238,7 @@ index c365dd8..1c9bddf 100644
  win:
    target:
 diff --git a/desktop/package.json b/desktop/package.json
-index 11aa54e..e389a9d 100644
+index 11aa54e..0f126ac 100644
 --- a/desktop/package.json
 +++ b/desktop/package.json
 @@ -1,8 +1,9 @@
@@ -248,7 +248,7 @@ index 11aa54e..e389a9d 100644
    "private": true,
 -  "version": "1.12.0",
 -  "description": "BitChord for Windows, macOS and Linux",
-+  "version": "2.0.21",
++  "version": "2.0.22",
 +  "description": "BitChord for Windows and macOS",
    "author": "Kushagra Singh",
    "homepage": "https://bitchord.in",
@@ -288,18 +288,52 @@ index ba3352e..53a28e1 100644
  buildNativeAudio();
  
 diff --git a/desktop/src/addons.ts b/desktop/src/addons.ts
-index 4d3a3f1..7491f9a 100644
+index 4d3a3f1..3591500 100644
 --- a/desktop/src/addons.ts
 +++ b/desktop/src/addons.ts
-@@ -12,6 +12,7 @@ import {
+@@ -1,7 +1,6 @@
+ import { app, net, protocol, safeStorage, type CustomScheme } from 'electron';
+ import crypto, { type KeyObject } from 'node:crypto';
+-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+-import { dirname, join } from 'node:path';
++import { join } from 'node:path';
+ import {
+   errorResponse,
+   okResponse,
+@@ -12,6 +11,8 @@ import {
    type BridgeRequest,
    type BridgeResponse,
  } from '@bitchord/shared/bridge';
++import { readKeptJson, writeFileAtomic } from './appPaths';
 +import { SpeedMeter } from './connectionSpeed';
  
  /**
   * Addons on the desktop app (AddonClient.kt and AddonAuth.kt on Android).
-@@ -467,9 +468,11 @@ function mirrorMediaBody(
+@@ -120,21 +121,14 @@ const storeFile = () => join(app.getPath('userData'), 'bitchord-addons.json');
+ 
+ function readStore(): Stored {
+   if (stored) return stored;
+-  try {
+-    stored = JSON.parse(readFileSync(storeFile(), 'utf8')) as Stored;
+-  } catch {
+-    stored = {};
+-  }
++  stored = readKeptJson<Stored>(storeFile()) ?? {};
+   return stored;
+ }
+ 
+ function writeStore(change: Partial<Stored>): void {
+   stored = { ...readStore(), ...change };
+   for (const key of Object.keys(change) as (keyof Stored)[]) if (change[key] === undefined) delete stored[key];
+-  const file = storeFile();
+-  mkdirSync(dirname(file), { recursive: true });
+-  writeFileSync(`${file}.tmp`, JSON.stringify(stored), { mode: 0o600 });
+-  renameSync(`${file}.tmp`, file);
++  writeFileAtomic(storeFile(), JSON.stringify(stored), 0o600);
+ }
+ 
+ // ---- Addon auth ------------------------------------------------------------------
+@@ -467,9 +461,11 @@ function mirrorMediaBody(
    const reader = upstreamBody.getReader();
    let cancelled = false;
    let cleaned = false;
@@ -311,7 +345,7 @@ index 4d3a3f1..7491f9a 100644
      signal?.removeEventListener('abort', onAbort);
    };
    const onAbort = () => {
-@@ -483,7 +486,7 @@ function mirrorMediaBody(
+@@ -483,7 +479,7 @@ function mirrorMediaBody(
    return new ReadableStream<Uint8Array>({
      async pull(controller) {
        try {
@@ -321,13 +355,13 @@ index 4d3a3f1..7491f9a 100644
            cleanup();
            if (!cancelled) {
 diff --git a/desktop/src/appPaths.ts b/desktop/src/appPaths.ts
-index 317e429..ad60dcc 100644
+index 317e429..33d2e80 100644
 --- a/desktop/src/appPaths.ts
 +++ b/desktop/src/appPaths.ts
 @@ -1,5 +1,5 @@
  import { app } from 'electron';
 -import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
++import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
  import { dirname, join } from 'node:path';
  
  /** Dev builds (launched with --dev) get their own folder, so they never clobber a release install's data. */
@@ -344,11 +378,87 @@ index 317e429..ad60dcc 100644
  }
  
  /** The subfolders created inside it on first run. */
+@@ -21,13 +25,63 @@ export function ensureAppFolders(): string {
+   return root;
+ }
+ 
++const BUSY = new Set(['EBUSY', 'EPERM', 'EACCES']);
++const BUSY_WAITS_MS = [20, 60, 150];
++
++/** [action], again when Windows says another program has the file: an antivirus or the indexer, for a moment. */
++function whileBusy<T>(action: () => T): T {
++  for (const wait of BUSY_WAITS_MS) {
++    try {
++      return action();
++    } catch (error) {
++      if (process.platform !== 'win32' || !BUSY.has((error as NodeJS.ErrnoException).code ?? '')) throw error;
++      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait);
++    }
++  }
++  return action();
++}
++
++/** The text of a file the app keeps, or null when there is none. */
++export function readKept(file: string): string | null {
++  try {
++    return whileBusy(() => readFileSync(file, 'utf8'));
++  } catch (error) {
++    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`BitChord: couldn’t read ${file}`, error);
++    return null;
++  }
++}
++
++/** Puts a file that can't be understood aside, because the next save takes its place. */
++export function setAside(file: string, why: unknown): void {
++  console.error(`BitChord: ${file} can’t be understood, a copy stays beside it`, why);
++  try {
++    copyFileSync(file, `${file}.bad`);
++  } catch {
++    // Nothing more to do for it.
++  }
++}
++
++/** The JSON object in a file the app keeps, or null when there is none to use. */
++export function readKeptJson<T extends object>(file: string): T | null {
++  const text = readKept(file);
++  if (text === null) return null;
++  try {
++    const value = JSON.parse(text) as unknown;
++    if (value && typeof value === 'object') return value as T;
++    throw new Error('not an object');
++  } catch (error) {
++    setAside(file, error);
++    return null;
++  }
++}
++
+ /** Writes [content] atomically via a sibling temp file, cleaning up the temp file on failure. */
+-export function writeFileAtomic(file: string, content: string): void {
++export function writeFileAtomic(file: string, content: string, mode?: number): void {
+   mkdirSync(dirname(file), { recursive: true });
+   const temp = `${file}.${process.pid}.tmp`;
+   try {
+-    writeFileSync(temp, content);
+-    renameSync(temp, file);
++    writeFileSync(temp, content, { mode });
++    whileBusy(() => renameSync(temp, file));
+   } catch (error) {
+     try {
+       rmSync(temp, { force: true });
 diff --git a/desktop/src/connect/manager.ts b/desktop/src/connect/manager.ts
-index d87f8c7..e588ea8 100644
+index d87f8c7..7cd7a69 100644
 --- a/desktop/src/connect/manager.ts
 +++ b/desktop/src/connect/manager.ts
-@@ -9,6 +9,7 @@ import {
+@@ -1,7 +1,6 @@
+ import { app, powerMonitor, safeStorage } from 'electron';
+-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+ import os from 'node:os';
+-import { dirname, join } from 'node:path';
++import { join } from 'node:path';
+ import {
+   CONNECT_DEFAULT_PORT,
+   type ConnectDevice,
+@@ -9,9 +8,12 @@ import {
    type ConnectPairing,
    type ConnectSnapshot,
    type DeviceForm,
@@ -356,7 +466,12 @@ index d87f8c7..e588ea8 100644
    type SessionMessage,
    type State,
  } from '@bitchord/shared/connect';
-@@ -70,6 +71,16 @@ interface Live {
++import { readKeptJson, writeFileAtomic } from '../appPaths';
++import { note } from '../diagnostics';
+ import { randomId } from './crypto';
+ import { browse, gateways, networkSignature, type Found } from './discovery';
+ import { greet, HandshakeError, Link, type Own } from './link';
+@@ -70,6 +72,16 @@ interface Live {
    addons: ConnectDevice['addons'];
  }
  
@@ -373,7 +488,7 @@ index d87f8c7..e588ea8 100644
  type Emit = (event: ConnectEvent) => void;
  
  export class ConnectManager {
-@@ -86,6 +97,31 @@ export class ConnectManager {
+@@ -86,6 +98,31 @@ export class ConnectManager {
  
    constructor(private readonly emit: Emit) {}
  
@@ -405,7 +520,7 @@ index d87f8c7..e588ea8 100644
    // ---- Lifecycle ---------------------------------------------------------------------
  
    start() {
-@@ -143,6 +179,7 @@ export class ConnectManager {
+@@ -143,6 +180,7 @@ export class ConnectManager {
          stateAt: entry?.stateAt ?? 0,
          queue: entry?.queue ?? null,
          addons: entry?.addons ?? null,
@@ -413,7 +528,45 @@ index d87f8c7..e588ea8 100644
        };
      });
      return { enabled: this.enabled, name: this.own().name, form: this.own().form as DeviceForm, devices, pairing: this.pairing };
-@@ -325,16 +362,20 @@ export class ConnectManager {
+@@ -266,6 +304,9 @@ export class ConnectManager {
+     this.changed();
+   }
+ 
++  /** Addresses that did not answer: why, and how often since the log said so. */
++  private readonly missed = new Map<string, { why: string; times: number }>();
++
+   /** Says hello to one candidate; resumes the session when it is a paired phone, lists it when not. */
+   private async consider(candidate: Found) {
+     if (candidate.id && this.live.get(candidate.id)?.link) return;
+@@ -274,6 +315,11 @@ export class ConnectManager {
+     this.dialling.add(key);
+     try {
+       const greeting = await greet(candidate.host, candidate.port, this.own(), candidate.via === 'mdns' ? 3000 : 1500);
++      const missed = this.missed.get(key);
++      if (missed) {
++        this.missed.delete(key);
++        note('I', 'Connect', `${key} answers again, after ${missed.times} tries`);
++      }
+       const id = greeting.hello.id;
+       const found: Found = { ...candidate, id, name: greeting.hello.name };
+       const entry = this.entry(id);
+@@ -306,7 +352,14 @@ export class ConnectManager {
+         // A gateway is only a guess and misses on every scan; a phone that
+         // answered mDNS (or where one was before) failing to connect is the
+         // thing worth seeing, and it used to vanish without a trace.
+-        console.warn(`BitChord: Connect could not reach ${candidate.host}:${candidate.port} (${candidate.via}):`, error);
++        // Once for each reason: a phone in a pocket fails on every scan, all day.
++        const why = error instanceof HandshakeError ? error.message : String(error);
++        const before = this.missed.get(key);
++        if (before?.why === why) before.times++;
++        else {
++          this.missed.set(key, { why, times: 1 });
++          console.warn(`BitChord: Connect could not reach ${key} (${candidate.via}), still trying: ${why}`);
++        }
+       }
+     } finally {
+       this.dialling.delete(key);
+@@ -325,16 +378,20 @@ export class ConnectManager {
        phone.name = link.peer.name;
        this.savePhones();
      }
@@ -434,7 +587,7 @@ index d87f8c7..e588ea8 100644
      this.changed();
    }
  
-@@ -372,6 +413,12 @@ export class ConnectManager {
+@@ -372,6 +429,12 @@ export class ConnectManager {
        case 'ping':
          entry.link?.send({ t: 'pong', at: message.at });
          return;
@@ -447,11 +600,132 @@ index d87f8c7..e588ea8 100644
        case 'addonsRequest':
          // Answered by the page, which owns the addon list.
          break;
+@@ -400,11 +463,7 @@ export class ConnectManager {
+   private file = () => join(app.getPath('userData'), 'bitchord-connect.json');
+ 
+   private load() {
+-    try {
+-      this.stored = JSON.parse(readFileSync(this.file(), 'utf8')) as Stored;
+-    } catch {
+-      this.stored = {};
+-    }
++    this.stored = readKeptJson<Stored>(this.file()) ?? {};
+     if (!this.stored.deviceId) this.save({ deviceId: randomId() });
+     const raw = unseal(this.stored.phones);
+     try {
+@@ -417,10 +476,7 @@ export class ConnectManager {
+   private save(change: Partial<Stored>) {
+     this.stored = { ...this.stored, ...change };
+     for (const key of Object.keys(change) as (keyof Stored)[]) if (change[key] === undefined) delete this.stored[key];
+-    const file = this.file();
+-    mkdirSync(dirname(file), { recursive: true });
+-    writeFileSync(`${file}.tmp`, JSON.stringify(this.stored), { mode: 0o600 });
+-    renameSync(`${file}.tmp`, file);
++    writeFileAtomic(this.file(), JSON.stringify(this.stored), 0o600);
+   }
+ 
+   private savePhones() {
+diff --git a/desktop/src/downloads.test.ts b/desktop/src/downloads.test.ts
+index 230b651..0a06515 100644
+--- a/desktop/src/downloads.test.ts
++++ b/desktop/src/downloads.test.ts
+@@ -1,4 +1,4 @@
+-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
++import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+@@ -47,6 +47,19 @@ describe('desktop downloads storage', () => {
+     expect(cleanFileName('COM1')).toBe('Track');
+   });
+ 
++  it('gives two songs saved at once a name each, and leaves nothing half written', async () => {
++    const both = await Promise.all([1, 2].map((n) => saveDownload('Same', 'flac', new Uint8Array([n]))));
++    expect(new Set(both).size).toBe(2);
++    expect(both.map((path) => readFileSync(path!)[0])).toEqual([1, 2]);
++    expect(readdirSync(join(musicRoot, 'BitChord', 'songs')).sort()).toEqual(['Same (2).flac', 'Same.flac']);
++  });
++
++  it('takes a name that begins with dots for the song it is', async () => {
++    const path = await saveDownload('...And You Will Know Us - Relative Ways', 'flac', new Uint8Array([1]));
++    expect(downloadExists(path)).toBe(true);
++    expect(downloadExists(join(musicRoot, 'BitChord', 'songs', '..', 'out.flac'))).toBe(false);
++  });
++
+   it('saves TTML and LRC lyrics into BitChord/lyrics and reveals both folders', async () => {
+     const lrcPath = await saveLyrics('Artist - Song', 'lrc', '[00:01.00]Hello');
+     const ttmlPath = await saveLyrics('Artist - Two', 'ttml', '<tt><body><div><p>Hi</p></div></body></tt>');
 diff --git a/desktop/src/downloads.ts b/desktop/src/downloads.ts
-index d0dd6b2..fda97a0 100644
+index d0dd6b2..5d02dc5 100644
 --- a/desktop/src/downloads.ts
 +++ b/desktop/src/downloads.ts
-@@ -141,7 +141,7 @@ export interface ResolvedLocalAudio {
+@@ -1,6 +1,6 @@
+ import { shell } from 'electron';
+ import { createReadStream, existsSync } from 'node:fs';
+-import { readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
++import { readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+ import { basename, extname, isAbsolute, join, normalize, relative, sep } from 'node:path';
+ import { Readable } from 'node:stream';
+ import { ensureAppFolders } from './appPaths';
+@@ -40,6 +40,21 @@ export function cleanFileName(name: string): string {
+   return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(cleaned) || !cleaned ? 'Track' : cleaned;
+ }
+ 
++/** Names given to files still being written, so that two songs saved at once don't take the same one. */
++const taken = new Set<string>();
++
++/** Writes a whole file or none: one cut short by a full disk or a lost power supply would be listed as a song. */
++async function writeWhole(path: string, bytes: Uint8Array): Promise<void> {
++  const partial = `${path}.part`;
++  try {
++    await writeFile(partial, bytes);
++    await rename(partial, path);
++  } catch (error) {
++    await rm(partial, { force: true }).catch(() => {});
++    throw error;
++  }
++}
++
+ /** Writes [bytes] as [name].[extension] into `BitChord/songs` and returns its full path, or null if refused. */
+ export async function saveDownload(name: unknown, extension: unknown, bytes: unknown): Promise<string | null> {
+   if (typeof name !== 'string' || typeof extension !== 'string' || !(bytes instanceof Uint8Array)) return null;
+@@ -48,8 +63,13 @@ export async function saveDownload(name: unknown, extension: unknown, bytes: unk
+   const dir = songsDir();
+   const base = cleanFileName(name);
+   let path = join(dir, base + ext);
+-  for (let n = 2; existsSync(path); n++) path = join(dir, `${base} (${n})${ext}`);
+-  await writeFile(path, bytes);
++  for (let n = 2; taken.has(path) || existsSync(path); n++) path = join(dir, `${base} (${n})${ext}`);
++  taken.add(path);
++  try {
++    await writeWhole(path, bytes);
++  } finally {
++    taken.delete(path);
++  }
+   return path;
+ }
+ 
+@@ -75,7 +95,7 @@ export async function saveAnimatedArt(name: unknown, extension: unknown, bytes:
+     return null;
+   }
+   const path = join(thumbnailsDir(), cleanFileName(name) + ext);
+-  await writeFile(path, bytes);
++  await writeWhole(path, bytes);
+   return path;
+ }
+ 
+@@ -85,8 +105,8 @@ function isInside(parent: string, target: string, allowed: Set<string>): boolean
+   return Boolean(
+     rel &&
+       !isAbsolute(rel) &&
+-      !rel.startsWith('..') &&
+-      !rel.includes(`..${sep}`) &&
++      // Whole parts only: "...And You Will Know Us by the Trail of Dead - Relative Ways.flac" is a song.
++      !rel.split(sep).includes('..') &&
+       allowed.has(extname(target).toLowerCase()) &&
+       existsSync(target),
+   );
+@@ -141,7 +161,7 @@ export interface ResolvedLocalAudio {
    sizeBytes: number;
  }
  
@@ -460,7 +734,7 @@ index d0dd6b2..fda97a0 100644
    '.flac': 'audio/flac',
    '.m4a': 'audio/mp4',
    '.mp4': 'audio/mp4',
-@@ -215,7 +215,7 @@ function parseByteRange(header: string, sizeBytes: number): { start: number; end
+@@ -215,7 +235,7 @@ function parseByteRange(header: string, sizeBytes: number): { start: number; end
  }
  
  /** Serves a validated local file with HTTP 200/206 byte ranges and CORS headers. */
@@ -469,8 +743,31 @@ index d0dd6b2..fda97a0 100644
    request: Request,
    resolve: (fileName: string) => Promise<ResolvedLocalAudio | null>,
  ): Promise<Response> {
+diff --git a/desktop/src/exclusiveAudio.ts b/desktop/src/exclusiveAudio.ts
+index c9bb616..8957f19 100644
+--- a/desktop/src/exclusiveAudio.ts
++++ b/desktop/src/exclusiveAudio.ts
+@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
+ import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+ import { createRequire } from 'node:module';
+ import { join } from 'node:path';
+-import { Readable } from 'node:stream';
++import { pipeline, Readable } from 'node:stream';
+ 
+ /** Bit-Perfect is Windows-only (WASAPI Exclusive); macOS and Linux keep the shared Chromium output. */
+ export type ExclusiveBackend = 'wasapi' | 'none';
+@@ -328,7 +328,8 @@ async function openLoopbackHttpProxy(remoteUrl: string): Promise<string> {
+         res.end();
+         return;
+       }
+-      Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]).pipe(res);
++      // pipeline, not pipe: a server that goes away midway, or a seek, ends the answer and not the app.
++      pipeline(Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]), res, () => {});
+     } catch {
+       if (!res.headersSent) res.writeHead(502);
+       res.end();
 diff --git a/desktop/src/main.ts b/desktop/src/main.ts
-index 9c11ae4..eef9643 100644
+index 9c11ae4..cc5568d 100644
 --- a/desktop/src/main.ts
 +++ b/desktop/src/main.ts
 @@ -1,4 +1,6 @@
@@ -494,7 +791,7 @@ index 9c11ae4..eef9643 100644
  import { installEngine, type RequestContext } from './dnr';
  import { releaseMemoryWhileHidden } from './memory';
 -import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
-+import { attachTrayWindow, closeToTray, desktopSettings, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
++import { attachTrayWindow, closeToTray, desktopSettings, flushDesktopSettings, isQuitting, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
  import { setUpThumbar, type ThumbarController } from './thumbar';
 +import { serveAi } from './ai';
  import { ensureAppFolders } from './appPaths';
@@ -526,7 +823,7 @@ index 9c11ae4..eef9643 100644
    // Automix's and Karaoke's models, downloaded on first use (models.ts).
    {
      scheme: MODEL_SCHEME,
-@@ -104,6 +118,9 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
+@@ -104,10 +118,14 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
  // minutes. Measured: 273 MB → 123 MB in the page's process.
  app.commandLine.appendSwitch('js-flags', '--expose-gc');
  
@@ -536,7 +833,12 @@ index 9c11ae4..eef9643 100644
  if (!app.requestSingleInstanceLock()) app.quit();
  
  let mainWindow: BrowserWindow | null = null;
-@@ -261,6 +278,7 @@ async function handleBridge(message: BridgeRequest): Promise<BridgeResponse> {
+ let thumbar: ThumbarController | null = null;
++let keepListening: () => void = () => {};
+ 
+ // ---- The site, from the app's own files ------------------------------------------
+ 
+@@ -261,6 +279,7 @@ async function handleBridge(message: BridgeRequest): Promise<BridgeResponse> {
      await forgetSession('discord');
      return response;
    }
@@ -544,7 +846,7 @@ index 9c11ae4..eef9643 100644
    await forgetSession(service);
    // Nothing is left to be connected to, so "connected" goes back to its
    // default: the next sign-in is used at once, with no extra Connect step.
-@@ -313,7 +331,8 @@ function createMainWindow(): void {
+@@ -313,7 +332,8 @@ function createMainWindow(): void {
    mainWindow = new BrowserWindow({
      width: 1280,
      height: 820,
@@ -554,15 +856,54 @@ index 9c11ae4..eef9643 100644
      minHeight: 560,
      title: 'BitChord',
      show: false,
-@@ -340,6 +359,7 @@ function createMainWindow(): void {
+@@ -340,6 +360,8 @@ function createMainWindow(): void {
    mainWindow.once('ready-to-show', () => mainWindow?.show());
    thumbar?.attach(mainWindow);
    attachTrayWindow(mainWindow);
 +  watchWindow(mainWindow);
++  revivePage(mainWindow);
  
    // Tell the page when the window enters or leaves OS full screen, so the
    // full-screen player can show or hide its own toggle accordingly.
-@@ -404,9 +424,17 @@ async function serveDesktopSettings(): Promise<void> {
+@@ -374,7 +396,11 @@ function createMainWindow(): void {
+   // With the tray on, closing hides the window and the music keeps playing (tray.ts).
+   mainWindow.on('close', (event) => mainWindow && closeToTray(mainWindow, event));
+   // Windows: logging off or shutting down closes it for real.
+-  mainWindow.on('session-end', onSessionEnd);
++  // It ends the app without a 'before-quit', so what is unsaved is put away here.
++  mainWindow.on('session-end', () => {
++    onSessionEnd();
++    putAway();
++  });
+   // Minimised or in the tray: the page goes to the background and lets go of memory.
+   releaseMemoryWhileHidden(mainWindow);
+ 
+@@ -389,6 +415,24 @@ function createMainWindow(): void {
+   if (DEV) mainWindow.webContents.openDevTools({ mode: 'detach' });
+ }
+ 
++/** A page that keeps dying is left as it is: starting it for ever would only heat the computer. */
++const REVIVALS = 3;
++const REVIVALS_WITHIN_MS = 10 * 60_000;
++let revivedAt: number[] = [];
++
++/** Chromium ends a page that ran out of memory or crashed, and the window stays empty: it is loaded again. */
++function revivePage(window: BrowserWindow): void {
++  window.webContents.on('render-process-gone', (_event, { reason }) => {
++    if (reason === 'clean-exit' || isQuitting() || window.isDestroyed()) return;
++    const now = Date.now();
++    revivedAt = revivedAt.filter((at) => now - at < REVIVALS_WITHIN_MS);
++    if (revivedAt.length >= REVIVALS) return;
++    revivedAt.push(now);
++    console.warn('BitChord: loading the page again after it ended');
++    window.webContents.reload();
++  });
++}
++
+ /** Brings the window back: from the tray, the dock, or launching BitChord again. */
+ function showMainWindow(): void {
+   if (!mainWindow) return createMainWindow();
+@@ -404,9 +448,17 @@ async function serveDesktopSettings(): Promise<void> {
    const update = await setUpTray(() => mainWindow, createMainWindow);
    const deviceHeading = detectDesktopLogHeading(app.getVersion());
    ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? settingsNow() : null));
@@ -583,7 +924,7 @@ index 9c11ae4..eef9643 100644
    ipcMain.handle('bitchord-desktop:device-heading', (event) => (fromPage(event) ? deviceHeading : null));
  }
  
-@@ -433,6 +461,8 @@ function serveDownloadedCovers(): void {
+@@ -433,6 +485,8 @@ function serveDownloadedCovers(): void {
  }
  
  app.whenReady().then(async () => {
@@ -592,7 +933,7 @@ index 9c11ae4..eef9643 100644
    try {
      ensureAppFolders();
    } catch (error) {
-@@ -440,21 +470,35 @@ app.whenReady().then(async () => {
+@@ -440,21 +494,36 @@ app.whenReady().then(async () => {
    }
    serveRenderer();
    serveAddonMedia(PAGE_ORIGIN);
@@ -623,6 +964,7 @@ index 9c11ae4..eef9643 100644
 +  serveAi(fromPage);
 +  // What was listened to, for the Replay (listening.ts).
 +  const listening = serveListening(() => mainWindow, fromPage);
++  keepListening = () => listening.store.flush();
 +  // Settings, keys, add-ons and listening, the same as on the listener's other devices (profile.ts).
 +  serveProfile(() => mainWindow, fromPage, listening, phones);
 +  // The same as a file, to keep or to take to another device (backup.ts).
@@ -630,11 +972,27 @@ index 9c11ae4..eef9643 100644
  
    // The app's own folder in the user's Music directory, and its JSON config.
    ipcMain.handle('bitchord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));
-@@ -589,4 +633,5 @@ app.on('before-quit', () => {
+@@ -582,11 +651,18 @@ app.on('window-all-closed', () => {
+   if (process.platform !== 'darwin') app.quit();
+ });
+ 
+-app.on('before-quit', () => {
+-  disposeExclusiveSync();
+-  thumbar?.dispose();
++/** Everything still waiting to be written, on disk before this returns. */
++function putAway(): void {
+   playbackFlush();
    extensionStorage().flush();
    flushDesktopSettings();
    configFlush();
++  keepListening();
 +  sayGoodbye();
++}
++
++app.on('before-quit', () => {
++  disposeExclusiveSync();
++  thumbar?.dispose();
++  putAway();
  });
 diff --git a/desktop/src/mediaTags.ts b/desktop/src/mediaTags.ts
 index 6d71d6e..afcabe9 100644
@@ -821,6 +1179,27 @@ index 6d71d6e..afcabe9 100644
  export async function readEmbeddedCover(filePath: string): Promise<EmbeddedCover | null> {
    return (await inspectFile(filePath, true)).cover;
  }
+diff --git a/desktop/src/models.ts b/desktop/src/models.ts
+index da7db57..e860684 100644
+--- a/desktop/src/models.ts
++++ b/desktop/src/models.ts
+@@ -90,6 +90,8 @@ async function fetchOne(model: ModelFile, onBytes: (n: number) => void): Promise
+   let lastError: unknown = null;
+   for (const source of SOURCES) {
+     const out = createWriteStream(partial);
++    // Heard here or it ends the app: the loop below stops at it.
++    out.on('error', () => {});
+     let written = 0;
+     try {
+       const response = await net.fetch(`${source}${model.file}`, { cache: 'no-store' });
+@@ -99,6 +101,7 @@ async function fetchOne(model: ModelFile, onBytes: (n: number) => void): Promise
+       for (;;) {
+         const { done, value } = await reader.read();
+         if (done) break;
++        if (out.errored) throw out.errored;
+         hash.update(value);
+         written += value.byteLength;
+         onBytes(value.byteLength);
 diff --git a/desktop/src/preload.ts b/desktop/src/preload.ts
 index 52adf74..e5fb275 100644
 --- a/desktop/src/preload.ts
@@ -932,13 +1311,14 @@ index 52adf74..e5fb275 100644
      snapshot: () => ipcRenderer.invoke('bitchord-scrobble:snapshot'),
      set: (change: unknown) => ipcRenderer.invoke('bitchord-scrobble:set', change),
 diff --git a/desktop/src/scrobble.ts b/desktop/src/scrobble.ts
-index 485e807..38da592 100644
+index 485e807..b5fd753 100644
 --- a/desktop/src/scrobble.ts
 +++ b/desktop/src/scrobble.ts
 @@ -1,6 +1,8 @@
  import { app, ipcMain, net, safeStorage, type BrowserWindow } from 'electron';
- import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
  import { join } from 'node:path';
++import { readKeptJson, writeFileAtomic } from './appPaths';
 +import type { Changes, Holding } from './profile/values';
 +import { secret } from './secrets';
  import { openExternally } from './windows';
@@ -956,7 +1336,7 @@ index 485e807..38da592 100644
  
  const USER_AGENT = `BitChord/${app.getVersion()} (https://github.com/TeamBitChord/BitChord-PC)`;
  const REQUEST_TIMEOUT_MS = 20_000;
-@@ -131,12 +134,15 @@ function unseal(value: Sealed | null | undefined): string | null {
+@@ -131,15 +134,15 @@ function unseal(value: Sealed | null | undefined): string | null {
  
  let stored: Stored | null = null;
  const storeFile = () => join(app.getPath('userData'), 'bitchord-scrobbling.json');
@@ -965,22 +1345,33 @@ index 485e807..38da592 100644
  
  function readStore(): Stored {
    if (stored) return stored;
-   let raw: Partial<Stored> = {};
+-  let raw: Partial<Stored> = {};
+-  try {
+-    raw = JSON.parse(readFileSync(storeFile(), 'utf8')) as Partial<Stored>;
+-  } catch {
+-    // First run, or unreadable: start empty.
+-  }
++  const kept = readKeptJson<Partial<Stored>>(storeFile());
++  if (kept) storeRead = true;
++  // First run, or unreadable: start empty.
++  const raw = kept ?? {};
+   stored = {
+     lastfm: { ...DEFAULTS.lastfm, ...raw.lastfm },
+     listenbrainz: { ...DEFAULTS.listenbrainz, ...raw.listenbrainz },
+@@ -152,10 +155,9 @@ function readStore(): Stored {
+ 
+ function writeStore(): void {
+   if (!stored) return;
+-  const file = storeFile();
    try {
-     raw = JSON.parse(readFileSync(storeFile(), 'utf8')) as Partial<Stored>;
-+    storeRead = true;
-   } catch {
-     // First run, or unreadable: start empty.
-   }
-@@ -156,6 +162,7 @@ function writeStore(): void {
-   try {
-     writeFileSync(`${file}.tmp`, JSON.stringify(stored));
-     renameSync(`${file}.tmp`, file);
+-    writeFileSync(`${file}.tmp`, JSON.stringify(stored));
+-    renameSync(`${file}.tmp`, file);
++    writeFileAtomic(storeFile(), JSON.stringify(stored));
 +    storeRead = true;
    } catch (error) {
      console.error('BitChord: failed saving scrobbling settings', error);
    }
-@@ -457,6 +464,70 @@ function applySettings(raw: unknown): void {
+@@ -457,6 +459,70 @@ function applySettings(raw: unknown): void {
    changed();
  }
  
@@ -1051,6 +1442,47 @@ index 485e807..38da592 100644
  // ---- Plays from the page ---------------------------------------------------------------------
  
  function readTrack(raw: unknown): ScrobbleTrack | null {
+diff --git a/desktop/src/storage.ts b/desktop/src/storage.ts
+index 534b772..14ada9d 100644
+--- a/desktop/src/storage.ts
++++ b/desktop/src/storage.ts
+@@ -1,5 +1,4 @@
+-import { readFileSync } from 'node:fs';
+-import { writeFileAtomic } from './appPaths';
++import { readKeptJson, writeFileAtomic } from './appPaths';
+ 
+ type Changes = Record<string, { oldValue?: unknown; newValue?: unknown }>;
+ type Listener = (changes: Changes, area: 'local') => void;
+@@ -10,16 +9,12 @@ type Listener = (changes: Changes, area: 'local') => void;
+  * id, the Discord account.
+  */
+ export class FileStorage {
+-  private data: Record<string, unknown> = {};
++  private data: Record<string, unknown>;
+   private readonly listeners = new Set<Listener>();
+   private writing: ReturnType<typeof setTimeout> | undefined;
+ 
+   constructor(private readonly file: string) {
+-    try {
+-      this.data = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+-    } catch {
+-      this.data = {};
+-    }
++    this.data = readKeptJson<Record<string, unknown>>(file) ?? {};
+   }
+ 
+   async get(keys?: string | string[] | Record<string, unknown> | null): Promise<Record<string, unknown>> {
+@@ -62,8 +57,9 @@ export class FileStorage {
+     this.listeners.add(listener);
+   }
+ 
+-  /** Writes now, for quitting. */
++  /** Writes what is waiting now, for quitting. */
+   flush(): void {
++    if (this.writing === undefined) return;
+     clearTimeout(this.writing);
+     this.writing = undefined;
+     try {
 diff --git a/desktop/src/tray.ts b/desktop/src/tray.ts
 index 660bb17..f94a75f 100644
 --- a/desktop/src/tray.ts
@@ -1161,7 +1593,7 @@ index 773821c..0c5f5df 100644
   * The numeric version a release tag names: 'v1.11', 'BitChord v1.11' and
   * '1.11.0' all give [1, 11] / [1, 11, 0]. Null when the tag names no number.
 diff --git a/desktop/src/updates.ts b/desktop/src/updates.ts
-index 008d329..9ddff91 100644
+index 008d329..408bb17 100644
 --- a/desktop/src/updates.ts
 +++ b/desktop/src/updates.ts
 @@ -6,11 +6,11 @@ import { chmod, copyFile, rename, rm } from 'node:fs/promises';
@@ -1219,6 +1651,23 @@ index 008d329..9ddff91 100644
        if (next?.version === available?.version && next?.asset?.url === available?.asset?.url) return;
        // A newer release than the one being downloaded, or none at all any more.
        if (download.state !== 'idle') cancelDownload();
+@@ -156,6 +148,8 @@ async function startDownload(): Promise<void> {
+   setDownload({ state: 'downloading', fraction: 0 });
+ 
+   const out = createWriteStream(partial);
++  // Heard here or it ends the app: the loop below stops at it.
++  out.on('error', () => {});
+   try {
+     const response = await net.fetch(asset.url, { signal: controller.signal, cache: 'no-store' });
+     if (!response.ok || !response.body) throw new Error(`Download failed: HTTP ${response.status}`);
+@@ -167,6 +161,7 @@ async function startDownload(): Promise<void> {
+     for (;;) {
+       const { done, value } = await reader.read();
+       if (done) break;
++      if (out.errored) throw out.errored;
+       hash.update(value);
+       written += value.byteLength;
+       if (!out.write(value)) await once(out, 'drain');
 diff --git a/shared/src/connect/protocol.ts b/shared/src/connect/protocol.ts
 index b81bc72..d2c548c 100644
 --- a/shared/src/connect/protocol.ts

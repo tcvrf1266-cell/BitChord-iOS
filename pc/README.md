@@ -32,6 +32,14 @@ The app then speaks the system's language, and asks YouTube Music for its conten
 Downloads; "Mark a problem here" is in the menu of the song that is playing. `src/desktop/src/diagnosticLog.ts`
 writes it, `diagnostics.ts` beside it and `src/app/src/playback/diagnostics.ts` say what goes in.
 
+## When something breaks
+
+A page that fails says so in its own place, with a way back; the player and the queue stay
+(`app/src/components/Contained.tsx`). A page process that dies is loaded again, three times in ten
+minutes at most (`desktop/src/main.ts`). Files of the listener's are written whole and then renamed,
+a damaged one is kept as `.bad` instead of being written over (`desktop/src/appPaths.ts`), and what is
+unsaved is put away when Windows closes the app too, which ends it without `before-quit`.
+
 ## AI playlists
 
 The iPhone's and the television's, with the same prompts and services (Gemini, Groq, OpenRouter) and

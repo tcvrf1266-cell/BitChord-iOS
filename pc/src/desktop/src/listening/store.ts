@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { writeFileAtomic } from '../appPaths';
+import { readKept, setAside, writeFileAtomic } from '../appPaths';
 import { emptyMonth, isMonth, monthOf, OpenMonth, parseMonth, raised, writeMonth, type Listened, type Month } from './month';
 import { covers, summarize, type ArtistFacts, type Period, type Summary } from './summary';
 
@@ -149,16 +149,15 @@ export class ListeningStore {
   /** The file as it is, or null when there is none. */
   text(device: string | null, month: string): string | null {
     if (device === null) this.flush();
-    try {
-      return readFileSync(this.file(device, month), 'utf8');
-    } catch {
-      return null;
-    }
+    return readKept(this.file(device, month));
   }
 
   private read(device: string | null, month: string): Month | null {
     const text = this.text(device, month);
-    return text === null ? null : this.parse(text, month);
+    const read = text === null ? null : this.parse(text, month);
+    // The next song is written over it.
+    if (text !== null && !read) setAside(this.file(device, month), 'not a month');
+    return read;
   }
 
   private parse(text: string, month: string): Month | null {

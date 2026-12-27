@@ -46,3 +46,12 @@ describe('the profile', () => {
     vi.useRealTimers();
   });
 });
+
+it('says once that a phone does not answer, however often it looks', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const inside = new ConnectManager(() => {}) as unknown as { consider(found: unknown): Promise<void> };
+  // Nobody listens on port 1.
+  for (let n = 0; n < 3; n++) await inside.consider({ id: 'iPhone', name: 'iPhone', host: '127.0.0.1', port: 1, via: 'remembered' });
+  expect(warn).toHaveBeenCalledTimes(1);
+  warn.mockRestore();
+});

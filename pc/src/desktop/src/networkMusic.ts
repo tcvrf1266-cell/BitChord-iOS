@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { writeFileAtomic } from './appPaths';
+import { readKeptJson, writeFileAtomic } from './appPaths';
 import { note } from './diagnostics';
 import { AUDIO_MIME_BY_EXT, downloadExists, serveRangeRequest } from './downloads';
 import { coverIn, readEmbeddedCover, type EmbeddedCover, type MediaReader } from './mediaTags';
@@ -47,12 +47,8 @@ let settings: Settings | null = null;
 
 function held(): Settings {
   if (settings) return settings;
-  try {
-    const read = JSON.parse(readFileSync(settingsFile(), 'utf8')) as Record<string, unknown>;
-    settings = Object.fromEntries(NAMES.flatMap((name) => (typeof read[name] === 'string' ? [[name, read[name]]] : [])));
-  } catch {
-    settings = {};
-  }
+  const read = readKeptJson<Record<string, unknown>>(settingsFile()) ?? {};
+  settings = Object.fromEntries(NAMES.flatMap((name) => (typeof read[name] === 'string' ? [[name, read[name]]] : [])));
   return settings;
 }
 

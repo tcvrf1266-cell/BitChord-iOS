@@ -113,7 +113,6 @@ export function serveListening(getWindow: () => BrowserWindow | null, fromPage: 
     for (const artist of summary.artists.slice(0, CHART_LENGTH)) artists.noticed(artist.title);
     return summary;
   });
-  app.on('before-quit', () => store.flush());
 
   return {
     store,

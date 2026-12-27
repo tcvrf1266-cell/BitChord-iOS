@@ -1,8 +1,7 @@
 import { app, ipcMain, net, session, type BrowserWindow } from 'electron';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { note } from './diagnostics';
-import { writeFileAtomic } from './appPaths';
+import { readKeptJson, writeFileAtomic } from './appPaths';
 import type { ConnectManager } from './connect/manager';
 import { Drive, type Grant } from './profile/drive';
 import { ProfileSync, type Host, type Kept } from './profile/sync';
@@ -43,12 +42,8 @@ type FromPage = (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => 
 const file = () => join(app.getPath('userData'), 'bitchord-profile.json');
 
 function load(): Kept | null {
-  try {
-    const kept = JSON.parse(readFileSync(file(), 'utf8')) as Kept;
-    return typeof kept.device === 'string' && kept.shadow?.marks ? kept : null;
-  } catch {
-    return null;
-  }
+  const kept = readKeptJson<Kept>(file());
+  return typeof kept?.device === 'string' && kept.shadow?.marks ? kept : null;
 }
 
 function loadGrant(): Grant | null {
