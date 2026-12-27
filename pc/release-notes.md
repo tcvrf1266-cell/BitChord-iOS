@@ -5,7 +5,8 @@
 - "Non consigliare questo artista": sparisce da consigli, radio e riproduzione automatica. Si rimette dalla sua pagina o da Brani nascosti.
 - La correzione delle cuffie si può leggere da un file (AutoEq, Equalizer APO).
 - "Migliora qualità" vale anche per i video: la copia migliore entra solo se combacia con le immagini. Un video cercato non perde più la sua immagine da solo.
-- La pagina Cerca ricorda le ultime ricerche, e "Cancella" si può annullare. La ricerca nelle impostazioni dice quale voce ha trovato.
+- La pagina Cerca ricorda le ultime ricerche, e "Cancella" si può annullare.
+- Le Impostazioni sono divise in pagine come sull'iPhone: qualità audio, riproduzione, download, tema, copertine e testi, dati e opzioni avanzate. La ricerca dice quale voce ha trovato e in quale pagina.
 - Se un add-on trova un brano ma il suo file non si apre, l'app lo dice.
 
 BitChord per Windows 11 e 10 (64 bit): la stessa app dell'iPhone, della TV e del Mac. I brani scaricati vanno in Musica\BitChord. Si aggiorna da sola e non tocca l'app BitChord ufficiale.

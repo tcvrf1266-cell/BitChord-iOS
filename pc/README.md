@@ -29,7 +29,7 @@ The app then speaks the system's language, and asks YouTube Music for its conten
 ## Diagnostic log
 
 `Music\BitChord\log\bitchord.log`, in the format and words of the iPhone's and the television's, so
-`scripts/analyze-log.py` reads all three. Settings › Diagnostic log turns it off or saves a copy in
+`scripts/analyze-log.py` reads all three. Settings › Advanced › Diagnostic log turns it off or saves a copy in
 Downloads; "Mark a problem here" is in the menu of the song that is playing. `src/desktop/src/diagnosticLog.ts`
 writes it, `diagnostics.ts` beside it and `src/app/src/playback/diagnostics.ts` say what goes in.
 
@@ -136,7 +136,7 @@ to this computer (it is its disk they fill), so the profile doesn't carry them.
 
 ## Adapt to the connection
 
-The phones' "Adatta alla connessione" (Settings > Playback, on from the start). `desktop/src/connectionSpeed.ts` times what the add-ons send, counting only the wait for the bytes, and `playback/adaptiveQuality.ts` turns it into the highest step the connection carries, with the iPhone's numbers: 3 Mbit/s for Lossless, 0.9 for High, 0.3 for Medium, and half as much again to climb back. It only lowers the chosen quality, only for the songs that haven't started, and tries the best again five minutes after the last measurement. YouTube's servers never count, because they pace what they send.
+The phones' "Adatta alla connessione" (Settings > Audio Quality, on from the start). `desktop/src/connectionSpeed.ts` times what the add-ons send, counting only the wait for the bytes, and `playback/adaptiveQuality.ts` turns it into the highest step the connection carries, with the iPhone's numbers: 3 Mbit/s for Lossless, 0.9 for High, 0.3 for Medium, and half as much again to climb back. It only lowers the chosen quality, only for the songs that haven't started, and tries the best again five minutes after the last measurement. YouTube's servers never count, because they pace what they send.
 
 ## Top Picks and Find Your Mood
 
@@ -183,7 +183,7 @@ its own two shapes are ever written, and a pin this app has no page for is kept 
 
 `desktop/src/networkMusic.ts` is the iPhone's NetworkLibrary: a WebDAV folder (`network/webdav.ts`) or a folder shared on
 the network (`network/share.ts`, only on Windows, which opens `\\server\share` by itself once it knows the password). It is set
-up in Settings > Addons and shown as a library beside Downloads (`app/src/network`, `pages/NetworkLibraryPage.tsx`).
+up in Settings > Audio Quality > Addons and shown as a library beside Downloads (`app/src/network`, `pages/NetworkLibraryPage.tsx`).
 
 Songs have the phones' ids (`webdav:…`, `smb:…`) and play through `bitchord-net:`, which adds the password in the main process
 and reaches only the server that was set up. The address travels in the shared profile as `webdav_url`, `smb_host`…, the
@@ -219,7 +219,7 @@ The installer is not signed: Windows shows "Windows ha protetto il PC" once, and
 
 am-lyrics translates only into English. `app/src/lyrics/translate.ts` is the iPhone's own translator
 (same service, same retry for Hindi written in Latin letters); `shell/LyricsPanel.tsx` writes its answer
-into am-lyrics' lines. The language is the app's unless Settings > Appearance says otherwise, and that
+into am-lyrics' lines. The language is the app's unless Settings > Covers & lyrics says otherwise, and that
 choice is in the shared profile as `translation_language`.
 
 ## The iPhone's add-ons

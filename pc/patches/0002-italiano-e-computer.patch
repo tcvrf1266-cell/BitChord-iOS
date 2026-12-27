@@ -3420,7 +3420,7 @@ index b37010a..a18856b 100644
  
  createRoot(document.getElementById('root')!).render(
 diff --git a/app/src/pageRegistry.tsx b/app/src/pageRegistry.tsx
-index ec53c0d..0d0d815 100644
+index ec53c0d..49a1975 100644
 --- a/app/src/pageRegistry.tsx
 +++ b/app/src/pageRegistry.tsx
 @@ -26,6 +26,8 @@ interface PageRoute {
@@ -3432,7 +3432,7 @@ index ec53c0d..0d0d815 100644
    { path: '/search', load: () => import('@/pages/SearchPage'), skeleton: <SearchSkeleton /> },
    { path: '/album/:id', load: () => import('@/pages/AlbumPage'), skeleton: <AlbumSkeleton /> },
    { path: '/artist/:id', load: () => import('@/pages/ArtistPage'), skeleton: <ArtistSkeleton /> },
-@@ -33,15 +35,23 @@ export const pages: PageRoute[] = [
+@@ -33,15 +35,27 @@ export const pages: PageRoute[] = [
    { path: '/browse/:id', load: () => import('@/pages/BrowsePage'), skeleton: <PlainSkeleton /> },
    { path: '/library/:section', load: () => import('@/pages/LibraryPage'), skeleton: <PlainSkeleton /> },
    { path: '/downloads', load: () => import('@/pages/DownloadsPage'), skeleton: <AlbumSkeleton /> },
@@ -3447,6 +3447,10 @@ index ec53c0d..0d0d815 100644
 +  { path: '/settings/layout', load: () => import('@/pages/LayoutSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/content', load: () => import('@/pages/ContentSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/appearance', load: () => import('@/pages/AppearanceSettingsPage'), skeleton: <PlainSkeleton /> },
++  { path: '/settings/audio', load: () => import('@/pages/AudioQualitySettingsPage'), skeleton: <PlainSkeleton /> },
++  { path: '/settings/covers', load: () => import('@/pages/CoversLyricsSettingsPage'), skeleton: <PlainSkeleton /> },
++  { path: '/settings/your-data', load: () => import('@/pages/YourDataSettingsPage'), skeleton: <PlainSkeleton /> },
++  { path: '/settings/advanced', load: () => import('@/pages/AdvancedSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/desktop', load: () => import('@/pages/DesktopSettingsPage'), skeleton: <PlainSkeleton /> },
 +  { path: '/ai-playlist', load: () => import('@/pages/AiPlaylistPage'), skeleton: <PlainSkeleton /> },
 +  { path: '/replay', load: () => import('@/pages/ReplayPage'), skeleton: <PlainSkeleton /> },
@@ -3457,7 +3461,7 @@ index ec53c0d..0d0d815 100644
    { path: '/settings/discord', load: () => import('@/pages/DiscordSettingsPage'), skeleton: <PlainSkeleton /> },
    { path: '/settings/scrobbling', load: () => import('@/pages/ScrobblingSettingsPage'), skeleton: <PlainSkeleton /> },
 diff --git a/app/src/pages/AddonsPage.tsx b/app/src/pages/AddonsPage.tsx
-index b2c86a6..0547a8d 100644
+index b2c86a6..4b9456b 100644
 --- a/app/src/pages/AddonsPage.tsx
 +++ b/app/src/pages/AddonsPage.tsx
 @@ -12,6 +12,7 @@ import {
@@ -3477,6 +3481,24 @@ index b2c86a6..0547a8d 100644
  import { Toggle } from './IntegrationSettings';
  import { settingsUi } from './settingsStyles';
  
+@@ -47,7 +50,7 @@ export default function AddonsPage() {
+   if (!config.desktop) {
+     return (
+       <div className={settingsUi.centered}>
+-        <PageHeader title="Addons" back fallback="/settings" />
++        <PageHeader title="Addons" back fallback="/settings/audio" />
+         <p className={`${settingsUi.footer} mt-5`}>Addons are available in the BitChord desktop app and the Android app.</p>
+       </div>
+     );
+@@ -55,7 +58,7 @@ export default function AddonsPage() {
+ 
+   return (
+     <div className={settingsUi.centered}>
+-      <PageHeader title="Addons" back fallback="/settings" />
++      <PageHeader title="Addons" back fallback="/settings/audio" />
+       <div className={settingsUi.body}>
+         <section className={settingsUi.group}>
+           <Toggle
 @@ -102,11 +105,29 @@ export default function AddonsPage() {
            An addon is a server you host or were given a link to. BitChord asks it for songs over plain HTTP; no code is downloaded or run.
            Addons are asked in this order, before YouTube Music.
@@ -3559,37 +3581,41 @@ index b0e3d6f..e4a0178 100644
              context={context}
              sort={controls.sortOrder}
 diff --git a/app/src/pages/AppearanceSettingsPage.tsx b/app/src/pages/AppearanceSettingsPage.tsx
-index 4e1c340..2545d69 100644
+index 4e1c340..b1005d8 100644
 --- a/app/src/pages/AppearanceSettingsPage.tsx
 +++ b/app/src/pages/AppearanceSettingsPage.tsx
-@@ -1,7 +1,9 @@
+@@ -1,22 +1,13 @@
 -﻿import { lazy, Suspense, useEffect, useState } from 'react';
 -import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
-+﻿import { useReducedMotion } from '@/data/spotify/canvas';
-+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-+import { AudioLines, ChevronRight, Gauge, Languages, Layers, Link2, Maximize2, Moon, Palette, PenTool, Quote, ShieldCheck, SwatchBook } from 'lucide-react';
- import { config } from '@/config';
+-import { config } from '@/config';
++﻿import { Layers, ListOrdered, Maximize2, Moon, Palette, SwatchBook } from 'lucide-react';
  import { PageHeader } from '@/components/PageHeader';
+-import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
+-import {
+-  checkSignatureHealth,
+-  isValidSignatureApiUrl,
+-  normalizeSignatureApiUrl,
+-  useArtistSignatureSettings,
+-} from '@/data/artistSignature';
+-import { useExtension } from '@/extension/useExtension';
+-import { queryClient } from '@/lib/queryClient';
+-import { useLyricsSettings } from '@/lyrics/settings';
+-import { AppleMusicToggles, LyricSourcesAccess, Toggle } from './IntegrationSettings';
+-import { settingsUi } from './settingsStyles';
 +import { Select } from '@/components/Select';
- import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
- import {
-   checkSignatureHealth,
-@@ -10,10 +12,14 @@ import {
-   useArtistSignatureSettings,
- } from '@/data/artistSignature';
- import { useExtension } from '@/extension/useExtension';
 +import { swatch, type Palette as AccentPalette } from '@/lib/accentPalette';
- import { queryClient } from '@/lib/queryClient';
 +import { useIsDarkTheme } from '@/lib/usePageTint';
-+import { appLanguage, languageName, translationLanguages } from '@/lyrics/languages';
- import { useLyricsSettings } from '@/lyrics/settings';
- import { AppleMusicToggles, LyricSourcesAccess, Toggle } from './IntegrationSettings';
- import { settingsUi } from './settingsStyles';
 +import { usePreferences } from '@/state/preferences';
  import { useUi, type FullScreenTheme, type ThemePreference } from '@/state/ui';
+-
+-const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
++import { Toggle } from './IntegrationSettings';
++import { LinkRow } from './SettingsPage';
++import { settingsUi } from './settingsStyles';
  
- const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
-@@ -24,6 +30,15 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
+ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
+   { value: 'dark', label: 'Dark' },
+@@ -24,18 +15,49 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
    { value: 'light', label: 'Light' },
  ];
  
@@ -3605,11 +3631,13 @@ index 4e1c340..2545d69 100644
  const FULLSCREEN_THEME_OPTIONS: { value: FullScreenTheme; label: string }[] = [
    { value: 'simple', label: 'Simple' },
    { value: 'glassy', label: 'Glassy' },
-@@ -35,7 +50,35 @@ const MOTION_QUALITY_OPTIONS: { value: MotionQuality; label: string }[] = [
-   { value: 'low', label: 'Low' },
  ];
  
--function SegmentedPills<T extends string>({
+-const MOTION_QUALITY_OPTIONS: { value: MotionQuality; label: string }[] = [
+-  { value: 'auto', label: 'Auto' },
+-  { value: 'high', label: 'High' },
+-  { value: 'low', label: 'Low' },
+-];
 +/** The accent of the whole app, with a colour of one's own for the custom palette. */
 +function PaletteRow() {
 +  const { palette, customAccent, change } = usePreferences();
@@ -3637,33 +3665,145 @@ index 4e1c340..2545d69 100644
 +    </div>
 +  );
 +}
-+
+ 
+-function SegmentedPills<T extends string>({
 +export function SegmentedPills<T extends string>({
    label,
    value,
    options,
-@@ -186,13 +229,19 @@ export default function AppearanceSettingsPage() {
-   const present = extension.state === 'present';
-   const [lyrics, setLyrics] = useState(false);
+@@ -75,128 +97,17 @@ function SegmentedPills<T extends string>({
+   );
+ }
+ 
+-/** Artist Signatures toggle + inline API URL editor mirroring Android's SignatureApiEditor. */
+-function ArtistSignatureSettings() {
+-  const { enabled, apiUrl, setEnabled, setApiUrl } = useArtistSignatureSettings();
+-  const [draft, setDraft] = useState(apiUrl);
+-  const [busy, setBusy] = useState(false);
+-  const [status, setStatus] = useState<{ text: string; ok: boolean } | null>(null);
+-
+-  useEffect(() => {
+-    setDraft(apiUrl);
+-  }, [apiUrl]);
+-
+-  const verify = async (saveOnSuccess: boolean) => {
+-    const normalized = normalizeSignatureApiUrl(draft);
+-    if (!isValidSignatureApiUrl(normalized)) {
+-      setStatus({ text: 'Enter a valid http:// or https:// URL.', ok: false });
+-      return;
+-    }
+-    setBusy(true);
+-    setStatus(null);
+-    const ok = await checkSignatureHealth(normalized);
+-    setBusy(false);
+-    setStatus({
+-      text: ok ? 'Connected' : 'Could not reach the API at that URL',
+-      ok,
+-    });
+-    if (ok && saveOnSuccess) {
+-      setApiUrl(normalized);
+-      void queryClient.invalidateQueries({ queryKey: ['artist-signature'] });
+-    }
+-  };
+-
+-  const removeUrl = () => {
+-    setApiUrl('');
+-    setDraft('');
+-    setStatus(null);
+-    void queryClient.invalidateQueries({ queryKey: ['artist-signature'] });
+-  };
+-
+-  return (
+-    <>
+-      <Toggle
+-        label="Artist Signatures"
+-        detail="Shows a handwritten signature when Apple Music has no title logo."
+-        icon={<PenTool size={18} />}
+-        checked={enabled}
+-        onChange={setEnabled}
+-      />
+-      {enabled && (
+-        <div className="relative flex flex-col items-stretch gap-2 px-4 py-[11px] hairline-[16px]">
+-          <div className="flex items-center gap-2">
+-            <span className={settingsUi.rowIcon} aria-hidden="true"><Link2 size={18} /></span>
+-            <input
+-              type="url"
+-              value={draft}
+-              onChange={(e) => {
+-                setDraft(e.target.value);
+-                setStatus(null);
+-              }}
+-              onKeyDown={(e) => {
+-                if (e.key === 'Enter' && !busy && draft.trim()) void verify(true);
+-              }}
+-              placeholder="https://signatures.example.com"
+-              aria-label="Signature API URL"
+-              className={settingsUi.inputWide}
+-            />
+-            <div className="flex flex-none items-center gap-2">
+-              <button
+-                type="button"
+-                disabled={busy || !draft.trim()}
+-                onClick={() => void verify(false)}
+-                className={settingsUi.secondaryButton}
+-              >
+-                {busy ? 'Testing…' : 'Test'}
+-              </button>
+-              <button
+-                type="button"
+-                disabled={busy || !draft.trim()}
+-                onClick={() => void verify(true)}
+-                className={settingsUi.primaryButton}
+-              >
+-                Save
+-              </button>
+-              {apiUrl && (
+-                <button
+-                  type="button"
+-                  disabled={busy}
+-                  onClick={removeUrl}
+-                  className={`${settingsUi.secondaryButton} text-destructive!`}
+-                >
+-                  Remove
+-                </button>
+-              )}
+-            </div>
+-          </div>
+-          {status && (
+-            <p className={`pl-8 type-callout ${status.ok ? 'text-green' : 'text-destructive'}`}>
+-              {status.text}
+-            </p>
+-          )}
+-        </div>
+-      )}
+-    </>
+-  );
+-}
+-
+-/** Appearance: theme, artwork and lyric sources. */
++/** Theme and colours: the look of the app, of the full-screen player, and the order of its pages. */
+ export default function AppearanceSettingsPage() {
+-  const extension = useExtension();
+-  const present = extension.state === 'present';
+-  const [lyrics, setLyrics] = useState(false);
    const theme = useUi((s) => s.theme);
-+  const { pureBlack, pureBlackPlayer, change } = usePreferences();
    const setTheme = useUi((s) => s.setTheme);
++  const { pureBlack, pureBlackPlayer, change } = usePreferences();
    const fullScreenTheme = useUi((s) => s.fullScreenTheme);
    const setFullScreenTheme = useUi((s) => s.setFullScreenTheme);
-+  const still = useReducedMotion();
-   const motion = useAppleSettings((s) => s.motion);
-   const motionQuality = useAppleSettings((s) => s.motionQuality);
-   const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
+-  const motion = useAppleSettings((s) => s.motion);
+-  const motionQuality = useAppleSettings((s) => s.motionQuality);
+-  const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
 -  const { preferSyllables, setPreferSyllables } = useLyricsSettings();
-+  const { preferSyllables, setPreferSyllables, translateTo, setTranslateTo } = useLyricsSettings();
-+  const languages = useMemo(
-+    () => [{ value: '', label: `App language (${languageName(appLanguage())})` }, ...translationLanguages()],
-+    [],
-+  );
  
    return (
      <div className={settingsUi.centered}>
-@@ -204,6 +253,25 @@ export default function AppearanceSettingsPage() {
+-      <PageHeader title="Appearance" back fallback="/settings" />
++      <PageHeader title="Theme & colours" back fallback="/settings" />
+       <div className={settingsUi.body}>
+         <section className={settingsUi.group}>
+           <div className={`${settingsUi.row} gap-4`}>
+@@ -204,25 +115,28 @@ export default function AppearanceSettingsPage() {
              <span className={settingsUi.rowLabel}>Theme</span>
              <SegmentedPills label="Theme" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
            </div>
@@ -3689,34 +3829,76 @@ index 4e1c340..2545d69 100644
          </section>
  
          <section className={`${settingsUi.group} mt-3`}>
-@@ -213,7 +281,11 @@ export default function AppearanceSettingsPage() {
-               <span className={settingsUi.rowIcon} aria-hidden="true"><Gauge size={18} /></span>
-               <span className={settingsUi.rowText}>
-                 <span>Animated Artwork Quality</span>
+-          <AppleMusicToggles />
+-          {motion && (
+-            <div className={`${settingsUi.row} gap-4`}>
+-              <span className={settingsUi.rowIcon} aria-hidden="true"><Gauge size={18} /></span>
+-              <span className={settingsUi.rowText}>
+-                <span>Animated Artwork Quality</span>
 -                <span className={settingsUi.rowDetail}>Auto adjusts to your connection speed; High uses max quality with fallback.</span>
-+                <span className={settingsUi.rowDetail}>
-+                  {still
-+                    ? 'Covers stay still because animation effects are off in Windows. Turn them on in Windows Settings, Accessibility, Visual effects.'
-+                    : 'Auto adjusts to your connection speed; High uses max quality with fallback.'}
-+                </span>
-               </span>
-               <SegmentedPills
-                 label="Animated Artwork Quality"
-@@ -269,6 +341,14 @@ export default function AppearanceSettingsPage() {
-             checked={preferSyllables}
-             onChange={setPreferSyllables}
-           />
-+          <div className={`${settingsUi.row} gap-4`}>
-+            <span className={settingsUi.rowIcon} aria-hidden="true"><Languages size={18} /></span>
-+            <span className={settingsUi.rowText}>
-+              <span>Translation language</span>
-+              <span className={settingsUi.rowDetail}>The language the translate button turns lyrics into.</span>
-+            </span>
-+            <Select label="Translation language" value={translateTo} options={languages} onChange={setTranslateTo} />
-+          </div>
+-              </span>
+-              <SegmentedPills
+-                label="Animated Artwork Quality"
+-                value={motionQuality}
+-                options={MOTION_QUALITY_OPTIONS}
+-                onChange={setMotionQuality}
+-              />
+-            </div>
+-          )}
+           <div className={`${settingsUi.row} gap-4`}>
+             <span className={settingsUi.rowIcon} aria-hidden="true"><Layers size={18} /></span>
+             <span className={settingsUi.rowLabel}>Full Screen Theme</span>
+@@ -233,49 +147,9 @@ export default function AppearanceSettingsPage() {
+               onChange={setFullScreenTheme}
+             />
+           </div>
+-        </section>
+-
+-        {!config.desktop && (
+-          <section className={`${settingsUi.group} mt-3`}>
+-            <div className={settingsUi.integration}>
+-              <span className={settingsUi.rowIcon} aria-hidden="true"><ShieldCheck size={18} /></span>
+-              <span className={settingsUi.integrationName}>Lyric Sources Access</span>
+-              {present ? <LyricSourcesAccess /> : <span className={settingsUi.value}>Needs the extension</span>}
+-            </div>
+-          </section>
+-        )}
+-
+-        <section className={`${settingsUi.group} mt-3`}>
+-          <ArtistSignatureSettings />
+-          <button
+-            type="button"
+-            className={`${settingsUi.controlRow} w-full text-start`}
+-            onClick={() => setLyrics(true)}
+-          >
+-            <span className={settingsUi.rowIcon} aria-hidden="true"><Quote size={18} /></span>
+-            <span className={settingsUi.rowText}>
+-              <span>Lyric Sources</span>
+-              <span className={settingsUi.rowDetail}>Order and enabled providers</span>
+-            </span>
+-            <ChevronRight size={16} className={settingsUi.chevron} />
+-          </button>
+-        </section>
+-
+-        <section className={`${settingsUi.group} mt-3`}>
+-          <Toggle
+-            label="Prefer syllable timing"
+-            detail="Keep looking past a line-timed answer for a word-timed one."
+-            icon={<AudioLines size={18} />}
+-            checked={preferSyllables}
+-            onChange={setPreferSyllables}
+-          />
++          <LinkRow to="/settings/layout" icon={<span className={settingsUi.rowIcon}><ListOrdered size={18} /></span>} title="Tabs and sections" value="What the sidebar and Home show" />
          </section>
        </div>
-       {lyrics && (
+-      {lyrics && (
+-        <Suspense fallback={null}>
+-          <LyricsSettings onClose={() => setLyrics(false)} />
+-        </Suspense>
+-      )}
+     </div>
+   );
+ }
 diff --git a/app/src/pages/ArtistPage.tsx b/app/src/pages/ArtistPage.tsx
 index 85bdaa8..72d819a 100644
 --- a/app/src/pages/ArtistPage.tsx
@@ -3831,17 +4013,15 @@ index d5ed7c6..5ebdb26 100644
        {addons.length > 0 && (
          <div className="px-4 pb-3">
 diff --git a/app/src/pages/ContentSettingsPage.tsx b/app/src/pages/ContentSettingsPage.tsx
-index b0a509b..bd67a5a 100644
+index b0a509b..449e632 100644
 --- a/app/src/pages/ContentSettingsPage.tsx
 +++ b/app/src/pages/ContentSettingsPage.tsx
-@@ -1,13 +1,90 @@
+@@ -1,13 +1,84 @@
 -import { Music } from 'lucide-react';
-+import { ChartNoAxesColumn, Clapperboard, History, Music, Smile, Sparkles } from 'lucide-react';
++import { Clapperboard, History, Smile, Sparkles } from 'lucide-react';
 +import { Artwork } from '@/components/music/Artwork';
  import { PageHeader } from '@/components/PageHeader';
-+import { desktop } from '@/desktop';
-+import { useReplaySettings } from '@/playback/listening';
- import { usePlayer } from '@/state/player';
+-import { usePlayer } from '@/state/player';
 +import { useMuted } from '@/state/mutedArtists';
 +import { useHidden, usePreferences } from '@/state/preferences';
  import { Toggle } from './IntegrationSettings';
@@ -3918,20 +4098,23 @@ index b0a509b..bd67a5a 100644
 +  );
 +}
 +
-+/** Content preference: music-only playback, what Home leaves out, the Replay's genres, the artists not recommended and the hidden songs. */
++/** Content preference: what Home leaves out, the artists not recommended and the hidden songs. */
  export default function ContentSettingsPage() {
-   const preferMusicOnly = usePlayer((s) => s.preferMusicOnly);
-   const setPreferMusicOnly = usePlayer.getState().setPreferMusicOnly;
-+  const { genres, setGenres } = useReplaySettings();
+-  const preferMusicOnly = usePlayer((s) => s.preferMusicOnly);
+-  const setPreferMusicOnly = usePlayer.getState().setPreferMusicOnly;
 +  const { hideRecents, hideHomeVideos, hideTopPicks, hideHomeMoods, change } = usePreferences();
  
    return (
      <div className={settingsUi.centered}>
-@@ -21,7 +98,46 @@ export default function ContentSettingsPage() {
-             checked={preferMusicOnly}
-             onChange={setPreferMusicOnly}
-           />
-+          <Toggle
+@@ -15,13 +86,36 @@ export default function ContentSettingsPage() {
+       <div className={settingsUi.body}>
+         <section className={settingsUi.group}>
+           <Toggle
+-            label="Prefer Music Only"
+-            detail="Music videos play their catalogue song, without the picture. Off in Listen Together, where everyone hears the same cut."
+-            icon={<Music size={18} />}
+-            checked={preferMusicOnly}
+-            onChange={setPreferMusicOnly}
 +            label="Hide Recently Played"
 +            detail="Takes your latest songs off Home. They stay in the Library."
 +            icon={<History size={18} />}
@@ -3958,16 +4141,7 @@ index b0a509b..bd67a5a 100644
 +            icon={<Clapperboard size={18} />}
 +            checked={hideHomeVideos}
 +            onChange={(on) => change({ hideHomeVideos: on })}
-+          />
-+          {desktop?.listening && (
-+            <Toggle
-+              label="Genres in Replay"
-+              detail="Asks MusicBrainz for the genres of the artists you listen to. Only the artist’s name is sent."
-+              icon={<ChartNoAxesColumn size={18} />}
-+              checked={genres}
-+              onChange={setGenres}
-+            />
-+          )}
+           />
          </section>
 +        <MutedArtists />
 +        <HiddenSongs />
@@ -3975,20 +4149,18 @@ index b0a509b..bd67a5a 100644
      </div>
    );
 diff --git a/app/src/pages/DesktopSettingsPage.tsx b/app/src/pages/DesktopSettingsPage.tsx
-index a2676b0..12bbf61 100644
+index a2676b0..19693ba 100644
 --- a/app/src/pages/DesktopSettingsPage.tsx
 +++ b/app/src/pages/DesktopSettingsPage.tsx
-@@ -1,6 +1,8 @@
+@@ -1,5 +1,6 @@
 -import { Monitor } from 'lucide-react';
 +import { Languages, Monitor } from 'lucide-react';
  import { PageHeader } from '@/components/PageHeader';
 +import { Select } from '@/components/Select';
  import { desktop, useDesktopSettings, useSetDesktopSettings } from '@/desktop';
-+import { BackupSection } from './BackupSection';
  import { Toggle } from './IntegrationSettings';
  import { settingsUi } from './settingsStyles';
- 
-@@ -8,6 +10,11 @@ import { settingsUi } from './settingsStyles';
+@@ -8,6 +9,11 @@ import { settingsUi } from './settingsStyles';
  export default function DesktopSettingsPage() {
    const settings = useDesktopSettings();
    const set = useSetDesktopSettings();
@@ -4000,7 +4172,7 @@ index a2676b0..12bbf61 100644
    const mac = desktop?.platform === 'darwin';
  
    return (
-@@ -26,7 +33,21 @@ export default function DesktopSettingsPage() {
+@@ -26,6 +32,19 @@ export default function DesktopSettingsPage() {
              checked={settings.data?.closeToTray ?? true}
              onChange={(on) => set.mutate({ closeToTray: on })}
            />
@@ -4018,10 +4190,8 @@ index a2676b0..12bbf61 100644
 +            />
 +          </div>
          </section>
-+        <BackupSection />
        </div>
      </div>
-   );
 diff --git a/app/src/pages/DownloadsPage.test.tsx b/app/src/pages/DownloadsPage.test.tsx
 index dfd78ad..e9c09c8 100644
 --- a/app/src/pages/DownloadsPage.test.tsx
@@ -4254,24 +4424,22 @@ index c92d1ab..84020bc 100644
              </button>
            </span>
 diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
-index f373a9d..8a65175 100644
+index f373a9d..64d254f 100644
 --- a/app/src/pages/PlaybackSettingsPage.tsx
 +++ b/app/src/pages/PlaybackSettingsPage.tsx
 @@ -1,4 +1,4 @@
 -import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
-+import { AudioLines, Flame, AudioWaveform, Disc3, Gauge, ListChecks, ListMusic, MicVocal, MonitorSmartphone, Music4, RefreshCw, Shuffle, Signal, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
++import { AudioLines, AudioWaveform, Disc3, ListChecks, ListMusic, MicVocal, MonitorSmartphone, Music, RefreshCw, Shuffle, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
  import { useEffect, useMemo } from 'react';
  import { PageHeader } from '@/components/PageHeader';
  import { Select } from '@/components/Select';
-@@ -14,16 +14,32 @@ import {
+@@ -14,14 +14,20 @@ import {
    useExclusiveSupported,
    useSetDesktopSettings,
  } from '@/desktop';
 +import { useLoudness } from '@/playback/loudness';
 +import { useSkipSilence } from '@/playback/skipSilence/store';
 +import { useSpeed } from '@/playback/speed';
-+import { lowerStep, speedText, useConnection } from '@/playback/adaptiveQuality';
-+import { QUALITY_STEPS, useQuality, type QualityStep } from '@/playback/quality';
  import { useParty } from '@/party/listenTogether';
  import { AUTOMIX_BARS } from '@/playback/automix/choices';
  import { useTurnOnAutomix } from '@/shell/AutomixWarning';
@@ -4285,39 +4453,27 @@ index f373a9d..8a65175 100644
 +import { LinkRow } from './SettingsPage';
  import { settingsUi } from './settingsStyles';
  
-+const QUALITY_LABEL: Record<QualityStep, string> = { LOSSLESS: 'Lossless', HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low' };
-+const QUALITY_DETAIL: Record<QualityStep, string> = {
-+  LOSSLESS: 'FLAC from your addons, from CD quality up to 24-bit/192 kHz. About 450 MB an hour, 1 GB or more in Hi-Res.',
-+  HIGH: 'Compressed at 256 to 320 kbps, from your addons. About 115 to 145 MB an hour.',
-+  MEDIUM: 'YouTube Music only, usually about 130 kbps. About 60 MB an hour.',
-+  LOW: 'YouTube Music at its smallest, about 64 kbps. About 30 MB an hour.',
-+};
-+
  const AUTO_EXTERNAL_VALUE = '__auto__';
+@@ -32,18 +38,25 @@ function formatRateKhz(hz: number): string {
+   return Number.isInteger(khz) ? `${khz} kHz` : `${khz.toFixed(1)} kHz`;
+ }
  
- function formatRateKhz(hz: number): string {
-@@ -35,15 +51,30 @@ function formatRateKhz(hz: number): string {
- /** Playback settings: autoplay, crossfade, automix, nerd stats, and experimental direct DAC output. */
+-/** Playback settings: autoplay, crossfade, automix, nerd stats, and experimental direct DAC output. */
++/** Playback settings: loudness, crossfade, automix, karaoke, the queue, and experimental direct DAC output. */
  export default function PlaybackSettingsPage() {
++  const preferMusicOnly = usePlayer((s) => s.preferMusicOnly);
    const autoplay = usePlayer((s) => s.autoplay);
 +  const noDuplicates = usePreferences((s) => s.noDuplicates);
 +  const shuffleWhenEmpty = usePreferences((s) => s.shuffleWhenEmpty);
-+  const bestPart = usePreferences((s) => s.bestPart);
    const crossfadeSec = usePlayer((s) => s.crossfadeSec);
    const automix = usePlayer((s) => s.automix);
    const automixBars = usePlayer((s) => s.automixBars);
    const automixSameAlbum = usePlayer((s) => s.automixSameAlbum);
-   const showNerdStats = usePlayer((s) => s.showNerdStats);
-+  const quality = useQuality((s) => s.step);
-+  const adaptive = usePreferences((s) => s.adaptiveQuality);
+-  const showNerdStats = usePlayer((s) => s.showNerdStats);
 +  const automixLyricSafe = usePreferences((s) => s.automixLyricSafe);
-+  const connection = useConnection();
-+  const limited = adaptive && connection.cap && lowerStep(quality, connection.cap) !== quality ? connection.cap : null;
-+  const connectionWords = ['Plays a lighter copy while the connection is too slow for your choice, never a heavier one.'];
-+  if (adaptive && connection.kbps !== null) connectionWords.push(`Measured now: ${speedText(connection.kbps)}.`);
-+  if (limited) connectionWords.push(`Limited to ${QUALITY_LABEL[limited]}.`);
    const syncSong = usePlayer((s) => s.syncSong);
-   const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setAutomixSameAlbum, setShowNerdStats, setSyncSong } = usePlayer.getState();
+-  const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setAutomixSameAlbum, setShowNerdStats, setSyncSong } = usePlayer.getState();
++  const { setPreferMusicOnly, setAutoplay, setCrossfade, setAutomix, setAutomixBars, setAutomixSameAlbum, setSyncSong } = usePlayer.getState();
    const automixWarning = useTurnOnAutomix();
    const karaokeOn = useKaraoke((s) => s.on);
 +  const loudness = useLoudness((s) => s.on);
@@ -4327,35 +4483,21 @@ index f373a9d..8a65175 100644
  
    const settings = useDesktopSettings();
    const set = useSetDesktopSettings();
-@@ -127,6 +158,47 @@ export default function PlaybackSettingsPage() {
-       <PageHeader title="Playback" back fallback="/settings" />
+@@ -128,11 +141,19 @@ export default function PlaybackSettingsPage() {
        <div className={settingsUi.body}>
          <section className={settingsUi.group}>
-+          <label className={settingsUi.controlRow}>
-+            <span className={settingsUi.rowIcon} aria-hidden="true">
-+              <Music4 size={18} />
-+            </span>
-+            <span className={settingsUi.rowText}>
-+              <span>Audio Quality</span>
-+              <span className={settingsUi.rowDetail}>{QUALITY_DETAIL[quality]}</span>
-+            </span>
-+            <Select
-+              label="Audio Quality"
-+              value={quality}
-+              options={QUALITY_STEPS.map((step) => ({ value: step, label: QUALITY_LABEL[step] }))}
-+              onChange={useQuality.getState().setStep}
-+            />
-+          </label>
-+          <Toggle
-+            label="Adapt to the connection"
-+            detail={connectionWords.join(' ')}
-+            icon={<Signal size={18} />}
-+            checked={adaptive}
-+            onChange={(on) => usePreferences.getState().change({ adaptiveQuality: on })}
+           <Toggle
+-            label="AutoPlay"
+-            detail="When the queue ends, keep playing similar music."
+-            icon={<ListMusic size={18} />}
+-            checked={autoplay}
+-            onChange={setAutoplay}
++            label="Prefer Music Only"
++            detail="Music videos play their catalogue song, without the picture. Off in Listen Together, where everyone hears the same cut."
++            icon={<Music size={18} />}
++            checked={preferMusicOnly}
++            onChange={setPreferMusicOnly}
 +          />
-+          <LinkRow to="/settings/equalizer" icon={<span className={settingsUi.rowIcon}><SlidersHorizontal size={18} /></span>} title="Equalizer" value={equalizerOn ? 'On' : 'Off'} />
-+        </section>
-+        <section className={`${settingsUi.group} mt-5`}>
 +          <Toggle
 +            label="Loudness normalization"
 +            detail={mixerBypassed ? 'Unavailable while Bit-Perfect DAC output is active' : 'Levels every track to the same loudness'}
@@ -4363,22 +4505,66 @@ index f373a9d..8a65175 100644
 +            checked={loudness}
 +            disabled={mixerBypassed}
 +            onChange={useLoudness.getState().setOn}
-+          />
-+          <Toggle
+           />
+           <label
+             className={`${settingsUi.controlRow} ${crossfadeHeld ? 'cursor-not-allowed opacity-50 hover:bg-transparent' : ''}`}
+@@ -163,6 +184,8 @@ export default function PlaybackSettingsPage() {
+             detail={
+               karaokeOn && automix
+                 ? 'Stopped while Karaoke is on.'
++                : speed !== 1 && automix
++                  ? 'Stopped while the playback speed isn’t normal.'
+                 : 'Beat-matched DJ blends between songs. Overrides Crossfade.'
+             }
+             icon={<AudioWaveform size={18} />}
+@@ -205,15 +228,27 @@ export default function PlaybackSettingsPage() {
+               onChange={setAutomixSameAlbum}
+             />
+           )}
+-          <KaraokeToggle />
+-          <ModelsRow />
++          {automix && (
++            <Toggle
++              label="Respect the lyrics"
++              detail="Never blends two voices: the mix waits for the singing to end and still follows the beat, with a shorter steady mix where needed"
++              icon={<MicVocal size={18} />}
++              checked={automixLyricSafe}
++              disabled={mixingHeld}
++              onChange={(on) => usePreferences.getState().change({ automixLyricSafe: on })}
++            />
++          )}
+           <Toggle
+-            label="Show Stats for Nerds"
+-            detail="Codec, bitrate and sample rate under the artist in the full-screen player, and what Automix is doing."
+-            icon={<Gauge size={18} />}
+-            checked={showNerdStats}
+-            onChange={setShowNerdStats}
 +            label="Skip silence"
 +            detail={mixerBypassed ? 'Unavailable while Bit-Perfect DAC output is active' : 'Trim gaps longer than a second'}
 +            icon={<VolumeX size={18} />}
 +            checked={skipSilence}
 +            disabled={mixerBypassed}
 +            onChange={useSkipSilence.getState().setOn}
-+          />
-           <Toggle
-             label="AutoPlay"
-             detail="When the queue ends, keep playing similar music."
-@@ -134,6 +206,27 @@ export default function PlaybackSettingsPage() {
-             checked={autoplay}
-             onChange={setAutoplay}
            />
++          <KaraokeToggle />
++          <ModelsRow />
++          <LinkRow to="/settings/equalizer" icon={<span className={settingsUi.rowIcon}><SlidersHorizontal size={18} /></span>} title="Equalizer" value={equalizerOn ? 'On' : 'Off'} />
+           <Toggle
+             label="Sync Song"
+             detail="Sync your song across Desktop and Mobile Application logged in with same Account"
+@@ -231,6 +266,31 @@ export default function PlaybackSettingsPage() {
+           </p>
+         )}
+ 
++        <h2 className={settingsUi.sectionHeader}>Queue</h2>
++        <section className={settingsUi.group}>
++          <Toggle
++            label="AutoPlay"
++            detail="When the queue ends, keep playing similar music."
++            icon={<ListMusic size={18} />}
++            checked={autoplay}
++            onChange={setAutoplay}
++          />
 +          <Toggle
 +            label="No duplicates in the queue"
 +            detail="A song already coming up moves to where you add it instead of playing twice."
@@ -4393,42 +4579,11 @@ index f373a9d..8a65175 100644
 +            checked={shuffleWhenEmpty}
 +            onChange={(on) => usePreferences.getState().change({ shuffleWhenEmpty: on })}
 +          />
-+          <Toggle
-+            label="Best Part button"
-+            detail="A button in the full-screen player that jumps to the part of the song people replay the most."
-+            icon={<Flame size={18} />}
-+            checked={bestPart}
-+            onChange={(on) => usePreferences.getState().change({ bestPart: on })}
-+          />
-           <label
-             className={`${settingsUi.controlRow} ${crossfadeHeld ? 'cursor-not-allowed opacity-50 hover:bg-transparent' : ''}`}
-           >
-@@ -163,6 +256,8 @@ export default function PlaybackSettingsPage() {
-             detail={
-               karaokeOn && automix
-                 ? 'Stopped while Karaoke is on.'
-+                : speed !== 1 && automix
-+                  ? 'Stopped while the playback speed isn’t normal.'
-                 : 'Beat-matched DJ blends between songs. Overrides Crossfade.'
-             }
-             icon={<AudioWaveform size={18} />}
-@@ -205,6 +300,16 @@ export default function PlaybackSettingsPage() {
-               onChange={setAutomixSameAlbum}
-             />
-           )}
-+          {automix && (
-+            <Toggle
-+              label="Respect the lyrics"
-+              detail="Never blends two voices: the mix waits for the singing to end and still follows the beat, with a shorter steady mix where needed"
-+              icon={<MicVocal size={18} />}
-+              checked={automixLyricSafe}
-+              disabled={mixingHeld}
-+              onChange={(on) => usePreferences.getState().change({ automixLyricSafe: on })}
-+            />
-+          )}
-           <KaraokeToggle />
-           <ModelsRow />
-           <Toggle
++        </section>
++
+         {supportsPlatformAudio && (
+           <div className="mt-5">
+             <h2 className={settingsUi.sectionHeader}>
 diff --git a/app/src/pages/PlaylistPage.tsx b/app/src/pages/PlaylistPage.tsx
 index a7dd8ac..7f7538e 100644
 --- a/app/src/pages/PlaylistPage.tsx
@@ -4677,7 +4832,7 @@ index d1a6bbe..02042c0 100644
      </>
    );
 diff --git a/app/src/pages/SettingsPage.test.tsx b/app/src/pages/SettingsPage.test.tsx
-index 518efde..ee6d8f7 100644
+index 518efde..5e22a1e 100644
 --- a/app/src/pages/SettingsPage.test.tsx
 +++ b/app/src/pages/SettingsPage.test.tsx
 @@ -67,7 +67,7 @@ describe('SettingsPage colophon', () => {
@@ -4700,6 +4855,38 @@ index 518efde..ee6d8f7 100644
      expect(mockOpenExternal).toHaveBeenCalledWith('https://github.com/TeamBitChord/BitChord-PC');
  
      const devLink = Array.from(footer!.querySelectorAll('a')).find((a) => a.textContent === 'Developer')!;
+@@ -91,3 +95,31 @@ describe('SettingsPage colophon', () => {
+     expect(host.querySelector('footer')).toBeNull();
+   });
+ });
++
++describe('the search in Settings', () => {
++  const show = () => {
++    root = createRoot(host);
++    act(() =>
++      root.render(
++        <MemoryRouter>
++          <SettingsPage />
++        </MemoryRouter>,
++      ),
++    );
++    return host.querySelector('input[aria-label="Search settings"]') as HTMLInputElement;
++  };
++  const type = (input: HTMLInputElement, text: string) =>
++    act(() => {
++      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
++      input.dispatchEvent(new Event('input', { bubbles: true }));
++    });
++
++  it('names the setting on the page that has it, and is still there on the way back', () => {
++    type(show(), 'crossfade');
++    expect(host.querySelector('a[href="/settings/playback"]')!.textContent).toContain('Crossfade');
++    expect(host.querySelector('a[href="/settings/advanced"]')).toBeNull();
++    act(() => root.unmount());
++    expect(show().value).toBe('crossfade');
++    type(host.querySelector('input')!, '');
++  });
++});
 diff --git a/app/src/pages/SpotifyPlaylistPage.tsx b/app/src/pages/SpotifyPlaylistPage.tsx
 index 2052197..92d93c5 100644
 --- a/app/src/pages/SpotifyPlaylistPage.tsx

@@ -8,7 +8,8 @@
 - Quando arriva la copia migliore di un brano la musica resta allineata: l'app ascolta le due copie prima di cambiare.
 - L'uscita audio si adatta da sola a ciò che colleghi: una soundbar in HDMI eARC o un DAC USB ricevono tutti i bit dei brani in alta risoluzione.
 - Se un add-on trova un brano ma il suo file non si apre, l'app lo dice.
-- Dopo una ricerca nelle Impostazioni, nella Cronologia o nella Libreria il telecomando va subito al primo risultato.
+- Le Impostazioni sono divise in pagine come sull'iPhone: qualità audio, riproduzione, download, tema, player, copertine e testi, dati e opzioni avanzate. La ricerca le guarda tutte.
+- Dopo una ricerca nelle Impostazioni, nella Cronologia o nella Libreria il telecomando va subito al primo risultato. La freccia giù mostra anche le scritte in fondo a una pagina.
 
 BitChord per TV: Google TV, Android TV e Fire TV con Fire OS 7 o successivo. Si aggiorna da sola e non tocca l'app ufficiale, se c'è. Apre la stessa interfaccia del telefono, comandata con il telecomando.
 

@@ -77,8 +77,12 @@ key HOME; sleep 4; launch; sleep 5; back; up; shot cerca-rientro; ok; shot cerca
 
 fresh; back; up; shot mini-lettore; ok; shot lettore 4; up; up; up; shot lettore-su; key DPAD_RIGHT DPAD_RIGHT; ok; shot lettore-menu 2; back; key DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN; shot lettore-volume; down; shot lettore-coda; ok; shot lettore-coda-aperta 2; part lettore
 
-fresh; up; shot profilo; ok; shot impostazioni 4; down; down; ok; shot impostazioni-voce 3; down; shot impostazioni-voce-giu; back; shot impostazioni-indietro 2
-for i in 1 2 3; do down; down; down; down; down; shot "impostazioni-$i"; done; up; ok; shot impostazioni-voce-2 3; part impostazioni
+# Settings: the main page, then each of its pages, opened from it and left again.
+fresh; up; shot profilo; ok; shot impostazioni 4; down; down; down; down
+for one in audio riproduzione download locale tema lettore copertine contenuti memoria dati lingua avanzate; do
+  down; ok; shot "impostazioni-$one" 2; [ $one != riproduzione ] || { for n in 1 2 3 4 5 6 7 8 9; do down; done; shot impostazioni-riproduzione-giu; }
+  back; sleep 1
+done; shot impostazioni-indietro; part impostazioni
 
 # The diagnostic log, and its page, found by searching. Switched off, it deletes the log: taken first.
 adb shell "cat /sdcard/Android/data/$id/files/log/bitchord*.log" > "$out/bitchord.log" 2>&1; tail -5 "$out/bitchord.log" | cut -c1-300

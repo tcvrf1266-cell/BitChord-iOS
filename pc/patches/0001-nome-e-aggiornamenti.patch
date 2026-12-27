@@ -1,12 +1,13 @@
 diff --git a/app/src/pages/SettingsPage.tsx b/app/src/pages/SettingsPage.tsx
-index 4459c9e..5ba4534 100644
+index 4459c9e..9bdac4b 100644
 --- a/app/src/pages/SettingsPage.tsx
 +++ b/app/src/pages/SettingsPage.tsx
-@@ -1,14 +1,18 @@
+@@ -1,14 +1,17 @@
  import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 -import { ChevronRight, Download, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
-+import { ChevronRight, CloudCog, ListOrdered, Download, FileText, Headphones, Laptop, Monitor, Palette, PlayCircle, Puzzle, SlidersHorizontal, Sparkles, User, Users, Video } from 'lucide-react';
- import { ensureAddonsLoaded, useAddons } from '@/addons/store';
+-import { ensureAddonsLoaded, useAddons } from '@/addons/store';
++import { AudioWaveform, ChevronRight, CloudCog, Download, GalleryHorizontalEnd, Headphones, House, Laptop, Monitor, Palette, PlayCircle, Settings2, SlidersHorizontal, Sparkles, User, Users } from 'lucide-react';
++import { NavigationType, useNavigationType } from 'react-router';
  import { config } from '@/config';
  import { desktop } from '@/desktop';
 +import { ListSearchField } from '@/components/music/ListSearchField';
@@ -14,15 +15,36 @@ index 4459c9e..5ba4534 100644
  import { PrefetchLink } from '@/components/PrefetchLink';
  import { useParty } from '@/party/useParty';
  import { useConnect } from '@/connect/session';
-+import { profileOffered, useProfile } from '@/profile';
 +import { openListeningQuiz } from '@/shell/ListeningQuiz';
  import { useSoftwareUpdate } from '@/shell/softwareUpdate';
  import { VersionNotesDialog } from '@/shell/VersionNotesDialog';
-+import { answers, settingsFound, wordsOf } from './settingsSearch';
++import { answers, settingsFound, wordsOf, type PageId } from './settingsSearch';
  import { settingsUi } from './settingsStyles';
  
  export function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: number }>; color: string; ink?: string }) {
-@@ -63,7 +67,8 @@ const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tra
+@@ -37,16 +40,6 @@ function Card({ children, className = 'mb-4' }: { children: ReactNode; className
+   return <section className={`${settingsUi.group} ${className}`.trim()}>{children}</section>;
+ }
+ 
+-/** Settings -> Addons, with how many are on. */
+-function AddonsLinkRow() {
+-  const sources = useAddons((s) => s.sources);
+-  const loaded = useAddons((s) => s.loaded);
+-  useEffect(() => void ensureAddonsLoaded(), []);
+-  const on = sources.filter((s) => s.enabled).length;
+-  const value = !loaded ? null : sources.length === 0 ? 'None' : on === 1 ? '1 on' : `${on} on`;
+-  return <LinkRow to="/settings/addons" icon={<Puzzle size={20} />} title="Addons" value={value} />;
+-}
+-
+ /** Settings -> Connect to Phone, under Listen Together as on the phone. */
+ function ConnectLinkRow() {
+   const snapshot = useConnect((s) => s.snapshot);
+@@ -59,112 +52,144 @@ function ConnectLinkRow() {
+   return <LinkRow to="/settings/connect" icon={<Laptop size={20} />} title="Connect to Phone" value={value} />;
+ }
+ 
+-const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tray';
++const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Language and menu bar' : 'Language and system tray';
  const DEVELOPER_HREF = 'https://github.com/kushagrasinghx';
  const DESKTOP_DEVELOPER_HREF = 'https://github.com/TeamBitChord/BitChord-PC/graphs/contributors';
  const COLOPHON_LINKS = [
@@ -32,44 +54,62 @@ index 4459c9e..5ba4534 100644
    { label: 'Developer', href: desktop || config.desktop ? DESKTOP_DEVELOPER_HREF : DEVELOPER_HREF },
    { label: 'Discord', href: 'https://discord.gg/pDdKfrdHY6' },
    { label: 'Website', href: 'https://bitchord.kushagrasingh.in/' },
-@@ -76,59 +81,55 @@ export default function SettingsPage() {
+ ] as const;
+ 
+-/** Main settings page, mirroring the Android SettingsSheet layout. */
++let lastQuery = '';
++
++/** The main settings page: the iPhone's pages, in the iPhone's order, with the computer's own beside them. */
+ export default function SettingsPage() {
+   const party = useParty();
+   // The desktop app's own version (from the main process); null on the web.
    const appVersion = useSoftwareUpdate()?.currentVersion ?? null;
    const [notesOpen, setNotesOpen] = useState(false);
-   const [query, setQuery] = useState('');
+-  const [query, setQuery] = useState('');
 -  const q = query.trim().toLowerCase();
 -  const match = (title: string) => !q || title.toLowerCase().includes(q);
 -  const accountMatch = match('Accounts') || match('Account & Integrations');
-+  const words = wordsOf(query);
-+  const match = (title: string) => answers(title, words);
-+  /** While searching, a row says which of its page's settings answer, so the way there is clear. */
-+  const found = (title: string) => settingsFound(title, words).join(', ') || null;
-+  const accountMatch = match('Account & Integrations');
-+  const profile = useProfile((s) => s.view);
-+  const profileMatch = profileOffered(profile) && match('Profile on every device');
-   const listenTogetherMatch = match('Listen Together');
+-  const listenTogetherMatch = match('Listen Together');
 -  const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
 -  const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
 -  const playbackMatch =
 -    match('Playback') || (config.desktop && (match('Bit-Perfect') || match('Bit Perfect') || match('DAC') || match('WASAPI')));
-+  const addonsMatch = config.desktop && match('Addons');
-+  const desktopMatch = config.desktop && match('Desktop');
-+  const aiMatch = !!desktop?.ai && match('AI for playlists');
-+  const logMatch = config.desktop && match('Diagnostic log');
-+  const playbackMatch = match('Playback');
-+  // It lives in Playback; a search finds it directly.
-+  const equalizerMatch = words.length > 0 && match('Equalizer');
-   const generalMatch =
-+    equalizerMatch ||
-     addonsMatch ||
-     desktopMatch ||
-+    aiMatch ||
-+    logMatch ||
-     playbackMatch ||
+-  const generalMatch =
+-    addonsMatch ||
+-    desktopMatch ||
+-    playbackMatch ||
 -    ['Downloads', 'Content Preference', 'Appearance'].some((title) => match(title));
-+    ['Downloads', 'Content Preference', 'Appearance', 'Tabs and sections'].some((title) => match(title));
-   const connectMatch = config.desktop && match('Connect to Phone');
+-  const connectMatch = config.desktop && match('Connect to Phone');
 -  const anyMatch = accountMatch || listenTogetherMatch || connectMatch || generalMatch;
-+  const anyMatch = match('Redo the listening quiz') || accountMatch || profileMatch || listenTogetherMatch || connectMatch || generalMatch;
++  // Back from a page the search found, the search is as it was left.
++  const back = useNavigationType() === NavigationType.Pop;
++  const [query, setQuery] = useState(back ? lastQuery : '');
++  useEffect(() => {
++    lastQuery = query;
++  }, [query]);
++  const words = wordsOf(query);
++  const match = (id: PageId) => answers(id, words);
++  /** While searching, a row says which of its page's settings answer, so the way there is clear. */
++  const found = (id: PageId) => settingsFound(id, words).join(', ') || null;
++  const shown = {
++    account: match('account'),
++    listenTogether: match('listenTogether'),
++    connect: config.desktop && match('connect'),
++    audio: match('audio'),
++    playback: match('playback'),
++    // It lives in Playback; a search finds it directly.
++    equalizer: words.length > 0 && match('equalizer'),
++    downloads: match('downloads'),
++    theme: match('theme'),
++    covers: match('covers'),
++    content: match('content'),
++    yourData: match('yourData'),
++    desktop: config.desktop && match('desktop'),
++    ai: !!desktop?.ai && match('ai'),
++    advanced: match('advanced'),
++    quiz: match('quiz'),
++  };
++  const anyMatch = Object.values(shown).some(Boolean);
  
    return (
      <div className={settingsUi.centered}>
@@ -102,58 +142,86 @@ index 4459c9e..5ba4534 100644
 +          <ListSearchField value={query} onChange={setQuery} placeholder="Search settings" />
          </div>
  
-         {/* Accounts */}
+-        {/* Accounts */}
 -        {(accountMatch || listenTogetherMatch || connectMatch) && (
-+        {(accountMatch || profileMatch || listenTogetherMatch || connectMatch) && (
++        {(shown.account || shown.listenTogether || shown.connect) && (
++          <Card>
++            {shown.account && (
++              <LinkRow to="/settings/account" icon={<User size={20} />} title="Account & Integrations" value={found('account') ?? 'YouTube Music, Spotify, Discord and more'} />
++            )}
++            {shown.listenTogether && (
++              <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={found('listenTogether') ?? (party.code ? `In party ${party.code}` : 'Listen in sync with friends')} />
++            )}
++            {shown.connect && <ConnectLinkRow />}
++          </Card>
++        )}
++
++        {(shown.audio || shown.playback || shown.equalizer || shown.downloads) && (
++          <Card>
++            {shown.audio && (
++              <LinkRow to="/settings/audio" icon={<AudioWaveform size={20} />} title="Audio Quality" value={found('audio') ?? 'Addons and streaming quality'} />
++            )}
++            {shown.playback && (
++              <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value={found('playback') ?? 'Automix, crossfade, Karaoke, queue'} />
++            )}
++            {shown.equalizer && (
++              <LinkRow to="/settings/equalizer" icon={<SlidersHorizontal size={20} />} title="Equalizer" value={found('equalizer') ?? 'Tone, seven bands, headphones and balance'} />
++            )}
++            {shown.downloads && (
++              <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value={found('downloads') ?? 'Offline playback'} />
++            )}
++          </Card>
++        )}
++
++        {(shown.theme || shown.covers) && (
            <>
-             <h2 className={settingsUi.sectionHeaderFirst}>Accounts</h2>
+-            <h2 className={settingsUi.sectionHeaderFirst}>Accounts</h2>
++            <h2 className={settingsUi.sectionHeader}>Appearance</h2>
              <Card>
-               {accountMatch && (
+-              {accountMatch && (
 -                <LinkRow to="/settings/account" icon={<User size={20} />} title="Account & Integrations" value="YouTube Music, Spotify, Discord and more" />
-+                <LinkRow to="/settings/account" icon={<User size={20} />} title="Account & Integrations" value={found('Account & Integrations') ?? 'YouTube Music, Spotify, Discord and more'} />
-+              )}
-+              {profileMatch && (
-+                <LinkRow
-+                  to="/settings/profile"
-+                  icon={<CloudCog size={20} />}
-+                  title="Profile on every device"
-+                  value={profile?.status === 'connected' ? 'On' : profile?.status === 'reconnect' ? 'Reconnect' : 'The same settings, keys and add-ons everywhere'}
-+                />
++              {shown.theme && (
++                <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title="Theme & colours" value={found('theme') ?? 'Dark mode, colours, tabs and sections'} />
                )}
-               {listenTogetherMatch && (
-                 <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'} />
-@@ -143,28 +144,51 @@ export default function SettingsPage() {
+-              {listenTogetherMatch && (
+-                <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'} />
++              {shown.covers && (
++                <LinkRow to="/settings/covers" icon={<GalleryHorizontalEnd size={20} />} title="Covers & lyrics" value={found('covers') ?? 'Animated covers, signatures, synced lyrics'} />
+               )}
+-              {connectMatch && <ConnectLinkRow />}
+             </Card>
+           </>
+         )}
+ 
+-        {/* General settings */}
+-        {generalMatch && (
++        {(shown.content || shown.yourData || shown.desktop || shown.ai || shown.advanced) && (
            <Card>
-             {addonsMatch && <AddonsLinkRow />}
-             {match('Downloads') && (
+-            {addonsMatch && <AddonsLinkRow />}
+-            {match('Downloads') && (
 -              <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value="Offline playback" />
-+              <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value={found('Downloads') ?? 'Offline playback'} />
++            {shown.content && (
++              <LinkRow to="/settings/content" icon={<House size={20} />} title="Content Preference" value={found('content') ?? 'What Home shows, hidden songs'} />
              )}
-+            {equalizerMatch && <LinkRow to="/settings/equalizer" icon={<SlidersHorizontal size={20} />} title="Equalizer" value={found('Equalizer') ?? 'Tone, seven bands, headphones and balance'} />}
-             {playbackMatch && (
+-            {playbackMatch && (
 -              <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Autoplay, crossfade, Automix, Karaoke" />
-+              <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value={found('Playback') ?? 'Autoplay, crossfade, Automix, Karaoke'} />
++            {shown.yourData && (
++              <LinkRow to="/settings/your-data" icon={<CloudCog size={20} />} title="Your data" value={found('yourData') ?? 'Sync, Replay, backup'} />
              )}
-             {match('Content Preference') && (
+-            {match('Content Preference') && (
 -              <LinkRow to="/settings/content" icon={<Video size={20} />} title="Content Preference" value="Music-only playback" />
-+              <LinkRow to="/settings/content" icon={<Video size={20} />} title="Content Preference" value={found('Content Preference') ?? 'Music-only playback'} />
++            {shown.desktop && (
++              <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={found('desktop') ?? DESKTOP_DETAIL} />
              )}
-             {match('Appearance') && (
+-            {match('Appearance') && (
 -              <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title="Appearance" value="Theme and artwork" />
-+              <LinkRow to="/settings/appearance" icon={<Palette size={20} />} title="Appearance" value={found('Appearance') ?? 'Theme and artwork'} />
-+            )}
-+            {match('Tabs and sections') && (
-+              <LinkRow to="/settings/layout" icon={<ListOrdered size={20} />} title="Tabs and sections" value={found('Tabs and sections') ?? 'What the sidebar and Home show'} />
++            {shown.ai && (
++              <LinkRow to="/settings/ai" icon={<Sparkles size={20} />} title="AI for playlists" value={found('ai') ?? 'Gemini, Groq, OpenRouter'} />
              )}
-             {desktopMatch && (
+-            {desktopMatch && (
 -              <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />
-+              <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={found('Desktop') ?? DESKTOP_DETAIL} />
-+            )}
-+            {aiMatch && (
-+              <LinkRow to="/settings/ai" icon={<Sparkles size={20} />} title="AI for playlists" value="Gemini, Groq, OpenRouter" />
-+            )}
-+            {logMatch && (
-+              <LinkRow to="/settings/diagnostic-log" icon={<FileText size={20} />} title="Diagnostic log" value="Helps find bugs" />
++            {shown.advanced && (
++              <LinkRow to="/settings/advanced" icon={<Settings2 size={20} />} title="Advanced" value={found('advanced') ?? 'Best part, statistics, diagnostic log'} />
              )}
            </Card>
          )}
@@ -164,7 +232,7 @@ index 4459c9e..5ba4534 100644
          )}
  
 -        {!q && (
-+        {match('Redo the listening quiz') && (
++        {shown.quiz && (
 +          <Card>
 +            <button type="button" className={`${settingsUi.integration} ${settingsUi.linkRow}`} onClick={openListeningQuiz}>
 +              <Headphones size={20} />
@@ -181,7 +249,7 @@ index 4459c9e..5ba4534 100644
            <footer className="mt-6 mb-2 text-center type-caption-1 leading-[18px] text-secondary">
              <p className="flex flex-wrap items-center justify-center gap-x-2">
                {appVersion ? (
-@@ -174,10 +198,10 @@ export default function SettingsPage() {
+@@ -174,10 +199,10 @@ export default function SettingsPage() {
                    className="cursor-pointer rounded-xs transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
                    title="What’s new in this version"
                  >

@@ -13374,31 +13374,40 @@ index 2cd1a1a..fb465d1 100644
              Box(
                  Modifier
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/AccountAndScrobblingScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/AccountAndScrobblingScreen.kt
-index fb51048..ea07252 100644
+index fb51048..1930801 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/AccountAndScrobblingScreen.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/AccountAndScrobblingScreen.kt
-@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
+@@ -6,14 +6,13 @@ import androidx.compose.foundation.layout.Column
  import androidx.compose.material3.HorizontalDivider
  import com.music.bitchord.sharedui.resources.Res
  import com.music.bitchord.sharedui.resources.spotify_logo
-+import com.music.bitchord.ui.remote.remoteList
++import com.music.bitchord.ui.remote.remoteWhole
  import org.jetbrains.compose.resources.painterResource
  import androidx.compose.foundation.layout.PaddingValues
  import androidx.compose.foundation.layout.Spacer
-@@ -80,6 +81,7 @@ fun AccountAndScrobblingScreen(
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.padding
+-import androidx.compose.foundation.rememberScrollState
+-import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material.icons.rounded.Cloud
+ import androidx.compose.material.icons.rounded.GraphicEq
+ import androidx.compose.material.icons.rounded.History
+@@ -80,7 +79,7 @@ fun AccountAndScrobblingScreen(
      Column(
          modifier = modifier
              .fillMaxWidth()
-+            .remoteList()
-             .verticalScroll(rememberScrollState())
+-            .verticalScroll(rememberScrollState())
++            .remoteWhole()
              .padding(contentPadding),
      ) {
+         SettingsPageTitle(stringResource(R.string.account_integrations))
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/AiPlaylistAccountsScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/AiPlaylistAccountsScreen.kt
 new file mode 100644
-index 0000000..f77f841
+index 0000000..655f042
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/AiPlaylistAccountsScreen.kt
-@@ -0,0 +1,189 @@
+@@ -0,0 +1,186 @@
 +package com.music.bitchord.ui.screens
 +
 +import androidx.compose.foundation.layout.Arrangement
@@ -13406,10 +13415,8 @@ index 0000000..f77f841
 +import androidx.compose.foundation.layout.PaddingValues
 +import androidx.compose.foundation.layout.fillMaxWidth
 +import androidx.compose.foundation.layout.padding
-+import androidx.compose.foundation.rememberScrollState
 +import androidx.compose.foundation.text.KeyboardActions
 +import androidx.compose.foundation.text.KeyboardOptions
-+import androidx.compose.foundation.verticalScroll
 +import androidx.compose.material3.MaterialTheme
 +import androidx.compose.runtime.Composable
 +import androidx.compose.runtime.getValue
@@ -13436,7 +13443,7 @@ index 0000000..f77f841
 +import com.music.bitchord.ui.icons.SfIcons
 +import com.music.bitchord.ui.remote.RemoteControl
 +import com.music.bitchord.ui.remote.remoteFirst
-+import com.music.bitchord.ui.remote.remoteList
++import com.music.bitchord.ui.remote.remoteWhole
 +import kotlinx.coroutines.CoroutineScope
 +import kotlinx.coroutines.launch
 +
@@ -13464,8 +13471,7 @@ index 0000000..f77f841
 +    Column(
 +        modifier = modifier
 +            .fillMaxWidth()
-+            .remoteList()
-+            .verticalScroll(rememberScrollState())
++            .remoteWhole()
 +            .padding(contentPadding),
 +    ) {
 +        SettingsPageTitle(stringResource(R.string.ai_accounts_title))
@@ -14217,10 +14223,19 @@ index 0000000..beb1288
 +    }
 +}
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/ConnectSettings.kt b/app/src/main/java/com/music/bitchord/ui/screens/ConnectSettings.kt
-index 9baa2bf..31efe29 100644
+index 9baa2bf..f02c2b3 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/ConnectSettings.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/ConnectSettings.kt
-@@ -27,9 +27,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.PaddingValues
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
+-import androidx.compose.foundation.rememberScrollState
+-import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.Computer
+ import androidx.compose.material.icons.rounded.Laptop
+@@ -27,9 +25,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  import com.music.bitchord.R
  import com.music.bitchord.connect.LanConnect
  import com.music.bitchord.connect.PairedDevice
@@ -14228,19 +14243,20 @@ index 9baa2bf..31efe29 100644
  import com.music.bitchord.ui.components.IosSwitch
  import com.music.bitchord.ui.components.PillTextField
  import com.music.bitchord.ui.icons.SfIcons
-+import com.music.bitchord.ui.remote.remoteList
++import com.music.bitchord.ui.remote.remoteWhole
  
  /**
   * Settings' way in to BitChord Connect, under Listen Together: the PCs this
-@@ -76,6 +78,7 @@ fun ConnectScreen(contentPadding: PaddingValues, modifier: Modifier = Modifier)
+@@ -76,7 +76,7 @@ fun ConnectScreen(contentPadding: PaddingValues, modifier: Modifier = Modifier)
      Column(
          modifier = modifier
              .fillMaxWidth()
-+            .remoteList()
-             .verticalScroll(rememberScrollState())
+-            .verticalScroll(rememberScrollState())
++            .remoteWhole()
              .padding(contentPadding),
      ) {
-@@ -176,7 +179,13 @@ private fun PairedRow(device: PairedDevice, addons: List<com.music.bitchord.conn
+         SettingsPageTitle(stringResource(R.string.connect_to_pc))
+@@ -176,7 +176,13 @@ private fun PairedRow(device: PairedDevice, addons: List<com.music.bitchord.conn
          title = device.name,
          subtitle = subtitle,
          trailing = {
@@ -14479,10 +14495,10 @@ index 590eb9a..84cb11b 100644
  @Composable
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/DiagnosticLogScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/DiagnosticLogScreen.kt
 new file mode 100644
-index 0000000..cfb5b37
+index 0000000..2c38afa
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/DiagnosticLogScreen.kt
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,93 @@
 +package com.music.bitchord.ui.screens
 +
 +import androidx.compose.foundation.layout.Arrangement
@@ -14491,8 +14507,6 @@ index 0000000..cfb5b37
 +import androidx.compose.foundation.layout.Row
 +import androidx.compose.foundation.layout.fillMaxWidth
 +import androidx.compose.foundation.layout.padding
-+import androidx.compose.foundation.rememberScrollState
-+import androidx.compose.foundation.verticalScroll
 +import androidx.compose.runtime.Composable
 +import androidx.compose.runtime.DisposableEffect
 +import androidx.compose.runtime.getValue
@@ -14510,7 +14524,7 @@ index 0000000..cfb5b37
 +import com.music.bitchord.ui.components.QrCode
 +import com.music.bitchord.ui.icons.SfIcons
 +import com.music.bitchord.ui.remote.remoteFirst
-+import com.music.bitchord.ui.remote.remoteList
++import com.music.bitchord.ui.remote.remoteWhole
 +
 +/** Settings' way in to the diagnostic log. */
 +@Composable
@@ -14535,8 +14549,7 @@ index 0000000..cfb5b37
 +    Column(
 +        modifier = modifier
 +            .fillMaxWidth()
-+            .remoteList()
-+            .verticalScroll(rememberScrollState())
++            .remoteWhole()
 +            .padding(contentPadding),
 +    ) {
 +        SettingsPageTitle(stringResource(R.string.diagnostic_log))
@@ -14580,67 +14593,99 @@ index 0000000..cfb5b37
 +    }
 +}
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/DiscordScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/DiscordScreen.kt
-index 38bc9a8..077cd76 100644
+index 38bc9a8..f3db014 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/DiscordScreen.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/DiscordScreen.kt
-@@ -67,6 +67,7 @@ import com.music.bitchord.ui.components.ChoiceAlert
+@@ -17,10 +17,8 @@ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.width
+-import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.foundation.shape.RoundedCornerShape
+-import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material.icons.automirrored.rounded.Label
+ import androidx.compose.material.icons.rounded.GraphicEq
+ import androidx.compose.material.icons.rounded.Key
+@@ -67,6 +65,7 @@ import com.music.bitchord.ui.components.ChoiceAlert
  import com.music.bitchord.ui.components.DiscordTokenAlert
  import com.music.bitchord.ui.components.TextValueAlert
  import com.music.bitchord.ui.components.thumbnailBorder
-+import com.music.bitchord.ui.remote.remoteList
++import com.music.bitchord.ui.remote.remoteWhole
  import com.my.kizzy.rpc.KizzyRPC
  import dev.chrisbanes.haze.HazeState
  import kotlinx.coroutines.Dispatchers
-@@ -208,6 +209,7 @@ fun DiscordScreen(
+@@ -208,7 +207,7 @@ fun DiscordScreen(
      Column(
          modifier = modifier
              .fillMaxWidth()
-+            .remoteList()
-             .verticalScroll(rememberScrollState())
+-            .verticalScroll(rememberScrollState())
++            .remoteWhole()
              .padding(contentPadding),
      ) {
+         SettingsPageTitle(stringResource(R.string.discord))
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/DriveBackupScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/DriveBackupScreen.kt
-index e73cd26..0579265 100644
+index e73cd26..8f3fee5 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/DriveBackupScreen.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/DriveBackupScreen.kt
-@@ -44,6 +44,7 @@ import com.music.bitchord.data.backup.RemoteDevice
+@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+-import androidx.compose.foundation.rememberScrollState
+-import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material3.CircularProgressIndicator
+ import androidx.compose.material3.LinearProgressIndicator
+ import androidx.compose.material3.MaterialTheme
+@@ -44,6 +42,7 @@ import com.music.bitchord.data.backup.RemoteDevice
  import com.music.bitchord.data.backup.ReplaySync
  import com.music.bitchord.ui.components.IosSwitch
  import com.music.bitchord.ui.icons.SfIcons
-+import com.music.bitchord.ui.remote.remoteList
++import com.music.bitchord.ui.remote.remoteWhole
  import kotlinx.coroutines.CancellationException
  import kotlinx.coroutines.launch
  
-@@ -174,6 +175,7 @@ fun DriveBackupScreen(
+@@ -174,7 +173,7 @@ fun DriveBackupScreen(
      Column(
          modifier = modifier
              .fillMaxWidth()
-+            .remoteList()
-             .verticalScroll(rememberScrollState())
+-            .verticalScroll(rememberScrollState())
++            .remoteWhole()
              .padding(contentPadding),
      ) {
+         SettingsPageTitle(stringResource(R.string.drive_backup_title))
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/DriveDevicesScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/DriveDevicesScreen.kt
-index a0c1270..4566483 100644
+index a0c1270..d2ca042 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/DriveDevicesScreen.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/DriveDevicesScreen.kt
-@@ -23,6 +23,7 @@ import com.music.bitchord.R
+@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+-import androidx.compose.foundation.rememberScrollState
+-import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material3.CircularProgressIndicator
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+@@ -23,6 +21,7 @@ import com.music.bitchord.R
  import com.music.bitchord.data.backup.DriveBackup
  import com.music.bitchord.data.backup.RemoteDevice
  import com.music.bitchord.ui.icons.SfIcons
-+import com.music.bitchord.ui.remote.remoteList
++import com.music.bitchord.ui.remote.remoteWhole
  import kotlinx.coroutines.launch
  
  /**
-@@ -56,6 +57,7 @@ fun DriveDevicesScreen(
+@@ -56,7 +55,7 @@ fun DriveDevicesScreen(
      Column(
          modifier = modifier
              .fillMaxWidth()
-+            .remoteList()
-             .verticalScroll(rememberScrollState())
+-            .verticalScroll(rememberScrollState())
++            .remoteWhole()
              .padding(contentPadding),
      ) {
+         SettingsPageTitle(stringResource(R.string.drive_devices_title))
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/EqualizerScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/EqualizerScreen.kt
-index 660bb1c..fd09660 100644
+index 660bb1c..484a812 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/EqualizerScreen.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/EqualizerScreen.kt
 @@ -63,6 +63,9 @@ import com.music.bitchord.playback.EqLayout
@@ -14648,7 +14693,7 @@ index 660bb1c..fd09660 100644
  import com.music.bitchord.ui.haptics.Haptic
  import com.music.bitchord.ui.haptics.rememberHaptics
 +import com.music.bitchord.ui.remote.remoteGrab
-+import com.music.bitchord.ui.remote.remoteList
++import com.music.bitchord.ui.remote.remoteWhole
 +import com.music.bitchord.ui.remote.remoteSlide
  import java.util.Locale
  import kotlin.math.abs
@@ -14662,15 +14707,16 @@ index 660bb1c..fd09660 100644
  ) {
      val context = LocalContext.current
      val sessionId by AppSettings.audioSessionId.collectAsStateWithLifecycle()
-@@ -108,6 +113,7 @@ fun EqualizerScreen(
+@@ -108,7 +113,7 @@ fun EqualizerScreen(
      Column(
          modifier = modifier
              .fillMaxWidth()
-+            .remoteList()
-             .verticalScroll(rememberScrollState())
+-            .verticalScroll(rememberScrollState())
++            .remoteWhole()
              .padding(contentPadding),
      ) {
-@@ -157,6 +163,8 @@ fun EqualizerScreen(
+         SettingsPageTitle(stringResource(R.string.equalizer))
+@@ -157,6 +162,8 @@ fun EqualizerScreen(
                  modifier = Modifier.padding(horizontal = GROUP_INSET),
              )
  
@@ -14679,7 +14725,7 @@ index 660bb1c..fd09660 100644
              when (mode) {
                  EqualizerMode.DYNAMIC -> {
                      SettingsGroup(
-@@ -325,6 +333,11 @@ private fun TonePad(
+@@ -325,6 +332,11 @@ private fun TonePad(
              .fillMaxWidth()
              .padding(horizontal = ROW_INSET, vertical = 18.dp)
              .height(PAD_HEIGHT)
@@ -14691,7 +14737,7 @@ index 660bb1c..fd09660 100644
              .pointerInput(steps, enabled) {
                  if (!enabled) return@pointerInput
                  awaitEachGesture {
-@@ -578,6 +591,10 @@ private fun BandFader(
+@@ -578,6 +590,10 @@ private fun BandFader(
          modifier = Modifier
              .width(FADER_WIDTH)
              .height(FADER_HEIGHT)
@@ -14702,7 +14748,7 @@ index 660bb1c..fd09660 100644
              .pointerInput(enabled) {
                  if (!enabled) return@pointerInput
                  awaitEachGesture {
-@@ -730,6 +747,13 @@ private fun BalanceControl(
+@@ -730,6 +746,13 @@ private fun BalanceControl(
              modifier = Modifier
                  .fillMaxWidth()
                  .height(KNOB_RADIUS * 2 + 8.dp)
@@ -15019,7 +15065,7 @@ index a4b991d..2848501 100644
 +    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp).semantics { heading() },
 +)
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/ListenTogetherScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/ListenTogetherScreen.kt
-index 96ea8de..d7f2bc9 100644
+index 96ea8de..d79419d 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/ListenTogetherScreen.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/ListenTogetherScreen.kt
 @@ -1,5 +1,6 @@
@@ -15033,19 +15079,20 @@ index 96ea8de..d7f2bc9 100644
  import com.music.bitchord.data.listentogether.PartyMember
  import com.music.bitchord.data.listentogether.ServerConnectionState
  import com.music.bitchord.data.listentogether.ServerUrlError
-+import com.music.bitchord.ui.remote.remoteList
++import com.music.bitchord.ui.remote.remoteWhole
  import kotlinx.coroutines.delay
  import kotlinx.coroutines.launch
  
-@@ -465,6 +467,7 @@ fun ListenTogetherScreen(
+@@ -465,7 +467,7 @@ fun ListenTogetherScreen(
      Column(
          modifier = modifier
              .fillMaxWidth()
-+            .remoteList()
-             .verticalScroll(rememberScrollState())
+-            .verticalScroll(rememberScrollState())
++            .remoteWhole()
              .padding(contentPadding),
      ) {
-@@ -748,7 +751,7 @@ internal fun PartyCodeField(
+         SettingsPageTitle(stringResource(R.string.listen_together))
+@@ -748,7 +750,7 @@ internal fun PartyCodeField(
              ),
              modifier = Modifier
                  .matchParentSize()
@@ -15056,18 +15103,16 @@ index 96ea8de..d7f2bc9 100644
  }
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/ProfileSyncScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/ProfileSyncScreen.kt
 new file mode 100644
-index 0000000..f9a4655
+index 0000000..9dfb4bf
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/ProfileSyncScreen.kt
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,202 @@
 +package com.music.bitchord.ui.screens
 +
 +import androidx.compose.foundation.layout.Column
 +import androidx.compose.foundation.layout.PaddingValues
 +import androidx.compose.foundation.layout.fillMaxWidth
 +import androidx.compose.foundation.layout.padding
-+import androidx.compose.foundation.rememberScrollState
-+import androidx.compose.foundation.verticalScroll
 +import androidx.compose.material3.MaterialTheme
 +import androidx.compose.material3.Text
 +import androidx.compose.runtime.Composable
@@ -15088,7 +15133,7 @@ index 0000000..f9a4655
 +import com.music.bitchord.data.profile.ProfileSync
 +import com.music.bitchord.ui.icons.SfIcons
 +import com.music.bitchord.ui.remote.remoteFirst
-+import com.music.bitchord.ui.remote.remoteList
++import com.music.bitchord.ui.remote.remoteWhole
 +
 +/** Settings' way in to the profile: how it stands, in one word. */
 +@Composable
@@ -15137,8 +15182,7 @@ index 0000000..f9a4655
 +    Column(
 +        modifier = modifier
 +            .fillMaxWidth()
-+            .remoteList()
-+            .verticalScroll(rememberScrollState())
++            .remoteWhole()
 +            .padding(contentPadding),
 +    ) {
 +        SettingsPageTitle(stringResource(if (connected) R.string.profile_sync_on_title else R.string.profile_sync_title))
@@ -15265,8 +15309,167 @@ index 0000000..f9a4655
 +    style = MaterialTheme.typography.bodyLarge,
 +    color = MaterialTheme.colorScheme.onSurfaceVariant,
 +)
+diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsPages.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsPages.kt
+new file mode 100644
+index 0000000..c9afff1
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsPages.kt
+@@ -0,0 +1,153 @@
++package com.music.bitchord.ui.screens
++
++import androidx.annotation.StringRes
++import androidx.compose.ui.graphics.vector.ImageVector
++import com.music.bitchord.R
++import com.music.bitchord.ui.icons.SfIcons
++import com.music.bitchord.ui.remote.RemoteControl
++
++/**
++ * One card of a page of Settings: its heading, and the titles of its rows from top to bottom. The rows
++ * themselves are written in SettingsSheet.kt, in the groups the official app has them in, so that a new
++ * version of it is easy to take in; where each is shown is decided here.
++ */
++class SettingsCard(@param:StringRes val header: Int, @param:StringRes vararg val rows: Int)
++
++/**
++ * The pages Settings is divided into, as on the iPhone (SettingsPage.swift), in the order the main page
++ * lists them. A row that no card names, one a new official version brings, goes at the foot of the page
++ * its group belongs to: see [SettingsPlan].
++ */
++enum class SettingsCategory(
++    @param:StringRes val title: Int,
++    /** What is inside, under the title on the main page. */
++    @param:StringRes val subtitle: Int,
++    vararg val cards: SettingsCard,
++) {
++    AUDIO_QUALITY(
++        R.string.audio_quality, R.string.settings_page_audio_quality_subtitle,
++        SettingsCard(
++            R.string.audio_quality,
++            R.string.source, R.string.direct_source_stream, R.string.on_wifi, R.string.on_mobile_data, R.string.adaptive_quality, R.string.dolby_atmos,
++        ),
++        SettingsCard(
++            R.string.settings_audio_output,
++            R.string.output_precision, R.string.prefer_usb_dac, R.string.bit_perfect_output, R.string.dac_volume, R.string.usb_allow_fixed_volume,
++            R.string.convert_for_limited_dac,
++        ),
++    ),
++    PLAYBACK(
++        R.string.playback, R.string.settings_page_playback_subtitle,
++        SettingsCard(
++            R.string.playback,
++            R.string.prefer_music_only, R.string.loudness_normalization, R.string.loudness_off_on_speaker, R.string.crossfade, R.string.automix,
++            R.string.automix_performance, R.string.skip_silence, R.string.smart_track_buffering, R.string.sleep_timer_fade_out,
++            R.string.auto_play_on_bluetooth_connection, R.string.stop_music_on_close, R.string.haptic_feedback, R.string.spatial_audio,
++            R.string.karaoke_setting, R.string.automix_model, R.string.equalizer,
++        ),
++        SettingsCard(R.string.queue, R.string.play_next_on_swipe, R.string.dont_repeat_songs, R.string.queue_no_duplicates),
++    ),
++    DOWNLOADS(
++        R.string.downloads, R.string.settings_page_downloads_subtitle,
++        SettingsCard(
++            R.string.downloads,
++            R.string.download_quality, R.string.download_wifi_only, R.string.export_compatible_downloads, R.string.download_liked_songs,
++            R.string.sync_downloaded_playlists,
++        ),
++    ),
++    LOCAL_MUSIC(
++        R.string.local_music, R.string.settings_page_local_music_subtitle,
++        SettingsCard(R.string.local_music, R.string.local_music_folder, R.string.use_all_audio_folders, R.string.filter_non_music_audio),
++    ),
++    THEME(
++        R.string.settings_page_theme, R.string.settings_page_theme_subtitle,
++        SettingsCard(
++            R.string.settings_page_theme,
++            R.string.theme, R.string.layout_title, R.string.color_palette, R.string.font, R.string.reduce_animation, R.string.reduce_dynamic_blur,
++            R.string.disable_blend_effects, R.string.liquid_glass, R.string.glass_performance, R.string.progressive_blur, R.string.app_icon,
++        ),
++    ),
++    PLAYER(
++        R.string.settings_page_player, R.string.settings_page_player_subtitle,
++        SettingsCard(
++            R.string.settings_page_player,
++            R.string.player_theme, R.string.black_player, R.string.full_screen_cover_art, R.string.portrait_cover_art, R.string.show_total_duration,
++            R.string.hide_volume_bar, R.string.hide_song_status, R.string.show_queue_history, R.string.show_listen_together_button,
++            R.string.hide_player_handle, R.string.keep_screen_on, R.string.hide_status_bar_in_player,
++        ),
++    ),
++    COVERS_AND_LYRICS(
++        R.string.settings_page_covers_lyrics, R.string.settings_page_covers_lyrics_subtitle,
++        SettingsCard(
++            R.string.settings_covers,
++            R.string.animated_cover_art, R.string.animated_cover_cellular, R.string.integrate_spotify_canvas, R.string.disable_artist_video,
++            R.string.full_screen_detail_cover, R.string.square_video_thumbnails, R.string.artist_signatures, R.string.artist_signatures_url,
++        ),
++        SettingsCard(
++            R.string.settings_lyrics,
++            R.string.hide_lyrics_preview, R.string.blur_unfocused_lyrics, R.string.lyrics_sources, R.string.translation_language,
++        ),
++    ),
++    CONTENT_PREFERENCES(
++        R.string.content_preferences, R.string.settings_page_content_subtitle,
++        SettingsCard(
++            R.string.content_preferences,
++            R.string.speed_dial, R.string.hide_recents, R.string.hide_top_picks, R.string.hide_home_moods, R.string.hide_home_videos,
++            R.string.hide_home_chips, R.string.hidden_songs,
++        ),
++    ),
++    STORAGE(
++        R.string.storage, R.string.settings_page_storage_subtitle,
++        SettingsCard(R.string.storage, R.string.show_cache_folder, R.string.song_cache_limit, R.string.clear_song_cache, R.string.clear_image_cache),
++    ),
++    YOUR_DATA(
++        R.string.your_data, R.string.settings_page_your_data_subtitle,
++        SettingsCard(
++            R.string.your_data,
++            R.string.profile_sync, R.string.drive_backup_title, R.string.replay, R.string.work_out_genres, R.string.export_data, R.string.import_data,
++        ),
++    ),
++    LOCK_SCREEN(
++        R.string.lock_screen, R.string.settings_page_lock_screen_subtitle,
++        SettingsCard(
++            R.string.lock_screen,
++            R.string.lock_screen_player, R.string.lock_screen_when_paused, R.string.lock_screen_clock, R.string.lock_screen_animated_artwork,
++            R.string.lock_screen_tall_artwork, R.string.lock_screen_quick_actions, R.string.lock_screen_keep_awake,
++        ),
++    ),
++    ADVANCED(
++        R.string.advanced_options, R.string.settings_page_advanced_subtitle,
++        SettingsCard(R.string.advanced_options, R.string.smart_version_alignment, R.string.show_best_part, R.string.show_nerd_stats, R.string.diagnostic_log),
++        SettingsCard(R.string.performance, R.string.high_performance_mode, R.string.refresh_rate),
++        SettingsCard(R.string.network, R.string.proxy),
++    ),
++    ;
++
++    val icon: ImageVector
++        get() = when (this) {
++            AUDIO_QUALITY -> SfIcons.Waves
++            PLAYBACK -> SfIcons.PlayCircle
++            DOWNLOADS -> SfIcons.Download
++            LOCAL_MUSIC -> SfIcons.LibraryMusic
++            THEME -> SfIcons.Appearance
++            PLAYER -> SfIcons.MusicNote
++            COVERS_AND_LYRICS -> SfIcons.Album
++            CONTENT_PREFERENCES -> SfIcons.Apps
++            STORAGE -> SfIcons.Storage
++            YOUR_DATA -> SfIcons.YourData
++            LOCK_SCREEN -> SfIcons.Lock
++            ADVANCED -> SfIcons.Miscellaneous
++        }
++
++    /** A television has no lock screen, so its page isn't offered there. */
++    val offered: Boolean
++        get() = this != LOCK_SCREEN || !RemoteControl.active
++
++    companion object {
++        val LISTENING = listOf(AUDIO_QUALITY, PLAYBACK, DOWNLOADS, LOCAL_MUSIC)
++        val APPEARANCE = listOf(THEME, PLAYER, COVERS_AND_LYRICS)
++
++        /** The rest, before the app's language. */
++        val APP = entries - LISTENING.toSet() - APPEARANCE.toSet() - ADVANCED
++    }
++}
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
-index 34cb7cc..cc589c0 100644
+index 34cb7cc..8d5c8fe 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 @@ -1,7 +1,14 @@
@@ -15279,7 +15482,7 @@ index 34cb7cc..cc589c0 100644
  import com.music.bitchord.ui.icons.BitChordIcons
 +import com.music.bitchord.ui.components.ListeningQuiz
  import com.music.bitchord.ui.icons.SfIcons
-+import com.music.bitchord.ui.remote.remoteList
++import com.music.bitchord.ui.remote.remoteWhole
 +import com.music.bitchord.ui.utils.launchIfThere
  import com.music.bitchord.wear.WatchInstaller
  import android.content.Context
@@ -15360,24 +15563,30 @@ index 34cb7cc..cc589c0 100644
      val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
      val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
      val homeSpeedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
-@@ -462,7 +481,7 @@ fun SettingsScreen(
+@@ -461,8 +480,11 @@ fun SettingsScreen(
+     // rows that answer from all of them, as the single page Settings once was.
      val search = SettingsSearch(if (section == null) searchQuery else "", inPage = section != null)
      val searching = section == null && searchQuery.isNotBlank()
-     fun shows(category: SettingsCategory) = section == category || searching
+-    fun shows(category: SettingsCategory) = section == category || searching
 -    val watchAvailable = remember { WatchInstaller.available(context) }
++    // The rows are written below in the groups the official app has them in; the
++    // plan deals them out to the pages of [SettingsCategory] at the end.
++    val collects = section != null || searching
++    val plan = SettingsPlan()
 +    val watchAvailable = remember { !RemoteControl.active && WatchInstaller.available(context) }
  
      // What is left after a keystroke is a different list, and the offset the
      // last one was scrolled to means nothing in it.
-@@ -483,6 +502,7 @@ fun SettingsScreen(
+@@ -483,7 +505,7 @@ fun SettingsScreen(
      Column(
          modifier = modifier
              .fillMaxWidth()
-+            .remoteList()
-             .verticalScroll(scrollState)
+-            .verticalScroll(scrollState)
++            .remoteWhole(scrollState)
              .padding(contentPadding),
      ) {
-@@ -493,6 +513,7 @@ fun SettingsScreen(
+         SettingsPageTitle(stringResource(section?.title ?: R.string.settings))
+@@ -493,6 +515,7 @@ fun SettingsScreen(
                  onQueryChange = { searchQuery = it },
                  onSubmit = {},
                  placeholder = stringResource(R.string.settings_search_hint),
@@ -15385,7 +15594,7 @@ index 34cb7cc..cc589c0 100644
                  modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
              )
  
-@@ -521,6 +542,10 @@ fun SettingsScreen(
+@@ -521,6 +544,10 @@ fun SettingsScreen(
                          onClick = onAccountScrobbling,
                      )
                  }
@@ -15396,40 +15605,239 @@ index 34cb7cc..cc589c0 100644
                  // Sits with the account rather than with Playback: a party is up to
                  // five signed-in people, and being signed in is the whole of what
                  // the row needs before it will do anything.
-@@ -588,7 +613,7 @@ fun SettingsScreen(
-                     )
+@@ -544,100 +571,17 @@ fun SettingsScreen(
                  }
-                 val onMobileDataTitle = stringResource(R.string.on_mobile_data)
+             }
+ 
+-            // The row that used to sit at the top of this group was called
+-            // "Lossless / HQ Audio" and toggled `SourceRegistry.setModuleEnabled` —
+-            // it switched the *module source* on and off, not lossless. Sources
+-            // above lists that as the module's own row now. Lossless itself is no
+-            // longer a setting at all — see
+-            // [SourceResolver.requestForNow][com.music.bitchord.data.sources.SourceResolver.requestForNow].
+-            SearchableSettingsGroup(search, header = stringResource(R.string.audio_quality)) {
+-                val sourceTitle = stringResource(R.string.source)
+-                val sourceSubtitle = stringResource(R.string.sources_subtitle)
+-                row(sourceTitle, sourceSubtitle, "addon", "lossless") {
+-                    SettingsRow(
+-                        icon = SfIcons.Extension,
+-                        title = sourceTitle,
+-                        subtitle = sourceSubtitle,
+-                        onClick = onSources,
+-                    )
+-                }
+-                // One line on purpose: it qualifies the row above rather than
+-                // being a setting of its own, so it reads as part of Sources.
+-                val directSourceTitle = stringResource(R.string.direct_source_stream)
+-                // Drawn like the animated-cover cellular line: no icon, no divider.
+-                row(directSourceTitle, "addon", "direct", "prefetch", "read-ahead", divided = false) {
+-                    // Off for the length of a party: holding every fetch until a
+-                    // track is about to play would leave this phone behind the
+-                    // others at each sync — see [DirectSourceGate.isActive].
+-                    SettingsSubRow(
+-                        title = directSourceTitle,
+-                        checked = directSourceStream && !party.inParty,
+-                        onCheckedChange = AppSettings::setDirectSourceStream,
+-                        subtitle = stringResource(R.string.direct_source_stream_in_party).takeIf { party.inParty },
+-                        enabled = !party.inParty,
+-                    )
+-                }
+-                val onWifiTitle = stringResource(R.string.on_wifi)
+-                row(onWifiTitle, "wi-fi", "streaming quality") {
+-                    SettingsRow(
+-                        icon = SfIcons.Wifi,
+-                        title = onWifiTitle,
+-                        badge = stringResource(R.string.in_use).takeIf { metered == false },
+-                        value = wifiQuality.localizedLabel(),
+-                        onClick = { onOpenChoice(SettingsChoiceKind.AUDIO_QUALITY_WIFI) },
+-                    )
+-                }
+-                val onMobileDataTitle = stringResource(R.string.on_mobile_data)
 -                row(onMobileDataTitle, "cellular", "streaming quality") {
-+                if (!RemoteControl.active) row(onMobileDataTitle, "cellular", "streaming quality") {
-                     SettingsRow(
-                         icon = SfIcons.SignalCellularAlt,
-                         title = onMobileDataTitle,
-@@ -597,6 +622,23 @@ fun SettingsScreen(
-                         onClick = { onOpenChoice(SettingsChoiceKind.AUDIO_QUALITY_CELLULAR) },
-                     )
-                 }
-+                val adaptiveTitle = stringResource(R.string.adaptive_quality)
-+                row(adaptiveTitle, "connection", "speed", "streaming quality") {
-+                    val adaptive by AppSettings.adaptiveQuality.collectAsStateWithLifecycle()
-+                    val connection by ConnectionSpeed.shared.reading.collectAsStateWithLifecycle()
-+                    val chosen = if (metered == true) cellularQuality else wifiQuality
-+                    val does = stringResource(R.string.adaptive_quality_subtitle)
+-                    SettingsRow(
+-                        icon = SfIcons.SignalCellularAlt,
+-                        title = onMobileDataTitle,
+-                        badge = stringResource(R.string.in_use).takeIf { metered == true },
+-                        value = cellularQuality.localizedLabel(),
+-                        onClick = { onOpenChoice(SettingsChoiceKind.AUDIO_QUALITY_CELLULAR) },
+-                    )
+-                }
+-                // Sits with the quality ceilings rather than with Playback: it
+-                // decides which version of a track gets fetched, the same question
+-                // the two rows above answer, and not how one is played back.
+-                //
+-                // Greyed rather than hidden where the device can't decode E-AC-3.
+-                // A missing row reads as a feature the app doesn't have; a disabled
+-                // one with a reason under it is the difference between "BitChord
+-                // has no Atmos" and "this phone has no Dolby decoder", and only the
+-                // second is true. The stored preference is left untouched either
+-                // way — see [AppSettings.dolbyAtmos].
+-                val dolbyAtmosTitle = stringResource(R.string.dolby_atmos)
+-                row(dolbyAtmosTitle, "surround", "e-ac-3") {
+-                    BypassedByBitPerfect(bitPerfectReady) {
+-                        SettingsRow(
+-                            iconPainter = painterResource(R.drawable.ic_dolby_atmos),
+-                            title = dolbyAtmosTitle,
+-                            subtitle = stringResource(
+-                                if (dolbyAtmosSupported) {
+-                                    R.string.dolby_atmos_subtitle
+-                                } else {
+-                                    R.string.dolby_atmos_unavailable
+-                                },
+-                            ),
+-                            enabled = dolbyAtmosSupported,
+-                            trailing = {
+-                                IosSwitch(
+-                                    checked = dolbyAtmos && dolbyAtmosSupported,
+-                                    onCheckedChange = AppSettings::setDolbyAtmos,
+-                                    enabled = dolbyAtmosSupported,
+-                                )
+-                            },
+-                            onClick = { AppSettings.setDolbyAtmos(!dolbyAtmos) },
+-                        )
+-                    }
+-                }
+-            }
+-
+-            // The categories, each a page of its own — until there is a query,
+-            // when their rows answer here instead (below).
++            // The pages — until there is a query, when their rows answer here
++            // instead (below).
+             if (!searching) {
+-                SettingsCategoryList(onOpen = onOpenSection)
++                SettingsPageList(SettingsCategory.LISTENING, onOpenSection)
++                SettingsPageList(SettingsCategory.APPEARANCE, onOpenSection, header = stringResource(R.string.appearance))
++                SettingsPageList(SettingsCategory.APP, onOpenSection) {
++                    RowDivider()
++                    AppLanguageRow(onAppLanguage)
++                    RowDivider()
++                    SettingsPageRow(SettingsCategory.ADVANCED, onOpenSection)
++                }
+                 if (watchAvailable) {
+                     SettingsGroup {
+                         WearOsSettingsRow(onClick = onWearOs)
+@@ -646,12 +590,119 @@ fun SettingsScreen(
+             }
+         }
+ 
++        // The row that used to sit at the top of this group was called
++        // "Lossless / HQ Audio" and toggled `SourceRegistry.setModuleEnabled` —
++        // it switched the *module source* on and off, not lossless. Sources
++        // above lists that as the module's own row now. Lossless itself is no
++        // longer a setting at all — see
++        // [SourceResolver.requestForNow][com.music.bitchord.data.sources.SourceResolver.requestForNow].
++        if (collects) plan.collect(R.string.audio_quality, SettingsCategory.AUDIO_QUALITY) {
++            val sourceTitle = stringResource(R.string.source)
++            val sourceSubtitle = stringResource(R.string.sources_subtitle)
++            row(sourceTitle, sourceSubtitle, "addon", "lossless") {
++                SettingsRow(
++                    icon = SfIcons.Extension,
++                    title = sourceTitle,
++                    subtitle = sourceSubtitle,
++                    onClick = onSources,
++                )
++            }
++            // One line on purpose: it qualifies the row above rather than
++            // being a setting of its own, so it reads as part of Sources.
++            val directSourceTitle = stringResource(R.string.direct_source_stream)
++            // Drawn like the animated-cover cellular line: no icon, no divider.
++            row(directSourceTitle, "addon", "direct", "prefetch", "read-ahead", divided = false) {
++                // Off for the length of a party: holding every fetch until a
++                // track is about to play would leave this phone behind the
++                // others at each sync — see [DirectSourceGate.isActive].
++                SettingsSubRow(
++                    title = directSourceTitle,
++                    checked = directSourceStream && !party.inParty,
++                    onCheckedChange = AppSettings::setDirectSourceStream,
++                    subtitle = stringResource(R.string.direct_source_stream_in_party).takeIf { party.inParty },
++                    enabled = !party.inParty,
++                )
++            }
++            val onWifiTitle = stringResource(R.string.on_wifi)
++            row(onWifiTitle, "wi-fi", "streaming quality") {
++                SettingsRow(
++                    icon = SfIcons.Wifi,
++                    title = onWifiTitle,
++                    badge = stringResource(R.string.in_use).takeIf { metered == false },
++                    value = wifiQuality.localizedLabel(),
++                    onClick = { onOpenChoice(SettingsChoiceKind.AUDIO_QUALITY_WIFI) },
++                )
++            }
++            val onMobileDataTitle = stringResource(R.string.on_mobile_data)
++            if (!RemoteControl.active) row(onMobileDataTitle, "cellular", "streaming quality") {
++                SettingsRow(
++                    icon = SfIcons.SignalCellularAlt,
++                    title = onMobileDataTitle,
++                    badge = stringResource(R.string.in_use).takeIf { metered == true },
++                    value = cellularQuality.localizedLabel(),
++                    onClick = { onOpenChoice(SettingsChoiceKind.AUDIO_QUALITY_CELLULAR) },
++                )
++            }
++            val adaptiveTitle = stringResource(R.string.adaptive_quality)
++            row(adaptiveTitle, "connection", "speed", "streaming quality") {
++                val adaptive by AppSettings.adaptiveQuality.collectAsStateWithLifecycle()
++                val connection by ConnectionSpeed.shared.reading.collectAsStateWithLifecycle()
++                val chosen = if (metered == true) cellularQuality else wifiQuality
++                val does = stringResource(R.string.adaptive_quality_subtitle)
++                SettingsRow(
++                    icon = SfIcons.Performance,
++                    title = adaptiveTitle,
++                    subtitle = connection.kbps?.takeIf { adaptive }
++                        ?.let { stringResource(R.string.adaptive_quality_measured, does, ConnectionSpeed.text(it)) } ?: does,
++                    badge = connection.cap?.takeIf { adaptive && it < chosen }
++                        ?.let { stringResource(R.string.adaptive_quality_limited, it.localizedLabel()) },
++                    trailing = { IosSwitch(checked = adaptive, onCheckedChange = AppSettings::setAdaptiveQuality) },
++                    onClick = { AppSettings.setAdaptiveQuality(!adaptive) },
++                )
++            }
++            // Sits with the quality ceilings rather than with Playback: it
++            // decides which version of a track gets fetched, the same question
++            // the two rows above answer, and not how one is played back.
++            //
++            // Greyed rather than hidden where the device can't decode E-AC-3.
++            // A missing row reads as a feature the app doesn't have; a disabled
++            // one with a reason under it is the difference between "BitChord
++            // has no Atmos" and "this phone has no Dolby decoder", and only the
++            // second is true. The stored preference is left untouched either
++            // way — see [AppSettings.dolbyAtmos].
++            val dolbyAtmosTitle = stringResource(R.string.dolby_atmos)
++            row(dolbyAtmosTitle, "surround", "e-ac-3") {
++                BypassedByBitPerfect(bitPerfectReady) {
 +                    SettingsRow(
-+                        icon = SfIcons.Performance,
-+                        title = adaptiveTitle,
-+                        subtitle = connection.kbps?.takeIf { adaptive }
-+                            ?.let { stringResource(R.string.adaptive_quality_measured, does, ConnectionSpeed.text(it)) } ?: does,
-+                        badge = connection.cap?.takeIf { adaptive && it < chosen }
-+                            ?.let { stringResource(R.string.adaptive_quality_limited, it.localizedLabel()) },
-+                        trailing = { IosSwitch(checked = adaptive, onCheckedChange = AppSettings::setAdaptiveQuality) },
-+                        onClick = { AppSettings.setAdaptiveQuality(!adaptive) },
++                        iconPainter = painterResource(R.drawable.ic_dolby_atmos),
++                        title = dolbyAtmosTitle,
++                        subtitle = stringResource(
++                            if (dolbyAtmosSupported) {
++                                R.string.dolby_atmos_subtitle
++                            } else {
++                                R.string.dolby_atmos_unavailable
++                            },
++                        ),
++                        enabled = dolbyAtmosSupported,
++                        trailing = {
++                            IosSwitch(
++                                checked = dolbyAtmos && dolbyAtmosSupported,
++                                onCheckedChange = AppSettings::setDolbyAtmos,
++                                enabled = dolbyAtmosSupported,
++                            )
++                        },
++                        onClick = { AppSettings.setDolbyAtmos(!dolbyAtmos) },
 +                    )
 +                }
-                 // Sits with the quality ceilings rather than with Playback: it
-                 // decides which version of a track gets fetched, the same question
-                 // the two rows above answer, and not how one is played back.
-@@ -666,7 +708,7 @@ fun SettingsScreen(
++            }
++        }
++
+         // Its own group rather than rows bolted onto the two above, because a
+         // download is not a third kind of connection. The ceilings answer "what
+         // does this minute cost"; these answer "what am I keeping, and when may
+         // it be fetched" — and those two questions only make sense read
+         // together, which is what puts them side by side here.
+-        if (shows(SettingsCategory.DOWNLOADS)) SearchableSettingsGroup(search, header = stringResource(R.string.downloads)) {
++        if (collects) plan.collect(R.string.downloads, SettingsCategory.DOWNLOADS) {
+             val downloadQualityTitle = stringResource(R.string.download_quality)
+             row(downloadQualityTitle, "offline", "lossless") {
+                 SettingsRow(
+@@ -666,7 +717,7 @@ fun SettingsScreen(
              // of its own — same treatment as Play animated cover over
              // cellular gets under Animated cover art.
              val downloadWifiOnlyTitle = stringResource(R.string.download_wifi_only)
@@ -15438,16 +15846,20 @@ index 34cb7cc..cc589c0 100644
                  SettingsSubRow(
                      title = downloadWifiOnlyTitle,
                      checked = wifiOnlyDownloads,
-@@ -706,7 +748,7 @@ fun SettingsScreen(
-         if (shows(SettingsCategory.PLAYBACK)) SearchableSettingsGroup(
-             search,
-             header = stringResource(R.string.playback),
+@@ -703,11 +754,7 @@ fun SettingsScreen(
+             }
+         }
+ 
+-        if (shows(SettingsCategory.PLAYBACK)) SearchableSettingsGroup(
+-            search,
+-            header = stringResource(R.string.playback),
 -            footer = stringResource(R.string.bit_perfect_bypassed_footer).takeIf { bitPerfectReady },
-+            footer = stringResource(if (bitPerfectReady) R.string.bit_perfect_bypassed_footer else R.string.output_precision_footer),
-         ) {
+-        ) {
++        if (collects) plan.collect(R.string.playback, SettingsCategory.PLAYBACK) {
              val outputPrecisionTitle = stringResource(R.string.output_precision)
              row(outputPrecisionTitle, "pcm", "bit depth", "sample rate", "dac") {
-@@ -724,7 +766,12 @@ fun SettingsScreen(
+                 SettingsRow(
+@@ -724,7 +771,12 @@ fun SettingsScreen(
                      },
                  )
                  SegmentedControl(
@@ -15461,7 +15873,7 @@ index 34cb7cc..cc589c0 100644
                      selectedIndex = OutputPcmMode.entries.indexOf(outputPcmMode),
                      onSelect = { AppSettings.setOutputPcmMode(OutputPcmMode.entries[it]) },
                      modifier = Modifier.padding(start = TEXT_INSET, end = ROW_INSET, bottom = 14.dp),
-@@ -859,8 +906,10 @@ fun SettingsScreen(
+@@ -859,8 +911,10 @@ fun SettingsScreen(
              val artTransitionTitle = stringResource(R.string.automix_art_transition)
              val miniArtTransitionTitle = stringResource(R.string.automix_mini_art_transition)
              val automixSameAlbumTitle = stringResource(R.string.automix_same_album)
@@ -15472,7 +15884,7 @@ index 34cb7cc..cc589c0 100644
                  automixSameAlbumTitle.takeIf { smartFade }, "album".takeIf { smartFade }, "gapless".takeIf { smartFade },
                  artTransitionTitle.takeIf { smartFade }, miniArtTransitionTitle.takeIf { smartFade },
              ) {
-@@ -890,6 +939,14 @@ fun SettingsScreen(
+@@ -890,6 +944,14 @@ fun SettingsScreen(
                              enabled = !bitPerfectReady,
                              subtitleEndPadding = 12.dp,
                          )
@@ -15487,7 +15899,7 @@ index 34cb7cc..cc589c0 100644
                          SettingsSubRow(
                              title = artTransitionTitle,
                              subtitle = stringResource(R.string.automix_art_transition_subtitle),
-@@ -1078,7 +1135,7 @@ fun SettingsScreen(
+@@ -1078,7 +1140,7 @@ fun SettingsScreen(
                  )
              }
              val hapticFeedbackTitle = stringResource(R.string.haptic_feedback)
@@ -15496,12 +15908,14 @@ index 34cb7cc..cc589c0 100644
                  SettingsRow(
                      icon = SfIcons.SmartButton,
                      title = hapticFeedbackTitle,
-@@ -1169,13 +1226,13 @@ fun SettingsScreen(
+@@ -1168,14 +1230,14 @@ fun SettingsScreen(
+             }
          }
  
-         if (shows(SettingsCategory.CONTENT_PREFERENCES)) SearchableSettingsGroup(search, header = stringResource(R.string.content_preferences)) {
+-        if (shows(SettingsCategory.CONTENT_PREFERENCES)) SearchableSettingsGroup(search, header = stringResource(R.string.content_preferences)) {
 -            val customizeHomeTitle = stringResource(R.string.customize_home)
 -            row(customizeHomeTitle, "home", "feed", "sections", "reorder", "layout") {
++        if (collects) plan.collect(R.string.content_preferences, SettingsCategory.CONTENT_PREFERENCES) {
 +            val layoutTitle = stringResource(R.string.layout_title)
 +            row(layoutTitle, "home", "feed", "sections", "tabs", "reorder", "layout", "library", "explore") {
                  SettingsRow(
@@ -15515,7 +15929,7 @@ index 34cb7cc..cc589c0 100644
                  )
              }
              val speedDialTitle = stringResource(R.string.speed_dial)
-@@ -1222,6 +1279,10 @@ fun SettingsScreen(
+@@ -1222,6 +1284,10 @@ fun SettingsScreen(
                      onClick = { AppSettings.setHideRecents(!hideRecents) },
                  )
              }
@@ -15526,7 +15940,16 @@ index 34cb7cc..cc589c0 100644
              val hideHomeVideosTitle = stringResource(R.string.hide_home_videos)
              row(hideHomeVideosTitle, "video", "music video", "feed", "home") {
                  SettingsRow(
-@@ -1307,6 +1368,16 @@ fun SettingsScreen(
+@@ -1296,7 +1362,7 @@ fun SettingsScreen(
+             }
+         }
+ 
+-        if (shows(SettingsCategory.APPEARANCE)) SearchableSettingsGroup(search, header = stringResource(R.string.appearance)) {
++        if (collects) plan.collect(R.string.appearance, SettingsCategory.THEME) {
+             val themeTitle = stringResource(R.string.theme)
+             row(themeTitle, "dark mode", "light mode") {
+                 SettingsRow(icon = Icons.Rounded.Brightness4, title = themeTitle)
+@@ -1307,6 +1373,16 @@ fun SettingsScreen(
                      modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                  )
              }
@@ -15543,7 +15966,7 @@ index 34cb7cc..cc589c0 100644
              val fontTitle = stringResource(R.string.font)
              row(fontTitle, "typeface", "sf pro", "legacy") {
                  SettingsRow(
-@@ -1363,7 +1434,8 @@ fun SettingsScreen(
+@@ -1363,7 +1439,8 @@ fun SettingsScreen(
                  )
              }
              val liquidGlassTitle = stringResource(R.string.liquid_glass)
@@ -15553,7 +15976,7 @@ index 34cb7cc..cc589c0 100644
                  SettingsRow(
                      icon = SfIcons.AutoAwesome,
                      title = liquidGlassTitle,
-@@ -1488,6 +1560,16 @@ fun SettingsScreen(
+@@ -1488,6 +1565,16 @@ fun SettingsScreen(
                      modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                  )
              }
@@ -15570,7 +15993,7 @@ index 34cb7cc..cc589c0 100644
              val animatedCoverArtTitle = stringResource(R.string.animated_cover_art)
              // Carries the keywords of the rows that only appear once it is on,
              // so searching "spotify" with animated covers switched off turns up
-@@ -1526,7 +1608,7 @@ fun SettingsScreen(
+@@ -1526,7 +1613,7 @@ fun SettingsScreen(
              // is off. Defaults to off: a clip loops for as long as its track
              // plays, so on cellular this is not a one-time video cost but
              // that cost repeated on every loop — see AppSettings.canvasOverCellular.
@@ -15579,16 +16002,38 @@ index 34cb7cc..cc589c0 100644
                  val coverCellularTitle = stringResource(R.string.animated_cover_cellular)
                  row(coverCellularTitle, "canvas", "cellular", divided = false) {
                      SettingsSubRow(
-@@ -1674,7 +1756,7 @@ fun SettingsScreen(
+@@ -1674,11 +1761,7 @@ fun SettingsScreen(
              }
          }
  
 -        if (shows(SettingsCategory.LOCK_SCREEN)) SearchableSettingsGroup(
-+        if (SettingsCategory.LOCK_SCREEN.offered && shows(SettingsCategory.LOCK_SCREEN)) SearchableSettingsGroup(
-             search,
-             header = stringResource(R.string.lock_screen),
-             footer = stringResource(R.string.lock_screen_footer),
-@@ -1909,7 +1991,11 @@ fun SettingsScreen(
+-            search,
+-            header = stringResource(R.string.lock_screen),
+-            footer = stringResource(R.string.lock_screen_footer),
+-        ) {
++        if (SettingsCategory.LOCK_SCREEN.offered && collects) plan.collect(R.string.lock_screen, SettingsCategory.LOCK_SCREEN) {
+             val lockScreenPlayerTitle = stringResource(R.string.lock_screen_player)
+             row(lockScreenPlayerTitle, "lock screen", "lockscreen", "keyguard", "player") {
+                 val context = LocalContext.current
+@@ -1846,7 +1929,7 @@ fun SettingsScreen(
+                 )
+             }
+         }
+-        if (shows(SettingsCategory.PERFORMANCE)) SearchableSettingsGroup(search, header = stringResource(R.string.performance)) {
++        if (collects) plan.collect(R.string.performance, SettingsCategory.ADVANCED) {
+             val highPerformanceModeTitle = stringResource(R.string.high_performance_mode)
+             row(highPerformanceModeTitle, "frame rate", "refresh rate", "hz", "battery", "smooth") {
+                 SettingsRow(
+@@ -1901,7 +1984,7 @@ fun SettingsScreen(
+             }
+         }
+ 
+-        if (shows(SettingsCategory.LOCAL_MUSIC)) SearchableSettingsGroup(search, header = stringResource(R.string.local_music)) {
++        if (collects) plan.collect(R.string.local_music, SettingsCategory.LOCAL_MUSIC) {
+             val localMusicFolderTitle = stringResource(R.string.local_music_folder)
+             row(localMusicFolderTitle, "folder", "offline", "files") {
+                 SettingsRow(
+@@ -1909,7 +1992,11 @@ fun SettingsScreen(
                      title = localMusicFolderTitle,
                      subtitle = LocalMediaRepository.selectedFolderLabel(localMusicFolderUri)
                          ?: stringResource(R.string.all_audio_folders),
@@ -15601,7 +16046,34 @@ index 34cb7cc..cc589c0 100644
                  )
              }
              if (localMusicFolderUri.isNotBlank()) {
-@@ -2074,7 +2160,9 @@ fun SettingsScreen(
+@@ -1946,7 +2033,7 @@ fun SettingsScreen(
+         val cacheLimitMb = if (cacheUnlimited) CACHE_UNLIMITED_STOP_MB else (cacheLimitBytes / (1024 * 1024)).toInt()
+         val unlimitedLabel = stringResource(R.string.song_cache_unlimited)
+         val cacheLimitLabel = if (cacheUnlimited) unlimitedLabel else formatCacheSize(cacheLimitMb)
+-        if (shows(SettingsCategory.STORAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.storage)) {
++        if (collects) plan.collect(R.string.storage, SettingsCategory.STORAGE) {
+             val showCacheFolderTitle = stringResource(R.string.show_cache_folder)
+             row(showCacheFolderTitle, "cache", "cached songs", "library", "folder") {
+                 SettingsRow(
+@@ -2019,7 +2106,7 @@ fun SettingsScreen(
+             }
+         }
+ 
+-        if (shows(SettingsCategory.NETWORK)) SearchableSettingsGroup(search, header = stringResource(R.string.network)) {
++        if (collects) plan.collect(R.string.network, SettingsCategory.ADVANCED) {
+             val proxyTitle = stringResource(R.string.proxy)
+             row(proxyTitle, "proxy", "http", "https", "socks5", "network", "connection") {
+                 SettingsRow(
+@@ -2039,7 +2126,7 @@ fun SettingsScreen(
+             }
+         }
+ 
+-        if (shows(SettingsCategory.YOUR_DATA)) SearchableSettingsGroup(search, header = stringResource(R.string.your_data)) {
++        if (collects) plan.collect(R.string.your_data, SettingsCategory.YOUR_DATA) {
+             val replayTitle = stringResource(R.string.replay)
+             row(replayTitle, "stats", "history", "wrapped") {
+                 SettingsRow(
+@@ -2074,7 +2161,9 @@ fun SettingsScreen(
                      icon = SfIcons.FileUpload,
                      title = exportDataTitle,
                      subtitle = exportStatus ?: stringResource(R.string.export_data_subtitle),
@@ -15612,7 +16084,7 @@ index 34cb7cc..cc589c0 100644
                  )
              }
              val importDataTitle = stringResource(R.string.import_data)
-@@ -2086,9 +2174,15 @@ fun SettingsScreen(
+@@ -2086,17 +2175,21 @@ fun SettingsScreen(
                      onClick = { confirmImport = true },
                  )
              }
@@ -15631,16 +16103,17 @@ index 34cb7cc..cc589c0 100644
              }
          }
  
-@@ -2096,7 +2190,7 @@ fun SettingsScreen(
-         // which sits four rows above it and says the same thing in fewer words.
-         if (shows(SettingsCategory.MISCELLANEOUS)) SearchableSettingsGroup(search, header = stringResource(R.string.miscellaneous)) {
+-        // No footer: it only restated the stop-on-close row's own subtitle,
+-        // which sits four rows above it and says the same thing in fewer words.
+-        if (shows(SettingsCategory.MISCELLANEOUS)) SearchableSettingsGroup(search, header = stringResource(R.string.miscellaneous)) {
++        if (collects) plan.collect(R.string.miscellaneous, SettingsCategory.ADVANCED) {
              val playNextOnSwipeTitle = stringResource(R.string.play_next_on_swipe)
 -            row(playNextOnSwipeTitle, "swipe", "queue") {
 +            if (!RemoteControl.active) row(playNextOnSwipeTitle, "swipe", "queue") {
                  SettingsRow(
                      icon = SfIcons.PlaylistPlay,
                      title = playNextOnSwipeTitle,
-@@ -2114,6 +2208,16 @@ fun SettingsScreen(
+@@ -2114,6 +2207,16 @@ fun SettingsScreen(
                      onClick = { AppSettings.setSwipeToPlayNext(!swipeToPlayNext) },
                  )
              }
@@ -15657,7 +16130,7 @@ index 34cb7cc..cc589c0 100644
              val dontRepeatSongsTitle = stringResource(R.string.dont_repeat_songs)
              row(dontRepeatSongsTitle, "radio", "suggestions") {
                  SettingsRow(
-@@ -2205,7 +2309,7 @@ fun SettingsScreen(
+@@ -2205,7 +2308,7 @@ fun SettingsScreen(
                  )
              }
              val hideStatusBarTitle = stringResource(R.string.hide_status_bar_in_player)
@@ -15666,7 +16139,7 @@ index 34cb7cc..cc589c0 100644
                  SettingsRow(
                      icon = SfIcons.WebAssetOff,
                      title = hideStatusBarTitle,
-@@ -2295,7 +2399,7 @@ fun SettingsScreen(
+@@ -2295,7 +2398,7 @@ fun SettingsScreen(
                  )
              }
              val appIconTitle = stringResource(R.string.app_icon)
@@ -15675,7 +16148,7 @@ index 34cb7cc..cc589c0 100644
                  var selectedIcon by remember { mutableStateOf(AppIcon.current(context)) }
                  SettingsRow(icon = SfIcons.Apps, title = appIconTitle)
                  Row(
-@@ -2355,6 +2459,10 @@ fun SettingsScreen(
+@@ -2355,20 +2458,26 @@ fun SettingsScreen(
                      }
                  }
              }
@@ -15685,8 +16158,36 @@ index 34cb7cc..cc589c0 100644
 +            }
          }
  
-         if (shows(SettingsCategory.LANGUAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
-@@ -2377,12 +2485,25 @@ fun SettingsScreen(
+-        if (shows(SettingsCategory.LANGUAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
+-            val appLanguageTitle = stringResource(R.string.app_language)
+-            row(appLanguageTitle, "locale", "translate") {
+-                val selectedLanguage = AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag()
+-                    ?: Locale.getDefault().toLanguageTag()
+-                SettingsRow(
+-                    icon = SfIcons.Language,
+-                    title = appLanguageTitle,
+-                    subtitle = stringResource(languageDisplayNameRes(selectedLanguage)),
+-                    onClick = onAppLanguage,
+-                )
+-            }
++        plan.Cards(
++            pages = section?.let(::listOf) ?: SettingsCategory.entries,
++            search = search,
++            footerOf = { header ->
++                when (header) {
++                    R.string.settings_audio_output -> if (bitPerfectReady) R.string.bit_perfect_bypassed_footer else R.string.output_precision_footer
++                    R.string.lock_screen -> R.string.lock_screen_footer
++                    else -> null
++                }
++            },
++        )
++
++        if (searching) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
++            row(stringResource(R.string.app_language), "locale", "translate") { AppLanguageRow(onAppLanguage) }
+         }
+ 
+         // Read after every group above has had its turn at the query, which is
+@@ -2377,12 +2486,25 @@ fun SettingsScreen(
              MessageState(stringResource(R.string.settings_search_empty, searchQuery))
          }
  
@@ -15713,7 +16214,7 @@ index 34cb7cc..cc589c0 100644
                  val linkStyles = TextLinkStyles(
                      style = SpanStyle(
                          color = MaterialTheme.colorScheme.primary,
-@@ -2394,7 +2515,7 @@ fun SettingsScreen(
+@@ -2394,7 +2516,7 @@ fun SettingsScreen(
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx", linkStyles)) {
@@ -15722,7 +16223,7 @@ index 34cb7cc..cc589c0 100644
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://discord.gg/pDdKfrdHY6", linkStyles)) {
-@@ -2402,7 +2523,7 @@ fun SettingsScreen(
+@@ -2402,7 +2524,7 @@ fun SettingsScreen(
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://bitchord.kushagrasingh.in/", linkStyles)) {
@@ -15731,7 +16232,7 @@ index 34cb7cc..cc589c0 100644
                  }
                  append("\n~YouTube Music & Listen Together Backend")
              },
-@@ -2485,7 +2606,9 @@ fun SettingsScreen(
+@@ -2485,7 +2607,9 @@ fun SettingsScreen(
              confirmButton = {
                  TextButton(onClick = {
                      confirmImport = false
@@ -15742,7 +16243,7 @@ index 34cb7cc..cc589c0 100644
                  }) {
                      Text(stringResource(R.string.choose_file))
                  }
-@@ -2561,7 +2684,7 @@ fun SettingsScreen(
+@@ -2561,7 +2685,7 @@ fun SettingsScreen(
                      onValueChange = { tokenInput = it },
                      label = { Text(stringResource(R.string.api_token)) },
                      singleLine = true,
@@ -15751,7 +16252,7 @@ index 34cb7cc..cc589c0 100644
                  )
              },
              confirmButton = {
-@@ -2913,17 +3036,13 @@ private class SettingsSearch(
+@@ -2913,17 +3037,13 @@ private class SettingsSearch(
      /** Drawing one category's page rather than the main one: its top bar names it. */
      val inPage: Boolean = false,
  ) {
@@ -15764,14 +16265,15 @@ index 34cb7cc..cc589c0 100644
      var anyMatch = false
          private set
  
-     fun matches(vararg keywords: String?): Boolean {
+-    fun matches(vararg keywords: String?): Boolean {
 -        val hit = needle.isEmpty() ||
 -            keywords.any { it?.contains(needle, ignoreCase = true) == true }
-+        val hit = SettingsWords.answer(words, keywords.asList())
++    fun matches(keywords: List<String?>): Boolean {
++        val hit = SettingsWords.answer(words, keywords)
          if (hit) anyMatch = true
          return hit
      }
-@@ -2933,8 +3052,10 @@ private class SettingsSearch(
+@@ -2933,8 +3053,10 @@ private class SettingsSearch(
  private class SettingsGroupScope(
      private val search: SettingsSearch,
      private val header: String?,
@@ -15779,43 +16281,106 @@ index 34cb7cc..cc589c0 100644
 +    private val everyday: Map<String, String>,
  ) {
 -    class Entry(val divided: Boolean, val content: @Composable () -> Unit)
-+    class Entry(val title: String?, val divided: Boolean, val content: @Composable () -> Unit)
++    class Entry(val title: String?, val divided: Boolean, val keywords: List<String?>, val content: @Composable () -> Unit)
  
      val entries = mutableListOf<Entry>()
  
-@@ -2955,7 +3076,7 @@ private class SettingsGroupScope(
+@@ -2955,7 +3077,8 @@ private class SettingsGroupScope(
      ) {
          // The header counts for every row beneath it: searching "playback"
          // should turn up the playback group entire, not nothing at all.
 -        if (search.matches(header, *keywords)) entries += Entry(divided, content)
-+        if (search.matches(header, everyday[keywords.firstOrNull()], *keywords)) entries += Entry(keywords.firstOrNull(), divided, content)
++        val said = listOf(header, everyday[keywords.firstOrNull()], *keywords)
++        if (search.matches(said)) entries += Entry(keywords.firstOrNull(), divided, said, content)
      }
  }
  
-@@ -2979,7 +3100,9 @@ private inline fun SearchableSettingsGroup(
+@@ -2979,28 +3102,82 @@ private inline fun SearchableSettingsGroup(
      topSpacing: Dp = 26.dp,
      content: @Composable SettingsGroupScope.() -> Unit,
  ) {
 -    val scope = SettingsGroupScope(search, header)
-+    val context = LocalContext.current
-+    val everyday = remember(context) { SettingsWords.EVERYDAY.entries.associate { (title, words) -> context.getString(title) to words } }
-+    val scope = SettingsGroupScope(search, header, everyday)
++    val scope = SettingsGroupScope(search, header, rememberEverydayWords())
      scope.content()
-     if (scope.entries.isEmpty()) return
-     // A category's page is titled by its large heading; the header over its
-@@ -2992,15 +3115,20 @@ private inline fun SearchableSettingsGroup(
-         topSpacing = if (inPageHeader) 0.dp else topSpacing,
-     ) {
-         scope.entries.forEachIndexed { index, entry ->
+-    if (scope.entries.isEmpty()) return
+-    // A category's page is titled by its large heading; the header over its
+-    // first card would only say the same word again. The card takes the
+-    // header's place, straight under the heading, as on Account's page.
+-    val inPageHeader = header != null && search.inPage
+-    SettingsGroup(
+-        header = header.takeUnless { inPageHeader },
+-        footer = footer,
+-        topSpacing = if (inPageHeader) 0.dp else topSpacing,
+-    ) {
+-        scope.entries.forEachIndexed { index, entry ->
 -            when {
 -                index > 0 && entry.divided -> RowDivider()
 -                // An undivided row is drawn tight to the top because something
 -                // it belongs to is usually above it. Filtered down to itself it
 -                // has nothing to sit under, so it is given that room back.
 -                index == 0 && !entry.divided -> Spacer(Modifier.height(10.dp))
--            }
++    if (scope.entries.isNotEmpty()) SettingsEntries(scope.entries, header, footer, topSpacing)
++}
++
++/** Every row there is, and the cards of [SettingsCategory] they are dealt out to. Made fresh on each pass, as [SettingsSearch] is. */
++private class SettingsPlan {
++    class Row(val home: SettingsCategory, val entry: SettingsGroupScope.Entry)
++
++    val rows = mutableListOf<Row>()
++
++    /** Takes the rows of one group of the official app. The ones that no card names go to [home]. */
++    @Composable
++    inline fun collect(@StringRes header: Int, home: SettingsCategory, content: @Composable SettingsGroupScope.() -> Unit) {
++        val scope = SettingsGroupScope(EVERY_ROW, stringResource(header), rememberEverydayWords())
++        scope.content()
++        scope.entries.mapTo(rows) { Row(home, it) }
++    }
++
++    /** Draws the cards of [pages], with the rows that answer [search]. */
++    @Composable
++    fun Cards(pages: List<SettingsCategory>, search: SettingsSearch, footerOf: (Int) -> Int?) {
++        val context = LocalContext.current
++        val titles = remember(context) {
++            SettingsCategory.entries.flatMap { page -> page.cards.flatMap { it.rows.asList() } }.associateWith(context::getString)
++        }
++        val named = remember(titles) { titles.values.toSet() }
++        val byTitle = rows.associateBy { it.entry.title }
++        for (page in pages) {
++            val title = stringResource(page.title)
++            page.cards.forEachIndexed { index, card ->
++                val header = stringResource(card.header)
++                val strays = if (index == 0) rows.filter { it.home == page && it.entry.title !in named } else emptyList()
++                // A row is also found by the page and the card it is on, and by the group it was in.
++                val entries = (card.rows.toList().mapNotNull { byTitle[titles[it]] } + strays)
++                    .map { it.entry }
++                    .filter { search.matches(it.keywords + title + header) }
++                if (entries.isNotEmpty()) {
++                    // A page is titled by its large heading; the same word over its first
++                    // card would only say it again. The card takes the header's place.
++                    val said = search.inPage && header == title
++                    SettingsEntries(entries, header.takeUnless { said }, footerOf(card.header)?.let { stringResource(it) }, if (said) 0.dp else 26.dp)
++                }
+             }
 -            CompositionLocalProvider(LocalSubRowStandalone provides entry.divided) {
 -                entry.content()
++        }
++    }
++}
++
++/** For collecting: which rows answer is asked once they are on their pages. */
++private val EVERY_ROW = SettingsSearch("")
++
++@Composable
++private fun rememberEverydayWords(): Map<String, String> {
++    val context = LocalContext.current
++    return remember(context) { SettingsWords.EVERYDAY.entries.associate { (title, words) -> context.getString(title) to words } }
++}
++
++/** A card of rows, with a divider before each one that stands on its own. */
++@Composable
++private fun SettingsEntries(entries: List<SettingsGroupScope.Entry>, header: String?, footer: String?, topSpacing: Dp) {
++    SettingsGroup(header = header, footer = footer, topSpacing = topSpacing) {
++        entries.forEachIndexed { index, entry ->
 +            // By name and not by place: turning Automix on takes the crossfade row above it
 +            // away, and a row told apart by its place was thrown away and drawn anew, with
 +            // the remote's focus still on the old one.
@@ -15833,34 +16398,103 @@ index 34cb7cc..cc589c0 100644
              }
          }
      }
-@@ -3440,6 +3568,10 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
-             MISCELLANEOUS -> SfIcons.Miscellaneous
-             LANGUAGE -> SfIcons.Language
-         }
-+
-+    /** A television has no lock screen, so its page isn't offered there. */
-+    val offered: Boolean
-+        get() = this != LOCK_SCREEN || !RemoteControl.active
- }
+@@ -3405,43 +3582,6 @@ internal fun SegmentedControl(
  
+ // ---- Pages ------------------------------------------------------------------
+ 
+-/**
+- * The groups of Settings that are pages of their own, in the order the main
+- * page lists them. Account, Listen Together and Audio quality aren't here:
+- * they stay on the main page, where they always were.
+- */
+-enum class SettingsCategory(@param:StringRes val title: Int) {
+-    DOWNLOADS(R.string.downloads),
+-    PLAYBACK(R.string.playback),
+-    CONTENT_PREFERENCES(R.string.content_preferences),
+-    APPEARANCE(R.string.appearance),
+-    LOCK_SCREEN(R.string.lock_screen),
+-    PERFORMANCE(R.string.performance),
+-    LOCAL_MUSIC(R.string.local_music),
+-    STORAGE(R.string.storage),
+-    NETWORK(R.string.network),
+-    YOUR_DATA(R.string.your_data),
+-    MISCELLANEOUS(R.string.miscellaneous),
+-    LANGUAGE(R.string.language),
+-    ;
+-
+-    val icon: ImageVector
+-        get() = when (this) {
+-            DOWNLOADS -> SfIcons.Download
+-            PLAYBACK -> SfIcons.PlayCircle
+-            CONTENT_PREFERENCES -> SfIcons.Video
+-            APPEARANCE -> SfIcons.Appearance
+-            LOCK_SCREEN -> SfIcons.Lock
+-            PERFORMANCE -> SfIcons.Performance
+-            LOCAL_MUSIC -> SfIcons.LibraryMusic
+-            STORAGE -> SfIcons.Storage
+-            NETWORK -> SfIcons.Dns
+-            YOUR_DATA -> SfIcons.YourData
+-            MISCELLANEOUS -> SfIcons.Miscellaneous
+-            LANGUAGE -> SfIcons.Language
+-        }
+-}
+-
  /** The settings whose options are a page of their own — see [SettingsChoicePage]. */
-@@ -3450,13 +3582,14 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
+ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
+     AUDIO_QUALITY_WIFI(R.string.on_wifi),
+@@ -3450,23 +3590,42 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
      AUTOMIX_PERFORMANCE(R.string.automix_performance),
      BIT_PERFECT(R.string.bit_perfect_output),
      FONT(R.string.font),
 +    PALETTE(R.string.color_palette),
  }
  
- /** The main page's list of categories: a glyph and a name each, and a chevron into it. */
+-/** The main page's list of categories: a glyph and a name each, and a chevron into it. */
++/** One card of the main page: [pages], and whatever [more] puts under them. */
  @Composable
- private fun SettingsCategoryList(onOpen: (SettingsCategory) -> Unit) {
-     SettingsGroup {
+-private fun SettingsCategoryList(onOpen: (SettingsCategory) -> Unit) {
+-    SettingsGroup {
 -        SettingsCategory.entries.forEachIndexed { index, category ->
-+        SettingsCategory.entries.filter { it.offered }.forEachIndexed { index, category ->
++private fun SettingsPageList(
++    pages: List<SettingsCategory>,
++    onOpen: (SettingsCategory) -> Unit,
++    header: String? = null,
++    more: @Composable () -> Unit = {},
++) {
++    SettingsGroup(header = header) {
++        pages.filter { it.offered }.forEachIndexed { index, page ->
              if (index > 0) RowDivider()
-             SettingsRow(
-                 icon = category.icon,
-@@ -3499,7 +3632,16 @@ fun SettingsChoicePage(
+-            SettingsRow(
+-                icon = category.icon,
+-                title = stringResource(category.title),
+-                onClick = { onOpen(category) },
+-            )
++            SettingsPageRow(page, onOpen)
+         }
++        more()
+     }
+ }
+ 
++@Composable
++private fun SettingsPageRow(page: SettingsCategory, onOpen: (SettingsCategory) -> Unit) {
++    SettingsRow(icon = page.icon, title = stringResource(page.title), subtitle = stringResource(page.subtitle), onClick = { onOpen(page) })
++}
++
++@Composable
++private fun AppLanguageRow(onClick: () -> Unit) {
++    val selected = AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag() ?: Locale.getDefault().toLanguageTag()
++    SettingsRow(
++        icon = SfIcons.Language,
++        title = stringResource(R.string.app_language),
++        subtitle = stringResource(languageDisplayNameRes(selected)),
++        onClick = onClick,
++    )
++}
++
+ /**
+  * One of [SettingsChoiceKind]'s settings as a page: its options in a card,
+  * the one in force ticked, and what the choice is about in the footer. A pick
+@@ -3499,7 +3658,16 @@ fun SettingsChoicePage(
                      options = AudioQuality.entries.reversed(),
                      selected = if (wifi) wifiQuality else cellularQuality,
                      label = { it.localizedLabel() },
@@ -15878,7 +16512,7 @@ index 34cb7cc..cc589c0 100644
                      footer = stringResource(
                          R.string.audio_quality_connection,
                          stringResource(if (wifi) R.string.wifi else R.string.mobile_data).lowercase(Locale.getDefault()),
-@@ -3569,6 +3711,23 @@ fun SettingsChoicePage(
+@@ -3569,6 +3737,23 @@ fun SettingsChoicePage(
                  }
              }
  
@@ -15902,7 +16536,7 @@ index 34cb7cc..cc589c0 100644
              SettingsChoiceKind.FONT -> {
                  val selected by AppSettings.appFont.collectAsStateWithLifecycle()
                  ChoiceGroup(
-@@ -3602,6 +3761,8 @@ internal fun <T> ChoiceGroup(
+@@ -3602,6 +3787,8 @@ internal fun <T> ChoiceGroup(
      enabled: (T) -> Boolean = { true },
      /** Set where the card is one of several on its page rather than the whole of it. */
      header: String? = null,
@@ -15911,7 +16545,7 @@ index 34cb7cc..cc589c0 100644
      onSelect: (T) -> Unit,
  ) {
      val haptics = LocalHapticFeedback.current
-@@ -3631,6 +3792,10 @@ internal fun <T> ChoiceGroup(
+@@ -3631,6 +3818,10 @@ internal fun <T> ChoiceGroup(
                      .padding(horizontal = ROW_INSET, vertical = 12.dp),
                  verticalAlignment = Alignment.CenterVertically,
              ) {
@@ -16031,7 +16665,7 @@ index 0000000..89e96e8
 +    )
 +}
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt
-index 6dd5a94..2b4a35f 100644
+index 6dd5a94..297c5c0 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt
 @@ -1,20 +1,16 @@
@@ -16057,15 +16691,16 @@ index 6dd5a94..2b4a35f 100644
  import androidx.compose.foundation.layout.Column
  import androidx.compose.foundation.layout.PaddingValues
  import androidx.compose.foundation.layout.Row
-@@ -26,6 +22,7 @@ import androidx.compose.foundation.layout.padding
+@@ -25,31 +21,29 @@ import androidx.compose.foundation.layout.heightIn
+ import androidx.compose.foundation.layout.padding
  import androidx.compose.foundation.layout.size
  import androidx.compose.foundation.layout.width
- import androidx.compose.foundation.rememberScrollState
+-import androidx.compose.foundation.rememberScrollState
+-import androidx.compose.foundation.verticalScroll
 +import androidx.compose.foundation.shape.CircleShape
- import androidx.compose.foundation.verticalScroll
  import androidx.compose.material.icons.rounded.Add
  import androidx.compose.material.icons.rounded.Bluetooth
-@@ -33,23 +30,22 @@ import androidx.compose.material.icons.rounded.Cloud
+ import androidx.compose.material.icons.rounded.Cloud
  import androidx.compose.material.icons.rounded.DeleteSweep
  import androidx.compose.material.icons.rounded.Dns
  import androidx.compose.material.icons.rounded.Download
@@ -16092,7 +16727,7 @@ index 6dd5a94..2b4a35f 100644
  import androidx.compose.runtime.mutableStateMapOf
  import androidx.compose.runtime.mutableStateOf
  import androidx.compose.runtime.remember
-@@ -58,6 +54,7 @@ import androidx.compose.runtime.setValue
+@@ -58,6 +52,7 @@ import androidx.compose.runtime.setValue
  import androidx.compose.ui.Alignment
  import androidx.compose.ui.Modifier
  import androidx.compose.ui.draw.alpha
@@ -16100,7 +16735,7 @@ index 6dd5a94..2b4a35f 100644
  import androidx.compose.ui.graphics.graphicsLayer
  import androidx.compose.ui.graphics.vector.ImageVector
  import androidx.compose.ui.input.pointer.pointerInput
-@@ -67,25 +64,39 @@ import androidx.compose.ui.res.stringResource
+@@ -67,25 +62,39 @@ import androidx.compose.ui.res.stringResource
  import androidx.compose.ui.text.style.TextOverflow
  import androidx.compose.ui.unit.dp
  import androidx.compose.ui.zIndex
@@ -16130,7 +16765,7 @@ index 6dd5a94..2b4a35f 100644
 +import com.music.bitchord.ui.components.AskFirst
 +import com.music.bitchord.ui.components.IosSwitch
 +import com.music.bitchord.ui.icons.SfIcons
-+import com.music.bitchord.ui.remote.remoteList
++import com.music.bitchord.ui.remote.remoteWhole
  import dev.chrisbanes.haze.HazeState
 +import java.text.DateFormat
 +import java.util.Date
@@ -16143,7 +16778,7 @@ index 6dd5a94..2b4a35f 100644
  
  /**
   * Where the app is allowed to get audio from.
-@@ -187,6 +198,24 @@ fun SourcesScreen(
+@@ -187,6 +196,24 @@ fun SourcesScreen(
          }
      }
  
@@ -16168,15 +16803,16 @@ index 6dd5a94..2b4a35f 100644
      // The ceiling in force *right now*, which is the only one this screen can
      // speak for: the rows below are switches the user set once, and whether a
      // given source is reached also depends on which connection is up. Reading
-@@ -205,6 +234,7 @@ fun SourcesScreen(
+@@ -205,7 +232,7 @@ fun SourcesScreen(
      Column(
          modifier = modifier
              .fillMaxWidth()
-+            .remoteList()
-             .verticalScroll(rememberScrollState())
+-            .verticalScroll(rememberScrollState())
++            .remoteWhole()
              .padding(contentPadding),
      ) {
-@@ -214,6 +244,10 @@ fun SourcesScreen(
+         SettingsPageTitle(stringResource(R.string.source))
+@@ -214,6 +241,10 @@ fun SourcesScreen(
              header = stringResource(R.string.sources_order_header),
              footer = buildString {
                  append(stringResource(R.string.sources_order_footer))
@@ -16187,7 +16823,7 @@ index 6dd5a94..2b4a35f 100644
                  if (cappedByQuality) {
                      append("\n\n")
                      append(stringResource(R.string.sources_quality_capped))
-@@ -244,6 +278,7 @@ fun SourcesScreen(
+@@ -244,6 +275,7 @@ fun SourcesScreen(
                          position = position,
                          config = config,
                          health = health[config.id],
@@ -16195,7 +16831,7 @@ index 6dd5a94..2b4a35f 100644
                          // Switched on, but not reached on this connection. Said
                          // on the row rather than by moving the switch, so the
                          // switch keeps meaning "I want this source" and the
-@@ -338,7 +373,11 @@ fun SourcesScreen(
+@@ -338,7 +370,11 @@ fun SourcesScreen(
              onTest = {
                  WebDavRepository.testConnection(webdavUrl, webdavUsername, webdavPassword)
              },
@@ -16208,7 +16844,7 @@ index 6dd5a94..2b4a35f 100644
          )
  
          // A personal library on a file share, filed next to the WebDAV one
-@@ -369,7 +408,11 @@ fun SourcesScreen(
+@@ -369,7 +405,11 @@ fun SourcesScreen(
                      smbPassword,
                  )
              },
@@ -16221,7 +16857,7 @@ index 6dd5a94..2b4a35f 100644
          )
  
          SettingsGroup(
-@@ -829,6 +872,7 @@ private fun SourceRow(
+@@ -829,6 +869,7 @@ private fun SourceRow(
      position: Int,
      config: SourceConfig,
      health: SourceHealth?,
@@ -16229,7 +16865,7 @@ index 6dd5a94..2b4a35f 100644
      onClick: (() -> Unit)?,
      onChooseQuality: () -> Unit,
      onEditProxy: () -> Unit,
-@@ -981,6 +1025,11 @@ private fun SourceRow(
+@@ -981,6 +1022,11 @@ private fun SourceRow(
                  // row grows to fit it. [ReorderableAddons] measures each row's
                  // own height, so a tall row still drags correctly.
              )
@@ -16241,7 +16877,7 @@ index 6dd5a94..2b4a35f 100644
              // The addon's own `allowDownloads`, on a line of its own and both
              // ways round, so whether downloads come from it is answered here
              // rather than found out from where a downloaded file came from.
-@@ -1086,6 +1135,46 @@ private fun SourceRow(
+@@ -1086,6 +1132,46 @@ private fun SourceRow(
      }
  }
  
@@ -16623,25 +17259,38 @@ index 0000000..8cb554f
 +    }
 +}
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/WearOsSettings.kt b/app/src/main/java/com/music/bitchord/ui/screens/WearOsSettings.kt
-index eb876c7..7a9a8b4 100644
+index eb876c7..0355c49 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/WearOsSettings.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/WearOsSettings.kt
-@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
+@@ -14,11 +14,9 @@ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.width
+-import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.foundation.text.KeyboardOptions
+-import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material.icons.rounded.Check
+ import androidx.compose.material.icons.rounded.Watch
+ import androidx.compose.material3.CircularProgressIndicator
+@@ -44,6 +42,7 @@ import androidx.compose.ui.unit.dp
  import androidx.lifecycle.compose.collectAsStateWithLifecycle
  import com.music.bitchord.R
  import com.music.bitchord.ui.components.PillTextField
-+import com.music.bitchord.ui.remote.remoteList
++import com.music.bitchord.ui.remote.remoteWhole
  import com.music.bitchord.wear.WatchAppStatus
  import com.music.bitchord.wear.WatchEntry
  import com.music.bitchord.wear.WatchInstaller
-@@ -95,6 +96,7 @@ fun WearOsScreen(contentPadding: PaddingValues, modifier: Modifier = Modifier) {
+@@ -95,7 +94,7 @@ fun WearOsScreen(contentPadding: PaddingValues, modifier: Modifier = Modifier) {
      Column(
          modifier = modifier
              .fillMaxWidth()
-+            .remoteList()
-             .verticalScroll(rememberScrollState())
+-            .verticalScroll(rememberScrollState())
++            .remoteWhole()
              .padding(contentPadding),
      ) {
+         SettingsPageTitle(
 diff --git a/app/src/main/java/com/music/bitchord/ui/theme/AccentPalette.kt b/app/src/main/java/com/music/bitchord/ui/theme/AccentPalette.kt
 new file mode 100644
 index 0000000..e3ae6ab
@@ -16754,7 +17403,7 @@ index 0000000..5f18605
 +    false
 +}
 diff --git a/app/src/main/res/values-it/strings.xml b/app/src/main/res/values-it/strings.xml
-index 7031ca0..0f78120 100644
+index 7031ca0..fa879af 100644
 --- a/app/src/main/res/values-it/strings.xml
 +++ b/app/src/main/res/values-it/strings.xml
 @@ -127,10 +127,10 @@
@@ -16790,6 +17439,15 @@ index 7031ca0..0f78120 100644
      <string name="source_unreachable">Non raggiungibile al momento · %1$s</string>
      <string name="checking">Verifica in corso…</string>
      <string name="failed">Non riuscito</string>
+@@ -222,7 +233,7 @@
+     <string name="playback">Riproduzione</string>
+     <string name="appearance">Aspetto</string>
+     <string name="storage">Archiviazione</string>
+-    <string name="your_data">Backup e ripristino</string>
++    <string name="your_data">I tuoi dati</string>
+     <string name="miscellaneous">Varie</string>
+     <string name="lossless_hq_audio">Audio lossless / HQ</string>
+     <string name="on_wifi">Via Wi-Fi</string>
 @@ -237,6 +248,8 @@
      <string name="automix_performance_subtitle">Imposta quanta CPU può usare l\'analisi in background</string>
      <string name="automix_same_album">Mixa brani dell\'album</string>
@@ -17207,7 +17865,7 @@ index 7031ca0..0f78120 100644
 -    <string name="search_source_addons">Addon</string>
 -    <string name="search_addons_none">Nessun addon attivo. Aggiungine uno in Impostazioni → Fonti.</string>
 +    <string name="search_source_addons">Add-on</string>
-+    <string name="search_addons_none">Nessun add-on attivo. Aggiungine uno in Impostazioni → Sorgenti.</string>
++    <string name="search_addons_none">Nessun add-on attivo. Aggiungine uno in Impostazioni → Qualità audio → Sorgenti.</string>
      <string name="app_icon">Icona dell’app</string>
      <string name="app_icon_default">Predefinita</string>
      <string name="show_queue_history">Mostra cronologia della coda</string>
@@ -17299,7 +17957,7 @@ index 7031ca0..0f78120 100644
      <string name="connect_addon_add">Aggiungi</string>
      <string name="connect_addon_added_short">Aggiunto</string>
      <string name="connect_addon_added">%1$s aggiunto</string>
-@@ -1718,4 +1739,252 @@
+@@ -1718,4 +1739,271 @@
      <string name="connect_footer">Funziona sulla stessa rete Wi-Fi o Ethernet, sull’hotspot di questo telefono e tramite tethering USB. Un PC associato si riconnette da solo, anche dopo un riavvio o un cambio di indirizzo IP.</string>
      <string name="connect_download_pc">Scarica BitChord per PC</string>
      <string name="connect_download_pc_subtitle">L’app desktop, gratis su GitHub</string>
@@ -17335,7 +17993,7 @@ index 7031ca0..0f78120 100644
 +    <string name="profile_sync_looking">Sull\'iPhone o sull\'iPad apri BitChord aggiornato all\'ultima versione, sulla stessa rete di questo dispositivo. Se non li hai mai collegati, tocca questo dispositivo nell\'elenco dei tuoi dispositivi. Questa pagina va avanti da sola.</string>
 +    <string name="profile_sync_ask">Prendilo dal mio iPhone o iPad</string>
 +    <string name="profile_sync_how">Lo dà a questo dispositivo il tuo iPhone o iPad già collegato al profilo: devi solo dire sì da lì. Serve una volta sola.</string>
-+    <string name="profile_sync_unavailable">Quell\'iPhone o iPad non è ancora collegato a un profilo. Lì apri Impostazioni, Profilo su tutti i dispositivi, e continua con Google. Poi riprova qui.</string>
++    <string name="profile_sync_unavailable">Quell\'iPhone o iPad non è ancora collegato a un profilo. Lì apri Impostazioni, I tuoi dati, Profilo su tutti i dispositivi, e continua con Google. Poi riprova qui.</string>
 +    <string name="diagnostic_log">Registro diagnostico</string>
 +    <string name="diagnostic_log_subtitle">Scrive cosa fa BitChord, per aiutare a trovare i bug</string>
 +    <string name="diagnostic_log_keep">Tieni un registro diagnostico</string>
@@ -17551,14 +18209,36 @@ index 7031ca0..0f78120 100644
 +    <string name="connect_forget_ask">Dimenticare %1$s?</string>
 +    <string name="connect_forget_ask_body">Per collegarli di nuovo servirà un nuovo codice.</string>
 +    <string name="find_in_history">Trova un brano o un artista</string>
++    <string name="settings_page_theme">Tema e colori</string>
++    <string name="settings_page_player">Player</string>
++    <string name="settings_page_covers_lyrics">Copertine e testi</string>
++    <string name="settings_covers">Copertine</string>
++    <string name="settings_lyrics">Testi</string>
++    <string name="settings_audio_output">Uscita audio</string>
++    <string name="advanced_options">Opzioni avanzate</string>
++    <string name="settings_page_audio_quality_subtitle">Sorgenti, qualità dello streaming, Dolby Atmos</string>
++    <string name="settings_page_playback_subtitle">Automix, equalizzatore, timer, coda</string>
++    <string name="settings_page_downloads_subtitle">Qualità, brani che ti piacciono, playlist</string>
++    <string name="settings_page_local_music_subtitle">I brani già su questo dispositivo</string>
++    <string name="settings_page_theme_subtitle">Tema scuro, colori, schede, animazioni</string>
++    <string name="settings_page_player_subtitle">Sfondo, copertina, barra del volume</string>
++    <string name="settings_page_covers_lyrics_subtitle">Copertine animate, firme, testi sincronizzati</string>
++    <string name="settings_page_content_subtitle">Cosa mostra la Home, brani nascosti</string>
++    <string name="settings_page_storage_subtitle">Cache dei brani, liberare spazio</string>
++    <string name="settings_page_your_data_subtitle">Sincronizzazione, Replay, backup</string>
++    <string name="settings_page_lock_screen_subtitle">Il player sopra la schermata di blocco</string>
++    <string name="settings_page_advanced_subtitle">Parte migliore, statistiche, prestazioni, registro diagnostico</string>
  </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index 167b1a4..7394846 100644
+index 167b1a4..1da47bf 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
-@@ -34,8 +34,8 @@
+@@ -32,10 +32,10 @@
+     <string name="local_music">Local music</string>
+     <string name="search_source_youtube" translatable="false">YouTube</string>
      <string name="search_source_addons">Addons</string>
-     <string name="search_addons_none">No addons are enabled. Add one in Settings → Sources.</string>
+-    <string name="search_addons_none">No addons are enabled. Add one in Settings → Sources.</string>
++    <string name="search_addons_none">No addons are enabled. Add one in Settings → Audio quality → Sources.</string>
      <string name="addon_blocked_title">Can\'t play this song</string>
 -    <string name="addon_blocked_quality">Audio quality on %1$s is set to %2$s. Songs from %3$s only play at Lossless — change it in Settings → Audio quality to play this one.</string>
 -    <string name="addon_blocked_watch">Music is playing through your watch, which limits audio below Lossless. Songs from %1$s play again once your phone takes the music back.</string>
@@ -17608,6 +18288,15 @@ index 167b1a4..7394846 100644
      <string name="upgrade_quality">Upgrade quality</string>
      <string name="dolby_atmos">Dolby Atmos</string>
      <string name="dolby_atmos_subtitle">Play the more immersive, surround version of a song when there is one.</string>
+@@ -263,7 +275,7 @@
+     <string name="playback">Playback</string>
+     <string name="appearance">Appearance</string>
+     <string name="storage">Storage</string>
+-    <string name="your_data">Backup and Restore</string>
++    <string name="your_data">Your data</string>
+     <string name="miscellaneous">Miscellaneous</string>
+     <string name="lossless_hq_audio">Lossless / HQ Audio</string>
+     <string name="on_wifi">On Wi-Fi</string>
 @@ -281,6 +293,8 @@
      <string name="automix_performance_subtitle">Sets how much CPU background analysis may use</string>
      <string name="automix_same_album">Mix album tracks</string>
@@ -17647,7 +18336,7 @@ index 167b1a4..7394846 100644
  
      <string name="prefer_usb_dac">Prefer USB DAC</string>
  
-@@ -1655,4 +1676,256 @@
+@@ -1655,4 +1676,275 @@
      <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
      <string name="connect_download_pc">Download BitChord for PC</string>
      <string name="connect_download_pc_subtitle">The desktop app, free on GitHub</string>
@@ -17683,7 +18372,7 @@ index 167b1a4..7394846 100644
 +    <string name="profile_sync_looking">On your iPhone or iPad, open the latest BitChord on the same network as this device. If you\'ve never connected the two, touch this device in the list of your devices. This page goes on by itself.</string>
 +    <string name="profile_sync_ask">Take it from my iPhone or iPad</string>
 +    <string name="profile_sync_how">Your iPhone or iPad, already connected to the profile, gives it to this device: you only say yes there. It\'s needed only once.</string>
-+    <string name="profile_sync_unavailable">That iPhone or iPad isn\'t connected to a profile yet. On it, open Settings, Profile on every device, and continue with Google. Then try again here.</string>
++    <string name="profile_sync_unavailable">That iPhone or iPad isn\'t connected to a profile yet. On it, open Settings, Your data, Profile on every device, and continue with Google. Then try again here.</string>
 +    <string name="diagnostic_log">Diagnostic log</string>
 +    <string name="diagnostic_log_subtitle">Writes what BitChord does, to help find bugs</string>
 +    <string name="diagnostic_log_keep">Keep a diagnostic log</string>
@@ -17903,6 +18592,25 @@ index 167b1a4..7394846 100644
 +    <string name="connect_forget_ask">Forget %1$s?</string>
 +    <string name="connect_forget_ask_body">To connect the two again you’ll need a new code.</string>
 +    <string name="find_in_history">Find a song or artist</string>
++    <string name="settings_page_theme">Theme &amp; colours</string>
++    <string name="settings_page_player">Player</string>
++    <string name="settings_page_covers_lyrics">Covers &amp; lyrics</string>
++    <string name="settings_covers">Covers</string>
++    <string name="settings_lyrics">Lyrics</string>
++    <string name="settings_audio_output">Audio output</string>
++    <string name="advanced_options">Advanced options</string>
++    <string name="settings_page_audio_quality_subtitle">Sources, streaming quality, Dolby Atmos</string>
++    <string name="settings_page_playback_subtitle">Automix, equalizer, sleep timer, queue</string>
++    <string name="settings_page_downloads_subtitle">Quality, liked songs, playlists</string>
++    <string name="settings_page_local_music_subtitle">The songs already on this device</string>
++    <string name="settings_page_theme_subtitle">Dark mode, colours, tabs, animations</string>
++    <string name="settings_page_player_subtitle">Background, cover size, volume bar</string>
++    <string name="settings_page_covers_lyrics_subtitle">Animated covers, signatures, synced lyrics</string>
++    <string name="settings_page_content_subtitle">What Home shows, hidden songs</string>
++    <string name="settings_page_storage_subtitle">Song cache, freeing up space</string>
++    <string name="settings_page_your_data_subtitle">Sync, Replay, backup</string>
++    <string name="settings_page_lock_screen_subtitle">The player over the lock screen</string>
++    <string name="settings_page_advanced_subtitle">Best part, statistics, performance, diagnostic log</string>
  </resources>
 diff --git a/app/src/main/res/xml/backup_rules.xml b/app/src/main/res/xml/backup_rules.xml
 index bf2d29c..f653c9e 100644
@@ -22960,24 +23668,28 @@ index 0000000..63a2896
 +    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
 new file mode 100644
-index 0000000..cda8b1e
+index 0000000..8d723df
 --- /dev/null
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
-@@ -0,0 +1,584 @@
+@@ -0,0 +1,611 @@
 +package com.music.bitchord.ui.remote
 +
 +import androidx.compose.foundation.ExperimentalFoundationApi
 +import androidx.compose.foundation.clickable
++import androidx.compose.foundation.ScrollState
 +import androidx.compose.foundation.focusGroup
 +import androidx.compose.foundation.focusable
 +import androidx.compose.foundation.gestures.BringIntoViewSpec
 +import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
++import androidx.compose.foundation.gestures.animateScrollBy
 +import androidx.compose.foundation.interaction.MutableInteractionSource
 +import androidx.compose.foundation.layout.Box
 +import androidx.compose.foundation.layout.size
 +import androidx.compose.foundation.lazy.LazyListState
 +import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 +import androidx.compose.foundation.lazy.rememberLazyListState
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.verticalScroll
 +import androidx.compose.runtime.Composable
 +import androidx.compose.runtime.DisposableEffect
 +import androidx.compose.runtime.LaunchedEffect
@@ -22986,6 +23698,7 @@ index 0000000..cda8b1e
 +import androidx.compose.runtime.mutableIntStateOf
 +import androidx.compose.runtime.mutableStateOf
 +import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
 +import androidx.compose.runtime.rememberUpdatedState
 +import androidx.compose.runtime.saveable.rememberSaveable
 +import androidx.compose.runtime.setValue
@@ -23010,6 +23723,7 @@ index 0000000..cda8b1e
 +import androidx.compose.ui.platform.LocalWindowInfo
 +import androidx.compose.ui.unit.dp
 +import kotlinx.coroutines.delay
++import kotlinx.coroutines.launch
 +
 +/**
 + * The phone interface used from a sofa: arrows and OK instead of a finger. The TV app turns it on
@@ -23140,6 +23854,27 @@ index 0000000..cda8b1e
 +        onDispose { RemoteControl.lists -= list }
 +    }
 +    return list
++}
++
++/**
++ * A page laid out whole, with its scrolling. The remote goes from button to button, so words under the
++ * last of them stayed behind the bars, where nothing led: down shows them before it leaves the page.
++ */
++@Composable
++fun Modifier.remoteWhole(scroll: ScrollState = rememberScrollState()): Modifier {
++    if (!RemoteControl.active) return verticalScroll(scroll)
++    val scope = rememberCoroutineScope()
++    val slack = with(LocalDensity.current) { 40.dp.toPx() }
++    val step = LocalWindowInfo.current.containerSize.height / 3f
++    return focusProperties {
++        onExit = {
++            val left = scroll.maxValue - scroll.value
++            if (requestedFocusDirection == FocusDirection.Down && left > slack) {
++                cancelFocusChange()
++                scope.launch { scroll.animateScrollBy(step.coerceAtMost(left.toFloat())) }
++            }
++        }
++    }.focusGroup().remoteList().verticalScroll(scroll)
 +}
 +
 +/**
@@ -29604,10 +30339,10 @@ index 0000000..9efcbda
 +}
 diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
 new file mode 100644
-index 0000000..5b1ae6c
+index 0000000..4f13457
 --- /dev/null
 +++ b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-@@ -0,0 +1,1022 @@
+@@ -0,0 +1,1085 @@
 +package com.music.bitchord.ui.remote
 +
 +import android.app.Application
@@ -29620,6 +30355,7 @@ index 0000000..5b1ae6c
 +import androidx.activity.ComponentActivity
 +import androidx.activity.compose.setContent
 +import androidx.compose.animation.AnimatedContent
++import androidx.compose.foundation.ScrollState
 +import androidx.compose.foundation.clickable
 +import androidx.compose.foundation.layout.Box
 +import androidx.compose.foundation.layout.Column
@@ -29729,6 +30465,8 @@ index 0000000..5b1ae6c
 +class RemoteFocusTest {
 +    private var focused = ""
 +    private var page by mutableStateOf("home")
++    private val words = ScrollState(0)
++    private var section by mutableStateOf<SettingsCategory?>(null)
 +    private var tab by mutableStateOf(0)
 +    private var menu by mutableStateOf(false)
 +    private var held by mutableStateOf<HeldItem?>(null)
@@ -29779,6 +30517,8 @@ index 0000000..5b1ae6c
 +        aTabMovesUnderItsArrow(activity)
 +        aPinTakenOffHomeLeavesTheRemoteOnTheShelf(activity)
 +        ShadowChoreographer.setPaused(false)
++        wordsUnderTheLastButtonAreShown()
++        everySettingHasItsPage(activity)
 +        turningAutomixOnStaysOnAutomix(activity)
 +        theQuizStartsOnSkipAndGoesByAnswers(activity)
 +        holdingOkOnASongStaysOnTheSong()
@@ -30054,6 +30794,58 @@ index 0000000..5b1ae6c
 +        pinned = null
 +    }
 +
++    /** Every row of the page, from top to bottom, with the remote. */
++    private fun walk(activity: ComponentActivity): List<String> {
++        fun until(key: Int) = buildList {
++            while (size < 60) {
++                val now = texts(activity)
++                if (!RemoteControl.pageFocused || now == lastOrNull()) break
++                add(now)
++                press(key)
++            }
++        }
++        intoThePage()
++        val up = until(UP)
++        intoThePage()
++        for (n in up) if (texts(activity) != up.last() && RemoteControl.pageFocused) press(UP)
++        if (!RemoteControl.pageFocused) press(DOWN)
++        return until(DOWN)
++    }
++
++    /** As on the iPhone; and a setting that a new official version brings has to be given its place. */
++    private fun everySettingHasItsPage(activity: ComponentActivity) {
++        val pages = SettingsCategory.entries.filter { it.offered }
++        for (open in listOf(null) + pages) {
++            page = "home"
++            settle(800)
++            section = open
++            page = "settings-pages"
++            settle(800)
++            val rows = walk(activity)
++            val named = open?.run { cards.flatMap { it.rows.toList() } }
++                ?: (listOf(R.string.account_integrations, R.string.listen_together, R.string.connect_to_pc) + (pages - SettingsCategory.ADVANCED).map { it.title } + R.string.app_language + R.string.advanced_options)
++            assertEquals("$open", true, rows.size > 1)
++            assertEquals("$open", named.map(activity::getString).filter { it in rows }, rows.filter { row -> named.any { activity.getString(it) == row } })
++            // What the remote is on in these rows isn't their title.
++            val inside = setOf("field", "ai_accounts_title", "Redo the listening quiz", "Automatic", "System", "Default")
++            assertEquals("$open", emptyList<String>(), rows.filterNot { row -> row in inside || row.startsWith("?") || named.any { activity.getString(it) == row } })
++        }
++    }
++
++    /** Words under the last button, behind the bars: down shows them, and only then leaves. */
++    private fun wordsUnderTheLastButtonAreShown() {
++        page = "words"
++        settle()
++        intoThePage()
++        assertEquals("only-button", focused)
++        assertEquals(0, words.value)
++        press(DOWN)
++        settle(800)
++        assertEquals("only-button", focused)
++        assertEquals(words.maxValue, words.value)
++        assertEquals("mini", press(DOWN))
++    }
++
 +    /** On, it takes the crossfade row above it away. */
 +    private fun turningAutomixOnStaysOnAutomix(activity: ComponentActivity) {
 +        page = "playback"
@@ -30307,7 +31099,12 @@ index 0000000..5b1ae6c
 +                                Box(Modifier.stop("loaded").clickable {}.size(120.dp, 30.dp))
 +                            }
 +                        }
-+                        "playback" -> Playback()
++                        "words" -> Column(Modifier.fillMaxSize().remoteWhole(words)) {
++                            Box(Modifier.stop("only-button").clickable {}.fillMaxWidth().height(300.dp))
++                            Spacer(Modifier.height(400.dp))
++                        }
++                        "settings-pages" -> RealSettings(section) { section = it }
++                        "playback" -> RealSettings(SettingsCategory.PLAYBACK)
 +                        "layout" -> TabLayoutScreen(UiState.Loading, PaddingValues(top = 80.dp, bottom = 200.dp))
 +                        "pins" -> HomeScreen(
 +                            state = UiState.Success(listOf(HomeShelf("Songs", List(9) { ShelfItem("Song ${it + 1}", "", null, "s$it", null) }))),
@@ -30434,7 +31231,7 @@ index 0000000..5b1ae6c
 +
 +    /** The real one. */
 +    @Composable
-+    private fun Playback() = SettingsScreen(
++    private fun RealSettings(section: SettingsCategory?, onOpen: (SettingsCategory) -> Unit = {}) = SettingsScreen(
 +        windowWidth = 960.dp,
 +        signedIn = false,
 +        account = null,
@@ -30459,7 +31256,8 @@ index 0000000..5b1ae6c
 +        onConfirmBitPerfect = {},
 +        onConfirmFixedVolume = {},
 +        contentPadding = PaddingValues(top = 80.dp, bottom = 200.dp),
-+        section = SettingsCategory.PLAYBACK,
++        section = section,
++        onOpenSection = onOpen,
 +    )
 +
 +    /** Its field is in the bar above, and with nothing typed the list under its sources is empty. */

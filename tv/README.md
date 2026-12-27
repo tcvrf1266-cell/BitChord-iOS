@@ -59,3 +59,7 @@ answer is certain; the picture then follows YouTube's clock (`HeardApart`), and 
 
 Put its commit in `upstream.txt`, run `prepare.sh`, fix the patch that no longer applies, and write
 it again with `git diff`. New texts stay in English until they are added to `TvItalian.kt`.
+
+The phone's Settings keep their rows where the official app writes them, in `SettingsSheet.kt`; which page and
+card each one is shown on is decided in `SettingsPages.kt`, as on the iPhone. A row that a new version brings
+lands at the foot of the page its group belongs to until it is given a place there, and `RemoteFocusTest` says so.
