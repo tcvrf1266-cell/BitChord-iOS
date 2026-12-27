@@ -69,6 +69,19 @@ final class AppRouter {
         paths[selectedTab, default: []].append(route)
     }
 
+    /// Shows a playlist chosen beside the pages (PlaylistSidebar), in place of the playlist or the
+    /// settings on screen: going down the list one by one shouldn't pile pages up.
+    func showPlaylist(_ route: AppRoute) {
+        var path = self.path(for: selectedTab)
+        guard path.last?.page != route.page else { return }
+        if let settings = path.firstIndex(where: \.isSettings) { path.removeSubrange(settings...) }
+        switch path.last {
+        case .playlist, .spotifyPlaylist: path.removeLast()
+        default: break
+        }
+        setPath(path + [route], for: selectedTab)
+    }
+
     /// Pushes `route` on `tab`, switching to it.
     func open(_ route: AppRoute, in tab: AppTab) {
         selectedTab = tab

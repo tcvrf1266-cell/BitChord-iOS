@@ -93,6 +93,21 @@ final class TabNavigationTests: XCTestCase {
         XCTAssertEqual(router.path(for: .home), [.settings], "other tabs keep their place")
     }
 
+    /// The playlists beside the pages of an iPad: one takes the other's place, over whatever page
+    /// was there before them.
+    func testAPlaylistFromTheSidebarTakesTheOtherPlaylistsPlace() {
+        let router = AppRouter()
+        router.open(.history)
+        router.showPlaylist(.playlist(browseId: "VLPLone", seed: nil))
+        router.showPlaylist(.playlist(browseId: "VLPLtwo", seed: nil))
+        router.showPlaylist(.playlist(browseId: "VLPLtwo", seed: BrowseItem(browseId: "VLPLtwo", title: "Two", subtitle: "", thumbnailUrl: nil, type: .playlist)))
+        XCTAssertEqual(router.path(for: .home), [.history, .playlist(browseId: "VLPLtwo", seed: nil)])
+
+        router.setPath([.settings, .settingsPage(.theme)], for: .home)
+        router.showPlaylist(.playlist(browseId: "VLPLone", seed: nil))
+        XCTAssertEqual(router.path(for: .home), [.playlist(browseId: "VLPLone", seed: nil)], "Settings hides the bar's items: it is left")
+    }
+
     func testTheSearchTabAsksForFocusEveryTimeItIsTapped() {
         let router = AppRouter()
         let before = router.searchFocusRequest

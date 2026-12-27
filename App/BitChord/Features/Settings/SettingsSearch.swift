@@ -65,7 +65,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // Queue
     case playNextOnSwipe, dontRepeatSongs, queueNoDuplicates, shuffleLibraryWhenEmpty
     // Theme & colours
-    case theme, pureBlack, pureBlackPlayer, accentPalette, tabLayout, reduceAnimation, reduceDynamicBlur, appIcon
+    case theme, pureBlack, pureBlackPlayer, accentPalette, tabLayout, playlistSidebar, reduceAnimation, reduceDynamicBlur, appIcon
     // Player
     case playerTheme, fullScreenCoverArt, artworkGlow, tintedMiniPlayer, showTotalDuration, hideVolumeBar, hideSongStatus, showQueueHistory
     // Covers & lyrics
@@ -128,6 +128,8 @@ struct SettingsVisibility: Hashable {
     var connectDevices = false
     /// The settings-only sync steps aside while the whole profile is shared.
     var settingsSync = true
+    /// The playlists beside the pages: an iPad's.
+    var playlistSidebar = false
 }
 
 /// The Settings screen's rows, grouped and filtered.
@@ -157,6 +159,7 @@ enum SettingsCatalog {
         .spatialAudio: ["surround", "ampio", "cuffie", "stereo"],
         .equalizer: ["bassi", "alti", "acuti", "medi", "toni", "suono", "cuffie", "preimpostazione"],
         .theme: ["scuro", "chiaro", "notte", "aspetto"],
+        .playlistSidebar: ["barra", "laterale", "sinistra", "elenco"],
         .tabLayout: ["barra", "menu", "libreria", "radio", "sposta", "nascondi"],
         .reduceAnimation: ["movimento", "fluido", "transizioni"],
         .reduceDynamicBlur: ["trasparenza", "vetro", "prestazioni", "leggibile"],
@@ -249,6 +252,11 @@ enum SettingsCatalog {
         }
         theme += [
             row(.tabLayout, L10n.layoutTitle, "tabs", "tab bar", "sections", "order", "reorder", "schede", "sezioni", "ordine", "home", "library"),
+        ]
+        if v.playlistSidebar {
+            theme.append(row(.playlistSidebar, L10n.playlistSidebar, "sidebar", "ipad", "playlist", "barra", "laterale"))
+        }
+        theme += [
             row(.accentPalette, L10n.colorPalette, "colour", "color", "palette", "accent", "apple music", "spotify", "tidal", "claude", "colore", "tema"),
             row(.reduceAnimation, L10n.reduceAnimation, "motion"),
             row(.reduceDynamicBlur, L10n.reduceDynamicBlur, "blur", "performance"),

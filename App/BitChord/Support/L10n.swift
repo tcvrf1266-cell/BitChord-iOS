@@ -4027,4 +4027,8 @@ enum L10n {
     static var selectSongs: String { tr("select_songs") }
     /// Remove %1$@ from this playlist?
     static func removeSelectionConfirm(_ a1: String) -> String { String(format: tr("remove_selection_confirm"), locale: LanguageBundle.locale, a1) }
+    /// Playlists at the side
+    static var playlistSidebar: String { tr("playlist_sidebar") }
+    /// Always in view, to the left of every page
+    static var playlistSidebarSubtitle: String { tr("playlist_sidebar_subtitle") }
 }

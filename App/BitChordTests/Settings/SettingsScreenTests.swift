@@ -44,7 +44,8 @@ final class SettingsSearchTests: XCTestCase {
 
     /// Every setting is on exactly one page or on the first screen, and every page is reached from there.
     func testTheFirstScreenLeadsToEverySetting() {
-        let all = SettingsVisibility(automix: true, pureBlack: true, karaokeModel: true, profileSync: true, connectDevices: true)
+        let all = SettingsVisibility(automix: true, pureBlack: true, karaokeModel: true, profileSync: true, connectDevices: true,
+                                     playlistSidebar: true)
         let groups = SettingsCatalog.allGroups(visibility: all)
         XCTAssertEqual(Set(ids(groups)).count, ids(groups).count, "a row listed twice")
         let entries = SettingsCatalog.rootSections.flatMap(\.entries)
@@ -181,6 +182,7 @@ final class SettingsThemeTests: XCTestCase {
     func testTheThemePageCarriesTheThemeSwitches() {
         let theme = SettingsCatalog.groups(on: .theme, visibility: .init()).flatMap(\.rows).map(\.id)
         XCTAssertEqual(theme, [.theme, .pureBlack, .tabLayout, .accentPalette, .reduceAnimation, .reduceDynamicBlur, .appIcon])
+        XCTAssertTrue(SettingsCatalog.groups(on: .theme, visibility: .init(playlistSidebar: true)).flatMap(\.rows).map(\.id).contains(.playlistSidebar))
     }
 
     func testTheScreenRendersInDarkAndLight() {

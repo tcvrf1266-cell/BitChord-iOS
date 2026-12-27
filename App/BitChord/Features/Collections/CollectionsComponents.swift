@@ -185,11 +185,12 @@ private struct LibraryCover: View {
 struct LibraryShelfRow: View {
     let item: ShelfItem
     var isPinned = false
+    var artSize: CGFloat = 56
 
     var body: some View {
         HStack(spacing: 12) {
             LibraryCover(item: item)
-                .frame(width: 56, height: 56)
+                .frame(width: artSize, height: artSize)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
