@@ -2449,7 +2449,8 @@ final class StartRaceWiringTests: XCTestCase {
         let search = SourceUpgradeSearch(resolver: resolver, registry: registry, request: { .playback(.lossless) })
         let upgrades = QualityUpgradeController(
             upgrade: QualityUpgrade(search: search, requestForNow: { .playback(.lossless) }, streamChoice: StreamChoice(), nerdStats: stats),
-            search: search, nerdStats: stats, settings: harness.settings, isPinned: { _ in false }, minRemaining: 0
+            search: search, nerdStats: stats, settings: harness.settings, isPinned: { _ in false }, minRemaining: 0,
+            align: { _, _ in .inStep }
         )
         harness.player.qualityUpgrades = upgrades
 
