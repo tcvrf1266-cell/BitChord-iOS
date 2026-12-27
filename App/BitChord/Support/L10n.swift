@@ -2909,6 +2909,8 @@ enum L10n {
     static var addonStateDown: String { tr("addon_state_down") }
     /// Finds songs, but their files don’t open
     static var addonStateFilesRefused: String { tr("addon_state_files_refused") }
+    /// Working, but some files don’t open
+    static var addonStateSomeFilesRefused: String { tr("addon_state_some_files_refused") }
     /// This address doesn’t work
     static var addonStateRefused: String { tr("addon_state_refused") }
     /// %1$s of %2$s requests left today
@@ -2925,6 +2927,10 @@ enum L10n {
     static func addonLimitLineUntil(_ a1: String, _ a2: String) -> String { String(format: tr("addon_limit_line_until"), locale: LanguageBundle.locale, a1, a2) }
     /// Your add-ons have reached their request limit, so they can’t look for a better copy of this song right now. Their status is in Settings, under Sources.
     static var addonLimitExplained: String { tr("addon_limit_explained") }
+    /// %1$s has it in %2$s, but it doesn’t open
+    static func addonFileRefusedLine(_ a1: String, _ a2: String) -> String { String(format: tr("addon_file_refused_line"), locale: LanguageBundle.locale, a1, a2) }
+    /// The add-on found this song, but the server that keeps the file refused it. It isn’t your connection or the app. BitChord asks again the next time you play it.
+    static var addonFileRefusedExplained: String { tr("addon_file_refused_explained") }
     /// Play on your other devices
     static var connectDevices: String { tr("connect_devices") }
     /// Pick your TV, computer or iPad as the one that plays, and control it from here

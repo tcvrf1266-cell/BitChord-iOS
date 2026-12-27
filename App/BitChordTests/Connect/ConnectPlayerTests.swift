@@ -103,6 +103,34 @@ final class ConnectPlayerTests: XCTestCase {
         XCTAssertTrue(here.view.allSubviews.contains { $0 is MPVolumeView })
     }
 
+    func testOnlyTheDeviceJustPickedAsksOverThePlayer() {
+        var picks = ConnectPicks()
+        let waiting: Set<String> = ["tv", "pc"]
+        XCTAssertNil(picks.asking(waiting.contains), "a device that asks and wasn't picked stays quiet")
+        picks.last = "mac"
+        XCTAssertNil(picks.asking(waiting.contains), "nothing to ask about it")
+        picks.last = "pc"
+        XCTAssertEqual(picks.asking(waiting.contains), "pc")
+        picks.asked.insert("pc")
+        XCTAssertNil(picks.asking(waiting.contains), "put off once, it isn't asked over again")
+        picks.last = "tv"
+        XCTAssertEqual(picks.asking(waiting.contains), "tv")
+    }
+
+    func testTheProfileIsAskedAboutBeforeTheSources() {
+        func device(_ id: String, platform: String = "windows", standing: ConnectHub.Device.Standing = .connected,
+                    sources: Bool? = nil, profile: Bool? = nil, asks: Bool = false) -> ConnectHub.Device {
+            .init(id: id, name: id, platform: platform, form: "", standing: standing, sharesSources: sources,
+                  sharesProfile: profile, asksForProfile: asks)
+        }
+        let pc = device("pc"), tv = device("tv", platform: "android", asks: true)
+        XCTAssertEqual(DeviceConnect.question([pc, tv], hasSources: true), .profile(tv))
+        XCTAssertEqual(DeviceConnect.question([pc], hasSources: true), .sources(pc))
+        XCTAssertNil(DeviceConnect.question([pc], hasSources: false), "no sources to share")
+        XCTAssertNil(DeviceConnect.question([device("a", sources: false), device("b", profile: true), device("c", platform: "ios"),
+                                             device("d", standing: .nearby)], hasSources: true))
+    }
+
     private func outputs() -> some View {
         AudioOutputSheet(accountName: nil, makePipeline: {
             AudioPipeline.build(stats: nil, output: AudioOutputStatus.Snapshot(), dsp: AudioPipeline.DSPSettings())
