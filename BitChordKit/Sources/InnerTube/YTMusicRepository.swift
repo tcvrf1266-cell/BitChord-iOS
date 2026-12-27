@@ -120,6 +120,11 @@ public final class YTMusicRepository: Sendable {
         try await call("history") { try await self.fetchHistory() }
     }
 
+    /// The same history with its days, for the History page.
+    public func historyDays() async throws -> [HistoryDay] {
+        try await call("history") { InnerTubeParser.parseHistory(try await self.client.browse(Self.historyBrowseId)) }
+    }
+
     /// Account listening history for the Recents feed (CarPlay's browse tree); empty signed out.
     public func recents() async throws -> [Song] {
         try await call("recents") {

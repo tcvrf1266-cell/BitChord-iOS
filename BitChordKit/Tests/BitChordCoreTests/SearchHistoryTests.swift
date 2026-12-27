@@ -4,6 +4,17 @@ import BitChordTestSupport
 
 @MainActor
 final class SearchHistoryTests: XCTestCase {
+    func testAClearedListCanBePutBackUnderWhatCameSince() {
+        let history = SearchHistory(defaults: makeEphemeralDefaults())
+        for word in ["one", "two", "three"] { history.record(entity(word)) }
+        let before = history.recent
+        history.clear()
+        XCTAssertTrue(history.recent.isEmpty)
+        history.record(entity("Two"))
+        history.restore(before)
+        XCTAssertEqual(history.recent.map(\.id), ["Two", "three", "one"])
+    }
+
     private func entity(_ id: String, _ type: SearchHistoryEntity.EntityType = .track, at timestamp: Int64 = 1) -> SearchHistoryEntity {
         SearchHistoryEntity(id: id, title: "Title \(id)", subtitle: "Song • Artist", artworkUrl: nil, entityType: type, timestamp: timestamp)
     }
