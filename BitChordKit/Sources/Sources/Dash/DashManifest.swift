@@ -144,6 +144,11 @@ public struct DashManifest: Sendable {
             // SegmentBase, or nothing at all: the representation is one file at its BaseURL.
             track.singleFileURL = base
         }
+        // The lengths are the manifest's own too, and the playlist rounds them to whole seconds:
+        // one that isn't a number, or is longer than a week, is refused rather than trapped on.
+        guard track.segments.allSatisfy({ (0...604_800).contains($0.duration) }) else {
+            throw DashManifestError.unsupported("segment duration out of range")
+        }
         return track
     }
 
@@ -336,7 +341,8 @@ public struct DashManifest: Sendable {
 
     private static func byteRange(_ text: String) -> ClosedRange<Int64>? {
         let parts = text.split(separator: "-")
-        guard parts.count == 2, let start = Int64(parts[0]), let end = Int64(parts[1]), end >= start else { return nil }
+        guard parts.count == 2, let start = Int64(parts[0]), let end = Int64(parts[1]),
+              end >= start, start >= 0, end < Int64.max else { return nil }
         return start...end
     }
 

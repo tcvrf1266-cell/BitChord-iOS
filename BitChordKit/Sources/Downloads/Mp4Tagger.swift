@@ -121,10 +121,11 @@ public enum Mp4Tagger {
             }
         }
 
-        // Absolute offsets at or past the end of the replaced region move with it.
+        // Absolute offsets at or past the end of the replaced region move with it. One past the end
+        // of the file points at nothing, and is left as it is.
         let threshold = UInt64(replaceEnd)
         func shifted(_ value: UInt64) -> UInt64 {
-            value >= threshold ? UInt64(Int64(value) + Int64(delta)) : value
+            value >= threshold && value <= UInt64(bytes.count) ? UInt64(Int64(value) + Int64(delta)) : value
         }
 
         var offsetBoxes: [BoxRef] = []

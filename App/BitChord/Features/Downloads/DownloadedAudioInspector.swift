@@ -61,10 +61,6 @@ enum DownloadedQualityTier: String, CaseIterable, Identifiable, Hashable, Sendab
         case .unknown: return 5
         }
     }
-
-    var isLosslessOrImmersive: Bool {
-        self == .hiResLossless || self == .lossless || self == .dolbyAtmos
-    }
 }
 
 /// Measured and fallback technical audio properties for a saved or local track.

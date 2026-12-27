@@ -5,6 +5,12 @@ import SwiftUI
 import XCTest
 @testable import BitChord
 
+/// Where the player was (0 on the mini player, 1 open) as its cover was told to go.
+@MainActor
+private final class CoverGone {
+    var fraction: CGFloat?
+}
+
 /// PORTING.md 2.3 "Now Playing screen" — done: the user can scrub, skip, and open the lyrics and
 /// queue panels.
 @MainActor
@@ -291,8 +297,8 @@ final class NowPlayingScreenTests: XCTestCase {
     /// Closing is one motion: the player carries on down off the window with the tabs showing
     /// above it, and only then does the cover go, with no slide of its own. It used to be handed to
     /// UIKit's dismiss slide, which started over from the cover's own frame on a curve of its own,
-    /// wherever the finger had left the player. A drag can't be sent from a test; the handle's
-    /// close button runs the same `close()` a released drag does, from an offset of 0.
+    /// wherever the finger had left the player. A drag can't be sent from a test: the player is
+    /// held where one would have left it, and the handle's close button runs the same `close()`.
     func testClosingCarriesThePlayerOffTheWindowBeforeTheCoverGoesWithoutASlideOfItsOwn() async throws {
         await enableAccessibilityTree()
         let harness = PlayerHarness(test: self)
@@ -307,12 +313,27 @@ final class NowPlayingScreenTests: XCTestCase {
         let handle = try await openPlayersHandle(host: host, router: app.router)
         let rest = handle.accessibilityFrame.minY
 
+        // Read as the cover is told to go, not off the last frame sampled before it: a loaded runner
+        // skips frames, and the last one it saw could be anywhere on the way down.
+        let dock = app.router.nowPlaying
+        let gone = CoverGone()
+        withObservationTracking { _ = dock.isPresented } onChange: {
+            MainActor.assumeIsolated { gone.fraction = dock.fraction }
+        }
+
+        // Halfway down under the finger. Above the player: the tabs, under a scrim that has thinned,
+        // not the player's dark floor.
+        dock.hold(offset: window.bounds.height / 2)
+        await waitUntil("the player follows the finger") { handle.accessibilityFrame.minY > window.bounds.height / 3 }
+        await waitUntil("the tabs show above the player as it leaves") {
+            self.windowFrame(window, "np-close-midway").brightness(at: CGPoint(x: 20, y: 30)) > 0.6
+        }
+
         XCTAssertTrue(handle.accessibilityActivate())
         var coverSlid: CGFloat = 0
         var animatedDismissal = false
-        var lastWhileUp = rest
+        var lastWhileUp = handle.accessibilityFrame.minY
         var movedBackUp = false
-        var midway: UIImage?
         let deadline = Date().addingTimeInterval(3)
         while let cover = host.presentedViewController, Date() < deadline {
             coverSlid = max(coverSlid, abs(cover.view.layer.presentation()?.frame.minY ?? 0))
@@ -321,9 +342,6 @@ final class NowPlayingScreenTests: XCTestCase {
             if app.router.nowPlaying.isPresented {
                 if top < lastWhileUp - 0.5 { movedBackUp = true }
                 lastWhileUp = top
-                if midway == nil, top > window.bounds.height / 3 {
-                    midway = windowFrame(window, "np-close-midway")
-                }
             }
             try await Task.sleep(for: .milliseconds(8))
         }
@@ -332,11 +350,8 @@ final class NowPlayingScreenTests: XCTestCase {
         XCTAssertFalse(app.router.nowPlaying.isPresented)
         XCTAssertEqual(coverSlid, 0, accuracy: 0.5, "the cover slid on its own instead of the player carrying on")
         XCTAssertFalse(animatedDismissal, "the cover went with an animation of its own")
-        XCTAssertGreaterThanOrEqual(lastWhileUp - rest, window.bounds.height - 1, "the cover went while the player was still on the window")
+        XCTAssertEqual(gone.fraction, 0, "the cover went while the player was still on the window")
         XCTAssertFalse(movedBackUp, "the player moved back up on its way off")
-        let frame = try XCTUnwrap(midway, "the player never got a third of the way down while it was up")
-        // Above the player: the tabs, under a scrim that has thinned, not the player's dark floor.
-        XCTAssertGreaterThan(frame.brightness(at: CGPoint(x: 20, y: 30)), 0.6, "the tabs don't show above the player as it leaves")
         windowFrame(window, "np-close-after")
 
         // Reopened, the player is back at rest under the finger, not where the last one left off.

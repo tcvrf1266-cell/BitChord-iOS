@@ -163,7 +163,7 @@ final class AppleCatalogueProviderTests: XCTestCase {
             request.url?.host == "lrc.red" ? .ok(ttml) : .ok(search)
         }
         let bini = BiniLyricsProvider(session: session)
-        let request = LyricsProviderRequest(videoId: "4D7u5KF7SP8", title: "Get Lucky", artist: "Daft Punk", durationMs: 248_000)
+        let request = LyricsProviderRequest(videoId: "4D7u5KF7SP8", title: "Get Lucky (Radio Edit)", artist: "Daft Punk", durationMs: 248_000)
         let isrc = try await bini.identify(request)
         XCTAssertEqual(isrc, "USQX91300809")
         var withISRC = request

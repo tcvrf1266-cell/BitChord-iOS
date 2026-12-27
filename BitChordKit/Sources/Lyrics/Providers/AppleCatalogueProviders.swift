@@ -141,7 +141,7 @@ public final class BiniLyricsProvider: LyricsProvider, LyricsRecordingIdentifier
                 trackName: row["track_name"]?.content,
                 artistName: row["artist_name"]?.content,
                 albumName: row["album_name"]?.content,
-                duration: row["duration"]?.content.flatMap(Double.init).map { Int($0.rounded()) },
+                duration: row["duration"]?.content.flatMap(Double.init).map { kLong($0.rounded()) },
                 isrc: row["isrc"]?.content,
                 timingType: row["timing_type"]?.content,
                 lyricsURL: row["lyricsUrl"]?.content

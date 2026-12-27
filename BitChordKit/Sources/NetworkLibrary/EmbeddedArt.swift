@@ -238,7 +238,8 @@ public enum EmbeddedArt {
 
     /// A PICTURE block body: metadata, then the image at a known extent.
     static func flacPicture(_ reader: Reader, at: Int64, length: Int) -> Picture? {
-        let head = [UInt8](reader.read(offset: at, length: min(length, 64)))
+        // Enough for the description too: past it, the image itself is read at its own place.
+        let head = [UInt8](reader.read(offset: at, length: min(length, 4096)))
         guard head.count >= 8 else { return nil }
         var pos = 0
         func u32at() -> Int {

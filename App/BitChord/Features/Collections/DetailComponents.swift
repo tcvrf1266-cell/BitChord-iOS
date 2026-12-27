@@ -9,7 +9,6 @@ import Theming
 
 extension ArtworkPalette {
     var backgroundColor: Color { background.color }
-    var washColor: Color { wash.color }
     var accentColor: Color { accent.color }
     var onBackgroundColor: Color { onBackground.color }
     var onBackgroundVariantColor: Color { onBackgroundVariant.color }
