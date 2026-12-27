@@ -181,8 +181,9 @@ public enum TrackMatcher {
         // can name the take instead of the row: a plain title on "(Karaoke Version)" is the karaoke,
         // and one on "Kalyani (Remix)" completes a request for the remix, never the other way round,
         // because "Party Mix 2024" says nothing about the song.
-        let albumMarks = Set(candidate.albumName?.nonBlank.map { parseTitle($0).versions } ?? [])
-        let takes = Set(got.versions).union(albumMarks.intersection(noVocalTakes)).union(albumMarks.intersection(wanted.versions))
+        let album = candidate.albumName?.nonBlank ?? ""
+        let albumMarks = Set(parseTitle(album).versions).subtracting(noVocalTakes)
+        let takes = Set(got.versions).union(albumMarks.intersection(wanted.versions)).union(noVocalAlbum(album))
         guard Set(wanted.versions) == takes, wanted.languages == got.languages else { return nil }
 
         let creditedArtist = artistScore(target.artist, candidate.artist)
@@ -369,6 +370,27 @@ public enum TrackMatcher {
         return TitleParts(words: words, core: foldLatin(words.joined()), versions: versions.sorted(),
                           languages: Set(languages.map(\.code)), languageWords: languages.first?.word ?? [], context: context,
                           scriptHalves: scriptHalves)
+    }
+
+    /// The missing voice or band an album declares for all its rows: "(Karaoke Version)", "[Instrumental]".
+    /// Nothing for "Album + Instrumental" or "(Instrumental & Vocal)", which hold the sung one as well.
+    private static func noVocalAlbum(_ album: String) -> Set<String> {
+        var text = album.lowercased().replacingOccurrences(of: "&", with: " and ")
+        var segments: [String] = []
+        for _ in 0..<bracketPasses {
+            for match in bracketed.regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                if let inner = Range(match.range(at: 1), in: text) { segments.append(String(text[inner])) }
+            }
+            text = bracketed.replacing(in: text, with: " ")
+        }
+        segments += dash.split(text).dropFirst()
+        return segments.reduce(into: []) { takes, segment in
+            let words = wordSplit.split(segment).map(alnum).filter { !$0.isEmpty }
+            guard !segment.contains(where: { "+/,".contains($0) }), !words.contains(where: albumJoiningWords.contains) else { return }
+            let named = zip(words, words.dropFirst()).contains { noVocalTakes.contains($0) && albumTakeLabels.contains($1) }
+            guard named || words.allSatisfy({ noVocalTakes.contains($0) || albumTakeLabels.contains($0) }) else { return }
+            takes.formUnion(noVocalTakes.intersection(words))
+        }
     }
 
     /// The language a dropped segment names, when naming one is all it does: `Spanish Version`,
@@ -616,7 +638,7 @@ public enum TrackMatcher {
     private static let dash = Pattern(#"[\s　]+[-–—|－]+[\s　]+"#)
     private static let featuring = Pattern(#"\b(feat|ft|featuring|with)\b.*"#)
     private static let brazilianFeaturing =
-        Pattern(#"\bpart\.\s+(?!(?:\d|[ivx]+\b))[^)\]]*[)\]]?|\bpart\s+(?:esp\.?|especial)\b[^)\]]*[)\]]?"#)
+        Pattern(#"[(\[]\s*part(?:\.\s+(?!(?:\d|(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|dez|dos|cuatro|siete|ocho|nueve|diez)\b|[a-z]\s*(?:$|[()\[\]–—|-])))|\s+(?:esp\.?|especial)\b)(?:(?!\s[-–—|]+\s)[^()\[\]])*[)\]]?|\bpart(?:\.\s+(?!(?:\d|(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|dez|dos|cuatro|siete|ocho|nueve|diez)\b|[a-z]\s*(?:$|[()\[\]–—|-])))|\s+(?:esp\.?|especial)\b)(?:(?!\s[-–—|]+\s)[^()\[\]])*"#)
     private static let wordSplit = Pattern(#"[\s　.·]+"#)
     private static let artistSeparators =
         Pattern(#"\s*(?:[,&/;·|]|\band\b|\bx\b|\bvs\.?\b|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b)\s*"#)
@@ -687,7 +709,17 @@ public enum TrackMatcher {
         "instrumental", "karaoke", "acapella", "acappella", "remix", "rmx", "nightcore",
     ]
 
-    /// Takes with the voice, or the band, missing: an album that names one says so of all its rows.
+    /// What an album adds to a take that is all of it: "Karaoke Version", "Instrumental Edition".
+    private static let albumTakeLabels: Set<String> = [
+        "version", "versions", "ver", "versione", "edition", "album", "track", "tracks", "only", "mix", "the",
+    ]
+
+    /// What an album says when a take is only a part of it: "with Instrumental".
+    private static let albumJoiningWords: Set<String> = [
+        "and", "with", "plus", "incl", "include", "includes", "including", "bonus", "e", "y", "con", "com",
+    ]
+
+    /// Takes with the voice, or the band, missing.
     private static let noVocalTakes: Set<String> = [
         "instrumental", "karaoke", "acapella", "acappella", "backing", "stems", "stem",
     ]

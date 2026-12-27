@@ -1,5 +1,5 @@
 diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/sources/TrackMatcher.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/sources/TrackMatcher.kt
-index 94674fd..455590f 100644
+index 94674fd..4636328 100644
 --- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/sources/TrackMatcher.kt
 +++ b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/sources/TrackMatcher.kt
 @@ -102,7 +102,7 @@ object TrackMatcher {
@@ -44,9 +44,23 @@ index 94674fd..455590f 100644
          }
          if (!isTitleMatch) return null
          // Direction matters both ways round: asking for the album cut must not
-@@ -242,6 +242,8 @@ object TrackMatcher {
-         val effectiveVersions = got.versions + (albumMarks intersect NOVOCAL_TAKES) +
-             (albumMarks intersect wanted.versions)
+@@ -230,7 +230,7 @@ object TrackMatcher {
+         // in two kinds. A wanted take found on the album completes the row
+         // (Tidal's "KALYANI" + "KALYANI (Remix)"), but only ever in that
+         // direction. The no-vocal takes are bidirectional instead: a row from
+-        // an "INSTRUMENTAL EDITION" album *is* the instrumental even when its
++        // an "INSTRUMENTAL EDITION" album ([noVocalAlbum]) *is* the instrumental even when its
+         // title says nothing, so it must neither stand in for the vocal nor be
+         // refused its own instrumental request. Anything else on an album
+         // ("Party Mix 2024", "Deluxe Version") is compilation naming and is
+@@ -239,9 +239,11 @@ object TrackMatcher {
+         // rest of an album name ("Song (Remixes)", "MTV Unplugged") describes
+         // the release, and adding it would refuse the right row.
+         val albumMarks = albumVersionMarkers(candidate.albumName)
+-        val effectiveVersions = got.versions + (albumMarks intersect NOVOCAL_TAKES) +
+-            (albumMarks intersect wanted.versions)
++        val effectiveVersions = got.versions + noVocalAlbum(candidate.albumName) +
++            ((albumMarks intersect wanted.versions) - NOVOCAL_TAKES)
          if (wanted.versions != effectiveVersions) return null
 +        // One song sung in two languages shares title, artist, album and length.
 +        if (wanted.languages != got.languages) return null
@@ -124,7 +138,55 @@ index 94674fd..455590f 100644
      /**
       * Files one dropped segment under [versions] or [context].
       *
-@@ -963,6 +988,26 @@ object TrackMatcher {
+@@ -796,6 +821,32 @@ object TrackMatcher {
+     internal fun albumVersionMarkers(album: String?): Set<String> =
+         if (album.isNullOrBlank()) emptySet() else parseTitle(album).versions
+ 
++    /**
++     * The missing voice or band an album declares for all its rows:
++     * `(Karaoke Version)`, `[Instrumental]`. Nothing for `Album + Instrumental`
++     * or `(Instrumental & Vocal)`, which hold the sung one as well.
++     */
++    private fun noVocalAlbum(album: String?): Set<String> {
++        var text = normalize(album.orEmpty())
++        val segments = mutableListOf<String>()
++        repeat(BRACKET_PASSES) {
++            text = BRACKETED.replace(text) { match ->
++                segments += match.groupValues[1]
++                " "
++            }
++        }
++        segments += text.split(DASH).drop(1)
++        return segments.flatMapTo(mutableSetOf()) { segment ->
++            val words = segment.split(WORD_SPLIT).map { it.replace(NON_ALNUM, "") }.filter { it.isNotEmpty() }
++            val named = words.zipWithNext().any { (take, label) -> take in NOVOCAL_TAKES && label in ALBUM_TAKE_LABELS }
++            when {
++                segment.any { it in "+/," } || words.any { it in ALBUM_JOINING_WORDS } -> emptyList()
++                named || words.all { it in NOVOCAL_TAKES || it in ALBUM_TAKE_LABELS } -> words.filter { it in NOVOCAL_TAKES }
++                else -> emptyList()
++            }
++        }
++    }
++
+     /** Punctuation, spacing and a trailing edition label are catalogue formatting, not release identity. */
+     private fun albumKey(value: String?): String? {
+         var text = normalize(value.orEmpty()).trim()
+@@ -888,10 +939,12 @@ object TrackMatcher {
+      * dotted form and an explicit `part esp.` count: an undotted `part` is
+      * English often enough ("Part of Me") to empty a real title. A numeral or
+      * roman numeral after the marker is still the title ("Part. 2", "Part II"),
+-     * and `parte` is a different word.
++     * and `parte` is a different word. So are a number word and a lone letter
++     * ("Part. One", "Part. B"). The credit ends at a bracket or a spaced dash:
++     * what follows ("- Live") is the title's again.
+      */
+     private val PT_BR_FEATURING = Regex(
+-        """\bpart\.\s+(?!(?:\d|[ivx]+\b))[^)\]]*[)\]]?|\bpart\s+(?:esp\.?|especial)\b[^)\]]*[)\]]?""",
++        """[(\[]\s*part(?:\.\s+(?!(?:\d|(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|dez|dos|cuatro|siete|ocho|nueve|diez)\b|[a-z]\s*(?:$|[()\[\]–—|-])))|\s+(?:esp\.?|especial)\b)(?:(?!\s[-–—|]+\s)[^()\[\]])*[)\]]?|\bpart(?:\.\s+(?!(?:\d|(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|dez|dos|cuatro|siete|ocho|nueve|diez)\b|[a-z]\s*(?:$|[()\[\]–—|-])))|\s+(?:esp\.?|especial)\b)(?:(?!\s[-–—|]+\s)[^()\[\]])*""",
+         RegexOption.IGNORE_CASE,
+     )
+     /** `~` and the wave dash `〜` join words in Japanese titles ("真夜中のドア〜stay"). */
+@@ -963,6 +1016,26 @@ object TrackMatcher {
          "커버", "라이브", "리믹스",
      )
  
@@ -151,6 +213,23 @@ index 94674fd..455590f 100644
      /**
       * The [VERSION_WORDS] that are a take even printed bare at the end of a
       * title ("Kizuna No Kiseki Instrumental"). The rest are real title words
+@@ -974,6 +1047,16 @@ object TrackMatcher {
+         "instrumental", "karaoke", "acapella", "acappella", "remix", "rmx", "nightcore",
+     )
+ 
++    /** What an album adds to a take that is all of it: "Karaoke Version", "Instrumental Edition". */
++    private val ALBUM_TAKE_LABELS = setOf(
++        "version", "versions", "ver", "versione", "edition", "album", "track", "tracks", "only", "mix", "the",
++    )
++
++    /** What an album says when a take is only a part of it: "with Instrumental". */
++    private val ALBUM_JOINING_WORDS = setOf(
++        "and", "with", "plus", "incl", "include", "includes", "including", "bonus", "e", "y", "con", "com",
++    )
++
+     /**
+      * Takes whose absence from the audio is the point: a row filed under an
+      * album declaring one of these *is* that take even when its own title
 diff --git a/tv/src/test/java/com/music/bitchord/data/sources/SameRecordingTest.kt b/tv/src/test/java/com/music/bitchord/data/sources/SameRecordingTest.kt
 new file mode 100644
 index 0000000..4205e97

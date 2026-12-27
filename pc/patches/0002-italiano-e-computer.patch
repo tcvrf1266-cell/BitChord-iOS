@@ -1805,7 +1805,7 @@ index 7280106..e08536b 100644
    return null;
  }
 diff --git a/app/src/data/match/trackMatcher.ts b/app/src/data/match/trackMatcher.ts
-index 5067d1d..7bbc9af 100644
+index 5067d1d..680de23 100644
 --- a/app/src/data/match/trackMatcher.ts
 +++ b/app/src/data/match/trackMatcher.ts
 @@ -36,6 +36,10 @@ interface TitleParts {
@@ -1823,11 +1823,11 @@ index 5067d1d..7bbc9af 100644
  const BRACKETED_TEST = /[([]([^()[\]]*)[)\]]/;
  const DASH = /\s+[-–—|]+\s+/;
  const FEATURING = /\b(feat|ft|featuring|with)\b.*/g;
-+const PT_BR_FEATURING = /\bpart\.\s+(?!(?:\d|[ivx]+\b))[^)\]]*[)\]]?|\bpart\s+(?:esp\.?|especial)\b[^)\]]*[)\]]?/giu;
++const PT_BR_FEATURING = /[([]\s*part(?:\.\s+(?!(?:\d|(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|dez|dos|cuatro|siete|ocho|nueve|diez)\b|[a-z]\s*(?:$|[()[\]–—|-])))|\s+(?:esp\.?|especial)\b)(?:(?!\s[-–—|]+\s)[^()[\]])*[)\]]?|\bpart(?:\.\s+(?!(?:\d|(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|dez|dos|cuatro|siete|ocho|nueve|diez)\b|[a-z]\s*(?:$|[()[\]–—|-])))|\s+(?:esp\.?|especial)\b)(?:(?!\s[-–—|]+\s)[^()[\]])*/giu;
  const WORD_SPLIT = /[\s.·~〜]+/u;
  const NON_ALNUM = /[^\p{L}\p{N}]/gu;
  const LATIN = /[a-z0-9]/;
-@@ -87,6 +92,24 @@ const VERSION_WORDS = new Set([
+@@ -87,6 +92,32 @@ const VERSION_WORDS = new Set([
    '커버', '라이브', '리믹스',
  ]);
  const TRAILING_TAKES = new Set(['instrumental', 'karaoke', 'acapella', 'acappella', 'remix', 'rmx', 'nightcore']);
@@ -1849,10 +1849,18 @@ index 5067d1d..7bbc9af 100644
 +  hindi: 'hi', tamil: 'ta', telugu: 'te', kannada: 'kn', malayalam: 'ml', punjabi: 'pa',
 +  marathi: 'mr', bengali: 'bn', bhojpuri: 'bho', gujarati: 'gu', urdu: 'ur',
 +}));
++/** What an album adds to a take that is all of it: "Karaoke Version", "Instrumental Edition". */
++const ALBUM_TAKE_LABELS = new Set([
++  'version', 'versions', 'ver', 'versione', 'edition', 'album', 'track', 'tracks', 'only', 'mix', 'the',
++]);
++/** What an album says when a take is only a part of it: "with Instrumental". */
++const ALBUM_JOINING_WORDS = new Set([
++  'and', 'with', 'plus', 'incl', 'include', 'includes', 'including', 'bonus', 'e', 'y', 'con', 'com',
++]);
  const NOVOCAL_TAKES = new Set(['instrumental', 'karaoke', 'acapella', 'acappella', 'backing', 'stems', 'stem']);
  const NEUTRAL_SEGMENTS = new Set([
    'albumversion', 'originalversion', 'originalmix', 'singleversion',
-@@ -161,7 +184,7 @@ export function queries(target: MatchTarget): string[] {
+@@ -161,7 +192,7 @@ export function queries(target: MatchTarget): string[] {
  
  export function searchableTitle(title: string, artist = ''): string {
    const parts = parseTitle(title, artist);
@@ -1861,7 +1869,7 @@ index 5067d1d..7bbc9af 100644
  }
  
  export function primaryArtist(artist: string): string {
-@@ -198,14 +221,14 @@ export function score(candidate: MatchCandidate, target: MatchTarget): number |
+@@ -198,14 +229,14 @@ export function score(candidate: MatchCandidate, target: MatchTarget): number |
    const isTitleMatch =
      wanted.core === got.core ||
      romajiOf(wanted.core) === romajiOf(got.core) ||
@@ -1871,15 +1879,17 @@ index 5067d1d..7bbc9af 100644
 +    isTranslationMatch(wanted, got);
    if (!isTitleMatch) return null;
  
-   const albumMarks = albumVersionMarkers(candidate.album);
-   const effectiveVersions = union(got.versions, intersect(albumMarks, NOVOCAL_TAKES), intersect(albumMarks, wanted.versions));
+-  const albumMarks = albumVersionMarkers(candidate.album);
+-  const effectiveVersions = union(got.versions, intersect(albumMarks, NOVOCAL_TAKES), intersect(albumMarks, wanted.versions));
++  const albumMarks = [...albumVersionMarkers(candidate.album)].filter((m) => wanted.versions.has(m) && !NOVOCAL_TAKES.has(m));
++  const effectiveVersions = union(got.versions, albumMarks, noVocalAlbum(candidate.album));
    if (!sameSet(wanted.versions, effectiveVersions)) return null;
 +  // One song sung in two languages shares title, artist, album and length.
 +  if (!sameSet(wanted.languages, got.languages)) return null;
  
    const creditedArtist = artistScore(target.artist ?? '', candidate.artist);
    const duration = durationScore(target.durationSec ?? null, positive(candidate.durationSec), creditedArtist !== null);
-@@ -265,18 +288,26 @@ function positive(seconds: number | null | undefined): number | null {
+@@ -265,18 +296,26 @@ function positive(seconds: number | null | undefined): number | null {
  export function parseTitle(raw: string, artist = ''): TitleParts {
    const versions = new Set<string>();
    const context = new Set<string>();
@@ -1909,7 +1919,7 @@ index 5067d1d..7bbc9af 100644
      text = text.slice(0, open);
    }
  
-@@ -292,7 +323,7 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
+@@ -292,7 +331,7 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
        classify(head, versions, context);
        text = tail;
      } else {
@@ -1918,7 +1928,7 @@ index 5067d1d..7bbc9af 100644
        text = head;
      }
    }
-@@ -311,7 +342,26 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
+@@ -311,7 +350,26 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
    }
  
    const core = containsCJK ? text.replace(CJK_CORE_STRIP, '') : foldLatin(words.join(''));
@@ -1946,6 +1956,38 @@ index 5067d1d..7bbc9af 100644
  }
  
  function classify(segment: string, versions: Set<string>, context: Set<string>): void {
+@@ -529,6 +587,31 @@ function explicitScore(wanted: boolean | null, got: boolean | null): number | nu
+   return wanted !== got ? null : EXPLICIT_EXACT;
+ }
+ 
++/**
++ * The missing voice or band an album declares for all its rows: "(Karaoke Version)", "[Instrumental]".
++ * Nothing for "Album + Instrumental" or "(Instrumental & Vocal)", which hold the sung one as well.
++ */
++function noVocalAlbum(album: string | null | undefined): Set<string> {
++  let text = normalize(album ?? '');
++  const segments: string[] = [];
++  for (let pass = 0; pass < BRACKET_PASSES; pass++) {
++    text = text.replace(BRACKETED, (_, inner: string) => {
++      segments.push(inner);
++      return ' ';
++    });
++  }
++  segments.push(...text.split(DASH).slice(1));
++  const takes = new Set<string>();
++  for (const segment of segments) {
++    const words = segment.split(WORD_SPLIT).map(strip).filter(Boolean);
++    if (/[+/,]/.test(segment) || words.some((w) => ALBUM_JOINING_WORDS.has(w))) continue;
++    const named = words.some((w, i) => NOVOCAL_TAKES.has(w) && ALBUM_TAKE_LABELS.has(words[i + 1] ?? ''));
++    if (!named && !words.every((w) => NOVOCAL_TAKES.has(w) || ALBUM_TAKE_LABELS.has(w))) continue;
++    words.filter((w) => NOVOCAL_TAKES.has(w)).forEach((w) => takes.add(w));
++  }
++  return takes;
++}
++
+ export function albumVersionMarkers(album: string | null | undefined): Set<string> {
+   return album?.trim() ? parseTitle(album).versions : new Set();
+ }
 diff --git a/app/src/data/music/api.ts b/app/src/data/music/api.ts
 index 6f7f382..eaec02e 100644
 --- a/app/src/data/music/api.ts
