@@ -120,7 +120,7 @@ enum ReplayText {
     static func label(_ period: ReplayPeriod, today: Date = Date(), calendar: Calendar = .current) -> String {
         switch period {
         case .thisWeek:
-            return L10n.replayThisWeek
+            return L10n.replayThisWeekLabel
         case .thisMonth:
             let formatter = DateFormatter()
             formatter.locale = locale
@@ -154,14 +154,20 @@ enum ReplayText {
 
     static func minutes(_ ms: Int64) -> String { replayFormatMinutes(ms) }
 
-    /// "3 PM", "midnight".
+    /// "3 PM", "midnight"; "15:00" where the day is counted to 24, since "3 di sera" (hour_pm's
+    /// Italian) is wrong for an afternoon and no clock there reads that way.
     static func hour(_ hour: Int) -> String {
+        if countsTo24(locale) { return "\(hour):00" }
         switch hour {
         case 0: return L10n.midnight
         case 12: return L10n.midday
         case 1..<12: return L10n.hourAm(hour)
         default: return L10n.hourPm(hour - 12)
         }
+    }
+
+    static func countsTo24(_ locale: Locale) -> Bool {
+        [.zeroToTwentyThree, .oneToTwentyFour].contains(locale.hourCycle)
     }
 
     static func day(_ iso: String) -> String { replayFormatDay(iso, locale: locale) }

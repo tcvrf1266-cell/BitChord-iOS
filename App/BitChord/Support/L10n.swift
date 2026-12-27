@@ -191,7 +191,7 @@ enum L10n {
     static var automixPerformance: String { tr("automix_performance") }
     /// Sets how much CPU background analysis may use
     static var automixPerformanceSubtitle: String { tr("automix_performance_subtitle") }
-    /// Higher performance analyses tracks faster, but can use more battery and make the phone warmer.
+    /// Higher performance analyses tracks faster, but can use more battery and make the device warmer.
     static var automixPerformanceWarning: String { tr("automix_performance_warning") }
     /// Automix: stopped in listen together
     static var automixStoppedInParty: String { tr("automix_stopped_in_party") }
@@ -359,6 +359,8 @@ enum L10n {
     static var directSourceStreamSubtitle: String { tr("direct_source_stream_subtitle") }
     /// Disconnect
     static var disconnect: String { tr("disconnect") }
+    /// To connect it again you will need its address and sign-in.
+    static var disconnectServerConfirm: String { tr("disconnect_server_confirm") }
     /// Discord
     static var discord: String { tr("discord") }
     /// Discord account
@@ -849,6 +851,8 @@ enum L10n {
     static var listenTogetherManage: String { tr("listen_together_manage") }
     /// A party holds %1$d devices. Anyone in it can control the music.
     static func listenTogetherMembersFooter(_ a1: Int) -> String { String(format: tr("listen_together_members_footer"), locale: LanguageBundle.locale, a1) }
+    /// A party holds %1$d devices. For now only the host can control the music.
+    static func listenTogetherMembersFooterHostOnly(_ a1: Int) -> String { String(format: tr("listen_together_members_footer_host_only"), locale: LanguageBundle.locale, a1) }
     /// Nickname for this party
     static var listenTogetherNicknameHint: String { tr("listen_together_nickname_hint") }
     /// Not now
@@ -1175,6 +1179,14 @@ enum L10n {
     static var performance: String { tr("performance") }
     /// Personal
     static var personal: String { tr("personal") }
+    /// %1$s’s iPad
+    static func personalIpad(_ a1: String) -> String { String(format: tr("personal_ipad"), locale: LanguageBundle.locale, a1) }
+    /// This iPad
+    static var thisIpad: String { tr("this_ipad") }
+    /// %1$s’s Mac
+    static func personalMac(_ a1: String) -> String { String(format: tr("personal_mac"), locale: LanguageBundle.locale, a1) }
+    /// This Mac
+    static var thisMac: String { tr("this_mac") }
     /// %1$s’s Phone
     static func personalPhone(_ a1: String) -> String { String(format: tr("personal_phone"), locale: LanguageBundle.locale, a1) }
     /// Get personalized recommendations for you
@@ -1349,6 +1361,8 @@ enum L10n {
     static var removeFromQueue: String { tr("remove_from_queue") }
     /// Remove this source
     static var removeSource: String { tr("remove_source") }
+    /// To use it again you will need its address.
+    static var removeSourceConfirm: String { tr("remove_source_confirm") }
     /// Rename
     static var rename: String { tr("rename") }
     /// Rename playlist
@@ -1611,6 +1625,8 @@ enum L10n {
     static var signInYoutubeMusic: String { tr("sign_in_youtube_music") }
     /// Sign out
     static var signOut: String { tr("sign_out") }
+    /// To come back you will need to sign in again.
+    static var signOutConfirm: String { tr("sign_out_confirm") }
     /// Signed in
     static var signedIn: String { tr("signed_in") }
     /// Signed in as %1$s
@@ -2718,8 +2734,36 @@ enum L10n {
     static var playbackSpeed: String { tr("playback_speed") }
     /// Reset
     static var reset: String { tr("reset") }
+    /// The party server isn’t answering. Try again later.
+    static var partyServerSilent: String { tr("party_server_silent") }
+    /// The party server isn’t answering, so for now a party can’t be started or joined. If you have a server of your own, set its address below.
+    static var partyServerDown: String { tr("party_server_down") }
+    /// Sign in to listen together.
+    static var partySignInFirst: String { tr("party_sign_in_first") }
+    /// A party code is six letters or digits.
+    static var partyBadCode: String { tr("party_bad_code") }
+    /// Couldn’t let you in: you’ve recently been removed from this party.
+    static var partyKicked: String { tr("party_kicked") }
+    /// No party with that code.
+    static var partyNotFound: String { tr("party_not_found") }
+    /// Lossy
+    static var sourceLabelLossy: String { tr("source_label_lossy") }
+    /// Full catalogue
+    static var sourceLabelFullCatalogue: String { tr("source_label_full_catalogue") }
+    /// High Quality
+    static var sourceLabelHighQuality: String { tr("source_label_high_quality") }
+    /// Original author
+    static var colophonAuthor: String { tr("colophon_author") }
+    /// Website
+    static var colophonWebsite: String { tr("colophon_website") }
+    /// Music from YouTube Music
+    static var colophonBackend: String { tr("colophon_backend") }
+    /// This week, as a page's own line (the chip can be shorter).
+    static var replayThisWeekLabel: String { tr("replay_this_week_label") }
     /// Export to Files
     static var exportToFiles: String { tr("export_to_files") }
+    /// Explicit
+    static var explicitBadge: String { tr("explicit_badge") }
     /// Gradually lowers volume over the last 30 seconds
     static var sleepTimerFadeOutSubtitle: String { tr("sleep_timer_fade_out_subtitle") }
     /// Resume when the car reconnects
@@ -3767,7 +3811,7 @@ enum L10n {
     static var quizQDevice: String { tr("quiz_q_device") }
     /// It's fast
     static var quizARecent: String { tr("quiz_a_recent") }
-    /// Every effect on; Automix adapts to the phone and the battery
+    /// Every effect on; Automix adapts to the device and the battery
     static var quizARecentDetail: String { tr("quiz_a_recent_detail") }
     /// It's older, or I want to save battery
     static var quizAOlder: String { tr("quiz_a_older") }
