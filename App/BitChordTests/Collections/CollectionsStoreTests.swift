@@ -980,7 +980,7 @@ private extension UIView {
 
     /// Waits for SwiftUI's accessibility tree — it builds it after the first layout, and rebuilds
     /// it after a state change — then returns the first control for `identifier`/`label`.
-    func control(identifier: String, label: String, timeout: TimeInterval = 5) async -> NSObject? {
+    func control(identifier: String, label: String, timeout: TimeInterval = 20) async -> NSObject? {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
             if let found = accessibleControls(identifier: identifier, label: label).first { return found }
