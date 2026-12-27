@@ -118475,6 +118475,23 @@
         }
       }
     },
+    "addon_state_some_files_refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Working, but some files don’t open"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo, ma alcuni file non si aprono"
+          }
+        }
+      }
+    },
     "addon_state_refused" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -118607,6 +118624,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "I tuoi add-on hanno raggiunto il limite di richieste, quindi per ora non possono cercare una copia migliore di questo brano. Trovi il loro stato in Impostazioni, alla voce Sorgenti."
+          }
+        }
+      }
+    },
+    "addon_file_refused_line" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ has it in %2$@, but it doesn’t open"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ce l’ha in %2$@, ma non si apre"
+          }
+        }
+      }
+    },
+    "addon_file_refused_explained" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The add-on found this song, but the server that keeps the file refused it. It isn’t your connection or the app. BitChord asks again the next time you play it."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’add-on ha trovato questo brano, ma il server che conserva il file l’ha rifiutato. Non dipende dalla tua connessione né dall’app. BitChord riprova la prossima volta che lo ascolti."
           }
         }
       }

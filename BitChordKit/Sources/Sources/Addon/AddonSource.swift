@@ -47,7 +47,7 @@ public final class AddonSource: MusicSource, @unchecked Sendable {
     /// How it has been answering, from what is already known.
     public var activity: AddonActivity { client.activity() }
 
-    /// Notes whether the server holding a file this addon named sent it (``AddonActivity/filesRefused``).
+    /// Notes whether the server holding a file this addon named sent it (``AddonActivity``).
     func noteFile(_ url: URL, opened: Bool) { client.noteFile(url, opened: opened) }
 
     /// Asks what is left of the day's quota, if the addon is one that says (``AddonAllowance``).

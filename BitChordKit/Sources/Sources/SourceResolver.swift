@@ -42,6 +42,20 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     private let lookupsLock = NSLock()
     /// The ranked sources' lookups a YouTube win left running, by video id; see ``takeStillLooking(_:)``.
     private var stillLooking: [String: Task<ResolvedStream?, Never>] = [:]
+    /// The copies an addon had but whose file didn't open, by video id; see ``refusedCopy(for:)``.
+    private var refusedCopies: [String: RefusedCopy] = [:]
+
+    /// A better copy that was found and couldn't be had.
+    public struct RefusedCopy: Equatable, Sendable {
+        /// The addon that has it, by the name its row in Sources shows.
+        public let source: String
+        public let format: StreamFormat
+    }
+
+    /// The better copy of a song whose file was refused when it was last asked for, or nil: what the
+    /// player says instead of "no better copy", which isn't so ('I Want You Back', 'Master of
+    /// Puppets': found in FLAC, refused by Muzo Data's server; log 2026-12-27).
+    public func refusedCopy(for videoId: String) -> RefusedCopy? { lookupsLock.withLock { refusedCopies[videoId] } }
 
     /// `directSourceWait`, `aheadSourceWait` and `substituteTimeout` replace the caps of the same
     /// names; tests use them to avoid sleeping that long. `directLookups` is what has been learned
@@ -531,7 +545,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                         // Weighed before it is proved: no request for a copy that wouldn't be taken.
                         if let found = stream, !accept(source, found) { stream = nil }
                         if provesFirstBytes, let found = stream {
-                            let sounding = await self.soundingCopy(of: found)
+                            let sounding = await self.soundingCopy(of: found, for: target.youTubeId)
                             try Task.checkCancellation()
                             SourcesLog.d("\(source.displayName)'s copy of '\(target.title)' "
                                 + (sounding != nil ? "sent its first bytes" : "sent no audio; passing over it")
@@ -763,7 +777,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     /// refused file is asked of the other servers its add-on listed, in the same time. For a remote
     /// playlist it is the playlist's server that answers. A file this device converted or holds has
     /// nothing to prove.
-    func soundingCopy(of stream: ResolvedStream) async -> ResolvedStream? {
+    func soundingCopy(of stream: ResolvedStream, for videoId: String? = nil) async -> ResolvedStream? {
         guard let scheme = stream.url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return stream }
         let session = environment.session
         let servers = [stream.url] + (stream.mirrors ?? []).prefix(Self.mirrorAttempts)
@@ -784,14 +798,15 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                 }
                 return nil
             }
-            noteFile(stream, opened: opened != nil)
+            noteFile(stream, opened: opened != nil, for: videoId)
             guard let opened else { return nil }
+            SourcesLog.d("the \(stream.format.summary) file at \(Self.place(opened)) opened")
             found.url = opened
             return found
         } catch {
             if (error as? URLError)?.code == .timedOut {
                 SourcesLog.w("the \(stream.format.summary) file at \(Self.place(stream.url)) sent nothing in \(Int(Self.firstBytesTimeout)) s")
-                noteFile(stream, opened: false)
+                noteFile(stream, opened: false, for: videoId)
             }
             return nil
         }
@@ -802,9 +817,17 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     private struct TooShort: Error {}
 
     /// Tells the add-on account that named `stream` whether its file opened: refusals one after the
-    /// other are something the listener should be able to read in Sources.
-    private func noteFile(_ stream: ResolvedStream, opened: Bool) {
-        (stream.sourceConfigId.flatMap { registry.instance($0) } as? AddonSource)?.noteFile(stream.url, opened: opened)
+    /// other are something the listener should be able to read in Sources, and in the player for the
+    /// song they are looking at.
+    private func noteFile(_ stream: ResolvedStream, opened: Bool, for videoId: String?) {
+        guard let addon = stream.sourceConfigId.flatMap({ registry.instance($0) }) as? AddonSource else { return }
+        addon.noteFile(stream.url, opened: opened)
+        guard let videoId else { return }
+        lookupsLock.withLock {
+            // A song asked for again is written over, so this only grows with songs never heard before.
+            if refusedCopies.count >= Self.refusedCopiesKept { refusedCopies = [:] }
+            refusedCopies[videoId] = opened ? nil : RefusedCopy(source: addon.displayName, format: stream.format)
+        }
     }
 
     private enum FirstBytes: Sendable {
@@ -1026,6 +1049,7 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     /// How long ``soundingCopy(of:)`` waits for that first byte: the YouTube probe's budget
     /// (`StreamURLProbe.timeout`). A server slower than that to start can't keep a track playing.
     static let firstBytesTimeout: TimeInterval = 6
+    private static let refusedCopiesKept = 500
     /// How long a ``StreamRequest/waitsForSources`` track holds YouTube's ready stream for a ranked
     /// source, counted from when YouTube's stream is ready. Past it YouTube plays and the upgrade
     /// takes over, so a slow catalogue costs a wait, never a stall.

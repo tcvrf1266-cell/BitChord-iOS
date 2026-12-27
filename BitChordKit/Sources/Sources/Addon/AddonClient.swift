@@ -70,8 +70,8 @@ final class AddonClient: @unchecked Sendable {
     /// have it is dropped; with none left, only the headers of an answer can tell.
     private var usagePlaces = UsagePlace.allCases
     private enum UsagePlace: CaseIterable { case addon, account }
-    /// The files refused since one last opened. See ``noteFile(_:opened:)``.
-    private var refusedFiles: Set<String> = []
+    /// The last files it sent to, oldest first, and whether each opened. See ``noteFile(_:opened:)``.
+    private var recentFiles: [(file: String, opened: Bool)] = []
     /// Origin-down answers in a row (see `originDown`); the second sends the addon into a cooldown.
     private var downStrikes = 0
     /// The derived request parameters, per tier, with when they were derived. See `settings(for:)`.
@@ -503,7 +503,9 @@ final class AddonClient: @unchecked Sendable {
         quietLock.withLock {
             var activity = AddonActivity()
             activity.allowance = allowanceStanding(now)
-            activity.filesRefused = refusedFiles.count >= Self.refusedFilesToTell
+            if recentFiles.count(where: { !$0.opened }) >= Self.refusedFilesToTell {
+                activity.files = recentFiles.contains(where: \.opened) ? .someRefused : .allRefused
+            }
             let resting = cooldownUntil > now
             if resting, cooldownReason == Self.serverDown {
                 activity.downUntil = cooldownUntil
@@ -518,12 +520,15 @@ final class AddonClient: @unchecked Sendable {
     }
 
     /// Notes whether the audio this addon sent to was there: `url` is a file of its own, and its
-    /// server either sent sound or refused. A few refusals with nothing opened in between say the
-    /// trouble isn't one song's.
+    /// server either sent sound or refused. A few refusals among the last files say the trouble isn't
+    /// one song's.
     func noteFile(_ url: URL, opened: Bool) {
         quietLock.withLock {
             // Without the query: a signature makes the same file a new address every time.
-            if opened { refusedFiles = [] } else { refusedFiles.insert((url.host ?? "") + url.path) }
+            let file = (url.host ?? "") + url.path
+            recentFiles.removeAll { $0.file == file }
+            recentFiles.append((file, opened))
+            recentFiles = recentFiles.suffix(Self.recentFilesKept)
         }
     }
 
@@ -626,7 +631,7 @@ final class AddonClient: @unchecked Sendable {
             allowance = nil
             allowanceAskedAt = .distantPast
             usagePlaces = UsagePlace.allCases
-            refusedFiles = []
+            recentFiles = []
             settingsMemo = [:]
         }
     }
@@ -691,8 +696,9 @@ final class AddonClient: @unchecked Sendable {
     private static let cooldownCap: TimeInterval = 5 * 60
     private static let manifestCall = "manifest"
     private static let usageCall = "usage"
-    /// Songs in a row whose file was refused before the Sources screen says so.
+    /// Songs whose file was refused, among the last ``recentFilesKept``, before the Sources screen says so.
     private static let refusedFilesToTell = 3
+    private static let recentFilesKept = 10
     private static let allowanceInterval: TimeInterval = 60
     /// How long a count read off an answer outranks a higher one asked for.
     private static let allowanceLag: TimeInterval = 10 * 60
