@@ -69,18 +69,48 @@ final class LRCParsingTests: XCTestCase {
         XCTAssertEqual(lines.map(\.timeMs), lines.map(\.timeMs).sorted())
     }
 
+    /// The recorded search holds 370 s, 368 s, 248 s and 32 s cuts.
     func testTheSearchFallbackPrefersTheHitClosestInLength() throws {
         let body = try Fixture.text("lrclib-search-get-lucky.json")
         let hits = try XCTUnwrap(LyricsJSON.parse(body)?.array)
-        func synced(duration: Double) -> String? {
-            hits.first { $0["duration"]?.double == duration }?["syncedLyrics"]?.content
+        let wanted = RecordingName(title: "Get Lucky", artist: "Daft Punk")
+        func cut(_ duration: Double) -> [LyricLine]? {
+            hits.first { $0["duration"]?.double == duration }?["syncedLyrics"]?.content.map(LRCFormat.parse)
         }
-        // The recorded search holds 370 s, 368 s, 248 s and 32 s cuts.
-        XCTAssertEqual(LrcLibProvider.bestSyncedLyrics(inSearchAnswer: body, seconds: 30), synced(duration: 32))
-        XCTAssertEqual(LrcLibProvider.bestSyncedLyrics(inSearchAnswer: body, seconds: 250), synced(duration: 248))
+        func best(_ seconds: Int) -> [LyricLine]? { LrcLibProvider.bestLines(inSearchAnswer: body, seconds: seconds, wanted: wanted) }
+        XCTAssertEqual(best(30), cut(32))
+        XCTAssertEqual(best(250), cut(248))
         // 368 and 370 are equally close to 369: the first listed wins, as on Android.
-        XCTAssertEqual(LrcLibProvider.bestSyncedLyrics(inSearchAnswer: body, seconds: 369), synced(duration: 370))
-        XCTAssertNil(LrcLibProvider.bestSyncedLyrics(inSearchAnswer: "[]", seconds: 248))
+        XCTAssertEqual(best(369), cut(370))
+        XCTAssertNil(LrcLibProvider.bestLines(inSearchAnswer: "[]", seconds: 248, wanted: wanted))
+    }
+
+    /// Every record is of a cut a minute away: their times would scroll at the wrong moment.
+    func testAnotherCutGivesItsWordsWithoutTimes() throws {
+        let body = try Fixture.text("lrclib-search-get-lucky.json")
+        let wanted = RecordingName(title: "Get Lucky", artist: "Daft Punk")
+        let lines = try XCTUnwrap(LrcLibProvider.bestLines(inSearchAnswer: body, seconds: 308, wanted: wanted))
+        XCTAssertGreaterThan(lines.sung.count, 20)
+        XCTAssertTrue(lines.allSatisfy { $0.timeMs == 0 && !$0.isWordSynced })
+        XCTAssertNil(LrcLibProvider.bestLines(inSearchAnswer: body, seconds: 308, wanted: wanted, maxWordUpgradeDistance: 2))
+    }
+
+    func testAnotherSongOrTakeIsNotTakenForThisOne() throws {
+        func hit(_ title: String, _ artist: String, _ seconds: Int, _ words: String) -> String {
+            #"{"trackName":"\#(title)","artistName":"\#(artist)","duration":\#(seconds),"syncedLyrics":"[00:05.00]\#(words)"}"#
+        }
+        let wanted = RecordingName(title: "Sally", artist: "Vasco Rossi")
+        func best(_ hits: [String]) -> [LyricLine]? {
+            LrcLibProvider.bestLines(inSearchAnswer: "[" + hits.joined(separator: ",") + "]", seconds: 280, wanted: wanted)?.sung
+        }
+        XCTAssertNil(best([hit("Albachiara", "Vasco Rossi", 280, "wrong song"), hit("Sally", "Qualcun Altro", 280, "wrong artist")]))
+        XCTAssertEqual(best([hit("Sally (Live)", "Vasco Rossi", 280, "live"), hit("Sally", "VASCO ROSSI", 284, "studio")])?.map(\.text), ["studio"])
+        let live = try XCTUnwrap(best([hit("Sally (Live)", "Vasco Rossi", 280, "live")]))
+        XCTAssertEqual(live.map(\.timeMs), [0], "the live take's words, without its times")
+        // The edge itself, and a record that doesn't say how long it is.
+        XCTAssertEqual(best([hit("Sally", "Vasco Rossi", 288, "in step")])?.first?.timeMs, 5_000)
+        XCTAssertEqual(best([hit("Sally", "Vasco Rossi", 289, "too long")])?.first?.timeMs, 0)
+        XCTAssertEqual(best([hit("Sally", "Vasco Rossi", 0, "no length")])?.first?.timeMs, 5_000)
     }
 
     func testCleansYouTubeNoiseOutOfTheTitle() {
@@ -88,6 +118,7 @@ final class LRCParsingTests: XCTestCase {
         XCTAssertEqual(LrcLibProvider.clean("Kesariya | Official Video"), "Kesariya")
         XCTAssertEqual(LrcLibProvider.clean("Tum Hi Ho [Lyrical]"), "Tum Hi Ho")
         XCTAssertEqual(LrcLibProvider.clean("(Official Video)"), "(Official Video)")
+        XCTAssertEqual(LrcLibProvider.clean("Cenere (Remix)"), "Cenere (Remix)")
     }
 }
 

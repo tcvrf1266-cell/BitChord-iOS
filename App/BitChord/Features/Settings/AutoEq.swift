@@ -173,6 +173,18 @@ enum AutoEqProfile {
         return bands
     }
 
+    /// The correction in a file the listener picked, fitted the same way, named as the file says or
+    /// as it is called. Nil when there is none in it.
+    static func correction(inFileAt url: URL) -> (name: String, bands: [Float])? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        // Asked before it is read: any file can be picked, a film included.
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        guard size <= HeadphoneCurveFile.maxBytes, let data = try? Data(contentsOf: url), let file = HeadphoneCurveFile(data) else { return nil }
+        let name = file.name.flatMap { $0.isEmpty ? nil : $0 } ?? url.deletingPathExtension().lastPathComponent
+        return (name, AutoEqFit.fit(file.points.map { (hz: $0.hz, db: $0.db) }))
+    }
+
     /// `GraphicEQ: 20 -9.9; 21 -10.0; …` as (Hz, dB) pairs.
     static func parseGraphicEQ(_ text: String) -> [(hz: Double, db: Double)] {
         guard let colon = text.firstIndex(of: ":") else { return [] }
@@ -340,11 +352,14 @@ struct AutoEqSheet: View {
     @State private var failed = false
     @State private var applying: String?
     @State private var applyFailed: String?
+    @State private var pickingFile = false
+    @State private var fileFailed = false
 
     var body: some View {
         let results = AutoEqIndex.search(query, in: entries)
         NavigationStack {
             List {
+                if query.trimmingCharacters(in: .whitespaces).isEmpty { fileSection }
                 if loading && entries.isEmpty {
                     HStack(spacing: 10) {
                         ProgressView()
@@ -403,8 +418,67 @@ struct AutoEqSheet: View {
                 }
             }
             .boundedRefreshable { await load(force: true) }
+            .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.plainText, .json, .data]) { result in
+                guard case .success(let url) = result else { return }
+                apply(file: url)
+            }
         }
         .task { await load(force: false) }
+    }
+
+    /// A correction the listener has as a file.
+    private var fileSection: some View {
+        Section {
+            HStack(spacing: 12) {
+                Button { pickingFile = true } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "doc.badge.plus")
+                            .foregroundStyle(.tint)
+                            .frame(width: 24)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.autoEqFile).foregroundStyle(.primary)
+                            Text(L10n.autoEqFileSubtitle)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(applying != nil)
+                .accessibilityIdentifier("autoEq.file")
+                InfoButton(title: L10n.autoEqFile, summary: L10n.autoEqFileInfo, details: L10n.autoEqFileInfoMore, tip: L10n.autoEqFileInfoTip)
+            }
+        } footer: {
+            if fileFailed { Text(L10n.autoEqFileFailed).foregroundStyle(.red) }
+        }
+    }
+
+    private func apply(file url: URL) {
+        fileFailed = false
+        applying = url.absoluteString
+        Task {
+            let found = await Task.detached(priority: .userInitiated) { AutoEqProfile.correction(inFileAt: url) }.value
+            applying = nil
+            guard let found else {
+                TrackLog.w("AutoEq", "no correction in the .\(url.pathExtension) file picked", about: nil)
+                fileFailed = true
+                return
+            }
+            TrackLog.i("AutoEq", "from a file → \(found.bands.map { String(format: "%.1f", $0) }.joined(separator: " "))", about: nil)
+            use(found.bands, named: found.name)
+        }
+    }
+
+    private func use(_ bands: [Float], named name: String) {
+        settings.equalizerMode = .manual
+        settings.equalizerBands = bands
+        settings.equalizerEnabled = true
+        AutoEqApplied.save(name: name, bands: bands)
+        Haptics.shared.play(.select)
+        applying = nil
+        dismiss()
     }
 
     private func load(force: Bool) async {
@@ -424,13 +498,7 @@ struct AutoEqSheet: View {
         Task {
             do {
                 let bands = try await AutoEqProfile.bands(for: entry)
-                settings.equalizerMode = .manual
-                settings.equalizerBands = bands
-                settings.equalizerEnabled = true
-                AutoEqApplied.save(name: entry.name, bands: bands)
-                Haptics.shared.play(.select)
-                applying = nil
-                dismiss()
+                use(bands, named: entry.name)
             } catch {
                 TrackLog.w("AutoEq", "\(entry.name) failed", error: error, about: nil)
                 applying = nil

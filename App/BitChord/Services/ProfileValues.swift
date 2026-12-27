@@ -32,7 +32,7 @@ struct ProfileValues {
     ]
     static let credentialNames = AppSettings.credentialNames + AIProvider.allCases.map(\.keychainKey) + [DeviceConnect.secretName]
     static let defaultNames = AIPlaylistAccounts.syncedDefaults + [
-        "home_pins_v2", "hidden_songs_v1", "tab_layout_v1",
+        "home_pins_v2", "hidden_songs_v1", "muted_artists_v1", "tab_layout_v1",
         "ai_playlist_ids", "ai_playlist_by_minutes", "ai_playlist_song_count", "ai_playlist_minutes", "ai_playlist_use_taste",
         "autoeq_applied_name", "autoeq_applied_bands", LanguageBundle.overrideKey,
     ]
