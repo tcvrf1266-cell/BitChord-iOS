@@ -21,7 +21,7 @@ index 9f46bbd..ce5f093 100644
          // startup path: a save interrupted by process death, or a re-download
          // whose directory moved, leaves the whole package — segments, lyrics
 diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
-index cf1df44..335e71d 100644
+index cf1df44..1b4e73f 100644
 --- a/app/src/main/java/com/music/bitchord/MainActivity.kt
 +++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
 @@ -1,5 +1,17 @@
@@ -472,7 +472,15 @@ index cf1df44..335e71d 100644
                              .hazeSource(hazeState)
                              .then(
                                  if (glassActive) {
-@@ -3345,7 +3394,9 @@ private fun BitChordApp(
+@@ -3254,6 +3303,7 @@ private fun BitChordApp(
+                                     },
+                                     onSongSwipe = onSongSwipe,
+                                     onRetry = viewModel::loadHistory,
++                                    onSignIn = { webSession = WebSessionMode.SIGN_IN }.takeUnless { signedIn },
+                                     contentPadding = listPadding,
+                                 )
+                             } else if (pageRoute is AppRoute.LibraryShowAll) {
+@@ -3345,7 +3395,9 @@ private fun BitChordApp(
                                          viewModel.loadChannels()
                                          showAccountSelector = true
                                      },
@@ -483,7 +491,7 @@ index cf1df44..335e71d 100644
                                      onOpenListenBrainzLogin = { showListenBrainzLogin = true },
                                      onOpenLastfmLogin = { showLastfmLogin = true },
                                      onOpenResonanceLogin = { showResonanceLogin = true },
-@@ -3372,6 +3423,29 @@ private fun BitChordApp(
+@@ -3372,6 +3424,29 @@ private fun BitChordApp(
                                  WearOsScreen(contentPadding = listPadding)
                              } else if (pageRoute == AppRoute.Connect) {
                                  com.music.bitchord.ui.screens.ConnectScreen(contentPadding = listPadding)
@@ -513,7 +521,7 @@ index cf1df44..335e71d 100644
                              } else if (pageRoute == AppRoute.DriveBackup) {
                                  DriveBackupScreen(
                                      contentPadding = listPadding,
-@@ -3406,7 +3480,10 @@ private fun BitChordApp(
+@@ -3406,7 +3481,10 @@ private fun BitChordApp(
                                  EqualizerScreen(
                                      contentPadding = listPadding,
                                      onOpenPresets = { navigator.push(AppRoute.EqualizerPresets) },
@@ -524,7 +532,7 @@ index cf1df44..335e71d 100644
                              } else if (pageRoute == AppRoute.EqualizerPresets) {
                                  EqualizerPresetPage(
                                      onChosen = { navigator.pop() },
-@@ -3433,16 +3510,21 @@ private fun BitChordApp(
+@@ -3433,16 +3511,21 @@ private fun BitChordApp(
                                          navigator.clear()
                                          webSession = WebSessionMode.SIGN_IN
                                      },
@@ -548,7 +556,15 @@ index cf1df44..335e71d 100644
                                      onTranslationLanguage = { showTranslationLanguage = true },
                                      onSources = { navigator.push(AppRoute.Sources) },
                                      onListenTogether = { navigator.push(AppRoute.ListenTogether) },
-@@ -3758,7 +3840,7 @@ private fun BitChordApp(
+@@ -3600,6 +3683,7 @@ private fun BitChordApp(
+                                     // Album/playlist playback hands the page snapshot to
+                                     // the service, which then owns continuation loading.
+                                     onSongClick = ::playDetailSongs,
++                                    onRetry = viewModel::retryDetail,
+                                     onSongLongPress = { openSongMenu(withAlbum(it)) },
+                                     onSongSwipe = { onSongSwipe(withAlbum(it)) },
+                                     onPlay = { songs ->
+@@ -3758,7 +3842,7 @@ private fun BitChordApp(
                                      artworkMotion = artworkMotion,
                                      replayYear = replayYearBadge,
                                      homeLayout = homeLayout,
@@ -557,7 +573,7 @@ index cf1df44..335e71d 100644
                                      onTopPickLongPress = { pick ->
                                          pick.browseId?.let { browseId ->
                                              onShelfLongPress(
-@@ -3773,49 +3855,56 @@ private fun BitChordApp(
+@@ -3773,49 +3857,56 @@ private fun BitChordApp(
                                          }
                                      },
                                  )
@@ -655,7 +671,15 @@ index cf1df44..335e71d 100644
                                  TAB_SEARCH -> SearchScreen(
                                      query = query,
                                      onQueryChange = viewModel::onQueryChange,
-@@ -3891,22 +3980,20 @@ private fun BitChordApp(
+@@ -3826,6 +3917,7 @@ private fun BitChordApp(
+                                     results = results,
+                                     loadingMore = searchLoadingMore,
+                                     onLoadMore = viewModel::loadMoreSearchResults,
++                                    onRetry = viewModel::retrySearch,
+                                     listState = searchListState,
+                                     scrollResetTrigger = searchScrollReset,
+                                     focusRequested = searchFocusRequested,
+@@ -3891,22 +3983,20 @@ private fun BitChordApp(
                                      onBrowseLongPress = { item ->
                                          // A search row does say what it is, so its own type is
                                          // better than what the browse id can be read to mean.
@@ -689,7 +713,7 @@ index cf1df44..335e71d 100644
                                      onSubmit = viewModel::submitSearch,
                                      // Suggestions land in search history via searchFor → recordSearch.
                                      // History items (onHistoryClick) navigate/play without re-logging.
-@@ -4027,6 +4114,7 @@ private fun BitChordApp(
+@@ -4027,6 +4117,7 @@ private fun BitChordApp(
                                  else -> LibraryScreen(
                                      signedIn = signedIn,
                                      state = libraryState,
@@ -697,7 +721,7 @@ index cf1df44..335e71d 100644
                                      listState = libraryListState,
                                      onShelfItemClick = onLibraryItemClick,
                                      // Every shelf here has a menu behind it now — the account's
-@@ -4036,6 +4124,7 @@ private fun BitChordApp(
+@@ -4036,6 +4127,7 @@ private fun BitChordApp(
                                      onShelfItemLongPress = onBrowseLongPress,
                                      onNewPlaylist = { creatingPlaylist = true },
                                      onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
@@ -705,7 +729,7 @@ index cf1df44..335e71d 100644
                                      onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
                                      replay = {
                                          LibraryReplayEntry(
-@@ -4063,17 +4152,18 @@ private fun BitChordApp(
+@@ -4063,17 +4155,18 @@ private fun BitChordApp(
                          // A pushed page keeps its saved state — a scroll position,
                          // a search typed into Settings — for as long as it is on
                          // the stack, so coming back to it finds it as it was left.
@@ -727,7 +751,7 @@ index cf1df44..335e71d 100644
                                  pageStates.SaveableStateProvider(key, pageContent)
                              }
                          }
-@@ -4158,13 +4248,20 @@ private fun BitChordApp(
+@@ -4158,13 +4251,20 @@ private fun BitChordApp(
                              AppRoute.ListenTogether -> stringResource(R.string.listen_together)
                              AppRoute.WearOs -> stringResource(R.string.wear_os_page_title)
                              AppRoute.Connect -> stringResource(R.string.connect_to_pc)
@@ -749,7 +773,7 @@ index cf1df44..335e71d 100644
                              AppRoute.Replay -> stringResource(R.string.replay)
                              null -> when {
                                  detail != null && detailActiveShelf != null -> detailActiveShelf?.title.orEmpty()
-@@ -4203,7 +4300,7 @@ private fun BitChordApp(
+@@ -4203,7 +4303,7 @@ private fun BitChordApp(
                              route != null || detail != null || selectedMoodGenre != null -> goBack
                              else -> null
                          },
@@ -758,7 +782,7 @@ index cf1df44..335e71d 100644
                          // Only on the Search tab itself, not on anything pushed over it.
                          accessory = if (
                              selectedTab == TAB_SEARCH && route == null && detail == null && selectedMoodGenre == null
-@@ -4216,7 +4313,7 @@ private fun BitChordApp(
+@@ -4216,7 +4316,7 @@ private fun BitChordApp(
                                  LaunchedEffect(searchFocusRequested) {
                                      if (searchFocusRequested) {
                                          searchFieldFocus.requestFocus()
@@ -767,7 +791,7 @@ index cf1df44..335e71d 100644
                                          searchFocusRequested = false
                                      }
                                  }
-@@ -4440,7 +4537,7 @@ private fun BitChordApp(
+@@ -4440,7 +4540,7 @@ private fun BitChordApp(
                                  // Left of the account photo, on an artist page: iOS's
                                  // share glyph, sending the artist's channel link — the
                                  // one YouTube Music itself shares for an artist.
@@ -776,7 +800,7 @@ index cf1df44..335e71d 100644
                                      detailActiveShelf == null && detail.browseId.startsWith("UC")
                                  ) {
                                      IconButton(
-@@ -4539,6 +4636,7 @@ private fun BitChordApp(
+@@ -4539,6 +4639,7 @@ private fun BitChordApp(
                      val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
                      if (glassActive) Column(
                          modifier = Modifier
@@ -784,7 +808,7 @@ index cf1df44..335e71d 100644
                              .align(Alignment.BottomCenter)
                              .widthIn(max = FLOATING_BAR_MAX_WIDTH)
                              .fillMaxWidth()
-@@ -4578,6 +4676,7 @@ private fun BitChordApp(
+@@ -4578,6 +4679,7 @@ private fun BitChordApp(
                          )
                      } else Column(
                          modifier = Modifier
@@ -792,7 +816,7 @@ index cf1df44..335e71d 100644
                              .align(Alignment.BottomCenter)
                              // Capped and centred rather than run to the page's edges
                              // — see [FLOATING_BAR_MAX_WIDTH]. It sits on the Column
-@@ -4612,7 +4711,7 @@ private fun BitChordApp(
+@@ -4612,7 +4714,7 @@ private fun BitChordApp(
                                  onBlockedControl = showHostOnlyNotice,
                                  dock = activeDock,
                                  pull = playerSheetMotion.takeIf { !reducePlayerMotion },
@@ -801,7 +825,7 @@ index cf1df44..335e71d 100644
                                  autoMixArtwork = miniArtwork,
                              )
                              Spacer(Modifier.height(8.dp))
-@@ -4631,6 +4730,7 @@ private fun BitChordApp(
+@@ -4631,6 +4733,7 @@ private fun BitChordApp(
          }
  
          val playerRaised = showNowPlaying && playerSong != null
@@ -809,7 +833,7 @@ index cf1df44..335e71d 100644
  
          // ---- The page's still, for a menu hung over it ----
          // Taken as a ⋮ or ⋯ menu opens over a page, let go once it has played
-@@ -4844,6 +4944,14 @@ private fun BitChordApp(
+@@ -4844,6 +4947,14 @@ private fun BitChordApp(
                  likeStatus = likeStatusOf(song),
                  onPlayNext = { playNext(song); songActions = null },
                  onAddToQueue = { addToQueue(song); songActions = null },
@@ -824,7 +848,7 @@ index cf1df44..335e71d 100644
                  onStartRadio = { startRadio(song); songActions = null },
                  // Stays open: the row it replaces itself with is the
                  // progress, and closing the sheet would hide the only
-@@ -5024,8 +5132,18 @@ private fun BitChordApp(
+@@ -5024,8 +5135,18 @@ private fun BitChordApp(
                  // this row to build a link from — SongActionsMenu already
                  // drops it for a local file via `isOffline`, this catches
                  // the rest.
@@ -845,7 +869,7 @@ index cf1df44..335e71d 100644
                      {
                          songActions = null
                          scope.launch {
-@@ -5538,23 +5656,7 @@ private fun BitChordApp(
+@@ -5538,23 +5659,7 @@ private fun BitChordApp(
                  hazeState = hazeState,
                  signedIn = signedIn,
                  onImported = { title, privacy, songs ->
@@ -870,7 +894,7 @@ index cf1df44..335e71d 100644
                  },
                  onDismiss = { showSpotifyImportDialog = false },
              )
-@@ -5700,7 +5802,7 @@ private fun BitChordApp(
+@@ -5700,7 +5805,7 @@ private fun BitChordApp(
                  // channel link, not a release, and nobody asked for it)
                  // and off anything with no real browse id behind it.
                  onShare = target.browseId
@@ -879,7 +903,7 @@ index cf1df44..335e71d 100644
                      ?.let { id ->
                          {
                              val url = if (target.type == BrowseType.PLAYLIST) {
-@@ -5716,6 +5818,7 @@ private fun BitChordApp(
+@@ -5716,6 +5821,7 @@ private fun BitChordApp(
                              browseActions = null
                          }
                      },
@@ -887,7 +911,7 @@ index cf1df44..335e71d 100644
                  isPinned = pinnableId != null && pinnableId in pinnedPlaylists,
                  onTogglePin = pinnableId?.let { id ->
                      {
-@@ -5882,6 +5985,13 @@ private fun BitChordApp(
+@@ -5882,6 +5988,13 @@ private fun BitChordApp(
  
          // ---- Google sign-in (full screen WebView) ----
          webSession?.let { mode ->
@@ -901,7 +925,7 @@ index cf1df44..335e71d 100644
              BackHandler { webSession = null }
              // Raised by "Use this channel", read by the browser as "take the
              // session from the page as it now stands". A counter rather than a
-@@ -5987,16 +6097,6 @@ private fun BitChordApp(
+@@ -5987,16 +6100,6 @@ private fun BitChordApp(
              )
          }
  
@@ -918,7 +942,7 @@ index cf1df44..335e71d 100644
          if (songSortMenuOpen) {
              BackHandler { songSortMenuOpen = false }
              FrostedSortMenu(
-@@ -6066,8 +6166,10 @@ private fun BitChordApp(
+@@ -6066,8 +6169,10 @@ private fun BitChordApp(
                      webSession = WebSessionMode.SIGN_IN
                  },
                  onRemoveAccount = { selected ->
@@ -930,7 +954,7 @@ index cf1df44..335e71d 100644
                  },
                  onOpenSettings = {
                      showAccountSelector = false
-@@ -6352,8 +6454,10 @@ private fun BitChordApp(
+@@ -6352,8 +6457,10 @@ private fun BitChordApp(
                  onDismiss = { editingSource = null },
                  onSaved = { editingSource = null },
                  onDelete = {
@@ -942,7 +966,7 @@ index cf1df44..335e71d 100644
                  },
                  scope = scope,
              )
-@@ -6387,7 +6491,7 @@ private fun BitChordApp(
+@@ -6387,7 +6494,7 @@ private fun BitChordApp(
                      // Off the stored config, not the one this list opened with:
                      // a probe may have refreshed it since.
                      SourceRegistry.config(config.id)?.let {
@@ -951,7 +975,7 @@ index cf1df44..335e71d 100644
                      }
                      choosingSourceQuality = null
                  },
-@@ -6410,6 +6514,8 @@ private fun BitChordApp(
+@@ -6410,6 +6517,8 @@ private fun BitChordApp(
              )
          }
  
@@ -960,7 +984,7 @@ index cf1df44..335e71d 100644
          if (confirmJioSaavn) {
              ConfirmationAlert(
                  hazeState = hazeState,
-@@ -6649,7 +6755,8 @@ private fun FrostedMenuPanel(
+@@ -6649,7 +6758,8 @@ private fun FrostedMenuPanel(
                          )
                      },
                  )
@@ -970,7 +994,7 @@ index cf1df44..335e71d 100644
          ) {
              Column(Modifier.padding(vertical = 8.dp), content = content)
          }
-@@ -7017,13 +7124,6 @@ private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
+@@ -7017,13 +7127,6 @@ private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
      )
  }
  
@@ -984,7 +1008,7 @@ index cf1df44..335e71d 100644
  /**
   * The stream ceiling addon rows in search are dimmed against. Collected rather
   * than read once, so they re-dim the moment the quality setting, the connection
-@@ -7037,76 +7137,3 @@ private fun collectAddonCeiling() = AppSettings.ceilingFor(
+@@ -7037,76 +7140,3 @@ private fun collectAddonCeiling() = AppSettings.ceilingFor(
      metered = AppSettings.meteredConnection.collectAsStateWithLifecycle().value,
      override = AppSettings.streamCeilingOverride.collectAsStateWithLifecycle().value,
  )
@@ -5687,6 +5711,18 @@ index 066309b..e85b4be 100644
                  evict(dir)
              }.getOrNull() ?: return@withContext null
              Uri.fromFile(file).toString()
+diff --git a/app/src/main/java/com/music/bitchord/data/remote/RemoteListing.kt b/app/src/main/java/com/music/bitchord/data/remote/RemoteListing.kt
+index d4af7fb..7fe5757 100644
+--- a/app/src/main/java/com/music/bitchord/data/remote/RemoteListing.kt
++++ b/app/src/main/java/com/music/bitchord/data/remote/RemoteListing.kt
+@@ -13,6 +13,6 @@ object RemoteListing {
+     fun <T> state(listing: Result<List<T>>, emptyMessage: String): UiState<List<T>> =
+         listing.fold(
+             onSuccess = { items -> if (items.isEmpty()) UiState.Error(emptyMessage) else UiState.Success(items) },
+-            onFailure = { UiState.Error(it.message?.takeIf(String::isNotBlank) ?: it.javaClass.simpleName) },
++            onFailure = { UiState.Error(it.message?.takeIf(String::isNotBlank) ?: it.javaClass.simpleName, canRetry = true) },
+         )
+ }
 diff --git a/app/src/main/java/com/music/bitchord/data/remote/RemoteSong.kt b/app/src/main/java/com/music/bitchord/data/remote/RemoteSong.kt
 index 0e215fd..d2f5bc6 100644
 --- a/app/src/main/java/com/music/bitchord/data/remote/RemoteSong.kt
@@ -9773,10 +9809,64 @@ index 6e2580c..231150d 100644
      } else {
          stringResource(
 diff --git a/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt b/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt
-index 87bd13e..95bdc8e 100644
+index 87bd13e..ad29d66 100644
 --- a/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt
-@@ -3396,7 +3396,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+@@ -2663,7 +2663,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+                 if (request.requestId != newestRequestId.get()) return@collectLatest
+                 _results.value = result.fold(
+                     onSuccess = { page -> published(page, key, request.requestId) },
+-                    onFailure = { failure -> UiState.Error(failure.friendly()) },
++                    onFailure = { failure -> UiState.Error(failure.friendly(), canRetry = true) },
+                 )
+             }
+     }
+@@ -3020,6 +3020,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+         }
+     }
+ 
++    /** Asks again for the page on top, whose request failed. */
++    fun retryDetail() {
++        val page = _detailStack.value.lastOrNull() ?: return
++        if ((page.songs as? UiState.Error)?.canRetry != true) return
++        _detailStack.value = _detailStack.value.dropLast(1)
++        openDetail(page.browseId, page.title, page.subtitle, page.thumbnailUrl, page.type)
++    }
++
++    /** Asks again for the search on screen, whose request failed. */
++    fun retrySearch() = runSearch()
++
+     fun openDetail(
+         browseId: String,
+         title: String,
+@@ -3134,7 +3145,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+                                 UiState.Success(page.songs.withArtwork(thumbnailUrl ?: artwork))
+                             }
+                         },
+-                        onFailure = { UiState.Error(it.friendly()) },
++                        onFailure = { UiState.Error(it.friendly(), canRetry = true) },
+                     )
+                 }
+                 else -> {
+@@ -3172,7 +3183,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+                                 UiState.Success(page.songs.withArtwork(thumbnailUrl ?: artwork))
+                             }
+                         },
+-                        onFailure = { UiState.Error(it.friendly()) },
++                        onFailure = { UiState.Error(it.friendly(), canRetry = true) },
+                     )
+                 }
+             }
+@@ -3279,7 +3290,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+                     setSongs(UiState.Success(soFar.map { it.asPendingSong() }))
+                 }
+             }.getOrElse {
+-                setSongs(UiState.Error(it.message ?: text(R.string.failed)))
++                setSongs(UiState.Error(it.message ?: text(R.string.failed), canRetry = true))
+                 return@launch
+             }
+             if (tracks.isEmpty()) {
+@@ -3396,7 +3407,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
              Downloads.recordIdOf(browseId) != null ->
                  nonEmpty(downloadedPlaylist(browseId)) { text(R.string.downloaded_playlist_empty) }
              browseId == "local:downloads" ->
@@ -11143,6 +11233,36 @@ index 0000000..a99cda4
 +        runCatching { RemoteControl.tab.requestFocus() }
 +    }
 +}
+diff --git a/app/src/main/java/com/music/bitchord/ui/replay/ReplayModel.kt b/app/src/main/java/com/music/bitchord/ui/replay/ReplayModel.kt
+index 8d643d2..3a09311 100644
+--- a/app/src/main/java/com/music/bitchord/ui/replay/ReplayModel.kt
++++ b/app/src/main/java/com/music/bitchord/ui/replay/ReplayModel.kt
+@@ -1,6 +1,7 @@
+ package com.music.bitchord.ui.replay
+ 
+ import android.content.Context
++import android.text.format.DateFormat
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
+@@ -301,11 +302,12 @@ fun formatMinutes(ms: Long): String = grouped(ms / 60_000)
+ 
+ fun grouped(value: Long): String = String.format(Locale.US, "%,d", value)
+ 
+-/** "3 pm", "midnight" — an hour of the day said the way anyone would say it. */
+-fun formatHour(context: Context, hour: Int): String = when (hour) {
+-    0 -> context.getString(R.string.midnight)
+-    12 -> context.getString(R.string.midday)
+-    in 1..11 -> context.getString(R.string.hour_am, hour)
++/** An hour of the day the way anyone would say it: "15:00" where the day has 24 hours, "3 pm" and "midnight" where it has twelve. */
++fun formatHour(context: Context, hour: Int): String = when {
++    DateFormat.is24HourFormat(context) -> "%02d:00".format(hour)
++    hour == 0 -> context.getString(R.string.midnight)
++    hour == 12 -> context.getString(R.string.midday)
++    hour < 12 -> context.getString(R.string.hour_am, hour)
+     else -> context.getString(R.string.hour_pm, hour - 12)
+ }
+ 
 diff --git a/app/src/main/java/com/music/bitchord/ui/replay/ReplayScreen.kt b/app/src/main/java/com/music/bitchord/ui/replay/ReplayScreen.kt
 index 5b8158d..da9092f 100644
 --- a/app/src/main/java/com/music/bitchord/ui/replay/ReplayScreen.kt
@@ -12098,7 +12218,7 @@ index 9baa2bf..31efe29 100644
              }
          },
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt
-index 590eb9a..18b1936 100644
+index 590eb9a..483b88a 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt
 @@ -1,5 +1,7 @@
@@ -12118,7 +12238,16 @@ index 590eb9a..18b1936 100644
  import kotlinx.coroutines.delay
  import androidx.compose.ui.layout.layout
  import androidx.compose.ui.unit.Constraints
-@@ -588,7 +592,7 @@ fun DetailScreen(
+@@ -312,6 +316,8 @@ fun DetailScreen(
+     onSectionItemClick: (ShelfItem) -> Unit,
+     onArtistClick: (String, String) -> Unit,
+     onAddSuggested: (Song) -> Unit,
++    /** Asks again for a page whose request failed. */
++    onRetry: () -> Unit,
+     contentPadding: PaddingValues,
+     modifier: Modifier = Modifier,
+     listState: LazyListState = rememberLazyListState(),
+@@ -588,7 +594,7 @@ fun DetailScreen(
                      reorder(palette)
                  } else LazyColumn(
                      state = listState,
@@ -12127,7 +12256,22 @@ index 590eb9a..18b1936 100644
                      // The artist photo runs edge-to-edge up under the glass bar;
                      // a release header clears the bar itself, see [ReleaseHeader].
                      contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
-@@ -746,6 +750,7 @@ fun DetailScreen(
+@@ -715,7 +721,13 @@ fun DetailScreen(
+ 
+             when (val state = page.songs) {
+                 is UiState.Loading -> detailSkeleton(isArtist)
+-                is UiState.Error -> item { MessageState(state.message) }
++                is UiState.Error -> item {
++                    MessageState(
++                        state.message,
++                        actionLabel = stringResource(R.string.try_again).takeIf { state.canRetry },
++                        onAction = onRetry,
++                    )
++                }
+                 is UiState.Success -> if (folder != null && folderState != null) {
+                     localFolderItems(
+                         folder = folder,
+@@ -746,6 +758,7 @@ fun DetailScreen(
                              val columnWidth = trackColumnWidth(maxWidth)
                              val topSongsState = rememberLazyListState()
                              LazyRow(
@@ -12135,7 +12279,7 @@ index 590eb9a..18b1936 100644
                                  state = topSongsState,
                                  contentPadding = PaddingValues(horizontal = ARTIST_CONTENT_GUTTER),
                                  horizontalArrangement = Arrangement.spacedBy(12.dp),
-@@ -853,7 +858,8 @@ fun DetailScreen(
+@@ -853,7 +866,8 @@ fun DetailScreen(
              }
  
              // Albums / Singles & EPs carousels (artist pages).
@@ -12145,7 +12289,7 @@ index 590eb9a..18b1936 100644
                  val canShowAll = shelf.items.size > ARTIST_ROW_MAX_ITEMS
                  val displayItems = remember(shelf.items) {
                      if (canShowAll) shelf.items.take(ARTIST_ROW_MAX_ITEMS) else shelf.items
-@@ -867,6 +873,7 @@ fun DetailScreen(
+@@ -867,6 +881,7 @@ fun DetailScreen(
                      )
                      val carouselState = rememberLazyListState()
                      LazyRow(
@@ -12153,7 +12297,7 @@ index 590eb9a..18b1936 100644
                          state = carouselState,
                          contentPadding = PaddingValues(horizontal = ARTIST_CONTENT_GUTTER),
                          horizontalArrangement = Arrangement.spacedBy(14.dp),
-@@ -1129,7 +1136,7 @@ private fun ReleaseHeader(
+@@ -1129,7 +1144,7 @@ private fun ReleaseHeader(
                          onClick = onPlay,
                          filled = true,
                          size = RELEASE_SIDE_BUTTON,
@@ -12162,7 +12306,7 @@ index 590eb9a..18b1936 100644
                      )
                      ActionPill(
                          icon = BitChordIcons.Shuffle,
-@@ -1164,7 +1171,7 @@ private fun ReleaseHeader(
+@@ -1164,7 +1179,7 @@ private fun ReleaseHeader(
                      onClick = onPlay,
                      filled = true,
                      size = RELEASE_SIDE_BUTTON,
@@ -12171,7 +12315,7 @@ index 590eb9a..18b1936 100644
                  )
                  if (library != null) {
                      CircleIconButton(
-@@ -1265,7 +1272,7 @@ private fun DetailSearchField(
+@@ -1265,7 +1280,7 @@ private fun DetailSearchField(
                  cursorBrush = SolidColor(palette.accent),
                  modifier = Modifier
                      .fillMaxWidth()
@@ -12180,7 +12324,7 @@ index 590eb9a..18b1936 100644
              )
          }
          Box(
-@@ -1744,6 +1751,7 @@ private fun PlayCircle(
+@@ -1744,6 +1759,7 @@ private fun PlayCircle(
      Box(
          modifier = Modifier
              .size(size)
@@ -12188,7 +12332,7 @@ index 590eb9a..18b1936 100644
              .clip(CircleShape)
              .clickable {
                  haptics.play(Haptic.Resume)
-@@ -2228,7 +2236,7 @@ private fun ShelfItem.releaseYear(): Int? =
+@@ -2228,7 +2244,7 @@ private fun ShelfItem.releaseYear(): Int? =
  private fun ShelfItem.recentLabel(): Int {
      val kind = subtitle.lowercase()
      return when {
@@ -12197,7 +12341,7 @@ index 590eb9a..18b1936 100644
          Regex("""\bep\b""").containsMatchIn(kind) -> R.string.recent_ep
          else -> R.string.recent_album
      }
-@@ -2442,6 +2450,7 @@ private fun ArtistShelfGridPage(
+@@ -2442,6 +2458,7 @@ private fun ArtistShelfGridPage(
              horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
              verticalArrangement = Arrangement.spacedBy(20.dp),
              modifier = Modifier
@@ -12205,7 +12349,7 @@ index 590eb9a..18b1936 100644
                  .fillMaxSize()
                  .padding(horizontal = PAGE_GUTTER),
          ) {
-@@ -2513,6 +2522,7 @@ private fun String.capitalizeWords(): String =
+@@ -2513,6 +2530,7 @@ private fun String.capitalizeWords(): String =
  /** Subtitle words that name what a page *is* rather than who made it. */
  private val KIND_WORDS = setOf(
      "album", "single", "ep", "playlist", "artist", "podcast", "episode", "song", "video",
@@ -12524,10 +12668,22 @@ index 0000000..18a3fdd
 +    }
 +}
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/HistoryScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/HistoryScreen.kt
-index a4b991d..b6d396b 100644
+index a4b991d..818a96d 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/HistoryScreen.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/HistoryScreen.kt
-@@ -20,6 +20,7 @@ import com.music.bitchord.ui.components.MessageState
+@@ -10,6 +10,11 @@ import androidx.compose.foundation.lazy.LazyListState
+ import androidx.compose.material3.HorizontalDivider
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.unit.dp
+@@ -20,6 +25,7 @@ import com.music.bitchord.ui.components.MessageState
  import com.music.bitchord.ui.components.ROW_DIVIDER_INSET
  import com.music.bitchord.ui.components.SongRow
  import com.music.bitchord.ui.components.songListSkeleton
@@ -12535,8 +12691,24 @@ index a4b991d..b6d396b 100644
  
  /**
   * What the account has been listening to, most recent first.
-@@ -47,7 +48,7 @@ fun HistoryScreen(
+@@ -40,14 +46,23 @@ fun HistoryScreen(
+     onSongLongPress: (Song) -> Unit,
+     onSongSwipe: (Song) -> Unit,
+     onRetry: () -> Unit,
++    /** Offered in place of trying again to a listener who isn't signed in. */
++    onSignIn: (() -> Unit)?,
+     contentPadding: PaddingValues,
+     currentSong: Song? = null,
+     isPlaying: Boolean = false,
+     modifier: Modifier = Modifier,
  ) {
++    // Signed in from the button below: there is a history to read now.
++    var signingIn by remember { mutableStateOf(false) }
++    LaunchedEffect(onSignIn == null) {
++        if (onSignIn == null && signingIn) onRetry()
++        signingIn = onSignIn != null
++    }
++
      LazyColumn(
          state = listState,
 -        modifier = modifier.fillMaxSize(),
@@ -12544,6 +12716,17 @@ index a4b991d..b6d396b 100644
          contentPadding = contentPadding,
      ) {
          when (state) {
+@@ -56,8 +71,8 @@ fun HistoryScreen(
+             is UiState.Error -> item(key = "history:message") {
+                 MessageState(
+                     message = state.message,
+-                    actionLabel = stringResource(R.string.try_again),
+-                    onAction = onRetry,
++                    actionLabel = stringResource(if (onSignIn != null) R.string.sign_in else R.string.try_again),
++                    onAction = onSignIn ?: onRetry,
+                 )
+             }
+ 
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/ListenTogetherScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/ListenTogetherScreen.kt
 index 96ea8de..d7f2bc9 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/ListenTogetherScreen.kt
@@ -12792,7 +12975,7 @@ index 0000000..f9a4655
 +    color = MaterialTheme.colorScheme.onSurfaceVariant,
 +)
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
-index 34cb7cc..f2da2a8 100644
+index 34cb7cc..734e234 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 @@ -1,7 +1,13 @@
@@ -13210,24 +13393,58 @@ index 34cb7cc..f2da2a8 100644
                  )
              },
              confirmButton = {
-@@ -2934,7 +3042,7 @@ private class SettingsGroupScope(
+@@ -2913,17 +3021,13 @@ private class SettingsSearch(
+     /** Drawing one category's page rather than the main one: its top bar names it. */
+     val inPage: Boolean = false,
+ ) {
+-    // Trimmed, because a trailing space is a typo rather than a search for
+-    // something ending in one — and on a phone keyboard it is one keystroke
+-    // away from every word typed.
+-    private val needle = query.trim()
++    private val words = SettingsWords.of(query)
+ 
+     var anyMatch = false
+         private set
+ 
+     fun matches(vararg keywords: String?): Boolean {
+-        val hit = needle.isEmpty() ||
+-            keywords.any { it?.contains(needle, ignoreCase = true) == true }
++        val hit = SettingsWords.answer(words, keywords.asList())
+         if (hit) anyMatch = true
+         return hit
+     }
+@@ -2933,8 +3037,10 @@ private class SettingsSearch(
+ private class SettingsGroupScope(
      private val search: SettingsSearch,
      private val header: String?,
++    /** What else a row answers to, by its title: see [SettingsWords.EVERYDAY]. */
++    private val everyday: Map<String, String>,
  ) {
 -    class Entry(val divided: Boolean, val content: @Composable () -> Unit)
 +    class Entry(val title: String?, val divided: Boolean, val content: @Composable () -> Unit)
  
      val entries = mutableListOf<Entry>()
  
-@@ -2955,7 +3063,7 @@ private class SettingsGroupScope(
+@@ -2955,7 +3061,7 @@ private class SettingsGroupScope(
      ) {
          // The header counts for every row beneath it: searching "playback"
          // should turn up the playback group entire, not nothing at all.
 -        if (search.matches(header, *keywords)) entries += Entry(divided, content)
-+        if (search.matches(header, *keywords)) entries += Entry(keywords.firstOrNull(), divided, content)
++        if (search.matches(header, everyday[keywords.firstOrNull()], *keywords)) entries += Entry(keywords.firstOrNull(), divided, content)
      }
  }
  
+@@ -2979,7 +3085,9 @@ private inline fun SearchableSettingsGroup(
+     topSpacing: Dp = 26.dp,
+     content: @Composable SettingsGroupScope.() -> Unit,
+ ) {
+-    val scope = SettingsGroupScope(search, header)
++    val context = LocalContext.current
++    val everyday = remember(context) { SettingsWords.EVERYDAY.entries.associate { (title, words) -> context.getString(title) to words } }
++    val scope = SettingsGroupScope(search, header, everyday)
+     scope.content()
+     if (scope.entries.isEmpty()) return
+     // A category's page is titled by its large heading; the header over its
 @@ -2992,15 +3100,20 @@ private inline fun SearchableSettingsGroup(
          topSpacing = if (inPageHeader) 0.dp else topSpacing,
      ) {
@@ -13347,6 +13564,114 @@ index 34cb7cc..f2da2a8 100644
                  Column(Modifier.weight(1f)) {
                      Text(
                          text = label(option),
+diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsWords.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsWords.kt
+new file mode 100644
+index 0000000..89e96e8
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsWords.kt
+@@ -0,0 +1,102 @@
++package com.music.bitchord.ui.screens
++
++import com.music.bitchord.R
++import java.text.Normalizer
++import java.util.Locale
++
++/**
++ * How the search field of Settings reads what is typed, as on the iPhone (SettingsSearch.swift): every
++ * word has to turn up somewhere in a row, side by side or not, whatever the accents, so "tema scuro"
++ * finds the row that says "Tema" in its title and "scuro" among its other words.
++ */
++internal object SettingsWords {
++    /** They count only when there is nothing else to go by. */
++    private val SMALL = (
++        "a ai al alla alle con da dal dalla dei del dell della delle degli di e gli i il in l la le lo nel nella per " +
++            "su sul sulla un una uno an and for from my of on the to with"
++        ).split(' ').toSet()
++
++    private val MARKS = Regex("\\p{Mn}+")
++    private val GAPS = Regex("[\\s'’]+")
++
++    private fun plain(text: String) = Normalizer.normalize(text, Normalizer.Form.NFD).replace(MARKS, "").lowercase(Locale.ROOT)
++
++    fun of(query: String): List<String> {
++        val all = plain(query).split(GAPS).filter(String::isNotEmpty)
++        return all.filterNot(SMALL::contains).ifEmpty { all }
++    }
++
++    /** Whether a row that says [keywords] holds every one of [words]. No words, every row. */
++    fun answer(words: List<String>, keywords: List<String?>): Boolean {
++        if (words.isEmpty()) return true
++        val said = keywords.filterNotNull().map(::plain)
++        return words.all { word -> said.any { word in it } }
++    }
++
++    /**
++     * What an Italian listener types looking for a row whose title says it another way. The words beside
++     * each row in SettingsSheet.kt are mostly English.
++     */
++    val EVERYDAY: Map<Int, String> = mapOf(
++        R.string.account_integrations to "accesso accedi esci profilo discord spotify",
++        R.string.ai_accounts_title to "intelligenza artificiale chiave",
++        R.string.listen_together to "amici festa",
++        R.string.connect_to_pc to "telefono iphone televisore dispositivi collega controllo rete",
++        R.string.source to "sorgenti fonti server nas cartella di rete muzo youtube",
++        R.string.direct_source_stream to "subito attesa partenza",
++        R.string.on_wifi to "qualità streaming ascolto",
++        R.string.on_mobile_data to "cellulare consumo traffico qualità streaming",
++        R.string.adaptive_quality to "automatica segnale rete lenta velocità",
++        R.string.dolby_atmos to "3d immersivo spaziale",
++        R.string.download_quality to "scaricare scaricati",
++        R.string.download_wifi_only to "dati mobili cellulare consumo",
++        R.string.sync_downloaded_playlists to "scaricate aggiorna sincronizza",
++        R.string.download_liked_songs to "preferiti mi piace automatico",
++        R.string.loudness_normalization to "normalizza livello forte piano",
++        R.string.crossfade to "sfumare passaggio transizione pausa tra i brani",
++        R.string.automix to "dissolvenza transizione passaggio dj mixare",
++        R.string.karaoke_setting to "voce cantare base strumentale",
++        R.string.automix_performance to "batteria consumo velocità",
++        R.string.skip_silence to "pause vuoti silenzio",
++        R.string.smart_track_buffering to "rete lenta attesa",
++        R.string.sleep_timer_fade_out to "timer spegnimento dormire sonno notte",
++        R.string.spatial_audio to "surround ampio cuffie stereo",
++        R.string.equalizer to "bassi alti acuti medi toni suono cuffie preimpostazione",
++        R.string.layout_title to "barra menu libreria radio sposta nascondi",
++        R.string.prefer_music_only to "video musicali canzoni",
++        R.string.hide_recents to "ascoltati privacy",
++        R.string.hide_home_videos to "video musicali",
++        R.string.hide_top_picks to "consigli consigliati scelti per te",
++        R.string.hide_home_moods to "generi umore",
++        R.string.theme to "scuro chiaro notte aspetto",
++        R.string.color_palette to "colori tinta",
++        R.string.reduce_animation to "movimento fluido transizioni",
++        R.string.reduce_dynamic_blur to "trasparenza vetro prestazioni leggibile",
++        R.string.full_screen_cover_art to "immagine player intero",
++        R.string.show_total_duration to "tempo rimanente minuti",
++        R.string.player_theme to "sfondo colori sfumatura",
++        R.string.black_player to "nero sfondo",
++        R.string.animated_cover_art to "video movimento",
++        R.string.hide_lyrics_preview to "parole riga anteprima testi",
++        R.string.blur_unfocused_lyrics to "parole sfocatura",
++        R.string.lyrics_sources to "parole fonti servizi",
++        R.string.translation_language to "testi tradurre parole",
++        R.string.song_cache_limit to "spazio memoria archiviazione",
++        R.string.clear_song_cache to "spazio memoria cancella libera elimina",
++        R.string.clear_image_cache to "spazio memoria cancella libera elimina copertine",
++        R.string.replay to "statistiche ascolti classifica",
++        R.string.work_out_genres to "genere statistiche",
++        R.string.export_data to "salva copia di sicurezza",
++        R.string.import_data to "ripristina carica copia di sicurezza",
++        R.string.queue_no_duplicates to "doppioni ripetuti",
++        R.string.dont_repeat_songs to "ripetizione consigliati ripetuti",
++        R.string.hide_volume_bar to "cursore audio",
++        R.string.keep_screen_on to "schermo acceso spegnere",
++        R.string.show_queue_history to "ascoltati precedenti",
++        R.string.smart_version_alignment to "sincronizza salto cambio versione",
++        R.string.show_best_part to "ritornello",
++        R.string.show_nerd_stats to "bitrate formato dettagli tecnici",
++        R.string.diagnostic_log to "errori problema segnala",
++        R.string.app_language to "italiano inglese traduzione",
++    )
++}
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt
 index 6dd5a94..c4ce805 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt
@@ -15338,7 +15663,7 @@ index 299b48f..638be11 100644
          assertTrue(AudioQuality.HIGH.permits(SourceKind.YOUTUBE))
      }
 diff --git a/app/src/test/java/com/music/bitchord/RemoteListingTest.kt b/app/src/test/java/com/music/bitchord/RemoteListingTest.kt
-index 0baa06e..1a551fc 100644
+index 0baa06e..25ee2aa 100644
 --- a/app/src/test/java/com/music/bitchord/RemoteListingTest.kt
 +++ b/app/src/test/java/com/music/bitchord/RemoteListingTest.kt
 @@ -2,6 +2,7 @@ package com.music.bitchord
@@ -15349,7 +15674,26 @@ index 0baa06e..1a551fc 100644
  import org.junit.Assert.assertEquals
  import org.junit.Test
  
-@@ -37,4 +38,13 @@ class RemoteListingTest {
+@@ -21,7 +22,7 @@ class RemoteListingTest {
+     fun failedListingNamesItsCause() {
+         val denied = IllegalStateException("STATUS_ACCESS_DENIED (0xc0000022): Could not connect to \\\\nas\\Music")
+         assertEquals(
+-            UiState.Error("STATUS_ACCESS_DENIED (0xc0000022): Could not connect to \\\\nas\\Music"),
++            UiState.Error("STATUS_ACCESS_DENIED (0xc0000022): Could not connect to \\\\nas\\Music", canRetry = true),
+             RemoteListing.state(Result.failure<List<String>>(denied), "empty"),
+         )
+     }
+@@ -29,12 +30,21 @@ class RemoteListingTest {
+     @Test
+     fun failureWithoutMessageNamesItsType() {
+         assertEquals(
+-            UiState.Error("NullPointerException"),
++            UiState.Error("NullPointerException", canRetry = true),
+             RemoteListing.state(Result.failure<List<String>>(NullPointerException()), "empty"),
+         )
+         assertEquals(
+-            UiState.Error("IllegalStateException"),
++            UiState.Error("IllegalStateException", canRetry = true),
              RemoteListing.state(Result.failure<List<String>>(IllegalStateException("  ")), "empty"),
          )
      }
@@ -15635,6 +15979,44 @@ index 0000000..f85b90d
 +        assertTrue(health.unfit(2, fine))
 +    }
 +}
+diff --git a/app/src/test/java/com/music/bitchord/ui/screens/SettingsWordsTest.kt b/app/src/test/java/com/music/bitchord/ui/screens/SettingsWordsTest.kt
+new file mode 100644
+index 0000000..ee4816b
+--- /dev/null
++++ b/app/src/test/java/com/music/bitchord/ui/screens/SettingsWordsTest.kt
+@@ -0,0 +1,32 @@
++package com.music.bitchord.ui.screens
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class SettingsWordsTest {
++    private fun found(query: String, vararg said: String?) = SettingsWords.answer(SettingsWords.of(query), said.asList())
++
++    @Test
++    fun `every word typed has to be there, side by side or not`() {
++        assertTrue(found("tema scuro", "Aspetto", "Tema", "scuro chiaro notte"))
++        assertTrue(found("scuro tema", null, "Tema", "scuro chiaro notte"))
++        assertFalse(found("tema muzo", "Tema", "scuro chiaro notte"))
++    }
++
++    @Test
++    fun `accents and capitals make no difference`() {
++        assertTrue(found("QUALITA", "Qualità del download"))
++        assertTrue(found("qualità", "QUALITA DEL DOWNLOAD"))
++    }
++
++    @Test
++    fun `small words count only by themselves`() {
++        assertEquals(listOf("lingua", "app"), SettingsWords.of(" Lingua dell’app "))
++        assertEquals(listOf("di"), SettingsWords.of("di"))
++    }
++
++    @Test
++    fun `nothing typed finds every row`() = assertTrue(found("  ", "Tema"))
++}
 diff --git a/shared/src/commonMain/kotlin/com/music/bitchord/data/model/HomeLayout.kt b/shared/src/commonMain/kotlin/com/music/bitchord/data/model/HomeLayout.kt
 index 0fba2f2..869effa 100644
 --- a/shared/src/commonMain/kotlin/com/music/bitchord/data/model/HomeLayout.kt
@@ -15649,6 +16031,18 @@ index 0fba2f2..869effa 100644
          /** Home's Top Picks for You row. */
          const val TOP_PICKS = "top_picks"
  
+diff --git a/shared/src/commonMain/kotlin/com/music/bitchord/data/model/Models.kt b/shared/src/commonMain/kotlin/com/music/bitchord/data/model/Models.kt
+index 598f945..c518941 100644
+--- a/shared/src/commonMain/kotlin/com/music/bitchord/data/model/Models.kt
++++ b/shared/src/commonMain/kotlin/com/music/bitchord/data/model/Models.kt
+@@ -811,5 +811,6 @@ data class SongMenu(
+ sealed interface UiState<out T> {
+     data object Loading : UiState<Nothing>
+     data class Success<T>(val data: T) : UiState<T>
+-    data class Error(val message: String) : UiState<Nothing>
++    /** [canRetry] when a request failed, so asking again may answer: not for a list that is simply empty. */
++    data class Error(val message: String, val canRetry: Boolean = false) : UiState<Nothing>
+ }
 diff --git a/shared/src/commonMain/kotlin/com/music/bitchord/data/model/TopPicks.kt b/shared/src/commonMain/kotlin/com/music/bitchord/data/model/TopPicks.kt
 index ce1860a..e9cc5ae 100644
 --- a/shared/src/commonMain/kotlin/com/music/bitchord/data/model/TopPicks.kt
@@ -19683,7 +20077,7 @@ index ef07ed2..02ff2a1 100644
                      modifier = Modifier
                          .fillMaxWidth(TILE_LOGO_FRACTION)
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SearchScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SearchScreen.kt
-index 7a6c2de..e261dda 100644
+index 7a6c2de..6536b40 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SearchScreen.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/SearchScreen.kt
 @@ -7,6 +7,8 @@ import com.music.bitchord.ui.components.SwipeToQueueBox
@@ -19695,7 +20089,16 @@ index 7a6c2de..e261dda 100644
  import org.jetbrains.compose.resources.stringResource
  import androidx.compose.animation.AnimatedVisibility
  import androidx.compose.animation.expandVertically
-@@ -250,7 +252,7 @@ fun SearchScreen(
+@@ -100,6 +102,8 @@ fun SearchScreen(
+     results: UiState<List<SearchResult>>?,
+     loadingMore: Boolean,
+     onLoadMore: () -> Unit,
++    /** Asks again for a search whose request failed. */
++    onRetry: () -> Unit,
+     listState: LazyListState,
+     scrollResetTrigger: Int,
+     focusRequested: Boolean,
+@@ -250,7 +254,7 @@ fun SearchScreen(
              // the app has one look for "pick one of these".
              if (results != null && !suggesting && !searchingLibrary && !searchingAddons) {
                  PillSegmentedControl(
@@ -19704,7 +20107,7 @@ index 7a6c2de..e261dda 100644
                      selectedIndex = filter.ordinal,
                      onSelect = { onFilterChange(SearchFilter.entries[it]) },
                      modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 6.dp),
-@@ -260,7 +262,7 @@ fun SearchScreen(
+@@ -260,7 +264,7 @@ fun SearchScreen(
  
          LazyColumn(
              state = listState,
@@ -19713,7 +20116,22 @@ index 7a6c2de..e261dda 100644
              contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
          ) {
              when {
-@@ -348,9 +350,9 @@ fun SearchScreen(
+@@ -320,7 +324,13 @@ fun SearchScreen(
+                     )
+                 }
+                 results is UiState.Loading -> songListSkeleton(circular = filter == SearchFilter.ARTISTS)
+-                results is UiState.Error -> item { MessageState(results.message) }
++                results is UiState.Error -> item {
++                    MessageState(
++                        results.message,
++                        actionLabel = stringResource(Res.string.retry).takeIf { results.canRetry },
++                        onAction = onRetry,
++                    )
++                }
+                 results is UiState.Success -> {
+                     val tracks = results.data
+                         .mapNotNull { row -> when (row) {
+@@ -348,9 +358,9 @@ fun SearchScreen(
                      }
                      searchSections(results.data, filter).forEach { section ->
                          section.title?.let { title ->
@@ -19725,7 +20143,7 @@ index 7a6c2de..e261dda 100644
                                      modifier = Modifier.padding(
                                          start = PAGE_GUTTER,
                                          end = PAGE_GUTTER,
-@@ -413,17 +415,29 @@ fun SearchScreen(
+@@ -413,17 +423,29 @@ fun SearchScreen(
      }
  }
  
@@ -19761,7 +20179,7 @@ index 7a6c2de..e261dda 100644
      ).filter { it.rows.isNotEmpty() }
  }
  
-@@ -526,7 +540,7 @@ private fun TopResultCard(
+@@ -526,7 +548,7 @@ private fun TopResultCard(
              .contextClick(onLongPress),
      ) {
          Text(
