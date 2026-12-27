@@ -9004,6 +9004,108 @@
         }
       }
     },
+    "auto_eq_file" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a file"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli un file"
+          }
+        }
+      }
+    },
+    "auto_eq_file_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A correction from AutoEq, squig.link, Equalizer APO or Poweramp"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una correzione di AutoEq, squig.link, Equalizer APO o Poweramp"
+          }
+        }
+      }
+    },
+    "auto_eq_file_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is no correction to read in this file. It has to be a .txt from AutoEq, squig.link or Equalizer APO, or a .json preset from Poweramp."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In questo file non c'è una correzione da leggere. Serve un .txt di AutoEq, squig.link o Equalizer APO, oppure un preset .json di Poweramp."
+          }
+        }
+      }
+    },
+    "auto_eq_file_info" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uses a correction you already have as a file instead of one from the list."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa una correzione che hai già in un file invece di una dell'elenco."
+          }
+        }
+      }
+    },
+    "auto_eq_file_info_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Useful for headphones the list doesn't have, or for a correction you made or found on a forum. Any number of filters is read, then the curve they add up to is fitted to the equalizer's seven bands: close to the file, not identical.\n\nIt sets the sliders of the Manual tab, so you can still adjust them, and it reaches your other devices with the rest of the equalizer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve per cuffie che l'elenco non ha, o per una correzione fatta da te o trovata in un forum. Legge qualsiasi numero di filtri, poi adatta la curva che ne risulta alle sette bande dell'equalizzatore: simile al file, non identica.\n\nImposta i cursori della scheda Manuale, quindi puoi comunque ritoccarli, e arriva agli altri tuoi dispositivi con il resto dell'equalizzatore."
+          }
+        }
+      }
+    },
+    "auto_eq_file_info_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look in the list first: if your headphones are there, you don't need a file."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerca prima nell'elenco: se le tue cuffie ci sono, il file non serve."
+          }
+        }
+      }
+    },
     "auto_eq_failed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31486,6 +31588,23 @@
         }
       }
     },
+    "hidden_songs_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nascosti"
+          }
+        }
+      }
+    },
     "hidden_songs_count" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31550,6 +31669,176 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Brani, video e artisti che hai chiesto di non vedere"
+          }
+        }
+      }
+    },
+    "mute_artist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don't recommend this artist"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non consigliare questo artista"
+          }
+        }
+      }
+    },
+    "unmute_artist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recommend this artist again"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consiglia di nuovo questo artista"
+          }
+        }
+      }
+    },
+    "unmute_artist_short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recommend"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consiglia"
+          }
+        }
+      }
+    },
+    "artist_muted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ won't be recommended any more"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ non verrà più consigliato"
+          }
+        }
+      }
+    },
+    "artist_unmuted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ can be recommended again"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ potrà essere consigliato di nuovo"
+          }
+        }
+      }
+    },
+    "muted_artists" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artists not recommended"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artisti non consigliati"
+          }
+        }
+      }
+    },
+    "muted_artists_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their songs and releases don't come up on Home, in radio or in autoplay. You still find them in search, on their page and in your playlists."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I loro brani e le loro uscite non compaiono in Home, nella radio e nella riproduzione automatica. Li trovi comunque nella ricerca, nella loro pagina e nelle tue playlist."
+          }
+        }
+      }
+    },
+    "mute_artist_info" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps an artist out of what the app suggests to you."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toglie un artista da ciò che l'app ti propone."
+          }
+        }
+      }
+    },
+    "mute_artist_info_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their songs and releases no longer come up on Home, in radio or in autoplay, also when they are a guest on someone else's song. Nothing is deleted: you still find them in search, on their page and in your playlists.\n\nThe choice reaches your other devices. To undo it, come back here or open Settings, Hidden songs and artists."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I suoi brani e le sue uscite non compaiono più in Home, nella radio e nella riproduzione automatica, anche quando è ospite nel brano di un altro. Non viene cancellato nulla: lo trovi comunque nella ricerca, nella sua pagina e nelle tue playlist.\n\nLa scelta arriva agli altri tuoi dispositivi. Per annullarla torna qui oppure apri Impostazioni, Brani e artisti nascosti."
+          }
+        }
+      }
+    },
+    "mute_artist_info_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use it for an artist you never want suggested. For a single song, hide that song instead."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usalo per un artista che non vuoi mai vederti proporre. Per un solo brano, nascondi quel brano."
           }
         }
       }
@@ -49015,6 +49304,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reset"
+          }
+        }
+      }
+    },
+    "lyrics_offset_this_song" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This song"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo brano"
+          }
+        }
+      }
+    },
+    "lyrics_offset_all_songs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All songs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutti i brani"
+          }
+        }
+      }
+    },
+    "lyrics_offset_plus_all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added to the one for all songs: %1$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si somma a quello di tutti i brani: %1$@"
+          }
+        }
+      }
+    },
+    "lyrics_offset_info" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moves the words earlier or later against the music, for this song or for every song."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anticipa o ritarda le parole rispetto alla musica, per questo brano o per tutti."
+          }
+        }
+      }
+    },
+    "lyrics_offset_info_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If the words light up before the voice, raise the value; if they light up after it, lower it.\n\nThe offset of This song is kept for this song only, with the lyrics source in use, and is added to the one of All songs. Automix takes it into account. Karaoke doesn't use the lyrics, so nothing changes there.\n\nIt moves the whole song. If only some words are out of time, try another lyrics source."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se le parole si illuminano prima della voce, aumenta il valore; se si illuminano dopo, abbassalo.\n\nLo sfasamento di Questo brano vale solo per questo brano e per la fonte dei testi in uso, e si somma a quello di Tutti i brani. Automix ne tiene conto. Il karaoke non usa i testi, quindi lì non cambia nulla.\n\nSposta il brano intero. Se sono fuori tempo solo alcune parole, prova un'altra fonte dei testi."
+          }
+        }
+      }
+    },
+    "lyrics_offset_info_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use This song when one song is out of time. Use All songs only if they all are, for example with Bluetooth headphones."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa Questo brano quando un solo brano è fuori tempo. Usa Tutti i brani solo se lo sono sempre, per esempio con le cuffie Bluetooth."
           }
         }
       }
@@ -120429,6 +120820,23 @@
         }
       }
     },
+    "hidden_songs_only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden songs"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brani nascosti"
+          }
+        }
+      }
+    },
     "select_songs" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -120544,414 +120952,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Attivo se passi spesso da una playlist all’altra. Spento se preferisci pagine più larghe."
-          }
-        }
-      }
-    },
-    "auto_eq_file" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose a file"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scegli un file"
-          }
-        }
-      }
-    },
-    "auto_eq_file_subtitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A correction from AutoEq, squig.link, Equalizer APO or Poweramp"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Una correzione di AutoEq, squig.link, Equalizer APO o Poweramp"
-          }
-        }
-      }
-    },
-    "auto_eq_file_failed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "There is no correction to read in this file. It has to be a .txt from AutoEq, squig.link or Equalizer APO, or a .json preset from Poweramp."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In questo file non c'è una correzione da leggere. Serve un .txt di AutoEq, squig.link o Equalizer APO, oppure un preset .json di Poweramp."
-          }
-        }
-      }
-    },
-    "auto_eq_file_info" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uses a correction you already have as a file instead of one from the list."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa una correzione che hai già in un file invece di una dell'elenco."
-          }
-        }
-      }
-    },
-    "auto_eq_file_info_more" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Useful for headphones the list doesn't have, or for a correction you made or found on a forum. Any number of filters is read, then the curve they add up to is fitted to the equalizer's seven bands: close to the file, not identical.\n\nIt sets the sliders of the Manual tab, so you can still adjust them, and it reaches your other devices with the rest of the equalizer."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Serve per cuffie che l'elenco non ha, o per una correzione fatta da te o trovata in un forum. Legge qualsiasi numero di filtri, poi adatta la curva che ne risulta alle sette bande dell'equalizzatore: simile al file, non identica.\n\nImposta i cursori della scheda Manuale, quindi puoi comunque ritoccarli, e arriva agli altri tuoi dispositivi con il resto dell'equalizzatore."
-          }
-        }
-      }
-    },
-    "auto_eq_file_info_tip" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Look in the list first: if your headphones are there, you don't need a file."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cerca prima nell'elenco: se le tue cuffie ci sono, il file non serve."
-          }
-        }
-      }
-    },
-    "hidden_songs_title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hidden"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nascosti"
-          }
-        }
-      }
-    },
-    "mute_artist" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Don't recommend this artist"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non consigliare questo artista"
-          }
-        }
-      }
-    },
-    "unmute_artist" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recommend this artist again"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Consiglia di nuovo questo artista"
-          }
-        }
-      }
-    },
-    "unmute_artist_short" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recommend"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Consiglia"
-          }
-        }
-      }
-    },
-    "artist_muted" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ won't be recommended any more"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ non verrà più consigliato"
-          }
-        }
-      }
-    },
-    "artist_unmuted" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ can be recommended again"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ potrà essere consigliato di nuovo"
-          }
-        }
-      }
-    },
-    "muted_artists" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Artists not recommended"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Artisti non consigliati"
-          }
-        }
-      }
-    },
-    "muted_artists_footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Their songs and releases don't come up on Home, in radio or in autoplay. You still find them in search, on their page and in your playlists."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I loro brani e le loro uscite non compaiono in Home, nella radio e nella riproduzione automatica. Li trovi comunque nella ricerca, nella loro pagina e nelle tue playlist."
-          }
-        }
-      }
-    },
-    "mute_artist_info" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keeps an artist out of what the app suggests to you."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Toglie un artista da ciò che l'app ti propone."
-          }
-        }
-      }
-    },
-    "mute_artist_info_more" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Their songs and releases no longer come up on Home, in radio or in autoplay, also when they are a guest on someone else's song. Nothing is deleted: you still find them in search, on their page and in your playlists.\n\nThe choice reaches your other devices. To undo it, come back here or open Settings, Hidden songs and artists."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I suoi brani e le sue uscite non compaiono più in Home, nella radio e nella riproduzione automatica, anche quando è ospite nel brano di un altro. Non viene cancellato nulla: lo trovi comunque nella ricerca, nella sua pagina e nelle tue playlist.\n\nLa scelta arriva agli altri tuoi dispositivi. Per annullarla torna qui oppure apri Impostazioni, Brani e artisti nascosti."
-          }
-        }
-      }
-    },
-    "mute_artist_info_tip" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use it for an artist you never want suggested. For a single song, hide that song instead."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usalo per un artista che non vuoi mai vederti proporre. Per un solo brano, nascondi quel brano."
-          }
-        }
-      }
-    },
-    "lyrics_offset_this_song" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This song"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo brano"
-          }
-        }
-      }
-    },
-    "lyrics_offset_all_songs" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All songs"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tutti i brani"
-          }
-        }
-      }
-    },
-    "lyrics_offset_plus_all" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Added to the one for all songs: %1$@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Si somma a quello di tutti i brani: %1$@"
-          }
-        }
-      }
-    },
-    "lyrics_offset_info" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moves the words earlier or later against the music, for this song or for every song."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anticipa o ritarda le parole rispetto alla musica, per questo brano o per tutti."
-          }
-        }
-      }
-    },
-    "lyrics_offset_info_more" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "If the words light up before the voice, raise the value; if they light up after it, lower it.\n\nThe offset of This song is kept for this song only, with the lyrics source in use, and is added to the one of All songs. Automix takes it into account. Karaoke doesn't use the lyrics, so nothing changes there.\n\nIt moves the whole song. If only some words are out of time, try another lyrics source."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se le parole si illuminano prima della voce, aumenta il valore; se si illuminano dopo, abbassalo.\n\nLo sfasamento di Questo brano vale solo per questo brano e per la fonte dei testi in uso, e si somma a quello di Tutti i brani. Automix ne tiene conto. Il karaoke non usa i testi, quindi lì non cambia nulla.\n\nSposta il brano intero. Se sono fuori tempo solo alcune parole, prova un'altra fonte dei testi."
-          }
-        }
-      }
-    },
-    "lyrics_offset_info_tip" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use This song when one song is out of time. Use All songs only if they all are, for example with Bluetooth headphones."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa Questo brano quando un solo brano è fuori tempo. Usa Tutti i brani solo se lo sono sempre, per esempio con le cuffie Bluetooth."
-          }
-        }
-      }
-    },
-    "hidden_songs_only" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hidden songs"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Brani nascosti"
           }
         }
       }
