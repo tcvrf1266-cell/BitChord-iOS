@@ -145,8 +145,11 @@ final class NowPlayingInfoTests: EngineTestCase {
     #if os(iOS) && !targetEnvironment(macCatalyst)
     /// The private calls themselves: found, and safe to make.
     func testTheSystemTakesTheNameOfTheAppATapOpens() throws {
-        XCTAssertNotNil(NowPlayingParent.system, "this iOS has the two calls")
+        XCTAssertNil(NowPlayingParent.make(installed: "com.example.app", signed: "com.example.app"), "signed as itself: untouched")
+        XCTAssertNil(NowPlayingParent.make(installed: "com.example.app", signed: nil), "no signature to doubt: untouched")
+        let parent = try XCTUnwrap(NowPlayingParent.make(installed: "com.example.app", signed: "com.example.old"), "this iOS has the two calls")
         let center = SystemNowPlayingCenter()
+        center.parent = parent
         defer { center.publish(nil) }
         center.publish([MPMediaItemPropertyTitle: "Tap"])
         center.publishPlaybackState(isPlaying: true, hasItem: true)

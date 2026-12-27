@@ -32,7 +32,7 @@ extension NowPlayingPublishing {
 public final class SystemNowPlayingCenter: NowPlayingPublishing {
     private let center: MPNowPlayingInfoCenter
     #if os(iOS) && !targetEnvironment(macCatalyst)
-    private var parent = NowPlayingParent.system
+    var parent = NowPlayingParent.system
     #endif
 
     public init(center: MPNowPlayingInfoCenter = .default()) {

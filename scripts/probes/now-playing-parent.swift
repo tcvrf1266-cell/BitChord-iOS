@@ -26,7 +26,9 @@ typealias GetClient = @convention(c) (DispatchQueue, @escaping @convention(block
         try? AVAudioSession.sharedInstance().setActive(true)
         let getClient = symbol("MRMediaRemoteGetNowPlayingClient")
         for name in ["com.example.one", "com.example.two"] {
+            let asked = ContinuousClock.now
             unsafeBitCast(s, to: SetParent.self)(origin, name as CFString)
+            say("the call came back in \(asked.duration(to: .now))")
             MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: "Tap", MPNowPlayingInfoPropertyPlaybackRate: 1.0]
             try await Task.sleep(for: .seconds(1))
             say("named \(name), still running")

@@ -4,6 +4,7 @@ import Foundation
 ///
 /// The system takes it from the signature, and an app signed again under another name (Feather, a
 /// signing service) can leave one there that opens nothing: the controls work, the tap doesn't.
+/// Only such an install is touched: where the signature names the app itself, the system is right.
 /// Told once when a song appears and again each time playback starts, not at every progress update.
 @MainActor
 struct NowPlayingParent {
@@ -44,18 +45,22 @@ extension NowPlayingParent {
     /// Safari's taps to the right app (`MediaSessionManagerCocoa.mm`). They are looked up at run
     /// time, so an iOS without them only leaves things as they were. Never closed: the functions
     /// live as long as the app. From maanya145/BitChord-iOS a2f9312.
-    static let system: NowPlayingParent? = {
-        guard let installed = Bundle.main.bundleIdentifier, !installed.isEmpty,
-              let framework = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY),
-              let originSymbol = dlsym(framework, "MRMediaRemoteGetLocalOrigin"),
-              let parentSymbol = dlsym(framework, "MRMediaRemoteSetParentApplication") else {
-            PlaybackLog.debug("Now Playing: this iOS doesn't let the app name itself for taps")
+    static let system = make(installed: Bundle.main.bundleIdentifier, signed: signedBundleID())
+
+    /// Nil, and nothing is ever called, unless the signature names an app other than `installed`.
+    static func make(installed: String?, signed: String?) -> NowPlayingParent? {
+        guard let installed, !installed.isEmpty, let signed, signed != installed else {
+            // In a log: whether this install is one of those whose taps could go astray.
+            PlaybackLog.info("Now Playing: the signature names " + (signed == nil ? "no app" : "this app") + ", left as it is")
             return nil
         }
-        // In a log: whether this install is one of those whose taps could go astray.
-        let signed = signedBundleID()
-        PlaybackLog.info("Now Playing: a tap opens this app; its signature names "
-            + (signed == nil ? "no app" : signed == installed ? "the same app" : "another app"))
+        guard let framework = dlopen("/System/Library/PrivateFrameworks/MediaRemote.framework/MediaRemote", RTLD_LAZY),
+              let originSymbol = dlsym(framework, "MRMediaRemoteGetLocalOrigin"),
+              let parentSymbol = dlsym(framework, "MRMediaRemoteSetParentApplication") else {
+            PlaybackLog.info("Now Playing: the signature names another app, and this iOS has no way to correct it")
+            return nil
+        }
+        PlaybackLog.info("Now Playing: the signature names another app, a tap is sent to this one")
         let localOrigin = unsafeBitCast(originSymbol, to: LocalOrigin.self)
         let setParent = unsafeBitCast(parentSymbol, to: SetParent.self)
         return NowPlayingParent {
@@ -63,7 +68,7 @@ extension NowPlayingParent {
             setParent(origin, installed as CFString)
             return true
         }
-    }()
+    }
 
     /// The bundle id in the running signature (`TEAM.id`, without the team), or nil when it can't
     /// be read: the Security calls exist on iOS but aren't in its public headers.
