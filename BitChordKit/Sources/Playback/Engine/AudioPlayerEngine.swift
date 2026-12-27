@@ -288,6 +288,9 @@ public final class AudioPlayerEngine {
     @ObservationIgnored var awaitedSeek: UUID?
     /// Where the listener went while the item was still opening, for when it is on the deck.
     @ObservationIgnored var soughtWhileLoading: TimeInterval?
+    /// The failure being waited out before its song is opened again, and where the song was sought in
+    /// the meantime. There is no player to ask then: the deck still holds the item that failed.
+    @ObservationIgnored var retryWait: (itemID: String, generation: Int, sought: TimeInterval?)?
     /// How long a song plays before that starts.
     @ObservationIgnored var seekCopyDelay: Duration = .seconds(4)
     /// Notices the playing deck left turned down with no transition running (diagnostics only).
@@ -465,6 +468,14 @@ public final class AudioPlayerEngine {
         if isLoadingItem, let item = currentItem {
             soughtWhileLoading = target
             watchSilentSeek(item, at: target)
+            publishNowPlaying()
+            checkpoint()
+            return
+        }
+        // Failed, and about to be opened again: the item on the deck answers no seek, and the song came
+        // back where it had failed. The retry takes this one up.
+        if let wait = retryWait, wait.generation == loadGeneration, wait.itemID == currentItem?.id, !active.isPlaying {
+            retryWait?.sought = target
             publishNowPlaying()
             checkpoint()
             return

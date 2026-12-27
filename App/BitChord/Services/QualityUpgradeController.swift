@@ -224,6 +224,7 @@ final class QualityUpgradeController {
         minRemaining: TimeInterval = QualityUpgradeController.minRemaining,
         proofClock: ProofClock = QualityUpgradeController.standardProof,
         prove: (@MainActor (Song, ResolvedStream, String) async -> TimeInterval?)? = nil,
+        align: (@MainActor (Song, String) async -> UpgradeCopyAligner.Alignment?)? = nil,
         crossfade: (@MainActor () -> CrossfadeReading)? = nil
     ) {
         self.upgrade = upgrade
@@ -236,11 +237,13 @@ final class QualityUpgradeController {
         self.proofClock = proofClock
         self.prove = prove ?? { _, _, _ in nil }
         if prove == nil { usesDefaultProof = true }
+        self.alignOverride = align
         self.crossfadeOverride = crossfade
     }
 
     /// Stands in for the engine's crossfade state, for a test that cannot run a real blend.
     @ObservationIgnored private let crossfadeOverride: (@MainActor () -> CrossfadeReading)?
+    @ObservationIgnored private let alignOverride: (@MainActor (Song, String) async -> UpgradeCopyAligner.Alignment?)?
 
     @ObservationIgnored private var usesDefaultProof = false
 
@@ -942,6 +945,7 @@ final class QualityUpgradeController {
     /// Where the proved copy's audio sits against the playing one's around the playhead, read off
     /// both copies in the cache; nil when either isn't readable there in time.
     private func alignment(of song: Song, tag: String) async -> UpgradeCopyAligner.Alignment? {
+        if let alignOverride { return await alignOverride(song, tag) }
         guard let player, let renditions, let playingKey = player.sources.playingCacheKey(for: song.videoId) else { return nil }
         let candidateKey = AudioCacheKey(trackID: song.videoId, rendition: tag).rawValue
         guard playingKey.rawValue != candidateKey else { return nil }

@@ -28,6 +28,9 @@ final class AudioOpenFlight: @unchecked Sendable {
         }
     }
 
+    /// Everyone left before it finished: what it hands back late is nobody's.
+    var isAbandoned: Bool { lock.withLock { abandoned } }
+
     /// A waiter no longer needs the result; the last one out stops the open.
     func leave() {
         let last = lock.withLock {

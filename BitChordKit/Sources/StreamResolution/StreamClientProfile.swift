@@ -153,7 +153,9 @@ public struct StreamClientProfile: Sendable, Hashable, Identifiable {
         usesPlayerScript: true
     )
 
-    /// Mobile web — cipher tier; the last resort.
+    /// Mobile web — cipher tier; the last resort. Asked at `m.youtube.com`, the host its `Origin`
+    /// names: with a session, `www.youtube.com` answers HTTP 400 "Origin doesn't match Host for XD3"
+    /// (every signed-in ask in the logs up to 2026-12-26; fix from maanya145/BitChord-iOS 3f31d58).
     public static let mweb = StreamClientProfile(
         id: "mweb",
         clientName: "MWEB",
@@ -161,11 +163,31 @@ public struct StreamClientProfile: Sendable, Hashable, Identifiable {
         clientNameId: "2",
         userAgent: "Mozilla/5.0 (iPad; CPU OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 "
             + "(KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1,gzip(gfe)",
-        endpointHost: "www.youtube.com",
+        endpointHost: "m.youtube.com",
         origin: "https://m.youtube.com",
         usesPlayerScript: true,
         sendsAuth: true,
         usesPoToken: true
+    )
+
+    /// YouTube's Producer app for iPhone (from maanya145/BitChord-iOS 3f31d58): direct `url` formats
+    /// (139/140 and H.264), no `n`, no cipher, no PoToken.
+    ///
+    /// Second, for the days VISIONOS is refused. Measured 2026-12-27 on 11 songs, both asked at the
+    /// same moment with the same visitor id: these URLs served every song whole in 1 MB ranges,
+    /// while VISIONOS answered 403 past the first megabyte on two and a bot check on a third.
+    /// Without a visitor id music is answered with the bot check.
+    public static let iosProducer = StreamClientProfile(
+        id: "ios_producer",
+        clientName: "IOS_PRODUCER",
+        clientVersion: StreamPlayerClient.iosProducer.clientVersion,
+        clientNameId: "92",
+        userAgent: StreamPlayerClient.iosProducer.userAgent,
+        endpointHost: "www.youtube.com",
+        deviceMake: "Apple",
+        deviceModel: "iPhone16,2",
+        osName: "iPhone",
+        osVersion: "18.3.2.22D82"
     )
 
     /// The iPhone app. Not in the default walk: measured 2026-09-26 it answers `OK` with only a
@@ -204,5 +226,7 @@ public struct StreamClientProfile: Sendable, Hashable, Identifiable {
     )
 
     /// The default walk: direct-URL clients first, then the cipher tier.
-    public static let defaultCatalog: [StreamClientProfile] = [.visionOS, .webEmbedded, .androidVR, .webRemix, .tvSimply, .mweb]
+    public static let defaultCatalog: [StreamClientProfile] = [
+        .visionOS, .iosProducer, .webEmbedded, .androidVR, .webRemix, .tvSimply, .mweb,
+    ]
 }

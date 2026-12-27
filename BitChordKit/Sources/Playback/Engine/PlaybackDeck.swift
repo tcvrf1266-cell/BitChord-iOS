@@ -237,6 +237,9 @@ final class PlaybackDeck: TransitionDeck {
         self.player = AVQueuePlayer()
         self.binding = DeckProcessorBinding(processor: processor)
         player.actionAtItemEnd = .pause
+        // Both decks play music: a file with a picture in it must not take over an AirPlay screen. The
+        // sound goes where the audio session's route says either way (from K007-K/BitChord f87b9d1).
+        player.allowsExternalPlayback = false
         playerObservations.append(player.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.currentItemChanged() } }
         })
@@ -871,6 +874,12 @@ final class PlaybackDeck: TransitionDeck {
         guard entry === current || entry === queued else { return }
         switch entry.playerItem.status {
         case .readyToPlay:
+            // K007-K/BitChord 19fd56e saw a gapless advance play in silence with its only track turned
+            // off. Never seen in our logs: written down, not acted on.
+            if entry.playerItem.tracks.count == 1, let track = entry.playerItem.tracks.first, !track.isEnabled {
+                PlaybackLog.warning("\(entry.item.id) is ready with its only track disabled (\(entry === current ? "playing" : "queued"))",
+                                    about: entry.item.trackID)
+            }
             if entry === current {
                 attemptPreroll()
                 startIfBuffered()
