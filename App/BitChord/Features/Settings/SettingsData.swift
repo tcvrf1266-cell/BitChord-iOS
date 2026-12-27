@@ -89,10 +89,41 @@ struct SettingsBackup {
     let settings: AppSettings
     let stats: ReplayListeningStats
     let searchHistory: SearchHistory
+    /// The listening here is also in the profile's shared copy: an import then only adds the months
+    /// missing from it, or they would count twice.
+    var listeningIsShared = false
     var versionName: String = SettingsBackup.appVersion
 
     static var appVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+    }
+
+    /// The exact build, as Feather lists it: "1.11.86 · 2aefa09" for the IPA that CI run 86 made
+    /// from commit 2aefa09 (`BitChordBuildStamp`, stamped by scripts/make-ipa.sh). A build without
+    /// the stamp (Xcode) shows the version and build number, "1.11 (11)".
+    static var exactVersion: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        return exactVersion(version: appVersion,
+                            build: info["CFBundleVersion"] as? String,
+                            stamp: info["BitChordBuildStamp"] as? String)
+    }
+
+    static func exactVersion(version: String, build: String?, stamp: String?) -> String {
+        // "run 86, claude/project-thread-xrcdkg @ 2aefa09"
+        if let stamp, let runRange = stamp.range(of: "run ") {
+            let run = stamp[runRange.upperBound...].prefix(while: \.isNumber)
+            if !run.isEmpty {
+                let commit = stamp.range(of: "@ ").map { stamp[$0.upperBound...].prefix(while: \.isHexDigit).prefix(7) }
+                return "\(version).\(run)" + (commit.flatMap { $0.isEmpty ? nil : " · \($0)" } ?? "")
+            }
+        }
+        #if targetEnvironment(macCatalyst)
+        // Its version has the third number already (mac/version).
+        return version
+        #else
+        guard let build, !build.isEmpty else { return version }
+        return "\(version) (\(build))"
+        #endif
     }
 
     /// The file's bytes, and how many months of listening it carries.
@@ -107,7 +138,11 @@ struct SettingsBackup {
     @discardableResult
     func restore(from data: Data) throws -> ReplayBackupFile.Summary {
         let file = try ReplayBackup.decode(data)
-        try stats.importAll(file.listening)
+        if listeningIsShared {
+            _ = try stats.importMissing(file.listening)
+        } else {
+            try stats.importAll(file.listening)
+        }
         settings.importPrefs(file.settings)
         searchHistory.reload()
         return file.summary

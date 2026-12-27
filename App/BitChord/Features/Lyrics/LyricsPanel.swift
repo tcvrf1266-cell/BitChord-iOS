@@ -122,7 +122,8 @@ struct LyricsPanel: View {
 
     private var ownLookupKey: String {
         guard injectedSession == nil, ownSession != nil, let player, let song = player.currentSong else { return "" }
-        return "\(song.videoId)|\(player.duration > 0)|\(settings.syncedLyrics)|\(settings.lyricsSources.count)"
+        let sources = settings.lyricsSources.map(\.rawValue).sorted().joined(separator: ",")
+        return "\(song.videoId)|\(player.duration > 0)|\(settings.syncedLyrics)|\(sources)"
     }
 
     /// The panel on its own does the player's lookup (the same inputs MainViewModel uses).
@@ -160,16 +161,18 @@ struct LyricClockFeed: View {
     var body: some View {
         let position = LyricsOffset.adjustedPosition(positionMs: Int(player.position * 1_000), offsetMs: offsetMs)
         let playing = player.isPlaying
+        let rate = player.speed
         Color.clear
             .onChange(of: trackKey, initial: true) {
                 connect()
-                clock.reset(positionMs: position, isPlaying: playing)
+                clock.reset(positionMs: position, isPlaying: playing, rate: rate)
             }
-            .onChange(of: position) { clock.report(positionMs: position, isPlaying: playing) }
-            .onChange(of: playing) { clock.report(positionMs: position, isPlaying: playing) }
+            .onChange(of: position) { clock.report(positionMs: position, isPlaying: playing, rate: rate) }
+            .onChange(of: playing) { clock.report(positionMs: position, isPlaying: playing, rate: rate) }
+            .onChange(of: rate) { clock.report(positionMs: position, isPlaying: playing, rate: rate) }
             .onChange(of: offsetMs) {
                 connect()
-                clock.reset(positionMs: position, isPlaying: playing)
+                clock.reset(positionMs: position, isPlaying: playing, rate: rate)
             }
             .onAppear { connect() }
             .accessibilityHidden(true)
@@ -181,6 +184,7 @@ struct LyricClockFeed: View {
             guard let player else { return (0, false) }
             return (LyricsOffset.adjustedPosition(positionMs: Int(player.position * 1_000), offsetMs: offset), player.isPlaying)
         }
+        clock.rateSource = { [weak player] in player?.speed ?? 1 }
     }
 }
 
@@ -248,6 +252,7 @@ struct LyricsPanelContent: View {
         .onAppear {
             let panel = model
             clock.onTick = { [weak panel] position in panel?.update(positionMs: position) }
+            share?.currentLine = { [weak panel] in panel?.activeRows.first }
             model.update(positionMs: clock.positionMs)
         }
         // A container: without this the identifier lands on every child and hides theirs.
@@ -336,7 +341,6 @@ private struct LyricsList: View {
     /// page's own move, so the rows around it travel with the page.
     @State private var openGap: Int?
     @State private var scrollTravel: CGFloat = 0
-    @State private var lastDragY: CGFloat?
     /// A lower-half tap that brought the controls back rather than seeking.
     @State private var tapRevealedAt: Date?
 
@@ -381,7 +385,7 @@ private struct LyricsList: View {
             .mask(fadingEdges)
             .padding(.horizontal, -chrome.bleed)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { viewportHeight = $0 }
-            .modifier(ScrollInteractionTracking(model: model, onTravel: travel))
+            .modifier(ScrollInteractionTracking(model: model, followScroll: followScroll, onTravel: travel))
             .simultaneousGesture(SpatialTapGesture(coordinateSpace: .local).onEnded { value in
                 // With the controls away, the lower half of the page is the way to bring them back;
                 // a tap there reveals instead of seeking (LyricsControlsGesture.kt). A pick has the
@@ -459,13 +463,17 @@ private struct LyricsList: View {
         }
         // Moving now: a wait still under way is for a line this move already covers.
         if catchUpAt != nil { catchUpAt = nil }
-        let runUp = LyricFocus.scrollLeadMs(model.lines, positionMs: clock.positionMs)
+        // The lead is in song time, the animation in real time: at 1.5x a run-up lasts two thirds
+        // as long (from K007-K/BitChord 6c041a4).
+        let runUp = LyricMotion.durationMs(songMs: LyricFocus.scrollLeadMs(model.lines, positionMs: clock.positionMs),
+                                           rate: clock.playbackRate)
         let motion = LyricMotion.follow(
             placed: placedTrack == trackKey,
             systemReduceMotion: systemReduceMotion,
             rowOnScreen: visibleRows.contains(focus),
             leadMs: catchingUp
-                ? LyricMotion.catchUpMs(lineStartMs: model.lines[focus].timeMs, positionMs: clock.positionMs, runUpMs: runUp)
+                ? LyricMotion.catchUpMs(lineStartMs: model.lines[focus].timeMs, positionMs: clock.positionMs,
+                                        runUpMs: runUp, rate: clock.playbackRate)
                 : runUp
         )
         placedTrack = trackKey
@@ -508,7 +516,12 @@ private struct LyricsList: View {
         }
         let run = fan.run + 1
         let span = LyricHandover.spanMs(durationMs: durationMs)
-        fan = LyricFan(run: run, delta: top - LyricsPanelMetrics.followTop, durationMs: durationMs, elapsedMs: 0)
+        // A row the lazy stack has only just built starts at its final place. Keep the stagger
+        // inside the glow padding so the row before it can't slide into its text (from
+        // K007-K/BitChord 6c041a4: rows overlapped on long jumps in fullscreen).
+        let limit = LyricsPanelMetrics.glowRoom * 2
+        let travel = min(max(top - LyricsPanelMetrics.followTop, -limit), limit)
+        fan = LyricFan(run: run, delta: travel, durationMs: durationMs, elapsedMs: 0)
         withAnimation(.linear(duration: span / 1_000), completionCriteria: .logicallyComplete) {
             fan.elapsedMs = span
         } completion: {
@@ -571,6 +584,7 @@ private struct LyricsList: View {
                     until: model.lines.indices.contains(index + 1) ? model.lines[index + 1].timeMs : line.endMs,
                     open: openGap == index,
                     active: active,
+                    playing: playing,
                     alpha: alpha,
                     blur: blur,
                     clock: clock,
@@ -626,16 +640,19 @@ private struct LyricsList: View {
 /// scrolls itself every time a line lands, and that is not somebody reading on.
 private struct ScrollInteractionTracking: ViewModifier {
     let model: LyricsPanelModel
+    let followScroll: FollowScroll
     let onTravel: (CGFloat) -> Void
 
     @State private var interacting = false
     @State private var lastOffset: CGFloat?
     @State private var lastDrag: CGFloat?
+    @GestureState private var dragging = false
 
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             content
                 .onScrollPhaseChange { _, phase in
+                    followScroll.isAnimating = phase == .animating
                     interacting = phase == .interacting
                     if phase == .interacting, !model.browsing { model.browsing = true }
                     let scrolling = phase == .interacting || phase == .decelerating
@@ -649,19 +666,27 @@ private struct ScrollInteractionTracking: ViewModifier {
                 }
         } else {
             // iOS 17 has no scroll phases; a simultaneous drag sees the same finger.
-            content.simultaneousGesture(
-                DragGesture(minimumDistance: 10)
-                    .onChanged { value in
-                        if !model.browsing { model.browsing = true }
-                        if !model.isScrolling { model.isScrolling = true }
-                        if let lastDrag { onTravel(-(value.translation.height - lastDrag)) }
-                        lastDrag = value.translation.height
-                    }
-                    .onEnded { _ in
+            content
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 10)
+                        .updating($dragging) { _, state, _ in state = true }
+                        .onChanged { value in
+                            if !model.browsing { model.browsing = true }
+                            if !model.isScrolling { model.isScrolling = true }
+                            if let lastDrag { onTravel(-(value.translation.height - lastDrag)) }
+                            lastDrag = value.translation.height
+                        }
+                        .onEnded { _ in
+                            lastDrag = nil
+                            model.isScrolling = false
+                        }
+                )
+                .onChange(of: dragging) { _, now in
+                    if !now {
                         lastDrag = nil
                         model.isScrolling = false
                     }
-            )
+                }
         }
     }
 }
@@ -683,12 +708,18 @@ private struct LyricFan: Equatable {
 final class FollowScroll {
     private var busyUntil: Date?
     private var busyTrack: String?
+    /// The scroll view's own word on whether a move is running (iOS 18 and later). A move that set
+    /// off late, behind a slow frame, is still running when the clock says it is over, and the next
+    /// line's was lost (from maanya145/BitChord-iOS 2b5ef8e).
+    var isAnimating = false
 
     /// Seconds until the page's move is over, or nil when it is free to take another. A move over
     /// another track's lines says nothing about this one's.
     func remaining(track: String, now: Date) -> TimeInterval? {
-        guard busyTrack == track, let busy = busyUntil, now < busy else { return nil }
-        return busy.timeIntervalSince(now)
+        guard busyTrack == track, let busy = busyUntil else { return nil }
+        if now < busy { return busy.timeIntervalSince(now) }
+        // Half a second at most, so a missed end never holds the page still.
+        return isAnimating && now < busy.addingTimeInterval(0.5) ? 0.02 : nil
     }
 
     func began(track: String, now: Date, duration: TimeInterval) {
@@ -916,6 +947,7 @@ private struct LyricGapRow: View {
     /// Whether the row stands open; animated by the transaction that changes it.
     let open: Bool
     let active: Bool
+    let playing: Bool
     let alpha: Double
     let blur: CGFloat
     let clock: LyricFrameClock
@@ -930,7 +962,7 @@ private struct LyricGapRow: View {
         let swell: CGFloat = open ? 1 : 0
         let metrics = LyricsPanelMetrics.self
         Button(action: onTap) {
-            TimelineView(.animation(paused: !active)) { _ in
+            TimelineView(.animation(paused: !active || !playing)) { _ in
                 let span = max(until - line.timeMs, 1)
                 let through = min(max(Double(clock.positionMs - line.timeMs) / Double(span), 0), 1)
                 HStack(spacing: metrics.gapDotGap) {
@@ -1046,13 +1078,17 @@ private struct LyricsSkeleton: View {
 
 // MARK: - Translate and romanize
 
-/// The romanize disc at the foot's leading corner and the translate disc at its trailing one,
-/// floated over the lyrics rather than laid out under them so they cost the page no line. They
-/// ride on the player's controls: away when the controls are.
+/// The romanize disc at the foot's leading corner, the karaoke disc in the middle and the
+/// translate disc at the trailing corner, floated over the lyrics rather than laid out under them
+/// so they cost the page no line. They ride on the player's controls: away when the controls are.
 private struct LyricsTranslationDiscs: View {
     let translation: LyricsTranslationController
     let hasLyrics: Bool
     let shown: Bool
+    @Environment(AppSettings.self) private var settings
+    @Environment(PlayerController.self) private var player: PlayerController?
+    /// The karaoke slider is open above the karaoke disc.
+    @State private var showingSlider = false
 
     var body: some View {
         HStack {
@@ -1062,6 +1098,33 @@ private struct LyricsTranslationDiscs: View {
                 showing: translation.showingRomanization,
                 enabled: shown && hasLyrics
             ) { toggle(translation.romanizationState) { translation.toggleRomanization() } }
+            Spacer()
+            KaraokeDisc(on: settings.karaoke || (player?.karaokeBalance ?? 0) != 0 || showingSlider,
+                        working: !showingSlider && (player?.karaokeBalance ?? 0) != 0 && voice.isWorking,
+                        sliderShown: showingSlider, enabled: shown) {
+                if settings.karaoke {
+                    // The old on/off switch becomes the same position on the slider (voice down
+                    // to 15%, VocalReducer.reduction), so opening the slider changes nothing heard.
+                    settings.karaoke = false
+                    player?.karaokeBalance = -0.85
+                }
+                showingSlider.toggle()
+                player?.karaokeSliderShown = showingSlider
+                Haptics.shared.play(showingSlider ? .expand : .tap)
+                if showingSlider { player?.notice = QueueNotice(message: L10n.karaokeSliderHint, symbol: "music.mic") }
+            }
+            .overlay(alignment: .bottom) {
+                if showingSlider && shown {
+                    KaraokeSliderPanel(voice: voice,
+                                       balance: Binding(get: { player?.karaokeBalance ?? 0 },
+                                                        set: { player?.karaokeBalance = $0 }),
+                                       onSettled: { player?.karaokeSliderSettled() })
+                        .offset(y: -52)
+                        .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottom)))
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: showingSlider)
+            .onDisappear { player?.karaokeSliderShown = false }
             Spacer()
             LyricsTranslationDisc(
                 kind: .translate,
@@ -1078,6 +1141,9 @@ private struct LyricsTranslationDiscs: View {
         }
     }
 
+    /// Which engine makes the karaoke voice, and what is still being prepared.
+    private var voice: KaraokeVoiceState { player?.karaokeVoice ?? .instant }
+
     /// How many versions have come back, so arriving at one plays the "on" haptic.
     private var readyCount: Int {
         [translation.translationState, translation.romanizationState].filter {
@@ -1089,6 +1155,210 @@ private struct LyricsTranslationDiscs: View {
     private func toggle(_ state: LyricsTranslationController.State, _ action: () -> Void) {
         if case .ready = state { Haptics.shared.play(.select) } else if state != .loading { Haptics.shared.play(.tap) }
         action()
+    }
+}
+
+/// Karaoke: opens the slider that moves the song between the voice alone and the music alone
+/// (``KaraokeSlider``). Lit while the slider is open or off centre (or the old switch is on); lit
+/// or not, it is the same size and glass as the discs beside it. With the slider closed and off
+/// centre, a voice still on its way takes the icon's place, as a translation does.
+private struct KaraokeDisc: View {
+    let on: Bool
+    let working: Bool
+    let sliderShown: Bool
+    let enabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle().fill(.white.opacity(on ? 0.34 : 0.18))
+                if working {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(.white)
+                } else {
+                    Image(systemName: "music.mic")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white.opacity(enabled ? (on ? 1 : 0.78) : 0.42))
+                }
+            }
+            .frame(width: 34, height: 34)
+            .animation(.easeOut(duration: 0.2), value: on)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(sliderShown ? L10n.karaokeSliderHide : L10n.karaokeSliderShow)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("lyrics.karaoke")
+    }
+}
+
+/// The karaoke slider with the label that says which voice it is working with.
+struct KaraokeSliderPanel: View {
+    let voice: KaraokeVoiceState
+    @Binding var balance: Float
+    let onSettled: () -> Void
+    /// Wider than the disc it stands over, so the label can say what it needs to.
+    static let width: CGFloat = 280
+
+    var body: some View {
+        VStack(spacing: 8) {
+            KaraokeVoiceLabel(voice: voice)
+            KaraokeSlider(balance: $balance, onSettled: onSettled)
+        }
+        .frame(width: Self.width)
+    }
+}
+
+/// Over the slider: the engine making the voice right now, or a spinner and what is on its way,
+/// with a second line when the instant engine stands in and there is a reason to give.
+struct KaraokeVoiceLabel: View {
+    let voice: KaraokeVoiceState
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if voice.isWorking {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(.white)
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(AppTheme.Typeface.bodySmall.weight(.semibold))
+                if let detail {
+                    Text(detail)
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.7))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        // It stands over the words, which are white too: blurred and darkened, or neither is read.
+        .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .environment(\.colorScheme, .dark)
+        .animation(.easeOut(duration: 0.2), value: voice)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([title, detail].compactMap { $0 }.joined(separator: ". "))
+        .accessibilityAddTraits(.updatesFrequently)
+        .accessibilityIdentifier("lyrics.karaokeVoice")
+    }
+
+    var title: String {
+        switch voice {
+        case .preparing(true): L10n.karaokeVoicePreparingHigh
+        case .preparing(false): L10n.karaokeVoicePreparing
+        case .waitingForSong: L10n.karaokeVoiceWaiting
+        case .separated(true): L10n.karaokeVoiceHigh
+        case .separated(false): L10n.karaokeVoiceFast
+        case .instant, .held: L10n.karaokeVoiceInstant
+        }
+    }
+
+    var detail: String? {
+        switch voice {
+        case .preparing, .waitingForSong: L10n.karaokeVoiceMeanwhile
+        case .separated: nil
+        case .instant: L10n.karaokeVoiceTurnOn
+        case .held(.heat): L10n.karaokeVoiceHeat
+        case .held(.memory): L10n.karaokeVoiceMemory
+        case .held(.speed): L10n.karaokeVoiceSpeed
+        case .held(.failed): L10n.karaokeVoiceFailed
+        }
+    }
+
+    private var symbol: String {
+        switch voice {
+        case .separated(true): "sparkles"
+        case .separated(false): "waveform"
+        case .held: "exclamationmark.circle"
+        case .instant, .preparing, .waitingForSong: "bolt.fill"
+        }
+    }
+}
+
+/// The karaoke slider, vertical like Apple Music's: the centre is the song as it is; up, the music
+/// goes down until only the voice is left; down, the voice goes until only the music is left
+/// (``PlayerController/karaokeBalance``). It clicks into the centre, and a double tap puts it back
+/// there. Same glass as the discs.
+private struct KaraokeSlider: View {
+    @Binding var balance: Float
+    let onSettled: () -> Void
+
+    private let width: CGFloat = 44
+    private let height: CGFloat = 176
+    private let thumb: CGFloat = 30
+    /// Within this of the centre the slider snaps to it, so the original mix is easy to find.
+    private let detent: Float = 0.06
+
+    /// How far the thumb's centre travels each way from the middle.
+    private var travel: CGFloat { (height - width) / 2 }
+
+    var body: some View {
+        ZStack {
+            Capsule().fill(.white.opacity(0.18))
+            Capsule().fill(.white.opacity(0.14)).frame(width: 4, height: travel * 2)
+            Capsule().fill(.white.opacity(0.5)).frame(width: 14, height: 2)
+            VStack {
+                Image(systemName: "music.mic")
+                Spacer()
+                Image(systemName: "guitars")
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.6))
+            .padding(.vertical, 8)
+            Circle()
+                .fill(.white.opacity(balance == 0 ? 0.78 : 1))
+                .frame(width: thumb, height: thumb)
+                .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                .offset(y: -CGFloat(balance) * travel)
+        }
+        .frame(width: width, height: height)
+        .contentShape(Capsule())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                var position = Float(-(value.location.y - height / 2) / travel)
+                position = min(max(position, -1), 1)
+                if abs(position) < detent { position = 0 }
+                if (position == 0) != (balance == 0) || (abs(position) == 1) != (abs(balance) == 1) {
+                    Haptics.shared.play(.tick)
+                }
+                balance = position
+            }
+            .onEnded { _ in onSettled() })
+        .simultaneousGesture(TapGesture(count: 2).onEnded {
+            balance = 0
+            Haptics.shared.play(.select)
+            onSettled()
+        })
+        .accessibilityElement()
+        .accessibilityLabel(L10n.karaokeSlider)
+        .accessibilityValue(valueText)
+        .accessibilityHint(L10n.karaokeSliderHint)
+        .accessibilityAdjustableAction { direction in
+            let step: Float = direction == .increment ? 0.1 : (direction == .decrement ? -0.1 : 0)
+            var position = ((balance + step) * 10).rounded() / 10
+            position = min(max(position, -1), 1)
+            balance = abs(position) < detent ? 0 : position
+            onSettled()
+        }
+        .accessibilityIdentifier("lyrics.karaokeSlider")
+    }
+
+    private var valueText: String {
+        let percent = Int((abs(balance) * 100).rounded())
+        if balance > 0 { return L10n.karaokeSliderLessMusic(percent) }
+        if balance < 0 { return L10n.karaokeSliderLessVoice(percent) }
+        return L10n.karaokeSliderCentre
     }
 }
 

@@ -93,6 +93,8 @@ struct ListenTogetherPage: View {
             }
         }
         .listStyle(.insetGrouped)
+        // The last row scrolls clear of the mini player and the tab bar (on iPad too).
+        .collectionsListBottomInset()
         .navigationTitle(L10n.listenTogether)
         .navigationBarTitleDisplayMode(.large)
         .toolbar {

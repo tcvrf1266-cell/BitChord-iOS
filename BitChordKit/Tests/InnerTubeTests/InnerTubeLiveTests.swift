@@ -86,7 +86,7 @@ final class InnerTubeLiveTests: XCTestCase {
 
     func testSuggestionsAndTypeahead() async throws {
         let suggestions = try await repository.searchSuggestions(input: "daft p")
-        XCTAssertTrue(suggestions.contains { $0.lowercased().hasPrefix("daft punk") }, "\(suggestions)")
+        XCTAssertTrue(suggestions.queries.contains { $0.lowercased().hasPrefix("daft punk") }, "\(suggestions)")
         let typeahead = try await repository.searchTypeahead(input: "daft punk")
         XCTAssertFalse(typeahead.rows.isEmpty)
     }

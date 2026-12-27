@@ -36,6 +36,30 @@ final class HomeScreenWidgetTests: XCTestCase {
         XCTAssertEqual(face.opacity(.togglePlayPause), WidgetFace.enabledOpacity)
     }
 
+    func testWithoutTheAppGroupTheTransportStaysLiveAndTheTitleNamesTheApp() {
+        // A Feather install whose certificate has no App Group: the widget never sees a snapshot,
+        // but play/pause, next and previous run in the app's process and must still take taps.
+        let face = WidgetFace(nil, sharedGroupMissing: true)
+        XCTAssertFalse(face.hasTrack)
+        XCTAssertTrue(face.showsTransport)
+        XCTAssertEqual(face.title, "BitChord")
+        XCTAssertEqual(face.pillTitle, "BitChord")
+        for action in [WidgetTransportAction.togglePlayPause, .next, .previous] {
+            XCTAssertTrue(face.isLive(action), "\(action)")
+            XCTAssertEqual(face.opacity(action), WidgetFace.enabledOpacity, accuracy: 0.001, "\(action)")
+        }
+        for action in [WidgetTransportAction.like, .shuffle] {
+            XCTAssertFalse(face.isLive(action), "\(action)")
+            XCTAssertEqual(face.opacity(action), WidgetFace.disabledOpacity, accuracy: 0.001, "\(action)")
+        }
+    }
+
+    func testWithASnapshotTheMissingGroupFlagChangesNothing() {
+        let face = WidgetFace(snapshot(playing: true), sharedGroupMissing: true)
+        XCTAssertFalse(face.sharedGroupMissing)
+        XCTAssertEqual(face, WidgetFace(snapshot(playing: true)))
+    }
+
     func testBeforeAnythingHasPlayedEveryControlIsDimmedAndTheTitleSaysSo() {
         let face = WidgetFace(nil)
         XCTAssertFalse(face.hasTrack)

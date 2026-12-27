@@ -20,6 +20,7 @@ import PackageDescription
 //   Sources           data/sources/*, data/jiosaavn/*
 //   NetworkLibrary    data/smb/*, data/webdav/*, data/remote/*
 //   ListenTogether    data/listentogether/*, playback/PartySync.kt
+//   Connect           connect/* (BitChord Connect: other devices as the speaker, or as the remote)
 //   Integrations      data/scrobbling/*, data/discord/*
 //   Replay            data/stats/*, ui/replay/ReplayModel.kt
 //   Canvas            data/canvas/*
@@ -30,7 +31,9 @@ let core: Target.Dependency = "BitChordCore"
 // ONNX Runtime runs Automix's two models (Beat This! beats, open-unmix vocals).
 // A static xcframework with iOS, iOS Simulator and macOS slices, so the package
 // tests still run on the Mac host.
-let onnxRuntime: Target.Dependency = .product(name: "onnxruntime", package: "onnxruntime-swift-package-manager")
+// Microsoft took the Swift package down in late 2026: Vendor/onnxruntime assembles the same
+// bindings and xcframework (scripts/vendor-onnxruntime.sh).
+let onnxRuntime: Target.Dependency = .product(name: "onnxruntime", package: "onnxruntime")
 
 let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("BitChordCore", []),
@@ -41,12 +44,13 @@ let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("AudioCache", [core, "StreamResolution"]),
     ("PlaybackPolicy", [core]),
     ("Playback", [core, "PlaybackQueue", "AudioDSP", "AudioCache", "PlaybackPolicy"]),
-    ("Automix", [core, "AudioDSP", "AutomixAnalyzer", onnxRuntime]),
+    ("Automix", [core, "AudioDSP", "AutomixAnalyzer", "LoopMixRenderer", onnxRuntime]),
     ("Lyrics", [core]),
     ("Downloads", [core]),
     ("Sources", [core]),
     ("NetworkLibrary", [core, .product(name: "AMSMB2", package: "AMSMB2")]),
     ("ListenTogether", [core]),
+    ("Connect", [core, "PlaybackQueue"]),
     ("Integrations", [core]),
     ("Replay", [core]),
     ("Canvas", [core]),
@@ -84,7 +88,7 @@ let package = Package(
     // every other module stays dependency-free.
     dependencies: [
         .package(url: "https://github.com/amosavian/AMSMB2.git", from: "4.0.0"),
-        .package(url: "https://github.com/microsoft/onnxruntime-swift-package-manager", exact: "1.24.2"),
+        .package(path: "../Vendor/onnxruntime"),
     ],
     targets: modules.map { module in
         .target(name: module.name, dependencies: module.dependencies, resources: moduleResources[module.name])
@@ -95,6 +99,15 @@ let package = Package(
         // multiply is an out-of-line call and one track's analysis takes ten times longer.
         // Never -ffast-math: the analyzer is tuned against exact IEEE behaviour.
         .target(name: "AutomixAnalyzer", cxxSettings: [.unsafeFlags(["-O3"])]),
+        // The loop mix renderer (native/loopmix/*, GPL-3.0) on Signalsmith Stretch and its FFT
+        // (MIT, header-only, vendored under third_party), behind a plain C header like the
+        // analyzer's. Rendered ahead of time on a worker thread, so -O3 is for battery, not for a
+        // deadline.
+        .target(
+            name: "LoopMixRenderer",
+            exclude: ["third_party/signalsmith-stretch/LICENSE.txt", "third_party/signalsmith-linear/LICENSE.txt"],
+            cxxSettings: [.headerSearchPath("third_party"), .unsafeFlags(["-O3"])]
+        ),
         // Shared test helpers (URLProtocol stubs, in-memory stores, fixture loading).
         // Only test targets depend on it; it never ships in the app.
         .target(name: "BitChordTestSupport", dependencies: [core]),

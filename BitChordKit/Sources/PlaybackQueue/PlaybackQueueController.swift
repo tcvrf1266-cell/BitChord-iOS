@@ -74,6 +74,14 @@ public final class PlaybackQueueController {
     private let lastPlayed: LastPlayedStore?
     private let partyStash: PartyPersonalQueueStash?
     private let autoplayLoader: AutoplayLoader?
+    /// Set while another device controls this one and keeps the queue topped up itself: two AutoPlays
+    /// on one queue would each add their own. The user's setting is untouched.
+    @ObservationIgnored public var isAutoplayHeldElsewhere = false {
+        didSet {
+            guard oldValue != isAutoplayHeldElsewhere else { return }
+            if isAutoplayHeldElsewhere { cancelAutoplayLoad() } else { loadAutoplayForCurrentTrack() }
+        }
+    }
 
     // Test seams.
     @ObservationIgnored var shuffler: QueueShuffle.Shuffler = QueueShuffle.randomShuffler
@@ -84,6 +92,8 @@ public final class PlaybackQueueController {
     /// Index in the live queue that entry zero of the persisted window stands for.
     @ObservationIgnored private var persistedQueueStart = 0
     @ObservationIgnored private var playheadMs: Int64 = 0
+    /// The last playhead reported, for a player with nothing open yet.
+    public var playheadPositionMs: Int64 { playheadMs }
     @ObservationIgnored private var isPlaying = false
     /// The last track finished with nothing after it. Tracks appended now play on by themselves.
     @ObservationIgnored private var queueEnded = false
@@ -385,7 +395,21 @@ public final class PlaybackQueueController {
             toAdd = Array(songs.prefix(slots))
         }
         let current = state.currentSong
-        let at = QueueCoordinator.findUserQueueInsertionIndex(timeline: state.songs, currentIndex: state.currentIndex, isNext: next)
+        // "No duplicates in the queue": later copies of what is being added leave their old spot,
+        // so the song moves rather than plays twice, and the playing song is not queued again.
+        var timeline = state.songs
+        if settings.queueNoDuplicates {
+            let deduped = Self.withoutDuplicates(toAdd, timeline: timeline, currentIndex: state.currentIndex)
+            let dropped = toAdd.count - deduped.adding.count
+            let moved = timeline.count - deduped.timeline.count
+            if dropped > 0 || moved > 0 {
+                TrackLog.i("PlaybackQueue", "no duplicates: adding \(deduped.adding.count) of \(toAdd.count) (\(dropped) already playing or repeated), \(moved) moved from later in the queue", about: current?.videoId)
+            }
+            toAdd = deduped.adding
+            timeline = deduped.timeline
+            guard !toAdd.isEmpty else { return .ignored }
+        }
+        let at = QueueCoordinator.findUserQueueInsertionIndex(timeline: timeline, currentIndex: state.currentIndex, isNext: next)
         let entries = toAdd.map { song -> Song in
             // Queued under the playing entry's station and source, so "Playing from" keeps naming
             // what the listener is in the middle of.
@@ -397,8 +421,34 @@ public final class PlaybackQueueController {
             return queued.asQueueEntry(.userQueue)
         }
         onLocalIntent?()
-        insertItems(entries, at: at)
+        if timeline.count != state.songs.count {
+            // Copies came out ahead of the insertion: one commit for both, so the queue never
+            // shows the song missing from both places. Only upcoming rows were removed, so the
+            // playing entry's index stands.
+            timeline.insert(contentsOf: entries.map(\.withEntryId), at: min(max(at, 0), timeline.count))
+            commit(timeline, currentIndex: state.currentIndex)
+            resumeIfEnded()
+        } else {
+            insertItems(entries, at: at)
+        }
         return .added(count: entries.count)
+    }
+
+    /// What "no duplicates" leaves of an add: `songs` without the playing recording or a repeat of
+    /// one already in the list, and `timeline` without the upcoming rows of the recordings being
+    /// added (rows before the playing one are history and stay).
+    static func withoutDuplicates(_ songs: [Song], timeline: [Song], currentIndex: Int) -> (adding: [Song], timeline: [Song]) {
+        let playing = timeline.indices.contains(currentIndex) ? timeline[currentIndex].videoId : nil
+        var seen = Set<String>()
+        let adding = songs.filter { song in
+            guard song.videoId != playing else { return false }
+            return seen.insert(song.videoId).inserted
+        }
+        let moving = Set(adding.map(\.videoId))
+        let kept = timeline.enumerated().filter { index, song in
+            index <= currentIndex || !moving.contains(song.videoId)
+        }.map(\.element)
+        return (adding, kept)
     }
 
     // MARK: - Editing (user intents)
@@ -463,6 +513,73 @@ public final class PlaybackQueueController {
         var songs = state.songs
         for index in indices.reversed() { songs.remove(at: index) }
         commit(songs, currentIndex: state.currentIndex)
+        return .done
+    }
+
+    /// Takes the rows at `indices` out in one edit (the queue's swipe, its multi-select and Clear),
+    /// and says what went, for Undo. The playing row is never one of them: the queue screen doesn't
+    /// offer it, and taking it out would be a skip rather than an edit Undo could put back.
+    public func removeEntries(at indices: [Int]) -> (result: QueueEditResult, removed: RemovedQueueEntries?) {
+        guard !controlsLocked else { return (.refusedByHost, nil) }
+        let current = state.currentIndex
+        let doomed = Set(indices).filter { state.songs.indices.contains($0) && $0 != current }.sorted()
+        guard !doomed.isEmpty else { return (.ignored, nil) }
+        onLocalIntent?()
+        let removed = RemovedQueueEntries(indices: doomed, entries: doomed.map { state.songs[$0] })
+        var songs = state.songs
+        for index in doomed.reversed() { songs.remove(at: index) }
+        commit(songs, currentIndex: current - doomed.filter { $0 < current }.count)
+        return (.done, removed)
+    }
+
+    /// The rows Clear would take out: the upcoming ones the user queued by hand.
+    public var userQueueIndicesToClear: [Int] {
+        QueueCoordinator.userQueueIndicesToClear(timeline: state.songs, currentIndex: state.currentIndex)
+    }
+
+    /// Undo: puts rows ``removeEntries(at:)`` took out back where they stood, as the same entries.
+    /// A row already back in the queue isn't added twice.
+    @discardableResult
+    public func restoreEntries(_ removed: RemovedQueueEntries) -> QueueEditResult {
+        guard !controlsLocked else { return .refusedByHost }
+        guard !state.isEmpty else { return .ignored }
+        let present = Set(state.songs.compactMap(\.queueEntryId))
+        var timeline = state.songs
+        var current = state.currentIndex
+        var restored = 0
+        // Ascending, so each row goes back in front of the ones that followed it.
+        for (index, song) in zip(removed.indices, removed.entries) {
+            if let id = song.queueEntryId, present.contains(id) { continue }
+            let at = min(max(index, 0), timeline.count)
+            timeline.insert(song, at: at)
+            if at <= current { current += 1 }
+            restored += 1
+        }
+        guard restored > 0 else { return .ignored }
+        onLocalIntent?()
+        commit(timeline, currentIndex: current)
+        return .done
+    }
+
+    /// A swipe toward "queue" on a queue row: the row moves to the head ("play next") or the tail
+    /// of what the user queued by hand, as the same entry, now a hand-queued one.
+    @discardableResult
+    public func requeueEntry(at index: Int, next: Bool) -> QueueEditResult {
+        guard !controlsLocked else { return .refusedByHost }
+        guard state.songs.indices.contains(index), index != state.currentIndex else { return .ignored }
+        if party.inParty, index < state.currentIndex, state.upcomingCount >= AutoplayPolicy.maxPartyUpcoming {
+            return .partyQueueFull(limit: AutoplayPolicy.maxPartyUpcoming)
+        }
+        var timeline = state.songs
+        var current = state.currentIndex
+        let song = timeline.remove(at: index)
+        if index < current { current -= 1 }
+        let at = QueueCoordinator.findUserQueueInsertionIndex(timeline: timeline, currentIndex: current, isNext: next)
+        guard at != index || song.queueTier != .userQueue else { return .ignored }
+        onLocalIntent?()
+        timeline.insert(song.asQueueEntry(.userQueue), at: at)
+        if at <= current { current += 1 }
+        commit(timeline, currentIndex: current)
         return .done
     }
 
@@ -988,7 +1105,7 @@ public final class PlaybackQueueController {
     /// AutoPlay's preconditions: on, not under repeat-all, and — in a party — this device is the
     /// elected supplier.
     private func autoplayWanted() -> Bool {
-        guard isAutoplayEnabled, state.repeatMode != .all else { return false }
+        guard !isAutoplayHeldElsewhere, isAutoplayEnabled, state.repeatMode != .all else { return false }
         if party.inParty { return isElectedSupplier(party) }
         return true
     }

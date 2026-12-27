@@ -148,8 +148,27 @@ struct CompactWidgetView: View {
 
     static let band: CGFloat = 66
 
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
+    @Environment(\.widgetContentMargins) private var margins
+
     var body: some View {
-        let face = WidgetFace(snapshot)
+        let face = WidgetFace(snapshot, sharedGroupMissing: SharedAppGroup.containerMissing)
+        if canvas == .widgetKit && !showsBackground {
+            // StandBy (and any place iOS strips the container background) would leave the band
+            // floating on black with the cover gone: draw the cover as a tile instead (from
+            // K007-K/BitChord 98cafe7, fitted to this widget).
+            StandByCompactContent(face: face, art: art)
+                .padding(.horizontal, max(8, margins.leading, margins.trailing))
+                .padding(.vertical, max(8, margins.top, margins.bottom))
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                .containerBackground(for: .widget) { Color.clear }
+                .widgetURL(SharedConstants.openPlayerURL)
+        } else {
+            homeScreen(face)
+        }
+    }
+
+    private func homeScreen(_ face: WidgetFace) -> some View {
         VStack(spacing: 3) {
             Spacer(minLength: 0)
             Text(face.title)
@@ -161,11 +180,11 @@ struct CompactWidgetView: View {
                 .padding(.horizontal, 4)
             HStack(spacing: 0) {
                 WidgetControl(intent: PreviousTrackIntent(), symbol: "backward.fill", label: SharedStrings.widgetPrevious,
-                              opacity: face.opacity(.previous), isLive: face.hasTrack, glyph: 17, height: 40)
+                              opacity: face.opacity(.previous), isLive: face.isLive(.previous), glyph: 17, height: 40)
                 WidgetControl(intent: TogglePlaybackIntent(), symbol: face.toggleSymbol, label: face.toggleLabel,
-                              opacity: face.opacity(.togglePlayPause), isLive: face.hasTrack, glyph: 20, height: 40)
+                              opacity: face.opacity(.togglePlayPause), isLive: face.isLive(.togglePlayPause), glyph: 20, height: 40)
                 WidgetControl(intent: NextTrackIntent(), symbol: "forward.fill", label: SharedStrings.widgetNext,
-                              opacity: face.opacity(.next), isLive: face.hasTrack, glyph: 17, height: 40)
+                              opacity: face.opacity(.next), isLive: face.isLive(.next), glyph: 17, height: 40)
             }
         }
         .padding(.horizontal, 8)
@@ -173,6 +192,58 @@ struct CompactWidgetView: View {
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .widgetBackground(canvas) { WidgetCoverBackdrop(art: art, band: Self.band) }
         .widgetURL(SharedConstants.openPlayerURL)
+    }
+}
+
+/// The small widget without its background (StandBy): the cover as a rounded tile, the title and
+/// artist large enough to read from across a room, and the three buttons.
+struct StandByCompactContent: View {
+    var face: WidgetFace
+    var art: WidgetArt?
+
+    var body: some View {
+        VStack(spacing: 5) {
+            GeometryReader { proxy in
+                let side = max(min(proxy.size.height, proxy.size.width * 0.72), 1)
+                Group {
+                    if let art {
+                        Image(uiImage: art.cover).resizable().scaledToFill()
+                    } else {
+                        WidgetPlaceholderArt()
+                    }
+                }
+                .frame(width: side, height: side)
+                .clipShape(RoundedRectangle(cornerRadius: side * 0.12, style: .continuous))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .accessibilityHidden(true)
+            VStack(spacing: 1) {
+                Text(face.title)
+                    .font(.system(size: 17, weight: .bold))
+                    .lineLimit(face.hasTrack && face.artist != nil ? 1 : 2)
+                if face.hasTrack, let artist = face.artist {
+                    Text(artist)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .lineLimit(1)
+                }
+            }
+            .minimumScaleFactor(0.82)
+            .multilineTextAlignment(.center)
+            .accessibilityElement(children: .combine)
+            if face.showsTransport {
+                HStack(spacing: 0) {
+                    WidgetControl(intent: PreviousTrackIntent(), symbol: "backward.fill", label: SharedStrings.widgetPrevious,
+                                  opacity: face.opacity(.previous), isLive: face.isLive(.previous), glyph: 17, height: 36)
+                    WidgetControl(intent: TogglePlaybackIntent(), symbol: face.toggleSymbol, label: face.toggleLabel,
+                                  opacity: face.opacity(.togglePlayPause), isLive: face.isLive(.togglePlayPause), glyph: 20, height: 36)
+                    WidgetControl(intent: NextTrackIntent(), symbol: "forward.fill", label: SharedStrings.widgetNext,
+                                  opacity: face.opacity(.next), isLive: face.isLive(.next), glyph: 17, height: 36)
+                }
+            }
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -185,7 +256,7 @@ struct WideWidgetView: View {
     static let band: CGFloat = 60
 
     var body: some View {
-        let face = WidgetFace(snapshot)
+        let face = WidgetFace(snapshot, sharedGroupMissing: SharedAppGroup.containerMissing)
         VStack(spacing: 0) {
             Spacer(minLength: 0)
             HStack(spacing: 0) {
@@ -204,11 +275,11 @@ struct WideWidgetView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 8)
                 WidgetControl(intent: PreviousTrackIntent(), symbol: "backward.fill", label: SharedStrings.widgetPrevious,
-                              opacity: face.opacity(.previous), isLive: face.hasTrack, glyph: 18, height: 44, fillsWidth: false)
+                              opacity: face.opacity(.previous), isLive: face.isLive(.previous), glyph: 18, height: 44, fillsWidth: false)
                 WidgetControl(intent: TogglePlaybackIntent(), symbol: face.toggleSymbol, label: face.toggleLabel,
-                              opacity: face.opacity(.togglePlayPause), isLive: face.hasTrack, glyph: 22, height: 44, fillsWidth: false)
+                              opacity: face.opacity(.togglePlayPause), isLive: face.isLive(.togglePlayPause), glyph: 22, height: 44, fillsWidth: false)
                 WidgetControl(intent: NextTrackIntent(), symbol: "forward.fill", label: SharedStrings.widgetNext,
-                              opacity: face.opacity(.next), isLive: face.hasTrack, glyph: 18, height: 44, fillsWidth: false)
+                              opacity: face.opacity(.next), isLive: face.isLive(.next), glyph: 18, height: 44, fillsWidth: false)
             }
             .frame(height: Self.band)
             .padding(.leading, 14)
@@ -231,7 +302,7 @@ struct PillWidgetView: View {
     var canvas: WidgetCanvas = .widgetKit
 
     var body: some View {
-        let face = WidgetFace(snapshot)
+        let face = WidgetFace(snapshot, sharedGroupMissing: SharedAppGroup.containerMissing)
         HStack(spacing: 6) {
             Group {
                 if let art {
@@ -251,19 +322,19 @@ struct PillWidgetView: View {
                     .padding(.horizontal, 10)
                 HStack(spacing: 0) {
                     WidgetControl(intent: ToggleLikeIntent(), symbol: face.likeSymbol, label: face.likeLabel,
-                                  opacity: face.opacity(.like), isLive: face.hasTrack, glyph: 18, height: 38, fillsWidth: false)
+                                  opacity: face.opacity(.like), isLive: face.isLive(.like), glyph: 18, height: 38, fillsWidth: false)
                     Spacer(minLength: 0)
                     WidgetControl(intent: PreviousTrackIntent(), symbol: "backward.fill", label: SharedStrings.widgetPrevious,
-                                  opacity: face.opacity(.previous), isLive: face.hasTrack, glyph: 17, height: 38, fillsWidth: false)
+                                  opacity: face.opacity(.previous), isLive: face.isLive(.previous), glyph: 17, height: 38, fillsWidth: false)
                     Spacer(minLength: 0)
                     WidgetControl(intent: TogglePlaybackIntent(), symbol: face.toggleSymbol, label: face.toggleLabel,
-                                  opacity: face.opacity(.togglePlayPause), isLive: face.hasTrack, glyph: 21, height: 38, fillsWidth: false)
+                                  opacity: face.opacity(.togglePlayPause), isLive: face.isLive(.togglePlayPause), glyph: 21, height: 38, fillsWidth: false)
                     Spacer(minLength: 0)
                     WidgetControl(intent: NextTrackIntent(), symbol: "forward.fill", label: SharedStrings.widgetNext,
-                                  opacity: face.opacity(.next), isLive: face.hasTrack, glyph: 17, height: 38, fillsWidth: false)
+                                  opacity: face.opacity(.next), isLive: face.isLive(.next), glyph: 17, height: 38, fillsWidth: false)
                     Spacer(minLength: 0)
                     WidgetControl(intent: ToggleShuffleIntent(), symbol: "shuffle", label: face.shuffleLabel,
-                                  opacity: face.opacity(.shuffle), isLive: face.hasTrack, glyph: 16, height: 38, fillsWidth: false,
+                                  opacity: face.opacity(.shuffle), isLive: face.isLive(.shuffle), glyph: 16, height: 38, fillsWidth: false,
                                   isOn: face.hasTrack && face.shuffleEnabled)
                 }
                 .frame(height: 38)

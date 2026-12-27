@@ -73,7 +73,9 @@ final class BrowseModelTests: XCTestCase {
         XCTAssertEqual(SearchFilter.albums.params, "EgWKAQIYAWoKEAkQChAFEAMQBA==")
         XCTAssertEqual(SearchFilter.artists.params, "EgWKAQIgAWoKEAkQChAFEAMQBA==")
         XCTAssertEqual(SearchFilter.playlists.params, "EgWKAQIoAWoKEAkQChAFEAMQBA==")
-        XCTAssertEqual(SearchFilter.allCases.map(\.label), ["All", "Songs", "Videos", "Albums", "Artists", "Playlists"])
+        XCTAssertEqual(SearchFilter.library.params, "agIYBA==")
+        XCTAssertEqual(SearchFilter.allCases.filter(\.requiresAuth), [.library])
+        XCTAssertEqual(SearchFilter.allCases.map(\.label), ["All", "Songs", "Videos", "Albums", "Artists", "Playlists", "Library"])
     }
 
     func testSearchResultsRoundTripAndHaveDistinctIds() throws {

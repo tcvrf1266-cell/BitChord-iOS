@@ -113,7 +113,7 @@ final class AlbumPlaylistPageTests: XCTestCase {
         model.settings.animatedCanvas = true
 
         _ = await host(AlbumPlaylistScreen(browseId: CollectionsFixtures.albumId, seed: nil), model: model)
-        XCTAssertEqual(service.albumCanvasRequests.last, "Discovery|Daft Punk")
+        await waitUntil("the album asks for its canvas") { service.albumCanvasRequests.last == "Discovery|Daft Punk" }
         XCTAssertFalse(service.albumCanvasRequests.contains { $0.hasPrefix("|") || $0.hasSuffix("|") },
                        "never asked before the title and credit are known")
 
@@ -428,6 +428,42 @@ final class LibraryTests: XCTestCase {
             XCTAssertLessThan(mine, liked, "the pinned playlist comes first")
         }
     }
+
+    /// Android 1.12: the same page as rows, with the search field and the switch above them.
+    func testShowAllAsAListKeepsTheTileAndThePins() async {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        service.libraryPage = libraryPage()
+        let (model, store, _) = makeCollectionsTestModel(self, service: service)
+        model.settings.libraryViewType = .list
+        await store.loadLibrary()
+        XCTAssertTrue(model.settings.togglePinnedPlaylist("VLPLmine"))
+        let host = await host(LibraryShowAllScreen(browseId: LibraryShelves.keyPrefix + "Playlists", title: "Playlists"), model: model,
+                              inScene: true, settle: 0.8)
+        await waitUntil("the shelf's rows are on screen") { host.view.renderedLabels.contains { $0.contains("Mine") } }
+        let labels = host.view.renderedLabels
+        XCTAssertTrue(labels.contains { $0.contains(L10n.switchToGridView) }, "\(labels)")
+        for name in ["list", "grid"] {
+            model.settings.libraryViewType = name == "list" ? .list : .grid
+            try? await Task.sleep(for: .milliseconds(400))
+            let bounds = host.view.bounds
+            let image = UIGraphicsImageRenderer(bounds: bounds).image { _ in _ = host.view.drawHierarchy(in: bounds, afterScreenUpdates: true) }
+            let attachment = XCTAttachment(image: image)
+            attachment.name = "library-show-all-\(name)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        let create = labels.firstIndex { $0.contains(L10n.newPlaylist) }
+        let mine = labels.firstIndex { $0.contains("Mine") }
+        let liked = labels.firstIndex { $0.contains("Liked Music") }
+        XCTAssertNotNil(create, "\(labels)")
+        if let create, let mine, let liked {
+            XCTAssertLessThan(create, mine)
+            XCTAssertLessThan(mine, liked)
+        } else {
+            XCTFail("a row is missing: \(labels)")
+        }
+    }
 }
 
 @MainActor
@@ -556,6 +592,97 @@ final class PlaylistManagementTests: XCTestCase {
         XCTAssertEqual(closed, [CollectionsFixtures.playlistId])
     }
 
+    /// A refused removal or deletion says so and leaves the song and the playlist where they are.
+    func testARefusedRemovalOrDeletionSaysSoAndChangesNothing() async throws {
+        let (store, service) = makeCollectionsStore()
+        var notices = 0
+        var forgotten: [String] = []
+        store.notify = { _, _ in notices += 1 }
+        store.playlistDeleted = { forgotten.append($0) }
+        let mine = UserPlaylist(playlistId: "PLmine", title: "Mine", subtitle: "", thumbnailUrl: nil)
+        service.playlists = [mine]
+        service.owned["VLPLmine"] = true
+        service.songPages[CollectionsFixtures.playlistId] = .init(songs: CollectionsFixtures.playlistSongs, continuation: nil, owned: true)
+        await store.loadPlaylists()
+        await store.openPage(CollectionsFixtures.playlistId, seed: nil, type: .playlist)
+
+        service.failWrites = true
+        await store.removeFromPlaylist(CollectionsFixtures.playlistId, song: CollectionsFixtures.playlistSongs[1])
+        XCTAssertEqual(notices, 1)
+        XCTAssertEqual(store.page(CollectionsFixtures.playlistId)?.songs.value?.count, CollectionsFixtures.playlistSongs.count)
+        await store.deletePlaylist(mine)
+        XCTAssertEqual(notices, 2)
+        XCTAssertEqual(store.playlists.map(\.playlistId), ["PLmine"])
+        XCTAssertEqual(forgotten, [])
+
+        service.failWrites = false
+        await store.deletePlaylist(mine)
+        XCTAssertEqual(forgotten, ["VLPLmine"], "its pin is let go once it is really gone")
+    }
+
+    /// The open page stopped short (its second part failed): a song further down is looked for in
+    /// the whole playlist, not added twice.
+    func testASongPastTheLoadedPartOfAPlaylistIsNotAddedTwice() async throws {
+        let (store, service) = makeCollectionsStore()
+        let first = CollectionsFixtures.song("a", "A"), later = CollectionsFixtures.song("z", "Z")
+        let long = UserPlaylist(playlistId: "PLlong", title: "Long", subtitle: "", thumbnailUrl: nil)
+        service.songPages[long.browseId] = .init(songs: [first], continuation: "lost", owned: true)
+        service.allSongsById[long.browseId] = [first, later]
+        await store.openPage(long.browseId, seed: nil, type: .playlist)
+        let already = await store.addToPlaylist(long, songs: [later])
+        XCTAssertEqual(already, true)
+        XCTAssertTrue(service.added.isEmpty)
+    }
+
+    /// A playlist of the account's own that YouTube suggested nothing for gets picks from its tracks'
+    /// radio; opening it again asks nothing, and one it doesn't own gets none.
+    func testAnOwnPlaylistWithoutSuggestionsGetsThemFromItsTracksRadio() async throws {
+        let (store, service) = makeCollectionsStore()
+        func song(_ name: String, video: Bool = false) -> Song {
+            Song(videoId: name.padding(toLength: 11, withPad: "_", startingAt: 0), title: name, artist: "Artist \(name)", isVideo: video)
+        }
+        let a = song("a"), b = song("b"), x = song("x"), y = song("y")
+        service.songPages["VLPLown"] = .init(songs: [a, b], continuation: nil, owned: true)
+        service.stations = [a.videoId: [a, x, song("clip", video: true)], b.videoId: [b, y, x]]
+        await store.openPage("VLPLown", seed: nil, type: .playlist)
+        XCTAssertEqual(Set(store.page("VLPLown")?.suggestedSongs.map(\.videoId) ?? []), [x.videoId, y.videoId])
+        XCTAssertFalse(store.isPageLoading("VLPLown"))
+
+        await store.openPage("VLPLown", seed: nil, type: .playlist)
+        XCTAssertEqual(store.page("VLPLown")?.suggestedSongs.count, 2)
+        XCTAssertEqual(service.calls.filter { $0.hasPrefix("radio:") }.count, 2)
+
+        service.songPages["VLPLtheirs"] = .init(songs: [a, b], continuation: nil, owned: false)
+        await store.openPage("VLPLtheirs", seed: nil, type: .playlist)
+        XCTAssertEqual(store.page("VLPLtheirs")?.suggestedSongs, [])
+        XCTAssertEqual(service.calls.filter { $0.hasPrefix("radio:") }.count, 2)
+    }
+
+    /// The menu of a page that stopped short acts on the whole playlist, not the part on screen.
+    func testTheMenuOfAHalfReadPlaylistActsOnAllOfIt() async throws {
+        let (store, service) = makeCollectionsStore()
+        let first = CollectionsFixtures.song("a", "A"), later = CollectionsFixtures.song("z", "Z")
+        service.songPages["VLPLhalf"] = .init(songs: [first], continuation: "lost")
+        await store.openPage("VLPLhalf", seed: nil, type: .playlist)
+        let item = BrowseItem(browseId: "VLPLhalf", title: "Half", subtitle: "", thumbnailUrl: nil, type: .playlist)
+        let offline = try await store.songs(for: item, known: [first]).get()
+        XCTAssertEqual(offline.map(\.videoId), ["a"], "what is on screen stands in when the rest can't be had")
+        service.allSongsById["VLPLhalf"] = [first, later]
+        let songs = try await store.songs(for: item, known: [first]).get()
+        XCTAssertEqual(songs.map(\.videoId), ["a", "z"])
+    }
+
+    /// YouTube refuses a whole batch that names a song twice, so each goes once.
+    func testASongPickedTwiceIsSentOnce() async {
+        let (store, service) = makeCollectionsStore()
+        let song = CollectionsFixtures.song("x", "X")
+        let list = UserPlaylist(playlistId: "PLtwice", title: "Twice", subtitle: "", thumbnailUrl: nil)
+        await store.addToPlaylist(list, songs: [song, song])
+        XCTAssertEqual(service.added.last?.videoIds, ["x"])
+        await store.createPlaylist(title: "New", privacy: .private, songs: [song, song])
+        XCTAssertEqual(service.createdPlaylists.last?.videoIds, ["x"])
+    }
+
     /// Adding a suggestion moves it from Suggested into the track list.
     func testAddingASuggestedSongMovesItIntoThePlaylist() async {
         let (store, service) = makeCollectionsStore()
@@ -634,11 +761,12 @@ final class PlaylistManagementTests: XCTestCase {
     }
 
     /// Pinning is on the device only, in pin order, and refused past five rather than evicting.
-    func testPinningIsCappedAtFive() {
+    func testPinningIsCapped() {
         let settings = makeTestSettings()
-        for index in 1...5 { XCTAssertTrue(settings.togglePinnedPlaylist("VL\(index)")) }
-        XCTAssertFalse(settings.togglePinnedPlaylist("VL6"))
-        XCTAssertEqual(settings.pinnedPlaylists, ["VL1", "VL2", "VL3", "VL4", "VL5"])
+        let cap = AppSettings.maxPinnedPlaylists
+        for index in 1...cap { XCTAssertTrue(settings.togglePinnedPlaylist("VL\(index)")) }
+        XCTAssertFalse(settings.togglePinnedPlaylist("VL\(cap + 1)"))
+        XCTAssertEqual(settings.pinnedPlaylists, (1...cap).map { "VL\($0)" })
         XCTAssertFalse(settings.togglePinnedPlaylist("VL1"))
         XCTAssertEqual(settings.pinnedPlaylists.first, "VL2")
     }

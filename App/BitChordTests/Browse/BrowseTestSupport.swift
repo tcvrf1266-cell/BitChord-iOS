@@ -139,6 +139,7 @@ final class ScriptedCatalog: BrowseCatalog, @unchecked Sendable {
     var searchAnswer: (String, SearchFilter) async throws -> InnerTubeParser.SearchPage = { _, _ in .init(rows: [], continuation: nil) }
     var continuationAnswer: (String) async throws -> InnerTubeParser.SearchPage = { _ in .init(rows: [], continuation: nil) }
     var suggestionsAnswer: (String) async throws -> [String] = { _ in [] }
+    var suggestedRowsAnswer: (String) -> [SearchResult] = { _ in [] }
     var typeaheadAnswer: (String) async throws -> InnerTubeParser.SearchPage = { _ in .init(rows: [], continuation: nil) }
 
     private let lock = NSLock()
@@ -162,15 +163,18 @@ final class ScriptedCatalog: BrowseCatalog, @unchecked Sendable {
         record("artwork:\(params ?? browseId)")
         return try await artworkAnswer(params ?? browseId)
     }
-    func searchPage(query: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
+    func searchScreenPage(query: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
         record("search:\(filter.rawValue):\(query)")
         return try await searchAnswer(query, filter)
     }
-    func searchContinuation(token: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
+    func searchScreenContinuation(token: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
         record("continuation:\(token)")
         return try await continuationAnswer(token)
     }
-    func searchSuggestions(input: String) async throws -> [String] { record("suggest:\(input)"); return try await suggestionsAnswer(input) }
+    func searchSuggestions(input: String) async throws -> InnerTubeParser.SearchSuggestions {
+        record("suggest:\(input)")
+        return .init(queries: try await suggestionsAnswer(input), rows: suggestedRowsAnswer(input))
+    }
     func searchTypeahead(input: String) async throws -> InnerTubeParser.SearchPage {
         record("typeahead:\(input)")
         return try await typeaheadAnswer(input)

@@ -1,4 +1,5 @@
 import BitChordCore
+import PlaybackPolicy
 import SwiftUI
 
 // Ports ui/components/MiniPlayer.kt: the frosted bar above the tab bar. Play/pause, next, a
@@ -35,6 +36,7 @@ struct MiniPlayer: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppRouter.self) private var router
     @Environment(AppSettings.self) private var settings
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var dragOffset: CGFloat = 0
     /// How far a pull has raised the bar (a rubber band on the finger's travel).
@@ -70,11 +72,21 @@ struct MiniPlayer: View {
                         Image(systemName: AppSymbol.explicit).font(.caption2).foregroundStyle(.secondary)
                     }
                 }
-                Text(song.artist)
-                    .font(AppTheme.Typeface.bodySmall)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .accessibilityIdentifier("miniPlayer.artist")
+                HStack(spacing: 5) {
+                    if let peer = player.remote?.peer {
+                        Image(systemName: "tv.and.hifispeaker.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.tint)
+                            .accessibilityLabel(L10n.connectPlayingOn(peer.name))
+                    } else {
+                        MiniPlayerQualityMark()
+                    }
+                    Text(player.remote?.peer.map { "\($0.name) · \(song.artist)" } ?? song.artist)
+                        .font(AppTheme.Typeface.bodySmall)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("miniPlayer.artist")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .offset(x: dragOffset * 0.35)
@@ -98,10 +110,18 @@ struct MiniPlayer: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background {
-            if settings.reduceDynamicBlur {
-                shape.fill(Color(.secondarySystemBackground))
+            if oledBlack {
+                // Nero OLED: no glass and no wash, only the hairline below marks the bar.
+                shape.fill(Color.black)
             } else {
-                shape.fill(.regularMaterial)
+                if settings.reduceDynamicBlur {
+                    shape.fill(Color(.secondarySystemBackground))
+                } else {
+                    shape.fill(.regularMaterial)
+                }
+                if settings.tintedMiniPlayer {
+                    MiniPlayerWash(artwork: song.thumbnailUrl, shape: shape)
+                }
             }
         }
         .overlay(alignment: .bottom) {
@@ -109,7 +129,7 @@ struct MiniPlayer: View {
                 .padding(.horizontal, 22)
                 .padding(.bottom, 1)
         }
-        .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+        .overlay(shape.strokeBorder(Color.primary.opacity(oledBlack ? 0.22 : 0.08), lineWidth: 0.5))
         .clipShape(shape)
         .contentShape(shape)
         .onTapGesture {
@@ -128,6 +148,9 @@ struct MiniPlayer: View {
         .accessibilityIdentifier("miniPlayer")
         .accessibilityAction(named: Text(L10n.nowPlaying)) { router.nowPlaying.open() }
     }
+
+    /// Nero OLED on a dark screen.
+    private var oledBlack: Bool { settings.oledBlack(in: colorScheme) }
 
     @ViewBuilder
     private var playPauseButton: some View {
@@ -265,5 +288,64 @@ private struct MiniPlayerProgress: View {
         .accessibilityIdentifier("miniPlayer.progress")
         .accessibilityLabel(L10n.nowPlaying)
         .accessibilityValue(String(format: "%.1f", position))
+    }
+}
+
+/// Lossless, Hi-Res or Dolby Atmos, ahead of the artist once the player has confirmed it (the badge
+/// under the seek bar, decided the same way). Static, unlike the player's shimmer: the bar is on
+/// screen all the time, and a running animation there would cost battery for nothing. Its own view
+/// so the measurements it reads re-render only this, not the whole bar.
+struct MiniPlayerQualityMark: View {
+    @Environment(PlayerController.self) private var player
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if let badge = PlayerQuality.badge(player: player, app: app), let label = Self.label(badge) {
+            HStack(spacing: 2) {
+                Image(systemName: badge.usesDolbyAtmosGlyph ? "dot.radiowaves.left.and.right" : "waveform")
+                Text(label)
+            }
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 4)
+            .padding(.vertical, 1.5)
+            .overlay(Capsule(style: .continuous).strokeBorder(Color.secondary.opacity(0.45), lineWidth: 0.5))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(badge.playerLabel)
+            .accessibilityIdentifier("miniPlayer.quality")
+        }
+    }
+
+    /// Only the confirmed premium renditions; "Upgrading quality" and the lossy tiers stay in the
+    /// player.
+    static func label(_ badge: PlaybackQualityBadge) -> String? {
+        switch badge {
+        case .lossless: return L10n.lossless
+        case .hiResLossless: return "Hi-Res"
+        case .dolbyAtmos: return "Dolby Atmos"
+        default: return nil
+        }
+    }
+}
+
+/// Settings → Coloured mini player: a wash of the cover's accent over the bar's material, strongest
+/// under the artwork and fading towards the buttons, so the title and controls keep their contrast.
+/// The colour is read once per song from the palette cache and cross-fades into the next.
+private struct MiniPlayerWash: View {
+    let artwork: String?
+    let shape: Capsule
+
+    var body: some View {
+        ArtworkPaletteReader(artwork: artwork, artPixels: ArtworkSize.row) { palette in
+            shape.fill(LinearGradient(
+                colors: [palette.accent.withAlpha(0.32).color, palette.accent.withAlpha(0.08).color],
+                startPoint: .leading,
+                endPoint: .trailing
+            ))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

@@ -1,3 +1,4 @@
+import BitChordCore
 import Intents
 import UIKit
 
@@ -9,6 +10,9 @@ import UIKit
 final class PlayMediaIntentHandler: NSObject, INPlayMediaIntentHandling {
     func handle(intent: INPlayMediaIntent) async -> INPlayMediaIntentResponse {
         let query = Self.query(of: intent)
+        // What Siri understood, field by field: a wrong song is then either Siri's reading or the search.
+        let search = intent.mediaSearch
+        TrackLog.d("Voice", "Siri asked: type \(search?.mediaType.rawValue ?? 0), name '\(search?.mediaName ?? "")', artist '\(search?.artistName ?? "")', album '\(search?.albumName ?? "")' → query '\(query ?? "")'", about: nil)
         let outcome = await Self.play(query)
         return INPlayMediaIntentResponse(code: Self.code(for: outcome), userActivity: nil)
     }
@@ -18,14 +22,23 @@ final class PlayMediaIntentHandler: NSObject, INPlayMediaIntentHandling {
         await SystemIntentBridge.handler?.play(request: query) ?? .unavailable
     }
 
-    /// The words to search for: the media's name, else its artist or album ("play some Daft Punk").
+    /// The words to search for: the media's name or album, narrowed by the artist, else the artist
+    /// alone ("play some Daft Punk").
+    ///
+    /// Siri often files a title that is also an album's under the album ("Riproduci Thriller di
+    /// Michael Jackson" comes as album Thriller, artist Michael Jackson). Searching the artist
+    /// alone then played their top song (Billie Jean), so the album's name leads the same way a
+    /// song's would.
     static func query(of intent: INPlayMediaIntent) -> String? {
         let search = intent.mediaSearch
-        let candidates = [search?.mediaName, search?.artistName, search?.albumName]
-        let named = candidates.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        guard var query = named.first else { return nil }
+        func clean(_ text: String?) -> String? {
+            guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+            return text
+        }
+        let artist = clean(search?.artistName)
+        guard var query = clean(search?.mediaName) ?? clean(search?.albumName) else { return artist }
         // "Play Get Lucky by Daft Punk": the artist narrows the search the way typing both would.
-        if search?.mediaName != nil, let artist = search?.artistName, !artist.isEmpty, !query.localizedCaseInsensitiveContains(artist) {
+        if let artist, !query.localizedCaseInsensitiveContains(artist) {
             query += " \(artist)"
         }
         return query

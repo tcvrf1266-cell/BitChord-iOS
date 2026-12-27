@@ -46,6 +46,10 @@ final class SongDurationTests: XCTestCase {
 
     func testFormattingMatchesTheAndroidSourceFormatters() {
         XCTAssertEqual(DurationText.format(millis: 225_999), "3:45")
+        // A source's own text, whatever it says, is never a trap.
+        for text in ["9223372036854775807:59", "9999999999999999:00:00", "-9223372036854775808:59"] {
+            XCTAssertEqual(DurationText.millis(from: text), 0, text)
+        }
         XCTAssertEqual(DurationText.format(seconds: 62), "1:02")
         XCTAssertEqual(DurationText.format(seconds: 0), "0:00")
         XCTAssertEqual(DurationText.format(seconds: 4_500), "75:00", "minutes are not rolled into hours")

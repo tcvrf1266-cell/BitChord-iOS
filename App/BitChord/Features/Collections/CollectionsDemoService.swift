@@ -86,12 +86,14 @@ final class CollectionsDemoService: CollectionsService {
     func allSongs(_ browseId: String) async throws -> [Song] { try await live.allSongs(browseId) }
     func shelfItems(_ browseId: String) async throws -> [ShelfItem] { try await live.shelfItems(browseId) }
     func playlistOwned(_ browseId: String) async throws -> Bool? { owned.contains(browseId) }
+    func radio(_ videoId: String) async throws -> [Song] { [] }
     func setSaved(playlistId: String, saved: Bool) async throws {}
     func setSubscribed(channelId: String, subscribed: Bool) async throws {}
     func createPlaylist(title: String, privacy: PlaylistPrivacy, videoIds: [String]) async throws -> String { "PLdemo\(UUID().uuidString.prefix(6))" }
     func addToPlaylist(playlistId: String, videoIds: [String]) async throws -> [String: String] { [:] }
     func removeFromPlaylist(playlistId: String, entries: [PlaylistEntryRef]) async throws {}
     func renamePlaylist(playlistId: String, title: String) async throws {}
+    func moveInPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?) async throws {}
     func deletePlaylist(playlistId: String) async throws {}
     func songMenu(videoId: String) async throws -> SongMenu {
         SongMenu(likeStatus: nil, inLibrary: false, addToLibraryToken: nil, removeFromLibraryToken: nil)
@@ -124,6 +126,7 @@ final class CollectionsDemoService: CollectionsService {
     var isWaitingForWiFi: Bool { live.isWaitingForWiFi }
     func downloadRecordId(for browseId: String) -> String? { live.downloadRecordId(for: browseId) }
     func deleteDownloadedCollection(_ recordId: String) { live.deleteDownloadedCollection(recordId) }
+    func reorderDownloadedCollection(_ browseId: String, videoIds: [String]) { live.reorderDownloadedCollection(browseId, videoIds: videoIds) }
     func releaseIsDownloading(_ browseId: String) -> Bool { live.releaseIsDownloading(browseId) }
 }
 #endif

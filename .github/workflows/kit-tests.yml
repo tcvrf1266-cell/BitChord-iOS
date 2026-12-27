@@ -1,0 +1,40 @@
+# The BitChordKit modules that need no Apple framework, tested on Linux: a few minutes on a free
+# machine that never queues, against 90 for the whole plan on a Mac (tests.yml), which stays the
+# judge of the app itself, playback and everything scripts/linux-tests/config.py leaves out.
+name: Kit tests
+
+on:
+  pull_request:
+    paths:
+      - "BitChordKit/**"
+      - "scripts/linux-tests/**"
+      - ".github/workflows/kit-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # swift:6.2.4-noble
+  SWIFT_IMAGE: swift@sha256:0c3cb5ee1d26d362bed002529027e9eda5389bd67319a2bb0734ede78be6e122
+
+jobs:
+  test:
+    name: Test on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The Swift image has no Python, so it is kept with one.
+      - name: Build
+        run: |
+          docker run --name build -v "$PWD:/repo" -w /repo "$SWIFT_IMAGE" sh -c \
+            'apt-get -qq update && apt-get -qq install -y python3 > /dev/null && python3 scripts/linux-tests/run.py --build'
+          docker commit build with-python > /dev/null
+      # Without a network, so a test whose stand-in is missed fails instead of asking the real service.
+      - name: Test
+        run: docker run --network none -e KIT_OFFLINE=1 -e GITHUB_ACTIONS -v "$PWD:/repo" -w /repo with-python python3 scripts/linux-tests/run.py --no-build

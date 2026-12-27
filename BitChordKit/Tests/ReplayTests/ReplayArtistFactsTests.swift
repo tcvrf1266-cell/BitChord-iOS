@@ -128,6 +128,29 @@ final class ReplayArtistFactsTests: XCTestCase {
         XCTAssertEqual(facts.replayBrowseId(for: "Half Known"), "UCpage")
     }
 
+    /// A lookup that couldn't be made (offline, the service busy) is not an answer: nothing is kept,
+    /// and the artist is asked again, but only after a pause.
+    func testAGenreLookupThatCouldNotBeMadeIsRetriedAfterAPause() async throws {
+        final class Clock { var now: Int64 = 1_700_000_000_000 }
+        let clock = Clock()
+        let facts = ReplayArtistFacts(store: JSONFileStore(directory: try makeTemporaryDirectory()),
+                                      genresEnabled: true, nowMillis: { clock.now })
+        facts.cardProvider = { name in ReplayArtistCard(title: name, imageUrl: "https://example.test/f.jpg", browseId: "UCx") }
+        facts.tagProvider = { _ in nil }
+        facts.noticed("Busy Night")
+        await facts.resolvePending()
+        XCTAssertEqual(facts.replayGenres(for: "Busy Night"), [])
+        facts.noticed("Busy Night")
+        XCTAssertTrue(facts.pendingArtists.isEmpty, "not asked again on the next play")
+
+        clock.now += Int64(ReplayArtistFacts.failedLookupRetryMinutes) * 60_000
+        facts.tagProvider = { _ in ["house"] }
+        facts.noticed("Busy Night")
+        XCTAssertEqual(facts.pendingArtists, ["Busy Night"])
+        await facts.resolvePending()
+        XCTAssertEqual(facts.replayGenres(for: "Busy Night"), ["House"])
+    }
+
     func testPersistsAcrossInstances() async throws {
         let dir = try makeTemporaryDirectory()
         let store = { JSONFileStore(directory: dir) }

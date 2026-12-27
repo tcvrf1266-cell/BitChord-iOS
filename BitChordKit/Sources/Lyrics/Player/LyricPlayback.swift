@@ -27,22 +27,31 @@ public struct LyricClockReconciler: Sendable {
     /// The reports have moved since the last jump. A player already playing when this starts (lyrics
     /// opened mid-song) counts; one that starts or jumps later has to show it.
     private var hasMoved: Bool
+    private var lastPlaybackRate: Float
 
     /// Whether the song is moving between reports, so that time passing means the position does.
     public var isAdvancing: Bool { wasPlaying && hasMoved }
 
-    public init(initialReportedMs: Int, initialObservedAtMs: Int, initialPlaying: Bool) {
+    public init(initialReportedMs: Int, initialObservedAtMs: Int, initialPlaying: Bool, initialPlaybackRate: Float = 1) {
         lastReportedMs = initialReportedMs
         lastObservedAtMs = initialObservedAtMs
         wasPlaying = initialPlaying
         hasMoved = initialPlaying
+        lastPlaybackRate = initialPlaybackRate
     }
 
     /// The position the lyrics should show, given what they showed (`displayedMs`) and a new
     /// report from the player observed at `observedAtMs` (a monotonic clock, in ms).
-    public mutating func reconcile(displayedMs: Int, reportedMs: Int, observedAtMs: Int, isPlaying: Bool) -> Int {
+    public mutating func reconcile(
+        displayedMs: Int,
+        reportedMs: Int,
+        observedAtMs: Int,
+        isPlaying: Bool,
+        playbackRate: Float = 1
+    ) -> Int {
         let elapsedMs = max(observedAtMs - lastObservedAtMs, 0)
-        let expectedMs = lastReportedMs + (isAdvancing ? elapsedMs : 0)
+        let scaledElapsedMs = Int((Double(elapsedMs) * Double(max(lastPlaybackRate, 0.1))).rounded())
+        let expectedMs = lastReportedMs + (isAdvancing ? scaledElapsedMs : 0)
         let jumped = abs(reportedMs - expectedMs) > Self.seekDiscontinuityMs
         // Once playback stops there is no interpolation to protect. Settle on the
         // authoritative position immediately so pausing cannot leave a word ahead.
@@ -56,6 +65,7 @@ public struct LyricClockReconciler: Sendable {
         lastReportedMs = reportedMs
         lastObservedAtMs = observedAtMs
         wasPlaying = isPlaying
+        lastPlaybackRate = playbackRate
 
         return discontinuity ? reportedMs : max(displayedMs, reportedMs)
     }

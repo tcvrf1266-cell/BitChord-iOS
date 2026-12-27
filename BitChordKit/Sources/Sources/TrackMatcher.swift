@@ -31,6 +31,10 @@ public enum TrackMatcher {
         public var isExplicit: Bool?
         /// Music-video timing includes visual intros/outros that catalogue audio omits.
         public var isVideo: Bool
+        /// The YouTube video this is a copy of, when it is one. An addon that files its catalogue
+        /// under YouTube ids can be asked for it straight away, with no search (see
+        /// ``DirectLookups``).
+        public var youTubeId: String?
 
         public init(
             _ title: String,
@@ -38,7 +42,8 @@ public enum TrackMatcher {
             durationSec: Int? = nil,
             album: String? = nil,
             isExplicit: Bool? = nil,
-            isVideo: Bool = false
+            isVideo: Bool = false,
+            youTubeId: String? = nil
         ) {
             self.title = title
             self.artist = artist
@@ -46,6 +51,7 @@ public enum TrackMatcher {
             self.album = album
             self.isExplicit = isExplicit
             self.isVideo = isVideo
+            self.youTubeId = youTubeId.flatMap(TrackMatcher.youTubeId(of:))
         }
     }
 
@@ -56,8 +62,22 @@ public enum TrackMatcher {
             durationSec: secondsOf(song.durationText),
             album: song.albumName,
             isExplicit: song.isExplicit,
-            isVideo: song.isVideo
+            isVideo: song.isVideo,
+            youTubeId: song.videoId
         )
+    }
+
+    /// `id` when it is a YouTube video id (eleven of `A–Z a–z 0–9 - _`), nil for anything else — a
+    /// source-backed track's packed key, a local file, an empty string.
+    public static func youTubeId(of id: String) -> String? {
+        guard id.utf8.count == 11, SourceRegistry.parseTrackKey(id) == nil else { return nil }
+        let allowed = id.unicodeScalars.allSatisfy { scalar in
+            switch scalar {
+            case "A"..."Z", "a"..."z", "0"..."9", "-", "_": return true
+            default: return false
+            }
+        }
+        return allowed ? id : nil
     }
 
     // MARK: Asking
@@ -68,18 +88,29 @@ public enum TrackMatcher {
     /// `Paniyon Sa (From "Satyamev Jayate")` — and handing that to a catalogue that lists the track
     /// as `Paniyon Sa` asks it to match on words it has never stored. The second query drops the
     /// artist, for catalogues that credit the composer or the film rather than the singer.
+    ///
+    /// A title printed in two scripts (`又三郎 - Matasaburo`) also asks for each half on its own,
+    /// without the artist: a catalogue files the track under one script or the other, and the two
+    /// together match neither (hajimAIM/BitChord-iOS 35650cdc).
     public static func queries(_ target: Target) -> [String] {
-        let title = searchableTitle(target.title, artist: target.artist)
+        let parts = parseTitle(target.title, artist: target.artist)
+        let title = searchable(parts.words, parts.languageWords + parts.versions)
         if title.nonBlank == nil { return [] }
         let artist = primaryArtist(target.artist)
-        if artist.nonBlank == nil { return [title] }
-        return ["\(title) \(artist)", title]
+        var out = artist.nonBlank == nil ? [title] : ["\(title) \(artist)", title]
+        out += parts.scriptHalves.map { searchable($0, parts.versions) }
+        var seen = Set<String>()
+        return out.filter { $0.nonBlank != nil && seen.insert($0).inserted }
     }
 
     /// The title with the packaging taken off, version markers kept.
     static func searchableTitle(_ title: String, artist: String = "") -> String {
         let parts = parseTitle(title, artist: artist)
-        return (parts.words + parts.versions).joined(separator: " ")
+        return searchable(parts.words, parts.languageWords + parts.versions)
+    }
+
+    private static func searchable(_ words: [String], _ versions: [String]) -> String {
+        (words + versions).joined(separator: " ")
     }
 
     /// The first credited artist — who a catalogue most likely files the track under.
@@ -114,7 +145,7 @@ public enum TrackMatcher {
         guard !wanted.core.isEmpty else { return nil }
         let scored: [(Song, Int)] = candidates.compactMap { candidate in
             let got = parseTitle(candidate.title, artist: candidate.artist)
-            guard wanted.core == got.core, wanted.versions == got.versions,
+            guard sameTitle(wanted, got), wanted.versions == got.versions, wanted.languages == got.languages,
                   let artist = artistScore(target.artist, candidate.artist) else { return nil }
             var duration = 0
             if let expected = target.durationSec {
@@ -145,9 +176,9 @@ public enum TrackMatcher {
     public static func score(_ candidate: Song, _ target: Target) -> Int? {
         let wanted = parseTitle(target.title, artist: target.artist)
         let got = parseTitle(candidate.title, artist: candidate.artist)
-        guard !wanted.core.isEmpty, !got.core.isEmpty, wanted.core == got.core else { return nil }
+        guard sameTitle(wanted, got) else { return nil }
         // Both directions: the album cut must not land on the live take, nor the reverse.
-        guard wanted.versions == got.versions else { return nil }
+        guard wanted.versions == got.versions, wanted.languages == got.languages else { return nil }
 
         let creditedArtist = artistScore(target.artist, candidate.artist)
         // A music video may carry a long visual intro. That drift is credible only when the row
@@ -233,13 +264,42 @@ public enum TrackMatcher {
         /// Markers meaning a different take: `remix`, `live`, `acoustic`. Sorted, like Kotlin's
         /// `sortedSetOf`, so the searchable title lists them in a stable order.
         var versions: [String]
+        /// The language a take is labelled with, `(Spanish Version)` or `(Versione spagnola)`, as an
+        /// ISO code: one song sung in two languages shares title, artist, album and length.
+        var languages: Set<String> = []
+        /// The label's own words, for the query.
+        var languageWords: [String] = []
         /// Words dropped with the packaging. A tie-break hint, never a veto.
         var context: Set<String>
+        /// The two halves of a title printed in two scripts — `又三郎 - Matasaburo` — each as its
+        /// own words; empty for every other title. Japanese releases are filed under one script in
+        /// one catalogue and the other in the next, so either half alone is the title.
+        var scriptHalves: [[String]] = []
+
+        /// `core` and the core of each `scriptHalves` entry: any of them is this title.
+        var cores: Set<String> { Set([core] + scriptHalves.map { $0.joined() }) }
+    }
+
+    /// Whether two titles share a core: the whole title, or one script's half of it.
+    private static func sameTitle(_ wanted: TitleParts, _ got: TitleParts) -> Bool {
+        guard !wanted.core.isEmpty, !got.core.isEmpty else { return false }
+        let theirs = got.cores
+        return wanted.cores.contains { !$0.isEmpty && theirs.contains($0) }
+    }
+
+    /// The title words of `text`: letters and digits only, joining words dropped.
+    private static func wordsOf(_ text: String) -> [String] {
+        wordSplit.split(text).map(alnum).filter { !$0.isEmpty && !joiningWords.contains($0) }
     }
 
     static func parseTitle(_ raw: String, artist: String = "") -> TitleParts {
         var versions = Set<String>()
         var context = Set<String>()
+        var languages: [(word: [String], code: String)] = []
+        /// A dropped segment: a language label, or whatever ``classify(_:_:_:)`` makes of it.
+        func file(_ segment: String) {
+            if let label = languageLabel(segment) { languages.append(label) } else { classify(segment, &versions, &context) }
+        }
         var text = raw.lowercased().replacingOccurrences(of: "&", with: " and ")
 
         // Bracketed asides, innermost first: `(From "Satyamev Jayate")`, `[Official Audio]`.
@@ -251,7 +311,7 @@ public enum TrackMatcher {
             for match in matches {
                 guard let whole = Range(match.range, in: text), let inner = Range(match.range(at: 1), in: text) else { continue }
                 rebuilt += text[cursor..<whole.lowerBound]
-                classify(String(text[inner]), &versions, &context)
+                file(String(text[inner]))
                 rebuilt += " "
                 cursor = whole.upperBound
             }
@@ -260,9 +320,18 @@ public enum TrackMatcher {
         }
         // An unbalanced bracket — a title truncated mid-aside — takes the rest of the line with it.
         if let open = text.firstIndex(where: { $0 == "(" || $0 == "[" }) {
-            classify(String(text[open...]), &versions, &context)
+            file(String(text[open...]))
             text = String(text[..<open])
         }
+
+        // A title and its transliteration either side of a dash: `又三郎 - Matasaburo`. Recorded
+        // before the dash pass below drops one of them, and only when one half is entirely Latin
+        // and the other has no Latin letters at all: `Song - 2011 Remaster` is not this.
+        let halves = dash.split(text)
+            .map { wordsOf($0) }
+            .filter { !$0.isEmpty && !isArtistName($0.joined(separator: " "), artist) }
+        let scriptHalves = halves.count == 2 && Set(halves.map { scriptOf($0.joined()) }) == [.latin, .other]
+            ? halves : []
 
         // Dash- and pipe-separated tails: "Paniyon Sa - Satyamev Jayate", "Song | Official Video".
         // The "Artist - Title" upload convention inverts it, so a head that is just the artist's
@@ -272,10 +341,10 @@ public enum TrackMatcher {
             let head = String(text[..<range.lowerBound])
             let tail = String(text[range.upperBound...])
             if isArtistName(head, artist) {
-                classify(head, &versions, &context)
+                classify(head, &versions, &context) // a name, never a language label ("English Teacher - …")
                 text = tail
             } else {
-                classify(tail, &versions, &context)
+                file(tail)
                 text = head
             }
         }
@@ -283,22 +352,32 @@ public enum TrackMatcher {
         // A feat. credit belongs to the artist field wherever a catalogue prints it.
         text = featuring.replacing(in: text, with: " ")
 
-        var words = wordSplit.split(text)
-            .map { nonAlnum.replacing(in: $0, with: "") }
-            .filter { !$0.isEmpty && !joiningWords.contains($0) }
+        var words = wordsOf(text)
         // "Paniyon Sa Full Song", "Tum Hi Ho Audio": an unbracketed trailing label. Never stripped
         // to nothing — a track really called "Song" keeps its name.
         while words.count > 1, let last = words.last, trailingNoise.contains(last) {
             words.removeLast()
         }
-        return TitleParts(words: words, core: words.joined(), versions: versions.sorted(), context: context)
+        return TitleParts(words: words, core: foldLatin(words.joined()), versions: versions.sorted(),
+                          languages: Set(languages.map(\.code)), languageWords: languages.first?.word ?? [], context: context,
+                          scriptHalves: scriptHalves)
+    }
+
+    /// The language a dropped segment names, when naming one is all it does: `Spanish Version`,
+    /// `Versione spagnola`, `en español`, `Korean Ver.`. Nil for `French Montana Remix`.
+    private static func languageLabel(_ segment: String) -> (word: [String], code: String)? {
+        let words = wordSplit.split(segment.lowercased()).map { foldLatin(alnum($0)) }.filter { !$0.isEmpty }
+        let codes = Set(words.compactMap { languageNames[$0] })
+        guard codes.count == 1, let code = codes.first,
+              words.allSatisfy({ languageNames[$0] != nil || languageLabelWords.contains($0) }) else { return nil }
+        return (words, code)
     }
 
     /// Files one dropped segment under versions or context. A segment naming a take is identity;
     /// everything else is packaging. `Album Version`, `Radio Edit` and friends read like takes and
     /// describe the ordinary release.
     private static func classify(_ segment: String, _ versions: inout Set<String>, _ context: inout Set<String>) {
-        let words = wordSplit.split(segment).map { nonAlnum.replacing(in: $0, with: "") }.filter { !$0.isEmpty }
+        let words = wordSplit.split(segment).map(alnum).filter { !$0.isEmpty }
         guard !words.isEmpty else { return }
         if neutralSegments.contains(words.joined()) { return }
         let marks = words.filter { versionWords.contains($0) }
@@ -312,10 +391,10 @@ public enum TrackMatcher {
     /// Whether `text` is nothing but (part of) `artist` — the "Artist - Title" upload shape.
     private static func isArtistName(_ text: String, _ artist: String) -> Bool {
         guard artist.nonBlank != nil else { return false }
-        let words = wordSplit.split(text).map { nonAlnum.replacing(in: $0, with: "") }.filter { !$0.isEmpty }
+        let words = wordSplit.split(text).map(alnum).filter { !$0.isEmpty }
         guard !words.isEmpty else { return false }
         let credited = Set(
-            wordSplit.split(artist.lowercased()).map { nonAlnum.replacing(in: $0, with: "") }.filter { !$0.isEmpty }
+            wordSplit.split(artist.lowercased()).map(alnum).filter { !$0.isEmpty }
         )
         return words.allSatisfy { credited.contains($0) }
     }
@@ -329,7 +408,10 @@ public enum TrackMatcher {
         let want = artistNames(wanted)
         let have = artistNames(got)
         if want.isEmpty || have.isEmpty { return 0 }
-        guard sharesArtist(wanted, got) else { return nil }
+        // "ヨルシカ" and "Yorushika" are one artist no letter-by-letter comparison can see: a credit
+        // in one script against one in the other is no evidence either way, the zero a missing
+        // credit scores.
+        guard sharesArtist(wanted, got) else { return differentScripts(want, have) ? 0 : nil }
         return want == have ? artistExact : artistShared
     }
 
@@ -338,15 +420,97 @@ public enum TrackMatcher {
     /// "AR Rahman".
     static func artistNames(_ value: String) -> Set<[String]> {
         Set(
-            artistSeparators.split(value.lowercased())
+            artistSeparators.split(foldLatin(value.lowercased()))
                 .map { name in
-                    wordSplit.split(name).map { nonAlnum.replacing(in: $0, with: "") }.filter { $0.count > 1 }
+                    // Single letters go, but not a one-character name in a script whose
+                    // characters are whole words.
+                    wordSplit.split(name).map(alnum).filter { $0.count > 1 || scriptOf($0) == .other }
                 }
                 .filter { !$0.isEmpty }
         )
     }
 
     private static func sameArtist(_ a: [String], _ b: [String]) -> Bool { runOf(a, b) || runOf(b, a) }
+
+    /// Latin letters without their accents, for comparing only: "Şımarık" and the "Simarik" an
+    /// upload without a Turkish keyboard files it under are one title, and "Müslüm Gürses" is
+    /// "Muslum Gurses" (Android 1.10.1, #1179). Turkish dotless ı has no decomposition, so it is
+    /// mapped by hand. Latin only: other scripts carry vowels as combining marks (Hindi's matras),
+    /// and dropping those would make different words equal. Queries keep the accents.
+    static func foldLatin(_ text: String) -> String {
+        var folded = String.UnicodeScalarView()
+        for scalar in text.precomposedStringWithCanonicalMapping.unicodeScalars {
+            if scalar == "\u{0131}" {
+                folded.append("i")
+            } else if isLatinLetter(scalar) {
+                for piece in String(scalar).decomposedStringWithCanonicalMapping.unicodeScalars
+                where piece.properties.generalCategory != .nonspacingMark {
+                    folded.append(piece)
+                }
+            } else {
+                folded.append(scalar)
+            }
+        }
+        return String(folded)
+    }
+
+    /// Latin-1 Supplement through Latin Extended-B, and Latin Extended Additional: the blocks
+    /// whose letters decompose into a base letter and its accents.
+    private static func isLatinLetter(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x00C0...0x024F, 0x1E00...0x1EFF: return scalar.properties.isAlphabetic
+        default: return false
+        }
+    }
+
+    /// `word` reduced to what identity is compared on: its letters and digits, in any script
+    /// (hajimAIM/BitChord-iOS 35650cdc). Keeping only a-z0-9, as this port did, erased every
+    /// Japanese, Korean, Chinese, Cyrillic, ... character (a title in them became an empty query
+    /// and no source was ever asked) and every accented letter ("Café" became "caf", so
+    /// ``foldLatin(_:)`` never saw it). Accented Latin and full-width ASCII fold to plain ASCII;
+    /// other scripts are kept as written.
+    static func alnum(_ word: String) -> String {
+        var out = ""
+        for c in word where c.isLetter || c.isNumber {
+            if c.isASCII { out.append(c) } else { out += fold(c) }
+        }
+        return out
+    }
+
+    private static func fold(_ c: Character) -> String {
+        if let plain = latinLetters[c] { return plain }
+        guard let first = c.unicodeScalars.first?.value else { return String(c) }
+        switch first {
+        case 0xFF01...0xFF5E:
+            return String(c).folding(options: .widthInsensitive, locale: nil).lowercased()
+        case 0x0000...0x024F, 0x1E00...0x1EFF:
+            return foldLatin(String(c))
+        default:
+            return String(c)
+        }
+    }
+
+    /// Latin letters no decomposition reaches: letters of their own, not accented ones.
+    private static let latinLetters: [Character: String] = ["ø": "o", "ł": "l", "đ": "d", "ħ": "h"]
+
+    enum Script: Hashable { case latin, other, mixed, none }
+
+    /// Which script the letters of an already-``alnum(_:)``'d string are in. Digits don't count.
+    static func scriptOf(_ text: String) -> Script {
+        let latin = text.contains { $0.isLetter && $0.isASCII }
+        let other = text.contains { $0.isLetter && !$0.isASCII }
+        switch (latin, other) {
+        case (true, true): return .mixed
+        case (true, false): return .latin
+        case (false, true): return .other
+        case (false, false): return .none
+        }
+    }
+
+    /// Whether one credit is written only in Latin letters and the other has none.
+    private static func differentScripts(_ a: Set<[String]>, _ b: Set<[String]>) -> Bool {
+        Set([scriptOf(a.flatMap { $0 }.joined()), scriptOf(b.flatMap { $0 }.joined())]) == [.latin, .other]
+    }
 
     /// Whether `outer` contains `inner` as a run of whole words.
     private static func runOf(_ outer: [String], _ inner: [String]) -> Bool {
@@ -386,7 +550,7 @@ public enum TrackMatcher {
         guard !text.isEmpty else { return nil }
         for _ in 0..<bracketPasses { text = bracketed.replacing(in: text, with: " ") }
         let key = wordSplit.split(text)
-            .map { nonAlnum.replacing(in: $0, with: "") }
+            .map(alnum)
             .filter { !$0.isEmpty && !albumNoiseWords.contains($0) }
             .joined()
         return key.isEmpty ? nil : key
@@ -394,14 +558,8 @@ public enum TrackMatcher {
 
     /// "3:45" or "1:02:03" as whole seconds; nil for anything else (and for zero).
     public static func secondsOf(_ text: String?) -> Int? {
-        guard let parts = text?.trimmingCharacters(in: .whitespaces).split(separator: ":", omittingEmptySubsequences: false),
-              (2...3).contains(parts.count) else { return nil }
-        var total = 0
-        for part in parts {
-            guard let number = Int(part.trimmingCharacters(in: .whitespaces)) else { return nil }
-            total = total * 60 + number
-        }
-        return total > 0 ? total : nil
+        let seconds = DurationText.millis(from: text) / 1_000
+        return seconds > 0 ? seconds : nil
     }
 
     /// "M:SS" for a runtime in seconds, as sources fill in `durationText`.
@@ -446,10 +604,10 @@ public enum TrackMatcher {
     private static let dashPasses = 3
 
     private static let bracketed = Pattern(#"[(\[]([^()\[\]]*)[)\]]"#)
-    private static let dash = Pattern(#"\s+[-–—|]+\s+"#)
+    // U+3000 is the ideographic space Japanese titles use; U+FF0D a full-width hyphen.
+    private static let dash = Pattern(#"[\s　]+[-–—|－]+[\s　]+"#)
     private static let featuring = Pattern(#"\b(feat|ft|featuring|with)\b.*"#)
-    private static let wordSplit = Pattern(#"[\s.·]+"#)
-    private static let nonAlnum = Pattern(#"[^a-z0-9]"#)
+    private static let wordSplit = Pattern(#"[\s　.·]+"#)
     private static let artistSeparators =
         Pattern(#"\s*(?:[,&/;·|]|\band\b|\bx\b|\bvs\.?\b|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b)\s*"#)
 
@@ -463,6 +621,26 @@ public enum TrackMatcher {
         "version", "mix", "dub", "vip", "session", "sessions",
         "sped", "slowed", "reverb", "nightcore", "lofi", "orchestral", "symphonic",
         "part", "pt", "chapter",
+    ]
+
+    /// Words a language label may carry besides the language.
+    private static let languageLabelWords: Set<String> = [
+        "version", "versione", "versao", "ver", "in", "en", "lingua", "language", "edition", "dubbed", "audio", "song",
+    ]
+
+    /// Languages as titles name them: in English, in Italian, and in the language itself.
+    private static let languageNames: [String: String] = [
+        "italian": "it", "italiano": "it", "italiana": "it",
+        "english": "en", "inglese": "en", "ingles": "en", "inglesa": "en",
+        "spanish": "es", "spagnolo": "es", "spagnola": "es", "espanol": "es", "espanola": "es", "castellano": "es",
+        "french": "fr", "francese": "fr", "francais": "fr", "francaise": "fr",
+        "german": "de", "tedesco": "de", "tedesca": "de", "deutsch": "de", "deutsche": "de",
+        "portuguese": "pt", "portoghese": "pt", "portugues": "pt", "portuguesa": "pt",
+        "arabic": "ar", "arabo": "ar", "araba": "ar",
+        "japanese": "ja", "giapponese": "ja", "korean": "ko", "coreano": "ko", "coreana": "ko",
+        "chinese": "zh", "cinese": "zh", "mandarin": "zh",
+        "hindi": "hi", "tamil": "ta", "telugu": "te", "kannada": "kn", "malayalam": "ml", "punjabi": "pa",
+        "marathi": "mr", "bengali": "bn", "bhojpuri": "bho", "gujarati": "gu", "urdu": "ur",
     ]
 
     /// Asides that read like a version and describe the ordinary release.

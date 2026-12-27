@@ -145,6 +145,19 @@ final class LyricsShareTests: XCTestCase {
         XCTAssertEqual(controller.usedCharacters, 5, "only the tapped line counts toward the card")
     }
 
+    func testTheHeaderShareEntryStartsOnTheLineBeingSung() {
+        let controller = controller(lines(["One", "", "Three"]))
+        controller.currentLine = { 2 }
+        controller.beginPicking()
+        XCTAssertEqual(controller.picks, [2])
+        XCTAssertTrue(controller.canShare)
+
+        controller.cancel()
+        controller.currentLine = { 1 }
+        controller.beginPicking()
+        XCTAssertTrue(controller.picks.isEmpty, "a line without words is not chosen")
+    }
+
     func testCancelAfterARefusalClearsTheRefusalToo() {
         let controller = controller(lines(Array(repeating: shortLine, count: 6)))
         controller.pick(0)

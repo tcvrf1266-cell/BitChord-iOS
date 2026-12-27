@@ -9,7 +9,8 @@ import Foundation
 /// On the YouTube path Medium, High and Lossless all mean "the best available format"; what tells
 /// them apart is which other sources may answer *before* YouTube is asked (``permits(_:)``):
 /// - Lossless: the user's addons and JioSaavn both asked.
-/// - High: addons skipped, JioSaavn asked.
+/// - High: the user's addons asked for their high (compressed) rendition, and JioSaavn. Android
+///   skips addons here, which left High without JioSaavn playing exactly what Medium does.
 /// - Medium and Low: both skipped; YouTube alone, capped at ``maxKbps``.
 public enum AudioQuality: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
     case low = "LOW"
@@ -35,7 +36,7 @@ public enum AudioQuality: String, Codable, Hashable, Sendable, CaseIterable, Ide
         switch self {
         case .low: return "~64 kbps · smallest download"
         case .medium: return "Best available from YouTube"
-        case .high: return "JioSaavn up to 320kbps, YouTube fallback"
+        case .high: return "Your addons + JioSaavn at 256 to 320 kbps, YouTube fallback"
         case .lossless: return "Your addons + JioSaavn, bit-exact where available"
         }
     }
@@ -61,9 +62,9 @@ public enum AudioQuality: String, Codable, Hashable, Sendable, CaseIterable, Ide
         case .lossless:
             return true
         case .high:
-            // No lossless answer is wanted, and a source that can serve one is the slow half of the
-            // list: an addon fronting several catalogues walks them all before answering.
-            return !kind.canServeLossless
+            // Legacy modules stay out: one fronts several catalogues and walks them all before
+            // answering. An addon is one request, and is asked for its high rendition by name.
+            return kind == .addon || !kind.canServeLossless
         case .medium, .low:
             return kind == .youtube
         }
@@ -152,18 +153,24 @@ public enum DirectSourceStream: String, Codable, Hashable, Sendable, CaseIterabl
 }
 
 /// CPU budget for Automix's background analysis (not its audible mix algorithm).
+/// What the phone's main player stands on, below the artwork (Android 1.9.1's `PlayerTheme`).
+public enum PlayerTheme: String, Codable, Hashable, Sendable, CaseIterable {
+    /// The artwork's own colours hung off its bottom edge, as a mesh.
+    case `default` = "DEFAULT"
+    /// v1.5's four quantised blobs, drifting behind the whole screen.
+    case legacy = "LEGACY"
+    /// The cover blurred across the whole screen, as the lyrics and queue are.
+    case simple = "SIMPLE"
+}
+
+/// How much CPU Automix's background analysis may use. The fixed levels run 1, 2 or 4 inference
+/// threads; automatic picks one per analysis from the time left before the transition, the
+/// phone's temperature, Low Power Mode, the battery and the number of cores.
 public enum AutomixPerformanceMode: String, Codable, Hashable, Sendable, CaseIterable {
+    case automatic = "AUTOMATIC"
     case efficient = "EFFICIENT"
     case balanced = "BALANCED"
     case performance = "PERFORMANCE"
-
-    public var inferenceThreads: Int {
-        switch self {
-        case .efficient: return 1
-        case .balanced: return 2
-        case .performance: return 4
-        }
-    }
 }
 
 /// Ordering for the Downloads and imported-music libraries.

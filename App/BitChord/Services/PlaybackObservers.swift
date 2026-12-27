@@ -18,15 +18,18 @@ final class ScrobblingObserver: PlaybackEventObserver {
     private let lastFM: LastFMClient
     private let listenBrainz: ListenBrainzClient
     private let tracker: ScrobbleTracker
+    private let outbox: ScrobbleOutbox
     private var startedAtMs: Int64 = 0
+    private var retry: Task<Void, Never>?
     private var pendingStart: (song: Song, durationMs: Int64)?
 
-    init(settings: AppSettings, session: URLSession = BitChordHTTP.session) {
+    init(settings: AppSettings, session: URLSession = BitChordHTTP.session, outbox: ScrobbleOutbox = .shared) {
         self.settings = settings
         let lastFM = LastFMClient(configuration: LastFMConfiguration.resolved(settings: settings), session: session)
         let listenBrainz = ListenBrainzClient(session: session)
         self.lastFM = lastFM
         self.listenBrainz = listenBrainz
+        self.outbox = outbox
         // The submitters read the switches at the moment they fire, so turning scrobbling off takes
         // effect on the track already playing.
         let gate = ScrobbleGate(settings: settings)
@@ -40,12 +43,69 @@ final class ScrobblingObserver: PlaybackEventObserver {
             },
             scrobble: { event in
                 let state = await gate.snapshot()
-                if state.lastFMScrobble {
-                    try? await lastFM.scrobble(artist: event.artist, track: event.title, timestamp: event.timestamp,
-                                               album: event.album, durationSeconds: event.durationSeconds)
-                }
+                guard state.lastFMScrobble, !state.lastFMAccount.isEmpty else { return }
+                // Queued before it is sent (Android 1.10.1): a listen made offline waits for the
+                // network instead of being lost.
+                outbox.enqueue(PendingScrobble(provider: .lastfm, account: state.lastFMAccount, artist: event.artist,
+                                               track: event.title, album: event.album,
+                                               durationSeconds: event.durationSeconds, timestampSeconds: event.timestamp))
+                await gate.requestDrain()
             }
         )
+        gate.onDrain = { [weak self] in self?.drainOutbox() }
+        // Whatever was left queued when the app last closed.
+        drainOutbox()
+    }
+
+    /// The accounts signed in now: a queued listen only ever goes to the account that queued it.
+    private var outboxAccounts: Set<String> {
+        var accounts = Set<String>()
+        if !settings.lastfmSessionKey.isEmpty { accounts.insert(ScrobblingObserver.lastFMAccount(settings)) }
+        if !settings.listenBrainzToken.isEmpty { accounts.insert(ScrobbleOutbox.fingerprint(settings.listenBrainzToken)) }
+        accounts.remove("")
+        return accounts
+    }
+
+    static func lastFMAccount(_ settings: AppSettings) -> String {
+        let name = settings.lastfmUsername.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? ScrobbleOutbox.fingerprint(settings.lastfmSessionKey) : name.lowercased()
+    }
+
+    /// Sends what is due, then wakes itself for the next retry while the app stays alive; a launch
+    /// or the next listen tries again otherwise.
+    func drainOutbox() {
+        let accounts = outboxAccounts
+        let outbox = self.outbox
+        outbox.retainAccounts(accounts)
+        guard !accounts.isEmpty else { return }
+        let lastFM = self.lastFM
+        let listenBrainz = self.listenBrainz
+        let configuration = LastFMConfiguration.resolved(settings: settings)
+        let token = settings.listenBrainzToken
+        retry?.cancel()
+        retry = Task { [weak self] in
+            await lastFM.updateConfiguration(configuration)
+            let result = await outbox.drain(accounts: accounts) { event in
+                switch event.provider {
+                case .lastfm:
+                    do {
+                        try await lastFM.scrobble(artist: event.artist, track: event.track, timestamp: event.timestampSeconds,
+                                                  album: event.album, durationSeconds: event.durationSeconds)
+                        return .sent
+                    } catch {
+                        return ScrobbleDelivery.lastFM(error)
+                    }
+                case .listenBrainz:
+                    guard let body = event.body else { return .permanent("empty listen") }
+                    return ScrobbleDelivery.listenBrainz(status: await listenBrainz.submit(token: token, body: body))
+                }
+            }
+            guard result.remaining > 0, let next = outbox.nextAttemptAtMs(accounts: accounts) else { return }
+            let wait = max(30_000, next - Int64(Date().timeIntervalSince1970 * 1_000))
+            try? await Task.sleep(for: .milliseconds(wait))
+            guard !Task.isCancelled else { return }
+            self?.drainOutbox()
+        }
     }
 
     private static func configuration(_ settings: AppSettings) -> ScrobbleTracker.Configuration {
@@ -115,23 +175,31 @@ final class ScrobblingObserver: PlaybackEventObserver {
 
     private func submitListenBrainzFinished(_ song: Song, endMs: Int64) {
         guard !settings.listenBrainzToken.isEmpty else { return }
-        let token = settings.listenBrainzToken
         let primary = settings.listenBrainzPrimaryArtistOnly
-        let client = listenBrainz
         let start = startedAtMs
         let end = start + max(endMs, 0)
-        Task { await client.submitFinished(token: token, song: song, startMs: start, endMs: end, primaryArtistOnly: primary) }
+        guard let body = ListenBrainzClient.finishedBody(song: song, startMs: start, endMs: end, primaryArtistOnly: primary) else {
+            return
+        }
+        // Queued like Last.fm's, so a listen finished offline is sent once the network is back.
+        outbox.enqueue(PendingScrobble(provider: .listenBrainz, account: ScrobbleOutbox.fingerprint(settings.listenBrainzToken),
+                                       artist: song.artist, track: song.title, album: song.albumName,
+                                       timestampSeconds: start / 1_000, body: body))
+        drainOutbox()
     }
 }
 
 /// The scrobbling switches, read on the main actor from the submitters' background closures.
-private final class ScrobbleGate: Sendable {
+private final class ScrobbleGate: @unchecked Sendable {
     struct State: Sendable {
         var lastFMNowPlaying: Bool
         var lastFMScrobble: Bool
+        var lastFMAccount: String
     }
 
     private let settings: AppSettings
+    /// Set once on the main actor by the observer, before any scrobble can fire.
+    @MainActor var onDrain: (() -> Void)?
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -141,8 +209,13 @@ private final class ScrobbleGate: Sendable {
         await MainActor.run {
             let signedIn = settings.lastfmEnabled && !settings.lastfmSessionKey.isEmpty
             return State(lastFMNowPlaying: signedIn && settings.lastfmNowPlaying,
-                         lastFMScrobble: signedIn && settings.lastfmScrobbleEnabled)
+                         lastFMScrobble: signedIn && settings.lastfmScrobbleEnabled,
+                         lastFMAccount: signedIn ? ScrobblingObserver.lastFMAccount(settings) : "")
         }
+    }
+
+    func requestDrain() async {
+        await MainActor.run { onDrain?() }
     }
 }
 
@@ -362,6 +435,8 @@ final class WidgetSnapshotObserver: PlaybackEventObserver {
     private let reloadsWidgets: Bool
     private var lastArtworkURL: String?
     private(set) var lastWritten: NowPlayingSnapshot?
+    /// What the widgets were last drawn from: the Lock Screen widget's bar runs on from it.
+    private var lastDrawn: NowPlayingSnapshot?
     private var queueShapeTracker: ChangeTracker?
 
     init(player: PlayerController, defaults: UserDefaults? = NowPlayingSnapshot.sharedDefaults, reloadsWidgets: Bool = true) {
@@ -416,7 +491,8 @@ final class WidgetSnapshotObserver: PlaybackEventObserver {
             hasPrevious: player.hasPrevious,
             positionMs: Int64(player.position * 1_000),
             durationMs: Int64(player.duration * 1_000),
-            updatedAt: now
+            updatedAt: now,
+            rate: player.speed == 1 ? nil : Double(player.speed)
         )
     }
 
@@ -441,7 +517,21 @@ final class WidgetSnapshotObserver: PlaybackEventObserver {
 
     private func reload() {
         guard reloadsWidgets else { return }
+        lastDrawn = lastWritten
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Whether a progress bar drawn from `drawn`, and left running, no longer shows `now`: the track
+    /// was sought or stalled, or its length is only now known. A few seconds' slack, so the bar is
+    /// redrawn after a seek but not for the ordinary jitter of the samples.
+    static func barDrifted(from drawn: NowPlayingSnapshot, to now: NowPlayingSnapshot) -> Bool {
+        guard drawn.videoId == now.videoId else { return true }
+        if (drawn.durationMs > 0) != (now.durationMs > 0) { return true }
+        guard now.durationMs > 0 else { return false }
+        if abs(drawn.durationMs - now.durationMs) > 2_000 || abs(drawn.speed - now.speed) > 0.01 { return true }
+        var expected = drawn.positionMs
+        if drawn.isPlaying { expected += Int64(now.updatedAt.timeIntervalSince(drawn.updatedAt) * 1_000 * drawn.speed) }
+        return abs(expected - now.positionMs) > 3_000
     }
 
     /// Copies the cover into the App Group, then writes the snapshot again pointing at it.
@@ -472,11 +562,16 @@ final class WidgetSnapshotObserver: PlaybackEventObserver {
     }
 
     func playback(progress song: Song, positionMs: Int64, durationMs: Int64, isPlaying: Bool) {
-        // Position only: saved for extrapolation, but not worth a widget reload.
+        // Position only: saved for extrapolation, and the Lock Screen widget alone redrawn when
+        // its running bar would be wrong; the Home Screen widgets show no position.
         guard let player, var snapshot = Self.snapshot(of: player, playing: isPlaying) else { return }
         snapshot.artworkFileName = lastWritten?.artworkFileName
         snapshot.save(to: defaults)
         lastWritten = snapshot
+        if reloadsWidgets, let drawn = lastDrawn, Self.barDrifted(from: drawn, to: snapshot) {
+            lastDrawn = snapshot
+            WidgetCenter.shared.reloadTimelines(ofKind: SharedConstants.lockScreenWidgetKind)
+        }
     }
 
     func playback(didChangeLike status: LikeStatus, song: Song) {

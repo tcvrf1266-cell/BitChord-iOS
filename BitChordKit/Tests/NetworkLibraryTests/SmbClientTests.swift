@@ -42,6 +42,24 @@ final class SmbClientTests: XCTestCase {
         XCTAssertFalse(listing.audio.contains { $0.isDirectory })
     }
 
+    /// One folder the login may not open costs that folder, not the library; the base path itself
+    /// is still an error, never an empty library.
+    func testWalkSkipsASubfolderItMayNotOpen() async throws {
+        let factory = libraryShare()
+        factory.share.deniedDirectories = ["Album/Live"]
+        let (client, _) = self.client(factory: factory)
+        let listing = try await client.listLibrary()
+        XCTAssertEqual(listing.audio.map(\.path), ["Album/Artist - Title.flac"])
+
+        factory.share.deniedDirectories = [""]
+        do {
+            _ = try await client.listLibrary()
+            XCTFail("a share that can't be opened is not an empty one")
+        } catch let error as POSIXError {
+            XCTAssertEqual(error.code, .EACCES)
+        }
+    }
+
     func testWalkRespectsMaxFiles() async throws {
         let factory = libraryShare()
         let (client, _) = self.client(factory: factory)

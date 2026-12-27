@@ -1,0 +1,149 @@
+name: Mac
+
+# The iPhone and iPad app on the Mac (Mac Catalyst): compiled, opened and used with pictures of each
+# step. A version in mac/version that isn't on the `mac` release yet is then built for both kinds of
+# processor and published there.
+on:
+  workflow_dispatch:
+    inputs:
+      left:
+        description: How many more times to ask when GitHub has no Mac free
+        default: '11'
+  push:
+    # Published from this branch alone, so the others don't take a machine or put a build out.
+    branches: [claude/project-thread-lsvf86]
+    paths:
+      - '.github/workflows/mac.yml'
+      - 'mac/**'
+      - 'App/**'
+      - 'BitChordKit/**'
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    # The Apple Silicon ones are seldom free. This one has no graphics card, so mac/look.sh leaves
+    # out the screens that need one.
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    outputs:
+      new: ${{ steps.version.outputs.new }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Cache ONNX Runtime
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            Vendor/onnxruntime/objectivec
+            Vendor/onnxruntime/onnxruntime.xcframework
+          key: onnxruntime-${{ hashFiles('scripts/vendor-onnxruntime.sh') }}
+      - run: scripts/vendor-onnxruntime.sh
+      - name: Compile
+        run: mac/build.sh Debug x86_64 "$RUNNER_TEMP"
+      - name: Open it
+        run: |
+          APP=.derived-mac/Build/Products/Debug-maccatalyst/BitChord.app
+          OUT="$RUNNER_TEMP/pictures"; mkdir -p "$OUT"
+          # An extension only runs when it is signed by a team.
+          rm -rf "$APP/Contents/PlugIns"
+          find "$APP/Contents" \( -name '*.dylib' -o -name '*.framework' \) -prune -exec codesign --force --sign - {} \;
+          codesign --force --sign - --entitlements App/Config/BitChordMac.entitlements "$APP"
+          codesign -d --entitlements - "$APP" 2>&1 | tail -20
+          du -sh "$APP"; plutil -p "$APP/Contents/Info.plist" | grep -E 'Minimum|Identifier|Version'
+          mac/look.sh "$APP" "$OUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mac-pictures
+          path: ${{ runner.temp }}/pictures
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mac-log
+          path: |
+            ${{ runner.temp }}/errors.txt
+            ${{ runner.temp }}/mac.log
+          retention-days: 7
+
+      # On the same machine, because GitHub may take hours to give a second one.
+      - name: Is this version out already?
+        id: version
+        if: github.ref == 'refs/heads/claude/project-thread-lsvf86'
+        run: |
+          name="BitChordMac-$(cat mac/version).dmg"
+          if gh release view mac --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "$name"; then
+            echo "::notice::$name is already published."
+          else
+            echo "new=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Compile for both processors
+        if: steps.version.outputs.new
+        run: mac/build.sh Release "arm64 x86_64" "$RUNNER_TEMP"
+      - name: Package it and open it
+        if: steps.version.outputs.new
+        run: |
+          mkdir -p "$RUNNER_TEMP/image" "$RUNNER_TEMP/plus"
+          image=$(mac/package.sh .derived-mac/Build/Products/Release-maccatalyst/BitChord.app "$RUNNER_TEMP/image")
+          ls -la "$image"
+          # As a listener does: out of the image, into Applications.
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/volume" "$image"
+          ditto "$RUNNER_TEMP/volume/BitChord.app" "/Applications/BitChord.app"
+          hdiutil detach -quiet "$RUNNER_TEMP/volume"
+          open "/Applications/BitChord.app" --args -AppleLanguages '(it)' -AppleLocale it_IT
+          sleep 25; screencapture -x "$RUNNER_TEMP/plus/plus.png"
+          pgrep -x BitChord
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.version.outputs.new
+        with:
+          name: mac-package
+          path: |
+            ${{ runner.temp }}/image
+            ${{ runner.temp }}/plus
+            ${{ runner.temp }}/errors.txt
+          retention-days: 7
+
+  publish:
+    needs: app
+    if: needs.app.outputs.new
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-package
+          path: package
+      - run: mac/publish.sh package/image/BitChordMac-*.dmg
+
+  # GitHub gives up after a quarter of an hour without a free Mac: asks again, for three hours.
+  again:
+    needs: app
+    if: always() && needs.app.result != 'success' && (inputs.left || '11') != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LEFT: ${{ inputs.left || '11' }}
+    steps:
+      - run: |
+          # Only when no machine ever took the job, not when someone stopped it.
+          waited=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '
+            .jobs[] | select(.name == "app" and (.runner_name // "") == "")
+            | (.completed_at | fromdate) - (.started_at | fromdate) | select(. > 840)')
+          [ -n "$waited" ] || exit 0
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/mac.yml/dispatches" \
+            -f ref="$GITHUB_REF_NAME" -f "inputs[left]=$((LEFT - 1))"

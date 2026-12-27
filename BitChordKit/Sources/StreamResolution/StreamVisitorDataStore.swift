@@ -71,9 +71,12 @@ public actor StreamVisitorDataStore {
     /// - Parameters:
     ///   - defaults: where to persist the anonymous id across launches; nil keeps it in memory.
     ///   - maxAge: how long a persisted id is trusted. Ids live far longer than this; the bound
-    ///     is there so a burned one cannot survive forever across relaunches.
+    ///     is there so a burned one cannot survive across relaunches. Three hours, not the 24
+    ///     it was: on 2026-12-16 one id had googlevideo refuse every client for the rest of the
+    ///     evening and the next afternoon, while fresh ids from the same home connection were
+    ///     served whole (2026-12-17).
     public init(
-        session: URLSession = BitChordHTTP.session, defaults: UserDefaults? = nil, maxAge: TimeInterval = 24 * 3600,
+        session: URLSession = BitChordHTTP.session, defaults: UserDefaults? = nil, maxAge: TimeInterval = 3 * 3600,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.session = session
@@ -116,6 +119,15 @@ public actor StreamVisitorDataStore {
     /// The id already in hand, without fetching.
     public var current: String? { visitorData }
 
+    /// The id in hand, described for the diagnostic log without the id itself: where it came
+    /// from and how old it is.
+    public var summary: String {
+        guard visitorData != nil, let fetchedAt else { return "none" }
+        let hours = now().timeIntervalSince(fetchedAt) / 3600
+        let age = hours < 1 ? "\(Int(hours * 60)) min old" : String(format: "%.1f h old", hours)
+        return (isSessionBound ? "the signed-in session's, " : "anonymous, ") + age
+    }
+
     /// Adopt the visitor id of a signed-in shell. Strictly better than the anonymous one: the
     /// stats pings are attributed against the visitor the player response was issued to.
     public func adoptSessionBound(_ value: String) {
@@ -153,13 +165,17 @@ public actor StreamVisitorDataStore {
     private func fetchFresh() async -> String? {
         do {
             if let fromShell = try await fetchShell()?.visitorData, Self.looksLikeVisitorData(fromShell) {
+                TrackLog.i(StreamResolver.logCategory, "YouTube: new visitor id from the music.youtube.com page")
                 return fromShell
             }
         } catch {
             streamLog.warning("music.youtube.com shell fetch failed: \(error.localizedDescription, privacy: .public)")
         }
         do {
-            if let fromWorker = try await fetchServiceWorkerData() { return fromWorker }
+            if let fromWorker = try await fetchServiceWorkerData() {
+                TrackLog.i(StreamResolver.logCategory, "YouTube: new visitor id from sw.js_data (the music.youtube.com page had none)")
+                return fromWorker
+            }
         } catch {
             streamLog.warning("could not mint a visitor id: \(error.localizedDescription, privacy: .public)")
         }

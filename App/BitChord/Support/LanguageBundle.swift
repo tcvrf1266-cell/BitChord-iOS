@@ -33,6 +33,13 @@ enum LanguageBundle {
         return bundle
     }
 
+    /// English, the language every string is written in first: where a lookup goes when the
+    /// language in use has no translation of a key yet.
+    static let fallback: Bundle = Bundle.main.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)) ?? .main
+
+    /// What a lookup returns for a key its table doesn't have (never a real string).
+    static let missing = "\u{1}missing\u{1}"
+
     /// Locale used for number formatting in localized strings.
     static var locale: Locale {
         override.map(Locale.init(identifier:)) ?? .current

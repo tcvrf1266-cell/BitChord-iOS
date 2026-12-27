@@ -98,8 +98,13 @@ public enum SearchFilter: String, Codable, Hashable, Sendable, CaseIterable, Ide
     case albums = "ALBUMS"
     case artists = "ARTISTS"
     case playlists = "PLAYLISTS"
+    /// The signed-in account's own library only (Android 1.10, #1483).
+    case library = "LIBRARY"
 
     public var id: String { rawValue }
+
+    /// Only the signed-in account has a library to search.
+    public var requiresAuth: Bool { self == .library }
 
     public var label: String {
         switch self {
@@ -109,6 +114,7 @@ public enum SearchFilter: String, Codable, Hashable, Sendable, CaseIterable, Ide
         case .albums: return "Albums"
         case .artists: return "Artists"
         case .playlists: return "Playlists"
+        case .library: return "Library"
         }
     }
 
@@ -121,6 +127,7 @@ public enum SearchFilter: String, Codable, Hashable, Sendable, CaseIterable, Ide
         case .albums: return "EgWKAQIYAWoKEAkQChAFEAMQBA=="
         case .artists: return "EgWKAQIgAWoKEAkQChAFEAMQBA=="
         case .playlists: return "EgWKAQIoAWoKEAkQChAFEAMQBA=="
+        case .library: return "agIYBA=="
         }
     }
 }
@@ -132,13 +139,17 @@ public struct ShelfItem: Codable, Hashable, Sendable {
     public var thumbnailUrl: String?
     public var videoId: String?
     public var browseId: String?
+    /// A music-video upload rather than a catalogue track (Android 1.10): widescreen art, and a
+    /// picture the player can show. Optional so feeds cached before it was kept still decode.
+    public var isVideo: Bool?
 
-    public init(title: String, subtitle: String, thumbnailUrl: String?, videoId: String?, browseId: String?) {
+    public init(title: String, subtitle: String, thumbnailUrl: String?, videoId: String?, browseId: String?, isVideo: Bool? = nil) {
         self.title = title
         self.subtitle = subtitle
         self.thumbnailUrl = thumbnailUrl
         self.videoId = videoId
         self.browseId = browseId
+        self.isVideo = isVideo
     }
 }
 

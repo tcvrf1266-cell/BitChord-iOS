@@ -17,7 +17,7 @@ public actor StreamResolver {
     public struct Configuration: Sendable {
         /// The walk, in order.
         public var catalog: [StreamClientProfile] = StreamClientProfile.defaultCatalog
-        /// The playback ceiling in force right now, read at the start of each resolve
+        /// The playback ceiling in force right now, read at the start of each resolve that names none
         /// (Android: `AppSettings.effectiveAudioQuality.maxKbps`).
         public var playbackCeilingKbps: @Sendable () -> Int = { Int.max }
         /// `hl` for requests (Android: `Innertube.currentLanguage`).
@@ -55,15 +55,22 @@ public actor StreamResolver {
         let at: Date
     }
 
-    /// Stream URLs already resolved, by videoId — and, since only probed URLs are stored,
+    /// A track under one ceiling: Low's copy is another file than the one played above it, so a
+    /// remembered URL answers only for the ceiling it was picked under.
+    private struct Asked: Hashable {
+        let videoId: String
+        let maxKbps: Int
+    }
+
+    /// Stream URLs already resolved, by track and ceiling — and, since only probed URLs are stored,
     /// already known good rather than merely recent.
-    private var recent: [String: Remembered] = [:]
+    private var recent: [Asked: Remembered] = [:]
     /// Tracks that failed for a reason retrying cannot fix, and since when. This is what turns a
     /// track stuck in BUFFERING while every retry layer re-walks the catalog back into a failure
     /// that happens once.
     private var unplayable: [String: Verdict] = [:]
-    /// One walk per videoId at a time.
-    private var inFlight: [String: SharedWalk<ResolvedYouTubeStream>] = [:]
+    /// One walk per track and ceiling at a time.
+    private var inFlight: [Asked: SharedWalk<ResolvedYouTubeStream>] = [:]
 
     /// Enough for the queue in hand; this is a latency cache, not a store.
     static let maxRemembered = 32
@@ -122,15 +129,20 @@ public actor StreamResolver {
     ///
     /// Results are held briefly: resolving is the slow part of starting a track, and the player
     /// asks again for every re-open.
-    public func resolve(_ videoId: String) async throws -> ResolvedYouTubeStream {
+    ///
+    /// - Parameter maxKbps: the ceiling of the request being answered. A copy already opened is found
+    ///   again under the ceiling it was picked under, whatever the setting says by then: another
+    ///   rung is another file. Nil reads the ceiling in force.
+    public func resolve(_ videoId: String, maxKbps: Int? = nil) async throws -> ResolvedYouTubeStream {
         guard YouTubeVideoId.isValid(videoId) else { throw StreamResolutionError.invalidVideoId(videoId) }
-        if let cached = freshRemembered(videoId) { return cached }
+        let asked = Asked(videoId: videoId, maxKbps: maxKbps ?? configuration.playbackCeilingKbps())
+        if let cached = freshRemembered(asked) { return cached }
 
         // A verdict, not a failure: asking again cannot change the answer, so every caller after
         // the first is told so without a request being sent.
         if let reason = unplayableReason(videoId) { throw StreamResolutionError.permanentlyUnplayable(reason: reason) }
 
-        return try await coalescedResolve(videoId)
+        return try await coalescedResolve(asked)
     }
 
     /// How many bytes the whole track is, or nil if neither the URL nor the format says. Read
@@ -166,10 +178,10 @@ public actor StreamResolver {
         if let minted = await extractor.onRefused(url) {
             videoId = minted
         } else {
-            videoId = recent.first(where: { $0.value.stream.url == url })?.key
+            videoId = recent.first(where: { $0.value.stream.url == url })?.key.videoId
         }
         guard let videoId else { return }
-        recent[videoId] = nil
+        recent = recent.filter { $0.key.videoId != videoId }
     }
 
     /// Signing in is the one event that can turn an age-gated track playable, and signing out
@@ -221,19 +233,33 @@ public actor StreamResolver {
         // Whether any client offered the container at all, as distinct from whether one could be
         // turned into a working URL. Only the second is worth "try again".
         var offered = false
-        for _ in 0..<max(1, configuration.catalog.count) {
+        // Whether a refusal already had a client asked again with a fresh visitor id, as playback
+        // does (from K007-K/BitChord 2956674, which asks the refused client once more).
+        var askedAgain = false
+        // One more turn than there are clients: the ask after a fresh visitor id.
+        for _ in 0..<(max(1, configuration.catalog.count) + 1) {
+            try Task.checkCancellation()
             switch await extractor.extract(videoId: videoId, selection: selection, skip: skip) {
             case .found(let found):
                 offered = true
                 let verdict = await probe.probe(found.url, headers: found.headers)
                 if verdict == .ok {
-                    await extractor.noteProbe(profileId: found.profileId, ok: true)
+                    await extractor.noteProbe(profileId: found.profileId, ok: true, pastBoundary: StreamURLProbe.readsPastAuthBoundary(found.url))
                     let stream = found.resolved
                     let allowed: Set<String> = requireM4a ? ["m4a"] : ["m4a", "webm"]
                     guard allowed.contains(stream.downloadExtension) else {
                         throw StreamResolutionError.downloadUnavailable(message: "Can't save \(stream.mimeType) — try again")
                     }
                     return stream
+                }
+                // Not the embedded player: its URLs are refused for their first seconds whatever the id.
+                if verdict == .refused, !askedAgain, found.profileId != StreamClientProfile.webEmbedded.id {
+                    askedAgain = true
+                    if await extractor.refreshIdentityAfterRefusal(of: found) {
+                        TrackLog.w(Self.logCategory, "YouTube download: \(found.profileId)'s URL refused; "
+                            + "asking it again with a fresh visitor id", about: videoId)
+                        continue
+                    }
                 }
                 if verdict == .refused { await extractor.noteProbe(profileId: found.profileId, ok: false) }
                 skip.insert(found.profileId)
@@ -246,6 +272,30 @@ public actor StreamResolver {
         return try downloadFailure(offered: offered)
     }
 
+    /// A music video's picture (Android 1.10's `extractVideo`): a video-only H.264 stream at most
+    /// `maxHeight` tall, for the player to show over its own audio, or nil when there is none —
+    /// for a catalogue track (a still image as its "video") that is the normal answer. Nothing
+    /// here touches the playback cache.
+    public func resolveVideo(_ videoId: String, maxHeight: Int) async -> ResolvedYouTubeStream? {
+        guard YouTubeVideoId.isValid(videoId) else { return nil }
+        var skip: Set<String> = []
+        for _ in 0..<max(1, configuration.catalog.count) {
+            switch await extractor.extract(videoId: videoId, selection: .video(maxHeight: maxHeight), skip: skip) {
+            case .found(let found):
+                let verdict = await probe.probe(found.url, headers: found.headers, media: "video")
+                if verdict == .ok {
+                    TrackLog.d(Self.logCategory, "music video picture: \(found.profileId)", about: videoId)
+                    return found.resolved
+                }
+                skip.insert(found.profileId)
+            case .exhausted(_, _, let detail):
+                streamLog.info("no video picture for \(videoId, privacy: .public): \(detail, privacy: .public)")
+                return nil
+            }
+        }
+        return nil
+    }
+
     private func downloadFailure(offered: Bool) throws -> ResolvedYouTubeStream {
         if offered { throw StreamResolutionError.downloadUnavailable(message: "Couldn't reach a downloadable copy just now — try again") }
         throw StreamResolutionError.downloadUnavailable(message: "No downloadable audio for this track")
@@ -253,33 +303,33 @@ public actor StreamResolver {
 
     // MARK: - Walk
 
-    private func coalescedResolve(_ videoId: String) async throws -> ResolvedYouTubeStream {
-        if let running = inFlight[videoId] { return try await running.value() }
+    private func coalescedResolve(_ asked: Asked) async throws -> ResolvedYouTubeStream {
+        if let running = inFlight[asked] { return try await running.value() }
         let walk = SharedWalk<ResolvedYouTubeStream>()
-        inFlight[videoId] = walk
+        inFlight[asked] = walk
         // Unstructured, so a caller giving up cancels only its own wait, never the walk another
         // caller may still be waiting on. Unregistered by the walk's own completion rather than
         // by an awaiter, which is the difference between coalescing and only appearing to.
         Task {
             let result: Result<ResolvedYouTubeStream, Error>
             do {
-                let stream = try await self.resolveUncached(videoId)
+                let stream = try await self.resolveUncached(asked)
                 // Remembered by the walk itself, before it stops being in flight, so no caller
                 // can slip between the two and start a second walk — and a result nobody is
                 // waiting for any more (read-ahead the queue moved past) still warms the cache.
-                self.remember(stream)
+                self.remember(stream, for: asked)
                 result = .success(stream)
             } catch {
                 result = .failure(error)
             }
-            self.finishWalk(videoId, walk: walk)
+            self.finishWalk(asked, walk: walk)
             walk.fulfil(result)
         }
         return try await walk.value()
     }
 
-    private func finishWalk(_ videoId: String, walk: SharedWalk<ResolvedYouTubeStream>) {
-        if inFlight[videoId] === walk { inFlight[videoId] = nil }
+    private func finishWalk(_ asked: Asked, walk: SharedWalk<ResolvedYouTubeStream>) {
+        if inFlight[asked] === walk { inFlight[asked] = nil }
     }
 
     static let logCategory = "StreamResolution"
@@ -288,9 +338,10 @@ public actor StreamResolver {
     static let embeddedWarmUpRetries = 5
     static let embeddedWarmUpInterval: TimeInterval = 1.5
 
-    private func resolveUncached(_ videoId: String) async throws -> ResolvedYouTubeStream {
+    private func resolveUncached(_ asked: Asked) async throws -> ResolvedYouTubeStream {
         let started = now()
-        let selection = StreamSelection.playback(maxKbps: configuration.playbackCeilingKbps())
+        let videoId = asked.videoId
+        let selection = StreamSelection.playback(maxKbps: asked.maxKbps)
         var skip: Set<String> = []
         // A stream was offered at some point in this walk; a later "permanent" answer from
         // another client then describes that client, not the track.
@@ -298,11 +349,23 @@ public actor StreamResolver {
         // The embedded player's URL, refused at first: waited out only if no other client can play
         // the track (see `waitOut`).
         var warmingUp: ExtractedStream?
-        for _ in 0..<max(1, configuration.catalog.count) {
+        // The client whose refused URL was asked for again with a fresh visitor id, once a walk.
+        var askedAgainWithNewIdentity: String?
+        // Whether a URL that got no answer was already tried a second time, once a walk.
+        var probedAgain = false
+        // One more turn than there are clients: the ask after a fresh visitor id.
+        for _ in 0..<(max(1, configuration.catalog.count) + 1) {
             switch await extractor.extract(videoId: videoId, selection: selection, skip: skip) {
             case .found(let found):
                 sawStream = true
-                let verdict = await probe.probe(found.url, headers: found.headers)
+                var verdict = await probe.probe(found.url, headers: found.headers)
+                // No answer is the connection's doing, not the client's. The one that works is worth
+                // a second try once the signal is back, before the ones that rarely do.
+                if verdict == .unreachable, !probedAgain, await extractor.canBeTheIdentity(found.profileId) {
+                    probedAgain = true
+                    TrackLog.d(Self.logCategory, "YouTube: \(found.profileId)'s URL gave no answer; trying it again", about: videoId)
+                    verdict = await probe.probe(found.url, headers: found.headers)
+                }
                 // The embedded player's URLs answer 403 for the first few seconds after they are
                 // minted, then serve the whole file (measured 2026-09-26: 403 at +2 s and +4 s, 206
                 // from +6 s). Rather than sleep through that on the play path, the walk asks the
@@ -319,13 +382,26 @@ public actor StreamResolver {
                     continue
                 }
                 let ms = Int(now().timeIntervalSince(started) * 1000)
+                if let asked = askedAgainWithNewIdentity, asked == found.profileId {
+                    TrackLog.w(Self.logCategory, "YouTube: with a fresh visitor id \(found.profileId)'s URL "
+                        + (verdict == .ok ? "plays: the old id was the problem" : "failed again (\(verdict)): not the visitor id"),
+                        about: videoId)
+                }
                 if verdict == .ok {
-                    await extractor.noteProbe(profileId: found.profileId, ok: true)
+                    await extractor.noteProbe(profileId: found.profileId, ok: true, pastBoundary: StreamURLProbe.readsPastAuthBoundary(found.url))
                     streamLog.debug("resolved \(videoId, privacy: .public) via \(found.profileId, privacy: .public) itag \(found.itag) @ \(found.kbps)kbps in \(ms)ms")
                     TrackLog.d(Self.logCategory, "YouTube: \(found.profileId) itag \(found.itag) @ \(found.kbps) kbps, probed, in \(ms)ms", about: videoId)
                     return found.resolved
                 }
                 streamLog.warning("\(found.profileId, privacy: .public) minted an unusable URL for \(videoId, privacy: .public): \(String(describing: verdict), privacy: .public)")
+                if verdict == .refused, askedAgainWithNewIdentity == nil,
+                   await extractor.refreshIdentityAfterRefusal(of: found) {
+                    // Same client again, uncounted: its refusal may have been the old id's.
+                    askedAgainWithNewIdentity = found.profileId
+                    TrackLog.w(Self.logCategory, "YouTube: \(found.profileId)'s URL failed its probe (refused) at \(ms)ms; "
+                        + "asking it again with a fresh visitor id", about: videoId)
+                    continue
+                }
                 TrackLog.w(Self.logCategory, "YouTube: \(found.profileId)'s URL failed its probe (\(verdict)) at \(ms)ms; next client", about: videoId)
                 // An unreachable probe (timeout, dropped connection) says nothing about the client.
                 if verdict == .refused { await extractor.noteProbe(profileId: found.profileId, ok: false) }
@@ -361,7 +437,7 @@ public actor StreamResolver {
             guard verdict == .ok else {
                 if verdict == .refused { continue } else { return nil }
             }
-            await extractor.noteProbe(profileId: found.profileId, ok: true)
+            await extractor.noteProbe(profileId: found.profileId, ok: true, pastBoundary: StreamURLProbe.readsPastAuthBoundary(found.url))
             let ms = Int(now().timeIntervalSince(started) * 1000)
             streamLog.debug("resolved \(videoId, privacy: .public) via \(found.profileId, privacy: .public) after its warm-up, in \(ms)ms")
             TrackLog.d(Self.logCategory, "YouTube: \(found.profileId) itag \(found.itag) @ \(found.kbps) kbps, probed, in \(ms)ms", about: videoId)
@@ -374,23 +450,23 @@ public actor StreamResolver {
 
     // MARK: - Memory
 
-    private func freshRemembered(_ videoId: String) -> ResolvedYouTubeStream? {
-        guard let entry = recent[videoId] else { return nil }
+    private func freshRemembered(_ asked: Asked) -> ResolvedYouTubeStream? {
+        guard let entry = recent[asked] else { return nil }
         let current = now()
         let withinTTL = current.timeIntervalSince(entry.at) < configuration.urlTTL
         let beforeExpiry = entry.stream.expiresAt.map { current.addingTimeInterval(configuration.expiryMargin) < $0 } ?? true
         if withinTTL && beforeExpiry { return entry.stream }
-        recent[videoId] = nil
+        recent[asked] = nil
         return nil
     }
 
-    private func remember(_ stream: ResolvedYouTubeStream) {
+    private func remember(_ stream: ResolvedYouTubeStream, for asked: Asked) {
         if recent.count >= Self.maxRemembered {
             let cutoff = now().addingTimeInterval(-configuration.urlTTL)
             recent = recent.filter { $0.value.at >= cutoff }
             if recent.count >= Self.maxRemembered { recent.removeAll() }
         }
-        recent[stream.videoId] = Remembered(stream: stream, at: now())
+        recent[asked] = Remembered(stream: stream, at: now())
     }
 
     private func unplayableReason(_ videoId: String) -> String? {

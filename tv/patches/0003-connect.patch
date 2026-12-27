@@ -1,0 +1,858 @@
+diff --git a/app/src/main/java/com/music/bitchord/connect/ConnectCrypto.kt b/app/src/main/java/com/music/bitchord/connect/ConnectCrypto.kt
+index 2480b996..9b94838d 100644
+--- a/app/src/main/java/com/music/bitchord/connect/ConnectCrypto.kt
++++ b/app/src/main/java/com/music/bitchord/connect/ConnectCrypto.kt
+@@ -36,6 +36,8 @@ object ConnectCrypto {
+     private const val PAIR_CONTEXT = "bitchord-connect/v1 pair"
+     private const val KEY_INFO = "bitchord-connect/v1 key"
+     private const val SESSION_INFO = "bitchord-connect/v1 session"
++    private const val ACCOUNT_CONTEXT = "bitchord-connect/v1 account"
++    private const val ACCOUNT_KEY_INFO = "bitchord-connect/v1 account key"
+     const val NONCE_BYTES = 16
+     private const val TAG_BITS = 128
+ 
+@@ -107,6 +109,37 @@ object ConnectCrypto {
+     fun pairingKey(shared: ByteArray, transcript: ByteArray): ByteArray =
+         hkdf(shared, transcript, KEY_INFO.toByteArray(), 32)
+ 
++    // ---- The profile's secret ---------------------------------------------------------
++
++    enum class Role(val wire: String) { DIALLER("dialler"), LISTENER("listener") }
++
++    /**
++     * Shows the other side this device holds the secret one listener's devices
++     * share, without showing the secret or anything that repeats from one
++     * connection to the next. The dialler signs its own nonce, the listener both.
++     */
++    fun accountProof(secret: ByteArray, role: Role, id: String, vararg nonces: ByteArray): ByteArray {
++        val zero = byteArrayOf(0)
++        var message = ACCOUNT_CONTEXT.toByteArray() + zero + role.wire.toByteArray() + zero + id.toByteArray() + zero
++        nonces.forEach { message += it }
++        return hmac(secret, message)
++    }
++
++    /** The pairing key two devices of one listener share, whichever of them dials. */
++    fun accountKey(secret: ByteArray, first: String, second: String): ByteArray {
++        val ids = listOf(first, second).map { it.toByteArray() }.sortedWith(::compareBytes)
++        val salt = MessageDigest.getInstance("SHA-256").digest(ids[0] + byteArrayOf(0) + ids[1])
++        return hkdf(secret, salt, ACCOUNT_KEY_INFO.toByteArray(), 32)
++    }
++
++    private fun compareBytes(a: ByteArray, b: ByteArray): Int {
++        for (i in 0 until minOf(a.size, b.size)) {
++            val difference = (a[i].toInt() and 0xff) - (b[i].toInt() and 0xff)
++            if (difference != 0) return difference
++        }
++        return a.size - b.size
++    }
++
+     // ---- Sessions -------------------------------------------------------------------
+ 
+     /** The dialler's sending key and the listener's, in that order. */
+diff --git a/app/src/main/java/com/music/bitchord/connect/ConnectProtocol.kt b/app/src/main/java/com/music/bitchord/connect/ConnectProtocol.kt
+index 8a569816..cfaefe3e 100644
+--- a/app/src/main/java/com/music/bitchord/connect/ConnectProtocol.kt
++++ b/app/src/main/java/com/music/bitchord/connect/ConnectProtocol.kt
+@@ -31,6 +31,15 @@ object ConnectProtocol {
+     const val DEFAULT_PORT = 47231
+     const val PATH = "/connect"
+ 
++    /**
++     * The device that controls another edits what plays next by sending its
++     * [Queue], and tops it up itself: the one playing keeps the track it is on,
++     * takes the rest, and holds its own AutoPlay meanwhile.
++     */
++    const val FEATURE_QUEUE = "queue"
++    /** [Hello.features]: the addons it lists are for this device to play from, by its listener's choice. */
++    const val FEATURE_SOURCES = "sources"
++
+     /** Tracks either side sends ahead of the playing one; a queue past it is cut. */
+     const val QUEUE_AHEAD = 150
+     /** And behind it, so "previous" has somewhere to go. */
+@@ -53,16 +62,23 @@ data class Hello(
+     val v: Int = ConnectProtocol.VERSION,
+     val id: String,
+     val name: String,
+-    /** android, windows, macos, linux. */
++    /** android, ios, windows, macos, linux. */
+     val platform: String,
+-    /** phone, tablet, laptop, desktop. */
++    /** phone, tablet, tv, laptop, desktop. */
+     val form: String,
+     val app: String = "",
+     /** Base64, [ConnectCrypto.NONCE_BYTES] of it. */
+     val nonce: String,
+     /** Listener only: whether it holds a pairing key for the dialler. */
+     val known: Boolean? = null,
+-) : ConnectMessage
++    /** Proof of holding the listener's profile secret ([ConnectCrypto.accountProof]); null without one. */
++    val account: String? = null,
++    /** What this side does beyond version 1: [ConnectProtocol.FEATURE_QUEUE]. */
++    val features: List<String>? = null,
++) : ConnectMessage {
++    val followsQueue: Boolean get() = features?.contains(ConnectProtocol.FEATURE_QUEUE) == true
++    val givesSources: Boolean get() = features?.contains(ConnectProtocol.FEATURE_SOURCES) == true
++}
+ 
+ @Serializable
+ @kotlinx.serialization.SerialName("pair")
+@@ -104,6 +120,8 @@ data class ConnectTrack(
+     val thumbnail: String? = null,
+     val explicit: Boolean = false,
+     val video: Boolean = false,
++    /** Its part of the queue, a `QueueTier` by name; null for the album or playlist playing. */
++    val tier: String? = null,
+ )
+ 
+ @Serializable
+@@ -197,6 +215,8 @@ data class ConnectAddon(
+     val name: String,
+     /** addon, module: a module only the phone can run. */
+     val kind: String = "addon",
++    /** Which of its qualities the listener chose, where it isn't the first. */
++    val quality: String? = null,
+ )
+ 
+ @Serializable
+diff --git a/app/src/main/java/com/music/bitchord/connect/ConnectStore.kt b/app/src/main/java/com/music/bitchord/connect/ConnectStore.kt
+index 142e1f2f..5eeb6f34 100644
+--- a/app/src/main/java/com/music/bitchord/connect/ConnectStore.kt
++++ b/app/src/main/java/com/music/bitchord/connect/ConnectStore.kt
+@@ -8,6 +8,9 @@ import android.util.Base64
+ import com.music.bitchord.auth.EncryptedPrefs
+ import kotlinx.serialization.Serializable
+ import kotlinx.serialization.builtins.ListSerializer
++import kotlinx.serialization.builtins.MapSerializer
++import kotlinx.serialization.builtins.SetSerializer
++import kotlinx.serialization.builtins.serializer
+ 
+ /** A desktop this phone paired with, and the key the two of them share. */
+ @Serializable
+@@ -44,6 +47,26 @@ internal class ConnectStore private constructor(
+         get() = plain.getString(KEY_NAME, null)?.takeIf { it.isNotBlank() }
+         set(value) = plain.edit().putString(KEY_NAME, value?.trim()?.take(60)?.takeIf { it.isNotEmpty() }).apply()
+ 
++    /**
++     * The secret the listener's own devices share through their synced profile:
++     * with it they recognise each other without a code. Null until a profile
++     * sync brings it.
++     */
++    var profileSecret: ByteArray?
++        get() = secure.getString(KEY_PROFILE, null)
++            ?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }
++            ?.takeIf { it.size >= 32 }
++        set(value) {
++            secure.edit().putString(KEY_PROFILE, value?.let { Base64.encodeToString(it, Base64.NO_WRAP) }).commit()
++        }
++
++    /** The addons other devices gave this one ([SharedSources]): a source's id, and who gives it. */
++    var sharedSources: Map<String, Set<String>>
++        get() = plain.getString(KEY_SOURCES, null)
++            ?.let { runCatching { ConnectProtocol.json.decodeFromString(SOURCES, it) }.getOrNull() }
++            .orEmpty()
++        set(value) = plain.edit().putString(KEY_SOURCES, ConnectProtocol.json.encodeToString(SOURCES, value)).apply()
++
+     fun paired(): List<PairedDevice> =
+         secure.getString(KEY_PAIRED, null)
+             ?.let { runCatching { ConnectProtocol.json.decodeFromString(ListSerializer(PairedDevice.serializer()), it) }.getOrNull() }
+@@ -72,6 +95,9 @@ internal class ConnectStore private constructor(
+         private const val KEY_ENABLED = "enabled"
+         private const val KEY_NAME = "name"
+         private const val KEY_PAIRED = "paired"
++        private const val KEY_PROFILE = "profile_secret"
++        private const val KEY_SOURCES = "shared_sources"
++        private val SOURCES = MapSerializer(String.serializer(), SetSerializer(String.serializer()))
+ 
+         /** Null when the encrypted store can't be opened: Connect stays off. */
+         fun open(context: Context): ConnectStore? {
+diff --git a/app/src/main/java/com/music/bitchord/connect/LanConnect.kt b/app/src/main/java/com/music/bitchord/connect/LanConnect.kt
+index 870a2aca..bf9a03b6 100644
+--- a/app/src/main/java/com/music/bitchord/connect/LanConnect.kt
++++ b/app/src/main/java/com/music/bitchord/connect/LanConnect.kt
+@@ -14,6 +14,7 @@ import androidx.media3.common.C
+ import androidx.media3.common.Player
+ import androidx.media3.exoplayer.ExoPlayer
+ import androidx.media3.session.MediaController
++import androidx.media3.session.SessionCommand
+ import androidx.media3.session.SessionToken
+ import com.music.bitchord.BuildConfig
+ import com.music.bitchord.R
+@@ -24,12 +25,15 @@ import com.music.bitchord.data.lyrics.LyricsRepository
+ import com.music.bitchord.data.lyrics.LyricsSource
+ import com.music.bitchord.data.settings.AppSettings
+ import com.music.bitchord.data.model.LikeStatus
++import com.music.bitchord.data.model.QueueTier
+ import com.music.bitchord.data.model.Song
++import com.music.bitchord.playback.ACTION_CLEAR_BOUNDED_CONTEXT
+ import com.music.bitchord.playback.PlaybackService
+ import com.music.bitchord.playback.QueueShuffle
+ import com.music.bitchord.playback.cast.CastController
+ import com.music.bitchord.playback.cast.RemoteSpeaker
+ import com.music.bitchord.playback.playSongs
++import com.music.bitchord.playback.toMediaItem
+ import com.music.bitchord.playback.toSong
+ import com.music.bitchord.playback.toggleAutoplay
+ import com.music.bitchord.playback.toggleShuffle
+@@ -106,6 +110,10 @@ object LanConnect {
+         val stateAt: Long = 0L,
+         val queue: Queue? = null,
+         val addons: List<ConnectAddon>? = null,
++        /** It edits and tops up the queue of the device it controls ([ConnectProtocol.FEATURE_QUEUE]). */
++        val followsQueue: Boolean = false,
++        /** Its addons are given to this device ([ConnectProtocol.FEATURE_SOURCES]). */
++        val givesSources: Boolean = false,
+     ) {
+         /** Its playhead now, run on from the last report. */
+         fun positionNow(): Long {
+@@ -143,6 +151,15 @@ object LanConnect {
+     /** That desktop's volume, 0..1, while it is the speaker. */
+     val speakerVolume: StateFlow<Float?> = _speakerVolume.asStateFlow()
+ 
++    private val _servedBy = MutableStateFlow<String?>(null)
++    /**
++     * The device this one plays for, while that one keeps the queue: AutoPlay
++     * here waits, since two on one queue would each add their own. Null again
++     * when it takes the music back or drops off the network, a locked iPhone
++     * included, and this device carries on by itself.
++     */
++    val servedBy: StateFlow<String?> = _servedBy.asStateFlow()
++
+     private lateinit var app: Context
+     private var store: ConnectStore? = null
+     // Logged rather than thrown: nothing Connect does is worth the app.
+@@ -199,6 +216,15 @@ object LanConnect {
+         s.forget(id)
+         _paired.value = s.paired()
+         sessions[id]?.close("forgotten")
++        sharedSources?.received(id, emptyList())
++    }
++
++    /**
++     * The secret of the listener's synced profile (Base64, as the profile keeps
++     * it), for whatever brings the profile to this device. Null forgets it.
++     */
++    fun setProfileSecret(base64: String?) {
++        store?.profileSecret = base64?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }
+     }
+ 
+     fun acceptPairing() = decidePairing(true)
+@@ -297,6 +323,11 @@ object LanConnect {
+ 
+     // ---- Addons --------------------------------------------------------------------
+ 
++    /** The addons a phone gives this television. */
++    private val sharedSources by lazy {
++        store?.let { SharedSources(it, scope) { name -> toast(app.getString(R.string.connect_addon_added, name)) } }
++    }
++
+     /** Ask a desktop for its addons; the answer lands on its [Peer.addons]. */
+     /**
+      * A computer's request for lyrics, answered from this phone's own lookup
+@@ -480,6 +511,7 @@ object LanConnect {
+             setAttribute("id", store?.deviceId)
+             setAttribute("v", ConnectProtocol.VERSION.toString())
+             setAttribute("platform", "android")
++            setAttribute("form", form())
+         }
+         val listener = object : NsdManager.RegistrationListener {
+             override fun onServiceRegistered(info: NsdServiceInfo) {
+@@ -516,7 +548,15 @@ object LanConnect {
+         }
+         val clientNonce = Base64.decode(hello.nonce, Base64.NO_WRAP)
+         val serverNonce = ConnectCrypto.nonce()
+-        val known = s.keyOf(hello.id)
++        // The profile's secret wins where the dialler has just proved it, so both
++        // ends pick the same key even when they were also paired by code.
++        val secret = s.profileSecret?.takeIf { mine ->
++            val given = hello.account?.let { runCatching { Base64.decode(it, Base64.NO_WRAP) }.getOrNull() }
++            given != null && java.security.MessageDigest.isEqual(
++                given, ConnectCrypto.accountProof(mine, ConnectCrypto.Role.DIALLER, hello.id, clientNonce),
++            )
++        }
++        val known = secret?.let { ConnectCrypto.accountKey(it, s.deviceId, hello.id) } ?: s.keyOf(hello.id)
+         ws.sendText(
+             Hello(
+                 id = s.deviceId,
+@@ -526,6 +566,13 @@ object LanConnect {
+                 app = BuildConfig.VERSION_NAME,
+                 nonce = Base64.encodeToString(serverNonce, Base64.NO_WRAP),
+                 known = known != null,
++                account = secret?.let {
++                    Base64.encodeToString(
++                        ConnectCrypto.accountProof(it, ConnectCrypto.Role.LISTENER, s.deviceId, clientNonce, serverNonce),
++                        Base64.NO_WRAP,
++                    )
++                },
++                features = listOf(ConnectProtocol.FEATURE_QUEUE),
+             ),
+         )
+ 
+@@ -679,7 +726,7 @@ object LanConnect {
+ 
+     private fun addPeer(hello: Hello) {
+         val name = store?.find(hello.id)?.name ?: hello.name
+-        _peers.update { list -> list.filterNot { it.id == hello.id } + Peer(hello.id, name, hello.platform, hello.form) }
++        _peers.update { list -> list.filterNot { it.id == hello.id } + Peer(hello.id, name, hello.platform, hello.form, followsQueue = hello.followsQueue, givesSources = hello.givesSources) }
+         sessions[hello.id]?.send(AddonsRequest)
+         // The desktop reports its state only when it changes (or every 15 s),
+         // and its queue only when that changes: asked now, so a phone that
+@@ -691,6 +738,7 @@ object LanConnect {
+     private fun removePeer(id: String) {
+         _peers.update { list -> list.filterNot { it.id == id } }
+         if (speaker?.peerId == id && speaker?.active == true) speaker?.onPeerGone()
++        if (_servedBy.value == id) _servedBy.value = null
+         if (_peers.value.isEmpty()) stopPublishing()
+     }
+ 
+@@ -713,11 +761,13 @@ object LanConnect {
+             is Queue -> {
+                 updatePeer(from) { it.copy(queue = message) }
+                 speaker?.takeIf { it.peerId == from }?.onQueue(message)
++                receiveQueue(from, message)
+             }
+             is Load -> receiveLoad(from, message)
+             is Control -> receiveControl(message)
+             is Release -> {
+                 // The desktop took the music back from this phone.
++                if (_servedBy.value == from) _servedBy.value = null
+                 if (speaker?.peerId != from || speaker?.active != true) withController { it.pause() }
+             }
+             is DeviceInfo -> {
+@@ -726,7 +776,13 @@ object LanConnect {
+                 updatePeer(from) { it.copy(name = message.name) }
+             }
+             AddonsRequest -> sessions[from]?.send(Addons(localAddons()))
+-            is Addons -> updatePeer(from) { it.copy(addons = message.addons) }
++            is Addons -> {
++                updatePeer(from) { it.copy(addons = message.addons) }
++                // A phone has its own sources screen, where the listener adds them one by one.
++                if (isTelevision() && _peers.value.firstOrNull { it.id == from }?.givesSources == true) {
++                    sharedSources?.received(from, message.addons)
++                }
++            }
+             is ConnectError -> speaker?.takeIf { it.peerId == from }?.onError(message)
+             is Ping -> sessions[from]?.send(Pong(message.at))
+             is LyricsRequest -> scope.launch { answerLyrics(from, message) }
+@@ -745,9 +801,14 @@ object LanConnect {
+         if (WearBridge.watchOutput.value.active) WearBridge.leaveWatchOutput()
+         val songs = load.tracks.map { it.toSong() }
+         if (songs.isEmpty()) return
+-        val name = _peers.value.firstOrNull { it.id == from }?.name
++        val peer = _peers.value.firstOrNull { it.id == from }
++        val name = peer?.name
++        val keepsQueue = peer?.followsQueue == true
++        _servedBy.value = if (keepsQueue) from else null
+         withController { c ->
+             scope.launch(Dispatchers.Main) {
++                // Sent in the order it is to play in, shuffled over there already.
++                if (keepsQueue && QueueShuffle.enabled.value) QueueShuffle.disableForNextQueue()
+                 c.repeatMode = Repeat.toPlayer(load.repeat)
+                 c.playSongs(songs, load.index.coerceIn(songs.indices))
+                 c.seekTo(c.currentMediaItemIndex, load.positionMs.coerceAtLeast(0L))
+@@ -758,6 +819,38 @@ object LanConnect {
+         }
+     }
+ 
++    /**
++     * What plays next, edited on the device that controls this one. The track
++     * playing carries on, also where the edit was made before this device had
++     * moved on to it; a queue without it is about something else. Rows already
++     * here keep their place in the player, so nothing buffered is thrown away.
++     */
++    private fun receiveQueue(from: String, edit: Queue) {
++        val peer = _peers.value.firstOrNull { it.id == from } ?: return
++        // From the device this one plays for, or from the one that was until its connection dropped.
++        if (!peer.followsQueue || speaker?.active == true) return
++        if (_servedBy.value != from && (_servedBy.value != null || peer.state?.active != false)) return
++        if (com.music.bitchord.data.listentogether.ListenTogether.state.value.inParty) return
++        val c = controller?.takeIf { it.isConnected } ?: return
++        val current = c.currentMediaItem?.mediaId ?: return
++        val upcoming = upcomingAfter(edit, current) ?: return
++        _servedBy.value = from
++        val first = c.currentMediaItemIndex + 1
++        val here = (first until c.mediaItemCount).map { c.getMediaItemAt(it) }
++        if (here.map { it.mediaId } == upcoming.map { it.id }) return
++        val own = here.groupByTo(HashMap()) { it.mediaId }
++        val items = upcoming.map { track ->
++            own[track.id]?.removeFirstOrNull()
++                ?: track.toSong().copy(queueEntryId = java.util.UUID.randomUUID().toString()).toMediaItem()
++        }
++        // The album window the service would refill the queue from is not this queue any more.
++        c.sendCustomCommand(SessionCommand(ACTION_CLEAR_BOUNDED_CONTEXT, android.os.Bundle.EMPTY), android.os.Bundle.EMPTY)
++        QueueShuffle.clearCanonicalContext()
++        QueueShuffle.replaceChanged(c, first, c.mediaItemCount, items)
++        Log.i(TAG, "queue edited by ${peer.name}: ${items.size} next")
++        main.postDelayed(::publishNow, 150)
++    }
++
+     /** A desktop acting as this phone's remote. */
+     private fun receiveControl(control: Control) {
+         if (control.action == "volume") {
+@@ -985,8 +1078,17 @@ object LanConnect {
+ 
+     // ---- Helpers -------------------------------------------------------------------------
+ 
+-    private fun form(): String =
+-        if (app.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone"
++    private fun form(): String = when {
++        isTelevision() -> "tv"
++        app.resources.configuration.smallestScreenWidthDp >= 600 -> "tablet"
++        else -> "phone"
++    }
++
++    private fun isTelevision(): Boolean {
++        val uiMode = app.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager
++        return uiMode?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
++            app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
++    }
+ 
+     private fun decode(text: String): ConnectMessage? =
+         runCatching { ConnectProtocol.json.decodeFromString(ConnectMessage.serializer(), text) }
+@@ -1018,6 +1120,7 @@ internal fun Song.toConnect() = ConnectTrack(
+     thumbnail = thumbnailUrl,
+     explicit = isExplicit == true,
+     video = isVideo,
++    tier = queueTier.takeIf { it != QueueTier.CONTEXT }?.name,
+ )
+ 
+ internal fun ConnectTrack.toSong() = Song(
+@@ -1031,8 +1134,20 @@ internal fun ConnectTrack.toSong() = Song(
+     albumName = album,
+     isVideo = video,
+     isExplicit = explicit,
++    queueTier = tier?.let { name -> QueueTier.entries.firstOrNull { it.name == name } } ?: QueueTier.CONTEXT,
+ )
+ 
++/**
++ * The tracks [edit] wants after [current], or null when it isn't about the
++ * queue [current] is in. The edit may name an earlier track as the playing one,
++ * where this device moved on while it travelled; never a later one.
++ */
++internal fun upcomingAfter(edit: Queue, current: String): List<ConnectTrack>? {
++    if (edit.index !in edit.tracks.indices) return null
++    val place = (edit.index until edit.tracks.size).firstOrNull { edit.tracks[it].id == current } ?: return null
++    return edit.tracks.drop(place + 1).filter { isPortable(it.id) }
++}
++
+ /** "3:45" or "1:02:03" to milliseconds. */
+ internal fun parseDurationMs(text: String): Long? {
+     val parts = text.trim().split(':').map { it.toLongOrNull() ?: return null }
+diff --git a/app/src/main/java/com/music/bitchord/connect/SharedSources.kt b/app/src/main/java/com/music/bitchord/connect/SharedSources.kt
+new file mode 100644
+index 00000000..ef6d1846
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/connect/SharedSources.kt
+@@ -0,0 +1,87 @@
++package com.music.bitchord.connect
++
++import android.util.Log
++import com.music.bitchord.data.sources.SourceConfig
++import com.music.bitchord.data.sources.SourceRegistry
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.sync.Mutex
++import kotlinx.coroutines.sync.withLock
++import kotlinx.coroutines.withContext
++
++/**
++ * The addons a television plays from because a phone of the listener's shares
++ * them: added by themselves, kept in the phone's order, and gone again when
++ * no phone lists them any more. Typing an addon's address with a remote is
++ * what this saves. One the listener added on the television is never touched.
++ */
++internal class SharedSources(
++    private val store: ConnectStore,
++    private val scope: CoroutineScope,
++    private val onAdded: (String) -> Unit,
++) {
++    private val mutex = Mutex()
++    private val jobs = HashMap<String, Job>()
++
++    /** What [peer] plays from now, as it says; an empty list takes back what it gave. */
++    @Synchronized
++    fun received(peer: String, addons: List<ConnectAddon>) {
++        jobs.remove(peer)?.cancel()
++        jobs[peer] = scope.launch {
++            // A server that is down is asked again; after that, the next connection does.
++            for (wait in RETRY_MS) {
++                delay(wait)
++                if (apply(peer, addons)) return@launch
++            }
++        }
++    }
++
++    /** False when an addon could not be read yet. */
++    private suspend fun apply(peer: String, addons: List<ConnectAddon>): Boolean = mutex.withLock {
++        var complete = true
++        val given = LinkedHashSet<String>()
++        for (addon in addons.filter { it.kind == "addon" && it.url.isNotBlank() }) {
++            val here = SourceRegistry.duplicateOf(addon.url) ?: run {
++                val found = SourceRegistry.identify(addon.url).getOrElse {
++                    if (it is CancellationException) throw it
++                    Log.w(TAG, "Connect: ${addon.name} can't be read yet (${it.message})")
++                    complete = false
++                    return@run null
++                }
++                SourceRegistry.duplicateOf(found.baseUrl) ?: add(found, addon, peer)
++            } ?: continue
++            if (here.id in store.sharedSources) given += here.id
++        }
++        val before = store.sharedSources
++        val after = owners(before, peer, given)
++        withContext(Dispatchers.Main) {
++            (before.keys - after.keys).forEach(SourceRegistry::remove)
++            if (given.isNotEmpty()) SourceRegistry.reorderAddons(given.toList())
++        }
++        store.sharedSources = after
++        Log.i(TAG, "Connect: plays from ${given.size} shared sources, ${before.size - after.size} taken back")
++        complete
++    }
++
++    private suspend fun add(found: SourceConfig, addon: ConnectAddon, peer: String): SourceConfig {
++        val config = found.copy(pickedQuality = addon.quality?.takeIf { value -> found.qualityOptions.any { it.value == value } })
++        // Its owner first: an addon without one would stay for good.
++        store.sharedSources += config.id to setOf(peer)
++        withContext(Dispatchers.Main) { SourceRegistry.add(config) }
++        onAdded(config.label.ifBlank { addon.name })
++        return config
++    }
++
++    companion object {
++        private const val TAG = "BitChord"
++        private val RETRY_MS = longArrayOf(0, 5_000, 30_000)
++
++        /** Who gives each addon, once [peer] gives exactly [given]: one nobody gives is left out. */
++        internal fun owners(before: Map<String, Set<String>>, peer: String, given: Set<String>): Map<String, Set<String>> =
++            before.mapValues { (id, peers) -> if (id in given) peers + peer else peers - peer }.filterValues { it.isNotEmpty() }
++    }
++}
+diff --git a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
+index d47cc9d2..d052ae39 100644
+--- a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
++++ b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
+@@ -2386,6 +2386,10 @@ class PlaybackService : MediaLibraryService() {
+                     }
+                 }
+         }
++        // A device that controlled this one topped its queue up; now it is up to AutoPlay again.
++        scope.launch {
++            com.music.bitchord.connect.LanConnect.servedBy.collectLatest { if (it == null) loadAutoplayForCurrentTrack() }
++        }
+         // In a car or not, from the platform: see inCar.
+         androidx.core.content.ContextCompat.registerReceiver(
+             this,
+@@ -4626,7 +4630,8 @@ class PlaybackService : MediaLibraryService() {
+ 
+     /** @see autoplayEnabledFor — shared with the player, which draws the toggle. */
+     private fun autoplayEnabled(party: ListenTogether.State): Boolean =
+-        autoplayEnabledFor(party, AppSettings.autoplay.value)
++        autoplayEnabledFor(party, AppSettings.autoplay.value) &&
++            com.music.bitchord.connect.LanConnect.servedBy.value == null
+ 
+     /**
+      * Takes back what AutoPlay queued and hasn't played yet — what switching
+diff --git a/app/src/test/java/com/music/bitchord/connect/ConnectCryptoTest.kt b/app/src/test/java/com/music/bitchord/connect/ConnectCryptoTest.kt
+index 273d613d..c9d1cce9 100644
+--- a/app/src/test/java/com/music/bitchord/connect/ConnectCryptoTest.kt
++++ b/app/src/test/java/com/music/bitchord/connect/ConnectCryptoTest.kt
+@@ -64,6 +64,47 @@ class ConnectCryptoTest {
+         assertArrayEquals(frame, desktop.seal("{\"t\":\"ready\"}".toByteArray()))
+     }
+ 
++    /** The iPhone app's numbers (ConnectCryptoTests in BitChord-iOS). */
++    @Test
++    fun theProfileSecretGivesWhatTheIPhoneExpects() {
++        val secret = hex("33".repeat(32))
++        fun base64(bytes: ByteArray) = java.util.Base64.getEncoder().encodeToString(bytes)
++        assertEquals(
++            "of7laSFpbtA7ggOdCCeQzFX+mld5WX3I2gwhwWz95No=",
++            base64(ConnectCrypto.accountProof(secret, ConnectCrypto.Role.DIALLER, "iphone-1", clientNonce)),
++        )
++        assertEquals(
++            "3KmC7sJPs3ECT3iZbjCh9M2JeYYMylkyycR+W9d+geg=",
++            base64(ConnectCrypto.accountProof(secret, ConnectCrypto.Role.LISTENER, "tv-1", clientNonce, serverNonce)),
++        )
++        val key = hex("02af0eaffff0a3988bcab22b22ee851ec56ab76c41bd584cdc3782d777c507a8")
++        assertArrayEquals(key, ConnectCrypto.accountKey(secret, "tv-1", "iphone-1"))
++        assertArrayEquals(key, ConnectCrypto.accountKey(secret, "iphone-1", "tv-1"))
++    }
++
++    @Test
++    fun aQueueEditIsReadFromTheTrackThatPlays() {
++        fun id(n: Int) = "track%06d".format(n)
++        fun queue(index: Int, vararg ids: String) = Queue(ids.map { ConnectTrack(id = it, title = it) }, index)
++        val edit = queue(1, id(0), id(1), id(2), id(3))
++        assertEquals(listOf(id(2), id(3)), upcomingAfter(edit, id(1))?.map { it.id })
++        // It had already gone on to the next track when the edit arrived.
++        assertEquals(listOf(id(3)), upcomingAfter(edit, id(2))?.map { it.id })
++        // About another queue, or one that has moved past this track.
++        assertNull(upcomingAfter(edit, id(0)))
++        assertNull(upcomingAfter(edit, id(9)))
++        // A file on the phone can't come along.
++        assertEquals(listOf(id(5)), upcomingAfter(queue(0, id(4), "file:///song.flac", id(5)), id(4))?.map { it.id })
++    }
++
++    @Test
++    fun aSharedAddonStaysWhileAnyDeviceGivesIt() {
++        val both = mapOf("one" to setOf("phone", "tablet"), "two" to setOf("phone"))
++        assertEquals(mapOf("one" to setOf("phone", "tablet")), SharedSources.owners(both, "phone", setOf("one")))
++        assertEquals(mapOf("one" to setOf("tablet")), SharedSources.owners(both, "phone", emptySet()))
++        assertEquals(both + ("two" to setOf("phone", "tablet")), SharedSources.owners(both, "tablet", setOf("one", "two")))
++    }
++
+     @Test
+     fun forgedFramesAreRefused() {
+         val key = ByteArray(32) { 7 }
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/TvApp.kt b/tv/src/main/java/com/music/bitchord/ui/tv/TvApp.kt
+index a63cc848..62745c60 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/TvApp.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/TvApp.kt
+@@ -252,6 +252,8 @@ fun TvApp(
+         if (pendingUpdate != null && !updateDismissed && !isRunningSetup && !showAccountDialog) {
+             TvUpdateDialog(update = pendingUpdate, onDismiss = { updateDismissed = true })
+         }
++
++        com.music.bitchord.ui.tv.connect.TvConnectPairing()
+     }
+ }
+ 
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/connect/TvConnect.kt b/tv/src/main/java/com/music/bitchord/ui/tv/connect/TvConnect.kt
+new file mode 100644
+index 00000000..99a5a09a
+--- /dev/null
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/connect/TvConnect.kt
+@@ -0,0 +1,166 @@
++package com.music.bitchord.ui.tv.connect
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.heightIn
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.rounded.Computer
++import androidx.compose.material.icons.rounded.PhoneAndroid
++import androidx.compose.material.icons.rounded.Wifi
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.collectAsState
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.style.TextAlign
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import com.music.bitchord.R
++import com.music.bitchord.connect.LanConnect
++import com.music.bitchord.connect.PairedDevice
++import com.music.bitchord.ui.tv.components.TvDialog
++import com.music.bitchord.ui.tv.components.TvDialogButton
++import com.music.bitchord.ui.tv.components.TvListRow
++import com.music.bitchord.ui.tv.components.tvInitialFocus
++import com.music.bitchord.ui.tv.theme.TvGlass
++import com.music.bitchord.ui.tv.theme.TvType
++
++/**
++ * BitChord Connect on the television: the phone, tablet or computer of the same
++ * listener picks this TV as the one that plays. The phone app's [LanConnect]
++ * does all of it here too; what the TV lacked was a way to say yes to the code.
++ */
++
++/** The code a device that asks to pair is showing, over whatever is on screen. */
++@Composable
++fun TvConnectPairing() {
++    val pairing by LanConnect.pairing.collectAsState()
++    val request = pairing ?: return
++    TvDialog(
++        title = stringResource(R.string.tv_connect_pair_title, request.name),
++        message = stringResource(R.string.tv_connect_pair_body, request.name),
++        onDismissRequest = LanConnect::declinePairing,
++    ) {
++        Text(
++            text = request.code.chunked(3).joinToString(" "),
++            style = TvType.LargeTitle.copy(fontSize = 48.sp, lineHeight = 56.sp, letterSpacing = 4.sp),
++            color = TvGlass.TextPrimary,
++            textAlign = TextAlign.Center,
++            modifier = Modifier
++                .fillMaxWidth()
++                .background(TvGlass.Fill, RoundedCornerShape(14.dp))
++                .padding(vertical = 14.dp),
++        )
++        Spacer(modifier = Modifier.height(21.dp))
++        TvDialogButton(text = stringResource(R.string.tv_connect_pair_accept), onClick = LanConnect::acceptPairing)
++        Spacer(modifier = Modifier.height(6.dp))
++        // Focused, so that a press meant for the page underneath lets nobody in.
++        TvDialogButton(
++            text = stringResource(R.string.tv_connect_pair_decline),
++            onClick = LanConnect::declinePairing,
++            initialFocus = true,
++        )
++    }
++}
++
++/** The row in Settings, and the sheet it opens. */
++@Composable
++fun TvConnectRow(onFocused: (String) -> Unit) {
++    val enabled by LanConnect.enabled.collectAsState()
++    val peers by LanConnect.peers.collectAsState()
++    var open by remember { mutableStateOf(false) }
++    val blurb = stringResource(R.string.tv_connect_blurb)
++    TvListRow(
++        title = stringResource(R.string.tv_connect_title),
++        value = when {
++            !enabled -> stringResource(R.string.tv_connect_off)
++            peers.isNotEmpty() -> peers.first().name
++            else -> stringResource(R.string.tv_connect_on)
++        },
++        onFocused = { onFocused(blurb) },
++        onClick = { open = true },
++    )
++    if (open) TvConnectDialog(onDismiss = { open = false })
++}
++
++@Composable
++private fun TvConnectDialog(onDismiss: () -> Unit) {
++    val enabled by LanConnect.enabled.collectAsState()
++    val name by LanConnect.name.collectAsState()
++    val peers by LanConnect.peers.collectAsState()
++    val paired by LanConnect.paired.collectAsState()
++    var forgetting by remember { mutableStateOf<PairedDevice?>(null) }
++
++    TvDialog(
++        title = stringResource(R.string.tv_connect_title),
++        message = stringResource(R.string.tv_connect_how, name),
++        width = 512.dp,
++        onDismissRequest = onDismiss,
++    ) {
++        LazyColumn(
++            modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
++            verticalArrangement = Arrangement.spacedBy(5.dp),
++        ) {
++            item {
++                TvListRow(
++                    title = stringResource(R.string.tv_connect_visible),
++                    value = stringResource(if (enabled) R.string.tv_connect_on else R.string.tv_connect_off),
++                    leadingIcon = Icons.Rounded.Wifi,
++                    modifier = Modifier.tvInitialFocus(),
++                    onClick = { LanConnect.setEnabled(!enabled) },
++                )
++            }
++            items(paired, key = { it.id }) { device ->
++                TvListRow(
++                    title = device.name,
++                    subtitle = stringResource(
++                        if (peers.any { it.id == device.id }) R.string.tv_connect_connected else R.string.tv_connect_away,
++                    ),
++                    leadingIcon = when (device.form) {
++                        "laptop", "desktop" -> Icons.Rounded.Computer
++                        else -> Icons.Rounded.PhoneAndroid
++                    },
++                    onClick = { forgetting = device },
++                )
++            }
++        }
++        Spacer(modifier = Modifier.height(14.dp))
++        TvDialogButton(text = stringResource(R.string.tv_connect_done), onClick = onDismiss)
++    }
++
++    forgetting?.let { device ->
++        TvDialog(
++            title = stringResource(R.string.tv_connect_forget_title, device.name),
++            message = stringResource(R.string.tv_connect_forget_body),
++            onDismissRequest = { forgetting = null },
++        ) {
++            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
++                TvDialogButton(
++                    text = stringResource(R.string.tv_connect_forget),
++                    destructive = true,
++                    onClick = {
++                        LanConnect.forget(device.id)
++                        forgetting = null
++                    },
++                )
++                TvDialogButton(
++                    text = stringResource(R.string.tv_connect_keep),
++                    onClick = { forgetting = null },
++                    initialFocus = true,
++                )
++            }
++        }
++    }
++}
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvSettingsScreen.kt b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvSettingsScreen.kt
+index 530a3313..f172729c 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvSettingsScreen.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvSettingsScreen.kt
+@@ -331,6 +331,7 @@ fun TvSettingsScreen(
+             }
+ 
+             item { TvListHeader(tr("Connections")) }
++            item { com.music.bitchord.ui.tv.connect.TvConnectRow(onFocused = { blurb = it }) }
+             item {
+                 TvListRow(
+                     title = tr("Scrobbling"),
+diff --git a/tv/src/main/res/values-it/connect.xml b/tv/src/main/res/values-it/connect.xml
+new file mode 100644
+index 00000000..dd3316d8
+--- /dev/null
++++ b/tv/src/main/res/values-it/connect.xml
+@@ -0,0 +1,20 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="tv_connect_title">Riproduci dai tuoi dispositivi</string>
++    <string name="tv_connect_blurb">Scegli questa TV come dispositivo che suona, da BitChord su iPhone, iPad o computer.</string>
++    <string name="tv_connect_how">Sull\'altro dispositivo apri l\'elenco dei dispositivi in BitChord e scegli «%1$s». Serve la stessa rete per entrambi.</string>
++    <string name="tv_connect_visible">Visibile ai tuoi dispositivi</string>
++    <string name="tv_connect_on">Attivo</string>
++    <string name="tv_connect_off">Spento</string>
++    <string name="tv_connect_connected">Collegato</string>
++    <string name="tv_connect_away">Non è su questa rete</string>
++    <string name="tv_connect_done">Fatto</string>
++    <string name="tv_connect_forget_title">Dimenticare %1$s?</string>
++    <string name="tv_connect_forget_body">Le fonti che ha condiviso con questa TV vengono tolte. Per comandarla di nuovo servirà un nuovo codice.</string>
++    <string name="tv_connect_forget">Dimentica</string>
++    <string name="tv_connect_keep">Tieni</string>
++    <string name="tv_connect_pair_title">Permettere a %1$s di comandare questa TV?</string>
++    <string name="tv_connect_pair_body">Permettilo solo se %1$s mostra questo stesso codice.</string>
++    <string name="tv_connect_pair_accept">Permetti</string>
++    <string name="tv_connect_pair_decline">Non permettere</string>
++</resources>
+diff --git a/tv/src/main/res/values/connect.xml b/tv/src/main/res/values/connect.xml
+new file mode 100644
+index 00000000..92309f8e
+--- /dev/null
++++ b/tv/src/main/res/values/connect.xml
+@@ -0,0 +1,20 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="tv_connect_title">Play from Your Devices</string>
++    <string name="tv_connect_blurb">Pick this TV as the one that plays, from BitChord on your iPhone, iPad or computer.</string>
++    <string name="tv_connect_how">On the other device, open its list of devices in BitChord and pick “%1$s”. Both need the same network.</string>
++    <string name="tv_connect_visible">Visible to Your Devices</string>
++    <string name="tv_connect_on">On</string>
++    <string name="tv_connect_off">Off</string>
++    <string name="tv_connect_connected">Connected</string>
++    <string name="tv_connect_away">Not on this network</string>
++    <string name="tv_connect_done">Done</string>
++    <string name="tv_connect_forget_title">Forget %1$s?</string>
++    <string name="tv_connect_forget_body">The sources it shared with this TV are removed. Controlling it again will take a new code.</string>
++    <string name="tv_connect_forget">Forget</string>
++    <string name="tv_connect_keep">Keep</string>
++    <string name="tv_connect_pair_title">Let %1$s control this TV?</string>
++    <string name="tv_connect_pair_body">Allow it only if %1$s shows this same code.</string>
++    <string name="tv_connect_pair_accept">Allow</string>
++    <string name="tv_connect_pair_decline">Don\'t Allow</string>
++</resources>

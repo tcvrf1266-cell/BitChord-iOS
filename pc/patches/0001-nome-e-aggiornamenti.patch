@@ -1,0 +1,747 @@
+diff --git a/app/src/pages/SettingsPage.tsx b/app/src/pages/SettingsPage.tsx
+index 4459c9e..b89cbaa 100644
+--- a/app/src/pages/SettingsPage.tsx
++++ b/app/src/pages/SettingsPage.tsx
+@@ -1,12 +1,14 @@
+ import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
+-import { ChevronRight, Download, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
++import { ChevronRight, CloudCog, Download, FileText, Laptop, Monitor, Palette, PlayCircle, Puzzle, Search, SlidersHorizontal, Sparkles, User, Users, Video, X } from 'lucide-react';
+ import { ensureAddonsLoaded, useAddons } from '@/addons/store';
+ import { config } from '@/config';
+ import { desktop } from '@/desktop';
++import { t } from '@/i18n/t';
+ import { PageHeader } from '@/components/PageHeader';
+ import { PrefetchLink } from '@/components/PrefetchLink';
+ import { useParty } from '@/party/useParty';
+ import { useConnect } from '@/connect/session';
++import { profileOffered, useProfile } from '@/profile';
+ import { useSoftwareUpdate } from '@/shell/softwareUpdate';
+ import { VersionNotesDialog } from '@/shell/VersionNotesDialog';
+ import { settingsUi } from './settingsStyles';
+@@ -63,7 +65,8 @@ const DESKTOP_DETAIL = desktop?.platform === 'darwin' ? 'Menu bar' : 'System tra
+ const DEVELOPER_HREF = 'https://github.com/kushagrasinghx';
+ const DESKTOP_DEVELOPER_HREF = 'https://github.com/TeamBitChord/BitChord-PC/graphs/contributors';
+ const COLOPHON_LINKS = [
+-  { label: 'GitHub', href: 'https://github.com/TeamBitChord/BitChord-PC' },
++  { label: 'GitHub', href: 'https://github.com/tcvrf1266-cell/BitChord-iOS' },
++  { label: 'BitChord-PC', href: 'https://github.com/TeamBitChord/BitChord-PC' },
+   { label: 'Developer', href: desktop || config.desktop ? DESKTOP_DEVELOPER_HREF : DEVELOPER_HREF },
+   { label: 'Discord', href: 'https://discord.gg/pDdKfrdHY6' },
+   { label: 'Website', href: 'https://bitchord.kushagrasingh.in/' },
+@@ -77,20 +80,29 @@ export default function SettingsPage() {
+   const [notesOpen, setNotesOpen] = useState(false);
+   const [query, setQuery] = useState('');
+   const q = query.trim().toLowerCase();
+-  const match = (title: string) => !q || title.toLowerCase().includes(q);
++  const match = (title: string) => !q || title.toLowerCase().includes(q) || t(title).toLowerCase().includes(q);
+   const accountMatch = match('Accounts') || match('Account & Integrations');
++  const profile = useProfile((s) => s.view);
++  const profileMatch = profileOffered(profile) && match('Profile on every device');
+   const listenTogetherMatch = match('Listen Together');
+   const addonsMatch = config.desktop && (match('Addons') || match('Sources'));
+   const desktopMatch = config.desktop && (match('Desktop') || match('Tray') || match('Menu Bar'));
++  const aiMatch = !!desktop?.ai && (match('AI for playlists') || match('Gemini') || match('OpenRouter'));
++  const logMatch = config.desktop && match('Diagnostic log');
+   const playbackMatch =
+-    match('Playback') || (config.desktop && (match('Bit-Perfect') || match('Bit Perfect') || match('DAC') || match('WASAPI')));
++    match('Playback') || match('Loudness normalization') || match('Skip silence') || (config.desktop && (match('Bit-Perfect') || match('Bit Perfect') || match('DAC') || match('WASAPI')));
++  // It lives in Playback; a search finds it directly.
++  const equalizerMatch = !!q && (match('Equalizer') || match('Balance') || match('Headphone correction'));
+   const generalMatch =
++    equalizerMatch ||
+     addonsMatch ||
+     desktopMatch ||
++    aiMatch ||
++    logMatch ||
+     playbackMatch ||
+     ['Downloads', 'Content Preference', 'Appearance'].some((title) => match(title));
+   const connectMatch = config.desktop && match('Connect to Phone');
+-  const anyMatch = accountMatch || listenTogetherMatch || connectMatch || generalMatch;
++  const anyMatch = accountMatch || profileMatch || listenTogetherMatch || connectMatch || generalMatch;
+ 
+   return (
+     <div className={settingsUi.centered}>
+@@ -123,13 +135,21 @@ export default function SettingsPage() {
+         </div>
+ 
+         {/* Accounts */}
+-        {(accountMatch || listenTogetherMatch || connectMatch) && (
++        {(accountMatch || profileMatch || listenTogetherMatch || connectMatch) && (
+           <>
+             <h2 className={settingsUi.sectionHeaderFirst}>Accounts</h2>
+             <Card>
+               {accountMatch && (
+                 <LinkRow to="/settings/account" icon={<User size={20} />} title="Account & Integrations" value="YouTube Music, Spotify, Discord and more" />
+               )}
++              {profileMatch && (
++                <LinkRow
++                  to="/settings/profile"
++                  icon={<CloudCog size={20} />}
++                  title="Profile on every device"
++                  value={profile?.status === 'connected' ? 'On' : profile?.status === 'reconnect' ? 'Reconnect' : 'The same settings, keys and add-ons everywhere'}
++                />
++              )}
+               {listenTogetherMatch && (
+                 <LinkRow to="/settings/listen-together" icon={<Users size={20} />} title="Listen Together" value={party.code ? `In party ${party.code}` : 'Listen in sync with friends'} />
+               )}
+@@ -145,6 +165,7 @@ export default function SettingsPage() {
+             {match('Downloads') && (
+               <LinkRow to="/settings/downloads" icon={<Download size={20} />} title="Downloads" value="Offline playback" />
+             )}
++            {equalizerMatch && <LinkRow to="/settings/equalizer" icon={<SlidersHorizontal size={20} />} title="Equalizer" value="Tone, seven bands, headphones and balance" />}
+             {playbackMatch && (
+               <LinkRow to="/settings/playback" icon={<PlayCircle size={20} />} title="Playback" value="Autoplay, crossfade, Automix, Karaoke" />
+             )}
+@@ -157,6 +178,12 @@ export default function SettingsPage() {
+             {desktopMatch && (
+               <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />
+             )}
++            {aiMatch && (
++              <LinkRow to="/settings/ai" icon={<Sparkles size={20} />} title="AI for playlists" value="Gemini, Groq, OpenRouter" />
++            )}
++            {logMatch && (
++              <LinkRow to="/settings/diagnostic-log" icon={<FileText size={20} />} title="Diagnostic log" value="Helps find bugs" />
++            )}
+           </Card>
+         )}
+ 
+diff --git a/desktop/build/installer.nsh b/desktop/build/installer.nsh
+index 0b13e11..034e9f4 100644
+--- a/desktop/build/installer.nsh
++++ b/desktop/build/installer.nsh
+@@ -1,51 +1,13 @@
+ ; electron-builder's NSIS hooks (it includes build/installer.nsh by default).
+ ;
+-; This app succeeds the Compose desktop app (desktopApp, 1.7 to 1.8.x, removed
+-; in e4dd63d8), so installing it replaces that one, as an update would. The old
+-; app was an MSI with a fixed upgrade code (desktopApp/build.gradle.kts,
+-; upgradeUuid), so Windows Installer lists every installed version of it
+-; exactly; nothing else matches. Left in place it would stay in Apps and the
+-; Start menu next to this one.
+-;
+-; It's removed once the user has chosen to install, before this app's files and
+-; shortcuts are written. If Windows asks for permission to remove it and that's
+-; declined, the old app stays and this install carries on.
+-
+-!define OLD_DESKTOP_UPGRADE_CODE "{8F3C1D24-6A2B-4F5E-9C17-2B8D54E0A913}"
+-
+-!macro removeOldDesktopApp
+-  Push $0
+-  Push $1
+-  Push $2
+-  StrCpy $2 ""
+-  ${Do}
+-    ; Index 0 each time: the list shrinks as each version is removed.
+-    System::Call 'msi::MsiEnumRelatedProductsW(w "${OLD_DESKTOP_UPGRADE_CODE}", i 0, i 0, w .r0) i .r1'
+-    ; None left, or the same product again: its removal failed or was declined.
+-    ${If} $1 != 0
+-    ${OrIf} $0 == $2
+-      ${Break}
+-    ${EndIf}
+-    StrCpy $2 $0
+-    DetailPrint "Removing the previous BitChord desktop app ($0)"
+-    ${If} ${Silent}
+-      ExecWait '"$SYSDIR\msiexec.exe" /x $0 /qn /norestart'
+-    ${Else}
+-      ExecWait '"$SYSDIR\msiexec.exe" /x $0 /passive /norestart'
+-    ${EndIf}
+-  ${Loop}
+-  Pop $2
+-  Pop $1
+-  Pop $0
++; The official BitChord installs into Programs\BitChord, the folder this app's
++; name would give it too, and removing either would then take the other with it.
++; Where the official one is there, this one starts out from a folder of its own.
++!macro preInit
++  SetRegView 64
++  ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
++  ${If} $0 == ""
++  ${AndIf} ${FileExists} "$LOCALAPPDATA\Programs\BitChord\BitChord.exe"
++    WriteRegExpandStr HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation "$LOCALAPPDATA\Programs\BitChord 2"
++  ${EndIf}
+ !macroend
+-
+-; A section declared here comes before electron-builder's own "install" section, so it
+-; runs once the user has chosen to install and before any file is written. That
+-; order matters if this app is installed into the old app's folder
+-; (%LOCALAPPDATA%\BitChord): the old uninstall deletes that whole folder.
+-!ifndef BUILD_UNINSTALLER
+-  !include LogicLib.nsh
+-  Section "-removeOldDesktopApp"
+-    !insertmacro removeOldDesktopApp
+-  SectionEnd
+-!endif
+diff --git a/desktop/electron-builder.yml b/desktop/electron-builder.yml
+index c365dd8..1c9bddf 100644
+--- a/desktop/electron-builder.yml
++++ b/desktop/electron-builder.yml
+@@ -1,7 +1,9 @@
+ # BitChord desktop: Windows (NSIS installer), macOS (DMG, Apple silicon and
+ # Intel) and Linux (AppImage and .deb). Built in CI by
+ # .github/workflows/desktop.yml, one runner per OS.
+-appId: in.bitchord.desktop
++# An id of its own, so it installs beside
++# the official BitChord and neither touches the other (build/installer.nsh).
++appId: com.music.bitchord.pc.plus
+ productName: BitChord
+ copyright: Copyright © Kushagra Singh
+ directories:
+@@ -19,7 +21,7 @@ asar: true
+ asarUnpack:
+   - out/*.node
+ npmRebuild: false
+-artifactName: ${productName}-${version}-${os}-${arch}.${ext}
++artifactName: BitChordPC-${version}-${os}-${arch}.${ext}
+ 
+ win:
+   target:
+diff --git a/desktop/package.json b/desktop/package.json
+index 11aa54e..85b0546 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,8 +1,9 @@
+ {
+   "name": "@bitchord/desktop",
++  "productName": "BitChord",
+   "private": true,
+-  "version": "1.12.0",
+-  "description": "BitChord for Windows, macOS and Linux",
++  "version": "2.0.1",
++  "description": "BitChord for Windows and macOS",
+   "author": "Kushagra Singh",
+   "homepage": "https://bitchord.in",
+   "main": "out/main.cjs",
+diff --git a/desktop/scripts/build.mjs b/desktop/scripts/build.mjs
+index ba3352e..7549d92 100644
+--- a/desktop/scripts/build.mjs
++++ b/desktop/scripts/build.mjs
+@@ -5,10 +5,11 @@
+ //   node scripts/build.mjs              main + preload only
+ //   node scripts/build.mjs --with-app   the site too (needs VITE_PARTY_SERVER_URL, as app's build does)
+ 
+-import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
++import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+ import { createRequire } from 'node:module';
+ import { fileURLToPath, pathToFileURL } from 'node:url';
+ import { build } from 'esbuild';
++import { italianForEsbuild, italianPage } from '../../app/i18n-plugin.mjs';
+ import { buildNativeAudio } from './build-native.mjs';
+ 
+ const root = fileURLToPath(new URL('..', import.meta.url));
+@@ -49,6 +50,7 @@ const common = {
+   sourcemap: true,
+   external: ['electron'],
+   logLevel: 'info',
++  plugins: [italianForEsbuild()],
+   define: {
+     __BRIDGE_VERSION__: JSON.stringify(extensionPackage.version),
+     // The extension's lib code, as its Chromium build compiles it.
+@@ -57,6 +59,8 @@ const common = {
+     __ADDON_AUTH_URL__: JSON.stringify(addonAuthUrl),
+     __LASTFM_API_KEY__: JSON.stringify(lastfmApiKey),
+     __LASTFM_SECRET__: JSON.stringify(lastfmSecret),
++    __GOOGLE_CLIENT_ID__: JSON.stringify((appEnv.BITCHORD_GOOGLE_CLIENT_ID ?? '').trim()),
++    __GOOGLE_CLIENT_SECRET__: JSON.stringify((appEnv.BITCHORD_GOOGLE_CLIENT_SECRET ?? '').trim()),
+   },
+ };
+ 
+@@ -88,7 +92,7 @@ await build({
+   format: 'cjs',
+ });
+ 
+-cpSync(`${root}src/tray.html`, `${root}out/tray.html`);
++writeFileSync(`${root}out/tray.html`, italianPage(readFileSync(`${root}src/tray.html`, 'utf8')));
+ 
+ buildNativeAudio();
+ 
+diff --git a/desktop/src/appPaths.ts b/desktop/src/appPaths.ts
+index 317e429..ad60dcc 100644
+--- a/desktop/src/appPaths.ts
++++ b/desktop/src/appPaths.ts
+@@ -1,5 +1,5 @@
+ import { app } from 'electron';
+-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
++import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+ import { dirname, join } from 'node:path';
+ 
+ /** Dev builds (launched with --dev) get their own folder, so they never clobber a release install's data. */
+@@ -7,7 +7,11 @@ export const DEV = process.argv.includes('--dev');
+ 
+ /** The app's own folder in the user's Music directory. */
+ export function appRoot(): string {
+-  return join(app.getPath('music'), DEV ? 'BitChord-Dev' : 'BitChord');
++  const music = app.getPath('music');
++  if (DEV) return join(music, 'BitChord-Dev');
++  // The name it had until 1.12.11: whoever has songs there keeps them.
++  const before = join(music, 'BitChord Plus');
++  return existsSync(before) ? before : join(music, 'BitChord');
+ }
+ 
+ /** The subfolders created inside it on first run. */
+diff --git a/desktop/src/main.ts b/desktop/src/main.ts
+index 9c11ae4..da31c1c 100644
+--- a/desktop/src/main.ts
++++ b/desktop/src/main.ts
+@@ -1,4 +1,6 @@
+-// First: the `browser` global the extension's lib code expects.
++// The system's language, for the texts of the menus (app/src/i18n/t.ts).
++import './language';
++// The `browser` global the extension's lib code expects.
+ import { chromeUserAgent, EXTENSION_ORIGIN, extensionStorage, setTabsHost } from './browserShim';
+ 
+ import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
+@@ -13,10 +15,12 @@ import { LYRIC_ORIGINS } from '../../extension/lib/lyricHosts';
+ import { installRules } from '../../extension/lib/rules';
+ import { installEngine, type RequestContext } from './dnr';
+ import { releaseMemoryWhileHidden } from './memory';
+-import { attachTrayWindow, closeToTray, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
++import { attachTrayWindow, closeToTray, desktopSettings, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
+ import { setUpThumbar, type ThumbarController } from './thumbar';
++import { serveAi } from './ai';
+ import { ensureAppFolders } from './appPaths';
+ import { detectDesktopLogHeading } from './deviceInfo';
++import { sayGoodbye, serveDiagnostics, setDiagnosticLog, setUpDiagnostics, watchWindow } from './diagnostics';
+ import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
+ import { configFlush, configGet, configSet } from './configStore';
+ import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
+@@ -38,6 +42,8 @@ import {
+ import { serveConnect } from './connect/ipc';
+ import { serveUpdates } from './updates';
+ import { handleModelRequest, MODEL_SCHEME, serveModels } from './models';
++import { serveListening } from './listening';
++import { noteSpotifySignOut, serveProfile } from './profile';
+ import { serveScrobbling } from './scrobble';
+ 
+ 
+@@ -104,6 +110,9 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
+ // minutes. Measured: 273 MB → 123 MB in the page's process.
+ app.commandLine.appendSwitch('js-flags', '--expose-gc');
+ 
++// The name Windows shows beside the media keys, the notifications and the taskbar.
++if (process.platform === 'win32') app.setAppUserModelId('com.music.bitchord.pc.plus');
++
+ if (!app.requestSingleInstanceLock()) app.quit();
+ 
+ let mainWindow: BrowserWindow | null = null;
+@@ -261,6 +270,7 @@ async function handleBridge(message: BridgeRequest): Promise<BridgeResponse> {
+     await forgetSession('discord');
+     return response;
+   }
++  if (service === 'spotify') noteSpotifySignOut();
+   await forgetSession(service);
+   // Nothing is left to be connected to, so "connected" goes back to its
+   // default: the next sign-in is used at once, with no extra Connect step.
+@@ -340,6 +350,7 @@ function createMainWindow(): void {
+   mainWindow.once('ready-to-show', () => mainWindow?.show());
+   thumbar?.attach(mainWindow);
+   attachTrayWindow(mainWindow);
++  watchWindow(mainWindow);
+ 
+   // Tell the page when the window enters or leaves OS full screen, so the
+   // full-screen player can show or hide its own toggle accordingly.
+@@ -404,9 +415,12 @@ async function serveDesktopSettings(): Promise<void> {
+   const update = await setUpTray(() => mainWindow, createMainWindow);
+   const deviceHeading = detectDesktopLogHeading(app.getVersion());
+   ipcMain.handle('bitchord-desktop:settings', (event) => (fromPage(event) ? settingsNow() : null));
+-  ipcMain.handle('bitchord-desktop:set-settings', (event, change: unknown) =>
+-    fromPage(event) && change && typeof change === 'object' ? update(change) : null,
+-  );
++  ipcMain.handle('bitchord-desktop:set-settings', async (event, change: unknown) => {
++    if (!fromPage(event) || !change || typeof change !== 'object') return null;
++    const settings = await update(change);
++    if ('diagnosticLog' in change) await setDiagnosticLog(settings.diagnosticLog);
++    return settings;
++  });
+   ipcMain.handle('bitchord-desktop:device-heading', (event) => (fromPage(event) ? deviceHeading : null));
+ }
+ 
+@@ -433,6 +447,8 @@ function serveDownloadedCovers(): void {
+ }
+ 
+ app.whenReady().then(async () => {
++  setUpDiagnostics((await desktopSettings()).diagnosticLog);
++  serveDiagnostics(fromPage);
+   try {
+     ensureAppFolders();
+   } catch (error) {
+@@ -449,12 +465,18 @@ app.whenReady().then(async () => {
+   await serveDesktopSettings();
+   // BitChord Connect: phones running BitChord on this network (connect/manager.ts).
+   serveConnect(() => mainWindow, fromPage);
+-  // Software updates from TeamBitChord/BitChord-PC's releases (updates.ts).
++  // Software updates from BitChord's releases (updates.ts).
+   serveUpdates(() => mainWindow, fromPage);
+   // Automix's and Karaoke's models, from the BitChord (Android) release on first use (models.ts).
+   serveModels(() => mainWindow, fromPage);
+   // Last.fm, ListenBrainz and Resonance scrobbling, with its queue on disk (scrobble.ts).
+   serveScrobbling(() => mainWindow, fromPage);
++  // The AIs that make playlists, asked with the listener's own keys (ai.ts).
++  serveAi(fromPage);
++  // What was listened to, for the Replay (listening.ts).
++  const listening = serveListening(() => mainWindow, fromPage);
++  // Settings, keys, add-ons and listening, the same as on the listener's other devices (profile.ts).
++  serveProfile(() => mainWindow, fromPage, listening);
+ 
+   // The app's own folder in the user's Music directory, and its JSON config.
+   ipcMain.handle('bitchord-app:get-root', (event) => (fromPage(event) ? ensureAppFolders() : null));
+@@ -589,4 +611,5 @@ app.on('before-quit', () => {
+   extensionStorage().flush();
+   flushDesktopSettings();
+   configFlush();
++  sayGoodbye();
+ });
+diff --git a/desktop/src/preload.ts b/desktop/src/preload.ts
+index 52adf74..a4c9786 100644
+--- a/desktop/src/preload.ts
++++ b/desktop/src/preload.ts
+@@ -51,6 +51,24 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
+     get: () => ipcRenderer.invoke('bitchord-config:get'),
+     set: (patch: unknown) => ipcRenderer.invoke('bitchord-config:set', patch),
+   },
++  ai: {
++    keys: () => ipcRenderer.invoke('bitchord-ai:keys'),
++    setKey: (service: string, key: string | null) => ipcRenderer.invoke('bitchord-ai:set-key', service, key),
++    open: (id: string, service: string, path: string, body: string | null, key: string | null) =>
++      ipcRenderer.invoke('bitchord-ai:open', id, service, path, body, key),
++    close: (id: string) => ipcRenderer.send('bitchord-ai:close', id),
++    onPiece: (callback: (id: string, text: string | null, failed: boolean) => void) => {
++      const handler = (_event: unknown, id: string, text: string | null, failed: boolean) => callback(id, text, failed);
++      ipcRenderer.on('bitchord-ai:piece', handler);
++      return () => ipcRenderer.removeListener('bitchord-ai:piece', handler);
++    },
++  },
++  diagnostics: {
++    line: (level: string, category: string, track: string | null, message: string) =>
++      ipcRenderer.send('bitchord-diagnostics:line', level, category, track, message),
++    playing: (on: boolean) => ipcRenderer.send('bitchord-diagnostics:playing', on),
++    handOver: () => ipcRenderer.invoke('bitchord-diagnostics:hand-over'),
++  },
+   playback: {
+     get: () => ipcRenderer.invoke('bitchord-playback:get'),
+     set: (state: unknown) => ipcRenderer.invoke('bitchord-playback:set', state),
+@@ -162,6 +180,41 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
+       return () => ipcRenderer.removeListener('bitchord-models:event', handler);
+     },
+   },
++  profile: {
++    view: () => ipcRenderer.invoke('bitchord-profile:view'),
++    do: (what: string) => ipcRenderer.send('bitchord-profile:do', what),
++    report: (content: unknown, answering?: number) => ipcRenderer.send('bitchord-profile:report', content, answering),
++    onView: (callback: (view: unknown) => void) => {
++      const handler = (_event: unknown, view: unknown) => callback(view);
++      ipcRenderer.on('bitchord-profile:view', handler);
++      return () => ipcRenderer.removeListener('bitchord-profile:view', handler);
++    },
++    onWrite: (callback: (id: number, changes: unknown) => void) => {
++      const handler = (_event: unknown, id: number, changes: unknown) => callback(id, changes);
++      ipcRenderer.on('bitchord-profile:write', handler);
++      return () => ipcRenderer.removeListener('bitchord-profile:write', handler);
++    },
++  },
++  listening: {
++    heard: (song: unknown, ms: number, play: boolean) => ipcRenderer.send('bitchord-listening:heard', song, ms, play),
++    pause: () => ipcRenderer.send('bitchord-listening:pause'),
++    summary: (period: string, length?: number) => ipcRenderer.invoke('bitchord-listening:summary', period, length),
++    genres: (on: boolean) => ipcRenderer.send('bitchord-listening:genres', on),
++    onChange: (callback: () => void) => {
++      const handler = () => callback();
++      ipcRenderer.on('bitchord-listening:changed', handler);
++      return () => ipcRenderer.removeListener('bitchord-listening:changed', handler);
++    },
++    onLookUp: (find: (name: string) => Promise<unknown>) => {
++      const handler = (_event: unknown, name: string) =>
++        void find(name).then(
++          (card) => ipcRenderer.send('bitchord-listening:card', name, card),
++          () => ipcRenderer.send('bitchord-listening:card', name, undefined),
++        );
++      ipcRenderer.on('bitchord-listening:look-up', handler);
++      return () => ipcRenderer.removeListener('bitchord-listening:look-up', handler);
++    },
++  },
+   scrobbling: {
+     snapshot: () => ipcRenderer.invoke('bitchord-scrobble:snapshot'),
+     set: (change: unknown) => ipcRenderer.invoke('bitchord-scrobble:set', change),
+diff --git a/desktop/src/scrobble.ts b/desktop/src/scrobble.ts
+index 485e807..38da592 100644
+--- a/desktop/src/scrobble.ts
++++ b/desktop/src/scrobble.ts
+@@ -1,6 +1,8 @@
+ import { app, ipcMain, net, safeStorage, type BrowserWindow } from 'electron';
+ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+ import { join } from 'node:path';
++import type { Changes, Holding } from './profile/values';
++import { secret } from './secrets';
+ import { openExternally } from './windows';
+ import {
+   classifyLastfm,
+@@ -51,8 +53,9 @@ import {
+ declare const __LASTFM_API_KEY__: string;
+ declare const __LASTFM_SECRET__: string;
+ 
+-const lastfmKey = () => (process.env.BITCHORD_LASTFM_API_KEY || (typeof __LASTFM_API_KEY__ === 'string' ? __LASTFM_API_KEY__ : '')).trim();
+-const lastfmSecret = () => (process.env.BITCHORD_LASTFM_SECRET || (typeof __LASTFM_SECRET__ === 'string' ? __LASTFM_SECRET__ : '')).trim();
++/** This build's, or the listener's own, brought here by the profile sync from the iPhone. */
++const lastfmKey = () => (process.env.BITCHORD_LASTFM_API_KEY || (typeof __LASTFM_API_KEY__ === 'string' ? __LASTFM_API_KEY__ : '') || secret('lastfm_api_key') || '').trim();
++const lastfmSecret = () => (process.env.BITCHORD_LASTFM_SECRET || (typeof __LASTFM_SECRET__ === 'string' ? __LASTFM_SECRET__ : '') || secret('lastfm_secret') || '').trim();
+ 
+ const USER_AGENT = `BitChord/${app.getVersion()} (https://github.com/TeamBitChord/BitChord-PC)`;
+ const REQUEST_TIMEOUT_MS = 20_000;
+@@ -131,12 +134,15 @@ function unseal(value: Sealed | null | undefined): string | null {
+ 
+ let stored: Stored | null = null;
+ const storeFile = () => join(app.getPath('userData'), 'bitchord-scrobbling.json');
++/** Whether the file was there and could be read: without it, nobody has signed out. */
++let storeRead = false;
+ 
+ function readStore(): Stored {
+   if (stored) return stored;
+   let raw: Partial<Stored> = {};
+   try {
+     raw = JSON.parse(readFileSync(storeFile(), 'utf8')) as Partial<Stored>;
++    storeRead = true;
+   } catch {
+     // First run, or unreadable: start empty.
+   }
+@@ -156,6 +162,7 @@ function writeStore(): void {
+   try {
+     writeFileSync(`${file}.tmp`, JSON.stringify(stored));
+     renameSync(`${file}.tmp`, file);
++    storeRead = true;
+   } catch (error) {
+     console.error('BitChord: failed saving scrobbling settings', error);
+   }
+@@ -457,6 +464,70 @@ function applySettings(raw: unknown): void {
+   changed();
+ }
+ 
++// ---- The profile shared with the listener's other devices (profile.ts) -----------------------
++
++export function scrobblingHeld(): Pick<Holding, 'settings' | 'credentials' | 'lost'> {
++  const { lastfm: fm, listenbrainz: brainz, rules } = readStore();
++  const session = lastfmSession();
++  const token = listenBrainzToken();
++  return {
++    settings: {
++      lastfm_scrobble_enabled: fm.scrobble,
++      lastfm_now_playing: fm.nowPlaying,
++      lastfm_primary_artist_only: fm.primaryArtistOnly,
++      ...(fm.username && { lastfm_username: fm.username }),
++      listenbrainz_enabled: brainz.enabled,
++      listenbrainz_primary_artist_only: brainz.primaryArtistOnly,
++      scrobble_min_duration: rules.minDurationSec,
++      scrobble_delay_percent: rules.delayPercent,
++      scrobble_delay_seconds: rules.delaySeconds,
++    },
++    credentials: { ...(session && { lastfm_session_key: session }), ...(token && { listenbrainz_token: token }) },
++    lost: storeRead ? [] : ['cred.lastfm_session_key', 'cred.listenbrainz_token'],
++  };
++}
++
++export function takeScrobbling({ settings, credentials }: Changes): void {
++  const store = readStore();
++  if ('lastfm_session_key' in credentials) {
++    const session = credentials.lastfm_session_key;
++    if (session) store.lastfm.session = seal(session);
++    else disconnect('lastfm');
++  }
++  if (typeof settings.lastfm_username === 'string') store.lastfm.username = settings.lastfm_username || null;
++  if ('listenbrainz_token' in credentials) {
++    const token = credentials.listenbrainz_token;
++    disconnect('listenbrainz');
++    if (token) {
++      store.listenbrainz.token = seal(token);
++      void nameListenBrainz(token);
++    }
++  }
++  applySettings({
++    lastfm: {
++      scrobble: settings.lastfm_scrobble_enabled,
++      nowPlaying: settings.lastfm_now_playing,
++      primaryArtistOnly: settings.lastfm_primary_artist_only,
++    },
++    listenbrainz: { enabled: settings.listenbrainz_enabled, primaryArtistOnly: settings.listenbrainz_primary_artist_only },
++    rules: { minDurationSec: settings.scrobble_min_duration, delayPercent: settings.scrobble_delay_percent, delaySeconds: settings.scrobble_delay_seconds },
++  });
++}
++
++/** Whose [token] this is, for Settings: the profile carries the token alone. */
++async function nameListenBrainz(token: string): Promise<void> {
++  const { text } = await request(`${LISTENBRAINZ_API}/validate-token`, { headers: { Authorization: `Token ${token}` } });
++  try {
++    const { user_name } = JSON.parse(text) as { user_name?: string };
++    if (!user_name || listenBrainzToken() !== token) return;
++    readStore().listenbrainz.username = user_name;
++    writeStore();
++    changed();
++  } catch {
++    // Only a name: the token works without it.
++  }
++}
++
+ // ---- Plays from the page ---------------------------------------------------------------------
+ 
+ function readTrack(raw: unknown): ScrobbleTrack | null {
+diff --git a/desktop/src/tray.ts b/desktop/src/tray.ts
+index 660bb17..a9d9ec8 100644
+--- a/desktop/src/tray.ts
++++ b/desktop/src/tray.ts
+@@ -26,6 +26,8 @@ export interface DesktopSettings {
+   bitPerfectAudio: boolean;
+   bitPerfectDeviceId: string | null;
+   bitPerfectAutoExternalOnly: boolean;
++  /** Whether a diagnostic log is kept (diagnostics.ts). */
++  diagnosticLog: boolean;
+ }
+ 
+ export type TrayRepeatMode = 'off' | 'all' | 'one';
+@@ -82,6 +84,7 @@ const DEFAULTS: DesktopSettings = {
+   bitPerfectAudio: false,
+   bitPerfectDeviceId: null,
+   bitPerfectAutoExternalOnly: true,
++  diagnosticLog: true,
+ };
+ const TRAY_POPUP_WIDTH = 268;
+ const TRAY_POPUP_DEFAULT_HEIGHT = 290;
+@@ -568,6 +571,7 @@ export async function setUpTray(
+     current = {
+       ...current,
+       ...(typeof change.closeToTray === 'boolean' && { closeToTray: change.closeToTray }),
++      ...(typeof change.diagnosticLog === 'boolean' && { diagnosticLog: change.diagnosticLog }),
+       ...(typeof change.bitPerfectAudio === 'boolean' && { bitPerfectAudio: change.bitPerfectAudio }),
+       ...(typeof change.bitPerfectAutoExternalOnly === 'boolean' && {
+         bitPerfectAutoExternalOnly: change.bitPerfectAutoExternalOnly,
+diff --git a/desktop/src/updateRelease.test.ts b/desktop/src/updateRelease.test.ts
+index a8f8f5c..4ae1880 100644
+--- a/desktop/src/updateRelease.test.ts
++++ b/desktop/src/updateRelease.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, it } from 'vitest';
+-import { LATEST_RELEASE_API, isNewer, pickAsset, readRelease, tagNamesVersion } from './updateRelease';
++import { isNewer, ownRelease, pickAsset, readRelease, tagNamesVersion } from './updateRelease';
+ 
+ const asset = (name: string, extra: Record<string, unknown> = {}) => ({
+   name,
+@@ -30,8 +30,15 @@ const release = (extra: Record<string, unknown> = {}) => ({
+ });
+ 
+ describe('updateRelease', () => {
+-  it('reads releases from the BitChord-PC repository only', () => {
+-    expect(LATEST_RELEASE_API).toBe('https://api.github.com/repos/TeamBitChord/BitChord-PC/releases/latest');
++  it('reads its version from the installers of the release tagged pc', () => {
++    // While a new version is being published, the old installers are still there.
++    const own = release({ tag_name: 'pc', assets: [asset('BitChordPC-1.12.9-win-x64.exe'), asset('BitChordPC-1.12.10-win-x64.exe')] });
++    const update = readRelease(ownRelease(own), '1.12.9', 'nsis', 'x64');
++    expect(update?.version).toBe('1.12.10');
++    expect(update?.asset?.name).toBe('BitChordPC-1.12.10-win-x64.exe');
++    expect(readRelease(ownRelease(own), '1.12.10', 'nsis', 'x64')).toBeNull();
++    expect(ownRelease(release())).toBeNull();
++    expect(ownRelease({ message: 'Not Found' })).toBeNull();
+   });
+ 
+   it('compares versions numerically, padding missing parts', () => {
+diff --git a/desktop/src/updateRelease.ts b/desktop/src/updateRelease.ts
+index 773821c..0c5f5df 100644
+--- a/desktop/src/updateRelease.ts
++++ b/desktop/src/updateRelease.ts
+@@ -4,14 +4,14 @@
+  * of its installers this machine takes. updates.ts does the fetching,
+  * downloading and installing.
+  *
+- * Releases come from this repository only (TeamBitChord/BitChord-PC): the
+- * Android app's releases in kushagrasinghx/BitChord carry their own
+- * version numbers and never a desktop installer to update to.
++ * Releases come from BitChord's own repository, which holds the iPhone's
++ * and the TV's too: this app's is always the one tagged `pc`, and its
++ * installers' names say its version (`ownRelease`).
+  */
+ 
+-export const UPDATE_REPO = 'TeamBitChord/BitChord-PC';
+-export const LATEST_RELEASE_API = `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`;
+-export const RELEASES_PAGE = `https://github.com/${UPDATE_REPO}/releases/latest`;
++export const UPDATE_REPO = 'tcvrf1266-cell/BitChord-iOS';
++export const RELEASE_API = `https://api.github.com/repos/${UPDATE_REPO}/releases/tags/pc`;
++export const RELEASES_PAGE = `https://github.com/${UPDATE_REPO}/releases/tag/pc`;
+ 
+ /** The installer this machine takes from a release. */
+ export interface UpdateAsset {
+@@ -104,6 +104,21 @@ export function pickAsset(assets: unknown, kind: InstallKind, arch: string): Upd
+   return null;
+ }
+ 
++/**
++ * [release], the one tagged `pc`, with its installers' version in place of
++ * that tag, and only that version's installers. Null when it has none.
++ */
++export function ownRelease(release: unknown): Record<string, unknown> | null {
++  const raw = release as Record<string, unknown> | null;
++  if (!raw || !Array.isArray(raw.assets)) return null;
++  const names = raw.assets.map((asset: { name?: unknown } | null) => String(asset?.name));
++  const newest = names
++    .flatMap((name) => /^BitChordPC-(\d+(?:\.\d+)+)-/.exec(name)?.[1] ?? [])
++    .reduce<string | null>((best, one) => (best === null || isNewer(one, best) ? one : best), null);
++  if (newest === null) return null;
++  return { ...raw, tag_name: newest, assets: raw.assets.filter((_, i) => names[i]!.startsWith(`BitChordPC-${newest}-`)) };
++}
++
+ /**
+  * The numeric version a release tag names: 'v1.11', 'BitChord v1.11' and
+  * '1.11.0' all give [1, 11] / [1, 11, 0]. Null when the tag names no number.
+diff --git a/desktop/src/updates.ts b/desktop/src/updates.ts
+index 008d329..9ddff91 100644
+--- a/desktop/src/updates.ts
++++ b/desktop/src/updates.ts
+@@ -6,11 +6,11 @@ import { chmod, copyFile, rename, rm } from 'node:fs/promises';
+ import { once } from 'node:events';
+ import { join } from 'node:path';
+ import { openExternally } from './windows';
+-import { LATEST_RELEASE_API, RELEASES_PAGE, readRelease, tagNamesVersion, UPDATE_REPO, type AvailableUpdate, type InstallKind } from './updateRelease';
++import { ownRelease, RELEASE_API, RELEASES_PAGE, readRelease, tagNamesVersion, type AvailableUpdate, type InstallKind } from './updateRelease';
+ 
+ /**
+  * Software updates, as the Android app does them (AppUpdateChecker): the
+- * latest release of TeamBitChord/BitChord-PC is checked shortly after launch
++ * latest BitChord release is checked shortly after launch
+  * and every few hours while the app stays open, and the page asks the user
+  * (app/src/shell/UpdateDialog.tsx). The installer for this machine is
+  * downloaded into the app's own folder, checked against the size and SHA-256
+@@ -74,21 +74,13 @@ async function versionNotes(): Promise<VersionNotes | null> {
+   const version = app.getVersion();
+   if (notesCache && notesCache.version === version && Date.now() - notesCache.at < NOTES_TTL_MS) return notesCache.value;
+   try {
+-    // The release tag is not the app version exactly (v1.11 for 1.11.0), so the
+-    // releases are matched by their numbers.
+-    const response = await net.fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases?per_page=30`, {
++    const response = await net.fetch(RELEASE_API, {
+       headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+       cache: 'no-store',
+     });
+     if (!response.ok) return null;
+-    const releases = (await response.json()) as unknown;
+-    if (!Array.isArray(releases)) return null;
+-    const release = releases.find(
+-      (raw): raw is Record<string, unknown> =>
+-        !!raw && typeof raw === 'object' && typeof (raw as Record<string, unknown>).tag_name === 'string' &&
+-        tagNamesVersion((raw as Record<string, unknown>).tag_name as string, version),
+-    );
+-    if (!release) return null;
++    const release = ownRelease(await response.json());
++    if (typeof release?.tag_name !== 'string' || !tagNamesVersion(release.tag_name, version)) return null;
+     const value: VersionNotes = {
+       version,
+       notes: typeof release.body === 'string' && release.body.trim() ? release.body : null,
+@@ -111,13 +103,13 @@ function setDownload(next: UpdateDownload): void {
+ export function checkForUpdate(): Promise<void> {
+   checking ??= (async () => {
+     try {
+-      const response = await net.fetch(LATEST_RELEASE_API, {
++      const response = await net.fetch(RELEASE_API, {
+         headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+         cache: 'no-store',
+       });
+       // 404: the repository has no release yet.
+       if (!response.ok) return;
+-      const next = readRelease(await response.json(), app.getVersion(), installKind, process.arch);
++      const next = readRelease(ownRelease(await response.json()), app.getVersion(), installKind, process.arch);
+       if (next?.version === available?.version && next?.asset?.url === available?.asset?.url) return;
+       // A newer release than the one being downloaded, or none at all any more.
+       if (download.state !== 'idle') cancelDownload();

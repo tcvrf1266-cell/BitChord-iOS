@@ -56,6 +56,30 @@ final class PreciseTimingTests: EngineTestCase {
         XCTAssertTrue(h.engine.active.current === precise, "the next seek just seeks")
     }
 
+    func testASongReadThroughWhileItPlaysIsReopenedFromThatCopy() async throws {
+        let song = try flac(20, name: "precise-ahead"), next = try flac(8, name: "precise-ahead-next")
+        let h = harness(queue: [song, next])
+        h.engine.seekCopyDelay = .milliseconds(100)
+        h.engine.load(song, playWhenReady: true)
+        await waitUntil("read through", timeout: 10) { h.engine.isPlaying && h.engine.seekCopy?.isReady == true }
+        let plain = try XCTUnwrap(h.engine.active.current)
+        XCTAssertFalse(plain.isPreciselyTimed, "the song playing isn't touched")
+        let walk = try XCTUnwrap(h.engine.seekCopy?.walk)
+        let prepared = try await walk.value
+
+        h.engine.seek(to: 9)
+        await waitUntil("reopened and playing", timeout: 10) { h.engine.active.current !== plain && h.engine.active.current != nil && h.engine.isPlaying }
+        XCTAssertTrue(h.engine.active.current?.asset === prepared)
+        XCTAssertEqual(h.engine.active.current?.isPreciselyTimed, true)
+        XCTAssertEqual(h.engine.position, 9, accuracy: 1)
+        XCTAssertNil(h.engine.seekCopy, "nothing more to prepare for this song")
+
+        h.engine.skipToNext()
+        await waitUntil("the next song's own", timeout: 10) { h.engine.seekCopy?.itemID == next.id }
+        h.engine.stop()
+        XCTAssertNil(h.engine.seekCopy)
+    }
+
     func testASeekInAFileThatKnowsItsTimingDoesNotReopen() async throws {
         let song = try tone(8, name: "precise-caf")
         let h = harness(queue: [song])

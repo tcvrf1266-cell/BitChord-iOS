@@ -1,6 +1,7 @@
 import Automix
 import BitChordCore
 import Foundation
+import Lyrics
 import Observation
 import Playback
 import Sources
@@ -17,6 +18,16 @@ protocol AutomixAnalysisProviding: AnyObject {
     func analysis(for trackId: String) -> TrackAnalysis
     func state(of trackId: String) -> AutomixAnalysisState
     func request(trackId: String, uri: URL, durationSeconds: Double)
+    /// When the transition the analyses are for can begin, in seconds from now, for the automatic
+    /// performance mode.
+    func noteTransition(in seconds: TimeInterval?)
+    /// The file a loop mix decodes the track from, while the player plays the analysed copy.
+    func loopMixSource(trackId: String, uri: URL) -> URL?
+}
+
+extension AutomixAnalysisProviding {
+    func noteTransition(in seconds: TimeInterval?) {}
+    func loopMixSource(trackId: String, uri: URL) -> URL? { nil }
 }
 
 extension TrackAnalyzer: AutomixAnalysisProviding {}
@@ -51,6 +62,30 @@ final class AutomixTransitionPlanner: TransitionPlanning {
     /// The pair the engine last asked about, published only when it changes.
     private(set) var pairStatus: AutomixPairStatus?
     @ObservationIgnored private var lastVerdict = ""
+    @ObservationIgnored private var lastGuardNote = ""
+    @ObservationIgnored private var lastAuditLine = ""
+
+    /// Whether the listener asked for lyric-safe Automix (``VocalGuard/lyricSafe(_:outgoing:incoming:outgoingSung:incomingSung:outgoingLength:playbackTime:)``).
+    /// Off, the planner's mix plays as planned: on the music alone, as Automix always mixed.
+    @ObservationIgnored var lyricSafe: @MainActor () -> Bool = { false }
+    /// The listener's lyrics offset (Settings ▸ lyrics timing), so the words are placed where the
+    /// listener hears them. Set by the app model.
+    @ObservationIgnored var lyricsOffsetMs: @MainActor () -> Int = { 0 }
+    /// Each track's lyric shift against its vocal model (``LyricTiming``), with what it was worked
+    /// out from, so it is estimated once rather than every tick.
+    @ObservationIgnored private var lyricShifts: [String: (key: String, shift: LyricTiming.Shift?)] = [:]
+    /// A track's synced lyric lines, for the loop mix (nil: none). Set by the app model.
+    @ObservationIgnored var loopMixLyrics: (@MainActor (Song, Double) async -> [LyricLine]?)?
+    /// Each track's sung stretches once its lyrics have been asked for: `.some(nil)` when it has
+    /// no synced lines (the vocal model decides alone), absent while the answer is on its way.
+    @ObservationIgnored private var lyricSpans: [String: [LoopMix.Span]?] = [:]
+    @ObservationIgnored private var lyricsAsked: Set<String> = []
+    /// The pair, analyses and playhead the cached loop plan belongs to, and that plan (nil: none).
+    @ObservationIgnored private var loopKey: String?
+    @ObservationIgnored private var loopCached: LoopMixProposal??
+    /// Pairs whose loop mix failed at run time, and why: they get the blend from then on.
+    @ObservationIgnored private var loopRefused: [String: String] = [:]
+    @ObservationIgnored private var lastLoopVerdict = ""
 
     init(isStopped: @escaping @MainActor () -> Bool = { false }, analyzer: @escaping @MainActor () -> AutomixAnalysisProviding) {
         self.isStopped = isStopped
@@ -80,10 +115,12 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             // caching mid-song gets picked up.
             analyzer.request(trackId: outgoing.videoId, uri: Self.analysisURI(for: outgoing), durationSeconds: context.duration)
             analyzer.request(trackId: incoming.videoId, uri: Self.analysisURI(for: incoming), durationSeconds: incomingDuration ?? 0)
+            // What the automatic performance mode sizes each pass against.
+            analyzer.noteTransition(in: AutomixAutoBudget.secondsUntilTransition(position: context.position, duration: context.duration))
         }
         let current = analyzer.analysis(for: outgoing.videoId)
         let next = analyzer.analysis(for: incoming.videoId)
-        let plan = TransitionPlanner.plan(
+        let planned = TransitionPlanner.plan(
             analysis: current,
             nextAnalysis: next,
             currentTrack: Self.info(outgoing, durationSeconds: context.duration),
@@ -93,6 +130,46 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             fadeSeconds: context.fallbackOverlap,
             mode: .smart
         )
+        var plan = planned
+        // Both modes ask for the lyrics: lyric-safe mixes around them, and plain Automix is
+        // measured against them (the audit line), so the two can be compared on the same songs.
+        askLyrics(outgoing, seconds: context.duration)
+        askLyrics(incoming, seconds: incomingDuration ?? next.duration)
+        let outgoingSung = sungSpans(for: outgoing.videoId, analysis: current)
+        let incomingSung = sungSpans(for: incoming.videoId, analysis: next)
+        let audit: TransitionAudit
+        let mode: String
+        if lyricSafe() {
+            // No words lost to the mix: the incoming song isn't cued past its first sung line nor
+            // brought in under it, the outgoing one isn't faded out while it still sings (synced
+            // lyrics and the vocal model together), and the result is measured: a mix that still
+            // loses a word gives way to the same mix unfiltered, then to a back-to-back join.
+            let checked = VocalGuard.keepingTheWords(
+                planned,
+                outgoing: current,
+                incoming: next,
+                outgoingSung: outgoingSung,
+                incomingSung: incomingSung,
+                outgoingLength: context.duration,
+                incomingLength: incomingDuration,
+                playbackTime: context.position
+            )
+            plan = checked.plan
+            audit = checked.audit
+            mode = "lyric-safe \(checked.choice)"
+            let note = "\(checked.choice)" + (checked.note.map { ": \($0)" } ?? "")
+            if checked.note != nil || checked.choice != "guarded", note != lastGuardNote {
+                lastGuardNote = note
+                DebugLog.d("Automix", "vocal guard \(outgoing.videoId)->\(incoming.videoId): \(note)")
+            }
+        } else {
+            audit = VocalGuard.audit(
+                planned, outgoing: current, incoming: next, outgoingSung: outgoingSung, incomingSung: incomingSung,
+                outgoingLength: context.duration, incomingLength: incomingDuration
+            )
+            mode = "plain"
+        }
+        logAudit(audit, plan: plan, mode: mode, from: outgoing.videoId, to: incoming.videoId)
         let currentState = analyzer.state(of: outgoing.videoId)
         let nextState = analyzer.state(of: incoming.videoId)
         publish(AutomixPairStatus(
@@ -118,7 +195,9 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             incomingCueTime: plan.incomingCueTime,
             incomingRate: plan.incomingPlaybackRate,
             outgoingGain: .equalPowerFall,
-            incomingGain: .equalPowerRise,
+            // Lyric-safe's last-resort join: the next song sings from its first instant, so it
+            // starts at full level and only the outgoing one fades (VocalGuard.joined).
+            incomingGain: plan.incomingAtFullLevel ? .keyframes([TransitionGainKeyframe(progress: 0, gain: 1)]) : .equalPowerRise,
             filters: .ride(TransitionFilterRide(
                 style: rideStyle(plan.transitionStyle),
                 bassSwap: plan.bassSwap,
@@ -143,6 +222,240 @@ final class AutomixTransitionPlanner: TransitionPlanning {
     private static func fallbackSpec(_ context: TransitionContext) -> TransitionSpec? {
         let fade = min(context.fallbackOverlap, context.duration / 3)
         return fade > 0 ? .crossfade(endingAt: context.duration, overlap: fade) : nil
+    }
+
+    // MARK: Loop mix
+
+    /// How far ahead of the playhead the outgoing loop may start: enough to load the incoming
+    /// track and render the mix (Android's `LOOP_SETUP_SECONDS`).
+    static let loopSetupSeconds = 15.0
+    /// A cached plan whose loop is closer than this is planned again from the playhead
+    /// (`LOOP_MIN_LEAD_MS`, the engine's own floor).
+    static let loopMinLead = 9.0
+    /// The incoming player starts, silent, this long before the switch.
+    static let loopIncomingLead = 2.5
+    /// The outgoing item has to have this much left after the switch.
+    static let loopOutgoingTail = 1.0
+
+    func loopMix(for context: TransitionContext) -> LoopMixProposal? {
+        guard let outgoing = context.outgoing.song, let incoming = context.incoming.song else { return nil }
+        // Repeat-one mixes the song into its own start as a blend; a loop mix of a song into itself
+        // would only repeat the bar it loops on.
+        guard outgoing.videoId != incoming.videoId else { return nil }
+        let pair = "\(outgoing.videoId)->\(incoming.videoId)"
+        if let refusal = loopRefused[pair] { return noteLoop(pair, refused: refusal) }
+        let analyzer = self.analyzer
+        guard analyzer.state(of: outgoing.videoId) == .analysed, analyzer.state(of: incoming.videoId) == .analysed else {
+            return noteLoop(pair, refused: "waiting on analysis")
+        }
+        let outURI = Self.analysisURI(for: outgoing)
+        let inURI = Self.analysisURI(for: incoming)
+        guard analyzer.loopMixSource(trackId: outgoing.videoId, uri: outURI) != nil,
+              analyzer.loopMixSource(trackId: incoming.videoId, uri: inURI) != nil else {
+            return noteLoop(pair, refused: "not playing the analysed copy")
+        }
+        let current = analyzer.analysis(for: outgoing.videoId)
+        let next = analyzer.analysis(for: incoming.videoId)
+        guard current.isUsable, next.isUsable else { return noteLoop(pair, refused: "no usable analysis") }
+        let incomingDuration = context.incomingDuration ?? Self.catalogueSeconds(incoming) ?? next.duration
+        askLyrics(outgoing, seconds: context.duration)
+        askLyrics(incoming, seconds: incomingDuration)
+        guard let outLyrics = lyricSpans[outgoing.videoId], let inLyrics = lyricSpans[incoming.videoId] else {
+            return noteLoop(pair, refused: "waiting on lyrics")
+        }
+
+        let key = "\(pair)|\(Self.fingerprint(current))|\(Self.fingerprint(next))|\(outLyrics != nil)\(inLyrics != nil)"
+        // Kept while its loop is still far enough ahead to set up; a seek past that plans again
+        // from the new playhead.
+        if key == loopKey, let cached = loopCached {
+            guard let proposal = cached else { return nil }
+            if proposal.cue.outOrigin - context.position >= Self.loopMinLead { return proposal }
+        }
+        var why = ""
+        let plan = LoopMix.plan(
+            out: current,
+            outDuration: context.duration,
+            incoming: next,
+            inDuration: incomingDuration,
+            earliestOutSec: context.position + Self.loopSetupSeconds,
+            sungOut: outLyrics,
+            sungIn: inLyrics,
+            why: { why = $0 }
+        )
+        let lyricsNote = "lyrics \(outLyrics != nil ? "out" : "-")/\(inLyrics != nil ? "in" : "-")"
+        loopKey = key
+        guard let plan else {
+            loopCached = .some(nil)
+            return noteLoop(pair, refused: "\(why); \(lyricsNote)")
+        }
+        guard let proposal = proposal(for: plan, pair: pair, outgoing: outgoing, incoming: incoming,
+                                      outURI: outURI, inURI: inURI, outDuration: context.duration) else {
+            loopCached = .some(nil)
+            return noteLoop(pair, refused: "the outgoing song ends before the incoming one can be started; \(lyricsNote)")
+        }
+        loopCached = .some(proposal)
+        noteLoop(pair, verdict: "loop mix at \(String(format: "%.2f", plan.out.loopStart))s · \(proposal.cue.summary)")
+        return proposal
+    }
+
+    func loopMixFailed(_ cue: LoopMixCue, reason: String) {
+        if loopRefused.count > 32 { loopRefused.removeAll() }
+        loopRefused[cue.pair] = reason
+        loopCached = nil
+        loopKey = nil
+    }
+
+    /// Lays `plan` out on the two items' timelines, or nil when the outgoing song would end before
+    /// the incoming player could take the mix over.
+    private func proposal(
+        for plan: LoopMix.Plan, pair: String, outgoing: Song, incoming: Song,
+        outURI: URL, inURI: URL, outDuration: Double
+    ) -> LoopMixProposal? {
+        let clock = LoopMix.Clock(plan: plan)
+        let outOrigin = plan.out.loopStart
+        let inOrigin = clock.elementTrackTime - clock.elementAt
+        // The incoming player has to be able to start (at or after its item's beginning) a lead
+        // before the switch; the outgoing one has to still be playing a little past it.
+        let earliest = max(1.0, Self.loopIncomingLead - inOrigin + 0.1)
+        let latest = min(outDuration - outOrigin - Self.loopOutgoingTail, clock.elementAt - 0.5)
+        guard earliest <= latest else { return nil }
+        let switchAt = min(max(clock.handoffAt, earliest), latest)
+        let cue = LoopMixCue(
+            pair: pair,
+            outOrigin: outOrigin,
+            inOrigin: inOrigin,
+            incomingStart: max(0, inOrigin + switchAt - Self.loopIncomingLead),
+            switchAt: switchAt,
+            latestSwitch: latest,
+            elementAt: clock.elementAt,
+            handover: LoopMix.handoverSec,
+            summary: Self.describe(plan)
+        )
+        let outId = outgoing.videoId
+        let inId = incoming.videoId
+        // Asked again when the render starts: by then the incoming track is open, and its playing
+        // copy known for certain.
+        let files: @MainActor () -> (URL, URL)? = { [weak self] in
+            guard let analyzer = self?.analyzer,
+                  let out = analyzer.loopMixSource(trackId: outId, uri: outURI),
+                  let into = analyzer.loopMixSource(trackId: inId, uri: inURI) else { return nil }
+            return (out, into)
+        }
+        return LoopMixProposal(
+            cue: cue,
+            render: { level in
+                guard let sources = await files() else {
+                    DebugLog.d("Automix", "loop \(pair): no longer playing the analysed copies")
+                    return nil
+                }
+                let began = Date()
+                guard let audio = await LoopMixRender.render(
+                    plan: plan, outgoing: sources.0, incoming: sources.1, incomingLevel: level, abort: { Task.isCancelled }
+                ) else {
+                    DebugLog.d("Automix", "loop \(pair): the mix would not render")
+                    return nil
+                }
+                DebugLog.d("Automix", "loop \(pair): rendered \(audio.left.count) frames in \(Int(Date().timeIntervalSince(began) * 1000))ms")
+                return RenderedLoopMix(sampleRate: audio.sampleRate, firstFrame: audio.firstFrame, left: audio.left, right: audio.right)
+            },
+            position: { incoming, t in LoopMix.positionAt(clock, side: incoming ? .incoming : .out, t: t) }
+        )
+    }
+
+    /// Asks for `song`'s synced lyrics once; a loop they vouch for needs no vocal mask.
+    private func askLyrics(_ song: Song, seconds: Double) {
+        let id = song.videoId
+        guard lyricsAsked.insert(id).inserted else { return }
+        if lyricsAsked.count > 64 {
+            lyricsAsked = [id]
+            lyricSpans = [:]
+        }
+        guard let lookup = loopMixLyrics else {
+            lyricSpans[id] = .some(nil)
+            return
+        }
+        Task { [weak self] in
+            let lines = await lookup(song, seconds)
+            self?.lyricSpans[id] = .some(Self.spans(lines))
+        }
+    }
+
+    /// A track's sung stretches for lyric-safe mixing and the audit: its synced lines placed by the
+    /// listener's lyrics offset and, when the vocal model clearly hears them elsewhere, added again
+    /// at that shift too (``LyricTiming``). Nil while the lyrics are unknown or there are none.
+    func sungSpans(for trackId: String, analysis: TrackAnalysis) -> [LoopMix.Span]? {
+        guard let raw = lyricSpans[trackId] ?? nil else { return nil }
+        let placed = LyricTiming.shifted(raw, by: Double(lyricsOffsetMs()) / 1000)
+        let key = "\(Self.fingerprint(analysis))|\(raw.count)|\(lyricsOffsetMs())"
+        let shift: LyricTiming.Shift?
+        if let cached = lyricShifts[trackId], cached.key == key {
+            shift = cached.shift
+        } else {
+            shift = analysis.vocalWindows.isEmpty ? nil : LyricTiming.estimateShift(placed, windows: analysis.vocalWindows)
+            if lyricShifts.count > 64 { lyricShifts.removeAll() }
+            lyricShifts[trackId] = (key, shift)
+            if let shift { DebugLog.i("Automix", "lyrics timing \(trackId): voice heard \(shift.summary)") }
+        }
+        return shift.map { LyricTiming.widened(placed, by: $0.seconds) } ?? placed
+    }
+
+    /// One line per distinct measurement of the pair's plan; the last one before the transition
+    /// arms is the one that plays (`scripts/analyze-log.py` reads it so).
+    private func logAudit(_ audit: TransitionAudit, plan: TransitionPlan, mode: String, from: String, to: String) {
+        guard !plan.blocked, plan.fadeSeconds > 0 else { return }
+        let line = "audit \(from)->\(to): \(mode) · \(audit.summary) · start \(String(format: "%.1f", plan.transitionStart)) s"
+            + " fade \(String(format: "%.1f", plan.fadeSeconds)) s cue \(String(format: "%.1f", plan.incomingCueTime)) s"
+            + " rate \(String(format: "%.3f", plan.incomingPlaybackRate)) \(plan.transitionStyle.rawValue)"
+        guard line != lastAuditLine else { return }
+        lastAuditLine = line
+        DebugLog.i("Automix", line)
+    }
+
+    /// Only line-synced lyrics say where a voice is: plain text says nothing about time.
+    static func spans(_ lines: [LyricLine]?) -> [LoopMix.Span]? {
+        guard let lines, lines.filter({ $0.timeMs > 0 }).count >= 4 else { return nil }
+        return LoopMix.sungSpans(lines.map { line in
+            LoopMix.Line(
+                timeMs: line.timeMs,
+                endMs: line.sungUntilMs ?? line.words.last?.endMs,
+                blank: line.isGap || line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            )
+        })
+    }
+
+    /// What identifies an analysis for the plan cache, cheaply (the planner runs every tick).
+    static func fingerprint(_ analysis: TrackAnalysis) -> String {
+        "\(analysis.duration)/\(analysis.bpm)/\(analysis.downbeats.count)/\(analysis.headBeats?.downbeats.count ?? -1)/"
+            + "\(analysis.tailBeats?.downbeats.count ?? -1)/\(analysis.vocalWindows.count)/\(analysis.levelWindows.count)"
+    }
+
+    /// "out 4-bar, clear by lyrics · in 2-bar, clear by mask · 111 → 85 BPM over 11 bars".
+    static func describe(_ plan: LoopMix.Plan) -> String {
+        let from = Int(plan.out.bpm.rounded())
+        let to = Int(plan.targetBpm.rounded())
+        let tempo = from == to ? "\(from) BPM" : "\(from) → \(to) BPM over \(plan.rampBars) bars"
+        let fold = plan.fold > 1 ? " (next in double time)" : plan.fold < 1 ? " (next in half time)" : ""
+        func side(_ pick: LoopMix.Pick) -> String {
+            let by: String
+            switch pick.checkedBy {
+            case .lyrics: by = "lyrics"
+            case .mask: by = "mask"
+            case .lyricsAndMask: by = "lyrics + mask"
+            }
+            return "\(pick.bars)-bar, clear by \(by)"
+        }
+        return "out \(side(plan.out)) · in \(side(plan.incoming)) · \(tempo)\(fold)"
+    }
+
+    /// One log line per distinct verdict. Returns nil, for the refusal paths.
+    @discardableResult
+    private func noteLoop(_ pair: String, refused reason: String? = nil, verdict: String? = nil) -> LoopMixProposal? {
+        let line = "\(pair): " + (verdict ?? "no loop mix (\(reason ?? "?"))")
+        if line != lastLoopVerdict {
+            lastLoopVerdict = line
+            DebugLog.d("Automix", "loop \(line)")
+        }
+        return nil
     }
 
     // MARK: Identity
@@ -212,13 +525,14 @@ struct AutomixYouTubeMatcher: AutomixCatalogMatcher {
     }
 }
 
-extension AutomixAnalysisBudget {
+extension AutomixBudgetSetting {
     /// The listener's Automix performance setting as the analyzer's CPU budget.
     init(_ mode: AutomixPerformanceMode) {
         switch mode {
-        case .efficient: self = .efficient
-        case .balanced: self = .balanced
-        case .performance: self = .performance
+        case .automatic: self = .automatic
+        case .efficient: self = .fixed(.efficient)
+        case .balanced: self = .fixed(.balanced)
+        case .performance: self = .fixed(.performance)
         }
     }
 }

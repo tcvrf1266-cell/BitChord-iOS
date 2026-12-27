@@ -23,13 +23,16 @@ struct CanvasHTTP: Sendable {
     }
 
     /// Same as `get`, but keeps the status code even on failure — for the few callers where
-    /// "it wasn't a 2xx" needs to say *which* code, rather than collapsing every kind of
-    /// failure into the same nil.
-    func getWithStatus(_ url: URL?, headers: [String: String] = [:]) async -> (Int, String?) {
-        guard let result = await result(for: url, method: "GET", headers: headers, body: nil) else {
+    /// the status matters. Opt in to the error body when the server supplies a specific reason.
+    func getWithStatus(
+        _ url: URL?, headers: [String: String] = [:], includeErrorBody: Bool = false
+    ) async -> (Int, String?) {
+        guard let result = await result(
+            for: url, method: "GET", headers: headers, body: nil, includeErrorBody: includeErrorBody
+        ) else {
             return (-1, nil)
         }
-        return (result.status, result.status / 100 == 2 ? result.body : nil)
+        return (result.status, result.status / 100 == 2 || includeErrorBody ? result.body : nil)
     }
 
     /// A POST with `body`, returning the raw response bytes on 2xx, or nil otherwise.
@@ -61,7 +64,7 @@ struct CanvasHTTP: Sendable {
     }
 
     private func result(
-        for url: URL?, method: String, headers: [String: String], body: Data?
+        for url: URL?, method: String, headers: [String: String], body: Data?, includeErrorBody: Bool = false
     ) async -> (status: Int, body: String)? {
         guard let url else { return nil }
         var request = URLRequest(url: url)
@@ -75,7 +78,7 @@ struct CanvasHTTP: Sendable {
                 try await self.session.data(for: sent)
             }
             let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-            guard status / 100 == 2 else { return (status, "") }
+            guard status / 100 == 2 || includeErrorBody else { return (status, "") }
             return (status, Self.decode(data))
         } catch {
             return nil

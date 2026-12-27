@@ -80,8 +80,9 @@ enum AccountScrobbling {
     /// The live Last.fm sign-in: the client is initialised with the configured key and secret (the
     /// app's bundled pair unless the user set their own) and asked for a mobile session.
     static func liveLastfmSignIn(settings: AppSettings) -> (String, String) async throws -> LastFMSessionInfo {
-        let configuration = LastFMConfiguration.resolved(settings: settings)
         return { username, password in
+            // Read when the button is pressed: the sign-in card may have just saved the user's own key.
+            let configuration = await MainActor.run { LastFMConfiguration.resolved(settings: settings) }
             let client = LastFMClient(configuration: configuration, session: BitChordHTTP.session)
             return try await client.fetchMobileSession(username: username, password: password)
         }

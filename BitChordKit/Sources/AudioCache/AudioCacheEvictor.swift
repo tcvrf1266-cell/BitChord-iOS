@@ -43,6 +43,12 @@ struct AudioCacheSpan: Hashable, Sendable {
 /// to ordinary LRU, which is both a bound and roughly the right policy — the tracks played longest
 /// ago are the ones least likely to come round again.
 ///
+/// ## Why the entry being played goes last
+///
+/// A song read ahead into memory touches its spans once, minutes before the listener reaches them, so
+/// while a 250 MB FLAC arrives for it (or for the next song) its own copy is the oldest thing here.
+/// Evicted under the player, it had to be fetched again mid-song (log of 2026-12-26, 'Thriller').
+///
 /// Pure bookkeeping: it decides which spans go, and the store deletes them.
 struct AudioCacheEvictor {
     /// Twelve seconds of lossless, comfortably: what the head-only analysis pass reads.
@@ -52,6 +58,8 @@ struct AudioCacheEvictor {
     static let defaultHeadBudgetBytes: Int64 = 96 * 1_024 * 1_024
 
     var maxBytes: Int64
+    /// The entry being played, if any: let go of only when nothing else is left.
+    var playing: AudioCacheKey?
     /// How far into a track counts as its head: the region the analyzer needs contiguously from
     /// zero. Sized for lossless; a compressed rendition's head fits many times over.
     let headBytes: Int64
@@ -129,7 +137,7 @@ struct AudioCacheEvictor {
     private mutating func evict(requiredSpace: Int64) -> [AudioCacheSpan] {
         var evicted: [AudioCacheSpan] = []
         while currentSize + requiredSpace > maxBytes {
-            if let oldest = leastRecentlyUsed.popFirst() {
+            if let oldest = leastRecentlyUsed.popFirst(sparing: playing) {
                 currentSize -= oldest.length
                 evicted.append(oldest)
                 continue
@@ -137,9 +145,14 @@ struct AudioCacheEvictor {
             // Nothing left but protected heads. Releasing the oldest back to ordinary LRU is what
             // stops the exemption from becoming a way to wedge the cache above its own ceiling: the
             // loop then evicts it on the next pass like any other span.
-            guard let oldest = protectedHeads.popFirst() else { break }
-            protectedSize -= oldest.length
-            leastRecentlyUsed.insert(oldest)
+            if let oldest = protectedHeads.popFirst(sparing: playing) {
+                protectedSize -= oldest.length
+                leastRecentlyUsed.insert(oldest)
+                continue
+            }
+            // Only the entry being played is left, and it is over the ceiling by itself.
+            guard playing != nil else { break }
+            playing = nil
         }
         return evicted
     }
@@ -186,7 +199,9 @@ struct SpanOrder {
         return true
     }
 
-    mutating func popFirst() -> AudioCacheSpan? {
-        items.isEmpty ? nil : items.removeFirst()
+    /// The oldest span of any entry but `key`.
+    mutating func popFirst(sparing key: AudioCacheKey?) -> AudioCacheSpan? {
+        guard let index = items.firstIndex(where: { $0.key != key }) else { return nil }
+        return items.remove(at: index)
     }
 }

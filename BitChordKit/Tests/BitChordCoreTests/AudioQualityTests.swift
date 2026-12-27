@@ -66,7 +66,8 @@ final class AudioQualityTests: XCTestCase {
 
     func testEachRungPermitsTheRightSources() {
         XCTAssertEqual(StreamRequest.playback(.lossless).permittedSources, Set(SourceKind.allCases))
-        XCTAssertEqual(StreamRequest.playback(.high).permittedSources, [.jioSaavn, .youtube], "the slow lossless half is skipped")
+        XCTAssertEqual(StreamRequest.playback(.high).permittedSources, [.addon, .jioSaavn, .youtube],
+                       "the addons for their compressed copy; the legacy modules, walked one by one, are skipped")
         XCTAssertEqual(StreamRequest.playback(.medium).permittedSources, [.youtube])
         XCTAssertEqual(StreamRequest.playback(.low).permittedSources, [.youtube])
         for quality in AudioQuality.allCases {

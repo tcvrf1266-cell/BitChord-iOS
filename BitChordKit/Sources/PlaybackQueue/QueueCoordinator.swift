@@ -164,12 +164,22 @@ public enum QueueCoordinator {
     /// The whole timeline after a tap on queue row `targetIndex` (Android's `jumpToQueueItem`), and
     /// where playback lands in it.
     ///
-    /// Backward or same-row taps seek within the queue as it is. A forward tap keeps history up to
-    /// and including the current entry, so backward navigation still works, and replaces everything
-    /// after it with ``buildJumpQueue(currentTimeline:currentIndex:targetIndex:)``. Nil when
-    /// `targetIndex` is out of range.
+    /// A tap on the playing row restarts it. A tap on a history row plays it again as a fresh play
+    /// (Android 1.10.1's `replayFromHistory`): it moves up to the playhead and the playing track
+    /// drops into history behind it, so everything played after it stays history and the upcoming
+    /// queue is untouched. A plain backward seek would turn that later history back into upcoming
+    /// and play all of it again. A forward tap keeps history up to and including the current
+    /// entry, so backward navigation still works, and replaces everything after it with
+    /// ``buildJumpQueue(currentTimeline:currentIndex:targetIndex:)``. Nil when `targetIndex` is
+    /// out of range.
     public static func jumpPlan(timeline: [Song], currentIndex: Int, targetIndex: Int) -> ContextQueueResult? {
         guard timeline.indices.contains(targetIndex) else { return nil }
+        if targetIndex < currentIndex, currentIndex < timeline.count {
+            var replay = timeline
+            let again = replay.remove(at: targetIndex)
+            replay.insert(again, at: currentIndex)
+            return ContextQueueResult(timeline: replay, startIndex: currentIndex)
+        }
         if targetIndex <= currentIndex {
             return ContextQueueResult(timeline: timeline, startIndex: targetIndex)
         }

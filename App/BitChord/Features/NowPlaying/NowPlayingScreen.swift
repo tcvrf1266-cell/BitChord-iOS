@@ -32,6 +32,13 @@ struct NowPlayingScreen: View {
     /// the rows, the bar under them and the deck that stands down all read one state.
     @State private var lyricsShare = LyricsShareController()
 
+    /// Settings → Cover glow: the strongest colour of the cover (its accent as the dark player
+    /// shows it), or nil for the plain shadow.
+    private var glowColor: Color? {
+        guard settings.artworkGlow else { return nil }
+        return model.tint.palette(for: PlayerArtworkLoader.url(for: player.currentSong), scheme: .dark).accent.color
+    }
+
     var body: some View {
         @Bindable var model = model
         GeometryReader { proxy in
@@ -45,6 +52,7 @@ struct NowPlayingScreen: View {
                     }
                 }
             }
+            .environment(\.artworkGlow, glowColor)
             // The window is claimed above the stage's offset, because SwiftUI resolves a safe area
             // against where a view is drawn. The portrait player takes the insets as values and has
             // no safe area below this line: ignoring one from inside the offset re-laid the player
@@ -54,6 +62,24 @@ struct NowPlayingScreen: View {
             .dockStage()
             .ignoresSafeArea()
         }
+        // The queue's toast ("Radio started", "Added to queue") is drawn above the mini player,
+        // which this cover hides: shown here too, or an action taken from the player's own menus
+        // looked as if it did nothing. The tab bar's copy clears it on the same schedule.
+        .overlay(alignment: .top) {
+            if let notice = player.notice {
+                QueueNoticeView(notice: notice)
+                    .environment(\.colorScheme, .dark)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 6)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: notice.id) {
+                        guard (try? await Task.sleep(for: .seconds(2.5))) != nil,
+                              player.notice?.id == notice.id else { return }
+                        withAnimation(.easeOut(duration: 0.25)) { player.notice = nil }
+                    }
+            }
+        }
+        .animation(.spring(duration: 0.3), value: player.notice?.id)
         .preferredColorScheme(.dark)
         // Capped where the fixed-height strips (caption, lyric line, credits) still hold their text;
         // the sheets presented from here are outside the cap and scale fully.
@@ -110,10 +136,7 @@ struct NowPlayingScreen: View {
             )
         }
         .task {
-            // The route half of the pipeline, for the output caption and sheet, while the player
-            // is up; and the party's badge, which changes about twice a party.
-            let follow = AudioOutputStatus.shared.followAudioSession()
-            defer { follow.cancel() }
+            // The party's badge changes about twice a party; audio route monitoring lives in AppModel.
             while !Task.isCancelled {
                 let state = await app.party.state
                 let badge = PlayerPartyBadge(
@@ -125,7 +148,7 @@ struct NowPlayingScreen: View {
                 try? await Task.sleep(for: .seconds(2))
             }
         }
-        .onChange(of: player.currentSong?.id) {
+        .onChange(of: trackIdentity) {
             model.trackDidChange()
         }
         // Initial too: opened mid-track, the stream already playing is what an upgrade is judged
@@ -184,12 +207,12 @@ struct NowPlayingScreen: View {
                 isPlaying: player.isPlaying
             )
             .presentationDetents([.medium, .large])
-            .presentationBackground(.ultraThinMaterial)
+            .presentationBackground(settings.playerSheetBackground)
             .preferredColorScheme(.dark)
         case .pipeline:
             AudioPipelineSheet(pipeline: AudioPipelineSheet.build(player: player, settings: settings), isPlaying: player.isPlaying)
                 .presentationDetents([.large])
-                .presentationBackground(.ultraThinMaterial)
+                .presentationBackground(settings.playerSheetBackground)
                 .preferredColorScheme(.dark)
         case .songActions:
             if let song = player.currentSong {
@@ -210,9 +233,19 @@ struct NowPlayingScreen: View {
                 LyricsShareSheet(request: request)
                     .id(request.id)
             }
+        case .quality:
+            AudioQualitySheet { model.sheet = .pipeline }
+                .presentationDetents([.medium, .large])
+                .presentationBackground(settings.playerSheetBackground)
+                .preferredColorScheme(.dark)
         case .app(let sheet):
             SheetDestination(sheet: sheet)
         }
+    }
+
+    private var trackIdentity: String {
+        guard let song = player.currentSong else { return "" }
+        return "\(song.id)|\(song.videoId)"
     }
 
     private var meshKey: String {
@@ -220,7 +253,8 @@ struct NowPlayingScreen: View {
     }
 
     private var canvasAllowed: Bool {
-        CanvasPolicy.isAllowed(animatedCanvas: settings.animatedCanvas, canvasOverCellular: settings.canvasOverCellular, network: app.network.status)
+        CanvasPolicy.isAllowed(animatedCanvas: settings.animatedCanvas && !app.extrasHeldForAudio,
+                               canvasOverCellular: settings.canvasOverCellular, network: app.network.status)
     }
 
     private var canvasKey: String {
@@ -426,6 +460,17 @@ private struct PortraitPlayer: View {
 
     @ViewBuilder
     private func backdrop(main: Bool, seam: CGFloat) -> some View {
+        if settings.oledPlayer {
+            // Nero OLED with its player switch: black behind the cover, the lyrics and the queue,
+            // and no mesh or blurred cover to compute or light up.
+            Color.black
+        } else {
+            colourBackdrop(main: main, seam: seam)
+        }
+    }
+
+    @ViewBuilder
+    private func colourBackdrop(main: Bool, seam: CGFloat) -> some View {
         let url = PlayerArtworkLoader.url(for: song)
         ZStack {
             ArtworkMeshBackdropStyle.fallback.color
@@ -440,9 +485,11 @@ private struct PortraitPlayer: View {
                 )
             }
             // The lyrics and the queue have no artwork edge to continue from, so they stand on
-            // one blurred copy of the cover instead. Kept mounted; only its opacity changes.
+            // one blurred copy of the cover instead. Kept mounted; only its opacity changes. The
+            // Simple player theme (Android 1.9.1) stands the main player on it as well.
+            let blurUnderMain = settings.playerTheme == .simple
             PlayerArtworkBlurBackdrop(url: url, palettes: app.palettes)
-                .opacity(main ? 0 : 1)
+                .opacity(main && !blurUnderMain ? 0 : 1)
                 .animation(.easeInOut(duration: 0.36), value: main)
         }
     }

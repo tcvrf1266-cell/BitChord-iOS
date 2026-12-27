@@ -25,6 +25,10 @@ final class WebLoginTests: XCTestCase {
         XCTAssertFalse(YouTubeWebLogin.isReadyForConfirmation(URL(string: "https://accounts.google.com/signin/v2")))
         XCTAssertFalse(YouTubeWebLogin.isReadyForConfirmation(URL(string: "https://www.youtube.com/")))
         XCTAssertFalse(YouTubeWebLogin.isReadyForConfirmation(nil))
+        XCTAssertTrue(YouTubeWebLogin.isReadyForConfirmation(URL(string: "https://music.youtube.com")))
+        XCTAssertTrue(YouTubeWebLogin.isReadyForConfirmation(URL(string: "https://music.youtube.com/?hl=it&authuser=0")))
+        XCTAssertFalse(YouTubeWebLogin.isReadyForConfirmation(URL(string: "https://music.youtube.com.example.org/")))
+        XCTAssertFalse(YouTubeWebLogin.isReadyForConfirmation(URL(string: "https://music.youtube.com@example.org/")))
     }
 
     // MARK: - Confirming

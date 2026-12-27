@@ -14,6 +14,11 @@ final class CacheKeyAndContentTypeTests: XCTestCase {
         XCTAssertEqual(AudioCacheKey.youtube(videoId: "v", rendition: "").rawValue, "v")
         XCTAssertEqual(AudioCacheKey.substitute(videoId: "v", atmosAllowed: true).rawValue, "v#alt")
         XCTAssertEqual(AudioCacheKey.substitute(videoId: "v", atmosAllowed: false).rawValue, "v#alt-noatmos")
+        for atmos in [true, false] {
+            let high = AudioCacheKey.substitute(videoId: "v", atmosAllowed: atmos, lossless: false)
+            XCTAssertEqual(high.rawValue, "v#alt-high", "High's copy never shares an entry with the FLAC")
+            XCTAssertTrue(high.isSubstitute)
+        }
         XCTAssertEqual(AudioCacheKey.source("jiosaavn", track: "abc").rawValue, "jiosaavn|abc")
         XCTAssertEqual(AudioCacheKey.source("addon", track: "t1", rendition: "flac").rawValue, "addon|t1#flac")
     }

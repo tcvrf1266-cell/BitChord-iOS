@@ -136,6 +136,47 @@ struct DetailTrackList {
     }
 }
 
+/// Songs to round out a playlist YouTube offered nothing for (Android 1.11's PlaylistSuggestions),
+/// from the radio of a few of its own tracks.
+enum PlaylistSuggestions {
+    static let limit = 10
+
+    /// The newest track, which says most about where the playlist is going, and two others at random.
+    /// Only tracks YouTube can start a station from, so not a file on the device.
+    static func seeds(from songs: [Song]) -> [String] {
+        var seen = Set<String>()
+        let ids = songs.filter { $0.localUri == nil && BestPart.isYouTubeId($0.videoId) }
+            .map(\.videoId).filter { seen.insert($0).inserted }
+        guard let newest = ids.last else { return [] }
+        return [newest] + ids.dropLast().shuffled().prefix(2)
+    }
+
+    /// The stations taken in turn, leaving out videos and what the playlist already holds,
+    /// by id and by title and artist: a recording is often filed under a second id.
+    static func merge(_ stations: [[Song]], excluding songs: [Song]) -> [Song] {
+        var ids = Set(songs.map(\.videoId))
+        var names = Set(songs.map(recording))
+        var picks: [Song] = []
+        for index in 0..<(stations.map(\.count).max() ?? 0) {
+            for station in stations where index < station.count {
+                let song = station[index]
+                guard !song.isVideo, ids.insert(song.videoId).inserted,
+                      names.insert(recording(song)).inserted else { continue }
+                picks.append(song)
+                if picks.count == limit { return picks }
+            }
+        }
+        return picks
+    }
+
+    /// "Beautiful (feat. Colby O'Donis)" by "Akon, Kardinal" is "beautiful|akon".
+    private static func recording(_ song: Song) -> String {
+        let title = song.title.lowercased()
+        let end = [" (", " ["].compactMap { title.range(of: $0)?.lowerBound }.min() ?? title.endIndex
+        return title[..<end].trimmingCharacters(in: .whitespaces) + "|" + song.primaryArtist.lowercased()
+    }
+}
+
 /// The one notice a batch of adds leaves (MainActivity's `onAdd`): what went in, else that it was
 /// all there already, else that it didn't work.
 enum PlaylistBatchNotice {
@@ -148,22 +189,9 @@ enum PlaylistBatchNotice {
 }
 
 enum DetailText {
-    /// Subtitle words that name what a page *is* rather than who made it.
-    static let kindWords: Set<String> = ["album", "single", "ep", "playlist", "artist", "podcast", "episode", "song", "video"]
-
     /// "3:45" or "1:02:33" as seconds; 0 for anything that isn't a duration.
     static func seconds(_ text: String?) -> Int {
-        guard let text else { return 0 }
-        var parts: [Int] = []
-        for piece in text.split(separator: ":", omittingEmptySubsequences: false) {
-            guard let value = Int(piece.trimmingCharacters(in: .whitespaces)) else { return 0 }
-            parts.append(value)
-        }
-        switch parts.count {
-        case 2: return parts[0] * 60 + parts[1]
-        case 3: return parts[0] * 3600 + parts[1] * 60 + parts[2]
-        default: return 0
-        }
+        DurationText.millis(from: text) / 1_000
     }
 
     /// Splits the one subtitle a browse row hands over — "Album • Travis Scott • 2023", or just
@@ -175,7 +203,8 @@ enum DetailText {
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
         let year = parts.last { $0.count == 4 && $0.allSatisfy(\.isNumber) }
-        let kind = parts.first { kindWords.contains($0.lowercased()) }
+        // On a release only a release word: "Film" may be the artist beside "Album".
+        let kind = parts.first { type == .album && RowKind(word: $0)?.isRelease == true } ?? parts.first { RowKind(word: $0) != nil }
         let credit = parts.filter { $0 != year && $0 != kind }.joined(separator: ", ")
         let meta = [kind ?? label(of: type), year, trackCount > 0 ? L10n.trackCountPlural(trackCount) : nil, playtime]
             .compactMap { $0 }
@@ -237,7 +266,7 @@ enum DetailText {
 extension HomeShelf {
     /// Moves whichever of this shelf's cards are pinned to the front, in pin order, leaving
     /// everything else in its order behind them (LibraryScreen.kt's `pinnedFirst`). A no-op on any
-    /// shelf with no pinned card: pins only ever hold playlist browse ids.
+    /// shelf with no pinned card: pins hold the browse ids of playlists, albums and artists.
     func pinnedFirst(_ pinned: [String]) -> HomeShelf {
         guard !pinned.isEmpty else { return self }
         var byId: [String: ShelfItem] = [:]
@@ -272,6 +301,19 @@ extension HomeShelf {
                 let order = lhs.element.title.caseInsensitiveCompare(rhs.element.title)
                 return order == .orderedSame ? lhs.offset < rhs.offset : order == .orderedDescending
             }.map(\.element)
+        }
+        return copy
+    }
+
+    /// The cards a search finds: every word typed is in the title or the subtitle, whatever the case
+    /// or the accents (Android 1.12's Library search). An empty search is the whole shelf.
+    func matching(_ query: String) -> HomeShelf {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return self }
+        var copy = self
+        copy.items = items.filter { item in
+            let text = item.title + " " + item.subtitle
+            return words.allSatisfy { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
         }
         return copy
     }

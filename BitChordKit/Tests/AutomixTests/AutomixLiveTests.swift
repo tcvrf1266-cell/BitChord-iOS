@@ -30,7 +30,7 @@ final class AutomixLiveTests: XCTestCase {
 
     func testLiveSongsAreAnalysedWithBothModelsAndPlanIntoEachOther() async throws {
         let store = AutomixAnalysisStore(directory: directory.appendingPathComponent("store"))
-        let analyzer = TrackAnalyzer(store: store, budget: { .performance })
+        let analyzer = TrackAnalyzer(store: store, budget: { .fixed(.performance) })
         var analyses: [TrackAnalysis] = []
         for song in Self.songs {
             let file = try await download(song.url)

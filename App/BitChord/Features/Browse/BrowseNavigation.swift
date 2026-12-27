@@ -29,13 +29,13 @@ struct BrowseNavigator {
         }
     }
 
-    /// Holding a card: the track menu for a song, the album / playlist menu for a collection,
-    /// nothing for an artist.
+    /// Holding a card: the track menu for a song, the album / playlist menu for a collection, and
+    /// for an artist the short menu that opens or pins it.
     func openCardMenu(_ item: ShelfItem) {
         if let song = item.shelfSong {
             Haptics.shared.play(.tap)
             router.present(.songActions(song))
-        } else if let page = item.shelfBrowseItem, page.type != .artist {
+        } else if let page = item.shelfBrowseItem {
             Haptics.shared.play(.tap)
             router.present(.browseActions(page))
         }

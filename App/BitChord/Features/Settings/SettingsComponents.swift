@@ -51,7 +51,53 @@ struct SettingsBadge: View {
     }
 }
 
-/// Title (with an optional badge) over an optional subtitle.
+/// What a Settings row's ⓘ says: a line for everyone and a fuller explanation for someone new to
+/// the app. Handed down the environment by the Settings page, so the shared row views draw the ⓘ
+/// without every call site passing it (and rows on other pages, which have none, draw nothing).
+struct SettingsInfo: Equatable, Sendable {
+    let summary: String
+    var details: String?
+    /// When to keep it on or off: the app's recommendation, shown last and set apart.
+    var tip: String?
+}
+
+private struct SettingsInfoKey: EnvironmentKey {
+    static let defaultValue: SettingsInfo? = nil
+}
+
+extension EnvironmentValues {
+    var settingsInfo: SettingsInfo? {
+        get { self[SettingsInfoKey.self] }
+        set { self[SettingsInfoKey.self] = newValue }
+    }
+}
+
+/// The ⓘ at the end of a row's text, when the row has an explanation. Nothing otherwise.
+struct SettingsInfoAccessory: View {
+    let title: String
+    /// The row's description, moved off the row into the sheet.
+    var brief: String?
+    @Environment(\.settingsInfo) private var info
+
+    var body: some View {
+        if let info {
+            InfoButton(title: title, summary: info.summary, details: info.details, brief: brief, tip: info.tip)
+                .font(.subheadline)
+        }
+    }
+}
+
+extension SettingsInfo {
+    /// Whether a row's subtitle is a description of the setting (which the ⓘ sheet now carries)
+    /// rather than its state ("Connected", "Gemini", "Off"), which stays on the row. Descriptions
+    /// are sentences; states are a word or two.
+    static func isDescription(_ subtitle: String?) -> Bool {
+        guard let subtitle else { return false }
+        return subtitle.split(whereSeparator: \.isWhitespace).count >= 4
+    }
+}
+
+/// Title (with an optional badge) over an optional subtitle, and the row's ⓘ after them.
 struct SettingsRowText: View {
     let title: String
     var subtitle: String?
@@ -61,41 +107,64 @@ struct SettingsRowText: View {
     /// the title to an ellipsis beside it.
     var stackedValue: String?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.settingsInfo) private var info
 
     var body: some View {
-        // Android's one-line titles and five-line subtitles, relaxed at accessibility sizes,
-        // where a single line holds a word or two and truncation would hide what the row is.
+        // A row with an ⓘ carries its title only: the description is the first thing its sheet
+        // says, with the fuller explanation under it.
+        let moved = info != nil && SettingsInfo.isDescription(subtitle)
+        let subtitle = moved ? nil : self.subtitle
+        // Titles and subtitles wrap rather than end in an ellipsis: translations run longer than
+        // the English (Italian especially), and a cut-off line hides what the switch does.
         let large = typeSize.isAccessibilitySize
-        VStack(alignment: .leading, spacing: 2) {
-            if large {
-                Text(title)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let badge { SettingsBadge(text: badge) }
-            } else {
-                HStack(spacing: 8) {
+        HStack(alignment: .center, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
+                if large {
                     Text(title)
                         .font(.body)
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let badge { SettingsBadge(text: badge) }
+                } else if let badge {
+                    // Beside the title when both fit on one line; under it otherwise. Squeezed into
+                    // the same line, a long badge broke the title mid-word ("Spa-tial audio").
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(title)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                                .fixedSize()
+                            SettingsBadge(text: badge)
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(title)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            SettingsBadge(text: badge)
+                        }
+                    }
+                } else {
+                    Text(title)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(subtitleColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let stackedValue {
+                    Text(stackedValue)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if let subtitle {
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(subtitleColor)
-                    .lineLimit(large ? nil : 5)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let stackedValue {
-                Text(stackedValue)
-                    .foregroundStyle(.secondary)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            SettingsInfoAccessory(title: title, brief: moved ? self.subtitle : nil)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         // List separators start where the text does, not under the glyph (as on iOS and Android).
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }
@@ -127,9 +196,11 @@ struct SettingsRow<Trailing: View>: View {
                 trailing()
             } else if value != nil || action != nil {
                 if let value, !stacked {
+                    // The value keeps its width; the title beside it wraps instead.
                     Text(value)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .fixedSize()
                         .padding(.trailing, 4)
                 }
                 SettingsChevron()
@@ -375,6 +446,7 @@ struct SettingsChoiceSheet<Value: Hashable>: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .oledSheetBackground()
     }
 }
 
@@ -403,6 +475,8 @@ struct SettingsGroup<Content: View>: View {
             // Android's row padding: 16 either side, 12 above and below a 28 pt line (52 pt rows).
             content()
                 .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+                // Nero OLED: black rows instead of the grouped list's dark grey cards.
+                .oledRowBackground()
         } header: {
             Group {
                 if let header {
@@ -436,6 +510,10 @@ extension View {
         listStyle(.insetGrouped)
             .listSectionSpacing(0)
             .environment(\.defaultMinListRowHeight, 0)
+            // The last rows scroll clear of the mini player and the tab bar, as every list page's
+            // do (K007-K/BitChord 727c5a4): the inset the tab stack hangs below never reached here.
+            .collectionsListBottomInset()
+            .oledPageBackground()
     }
 }
 

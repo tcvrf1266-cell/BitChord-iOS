@@ -85,6 +85,40 @@ enum FragmentedMP4Durations {
         return YouTubeMP4InitSegment.patchDurations(in: &data)
     }
 
+    // MARK: Fragments
+
+    /// Where each fragment starts, read off the `sidx` that follows the init segment. Empty while
+    /// `data` (from file offset 0) doesn't hold all of it, and for a file without a plain one.
+    static func fragmentStarts(in data: Data) -> [Int64] {
+        guard isFragmented(data), case .initSegment(let end) = scan(data) else { return [] }
+        let bytes = BoxBytes(data)
+        var offset = end
+        while let box = header(in: bytes, at: offset), skippable.contains(box.type) { offset = box.end }
+        guard let sidx = header(in: bytes, at: offset), sidx.type == "sidx", sidx.end <= bytes.count,
+              sidx.bodyStart + 24 <= sidx.end else { return [] }
+        // version/flags, reference_ID, timescale, then the earliest time and the first offset in
+        // the version's width, then two reserved bytes and the count.
+        let wide = bytes.byte(at: sidx.bodyStart) != 0
+        var at = sidx.bodyStart + 12 + (wide ? 8 : 4)
+        guard at + (wide ? 8 : 4) + 4 <= sidx.end else { return [] }
+        let firstOffset = wide ? bytes.uint64(at: at) : UInt64(bytes.uint32(at: at))
+        guard firstOffset <= UInt64(Int32.max) else { return [] }
+        at += wide ? 8 : 4
+        let count = Int(bytes.uint32(at: at) & 0xFFFF)
+        at += 4
+        guard at + 12 * count <= sidx.end else { return [] }
+        var position = Int64(sidx.end) + Int64(firstOffset)
+        var starts: [Int64] = []
+        for index in 0..<count {
+            let reference = bytes.uint32(at: at + 12 * index)
+            // The top bit marks a reference to another index rather than to a fragment.
+            guard reference & 0x8000_0000 == 0 else { return [] }
+            starts.append(position)
+            position += Int64(reference)
+        }
+        return starts
+    }
+
     // MARK: Boxes
 
     private static let skippable: Set<String> = ["free", "skip", "wide", "pdin", "uuid"]

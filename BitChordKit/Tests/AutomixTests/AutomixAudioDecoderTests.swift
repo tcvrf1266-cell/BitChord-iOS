@@ -22,6 +22,28 @@ final class AutomixAudioDecoderTests: XCTestCase {
         return url
     }
 
+    func testReservesOnlyForABoundedPlausibleRange() {
+        // A second over the range, for priming and the last buffer running past the end.
+        XCTAssertEqual(AutomixAudioDecoder.framesToReserve(start: 0, end: 10, sampleRate: 100), 1_100)
+        XCTAssertEqual(AutomixAudioDecoder.framesToReserve(start: -5, end: 10, sampleRate: 100), 1_100)
+        XCTAssertEqual(AutomixAudioDecoder.framesToReserve(start: 30, end: 75, sampleRate: 1_000), 46_000)
+        // Open-ended, empty, backwards, rateless or absurdly long: nothing reserved.
+        XCTAssertEqual(AutomixAudioDecoder.framesToReserve(start: 0, end: .infinity, sampleRate: 44_100), 0)
+        XCTAssertEqual(AutomixAudioDecoder.framesToReserve(start: 5, end: 5, sampleRate: 44_100), 0)
+        XCTAssertEqual(AutomixAudioDecoder.framesToReserve(start: 10, end: 5, sampleRate: 44_100), 0)
+        XCTAssertEqual(AutomixAudioDecoder.framesToReserve(start: 0, end: 10, sampleRate: 0), 0)
+        XCTAssertEqual(AutomixAudioDecoder.framesToReserve(start: 0, end: 3 * 3_600, sampleRate: 44_100), 0)
+    }
+
+    func testABoundedDecodeStillReadsEveryFrame() async throws {
+        let url = try stereoTones(extension: "caf")
+        let sink = AutomixAudioDecoder.MonoSink()
+        let format = await AutomixAudioDecoder.decode(url, from: 0, to: 4, into: sink, abort: { false })
+        XCTAssertNotNil(format)
+        XCTAssertEqual(sink.samples.count, 176_400)
+        XCTAssertGreaterThanOrEqual(sink.samples.capacity, AutomixAudioDecoder.framesToReserve(start: 0, end: 4, sampleRate: 44_100))
+    }
+
     func testStereoDecodeKeepsTheChannelsApart() async throws {
         let url = try stereoTones(extension: "caf")
         let pcm = try await XCTUnwrapAsync(await AutomixAudioDecoder.decodeStereo(url))
@@ -70,6 +92,46 @@ final class AutomixAudioDecoderTests: XCTestCase {
         XCTAssertEqual(pcm.startSeconds, 1.5, accuracy: 0.05)
         XCTAssertEqual(pcm.startSeconds + pcm.durationSeconds, 2.5, accuracy: 0.05)
         XCTAssertEqual(SyntheticAudio.estimatedFrequency(pcm.left[2205..<22050], sampleRate: pcm.sampleRate), 440, accuracy: 5)
+    }
+
+    /// A FLAC's bit rate follows the music, and many streamed ones carry no seek table. A region from
+    /// the middle has to be the audio that is really there: read off a place estimated from the
+    /// average bit rate, it was other music under the right time, so a quality upgrade was lined up
+    /// up to 1.6 s off and seconds of the song were heard twice.
+    func testARegionFromTheMiddleOfAFLACIsTheAudioThatIsThere() async throws {
+        let rate = 44_100.0
+        var random = SyntheticAudio.Random(seed: 7)
+        // Loud and quiet stretches of noise: every moment is recognisable, and the bit rate varies.
+        let samples = (0..<Int(40 * rate)).map { index -> Float in
+            (random.float() * 2 - 1) * ((index / 150_000) % 2 == 0 ? 0.4 : 0.004)
+        }
+        let url = directory.appendingPathComponent("stretch.flac")
+        try SyntheticAudio.write(mono: samples, sampleRate: rate, to: url)
+        try Self.keepOnlyStreamInfo(url)
+
+        for start in [1.5, 5.3, 12.9, 27.7] {
+            let pcm = try await XCTUnwrapAsync(await AutomixAudioDecoder.decodeMono(url, from: start, to: start + 1))
+            XCTAssertEqual(pcm.startSeconds, start, accuracy: 0.2)
+            let first = Int((pcm.startSeconds * rate).rounded())
+            let expected = samples[first..<(first + 20_000)]
+            let furthest = zip(pcm.samples, expected).map { abs($0 - $1) }.max() ?? 1
+            XCTAssertLessThan(furthest, 0.001, "from \(start) s it is other audio than the file has there")
+        }
+    }
+
+    /// Drops every metadata block but STREAMINFO, the seek table with them.
+    private static func keepOnlyStreamInfo(_ url: URL) throws {
+        let data = [UInt8](try Data(contentsOf: url))
+        var at = 4
+        while true {
+            let isLast = data[at] & 0x80 != 0
+            at += 4 + Int(data[at + 1]) << 16 + Int(data[at + 2]) << 8 + Int(data[at + 3])
+            if isLast { break }
+        }
+        var out = Array(data[0..<42])
+        out[4] = 0x80
+        out += data[at...]
+        try Data(out).write(to: url)
     }
 
     func testRegionPastTheEndOrInvertedDecodesNothing() async throws {

@@ -64,10 +64,10 @@ public enum LyricsSource: String, Codable, Hashable, Sendable, CaseIterable, Ide
         case .simpMusic: return "Matched on the video, so never the wrong edit"
         case .unison: return "Contributed by listeners, so it has what nobody licensed"
         case .youtubeTranscript: return "Timed captions matched to the exact playing video"
-        case .youtubeMusic: return "Plain lyrics from the playing video's Lyrics tab"
+        case .youtubeMusic: return "Timed lyrics from the playing video's Lyrics tab"
         case .megalobiz: return "Community-made, whole-line LRC"
         case .kuGou: return "Whole lines, strong outside the English catalogue"
-        case .lrcLib: return "Whole lines only, and always up"
+        case .lrcLib: return "Word timings where published, else whole lines; always up"
         case .musixmatch: return "Whole lines, from the biggest lyrics database there is"
         case .genius: return "Plain text fallback, massive web catalogue"
         }
@@ -77,9 +77,9 @@ public enum LyricsSource: String, Codable, Hashable, Sendable, CaseIterable, Ide
     public var wordSynced: Bool {
         switch self {
         case .biniLyrics, .betterLyrics, .betterLyricsPortato, .paxSenix, .paxSenixMusixmatch,
-             .lyricsPlus, .simpMusic, .unison:
+             .lyricsPlus, .simpMusic, .unison, .lrcLib:
             return true
-        case .paxSenixSpotify, .youtubeTranscript, .youtubeMusic, .megalobiz, .kuGou, .lrcLib,
+        case .paxSenixSpotify, .youtubeTranscript, .youtubeMusic, .megalobiz, .kuGou,
              .musixmatch, .genius:
             return false
         }
@@ -90,4 +90,13 @@ public enum LyricsSource: String, Codable, Hashable, Sendable, CaseIterable, Ide
     public static let legacySources: Set<LyricsSource> = [
         .lyricsPlus, .paxSenix, .betterLyrics, .simpMusic, .kuGou, .lrcLib, .musixmatch, .genius,
     ]
+
+    /// Removed in Android 1.10.1 after a legal notice from Musixmatch: never offered, never asked.
+    /// The cases stay only so settings saved by an older build still decode.
+    public static let withdrawn: Set<LyricsSource> = [.paxSenix, .paxSenixSpotify, .paxSenixMusixmatch, .musixmatch]
+
+    public var isWithdrawn: Bool { Self.withdrawn.contains(self) }
+
+    /// Every source still offered, in declaration order.
+    public static var offered: [LyricsSource] { allCases.filter { !$0.isWithdrawn } }
 }

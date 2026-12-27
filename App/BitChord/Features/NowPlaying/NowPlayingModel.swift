@@ -12,7 +12,7 @@ import Theming
 /// attached under the full-screen player and can't show over it, so one the app asks for while the
 /// player is up (the song menu's "Add to playlist" and "Lyrics offset") is shown here as `.app`.
 enum NowPlayingSheet: Identifiable, Hashable {
-    case output, pipeline, songActions, lyricsProvider, lyricsShare
+    case output, pipeline, songActions, lyricsProvider, lyricsShare, quality
     case app(AppSheet)
 
     var id: String {
@@ -22,6 +22,7 @@ enum NowPlayingSheet: Identifiable, Hashable {
         case .songActions: return "songActions"
         case .lyricsProvider: return "lyricsProvider"
         case .lyricsShare: return "lyricsShare"
+        case .quality: return "quality"
         case .app(let sheet): return "app.\(sheet.id)"
         }
     }
@@ -34,6 +35,7 @@ enum NowPlayingSheet: Identifiable, Hashable {
         case "songActions": self = .songActions
         case "lyricsProvider": self = .lyricsProvider
         case "lyricsShare": self = .lyricsShare
+        case "quality": self = .quality
         default: return nil
         }
     }
@@ -117,6 +119,8 @@ final class NowPlayingModel {
 
     func setLyricsControls(open: Bool) {
         guard panes.lyricsOpen, panes.lyricsControlsOpen != open else { return }
+        // Settings → Keep controls with lyrics: nothing puts the deck away.
+        guard open || !AppSettings.shared.keepLyricsControls else { return }
         // VoiceOver reaches none of the ways back (a scroll's travel, the lower-half tap), so under
         // it the deck stays where the transport can be reached, however the hide was asked for.
         guard open || !UIAccessibility.isVoiceOverRunning else { return }
@@ -143,6 +147,7 @@ final class NowPlayingModel {
 
     private var lyricsControlsCanIdle: Bool {
         panes.lyricsOpen && panes.lyricsControlsOpen && !scrub.scrubbing && !volumeDragging
+            && !AppSettings.shared.keepLyricsControls
     }
 
     var showsRevertCue: Bool {

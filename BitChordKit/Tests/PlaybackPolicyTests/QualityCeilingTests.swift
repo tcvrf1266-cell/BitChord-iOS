@@ -46,7 +46,8 @@ final class QualityCeilingTests: XCTestCase {
             XCTAssertEqual(ceiling.currentRequest.tier, tier, "\(quality)")
         }
         ceiling.setCeilings(wifi: .high, cellular: .lossless)
-        XCTAssertFalse(ceiling.currentRequest.permits(.addon), "High skips the slow lossless sources")
+        XCTAssertTrue(ceiling.currentRequest.permits(.addon), "High chosen asks the addons for their compressed copy")
+        XCTAssertFalse(ceiling.currentRequest.wantsLossless)
         XCTAssertTrue(ceiling.currentRequest.permits(.jioSaavn))
     }
 

@@ -22,6 +22,12 @@ extension SongVersionMatching {
     public func bestOfficialAudio(forVideo song: Song, among candidates: [Song]) -> Song? { nil }
 }
 
+/// One artist a track credits, and the page of theirs it links to.
+public struct ArtistLink: Hashable, Sendable {
+    public var browseId: String
+    public var name: String
+}
+
 /// The YouTube Music API as the app uses it: feeds, search, pages, library and account writes.
 ///
 /// Android returned `Result<T>` from every call so the UI could show a real error; here calls are
@@ -196,6 +202,32 @@ public final class YTMusicRepository: Sendable {
         return shelves
     }
 
+    /// The shelves of a mood category the app names itself, for a caller that picks among them by
+    /// title: asked in English whatever the app's language. YouTube renames a category's `params` now
+    /// and then (Sad's and Romance's by December 2026, the old ones answering 404), so `name`, its
+    /// English title on the Moods & genres page, finds it again.
+    public func moodGenreShelves(named name: String, params: String) async throws -> [HomeShelf] {
+        let category = "FEmusic_moods_and_genres_category"
+        let key = "en:\(name)"
+        if let cached = await caches.moodGenre(key) { return cached }
+        let shelves = try await call("mood:\(name)") { () async throws -> [HomeShelf] in
+            do {
+                let shelves = InnerTubeParser.parseHome(try await self.client.browse(category, params: params, language: "en"))
+                if !shelves.isEmpty { return shelves }
+            } catch InnerTubeError.httpStatus(let status, _) where status == 400 || status == 404 {
+                // Asked for under its new id below.
+            }
+            let sections = InnerTubeParser.parseMoodAndGenres(try await self.client.browse("FEmusic_moods_and_genres", language: "en"))
+            guard let found = sections.flatMap(\.items).first(where: { $0.title.caseInsensitiveCompare(name) == .orderedSame }) else {
+                throw InnerTubeError.missingData("YouTube Music lists no \(name) category")
+            }
+            DebugLog.w(Self.log, "mood \(name): \(params) no longer answers, its id is \(found.params ?? "none") now")
+            return InnerTubeParser.parseHome(try await self.client.browse(found.browseId, params: found.params, language: "en"))
+        }
+        if !shelves.isEmpty { await caches.storeMoodGenre(shelves, for: key) }
+        return shelves
+    }
+
     /// A category card borrows the first real cover from the playlists it opens.
     public func moodGenreArtwork(browseId: String, params: String?) async throws -> String? {
         try await moodGenreShelves(browseId: browseId, params: params)
@@ -215,6 +247,13 @@ public final class YTMusicRepository: Sendable {
         }
     }
 
+    /// The songs that match a spoken request, best first, with how often each was played.
+    public func songMatches(query: String) async throws -> [SongMatch] {
+        try await call("search:\(SearchFilter.songs.rawValue)") {
+            InnerTubeParser.parseSongMatches(try await self.client.search(query, params: SearchFilter.songs.params))
+        }
+    }
+
     /// The next page of a search, only when the result list needs it.
     public func searchContinuation(token: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
         try await call("search:continuation") {
@@ -225,6 +264,100 @@ public final class YTMusicRepository: Sendable {
         }
     }
 
+    /// The search screen's first page: ``searchPage(query:filter:)``, except that the mixed All page
+    /// keeps the music videos YouTube Music lists there, for the screen to show under their own
+    /// heading. Everything else that searches is looking for a song, and keeps the music-only page.
+    ///
+    /// The Videos filter also asks youtube.com, whose search covers every upload where YouTube
+    /// Music's covers the music ones: see ``mergedVideoRows(music:youTube:query:)``.
+    public func searchScreenPage(query: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
+        guard filter == .videos else {
+            return try await call("search:\(filter.rawValue)") {
+                Self.deduplicated(InnerTubeParser.parseSearchPage(
+                    try await self.client.search(query, params: filter.params),
+                    videos: Self.screenVideoRows(filter)
+                ))
+            }
+        }
+        async let youTube = youTubeVideos(query: query)
+        let music: InnerTubeParser.SearchPage
+        do {
+            music = try await call("search:\(filter.rawValue)") {
+                Self.deduplicated(InnerTubeParser.parseSearchPage(
+                    try await self.client.search(query, params: filter.params),
+                    videos: Self.screenVideoRows(filter)
+                ))
+            }
+        } catch {
+            // YouTube Music failing leaves youtube.com's answer, if it has one.
+            let rows = await youTube
+            if rows.isEmpty { throw error }
+            return InnerTubeParser.SearchPage(rows: rows.map { .track($0) }, continuation: nil)
+        }
+        let rows = Self.mergedVideoRows(music: music.rows, youTube: await youTube, query: query)
+        return InnerTubeParser.SearchPage(rows: rows, continuation: music.continuation)
+    }
+
+    /// youtube.com's videos for `query`; empty when that search fails, which is never worth more
+    /// than YouTube Music's own answer.
+    private func youTubeVideos(query: String) async -> [Song] {
+        do {
+            let songs = InnerTubeParser.parseYouTubeVideoSearch(try await client.searchYouTubeVideos(query))
+            DebugLog.d(Self.log, "search:youtube ok (\(songs.count) videos)")
+            return songs
+        } catch {
+            if !(error is CancellationError) { DebugLog.w(Self.log, "search:youtube failed: \(error.localizedDescription)") }
+            return []
+        }
+    }
+
+    /// The Videos tab's first page: YouTube Music's videos and youtube.com's, each video once.
+    ///
+    /// A row whose title and channel carry every word of the query leads, from either source (the
+    /// video the listener typed the name of); within each rank YouTube Music's own order comes
+    /// first, then youtube.com's.
+    static func mergedVideoRows(music: [SearchResult], youTube: [Song], query: String) -> [SearchResult] {
+        var seen = Set(music.map(identityKey))
+        let extra: [SearchResult] = youTube.compactMap { song in
+            seen.insert("v:\(song.videoId)").inserted ? .track(song) : nil
+        }
+        let words = searchWords(query)
+        guard !words.isEmpty else { return music + extra }
+        func carriesQuery(_ result: SearchResult) -> Bool {
+            guard case .track(let song) = result else { return false }
+            let text = Set(searchWords("\(song.title) \(song.artist)"))
+            return words.allSatisfy(text.contains)
+        }
+        let all = music + extra
+        return all.filter(carriesQuery) + all.filter { !carriesQuery($0) }
+    }
+
+    /// Lowercased, accent-free words of `text`, for the match above.
+    private static func searchWords(_ text: String) -> [String] {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .split { !$0.isLetter && !$0.isNumber }
+            .map(String.init)
+    }
+
+    /// The next page of the search screen's results.
+    public func searchScreenContinuation(token: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage {
+        try await call("search:continuation") {
+            Self.deduplicated(InnerTubeParser.parseSearchPage(
+                try await self.client.searchContinuation(token),
+                videos: Self.screenVideoRows(filter)
+            ))
+        }
+    }
+
+    /// Which videos the search screen shows under `filter`.
+    static func screenVideoRows(_ filter: SearchFilter) -> InnerTubeParser.SearchVideoRows {
+        switch filter {
+        case .videos: return .only
+        case .all: return .alongside
+        case .songs, .albums, .artists, .playlists, .library: return .excluded
+        }
+    }
+
     /// The first, most relevant page only — for callers that need candidates rather than a
     /// scrolling result screen (autoplay fallbacks, version matching).
     public func search(query: String, filter: SearchFilter) async throws -> [SearchResult] {
@@ -232,10 +365,11 @@ public final class YTMusicRepository: Sendable {
     }
 
     /// What YouTube Music would suggest completing `input` to. Unfiltered on purpose: a suggestion
-    /// is a query, and which tab it runs against is the user's to pick afterwards.
-    public func searchSuggestions(input: String) async throws -> [String] {
+    /// is a query, and which tab it runs against is the user's to pick afterwards. The songs, artists
+    /// and albums it lists beside the completions come along.
+    public func searchSuggestions(input: String) async throws -> InnerTubeParser.SearchSuggestions {
         try await call("suggest") {
-            InnerTubeParser.parseSearchSuggestions(try await self.client.searchSuggestions(input))
+            InnerTubeParser.parseSearchSuggestionPage(try await self.client.searchSuggestions(input))
         }
     }
 
@@ -243,9 +377,14 @@ public final class YTMusicRepository: Sendable {
     /// the text completions. Deliberately unauthenticated (see
     /// ``InnerTubeClient/searchTypeahead(_:)``); confirmed searches go through
     /// ``searchPage(query:filter:)`` and are recorded properly.
+    ///
+    /// Music only, except a video YouTube Music puts before everything else: an upload with no
+    /// catalogue release was otherwise findable only by submitting the search.
     public func searchTypeahead(input: String) async throws -> InnerTubeParser.SearchPage {
         try await call("typeahead") {
-            Self.deduplicated(InnerTubeParser.parseSearchPage(try await self.client.searchTypeahead(input), includeVideos: false))
+            let page = Self.deduplicated(InnerTubeParser.parseSearchPage(try await self.client.searchTypeahead(input), videos: .alongside))
+            let rows = page.rows.enumerated().filter { index, row in index == 0 || row.song?.isVideo != true }.map(\.element)
+            return InnerTubeParser.SearchPage(rows: rows, continuation: page.continuation)
         }
     }
 
@@ -374,6 +513,9 @@ public final class YTMusicRepository: Sendable {
     ]
     /// A runaway feed can't hold a background load open forever.
     public static let maxPages = 10
+    /// The private playlist settings sync keeps its copy in (the app's own bookkeeping): left out of
+    /// every playlist list the app shows.
+    public static let settingsSyncPlaylistTitle = "BitChord · settings sync"
 
     /// The whole library in one shot — requires a signed-in session.
     ///
@@ -392,7 +534,8 @@ public final class YTMusicRepository: Sendable {
             let shelves = await withTaskGroup(of: (Int, HomeShelf).self) { group -> [HomeShelf] in
                 for (index, feed) in Self.libraryFeeds.enumerated() {
                     group.addTask {
-                        (index, HomeShelf(title: feed.title, items: (try? await self.itemsPaged(feed.browseId)) ?? []))
+                        let items = (try? await self.itemsPaged(feed.browseId)) ?? []
+                        return (index, HomeShelf(title: feed.title, items: items.filter { $0.title != Self.settingsSyncPlaylistTitle }))
                     }
                 }
                 var collected: [(Int, HomeShelf)] = []
@@ -451,6 +594,18 @@ public final class YTMusicRepository: Sendable {
     public func userPlaylists() async throws -> [UserPlaylist] {
         try await call("playlists") {
             InnerTubeParser.parseUserPlaylists(try await self.itemsPaged(Self.libraryPlaylistsBrowseId))
+                .filter { $0.title != Self.settingsSyncPlaylistTitle }
+        }
+    }
+
+    /// The id (without `VL`) of the account's playlist titled `title`, looked for through every
+    /// page of the library, or nil when there is none.
+    public func playlistId(titled title: String) async throws -> String? {
+        try await call("playlist:find") {
+            guard let browseId = try await self.itemsPaged(Self.libraryPlaylistsBrowseId).first(where: { $0.title == title })?.browseId else {
+                return nil
+            }
+            return browseId.hasPrefix("VL") ? String(browseId.dropFirst(2)) : browseId
         }
     }
 
@@ -458,6 +613,39 @@ public final class YTMusicRepository: Sendable {
     public func libraryPlaylists() async throws -> [ShelfItem] {
         try await call("libraryPlaylists") {
             InnerTubeParser.parseLibraryItems(try await self.client.browse(Self.libraryPlaylistsBrowseId))
+                .filter { $0.title != Self.settingsSyncPlaylistTitle }
+        }
+    }
+
+    /// A "Mixed for you" card and its English title, which says what kind of mix it is whatever
+    /// language the card is shown in (Android 1.10's KeyedMix).
+    public struct KeyedMix: Hashable, Sendable {
+        public var item: ShelfItem
+        public var englishTitle: String
+
+        public init(item: ShelfItem, englishTitle: String) {
+            self.item = item
+            self.englishTitle = englishTitle
+        }
+    }
+
+    /// The signed-in "Mixed for you" cards (My Mixes, Supermix, the mood mixes), each beside its
+    /// English title (YtMusicRepository.kt's `mixedForYouKeyed`). The page is read a second time in
+    /// English when the app is in another language, matched up by playlist id; if that read fails,
+    /// a card's own title stands in. Signed out there are none.
+    public func mixedForYou() async throws -> [KeyedMix] {
+        try await call("mixedForYou") {
+            guard await self.client.isSignedIn else { return [] }
+            let browseId = "FEmusic_mixed_for_you"
+            let inEnglish = await self.client.currentLanguage.hasPrefix("en")
+            async let shownPage = self.client.browse(browseId)
+            async let englishPage: InnerTubeJSON? = inEnglish ? nil : try? await self.client.browse(browseId, language: "en")
+            let items = InnerTubeParser.parseLibraryItems(try await shownPage)
+            var englishTitles: [String: String] = [:]
+            if let page = await englishPage {
+                for item in InnerTubeParser.parseLibraryItems(page) { englishTitles[item.browseId ?? item.title] = item.title }
+            }
+            return items.map { KeyedMix(item: $0, englishTitle: englishTitles[$0.browseId ?? $0.title] ?? $0.title) }
         }
     }
 
@@ -537,8 +725,15 @@ public final class YTMusicRepository: Sendable {
 
     /// The page ``SongPage/continuation`` points at.
     public func moreSongs(token: String) async throws -> SongPage {
-        try await call("browse:more") { Self.page(of: try await self.client.browseContinuation(token)) }
+        try await call("browse:more") {
+            Self.page(of: try await self.client.browseContinuation(token), show: Self.showByToken.show(for: token))
+        }
     }
+
+    /// The podcast each continuation token pages through (Android 1.10's `showByToken`). Kept here
+    /// rather than handed back with the token, because a token goes on to places that know nothing
+    /// about podcasts, and each of them only ever calls ``moreSongs(token:)`` with it.
+    static let showByToken = PodcastShowTokens()
 
     /// Whether `browseId` is a playlist the account made — asked on its own by whatever needs it
     /// without a page open (holding a playlist card offers Rename and Delete, and the card itself
@@ -547,7 +742,8 @@ public final class YTMusicRepository: Sendable {
         try await call("owner:\(browseId)") { InnerTubeParser.parsePlaylistOwned(try await self.client.browse(browseId)) }
     }
 
-    static func page(of response: InnerTubeJSON) -> SongPage {
+    /// `show` is the podcast a continuation `response` pages through, if any.
+    static func page(of response: InnerTubeJSON, show: String? = nil) -> SongPage {
         let library = InnerTubeParser.parseLibraryState(response)
         let header = InnerTubeParser.parseBrowseHeader(response)
         // A playlist page is scoped to its own shelf so its suggestions never read as songs the user
@@ -556,11 +752,14 @@ public final class YTMusicRepository: Sendable {
         if let shelf = InnerTubeParser.parsePlaylistShelf(response) {
             return SongPage(songs: shelf.songs, continuation: shelf.continuation, suggested: shelf.suggested, library: library, header: header)
         }
+        let podcast = InnerTubeParser.podcastShow(response) ?? show
+        let continuation = InnerTubeParser.continuationToken(response)
+        if let podcast, let continuation { showByToken.remember(podcast, for: continuation) }
         return SongPage(
             // One response can name the same track twice — an album page with a "you might also
             // like" shelf, say.
-            songs: InnerTubeParser.collectSongsDeep(response).distinct(by: \.videoId),
-            continuation: InnerTubeParser.continuationToken(response),
+            songs: InnerTubeParser.collectSongsDeep(response, show: podcast).distinct(by: \.videoId),
+            continuation: continuation,
             library: library,
             header: header,
             description: InnerTubeParser.parseDescription(response)
@@ -589,11 +788,13 @@ public final class YTMusicRepository: Sendable {
             response = try await client.browse("VL\(playlistId.removingPrefix("VL"))")
         }
         var page = 1
+        // Named by the first page alone; see InnerTubeParser.podcastShow.
+        let show = InnerTubeParser.podcastShow(response)
         while true {
             // Same shelf-scoping as page(of:): a playlist (Liked Music and the library songs feed
             // included) is read from its own shelf so a trailing suggestions shelf never joins in.
             let shelf = InnerTubeParser.parsePlaylistShelf(response)
-            for song in shelf?.songs ?? InnerTubeParser.collectSongsDeep(response) {
+            for song in shelf?.songs ?? InnerTubeParser.collectSongsDeep(response, show: show) {
                 if byId.updateValue(song, forKey: song.videoId) == nil { order.append(song.videoId) }
             }
             guard let token = shelf?.continuation ?? InnerTubeParser.continuationToken(response), page < Self.maxPages else { break }
@@ -673,6 +874,13 @@ public final class YTMusicRepository: Sendable {
     /// back first, so callers filter what they already have.
     public func radio(videoId: String) async throws -> [Song] {
         try await call("radio:\(videoId)") { InnerTubeParser.parseWatchQueue(try await self.client.next(videoId: videoId)) }
+    }
+
+    /// Every artist a track credits that has a page, in the order it is billed.
+    public func artistLinks(videoId: String) async throws -> [ArtistLink] {
+        try await call("artists:\(videoId)") {
+            InnerTubeParser.parseArtistLinks(try await self.client.next(videoId: videoId), videoId: videoId)
+        }
     }
 
     /// The artist and album pages a track links out to. Search rows carry them, but home cards and
@@ -766,6 +974,35 @@ public final class YTMusicRepository: Sendable {
         try await call("playlist:rename") { try await self.client.renamePlaylist(playlistId: playlistId, title: title) }
     }
 
+    /// Creates an empty playlist carrying `description`; returns its id.
+    public func createPlaylist(title: String, privacy: PlaylistPrivacy, description: String) async throws -> String {
+        try await call("playlist:create") { try await self.client.createPlaylist(title: title, privacy: privacy, description: description) }
+    }
+
+    /// A playlist's description as its page carries it (the playlist page itself doesn't keep it,
+    /// since its header shows none), or nil when it has none.
+    public func playlistDescription(playlistId: String) async throws -> String? {
+        try await call("playlist:description") {
+            InnerTubeParser.parseDescription(try await self.client.browse("VL" + playlistId))
+        }
+    }
+
+    public func setPlaylistDescription(playlistId: String, description: String) async throws {
+        try await call("playlist:describe") {
+            try await self.client.setPlaylistDescription(playlistId: playlistId, description: description)
+        }
+    }
+
+    public func moveInPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?) async throws {
+        try await call("playlist:move") {
+            try await self.client.moveInPlaylist(
+                playlistId: playlistId,
+                setVideoId: setVideoId,
+                successorSetVideoId: successorSetVideoId
+            )
+        }
+    }
+
     public func deletePlaylist(playlistId: String) async throws {
         try await call("playlist:delete") { try await self.client.deletePlaylist(playlistId: playlistId) }
     }
@@ -831,4 +1068,20 @@ private actor RepositoryCaches {
     func storeAudioVersion(_ song: Song, for id: String) { audioVersions[id] = song }
     func videoVersion(_ id: String) -> VideoLookup? { videoVersions[id] }
     func storeVideoVersion(_ song: Song?, for id: String) { videoVersions[id] = VideoLookup(song: song) }
+}
+
+/// Continuation token → podcast show name, for ``YTMusicRepository/moreSongs(token:)``.
+final class PodcastShowTokens: @unchecked Sendable {
+    private let lock = NSLock()
+    private var shows: [String: String] = [:]
+
+    func show(for token: String) -> String? { lock.withLock { shows[token] } }
+
+    func remember(_ show: String, for token: String) {
+        lock.withLock {
+            // Tokens are one-use and many; a long listening session shouldn't grow this forever.
+            if shows.count > 200 { shows.removeAll() }
+            shows[token] = show
+        }
+    }
 }

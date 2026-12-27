@@ -1,52 +1,7 @@
 import BitChordCore
 import SwiftUI
 
-// Ports the app's chrome: ui/components/{FrostedTopBar, TopFadeBlur, BottomFadeScrim,
-// SearchField, QueueActionNotice, ArtworkBackdrop}.kt. Android faked Apple's materials with a
-// haze library; SwiftUI's materials are the real thing.
-
-/// A frosted bar background (FrostedTopBar.kt), or a solid one with "Reduce dynamic blur" on.
-struct FrostedBackground: View {
-    var reduceBlur = false
-
-    var body: some View {
-        if reduceBlur {
-            Rectangle().fill(Color(.systemBackground))
-        } else {
-            Rectangle().fill(.bar)
-        }
-    }
-}
-
-/// Fades the page out under the floating bars at the foot of the screen (BottomFadeScrim.kt).
-struct BottomFadeScrim: View {
-    var height: CGFloat = 120
-
-    var body: some View {
-        LinearGradient(
-            colors: [Color(.systemBackground).opacity(0), Color(.systemBackground).opacity(0.85)],
-            startPoint: .top, endPoint: .bottom
-        )
-        .frame(height: height)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Fades content out under the status bar (TopFadeBlur.kt).
-struct TopFadeScrim: View {
-    var height: CGFloat = 60
-
-    var body: some View {
-        LinearGradient(
-            colors: [Color(.systemBackground).opacity(0.9), Color(.systemBackground).opacity(0)],
-            startPoint: .top, endPoint: .bottom
-        )
-        .frame(height: height)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
+// Ports two pieces of the app's chrome: ui/components/{SearchField, QueueActionNotice}.kt.
 
 /// The search field (SearchField.kt): magnifier, text, clear button; submit runs the search.
 struct SearchField: View {
@@ -103,25 +58,5 @@ struct QueueNoticeView: View {
         .background(.thinMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
         .accessibilityIdentifier("queueNotice")
-    }
-}
-
-/// Blurred, dimmed artwork filling a page's background (ArtworkBackdrop.kt), for Now Playing and
-/// page headers.
-struct ArtworkBackdrop: View {
-    let artwork: String?
-    var blurRadius: CGFloat = 60
-    var dim: Double = 0.35
-
-    var body: some View {
-        GeometryReader { proxy in
-            ArtworkImage(artwork, pixels: ArtworkSize.header, cornerRadius: 0)
-                .frame(width: proxy.size.width, height: proxy.size.height)
-                .blur(radius: blurRadius, opaque: true)
-                .overlay(Color.black.opacity(dim))
-                .clipped()
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
     }
 }

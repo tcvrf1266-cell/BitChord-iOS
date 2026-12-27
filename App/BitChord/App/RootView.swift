@@ -43,6 +43,8 @@ struct AppShell: View {
             // Theme.kt: System follows the device; Light and Dark force it on every screen,
             // presented sheets included.
             .preferredColorScheme(model.settings.themeMode.colorScheme)
+            // Settings → Colour palette.
+            .modifier(AccentPaletteTint(settings: model.settings))
             // The in-app language (LanguageBundle): number formats and right-to-left mirroring.
             .environment(\.locale, LanguageBundle.locale)
             .environment(\.layoutDirection, LanguageBundle.layoutDirection)
@@ -54,5 +56,10 @@ struct AppShell: View {
                 model.scenePhaseChanged(phase)
             }
             .task { model.start() }
+            #if targetEnvironment(macCatalyst)
+            .background(MacWindow(theme: model.settings.themeMode))
+            .onAppear { MacVolume.shared.apply() }
+            .task { await MacUpdate.watch() }
+            #endif
     }
 }

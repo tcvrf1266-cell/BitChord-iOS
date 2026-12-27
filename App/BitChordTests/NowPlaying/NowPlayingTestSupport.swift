@@ -162,12 +162,12 @@ func renderedLabelsSettling<V: View>(_ host: UIHostingController<V>) async -> [S
 extension UIView {
     /// The smallest rectangle holding every pixel of what this view draws inside `area` that
     /// `matches` (red, green, blue), in points.
-    func drawnBounds(in area: CGRect, where matches: (UInt8, UInt8, UInt8) -> Bool) -> CGRect? {
+    func drawnBounds(in area: CGRect, afterScreenUpdates: Bool = true, where matches: (UInt8, UInt8, UInt8) -> Bool) -> CGRect? {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
         let image = UIGraphicsImageRenderer(bounds: bounds, format: format).image { _ in
-            drawHierarchy(in: bounds, afterScreenUpdates: true)
+            drawHierarchy(in: bounds, afterScreenUpdates: afterScreenUpdates)
         }
         guard let cgImage = image.cgImage else { return nil }
         let width = cgImage.width, height = cgImage.height

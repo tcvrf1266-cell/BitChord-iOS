@@ -1,10 +1,14 @@
 import BitChordCore
 import Downloads
 import InnerTube
+import OSLog
 import Playback
 import PlaybackPolicy
 import SwiftUI
 import Theming
+import UniformTypeIdentifiers
+
+private let songMenuQualityLog = Logger(subsystem: "com.music.bitchord", category: "DownloadQuality")
 
 /// The song menu (ports ui/components/SongActionsSheet.kt, with the callbacks MainActivity.kt wires
 /// into it).
@@ -23,8 +27,63 @@ struct SongActionsSheet: View {
     @Environment(PlayerController.self) private var player
     @Environment(\.dismiss) private var dismiss
     @State private var pickingSleepTimer = false
+    @State private var pickingSpeed = false
+    @State private var showingSongInfo = false
+    @State private var viewingAudioQuality = false
+    @State private var audioSpecs: DownloadedAudioSpecs?
     @State private var links: Song?
     @State private var resolvingLinks = false
+    /// The artists to choose from, once a joint credit has been looked up.
+    @State private var artistChoices: [ArtistLink] = []
+    @State private var resolvingArtists = false
+    @State private var visible = true
+
+    private var localAudioURL: URL? {
+        model.downloadLibrary.savedFileURL(for: song.videoId)
+            ?? song.localPath.map { URL(fileURLWithPath: $0) }
+            ?? song.localUri.flatMap(URL.init(string:)).flatMap { $0.isFileURL ? $0 : nil }
+    }
+
+    private var hasAudioQualityInfo: Bool {
+        localAudioURL != nil
+            || !(song.downloadFormat ?? "").isEmpty
+            || song.localUri != nil
+            || model.downloadLibrary.records[song.videoId] != nil
+    }
+
+    private var resolvedAudioSpecs: DownloadedAudioSpecs? {
+        if let audioSpecs { return audioSpecs }
+        guard hasAudioQualityInfo else { return nil }
+        return DownloadedAudioSpecs.fallback(for: song, fileURL: localAudioURL)
+    }
+
+    private var audioSourceLabel: String? {
+        if let record = model.downloadLibrary.records[song.videoId] {
+            return record.origin == .download ? L10n.qualitySourceDownload : L10n.qualitySourceImport
+        }
+        if song.localPath != nil || song.localUri != nil {
+            return L10n.qualitySourceLocal
+        }
+        return nil
+    }
+
+    @MainActor
+    private func loadAudioQualityIfAvailable() async {
+        do {
+            try Task.checkCancellation()
+            guard hasAudioQualityInfo else {
+                audioSpecs = nil
+                return
+            }
+            let inspected = await DownloadedAudioInspector.shared.inspect(song, fileURL: localAudioURL)
+            guard !Task.isCancelled else { return }
+            audioSpecs = inspected
+        } catch is CancellationError {
+            return
+        } catch {
+            songMenuQualityLog.error("Failed inspecting song menu quality for \(song.videoId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
+    }
 
     private var store: CollectionsStore { CollectionsStore.shared(for: model) }
 
@@ -47,6 +106,31 @@ struct SongActionsSheet: View {
                 VStack(spacing: 0) {
                     if pickingSleepTimer {
                         SleepTimerPicker(accent: palette.accentColor, divider: palette.dividerColor) { pickingSleepTimer = false }
+                    } else if pickingSpeed {
+                        PlaybackSpeedPicker(accent: palette.accentColor, divider: palette.dividerColor) { pickingSpeed = false }
+                    } else if !artistChoices.isEmpty {
+                        SheetPanelHeader(title: L10n.openArtist, subtitle: song.title) { artistChoices = [] }
+                        SheetDivider(color: palette.dividerColor)
+                        ForEach(artistChoices, id: \.browseId) { artist in
+                            SheetActionRow(symbol: "person", label: artist.name, accent: palette.accentColor,
+                                           identifier: "songActions.artist.\(artist.browseId)") {
+                                openArtist(artist.browseId, name: artist.name)
+                            }
+                        }
+                    } else if showingSongInfo {
+                        SongInfoPanel(song: song, palette: palette) { showingSongInfo = false }
+                    } else if viewingAudioQuality, let specs = resolvedAudioSpecs {
+                        AudioQualityPanel(
+                            specs: specs,
+                            sourceLabel: audioSourceLabel,
+                            labelColor: palette.onBackgroundVariantColor,
+                            valueColor: palette.onBackgroundColor,
+                            dividerColor: palette.dividerColor
+                        ) {
+                            withAnimation(.snappy(duration: 0.25)) {
+                                viewingAudioQuality = false
+                            }
+                        }
                     } else {
                         rows(palette: palette)
                     }
@@ -64,7 +148,11 @@ struct SongActionsSheet: View {
             await store.loadSongMenu(song.videoId)
         }
         .task(id: song.videoId) { await resolveLinksIfNeeded() }
+        .task(id: "\(song.videoId)|\(song.localPath ?? "")|\(song.downloadFormat ?? "")") {
+            await loadAudioQualityIfAvailable()
+        }
         .onDisappear {
+            visible = false
             // A failure is worth stating once, not again next week.
             if case .failed = store.service.downloadState(song.videoId) { store.service.dismissDownloadFailure(song.videoId) }
         }
@@ -104,6 +192,17 @@ struct SongActionsSheet: View {
                 // The picker is the next step, replacing this sheet rather than stacking on it.
                 model.router.present(.playlistPicker([song]))
             }
+            // Songs and videos pin to the top of Home too, to play from there with one tap.
+            let onHome = HomePins.shared.containsTrack(song.videoId)
+            SheetActionRow(symbol: onHome ? "pin.slash" : AppSymbol.pin, label: onHome ? L10n.unpinFromHome : L10n.pinToHome,
+                           accent: palette.accentColor, identifier: "songActions.pinHome") {
+                if HomePins.shared.toggle(track: song) {
+                    player.notice = QueueNotice(message: onHome ? L10n.removedFromHome : L10n.pinnedToHome, symbol: AppSymbol.pin)
+                } else {
+                    player.notice = QueueNotice(message: L10n.homePinLimit(HomePins.limit), symbol: AppSymbol.pin)
+                }
+                close()
+            }
             if let editable = editablePlaylist {
                 SheetActionRow(symbol: "text.badge.minus", label: L10n.removeFromPlaylist, accent: palette.accentColor,
                                identifier: "songActions.removeFromPlaylist") {
@@ -115,6 +214,38 @@ struct SongActionsSheet: View {
         }
 
         SongDownloadRow(song: song, isOffline: isOffline, accent: palette.accentColor)
+        if let specs = resolvedAudioSpecs {
+            SheetActionRow(
+                symbol: specs.tier.symbol,
+                label: L10n.audioQuality,
+                value: specs.shortBadge ?? specs.tier.shortLabel,
+                accent: palette.accentColor,
+                identifier: "songActions.audioQuality"
+            ) {
+                withAnimation(.snappy(duration: 0.25)) {
+                    viewingAudioQuality = true
+                }
+            }
+        }
+        // Android 1.9: only a history row carries the token (its own menu's DELETE item).
+        if let token = song.feedbackToken, store.service.isSignedIn {
+            SheetActionRow(symbol: AppSymbol.history, label: L10n.removeFromHistory, accent: palette.accentColor,
+                           identifier: "songActions.removeFromHistory") {
+                dismiss()
+                let store = self.store
+                Task { await store.removeFromHistory(song, token: token) }
+            }
+        }
+        if !isOffline {
+            // Out of Home, search and the radio's picks on this device (Settings → Hidden songs).
+            SheetActionRow(symbol: "eye.slash", label: song.isVideo ? L10n.hideVideo : L10n.hideSong,
+                           accent: palette.accentColor, identifier: "songActions.hide") {
+                close()
+                Haptics.shared.play(.select)
+                HiddenSongs.shared.hide(song)
+                player.notice = QueueNotice(message: song.isVideo ? L10n.videoHidden : L10n.songHidden, symbol: "eye.slash")
+            }
+        }
         SheetActionRow(symbol: AppSymbol.radio, label: L10n.startRadio, accent: palette.accentColor, identifier: "songActions.radio") {
             close()
             Task { await player.startRadio(from: song) }
@@ -136,19 +267,27 @@ struct SongActionsSheet: View {
         } else if resolvingLinks {
             loadingRow(symbol: AppSymbol.album, label: L10n.openAlbum, palette: palette)
         }
-        if let artistId {
+        if resolvingArtists {
+            loadingRow(symbol: "person", label: L10n.openArtist, palette: palette)
+        } else if let artistId {
             SheetActionRow(symbol: "person", label: L10n.openArtist, accent: palette.accentColor, identifier: "songActions.openArtist") {
-                // Never the track's cover for an artist: that page loads its own picture.
-                openPage(.artist(browseId: artistId, seed: BrowseItem(browseId: artistId, title: song.artist, subtitle: L10n.artist,
-                                                                       thumbnailUrl: nil, type: .artist)))
+                chooseArtist(lead: artistId)
             }
         } else if resolvingLinks {
             loadingRow(symbol: "person", label: L10n.openArtist, palette: palette)
+        }
+        SheetActionRow(symbol: "info.circle", label: L10n.songInfo, accent: palette.accentColor, identifier: "songActions.songInfo") {
+            showingSongInfo = true
         }
         if fromPlayer {
             SheetActionRow(symbol: AppSymbol.sleepTimer, label: L10n.sleepTimer, value: sleepTimerStatus,
                            accent: palette.accentColor, identifier: "songActions.sleepTimer") {
                 pickingSleepTimer = true
+            }
+            SheetActionRow(symbol: "gauge.with.dots.needle.50percent", label: L10n.playbackSpeed,
+                           value: PlaybackSpeedPicker.label(for: player.settings.playbackSpeed),
+                           accent: palette.accentColor, identifier: "songActions.playbackSpeed") {
+                pickingSpeed = true
             }
             // Local files use the same lyric clock, so this sits outside the online-only rows.
             SheetActionRow(symbol: "slider.horizontal.3", label: L10n.lyricsOffset, accent: palette.accentColor,
@@ -165,6 +304,12 @@ struct SongActionsSheet: View {
         }
         if fromPlayer {
             // Last, and only from the player: it is about the track playing now.
+            SheetActionRow(symbol: "exclamationmark.bubble", label: L10n.markProblem, accent: palette.accentColor,
+                           identifier: "songActions.markProblem") {
+                let number = ProblemMarker.mark(from: "song menu")
+                player.notice = QueueNotice(message: L10n.problemMarked(number), symbol: nil)
+                close()
+            }
             SheetActionRow(symbol: "ladybug", label: L10n.copyLog, accent: palette.accentColor, identifier: "songActions.copyLog") {
                 let text = TrackLog.shared.forTrack(song)
                 UIPasteboard.general.string = text
@@ -241,6 +386,34 @@ struct SongActionsSheet: View {
         resolvingLinks = false
     }
 
+    /// Opens the artist, or asks which one for a song by several (Android 1.11): a row only carries
+    /// the first one's page, so the others are looked up when they are wanted. A lookup that finds no
+    /// second page, or fails, opens the first as before.
+    private func chooseArtist(lead: String) {
+        guard !isOffline, song.artist != song.primaryArtist else {
+            openArtist(lead, name: song.artist)
+            return
+        }
+        resolvingArtists = true
+        Task {
+            let found = (try? await model.repository.artistLinks(videoId: song.videoId)) ?? []
+            resolvingArtists = false
+            // The sheet may have been closed while the answer was on its way.
+            guard visible else { return }
+            if found.count > 1 {
+                artistChoices = found
+            } else {
+                openArtist(lead, name: song.artist)
+            }
+        }
+    }
+
+    private func openArtist(_ browseId: String, name: String) {
+        // Never the track's cover for an artist: that page loads its own picture.
+        openPage(.artist(browseId: browseId, seed: BrowseItem(browseId: browseId, title: name, subtitle: L10n.artist,
+                                                              thumbnailUrl: nil, type: .artist)))
+    }
+
     private func close() {
         model.router.dismissSheet()
         dismiss()
@@ -269,8 +442,31 @@ struct SongDownloadRow: View {
     let accent: Color
 
     @Environment(AppModel.self) private var model
+    @State private var document: DownloadedAudioDocument?
+    @State private var exporting = false
+    @State private var exportError: String?
 
     var body: some View {
+        VStack(spacing: 0) { rows }
+            .fileExporter(isPresented: $exporting, document: document,
+                          contentTypes: document.map { [$0.type] } ?? [],
+                          defaultFilename: document?.filename) { result in
+                document = nil
+                if case .failure(let error) = result { report(error) }
+            } onCancellation: {
+                document = nil
+            }
+            .alert(L10n.exportToFiles, isPresented: Binding(
+                get: { exportError != nil },
+                set: { if !$0 { exportError = nil } }
+            )) {
+                Button(L10n.done, role: .cancel) {}
+            } message: {
+                Text(exportError ?? "")
+            }
+    }
+
+    @ViewBuilder private var rows: some View {
         let store = CollectionsStore.shared(for: model)
         let service = store.service
         switch service.downloadState(song.videoId) {
@@ -301,6 +497,11 @@ struct SongDownloadRow: View {
                                identifier: "songActions.download") {
                     service.deleteDownload(song.videoId)
                 }
+                // Only what the app downloaded: an imported file is already in Files.
+                if model.downloadLibrary.records[song.videoId]?.origin == .download {
+                    SheetActionRow(symbol: "square.and.arrow.up", label: L10n.exportToFiles, accent: accent,
+                                   identifier: "songActions.exportToFiles", action: exportSong)
+                }
             } else if !isOffline {
                 SheetActionRow(symbol: AppSymbol.download, label: L10n.download, accent: accent, identifier: "songActions.download") {
                     // Stays open: the row it turns into is the progress.
@@ -308,6 +509,60 @@ struct SongDownloadRow: View {
                 }
             }
         }
+    }
+
+    /// Hands Files the saved file as it is (tags and artwork included), from the download folder
+    /// only (from K007-K/BitChord 64de506).
+    private func exportSong() {
+        let library = model.downloadLibrary
+        do {
+            guard library.records[song.videoId]?.origin == .download,
+                  let url = library.savedFileURL(for: song.videoId),
+                  url.resolvingSymlinksInPath().deletingLastPathComponent().standardizedFileURL
+                    == library.store.tracksDirectory.resolvingSymlinksInPath().standardizedFileURL else {
+                throw CocoaError(.fileReadNoSuchFile)
+            }
+            document = try DownloadedAudioDocument(song: song, url: url)
+            exporting = true
+        } catch {
+            report(error)
+        }
+    }
+
+    private func report(_ error: Error) {
+        guard !(error is CancellationError), (error as? CocoaError)?.code != .userCancelled else { return }
+        songMenuQualityLog.warning("Audio export failed (\((error as NSError).code, privacy: .public))")
+        exportError = L10n.exportFailed(error.localizedDescription)
+    }
+}
+
+/// A saved download as Files sees it: the bytes on disk, never decoded or read into memory here.
+/// A format iOS has no audio type for (FLAC on some systems, DSD) still exports, as plain data
+/// under its own name.
+private struct DownloadedAudioDocument: FileDocument {
+    static let readableContentTypes: [UTType] = []
+    static let writableContentTypes: [UTType] = [.audio, .data]
+
+    let url: URL
+    let type: UTType
+    let filename: String
+
+    init(song: Song, url: URL) throws {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true, (values.fileSize ?? 0) > 0 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        self.url = url
+        type = UTType(filenameExtension: url.pathExtension) ?? .data
+        filename = DownloadStore.fileName(for: song, extension: url.pathExtension)
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        throw CocoaError(.featureUnsupported)
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        try FileWrapper(url: url, options: [])
     }
 }
 
@@ -319,6 +574,10 @@ struct SleepTimerPicker: View {
     let onBack: () -> Void
 
     @Environment(PlayerController.self) private var player
+    @Environment(AppSettings.self) private var settings
+    @State private var choosingCustom = false
+    @State private var customHours = 1
+    @State private var customMinutes = 30
 
     var body: some View {
         let timer = player.sleepTimer
@@ -333,6 +592,9 @@ struct SleepTimerPicker: View {
             ForEach(SleepTimerRequest.presetMinutes, id: \.self) { minutes in
                 presetOption(minutes, timer: timer)
             }
+            customOption(timer)
+            SheetDivider(color: divider)
+            fadeOutToggle
             if timer != nil {
                 SheetActionRow(symbol: AppSymbol.close, label: L10n.turnOffTimer, accent: accent, identifier: "sleepTimer.off") {
                     player.cancelSleepTimer()
@@ -356,6 +618,89 @@ struct SleepTimerPicker: View {
         let label: String = minutes == 60 ? L10n.oneHour : L10n.minuteCount(minutes)
         let selected: Bool = timer?.presetMinutes == minutes && timer?.afterTrack != true
         return option(label, selected: selected) { player.startSleepTimer(minutes: minutes) }
+    }
+
+    /// Android 1.9's custom duration: anything from 5 minutes to 12 hours, picked on two wheels.
+    @ViewBuilder
+    private func customOption(_ timer: SleepTimerState?) -> some View {
+        let custom = timer?.presetMinutes.map { !SleepTimerRequest.presetMinutes.contains($0) } ?? false
+        Button {
+            Haptics.shared.play(.select)
+            withAnimation(.easeInOut(duration: 0.2)) { choosingCustom.toggle() }
+        } label: {
+            HStack {
+                Text(custom ? "\(L10n.sleepTimerCustom) · \(Self.durationLabel(timer?.presetMinutes ?? 0))" : L10n.sleepTimerCustom)
+                    .font(CollectionsType.body)
+                Spacer()
+                if custom {
+                    Image(systemName: AppSymbol.check)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(accent)
+                } else {
+                    Image(systemName: choosingCustom ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("sleepTimer.custom")
+        if choosingCustom {
+            HStack(spacing: 0) {
+                Picker(L10n.hourCount(customHours), selection: $customHours) {
+                    ForEach(0...12, id: \.self) { Text(L10n.hourCount($0)).tag($0) }
+                }
+                .pickerStyle(.wheel)
+                Picker(L10n.minuteCount(customMinutes), selection: $customMinutes) {
+                    ForEach(Array(stride(from: 0, through: 55, by: 5)), id: \.self) { Text(L10n.minuteCount($0)).tag($0) }
+                }
+                .pickerStyle(.wheel)
+            }
+            .frame(height: 140)
+            .padding(.horizontal, 12)
+            let total = min(max(customHours * 60 + customMinutes, 5), 12 * 60)
+            option("\(L10n.sleepTimerStart) · \(Self.durationLabel(total))", selected: false) {
+                player.startSleepTimer(minutes: total)
+            }
+        }
+    }
+
+    static func durationLabel(_ minutes: Int) -> String {
+        let hours = minutes / 60
+        let rest = minutes % 60
+        switch (hours, rest) {
+        case (0, _): return L10n.minuteCount(rest)
+        case (_, 0): return L10n.hourCount(hours)
+        default: return "\(L10n.hourCount(hours)) \(L10n.minuteCount(rest))"
+        }
+    }
+
+    /// Android 1.10's "Fade out" row: toggles the 30-second volume fade without leaving the picker.
+    private var fadeOutToggle: some View {
+        let on = settings.sleepTimerFadeOut
+        return Button {
+            Haptics.shared.play(.select)
+            settings.sleepTimerFadeOut.toggle()
+        } label: {
+            HStack {
+                Text(L10n.sleepTimerFadeOut).font(CollectionsType.body)
+                Spacer()
+                if on {
+                    Image(systemName: AppSymbol.check)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(accent)
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 15)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(SheetRowButtonStyle())
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("sleepTimer.fadeOut")
     }
 
     private func option(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {

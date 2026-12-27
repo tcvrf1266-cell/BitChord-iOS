@@ -24,7 +24,8 @@ public struct PlayableItem: Identifiable, Sendable {
     public var duration: TimeInterval?
     public var source: Source
     /// YouTube's normalization figure for the track, when it is known before playback. A
-    /// ``Source/stream(_:)`` source can also supply one when it resolves; that one wins.
+    /// ``Source/stream(_:)`` source can also supply one when it resolves, and a ``Source/file(_:)``
+    /// one from its ReplayGain tags; that one wins.
     public var loudnessDb: Double?
     /// What the source promised, for stats for nerds. Also superseded by a resolved stream's own,
     /// and by a ``Source/resolvedAsset(_:)`` open that declares nothing.
@@ -148,7 +149,10 @@ extension PlayableItem.Source {
             guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
                 throw PlaybackSourceError.missingLocalFile(url)
             }
-            return OpenedAudio(asset: AVURLAsset(url: url), loudnessDb: nil, declaredFormat: nil)
+            // The file's own ReplayGain, when it carries one, measures this very copy: it wins
+            // over YouTube's figure for the recording, which may be another master.
+            let replayGain = await ReplayGain.loudnessDb(ofFileAt: url)
+            return OpenedAudio(asset: AVURLAsset(url: url), loudnessDb: replayGain, declaredFormat: nil)
         case .asset(let factory):
             return OpenedAudio(asset: try await factory(), loudnessDb: nil, declaredFormat: nil)
         case .stream(let factory):

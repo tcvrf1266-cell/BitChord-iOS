@@ -9,6 +9,9 @@ import Foundation
 /// answered from monthly totals, which would make it a lie for the first thirty days of every
 /// month.
 public enum ReplayPeriod: String, Codable, Hashable, Sendable, CaseIterable {
+    /// Monday to today (Android 1.10): ranked from the entries' day maps, since a week cuts
+    /// across months.
+    case thisWeek = "THIS_WEEK"
     case thisMonth = "THIS_MONTH"
     case thisYear = "THIS_YEAR"
     case allTime = "ALL_TIME"
@@ -16,6 +19,7 @@ public enum ReplayPeriod: String, Codable, Hashable, Sendable, CaseIterable {
     /// The chip titles, in English. The app localizes them (Android: `this_month` etc.).
     public var chipTitle: String {
         switch self {
+        case .thisWeek: return "This week"
         case .thisMonth: return "This month"
         case .thisYear: return "This year"
         case .allTime: return "All time"
@@ -26,6 +30,7 @@ public enum ReplayPeriod: String, Codable, Hashable, Sendable, CaseIterable {
     public func covers(monthKey: String, today: ReplayMonth) -> Bool {
         guard let month = ReplayMonth(key: monthKey) else { return false }
         switch self {
+        case .thisWeek: return month == today
         case .thisMonth: return month == today
         case .thisYear: return month.year == today.year
         case .allTime: return true
@@ -38,6 +43,8 @@ public enum ReplayPeriod: String, Codable, Hashable, Sendable, CaseIterable {
     /// `localizedLabel`, which title-cases because some locales spell month names lowercase.
     public func label(today: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
         switch self {
+        case .thisWeek:
+            return "This week"
         case .thisMonth:
             let formatter = DateFormatter()
             formatter.calendar = calendar
@@ -51,6 +58,19 @@ public enum ReplayPeriod: String, Codable, Hashable, Sendable, CaseIterable {
         case .allTime:
             return "All time"
         }
+    }
+}
+
+extension ReplayPeriod {
+    /// The days a period counts when it is narrower than its months: Monday of this week to today,
+    /// as inclusive `"YYYY-MM-DD"` bounds (which compare correctly as strings). Nil for the periods
+    /// that take whole months. Monday whatever the locale's first weekday, as on Android.
+    public func dayRange(today: Date, calendar: Calendar) -> ClosedRange<String>? {
+        guard self == .thisWeek else { return nil }
+        let weekday = calendar.component(.weekday, from: today)  // 1 = Sunday … 7 = Saturday
+        let sinceMonday = (weekday + 5) % 7
+        let monday = calendar.date(byAdding: .day, value: -sinceMonday, to: today) ?? today
+        return ReplayListeningStats.dayKey(monday, calendar: calendar)...ReplayListeningStats.dayKey(today, calendar: calendar)
     }
 }
 

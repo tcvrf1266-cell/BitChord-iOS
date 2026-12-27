@@ -5,6 +5,13 @@ import XCTest
 /// The QR matrix the UI draws: deterministic, square, with intact finder patterns in three
 /// corners and no quiet zone baked in (the caller pads).
 final class PartyInviteQRMatrixTests: XCTestCase {
+    /// The first Core Image render of a run took 58 s on a loaded simulator; past the default 60 s
+    /// the whole bundle is killed and started again.
+    override func setUp() async throws {
+        try await super.setUp()
+        executionTimeAllowance = 180
+    }
+
     func testEncodesInviteToSquareMatrix() {
         let matrix = PartyInviteQRMatrix.make(
             content: "https://bitchord.kushagrasingh.in/invite/ABC123")

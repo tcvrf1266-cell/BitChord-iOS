@@ -22,9 +22,12 @@ extension AudioPlayerEngine {
         // source, not an attempt spent.
         if let missing = Self.missingFile(in: error, item: item), let sourceRecovery, !restreamedMissingFiles.contains(item.id) {
             restreamedMissingFiles.insert(item.id)
+            let generation = loadGeneration
+            retryWait = (item.id, generation, nil)
             Task { [weak self] in
                 let replacement = try? await sourceRecovery(item, .missingLocalFile(missing))
                 guard let self, self.currentItem?.id == item.id else { return }
+                let at = self.endRetryWait(generation) ?? at
                 guard let replacement else {
                     PlaybackLog.warning("\(item.id) is a local file that is gone and has no stream behind it", about: item.trackID)
                     self.recordFailure(item: item, error: error, at: at)
@@ -91,16 +94,25 @@ extension AudioPlayerEngine {
             lastError = PlaybackError(itemID: item.id, message: message, isPermanent: false, attempt: attempt)
             delegate?.audioPlayerEngine(self, didFail: lastError!, willRetry: true)
             let sourceRecovery = self.sourceRecovery
+            // A load since then (the same song started again, a reset) has replaced this failure.
+            let generation = loadGeneration
             // Read now, not after the delay: it describes this failure.
             let networkFault = RecoveryLedger.isNetworkFault(error)
+            retryWait = (item.id, generation, nil)
             let reason: RecoveryReason = RecoveryLedger.isSystemFault(error) ? .systemFault : .retry(attempt: attempt, networkFault: networkFault)
             Task { [weak self] in
                 // Long enough for the failed source to let go of its cache entry.
                 try? await Task.sleep(for: .seconds(RecoveryLedger.recoveryDelay))
                 // Play in the meantime already reopened it (see `play()`): that open stands.
-                guard let self, self.currentItem?.id == item.id, !self.isLoadingItem, !self.active.isPlaying else { return }
+                guard let self, generation == self.loadGeneration, self.currentItem?.id == item.id else { return }
+                guard !self.isLoadingItem, !self.active.isPlaying else {
+                    // It got going by itself: a seek made while it hadn't is due now.
+                    if let sought = self.endRetryWait(generation) { self.seek(to: sought) }
+                    return
+                }
                 let replacement = try? await sourceRecovery?(item, reason)
-                guard self.currentItem?.id == item.id else { return }
+                guard generation == self.loadGeneration, self.currentItem?.id == item.id else { return }
+                let position = self.endRetryWait(generation) ?? position
                 PlaybackLog.debug("retrying \(item.id) from \(position)s (attempt \(attempt))", about: item.trackID)
                 var reopened = item
                 if let replacement { reopened.source = replacement }
@@ -119,13 +131,24 @@ extension AudioPlayerEngine {
             }
             isLoadingItem = false
             updatePlayingState()
-            guard let skipReason else { return }
+            guard let skipReason else {
+                parkSilent(item)
+                return
+            }
+            let generation = loadGeneration
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(RecoveryLedger.recoveryDelay))
-                guard let self, self.currentItem?.id == item.id else { return }
+                guard let self, generation == self.loadGeneration, self.currentItem?.id == item.id else { return }
                 self.skipPastUnplayable(item, reason: skipReason)
             }
         }
+    }
+
+    /// The wait for a retry begun at `generation` is over: where the song was sought meanwhile, if it was.
+    private func endRetryWait(_ generation: Int) -> TimeInterval? {
+        guard let wait = retryWait, wait.generation == generation else { return nil }
+        retryWait = nil
+        return wait.sought
     }
 
     /// An item reported its end, on the session deck. `genuine` is what follows a real one.
@@ -141,7 +164,15 @@ extension AudioPlayerEngine {
     /// same place with nothing new on disk is taken as real: each reopen has to have gained position
     /// or bytes, so a wrong length can't send it round for ever.
     func itemEnded(_ entry: DeckEntry, genuine: @escaping @MainActor () -> Void) {
-        let at = position
+        // A copy that failed ends for good: its trailing end notice is not a reason to reopen it.
+        guard !entry.hasFailed else {
+            genuine()
+            return
+        }
+        // The ending item's own clock: the engine's position is sampled every 0.25 s, and the queue
+        // player may already be on the next item (at 0.0 s), which would look like an early end and
+        // reopen the song that just finished (fix from K007-K/BitChord).
+        let at = entry.itemPosition
         guard let known = entry.lengthBeyondEnd(at: at) else {
             genuine()
             return
@@ -152,9 +183,12 @@ extension AudioPlayerEngine {
             let bytes = await AudioStreamCache.bytesOnDisk(of: entry.asset)
             let reads = await AudioStreamCache.readReport(of: entry.asset) ?? "not through the cache"
             guard let self, generation == self.loadGeneration, self.currentItem?.id == entry.item.id else { return }
+            let partial: String = entry.openedWithIncompleteCache ? ", opened over a partial cache" : ""
             let report = "\(entry.item.id) reported its end at \(String(format: "%.1f", at))s of \(String(format: "%.1f", known))s "
-                + "with [\(entry.loadedDescription)] loaded; \(reads)"
-            let catalogueIsWrong = whole && entry.knownLength == nil
+                + "with [\(entry.loadedDescription)] loaded\(partial); \(reads)"
+            // Whole now isn't whole when it opened: a timeline frozen on the prefix it saw still
+            // ends short with every byte there, and gets its reopen.
+            let catalogueIsWrong = whole && !entry.openedWithIncompleteCache && entry.knownLength == nil
             let nothingGained = self.gainedNothing(entry, at: at, bytes: bytes)
             guard !catalogueIsWrong, !nothingGained else {
                 PlaybackLog.info(report + (catalogueIsWrong ? "; whole on disk, so that is its end" : "; again with nothing new, so that is its end"), about: entry.item.trackID)
@@ -183,7 +217,9 @@ extension AudioPlayerEngine {
                 }
                 let bytes = await AudioStreamCache.bytesOnDisk(of: entry.asset)
                 guard !Task.isCancelled, let self else { return }
+                let sought = self.soughtWhileLoading
                 self.reopen(entry.item, at: at, bytes: bytes)
+                if let sought { self.seek(to: sought) }
             }
         }
     }
@@ -208,6 +244,49 @@ extension AudioPlayerEngine {
             }
         }
     }
+
+    /// The deck ran out of audio in the middle of `entry`. Usually the bytes are on their way and it
+    /// goes on by itself. But AVFoundation doesn't ask again for a range it was refused: it stands
+    /// still with nothing asked for, even once all of the file is on disk (4.5 s, until the listener
+    /// moved the playhead, log of 2026-12-24). A player seen twice running with no read open and its
+    /// clock where it stopped is given the next bytes and a new asset.
+    func watchStall(_ entry: DeckEntry, on deck: PlaybackDeck) {
+        guard entry === deck.current, entry.asset.url.scheme == AudioStreamCache.urlScheme else { return }
+        stallWatch?.cancel()
+        let at = deck.position
+        watchLongStall(entry, at: at)
+        stallWatch = Task { [weak self, weak entry, weak deck] in
+            var idle = 0
+            while idle < 2 {
+                try? await Task.sleep(for: Self.stallPoll)
+                guard let self, let entry, let deck, self.isStuck(entry, on: deck, at: at) else { return }
+                idle = AudioStreamCache.isReading(entry.asset) ? 0 : idle + 1
+            }
+            guard let entry, let known = entry.lengthBeyondEnd(at: at) else { return }
+            do {
+                try await AudioStreamCache.fetchAhead(of: entry.asset, at: at, of: known, ahead: PlaybackDeck.fetchAhead, stallLimit: PlaybackDeck.stallLimit)
+            } catch {
+                if !Task.isCancelled {
+                    PlaybackLog.warning("\(entry.item.id): stopped at \(String(format: "%.1f", at))s and the rest isn't coming", about: entry.item.trackID, error: error)
+                }
+                return
+            }
+            let bytes = await AudioStreamCache.bytesOnDisk(of: entry.asset)
+            guard let self, let deck, self.isStuck(entry, on: deck, at: at), !self.gainedNothing(entry, at: at, bytes: bytes) else { return }
+            PlaybackLog.warning("\(entry.item.id): the player stopped at \(String(format: "%.1f", at))s with [\(entry.loadedDescription)] loaded and asks for nothing more; "
+                + "opening it again there", about: entry.item.trackID)
+            self.reopen(entry.item, at: at, bytes: bytes)
+        }
+    }
+
+    /// Whether `deck` still sits where it ran out, with the listener wanting music.
+    private func isStuck(_ entry: DeckEntry, on deck: PlaybackDeck, at: TimeInterval) -> Bool {
+        guard !Task.isCancelled, deck === active, entry === deck.current else { return false }
+        return playWhenReady && !isLoadingItem && !deck.isHeldForBytes && abs(deck.position - at) < 0.25
+    }
+
+    /// How often a stalled player is looked at.
+    private static let stallPoll: Duration = .milliseconds(500)
 
     /// Whether `entry` was already reopened about here, with these same bytes on disk.
     private func gainedNothing(_ entry: DeckEntry, at: TimeInterval, bytes: Int64) -> Bool {
@@ -234,6 +313,7 @@ extension AudioPlayerEngine {
     func skipPastUnplayable(_ item: PlayableItem, reason: String) {
         guard let next = upcomingItem else {
             PlaybackLog.warning("\(reason) — and nothing after it in the queue", about: item.trackID)
+            parkSilent(item)
             return
         }
         PlaybackLog.warning("\(reason) — skipping to the next track", about: item.trackID)
@@ -241,6 +321,14 @@ extension AudioPlayerEngine {
         openItem(next, at: 0, reason: .skippedUnplayable(reason: reason))
         // Keep the reason visible until the next track actually plays.
         if lastError == nil { lastError = error }
+    }
+
+    /// Nothing more will be tried for `item`. Says so with a play button: left meaning to play, the
+    /// player showed pause over silence, and the first tap only paused it (from K007-K/BitChord).
+    private func parkSilent(_ item: PlayableItem) {
+        guard active.isIdle, playWhenReady else { return }
+        PlaybackLog.info("\(item.id) is parked at \(String(format: "%.1f", position))s; play opens it again", about: item.trackID)
+        pausePlayback()
     }
 
     static func missingFile(in error: Error, item: PlayableItem) -> URL? {

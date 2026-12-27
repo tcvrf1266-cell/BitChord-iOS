@@ -38,6 +38,11 @@ final class PlaybackQualityBadgeTests: XCTestCase {
         XCTAssertEqual(badge, .lossless)
     }
 
+    /// With no source above YouTube a song still opening isn't waiting on a better copy.
+    func testLoadingWithNothingToUpgradeToShowsNoBadge() {
+        XCTAssertNil(PlaybackQualityBadge.resolve(isLoading: true, stillRacing: false, effectiveQuality: .lossless, stats: nil, canUpgrade: false))
+    }
+
     /// Dolby Atmos is final: a look still marked as running doesn't read as "Upgrading quality"
     /// over a measured Atmos copy.
     func testAMeasuredAtmosCopyDoesNotReadAsUpgrading() {

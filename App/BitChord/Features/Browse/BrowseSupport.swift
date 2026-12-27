@@ -20,9 +20,10 @@ protocol BrowseCatalog: Sendable {
     func moodAndGenres() async throws -> [MoodGenreSection]
     func moodGenreShelves(browseId: String, params: String?) async throws -> [HomeShelf]
     func moodGenreArtwork(browseId: String, params: String?) async throws -> String?
-    func searchPage(query: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage
-    func searchContinuation(token: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage
-    func searchSuggestions(input: String) async throws -> [String]
+    /// The search screen's pages: the All page keeps its music videos, for their own section.
+    func searchScreenPage(query: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage
+    func searchScreenContinuation(token: String, filter: SearchFilter) async throws -> InnerTubeParser.SearchPage
+    func searchSuggestions(input: String) async throws -> InnerTubeParser.SearchSuggestions
     func searchTypeahead(input: String) async throws -> InnerTubeParser.SearchPage
 }
 
@@ -60,9 +61,9 @@ enum BrowseErrorText {
 /// (Browse.xcstrings) rather than as literals, so they can be translated like everything else.
 enum BrowseStrings {
     static func tr(_ key: String) -> String {
-        // Android shows these in English whatever the language, and so does this table (English
-        // only). An in-app language override looks in that language's .lproj, which has no Browse
-        // table, and would hand back the bare key; the English text is the fallback.
+        // Android shows these in English whatever the language, and so does this table, but for
+        // Italian. An in-app language override looks in that language's .lproj, which may have no
+        // Browse table, and would hand back the bare key; the English text is the fallback.
         let fallback = Self.english.localizedString(forKey: key, value: key, table: "Browse")
         return LanguageBundle.current.localizedString(forKey: key, value: fallback, table: "Browse")
     }
@@ -80,6 +81,7 @@ enum BrowseStrings {
         case .albums: return L10n.albums
         case .artists: return L10n.artists
         case .playlists: return L10n.playlists
+        case .library: return L10n.library
         }
     }
 }
@@ -129,7 +131,8 @@ extension ShelfItem {
     /// ("Song • Chelsea Wolfe" → "Chelsea Wolfe"), or nil when the card is a collection.
     var shelfSong: Song? {
         guard let videoId, !videoId.isEmpty else { return nil }
-        return Song(videoId: videoId, title: title, artist: InnerTubeParser.artistFromSubtitle(subtitle), thumbnailUrl: thumbnailUrl)
+        return Song(videoId: videoId, title: title, artist: InnerTubeParser.artistFromSubtitle(subtitle), thumbnailUrl: thumbnailUrl,
+                    isVideo: isVideo == true)
     }
 
     /// The page a collection card opens, typed from its browse id (MainViewModel.browseTypeOf).

@@ -40,6 +40,23 @@ final class PlaybackRecoveryEngineTests: EngineTestCase {
         XCTAssertNil(h.engine.lastError, "the error comes off once the retry plays")
     }
 
+    /// iOS 27 posted one decode failure 21 times within 0.4 s: each spent a retry, and the song was
+    /// given up while the first one waited.
+    func testOneFailureReportedManyTimesSpendsOneRetry() async throws {
+        let item = PlayableItem(id: "repeated", title: "R", artist: "A", source: .file(try ToneFile.tone(6, in: directory, name: "recover-repeated")))
+        let h = harness(queue: [item])
+        h.engine.load(item, playWhenReady: true)
+        await waitUntil("playing") { h.engine.isPlaying }
+        let playing = try XCTUnwrap(h.engine.active.current?.playerItem)
+        let error = NSError(domain: AVFoundationErrorDomain, code: -11821)
+        for _ in 0..<21 {
+            NotificationCenter.default.post(name: AVPlayerItem.failedToPlayToEndTimeNotification, object: playing,
+                                            userInfo: [AVPlayerItemFailedToPlayToEndTimeErrorKey: error])
+        }
+        XCTAssertEqual(h.delegate.failures.map(\.willRetry), [true])
+        XCTAssertEqual(h.delegate.failures.first?.error.attempt, 1)
+    }
+
     /// A failure that was the connection's is told apart from one that was the file's, so the app
     /// keeps the copies on disk in full.
     func testARetryAfterANetworkFaultSaysSo() async throws {
@@ -56,6 +73,25 @@ final class PlaybackRecoveryEngineTests: EngineTestCase {
         XCTAssertEqual(reasons, [.retry(attempt: 1, networkFault: true)])
     }
 
+    /// The song is loaded again while a retry waits its moment: the retry stands down.
+    func testARetryStandsDownWhenTheSongWasLoadedAgain() async throws {
+        let good = try ToneFile.tone(4, in: directory, name: "recover-again")
+        let bad = PlayableItem(id: "again", title: "N", artist: "A", source: .asset { throw URLError(.networkConnectionLost) })
+        let h = harness(queue: [bad])
+        var asked = 0
+        h.engine.sourceRecovery = { _, _ in
+            asked += 1
+            return nil
+        }
+        h.engine.load(bad, playWhenReady: true)
+        await waitUntil("failed once") { h.delegate.failures.count == 1 }
+        h.engine.load(PlayableItem(id: "again", title: "N", artist: "A", source: .file(good)), playWhenReady: false)
+
+        await pause(for: RecoveryLedger.recoveryDelay + 1)
+        XCTAssertEqual(asked, 0)
+        XCTAssertNotNil(h.engine.deck(h.engine.activeDeckID).current, "the new load stays on the deck")
+    }
+
     func testTheRetryResumesWhereTheStreamDied() async throws {
         let good = try ToneFile.tone(8, in: directory, name: "recover-position")
         let bad = try garbage("recover-position-bad")
@@ -65,6 +101,26 @@ final class PlaybackRecoveryEngineTests: EngineTestCase {
         h.engine.load(item, startingAt: 3, playWhenReady: true)
         await waitUntil("playing") { h.engine.isPlaying }
         XCTAssertGreaterThanOrEqual(h.engine.position, 2.9, "a retry sounds like a hiccup, not the song starting over")
+    }
+
+    /// Finding a failed song's copy again can take seconds. A seek made meanwhile went to the player
+    /// that had failed, and the song came back where it had stopped.
+    func testASeekMadeWhileARetryWaitsIsWhereTheSongComesBack() async throws {
+        let good = try ToneFile.tone(12, in: directory, name: "recover-sought")
+        let bad = try garbage("recover-sought-bad")
+        let item = PlayableItem(id: "recover-sought", title: "R", artist: "A", source: .asset { AVURLAsset(url: bad) })
+        let h = harness(queue: [item])
+        h.engine.sourceRecovery = { [weak engine = h.engine] _, _ in
+            engine?.seek(to: 8)
+            return .file(good)
+        }
+        h.engine.load(item, startingAt: 3, playWhenReady: true)
+        await waitUntil("failed once") { h.delegate.failures.count == 1 }
+        h.engine.seek(to: 6)
+        XCTAssertEqual(h.engine.position, 6, accuracy: 0.01, "the bar stays where it was put")
+        await waitUntil("playing") { h.engine.isPlaying }
+        XCTAssertGreaterThanOrEqual(h.engine.position, 7.9, "the last seek made before the song came back counts")
+        XCTAssertNil(h.engine.retryWait)
     }
 
     func testAnItemThatKeepsFailingIsSkippedAfterTwoRetries() async throws {
@@ -114,6 +170,33 @@ final class PlaybackRecoveryEngineTests: EngineTestCase {
         XCTAssertEqual(h.engine.lastError?.isPermanent, true)
         XCTAssertTrue(h.engine.lastError?.message.contains("age-restricted") ?? false)
         XCTAssertEqual(h.engine.currentItem?.id, "blocked-last")
+    }
+
+    /// A song that dies for good midway stays put with a play button, and one tap opens it again.
+    func testASongThatDiesMidwayIsParkedPausedAndOneTapReopensIt() async throws {
+        let good = try ToneFile.tone(6, in: directory, name: "recover-parked")
+        let offline = LockedBox(false)
+        let item = PlayableItem(id: "parked", title: "P", artist: "A", source: .asset {
+            if offline.value { throw URLError(.notConnectedToInternet) }
+            return AVURLAsset(url: good)
+        })
+        let next = try tone(3, name: "recover-parked-next")
+        let h = harness(queue: [item, next])
+        h.engine.load(item, playWhenReady: true)
+        await waitUntil("playing") { h.engine.isPlaying && h.engine.position > 0.5 }
+        offline.value = true
+        h.engine.deck(h.engine.activeDeckID).clear()
+        h.engine.handleFailure(itemID: item.id, error: URLError(.networkConnectionLost))
+
+        await waitUntil("given up on", timeout: 10) { h.delegate.failures.contains { !$0.willRetry } }
+        XCTAssertEqual(h.engine.currentItem?.id, item.id, "a track that was playing stays put")
+        XCTAssertFalse(h.engine.playWhenReady, "the button offers play over the silence")
+        XCTAssertNotNil(h.engine.lastError, "the failure shows")
+
+        offline.value = false
+        h.engine.togglePlayPause()
+        await waitUntil("playing again") { h.engine.isPlaying }
+        XCTAssertGreaterThan(h.engine.position, 0.4, "from where it stopped")
     }
 
     func testAVanishedDownloadIsStreamedInstead() async throws {

@@ -6,7 +6,8 @@ import Foundation
 /// can be tested without WidgetKit.
 struct WidgetFace: Equatable {
     /// Whether anything has ever played. Without a track every button is dimmed and opens the app,
-    /// because a control that opens the library is more use than one that does nothing.
+    /// because a control that opens the library is more use than one that does nothing; except the
+    /// transport when the App Group is missing (``sharedGroupMissing``).
     var hasTrack: Bool
     /// The 2×2 / 4×2 title line.
     var title: String
@@ -20,15 +21,22 @@ struct WidgetFace: Equatable {
     /// Dimmed at the ends of the queue, as the media notification does.
     var previousEnabled: Bool
     var nextEnabled: Bool
+    /// The App Group is gone (the re-signing tool's certificate had none), so the widget can never
+    /// see what plays. Play/pause, next and previous still work, because their intents run in the
+    /// app's process: they stay live instead of leaving a dead tile, which matters most on the
+    /// CarPlay Dashboard, where the widget is the only way to reach BitChord by touch.
+    var sharedGroupMissing: Bool
 
-    init(_ snapshot: NowPlayingSnapshot?) {
+    init(_ snapshot: NowPlayingSnapshot?, sharedGroupMissing: Bool = false) {
         hasTrack = snapshot != nil
+        self.sharedGroupMissing = sharedGroupMissing && snapshot == nil
         let title = snapshot?.title ?? ""
         let artist = snapshot?.artist.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        self.title = snapshot == nil ? SharedStrings.widgetNothingPlayed : title
+        let empty = self.sharedGroupMissing ? SharedStrings.appName : SharedStrings.widgetNothingPlayed
+        self.title = snapshot == nil ? empty : title
         self.artist = artist.isEmpty ? nil : artist
         if snapshot == nil {
-            pillTitle = SharedStrings.widgetNothingPlayed
+            pillTitle = empty
         } else if artist.isEmpty {
             pillTitle = title
         } else {
@@ -53,8 +61,22 @@ struct WidgetFace: Equatable {
     static let enabledOpacity = 1.0
     static let disabledOpacity = 90.0 / 255.0
 
+    /// Whether a control's button takes taps. Without a track only the transport, and only when
+    /// the App Group is missing: like and shuffle would act on a song the widget can't name.
+    func isLive(_ control: WidgetTransportAction) -> Bool {
+        if hasTrack { return true }
+        guard sharedGroupMissing else { return false }
+        switch control {
+        case .togglePlayPause, .next, .previous: return true
+        case .like, .shuffle: return false
+        }
+    }
+
+    /// Whether the transport row is drawn at all (StandBy hides it before anything has played).
+    var showsTransport: Bool { hasTrack || sharedGroupMissing }
+
     func opacity(_ control: WidgetTransportAction) -> Double {
-        guard hasTrack else { return Self.disabledOpacity }
+        guard hasTrack else { return isLive(control) ? Self.enabledOpacity : Self.disabledOpacity }
         switch control {
         case .previous: return previousEnabled ? Self.enabledOpacity : Self.disabledOpacity
         case .next: return nextEnabled ? Self.enabledOpacity : Self.disabledOpacity

@@ -1,6 +1,9 @@
 import Accelerate
 import AVFoundation
 import os
+#if targetEnvironment(macCatalyst)
+import CoreAudio // Where the Mac keeps UnsafeMutableAudioBufferListPointer.
+#endif
 
 /// What "skip silence" treats as silence and how much of it it keeps.
 ///

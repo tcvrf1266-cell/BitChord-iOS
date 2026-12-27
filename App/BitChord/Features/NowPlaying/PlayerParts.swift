@@ -251,18 +251,29 @@ struct PlayerDeck: View {
         VStack(spacing: 0) {
             if model.panes.lyricsOpen {
                 PlayerLyricsStatus(session: model.lyrics) { model.sheet = .lyricsProvider }
-            } else {
+            } else if !app.settings.hideLyricsPreview {
                 PlayerLyricStrip(session: model.lyrics) {
                     withAnimation(NowPlayingMotion.collapse) { model.panes.openLyrics() }
                 }
             }
-            PlayerScrubberView(scrub: model.scrub, loading: player.isSwappingVersion, badge: PlayerQuality.badge(player: player, app: app))
+            PlayerScrubberView(scrub: model.scrub, loading: player.isSwappingVersion, badge: PlayerQuality.badge(player: player, app: app),
+                               upgrade: PlayerQuality.upgradeLine(player: player, app: app),
+                               caption: PlayerQuality.caption(player: player)) {
+                model.sheet = .quality
+            }
             Spacer().frame(height: (compact ? 0 : 8) + spread / 2)
             PlayerTransport(compact: compact)
             Spacer().frame(height: (compact ? 0 : 12) + spread / 2)
             if settings.hideVolumeBar {
                 // The slot keeps its footprint: a display preference shouldn't move the controls.
                 Color.clear.frame(height: 32)
+            } else if let remote = player.remote {
+                if remote.peer?.takesVolume == true {
+                    PlayerRemoteVolumeRow(speaker: remote) { model.volumeDragging = $0 }
+                } else {
+                    // An iPhone's or iPad's volume is only its own to set.
+                    Color.clear.frame(height: 32)
+                }
             } else {
                 PlayerVolumeRow { model.volumeDragging = $0 }
             }
@@ -275,24 +286,42 @@ struct PlayerDeck: View {
 }
 
 /// The transport, reading the playhead in a scope of its own: back is lit once the track is far
-/// enough in to restart, and that check ticks with the position.
+/// enough in to restart, and that check ticks with the position inside a zero-size probe view.
 struct PlayerTransport: View {
     var compact = false
 
     @Environment(PlayerController.self) private var player
+    @State private var canRestartCurrent = false
 
     var body: some View {
         let locked = player.controlsLocked
         PlayerTransportRow(
             isPlaying: player.playWhenReady,
             isLoading: player.pipelineStatus == .resolving || player.isSwappingVersion,
-            previousEnabled: PlayerTransportState.previousEnabled(controlsLocked: locked, hasPrevious: player.hasPrevious, position: player.position),
+            previousEnabled: !locked && (player.hasPrevious || canRestartCurrent),
             nextEnabled: PlayerTransportState.nextEnabled(controlsLocked: locked, hasNext: player.hasNext),
             compact: compact,
             onPrevious: { player.previous() },
             onPlayPause: { player.togglePlayPause() },
             onNext: { player.next() }
         )
+        .background {
+            TransportPositionProbe(player: player, canRestartCurrent: $canRestartCurrent)
+        }
+    }
+}
+
+private struct TransportPositionProbe: View {
+    let player: PlayerController
+    @Binding var canRestartCurrent: Bool
+
+    var body: some View {
+        let restart = player.position > AudioPlayerEngine.backRestartsAfter
+        Color.clear
+            .onChange(of: restart, initial: true) { _, value in
+                if canRestartCurrent != value { canRestartCurrent = value }
+            }
+            .accessibilityHidden(true)
     }
 }
 
@@ -324,7 +353,8 @@ struct PlayerActions: View {
                 onParty: openListenTogether
             )
             PlayerOutputCaption(
-                outputName: PlayerOutputLabel.activeName(of: output.outputs, accountName: accountName),
+                outputName: player.remote?.peer.map { L10n.connectPlayingOn($0.name) }
+                    ?? PlayerOutputLabel.activeName(of: output.outputs, accountName: accountName),
                 party: model.party,
                 shines: PlaybackQualityBadge.outputCaptionShines(
                     stats: PlayerQuality.snapshot(player: player),
@@ -346,8 +376,10 @@ struct PlayerActions: View {
 
 @MainActor
 enum PlayerQuality {
+    /// Nil while another device plays: what was measured here says nothing about what sounds there.
     static func snapshot(player: PlayerController) -> NerdStats.Snapshot? {
-        PlayerNerdStatsText.snapshot(
+        guard player.remote == nil else { return nil }
+        return PlayerNerdStatsText.snapshot(
             stats: player.stats,
             stream: player.currentStream,
             itemID: playingItemID(player),
@@ -361,8 +393,61 @@ enum PlayerQuality {
         player.currentSong.map(player.sources.engineItemID(for:))
     }
 
+    /// What the quality upgrade is doing, in words, while it works and for a moment after it stops
+    /// short of a swap; nil once the better copy plays (the badge names it then) or when idle.
+    static func upgradeLine(player: PlayerController, app: AppModel) -> PlayerUpgradeLine? {
+        guard let status = player.qualityUpgrade else { return nil }
+        switch status.phase {
+        case .searching:
+            return PlayerUpgradeLine(text: L10n.upgradeLooking, fraction: nil, working: true)
+        case .proving(let format):
+            return PlayerUpgradeLine(text: L10n.upgradeChecking(shortName(format)), fraction: nil, working: true)
+        case .fetching(let format, let fraction):
+            return PlayerUpgradeLine(text: L10n.upgradeFetching(shortName(format), Int((fraction * 100).rounded())),
+                                     fraction: fraction, working: true)
+        case .aligning(let format):
+            return PlayerUpgradeLine(text: L10n.upgradeAligning(shortName(format)), fraction: nil, working: true)
+        case .deferred(let format):
+            return PlayerUpgradeLine(text: L10n.upgradeDeferred(shortName(format)), fraction: nil, working: false)
+        case .unavailable:
+            // Not "none better" when nobody could be asked.
+            return PlayerUpgradeLine(text: addonLimitLine(app: app) ?? L10n.upgradeNoneBetter, fraction: nil, working: false)
+        case .upgraded:
+            return nil
+        }
+    }
+
+    /// "Muzo Data è al limite fino alle 01:00", while no enabled add-on takes searches and the
+    /// quality in force would ask them; nil otherwise.
+    static func addonLimitLine(app: AppModel) -> String? {
+        guard app.qualityCeiling.effectiveQuality.permits(.addon), let limit = app.sourceRegistry.addonsAtLimit() else { return nil }
+        return limit.until.map { L10n.addonLimitLineUntil(limit.name, AddonState.time($0)) } ?? L10n.addonLimitLine(limit.name)
+    }
+
+    /// The stream named plainly where no badge is drawn ("AAC · 256 kbps"), so the quality in
+    /// hand is always on screen and the line always opens the quality panel.
+    static func caption(player: PlayerController) -> String? {
+        guard let snapshot = snapshot(player: player), let codec = NerdStats.codecLabel(snapshot.mimeType) else { return nil }
+        guard let kbps = snapshot.bitrateKbps else { return codec }
+        return "\(codec) · \(kbps) kbps"
+    }
+
+    /// "FLAC 24/96", "ALAC", "Dolby Atmos": short enough for the line between the timestamps.
+    static func shortName(_ format: StreamFormat) -> String {
+        if format.isDolbyAtmos { return "Dolby Atmos" }
+        let codec = (format.codec ?? "").uppercased()
+        guard !codec.isEmpty else { return L10n.upgradeBetterCopy }
+        if format.isHiRes, let bits = format.bitDepth, let rate = format.sampleRateHz {
+            let khz = Double(rate) / 1_000
+            let rateText = khz.rounded() == khz ? String(Int(khz)) : String(format: "%.1f", khz)
+            return "\(codec) \(bits)/\(rateText)"
+        }
+        return codec
+    }
+
     /// The badge between the timestamps, decided by PlaybackPolicy on measured figures.
     static func badge(player: PlayerController, app: AppModel) -> PlaybackQualityBadge? {
+        guard player.remote == nil else { return nil }
         // A copy opening off the disk isn't waiting on a better one: before it is measured, its
         // load read as "Upgrading quality" over an Atmos copy already kept whole.
         let onDisk = player.currentSong.map { player.sources.playingFromCache(for: $0.videoId) } ?? false
@@ -370,7 +455,9 @@ enum PlayerQuality {
             isLoading: player.isBuffering && !onDisk,
             stillRacing: NerdStats.shared.isRacing(player.currentSong?.videoId),
             effectiveQuality: app.qualityCeiling.effectiveQuality,
-            stats: snapshot(player: player)
+            stats: snapshot(player: player),
+            // With no source above YouTube there is nothing better to wait for.
+            canUpgrade: app.sourceResolver.canSubstituteForYouTube(app.qualityCeiling.currentRequest)
         )
     }
 }

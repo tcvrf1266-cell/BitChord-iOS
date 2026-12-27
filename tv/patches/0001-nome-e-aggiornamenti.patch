@@ -1,0 +1,79 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index a352898f..134df726 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -75,7 +75,7 @@ val betaSuffix = rootProject.extra["bitchordBetaSuffix"] as String
+ android {
+     namespace = "com.music.bitchord"
+     // InnerTubeX's AAR requires compiling against 37; targetSdk (runtime behaviour) stays 36.
+-    compileSdk = 37
++    compileSdkVersion("android-37.0")
+ 
+     // Automix's models stay in src/main/assets (the desktop build and the
+     // release that hosts them read them from there) but are not packaged: the
+diff --git a/app/src/main/java/com/music/bitchord/data/AppUpdateChecker.kt b/app/src/main/java/com/music/bitchord/data/AppUpdateChecker.kt
+index 261a8a94..ef1b10d2 100644
+--- a/app/src/main/java/com/music/bitchord/data/AppUpdateChecker.kt
++++ b/app/src/main/java/com/music/bitchord/data/AppUpdateChecker.kt
+@@ -83,13 +83,13 @@ object AppUpdateChecker {
+      * releases only through GitHub's redirect for a transferred repo, which
+      * lasts as long as no new repo takes that old name.
+      */
+-    private const val RELEASE_REPO = "TeamBitChord/BitChord"
++    private const val RELEASE_REPO = "tcvrf1266-cell/BitChord-iOS"
+ 
+     private fun releasesUrl(repo: String) = "https://api.github.com/repos/$repo/releases"
+     private fun latestReleaseUrl(repo: String) = "${releasesUrl(repo)}/latest"
+     /** Newest first; how far back the TV app looks for the last release that shipped it. */
+     private fun recentReleasesUrl(repo: String) = "${releasesUrl(repo)}?per_page=30"
+-    private const val TV_APK_PREFIX = "BitChordTV-"
++    private const val TV_APK_PREFIX = "BitChordPlusTV-"
+ 
+     private val json = Json { ignoreUnknownKeys = true }
+ 
+diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
+index 0fd80cf5..5d86fd8c 100644
+--- a/tv/build.gradle.kts
++++ b/tv/build.gradle.kts
+@@ -72,7 +72,7 @@ val betaSuffix = ""
+ android {
+     namespace = "com.music.bitchord"
+     // InnerTubeX's AAR requires compiling against 37; targetSdk (runtime behaviour) stays 36.
+-    compileSdk = 37
++    compileSdkVersion("android-37.0")
+ 
+     // Automix's models stay in src/main/assets (the desktop build and the
+     // release that hosts them read them from there) but are not packaged: the
+@@ -90,8 +90,8 @@ android {
+         // Haze falls back to a translucent scrim below that.
+         minSdk = 26
+         targetSdk = 36
+-        versionCode = 48
+-        versionName = "1.12"
++        versionCode = 4813
++        versionName = "1.12.0.13"
+ 
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+ 
+@@ -110,7 +110,7 @@ android {
+         // apart by name (BitChordTV-v1.8.apk, BitChordTV-v1.8_x86_64.apk), so
+         // the updater installs the TV app here, never the phone app. See
+         // AppUpdateChecker.apkAssetUrl.
+-        buildConfigField("String", "UPDATE_APK_PREFIX", "\"BitChordTV-\"")
++        buildConfigField("String", "UPDATE_APK_PREFIX", "\"BitChordPlusTV-\"")
+     }
+ 
+     splits {
+@@ -165,6 +165,12 @@ android {
+             dimension = "env"
+             resValue("string", "app_name", "BitChord TV")
+         }
++        // Our own app: its own id and key, so it installs beside the official one.
++        create("plus") {
++            dimension = "env"
++            applicationId = "com.music.bitchord.tv.plus"
++            resValue("string", "app_name", "BitChord Plus")
++        }
+     }
+ 
+     signingConfigs {

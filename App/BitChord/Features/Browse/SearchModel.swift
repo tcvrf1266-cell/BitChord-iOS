@@ -26,17 +26,25 @@ final class SearchModel {
     private(set) var loadingMore = false
     /// The typed text first, then YouTube's completions; non-empty only while the field is mid-edit.
     private(set) var suggestions: [String] = []
-    /// Live media rows under the completions while typing.
+    /// Media rows under the completions while typing: the ones YouTube Music suggests for the
+    /// half-typed text, then what searching for it finds.
     private(set) var typeahead: [SearchResult] = []
     /// Bumped for every new request, so the list returns to the top.
     private(set) var scrollResetTrigger = 0
 
     @ObservationIgnored var catalog: BrowseCatalog?
+    /// Whether a YouTube Music account is signed in, for the Library filter, which has nothing to
+    /// search without one.
+    @ObservationIgnored var isSignedIn: @MainActor () -> Bool = { true }
+    /// The songs on the device (downloads and imports): searched first in the Library filter, and
+    /// what a track search falls back to when YouTube Music can't be reached (K007-K/BitChord's
+    /// "In Your Library", 7cf0afc7). Nil leaves the device out.
+    @ObservationIgnored var localSongs: (@MainActor () async -> [Song])?
     @ObservationIgnored private var searchSubmitted = false
     @ObservationIgnored private var newestRequestId = 0
     @ObservationIgnored private var session: Session?
     @ObservationIgnored private var cache = SearchCache(capacity: SearchModel.cacheEntries)
-    @ObservationIgnored private var suggestTask: Task<Void, Never>?
+    @ObservationIgnored private var suggestTask: Task<[SearchResult], Never>?
     @ObservationIgnored private var typeaheadTask: Task<Void, Never>?
     @ObservationIgnored private let suggestDelay: Duration
     @ObservationIgnored private let typeaheadDelay: Duration
@@ -150,6 +158,24 @@ final class SearchModel {
         session = nil
         loadingMore = false
         let filter = self.filter
+        let localSongs = Self.searchesDevice(filter) ? self.localSongs : nil
+        if filter.requiresAuth && !isSignedIn() {
+            // No account: the library is what is on the device.
+            guard let localSongs else {
+                results = .error(L10n.librarySignInDescription)
+                resultsAreFinal = true
+                return
+            }
+            results = .loading
+            resultsAreFinal = false
+            Task {
+                let local = Self.localMatches(query, in: await localSongs())
+                guard id == newestRequestId else { return }
+                results = local.isEmpty ? .error(L10n.librarySignInDescription) : .success(local)
+                resultsAreFinal = true
+            }
+            return
+        }
         let key = Self.cacheKey(query, filter)
         // Something to look at immediately: the exact answer if this query ran before, else the
         // closest earlier one. Only fall back to the skeleton with neither.
@@ -165,24 +191,42 @@ final class SearchModel {
         Task {
             let outcome: Result<InnerTubeParser.SearchPage, Error>
             do {
-                outcome = .success(try await catalog.searchPage(query: query, filter: filter))
+                outcome = .success(try await catalog.searchScreenPage(query: query, filter: filter))
             } catch {
                 outcome = .failure(error)
             }
             // A search that has been superseded doesn't land, whatever its outcome.
             guard id == newestRequestId else { return }
+            // The device's matches: ahead of the account's in the Library filter; on their own when
+            // the catalogue failed (offline, most likely), so a downloaded song is still found.
+            var local: [SearchResult] = []
+            let wantsLocal: Bool
+            switch outcome {
+            case .success: wantsLocal = filter == .library
+            case .failure: wantsLocal = true
+            }
+            if wantsLocal, let localSongs {
+                local = Self.localMatches(query, in: await localSongs())
+                guard id == newestRequestId else { return }
+            }
             switch outcome {
             case .success(let page):
-                if page.rows.isEmpty {
+                let rows = Self.merged(local, page.rows)
+                if rows.isEmpty {
                     results = .error(L10n.noResults)
                 } else {
-                    cache.put(key, SearchCache.Entry(rows: page.rows, continuation: page.continuation))
+                    cache.put(key, SearchCache.Entry(rows: rows, continuation: page.continuation))
                     session = Session(key: key, requestId: id, filter: filter, continuation: page.continuation)
-                    results = .success(page.rows)
+                    results = .success(rows)
                     resultsAreFinal = true
                 }
             case .failure(let error):
-                results = .error(BrowseErrorText.friendly(error))
+                if local.isEmpty {
+                    results = .error(BrowseErrorText.friendly(error))
+                } else {
+                    results = .success(local)
+                    resultsAreFinal = true
+                }
             }
         }
     }
@@ -191,7 +235,7 @@ final class SearchModel {
     func loadMore() async {
         guard let session, let token = session.continuation, !loadingMore, let catalog else { return }
         loadingMore = true
-        let next = try? await catalog.searchContinuation(token: token, filter: session.filter)
+        let next = try? await catalog.searchScreenContinuation(token: token, filter: session.filter)
         guard self.session == session, session.requestId == newestRequestId else { return }
         if let next {
             let current = results?.value ?? []
@@ -229,14 +273,17 @@ final class SearchModel {
         guard let catalog else { return }
         let suggestDelay = self.suggestDelay
         let typeaheadDelay = self.typeaheadDelay
-        suggestTask = Task {
+        let suggesting = Task { () -> [SearchResult] in
             try? await Task.sleep(for: suggestDelay)
-            guard !Task.isCancelled, stillWanted(input) else { return }
+            guard !Task.isCancelled, stillWanted(input) else { return [] }
             // A failure is left on the floor: the typed text is a working first row regardless.
             guard let fetched = try? await catalog.searchSuggestions(input: input),
-                  !Task.isCancelled, stillWanted(input) else { return }
-            suggestions = [input] + fetched.filter { $0.caseInsensitiveCompare(input) != .orderedSame }
+                  !Task.isCancelled, stillWanted(input) else { return [] }
+            suggestions = [input] + fetched.queries.filter { $0.caseInsensitiveCompare(input) != .orderedSame }
+            if !fetched.rows.isEmpty { typeahead = Self.quickRows(suggested: fetched.rows, found: []) }
+            return fetched.rows
         }
+        suggestTask = suggesting
         typeaheadTask = Task {
             try? await Task.sleep(for: typeaheadDelay)
             guard !Task.isCancelled else { return }
@@ -245,12 +292,15 @@ final class SearchModel {
                 return
             }
             let page = try? await catalog.searchTypeahead(input: input)
+            // The suggested rows go first, so these wait for them rather than being pushed down
+            // under a finger. Nothing shows before the completions do anyway.
+            let suggested = await suggesting.value
             guard !Task.isCancelled else { return }
-            guard query == input else {
+            guard stillWanted(input) else {
                 typeahead = []
                 return
             }
-            typeahead = Array((page?.rows ?? []).prefix(Self.typeaheadMaxResults))
+            typeahead = Self.quickRows(suggested: suggested, found: page?.rows ?? [])
         }
     }
 
@@ -263,6 +313,55 @@ final class SearchModel {
         case .topTrack(let song), .track(let song): return "v:\(song.videoId)"
         case .browse(let item): return "b:\(item.browseId)"
         }
+    }
+
+    /// `first`, then whatever of `second` it doesn't already hold.
+    static func merged(_ first: [SearchResult], _ second: [SearchResult]) -> [SearchResult] {
+        guard !first.isEmpty else { return second }
+        var seen = Set<String>()
+        return (first + second).filter { seen.insert(identity($0)).inserted }
+    }
+
+    /// The rows shown while typing: YouTube Music's suggested ones, then the search's, each once and
+    /// a video only when its song isn't there too.
+    static func quickRows(suggested: [SearchResult], found: [SearchResult]) -> [SearchResult] {
+        func name(_ song: Song) -> String {
+            "\(song.title)\n\(song.artist)".folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        }
+        let rows = merged(suggested, found)
+        let songs = Set(rows.compactMap(\.song).filter { !$0.isVideo }.map(name))
+        let kept = rows.filter { row in
+            guard let song = row.song, song.isVideo else { return true }
+            return !songs.contains(name(song))
+        }
+        return Array(kept.prefix(typeaheadMaxResults))
+    }
+
+    /// The filters whose rows a song on the device can answer.
+    static func searchesDevice(_ filter: SearchFilter) -> Bool {
+        switch filter {
+        case .all, .songs, .videos, .library: return true
+        case .albums, .artists, .playlists: return false
+        }
+    }
+
+    /// The songs whose title, artist or album hold every word of `query`; titles that start with
+    /// the first word first, then by title.
+    static func localMatches(_ query: String, in songs: [Song], limit: Int = 40) -> [SearchResult] {
+        let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: \.isWhitespace).map(String.init)
+        guard let first = words.first?.lowercased() else { return [] }
+        let hits = songs.filter { song in
+            let fields = [song.title, song.artist, song.albumName ?? ""]
+            return words.allSatisfy { word in fields.contains { $0.localizedStandardContains(word) } }
+        }
+        func leads(_ song: Song) -> Bool { song.title.lowercased().hasPrefix(first) }
+        let sorted = hits.sorted { lhs, rhs in
+            let (left, right) = (leads(lhs), leads(rhs))
+            if left != right { return left }
+            return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+        }
+        return sorted.prefix(limit).map { SearchResult.track($0) }
     }
 }
 
@@ -313,7 +412,8 @@ struct SearchCache {
 }
 
 /// Ports `searchSections`: the unfiltered page split by kind so its mix reads at a glance; any
-/// other filter is one untitled run.
+/// other filter is one untitled run. Unlike Android, the All page has a Videos section, as YouTube
+/// Music's own does: an upload with no catalogue release is findable without the Videos filter.
 struct SearchSection: Identifiable {
     let title: String?
     let rows: [SearchResult]
@@ -324,9 +424,12 @@ struct SearchSection: Identifiable {
         func browse(_ type: BrowseType) -> [SearchResult] {
             rows.filter { if case .browse(let item) = $0 { return item.type == type } else { return false } }
         }
-        let tracks = rows.filter { if case .track = $0 { return true } else { return false } }
+        func tracks(videos: Bool) -> [SearchResult] {
+            rows.filter { if case .track(let song) = $0 { return song.isVideo == videos } else { return false } }
+        }
         return [
-            SearchSection(title: L10n.songs, rows: tracks),
+            SearchSection(title: L10n.songs, rows: tracks(videos: false)),
+            SearchSection(title: L10n.searchSectionVideos, rows: tracks(videos: true)),
             SearchSection(title: L10n.artists, rows: browse(.artist)),
             SearchSection(title: L10n.albums, rows: browse(.album)),
             SearchSection(title: L10n.playlists, rows: browse(.playlist)),

@@ -18,6 +18,15 @@ final class ExpiredURLRefreshTests: XCTestCase {
     }
 
     func testRefusedURLIsReMintedAndTheRangeAskedAgain() async throws {
+        try await assertReMinted(after: 403)
+    }
+
+    /// googlevideo's 401 (log of 2026-12-24): a second after the probe, on every range of the song.
+    func testAnUnauthorisedURLIsReMintedToo() async throws {
+        try await assertReMinted(after: 401)
+    }
+
+    private func assertReMinted(after status: Int) async throws {
         let server = RangeServer()
         let body = patternData(count: 600_000)
         let first = googlevideoURL(client: "ANDROID_VR", length: body.count, id: "first")
@@ -33,13 +42,13 @@ final class ExpiredURLRefreshTests: XCTestCase {
         )
 
         let head = try await source.read(0..<100_000)
-        server.refuse(first, status: 403)
+        server.refuse(first, status: status)
         let rest = try await source.read(100_000..<600_000)
 
         XCTAssertEqual(head + rest, body)
         XCTAssertEqual(counter.count, 1)
         XCTAssertEqual(counter.refused.map(\.0), [first])
-        XCTAssertEqual(counter.refused.map(\.1), [403])
+        XCTAssertEqual(counter.refused.map(\.1), [status])
         XCTAssertEqual(source.resolvedStream?.url, second)
         XCTAssertEqual(server.requests.last?.url, second)
     }
@@ -60,7 +69,7 @@ final class ExpiredURLRefreshTests: XCTestCase {
         XCTAssertEqual(counter.refused.map(\.1), [410])
     }
 
-    /// A status other than 403/404/410 (a 503, a 429) fails the read, and the track's log says who
+    /// A status other than 401/403/404/410 (a 503, a 429) fails the read, and the track's log says who
     /// refused it, as Android's ChunkedDataSource logs every refused open.
     func testAnyOtherRefusalIsLoggedAgainstTheTrack() async throws {
         let server = RangeServer()

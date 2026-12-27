@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 // Ports data/smb/SmbClient.kt: listing (and only listing) over the pooled
 // session — the recursive walk that turns a share into audio rows plus the
@@ -8,6 +9,8 @@ import Foundation
 // in display paths (forward slashes, share-relative) throughout, and the
 // session adapter normalises at the boundary. Anything with a forward slash
 // in it is a client-side display path and never goes out raw.
+
+private let smbClientLog = Logger(subsystem: "com.music.bitchord", category: "NetworkLibrary")
 
 /// The audio files and the pictures filed beside them in one share walk.
 public struct SmbListing: Hashable, Sendable {
@@ -68,7 +71,8 @@ public struct SmbClient: Sendable {
     }
 
     /// The recursive walk from the base path down: audio rows plus the
-    /// pictures filed beside them.
+    /// pictures filed beside them. A subfolder the login may not open is skipped rather than
+    /// costing the whole library (from K007-K/BitChord ee463de); the base path itself still fails.
     public func listLibrary(maxFiles: Int = 10_000) async throws -> SmbListing {
         guard credentials.isConfigured else { throw SmbError.notConfigured }
         return try await pool.withSession { session in
@@ -78,7 +82,14 @@ public struct SmbClient: Sendable {
             var visited = Set<String>()
             while let dir = stack.popLast(), audio.count < maxFiles {
                 guard visited.insert(dir.lowercased()).inserted else { continue }
-                let children = try await session.listDirectory(dir)
+                let children: [SmbDirectoryEntry]
+                do {
+                    children = try await session.listDirectory(dir)
+                } catch let error as POSIXError
+                    where dir != credentials.basePath && (error.code == .EACCES || error.code == .EPERM) {
+                    smbClientLog.warning("skipping a subfolder this login may not open (errno \(error.code.rawValue))")
+                    continue
+                }
                 for child in children {
                     let childPath = dir.isEmpty ? child.name : "\(dir)/\(child.name)"
                     if child.isDirectory {
