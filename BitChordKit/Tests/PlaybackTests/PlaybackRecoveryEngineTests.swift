@@ -103,6 +103,26 @@ final class PlaybackRecoveryEngineTests: EngineTestCase {
         XCTAssertGreaterThanOrEqual(h.engine.position, 2.9, "a retry sounds like a hiccup, not the song starting over")
     }
 
+    /// Finding a failed song's copy again can take seconds. A seek made meanwhile went to the player
+    /// that had failed, and the song came back where it had stopped.
+    func testASeekMadeWhileARetryWaitsIsWhereTheSongComesBack() async throws {
+        let good = try ToneFile.tone(12, in: directory, name: "recover-sought")
+        let bad = try garbage("recover-sought-bad")
+        let item = PlayableItem(id: "recover-sought", title: "R", artist: "A", source: .asset { AVURLAsset(url: bad) })
+        let h = harness(queue: [item])
+        h.engine.sourceRecovery = { [weak engine = h.engine] _, _ in
+            engine?.seek(to: 8)
+            return .file(good)
+        }
+        h.engine.load(item, startingAt: 3, playWhenReady: true)
+        await waitUntil("failed once") { h.delegate.failures.count == 1 }
+        h.engine.seek(to: 6)
+        XCTAssertEqual(h.engine.position, 6, accuracy: 0.01, "the bar stays where it was put")
+        await waitUntil("playing") { h.engine.isPlaying }
+        XCTAssertGreaterThanOrEqual(h.engine.position, 7.9, "the last seek made before the song came back counts")
+        XCTAssertNil(h.engine.retryWait)
+    }
+
     func testAnItemThatKeepsFailingIsSkippedAfterTwoRetries() async throws {
         let bad = try garbage("recover-dead")
         let dead = PlayableItem(id: "dead", title: "D", artist: "A", source: .asset { AVURLAsset(url: bad) })
