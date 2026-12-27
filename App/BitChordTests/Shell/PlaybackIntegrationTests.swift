@@ -5,6 +5,7 @@ import BitChordCore
 import Foundation
 import Observation
 import ListenTogether
+import Lyrics
 import Playback
 import PlaybackPolicy
 import PlaybackQueue
@@ -23,6 +24,10 @@ import XCTest
 final class RecordedAnalyses: AutomixAnalysisProviding {
     var analyses: [String: TrackAnalysis] = [:]
     private(set) var requested: [(trackId: String, uri: URL, duration: Double)] = []
+    /// The file every track plays from, for a loop mix; nil offers none.
+    var loopFile: URL?
+
+    func loopMixSource(trackId: String, uri: URL) -> URL? { loopFile }
 
     func analysis(for trackId: String) -> TrackAnalysis { analyses[trackId] ?? TrackAnalysis(trackId: trackId) }
 
@@ -101,6 +106,49 @@ final class AutomixPlannerWiringTests: XCTestCase {
         XCTAssertEqual(analyzer.requested.first?.uri.absoluteString, "bitchord://watch?v=shSong00001")
         XCTAssertEqual(planner.pairStatus?.style, .djBlend)
         XCTAssertEqual(planner.pairStatus?.current, .analysed)
+    }
+
+    /// Two songs in one mix, each with a delay of its own, for the lyrics it was given for.
+    func testEachSongsWordsMoveByItsOwnLyricsDelay() async throws {
+        let analyzer = RecordedAnalyses()
+        let outgoing = try RecordedAnalyses.recorded("soundhelix-song-1", as: "shSong00001", test: self)
+        let incoming = try RecordedAnalyses.recorded("soundhelix-song-2", as: "shSong00002", test: self)
+        analyzer.analyses = ["shSong00001": outgoing, "shSong00002": incoming]
+        analyzer.loopFile = URL(fileURLWithPath: "/dev/null")
+        let planner = AutomixTransitionPlanner { analyzer }
+        let lines = (1...6).map { LyricLine(timeMs: $0 * 10_000, text: "line \($0)", sungUntilMs: $0 * 10_000 + 4_000) }
+        planner.loopMixLyrics = { song, _ in
+            LyricsResult(source: song.videoId == "shSong00001" ? .lrcLib : .kuGou, lines: lines)
+        }
+        let first = Song(videoId: "shSong00001", title: "Song 1", artist: "SoundHelix")
+        let second = Song(videoId: "shSong00002", title: "Song 2", artist: "SoundHelix")
+        _ = planner.loopMix(for: context(
+            outgoing: first, incoming: second, position: 30, duration: outgoing.duration, incomingDuration: incoming.duration
+        ))
+        // No vocal model here, so nothing but the delay moves the lines.
+        let silent = TrackAnalysis(trackId: "none")
+        await waitUntil("both songs' lyrics") {
+            planner.sungSpans(for: "shSong00001", analysis: silent) != nil && planner.sungSpans(for: "shSong00002", analysis: silent) != nil
+        }
+        func starts(_ id: String) throws -> [Double] { try XCTUnwrap(planner.sungSpans(for: id, analysis: silent)).map(\.start) }
+        let plain = try starts("shSong00001")
+        XCTAssertEqual(plain.count, 6)
+        XCTAssertEqual(try starts("shSong00002"), plain, "the same lines, no delay yet")
+
+        planner.lyricsDelayMs = { id, source in
+            switch (id, source) {
+            case ("shSong00001", .lrcLib): 300
+            case ("shSong00002", .kuGou): -50
+            default: 9_999
+            }
+        }
+        for (start, before) in zip(try starts("shSong00001"), plain) { XCTAssertEqual(start, before + 0.3, accuracy: 1e-9) }
+        for (start, before) in zip(try starts("shSong00002"), plain) { XCTAssertEqual(start, before - 0.05, accuracy: 1e-9) }
+
+        // Delays kept for another database's words are not these words'.
+        planner.lyricsDelayMs = { _, source in source == .genius ? 300 : 0 }
+        XCTAssertEqual(try starts("shSong00001"), plain)
+        XCTAssertEqual(try starts("shSong00002"), plain)
     }
 
     func testWithoutAnalysisTheCrossfadeIsTheFallback() {

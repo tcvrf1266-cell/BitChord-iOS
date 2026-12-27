@@ -267,7 +267,9 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             return noteLoop(pair, refused: "waiting on lyrics")
         }
 
-        // Each song's words where the listener has put them, as for the lyric-safe mix.
+        // Each song's words both as they come and where the listener has put them. The loop mix has
+        // no check on where the voice is really heard, and a delay may only make up for Bluetooth
+        // headphones: a bar has to be clear at both places to be looped.
         let outDelay = lyricsDelay(outgoing.videoId)
         let inDelay = lyricsDelay(incoming.videoId)
         let key = "\(pair)|\(Self.fingerprint(current))|\(Self.fingerprint(next))|\(outLyrics != nil)\(inLyrics != nil)|\(outDelay)|\(inDelay)"
@@ -284,11 +286,12 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             incoming: next,
             inDuration: incomingDuration,
             earliestOutSec: context.position + Self.loopSetupSeconds,
-            sungOut: outLyrics.map { LyricTiming.shifted($0, by: Double(outDelay) / 1000) },
-            sungIn: inLyrics.map { LyricTiming.shifted($0, by: Double(inDelay) / 1000) },
+            sungOut: outLyrics.map { LyricTiming.widened($0, by: Double(outDelay) / 1000) },
+            sungIn: inLyrics.map { LyricTiming.widened($0, by: Double(inDelay) / 1000) },
             why: { why = $0 }
         )
         let lyricsNote = "lyrics \(outLyrics != nil ? "out" : "-")/\(inLyrics != nil ? "in" : "-")"
+            + (outDelay == 0 && inDelay == 0 ? "" : ", delays \(outDelay)/\(inDelay) ms")
         loopKey = key
         guard let plan else {
             loopCached = .some(nil)
@@ -300,7 +303,7 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             return noteLoop(pair, refused: "the outgoing song ends before the incoming one can be started; \(lyricsNote)")
         }
         loopCached = .some(proposal)
-        noteLoop(pair, verdict: "loop mix at \(String(format: "%.2f", plan.out.loopStart))s · \(proposal.cue.summary)")
+        noteLoop(pair, verdict: "loop mix at \(String(format: "%.2f", plan.out.loopStart))s · \(proposal.cue.summary); \(lyricsNote)")
         return proposal
     }
 

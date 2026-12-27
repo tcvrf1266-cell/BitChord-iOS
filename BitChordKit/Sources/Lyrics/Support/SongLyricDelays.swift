@@ -8,11 +8,12 @@ import Foundation
 /// the file).
 ///
 /// One song can also play from two recordings of it, YouTube's upload and an add-on's file, whose
-/// music starts up to a second and a half apart. The copy the delay was set on is kept with it, and
-/// how far apart the two are once that was measured, so the delay moves with the copy.
+/// music starts about a tenth of a second apart at most in the logs. The copy the delay was set on
+/// is kept with it, and how far apart the two are once that was measured, so the delay moves with
+/// the copy.
 ///
 /// Stored as JSON, shared by the iPhone, the PC and the TV:
-/// `{"dQw4w9WgXcQ|LRC_LIB":{"ms":-250,"copy":"youtube","shift":320,"at":1766850000}}`.
+/// `{"dQw4w9WgXcQ|LRCLIB":{"ms":-250,"copy":"youtube","shift":320,"at":1766850000}}`.
 /// `copy` and `shift` may be missing. An entry that cannot be read is left out and the others stand.
 public struct SongLyricDelays: Hashable, Sendable {
     /// Which recording of a song is playing.
@@ -104,9 +105,16 @@ public struct SongLyricDelays: Hashable, Sendable {
         }
     }
 
-    /// Keeps the measured distance between the song's two copies with every delay it has.
+    /// Keeps the measured distance between the song's two copies with every delay it has. Another
+    /// distance than the one kept means another file of the add-on's: a delay set on the add-on's
+    /// copy was heard on the earlier one, and moves by the difference.
     public mutating func setShift(_ shift: Int, videoId: String) {
-        for key in entries.keys where key.hasPrefix(videoId + "|") { entries[key]?.shift = shift }
+        for (key, entry) in entries where key.hasPrefix(videoId + "|") {
+            var entry = entry
+            if entry.copy == .addon, let old = entry.shift { entry.ms = LyricsOffset.clamp(entry.ms + shift - old) }
+            entry.shift = shift
+            entries[key] = entry
+        }
     }
 }
 
