@@ -101,6 +101,10 @@ struct ArtistScreen: View {
                     releaseShelf(shelf, palette: palette)
                         .padding(.top, 22)
                 }
+                if page.songs.value != nil, !page.title.isEmpty {
+                    recommendRow(page: page, palette: palette)
+                        .padding(.top, 26)
+                }
             }
             }
         }
@@ -217,6 +221,29 @@ struct ArtistScreen: View {
                 .padding(.horizontal, CollectionsMetrics.gutter)
             }
         }
+    }
+
+    /// Last on the page, out of the way of Play: whether the app may suggest this artist.
+    private func recommendRow(page: DetailPage, palette: ArtworkPalette) -> some View {
+        let muted = MutedArtistsStore.shared.artists.contains(name: page.title, artistId: browseId)
+        return HStack(spacing: 4) {
+            Button {
+                MutedArtistsStore.shared.toggle(name: page.title, artistId: browseId, thumbnailUrl: page.thumbnailUrl, player: player)
+            } label: {
+                Label(muted ? L10n.unmuteArtist : L10n.muteArtist,
+                      systemImage: muted ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.minus")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(palette.onBackgroundVariantColor)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("artist.mute")
+            InfoButton(title: L10n.muteArtist, summary: L10n.muteArtistInfo, details: L10n.muteArtistInfoMore, tip: L10n.muteArtistInfoTip)
+                .tint(palette.accentColor)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, CollectionsMetrics.gutter)
     }
 
     private func source(_ page: DetailPage) -> QueueSource {

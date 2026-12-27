@@ -17,6 +17,11 @@ struct PlayerLyricStrip: View {
 
     @Environment(PlayerController.self) private var player
     @Environment(AppSettings.self) private var settings
+    @Environment(AppModel.self) private var app: AppModel?
+
+    private var delayMs: Int {
+        app?.lyricsDelay.totalMs(videoId: player.currentSong?.videoId, source: session.source) ?? settings.lyricsOffsetMs
+    }
 
     var body: some View {
         Group {
@@ -42,7 +47,7 @@ struct PlayerLyricStrip: View {
         let lines = session.lines ?? []
         if !lines.isEmpty {
             if PlayerLyricLine.isSynced(lines) {
-                SyncedLyricStripLine(lines: lines, player: player, offsetMs: settings.lyricsOffsetMs, onOpen: onOpen)
+                SyncedLyricStripLine(lines: lines, player: player, offsetMs: delayMs, onOpen: onOpen)
             } else {
                 // Plain lyrics have no current line to show: the strip becomes the way in.
                 LyricStripRow(instrumental: true, onOpen: onOpen) {

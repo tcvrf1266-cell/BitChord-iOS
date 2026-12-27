@@ -187,10 +187,17 @@ struct HomeScreen: View {
 
     @ViewBuilder
     private var topPicksRow: some View {
-        if !settings.hideTopPicks, let picks = topPicks.picks, !picks.isEmpty {
+        if !settings.hideTopPicks, let picks = topPicks.picks.map(recommendable), !picks.isEmpty {
             TopPicksShelf(picks: picks, listenerName: model.accounts.account?.name) { TopPicksPlayer.open($0, app: model) }
         } else if !settings.hideTopPicks && topPicks.loading {
             ShelfCardsSkeleton()
+        }
+    }
+
+    private func recommendable(_ picks: [TopPick]) -> [TopPick] {
+        let artists = MutedArtistsStore.shared.artists
+        return artists.isEmpty ? picks : picks.filter {
+            !artists.contains(name: $0.artistName, artistId: $0.artistBrowseId) && !($0.browseId != nil && artists.containsAny(of: $0.subtitle))
         }
     }
 
@@ -216,7 +223,11 @@ struct HomeScreen: View {
             }
         }
         // What the listener hid from a long press (and a shelf left with nothing, with it).
-        return HiddenSongs.shared.visible(shelves)
+        shelves = HiddenSongs.shared.visible(shelves)
+        // And no suggestion of an artist they don't want; what they played themselves stays.
+        let artists = MutedArtistsStore.shared.artists
+        guard !artists.isEmpty else { return shelves }
+        return shelves.flatMap { Self.isRecents($0) ? [$0] : artists.withoutMuted([$0]) }
     }
 
     /// The Recents shelf's title as the repository names it (HomeScreen.kt's `RECENTS_TITLE`).

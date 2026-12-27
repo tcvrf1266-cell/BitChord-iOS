@@ -512,6 +512,12 @@ public final class AppSettings {
         }
     }
 
+    /// The delays given to single songs, as `SongLyricDelays` (Lyrics) writes them; empty for none.
+    /// Added to ``lyricsOffsetMs``, never instead of it.
+    public var songLyricsOffsets: String = "" {
+        didSet { write(.songLyricsOffsets, songLyricsOffsets) }
+    }
+
     /// The language lyrics translate *into* (BCP-47). Blank means "whatever the app is set to", and
     /// is stored blank rather than resolved once, so changing the app language carries lyrics with it.
     public var translationLanguage: String = "" {
@@ -1180,6 +1186,7 @@ public final class AppSettings {
         syncedLyrics = readBool(.syncedLyrics, default: true)
         lyricsBlur = readBool(.lyricsBlur, default: true)
         lyricsOffsetMs = readInt(.lyricsOffsetMs, default: 0)
+        songLyricsOffsets = readString(.songLyricsOffsets) ?? ""
         translationLanguage = readString(.translationLanguage) ?? ""
         lyricsSources = readLyricsSources()
         lyricsSourceOrder = Self.completedOrder(Self.parseNames(readString(.lyricsSourceOrder)))

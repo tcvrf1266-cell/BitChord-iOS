@@ -23,9 +23,10 @@ public struct KuGouProvider: LyricsProvider {
     public func lyrics(title: String, artist: String, durationMs: Int, album: String? = nil) async throws -> [LyricLine]? {
         let keyword = Self.keyword(title: title, artist: artist, album: album)
         let seconds = durationMs / 1000
+        let wanted = RecordingName(title: LrcLibProvider.clean(title), artist: artist)
 
         var candidate: Candidate?
-        if let hashes = await searchSongs(keyword, seconds: seconds) {
+        if let hashes = await searchSongs(keyword, seconds: seconds, wanted: wanted) {
             for hash in hashes {
                 if let first = await searchLyrics(hash: hash)?.first {
                     candidate = first
@@ -34,7 +35,7 @@ public struct KuGouProvider: LyricsProvider {
             }
         }
         if candidate == nil {
-            candidate = await searchLyrics(keyword: keyword, seconds: seconds)?.first
+            candidate = await searchLyrics(keyword: keyword, seconds: seconds)?.first { Self.mayBe(wanted, title: nil, singer: $0.singer) }
         }
         guard let candidate, let lrc = await download(id: candidate.id, accessKey: candidate.accessKey) else { return nil }
         return Self.playableLines(lrc, durationMs: durationMs)
@@ -54,26 +55,28 @@ public struct KuGouProvider: LyricsProvider {
     struct Candidate: Equatable {
         let id: String
         let accessKey: String
+        var singer: String?
     }
 
     /// Song hashes worth trying, restricted to cuts within `durationToleranceSeconds` of the
     /// track being played — otherwise the first result for a common title is as likely to be
     /// a cover or a remix as the right recording — and ordered closest match first.
-    private func searchSongs(_ keyword: String, seconds: Int) async -> [String]? {
+    private func searchSongs(_ keyword: String, seconds: Int, wanted: RecordingName) async -> [String]? {
         let url = LyricsURL.make("https://mobileservice.kugou.com/api/v3/search/song", [
             ("version", "9108"), ("plat", "0"), ("pagesize", "8"), ("showtype", "0"), ("keyword", keyword),
         ])
         guard let body = await http.get(url) else { return nil }
-        return Self.songHashes(body, seconds: seconds)
+        return Self.songHashes(body, seconds: seconds, wanted: wanted)
     }
 
-    static func songHashes(_ body: String, seconds: Int) -> [String] {
+    static func songHashes(_ body: String, seconds: Int, wanted: RecordingName? = nil) -> [String] {
         // Decoded as a whole: one entry missing its hash fails the response, as it does on Android.
         guard let root = LyricsJSON.parse(body)?.object else { return [] }
         let info = root["data"]?["info"]?.array ?? []
         var entries = [(hash: String, duration: Int)]()
         for item in info {
             guard let hash = item["hash"]?.content else { return [] }
+            if let wanted, !mayBe(wanted, title: item["songname"]?.content, singer: item["singername"]?.content) { continue }
             entries.append((hash, item["duration"]?.long ?? -1))
         }
         return entries
@@ -96,13 +99,29 @@ public struct KuGouProvider: LyricsProvider {
         return Self.candidates(body)
     }
 
+    /// Whether a result can be `wanted`, as far as the two names can be compared: in Latin letters on
+    /// both sides. KuGou answers a song it lacks with others of about the same length. A lyric
+    /// file's own title is no help ("Radio Edit" for "Get Lucky"), so there only the singer counts.
+    static func mayBe(_ wanted: RecordingName, title: String?, singer: String?) -> Bool {
+        let found = RecordingName(title: title ?? "", artist: singer ?? "")
+        guard let title, !title.kIsBlank else {
+            return !found.artists.allSatisfy(RecordingName.isLatin) || !wanted.artists.allSatisfy(RecordingName.isLatin)
+                || wanted.sharesArtist(with: found)
+        }
+        guard RecordingName.isLatin(wanted.core), RecordingName.isLatin(found.core) else { return true }
+        if !found.artists.allSatisfy(RecordingName.isLatin) || !wanted.artists.allSatisfy(RecordingName.isLatin) {
+            return wanted.sharesTitle(with: found) && !wanted.isOtherTake(than: found)
+        }
+        return wanted.isSameSong(as: found) && !wanted.isOtherTake(than: found)
+    }
+
     static func candidates(_ body: String) -> [Candidate]? {
         guard let root = LyricsJSON.parse(body)?.object else { return nil }
         guard let list = root["candidates"]?.array else { return [] }
         var out = [Candidate]()
         for entry in list {
             guard let id = entry["id"]?.content, let key = entry["accesskey"]?.content else { return nil }
-            out.append(Candidate(id: id, accessKey: key))
+            out.append(Candidate(id: id, accessKey: key, singer: entry["singer"]?.content))
         }
         return out
     }

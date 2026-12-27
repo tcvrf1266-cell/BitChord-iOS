@@ -5,24 +5,49 @@ import SwiftUI
 /// The lyrics offset's controls, apart from the view so the rules are testable (Android:
 /// LyricsOffsetSheet.kt writing `AppSettings.lyricsOffsetMs`). Positive values delay the lyrics:
 /// +500 ms moves the highlight later.
+///
+/// The same controls set the delay of every song and the song's own (``LyricsDelay``), which moves
+/// in finer steps: one song is set by ear against its own voice.
 @MainActor
 struct LyricsOffsetControl {
-    let settings: AppSettings
+    private let read: () -> Int
+    private let step: Int
+    private let decimals: Int
+    private let write: (Int) -> Void
 
-    var offsetMs: Int { settings.lyricsOffsetMs }
-    var readout: String { LyricsOffset.formatted(offsetMs, locale: LanguageBundle.locale) }
+    /// The delay of every song.
+    init(settings: AppSettings) {
+        self.init(offsetMs: { settings.lyricsOffsetMs }, step: LyricsOffset.stepMs, decimals: 1) { settings.lyricsOffsetMs = $0 }
+    }
+
+    /// The song's own, with the lyrics it shows.
+    init(delay: LyricsDelay, videoId: String, source: Lyrics.LyricsSource?) {
+        self.init(offsetMs: { delay.songMs(videoId: videoId, source: source) }, step: SongLyricDelays.stepMs, decimals: 2) {
+            delay.setSong($0, videoId: videoId, source: source)
+        }
+    }
+
+    private init(offsetMs: @escaping () -> Int, step: Int, decimals: Int, write: @escaping (Int) -> Void) {
+        read = offsetMs
+        self.step = step
+        self.decimals = decimals
+        self.write = write
+    }
+
+    var offsetMs: Int { read() }
+    var readout: String { LyricsOffset.formatted(offsetMs, decimals: decimals, locale: LanguageBundle.locale) }
     var canDecrease: Bool { LyricsOffset.canDecrease(offsetMs) }
     var canIncrease: Bool { LyricsOffset.canIncrease(offsetMs) }
     var canReset: Bool { offsetMs != 0 }
     var fraction: Double { Double(LyricsOffset.fraction(forOffset: offsetMs)) }
 
-    func decrease() { settings.lyricsOffsetMs = LyricsOffset.decreased(offsetMs) }
-    func increase() { settings.lyricsOffsetMs = LyricsOffset.increased(offsetMs) }
-    func reset() { settings.lyricsOffsetMs = 0 }
-    /// The slider snaps to the buttons' 100 ms step.
+    func decrease() { write(LyricsOffset.stepped(offsetMs, by: step, later: false)) }
+    func increase() { write(LyricsOffset.stepped(offsetMs, by: step, later: true)) }
+    func reset() { write(0) }
+    /// The slider snaps to the buttons' step.
     func setFraction(_ fraction: Double) {
-        let snapped = LyricsOffset.offset(forFraction: Float(fraction))
-        if snapped != offsetMs { settings.lyricsOffsetMs = snapped }
+        let snapped = LyricsOffset.offset(forFraction: Float(fraction), step: step)
+        if snapped != offsetMs { write(snapped) }
     }
 }
 
@@ -35,19 +60,41 @@ struct LyricsOffsetControl {
 /// it is dark whatever the app theme — it rises over the player.
 struct LyricsOffsetSheet: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(AppModel.self) private var app: AppModel?
+    @Environment(PlayerController.self) private var player: PlayerController?
+
+    private enum Scope: Hashable { case song, all }
+    @State private var scope = Scope.song
+
+    /// The song playing and where its lyrics came from, when they are timed: there is nothing to
+    /// move in plain words.
+    private var timedSong: (delay: LyricsDelay, videoId: String, source: Lyrics.LyricsSource?)? {
+        guard let app, let videoId = player?.currentSong?.videoId, app.currentLyrics.trackId == videoId else { return nil }
+        let session = app.currentLyrics.session
+        guard session.lines?.contains(where: { $0.timeMs > 0 }) == true else { return nil }
+        return (app.lyricsDelay, videoId, session.source)
+    }
 
     /// 19 sp on Android, so it grows with the reader's text size like the rest of the drawer.
     @ScaledMetric(relativeTo: .title3) private var titleSize: CGFloat = 19
 
     var body: some View {
-        let control = LyricsOffsetControl(settings: settings)
+        let song = timedSong
+        let own = scope == .song ? song : nil
+        let control = own.map { LyricsOffsetControl(delay: $0.delay, videoId: $0.videoId, source: $0.source) }
+            ?? LyricsOffsetControl(settings: settings)
         VStack(spacing: 0) {
-            Text(L10n.lyricsOffset)
-                .font(.system(size: titleSize, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 4)
-                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 8) {
+                Text(L10n.lyricsOffset)
+                    .font(.system(size: titleSize, weight: .bold))
+                    .foregroundStyle(.white)
+                    .accessibilityAddTraits(.isHeader)
+                InfoButton(title: L10n.lyricsOffset, summary: L10n.lyricsOffsetInfo, details: L10n.lyricsOffsetInfoMore,
+                           tip: L10n.lyricsOffsetInfoTip)
+                    .tint(.white.opacity(0.7))
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 4)
             Text(L10n.lyricsOffsetDescription)
                 .font(.subheadline)
                 .foregroundStyle(.white.opacity(0.55))
@@ -56,6 +103,18 @@ struct LyricsOffsetSheet: View {
                 .padding(.top, 3)
                 .padding(.bottom, 14)
 
+            if song != nil {
+                Picker(L10n.lyricsOffset, selection: $scope) {
+                    Text(L10n.lyricsOffsetThisSong).tag(Scope.song)
+                    Text(L10n.lyricsOffsetAllSongs).tag(Scope.all)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .sensoryFeedback(.selection, trigger: scope)
+                .padding(.bottom, 12)
+                .accessibilityIdentifier("lyricsOffset.scope")
+            }
+
             VStack(spacing: 8) {
                 Text(control.readout)
                     .font(.system(.title, design: .default, weight: .semibold).monospacedDigit())
@@ -63,6 +122,11 @@ struct LyricsOffsetSheet: View {
                     .contentTransition(.numericText(value: Double(control.offsetMs)))
                     .animation(.snappy, value: control.offsetMs)
                     .accessibilityIdentifier("lyricsOffset.readout")
+                if own != nil, settings.lyricsOffsetMs != 0 {
+                    Text(L10n.lyricsOffsetPlusAll(LyricsOffset.formatted(settings.lyricsOffsetMs, locale: LanguageBundle.locale)))
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.55))
+                }
                 HStack(spacing: 8) {
                     OffsetStepButton(label: "−", accessibility: L10n.decreaseLyricsOffset, enabled: control.canDecrease) {
                         Haptics.shared.play(.select)
@@ -106,6 +170,9 @@ struct LyricsOffsetSheet: View {
         .padding(.top, 22)
         .padding(.bottom, 20)
         .frame(maxWidth: 640)
+        .onDisappear {
+            if let song { song.delay.log(videoId: song.videoId, source: song.source) }
+        }
         .environment(\.colorScheme, .dark)
         .presentationDragIndicator(.visible)
         .presentationBackground { PlayerDrawerBackground() }

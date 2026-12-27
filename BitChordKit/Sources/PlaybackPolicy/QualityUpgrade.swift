@@ -381,7 +381,7 @@ public final class QualityUpgrade: @unchecked Sendable {
         servedBy: String? = nil
     ) -> Bool {
         let refused = lock.withLock { state.refused.contains(mediaId) }
-        if target.title.trimmingCharacters(in: .whitespaces).isEmpty || target.isVideo || refused ||
+        if target.title.trimmingCharacters(in: .whitespaces).isEmpty || !mayLook(mediaId, isVideo: target.isVideo) || refused ||
             !search.canSubstituteForYouTube {
             inFlight?.cancel()
             return false
@@ -398,6 +398,13 @@ public final class QualityUpgrade: @unchecked Sendable {
             about: mediaId
         )
         return true
+    }
+
+    /// A music video plays its own audio: an intro, a scene or another cut may be in it, so nothing
+    /// looks for another copy by itself. The listener can ask for one (``askByHand(_:)``), and the
+    /// artist and the length still have to agree.
+    private func mayLook(_ mediaId: String, isVideo: Bool) -> Bool {
+        !isVideo || lock.withLock { state.handAsked.contains(mediaId) }
     }
 
     /// Whether `mediaId` is worth a second look — and hasn't already had one.
@@ -420,7 +427,7 @@ public final class QualityUpgrade: @unchecked Sendable {
     /// settings.
     public func couldStillUpgrade(_ mediaId: String, uri: String?) -> Bool {
         guard let uri, PlaybackURI.queryValue(PlaybackURI.videoIdParameter, in: uri) != nil,
-              PlaybackURI.queryValue(PlaybackURI.musicVideoParameter, in: uri) != "1" else { return false }
+              mayLook(mediaId, isVideo: PlaybackURI.queryValue(PlaybackURI.musicVideoParameter, in: uri) == "1") else { return false }
         let request = requestForNow()
         let blocked: Bool = lock.withLock {
             // Already upgraded: this *is* the better copy. Except when the listener asked by hand,
@@ -561,8 +568,8 @@ public final class QualityUpgrade: @unchecked Sendable {
         if Task.isCancelled { return notAnswered(mediaId) }
 
         // `upgradeFor`'s own preconditions: no search without a title, without a length to check
-        // candidates against, or for a music video.
-        if target.title.trimmingCharacters(in: .whitespaces).isEmpty || target.durationSec == nil || target.isVideo {
+        // candidates against, or for a music video nobody asked about.
+        if target.title.trimmingCharacters(in: .whitespaces).isEmpty || target.durationSec == nil || !mayLook(mediaId, isVideo: target.isVideo) {
             return answered(mediaId, with: nil, target: target, request: request)
         }
 

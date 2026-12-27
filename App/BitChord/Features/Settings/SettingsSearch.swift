@@ -355,7 +355,7 @@ enum SettingsCatalog {
                 row(.hideTopPicks, L10n.hideTopPicks, "home", "top picks", "stations"),
                 row(.hideHomeMoods, L10n.hideHomeMoods, "home", "mood"),
                 row(.hideHomeVideos, L10n.hideHomeVideos, "home", "video", "music video"),
-                row(.hiddenSongs, L10n.hiddenSongs, "hidden", "hide", "nascosti", "nascondi", "song", "video"),
+                row(.hiddenSongs, L10n.hiddenSongs, "hidden", "hide", "nascosti", "nascondi", "song", "video", "artist", "artista", "consiglia"),
             ]),
             SettingsGroupSpec(id: "storage", header: L10n.storage, page: .storage, rows: [
                 row(.songCacheLimit, L10n.songCacheLimit, "cache", "space"),

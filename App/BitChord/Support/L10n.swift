@@ -845,6 +845,18 @@ enum L10n {
     static var lyricsOffsetDescription: String { tr("lyrics_offset_description") }
     /// Reset
     static var lyricsOffsetReset: String { tr("lyrics_offset_reset") }
+    /// This song
+    static var lyricsOffsetThisSong: String { tr("lyrics_offset_this_song") }
+    /// All songs
+    static var lyricsOffsetAllSongs: String { tr("lyrics_offset_all_songs") }
+    /// Added to the one for all songs: %1$@
+    static func lyricsOffsetPlusAll(_ a1: String) -> String { String(format: tr("lyrics_offset_plus_all"), locale: LanguageBundle.locale, a1) }
+    /// Moves the words earlier or later against the music, for this song or for every song.
+    static var lyricsOffsetInfo: String { tr("lyrics_offset_info") }
+    /// If the words light up before the voice, raise the value; if they light up after it, lower it.
+    static var lyricsOffsetInfoMore: String { tr("lyrics_offset_info_more") }
+    /// Use This song when one song is out of time. Use All songs only if they all are, for example with Bluetooth headphones.
+    static var lyricsOffsetInfoTip: String { tr("lyrics_offset_info_tip") }
     /// Current provider
     static var lyricsProviderCurrent: String { tr("lyrics_provider_current") }
     /// Fetching lyrics…
@@ -2461,8 +2473,32 @@ enum L10n {
     static func imageCacheClearedFreed(_ a1: String) -> String { String(format: tr("image_cache_cleared_freed"), locale: LanguageBundle.locale, a1) }
     /// Hidden songs
     static var hiddenSongs: String { tr("hidden_songs") }
+    /// Hidden
+    static var hiddenSongsTitle: String { tr("hidden_songs_title") }
+    /// Hidden songs
+    static var hiddenSongsOnly: String { tr("hidden_songs_only") }
     /// Songs and videos you hid with a long press
     static var hiddenSongsSubtitle: String { tr("hidden_songs_subtitle") }
+    /// Don't recommend this artist
+    static var muteArtist: String { tr("mute_artist") }
+    /// Recommend this artist again
+    static var unmuteArtist: String { tr("unmute_artist") }
+    /// Recommend
+    static var unmuteArtistShort: String { tr("unmute_artist_short") }
+    /// %1$@ won't be recommended any more
+    static func artistMuted(_ a1: String) -> String { String(format: tr("artist_muted"), locale: LanguageBundle.locale, a1) }
+    /// %1$@ can be recommended again
+    static func artistUnmuted(_ a1: String) -> String { String(format: tr("artist_unmuted"), locale: LanguageBundle.locale, a1) }
+    /// Artists not recommended
+    static var mutedArtists: String { tr("muted_artists") }
+    /// Their songs and releases don't come up on Home, in radio or in autoplay. You still find them in search, on their page and in your playlists.
+    static var mutedArtistsFooter: String { tr("muted_artists_footer") }
+    /// Keeps an artist out of what the app suggests to you.
+    static var muteArtistInfo: String { tr("mute_artist_info") }
+    /// Their songs and releases no longer come up on Home, in radio or in autoplay, also when they are a guest on someone else's song. Nothing is deleted: you still find them in search, on their page and in your playlists.
+    static var muteArtistInfoMore: String { tr("mute_artist_info_more") }
+    /// Use it for an artist you never want suggested. For a single song, hide that song instead.
+    static var muteArtistInfoTip: String { tr("mute_artist_info_tip") }
     /// %1$lld hidden: not on Home, in search or in radio
     static func hiddenSongsCount(_ a1: Int) -> String { String(format: tr("hidden_songs_count"), locale: LanguageBundle.locale, a1) }
     /// Nothing hidden. Hold a song or video and choose Hide to keep it out of Home, search and radio.
@@ -2537,6 +2573,18 @@ enum L10n {
     static var autoEqFailed: String { tr("auto_eq_failed") }
     /// Couldn't load this correction, tap to try again
     static var autoEqApplyFailed: String { tr("auto_eq_apply_failed") }
+    /// Choose a file
+    static var autoEqFile: String { tr("auto_eq_file") }
+    /// A correction from AutoEq, squig.link, Equalizer APO or Poweramp
+    static var autoEqFileSubtitle: String { tr("auto_eq_file_subtitle") }
+    /// There is no correction to read in this file. It has to be a .txt from AutoEq, squig.link or Equalizer APO, or a .json preset from Poweramp.
+    static var autoEqFileFailed: String { tr("auto_eq_file_failed") }
+    /// Uses a correction you already have as a file instead of one from the list.
+    static var autoEqFileInfo: String { tr("auto_eq_file_info") }
+    /// Useful for headphones the list doesn't have, or for a correction you made or found on a forum. Any number of filters is read, then the curve they add up to is fitted to the equalizer's seven bands: close to the file, not identical.
+    static var autoEqFileInfoMore: String { tr("auto_eq_file_info_more") }
+    /// Look in the list first: if your headphones are there, you don't need a file.
+    static var autoEqFileInfoTip: String { tr("auto_eq_file_info_tip") }
     /// Corrections come from AutoEq (github.com/jaakkopasanen/AutoEq), measured by oratory1990, crinacle and others, and are fitted to the equalizer's seven bands: close to the original, not identical.
     static var autoEqFooter: String { tr("auto_eq_footer") }
     /// Tabs and sections
