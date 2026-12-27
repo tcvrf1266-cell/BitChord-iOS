@@ -87,18 +87,6 @@ struct PlaylistPickerSheet: View {
                             selection.toggle(playlist.playlistId)
                         }
                     }
-                    Button(action: addTicked) {
-                        Text(selection.buttonTitle)
-                            .font(CollectionsType.title)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .buttonBorderShape(.capsule)
-                    .disabled(selection.isEmpty)
-                    .padding(.horizontal, 22)
-                    .padding(.top, 12)
-                    .accessibilityIdentifier("picker.add")
                 }
             }
             .padding(.top, 12)
@@ -106,6 +94,26 @@ struct PlaylistPickerSheet: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
+        // Always in reach: at the end of the list it was a long scroll away with many playlists.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !store.playlists.isEmpty { addButton }
+        }
+    }
+
+    private var addButton: some View {
+        Button(action: addTicked) {
+            Text(selection.buttonTitle)
+                .font(CollectionsType.title)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .buttonBorderShape(.capsule)
+        .disabled(selection.isEmpty)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 12)
+        .background(.bar)
+        .accessibilityIdentifier("picker.add")
     }
 
     /// One line for the whole batch, saying the outcome that matters most (MainActivity's `onAdd`).

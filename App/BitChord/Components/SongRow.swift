@@ -116,7 +116,7 @@ struct ExplicitSongTitle: View {
                 Image(systemName: AppSymbol.explicit)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel("Explicit")
+                    .accessibilityLabel(L10n.explicitBadge)
             }
         }
     }

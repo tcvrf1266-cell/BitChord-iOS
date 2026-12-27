@@ -1,5 +1,6 @@
 import { RefreshCw, Sparkles, Zap } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { AskFirstButton } from '@/components/ConfirmDialog';
 import { PROVIDER_IDS, PROVIDERS, type Problem, type ProviderId } from '@/ai/models';
 import { activeAi, changeAi, connectAi, disconnectAi, loadAiKeys, useAi } from '@/ai/store';
 import { PRICING, problemText } from '@/ai/words';
@@ -87,14 +88,15 @@ function Account({ id }: { id: ProviderId }) {
                 Use for playlists
               </button>
             )}
-            <button
-              type="button"
-              className={settingsUi.inlineButton}
-              aria-expanded={end ? undefined : open}
-              onClick={() => (end ? void disconnectAi(id) : setOpen(!open))}
-            >
-              {end ? 'Disconnect' : 'Connect'}
-            </button>
+            {end ? (
+              <AskFirstButton label="Disconnect" className={settingsUi.inlineButton} title={`Disconnect ${displayName}?`} onConfirm={() => void disconnectAi(id)}>
+                Its key is deleted here. To use it again you’ll have to paste the key again.
+              </AskFirstButton>
+            ) : (
+              <button type="button" className={settingsUi.inlineButton} aria-expanded={open} onClick={() => setOpen(!open)}>
+                Connect
+              </button>
+            )}
           </span>
         </div>
         {open && !end && (

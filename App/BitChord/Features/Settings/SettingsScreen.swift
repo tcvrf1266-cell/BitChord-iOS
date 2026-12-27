@@ -435,6 +435,7 @@ struct SettingsScreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                     Spacer()
+                    SettingsInfoAccessory(title: L10n.integrateSpotifyCanvas)
                     SettingsChevron()
                 }
                 .padding(.leading, SettingsMetrics.textInset)
@@ -818,8 +819,8 @@ extension AutomixPerformanceMode {
 
 // MARK: - Colophon
 
-/// "bitchord 1.0  GitHub  Developer  Discord  Website" and the backend credit, centred under the
-/// last group (not localized on Android either: names and links).
+/// "BitChord 2.0  GitHub  Original author  Discord  Website" and where the music comes from, centred
+/// under the last group.
 private struct SettingsColophon: View {
     var body: some View {
         Text(Self.text)
@@ -833,11 +834,11 @@ private struct SettingsColophon: View {
     private static var text: AttributedString {
         let links: [(String, String)] = [
             ("GitHub", "https://github.com/TeamBitChord/BitChord"),
-            ("Developer", "https://github.com/kushagrasinghx"),
+            (L10n.colophonAuthor, "https://github.com/kushagrasinghx"),
             ("Discord", "https://discord.gg/pDdKfrdHY6"),
-            ("Website", "https://bitchord.kushagrasingh.in/"),
+            (L10n.colophonWebsite, "https://bitchord.kushagrasingh.in/"),
         ]
-        var result = AttributedString("bitchord \(SettingsBackup.exactVersion)")
+        var result = AttributedString("BitChord \(SettingsBackup.exactVersion)")
         for (label, url) in links {
             result += AttributedString("  ")
             var link = AttributedString(label)
@@ -845,7 +846,7 @@ private struct SettingsColophon: View {
             link.underlineStyle = .single
             result += link
         }
-        result += AttributedString("\n~YouTube Music & Listen Together Backend")
+        result += AttributedString("\n" + L10n.colophonBackend)
         return result
     }
 }
