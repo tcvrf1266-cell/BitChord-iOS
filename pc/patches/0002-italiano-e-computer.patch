@@ -3112,6 +3112,55 @@ index 10424f4..cbb0b80 100644
        <Shelves shelves={shelves} />
        <div ref={sentinel} />
        {home.isFetchingNextPage && <ShelfSkeleton kind="square" />}
+diff --git a/app/src/pages/ListenTogetherPage.tsx b/app/src/pages/ListenTogetherPage.tsx
+index c92d1ab..84020bc 100644
+--- a/app/src/pages/ListenTogetherPage.tsx
++++ b/app/src/pages/ListenTogetherPage.tsx
+@@ -9,6 +9,7 @@ import {
+   controlsLocked,
+   createParty,
+   DEFAULT_SERVER,
++  idleServer,
+   joinParty,
+   leaveParty,
+   messageOf,
+@@ -81,6 +82,7 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
+     savePartySettings(change);
+     setSettings(partySettings());
+   };
++  const server = idleServer();
+ 
+   return (
+     <>
+@@ -88,13 +90,18 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
+         Listen to the same music at the same moment with up to five devices. Anyone in the party can play, pause and skip.
+       </p>
+       {!signedIn && <SignInFirst />}
++      {!server && (
++        <p className={`${settingsUi.footer} mb-4`}>
++          There is no party server right now, so a party can’t be started or joined. If you have a server of your own, set its address below.
++        </p>
++      )}
+       <section className={settingsUi.group}>
+         <div className={settingsUi.row}>
+           <span className={settingsUi.rowText}>
+             <span>Start a Party</span>
+             <span className={settingsUi.rowDetail}>Whatever you’re playing comes with you.</span>
+           </span>
+-          <button className={primary} disabled={!signedIn || create.isPending} onClick={() => create.mutate()}>
++          <button className={primary} disabled={!signedIn || !server || create.isPending} onClick={() => create.mutate()}>
+             {create.isPending ? 'Starting…' : 'Start'}
+           </button>
+         </div>
+@@ -116,7 +123,7 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
+               aria-label="Party code"
+               onChange={(e) => setCode(e.currentTarget.value.toUpperCase())}
+             />
+-            <button className={primary} type="submit" disabled={!cleanCode(code)}>
++            <button className={primary} type="submit" disabled={!server || !cleanCode(code)}>
+               Join
+             </button>
+           </span>
 diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
 index f373a9d..8a65175 100644
 --- a/app/src/pages/PlaybackSettingsPage.tsx
@@ -3465,6 +3514,33 @@ index 33f270e..4d25192 100644
      'after:absolute after:top-0.5 after:left-0.5 after:size-[18px] after:rounded-full after:bg-white after:shadow-[0_1px_3px_rgb(0_0_0/0.3)] after:transition-[translate] after:duration-200 checked:after:translate-x-4',
    ].join(' '),
    input: field,
+diff --git a/app/src/party/listenTogether.ts b/app/src/party/listenTogether.ts
+index baede4b..34af39d 100644
+--- a/app/src/party/listenTogether.ts
++++ b/app/src/party/listenTogether.ts
+@@ -45,7 +45,7 @@ const KICK_BLOCK_MS = 24 * 60 * 60 * 1000;
+ const ACTIVITY_LIMIT = 100;
+ /** Failed connects in a row before asking the server whether the membership still exists. */
+ const CHECK_AFTER_FAILURES = 3;
+-const UNREACHABLE = 'Couldn’t reach the party server.';
++const UNREACHABLE = 'The party server isn’t answering. Try again later.';
+ 
+ export type Connection = 'offline' | 'connecting' | 'live';
+ 
+@@ -171,7 +171,12 @@ async function errorOf(response: Response): Promise<PartyError> {
+   const body = (await response.json().catch(() => null)) as { error?: string; message?: string } | null;
+   return new PartyError(
+     body?.error || `http_${response.status}`,
+-    body?.message || (response.status === 422 ? 'This account can’t be used to jam.' : `The party server said ${response.status}.`),
++    body?.message ||
++      (response.status === 422
++        ? 'This account can’t be used to jam.'
++        : response.status >= 500
++          ? 'The party server isn’t answering. Try again later.'
++          : `The party server said ${response.status}.`),
+     response.status,
+   );
+ }
 diff --git a/app/src/playback/automix/engine/autodj.ts b/app/src/playback/automix/engine/autodj.ts
 index c8a8517..7d9f1c5 100644
 --- a/app/src/playback/automix/engine/autodj.ts

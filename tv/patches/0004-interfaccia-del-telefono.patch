@@ -21,7 +21,7 @@ index 9f46bbd..ce5f093 100644
          // startup path: a save interrupted by process death, or a re-download
          // whose directory moved, leaves the whole package — segments, lyrics
 diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
-index cf1df44..9523e0d 100644
+index cf1df44..335e71d 100644
 --- a/app/src/main/java/com/music/bitchord/MainActivity.kt
 +++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
 @@ -1,5 +1,17 @@
@@ -108,7 +108,16 @@ index cf1df44..9523e0d 100644
  import com.music.bitchord.ui.screens.isSpeedDialSource
  import com.music.bitchord.playback.QueueSource
  import com.music.bitchord.playback.cast.CastController
-@@ -277,6 +305,7 @@ import androidx.media3.session.MediaController
+@@ -260,6 +288,8 @@ import com.music.bitchord.download.Downloads
+ import com.music.bitchord.ui.components.BrowseActionsMenu
+ import com.music.bitchord.ui.components.BrowseTarget
+ import com.music.bitchord.ui.components.ArtistPickerDialog
++import com.music.bitchord.ui.components.AskFirst
++import com.music.bitchord.ui.components.AskFirstAlert
+ import com.music.bitchord.ui.components.ConfirmationAlert
+ import com.music.bitchord.ui.components.InfoAlert
+ import com.music.bitchord.ui.components.DownloadManagerPage
+@@ -277,6 +307,7 @@ import androidx.media3.session.MediaController
  import com.music.bitchord.playback.QualityUpgrade
  import com.music.bitchord.playback.rememberMediaController
  import com.music.bitchord.playback.rememberPlayerState
@@ -116,7 +125,7 @@ index cf1df44..9523e0d 100644
  import com.music.bitchord.playback.setQueueDragActive
  import com.music.bitchord.ui.MainViewModel
  import com.music.bitchord.ui.SearchSource
-@@ -320,7 +349,6 @@ import com.music.bitchord.ui.components.topBarContentPadding
+@@ -320,7 +351,6 @@ import com.music.bitchord.ui.components.topBarContentPadding
  import com.music.bitchord.ui.components.topBarHeight
  import com.music.bitchord.ui.components.AppLanguageDialog
  import com.music.bitchord.ui.components.TranslationLanguageDialog
@@ -124,7 +133,7 @@ index cf1df44..9523e0d 100644
  import com.music.bitchord.ui.components.LyricsSourcesDialog
  import com.music.bitchord.ui.components.ServerEditorHost
  import com.music.bitchord.ui.components.UpdateAvailableDialog
-@@ -395,6 +423,7 @@ import com.music.bitchord.ui.replay.ReplayShareSheet
+@@ -395,6 +425,7 @@ import com.music.bitchord.ui.replay.ReplayShareSheet
  import com.music.bitchord.ui.replay.ReplayStories
  import com.music.bitchord.ui.replay.ReplayStoryPage
  import com.music.bitchord.ui.replay.rememberReplayState
@@ -132,7 +141,7 @@ index cf1df44..9523e0d 100644
  import com.music.bitchord.ui.theme.BitChordTheme
  import com.music.bitchord.ui.theme.rememberArtworkPalette
  import com.music.bitchord.data.canvas.AppleArtistArtRepository
-@@ -453,7 +482,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
+@@ -453,7 +484,7 @@ internal fun <T> loadedWhole(songs: List<T>, continuation: String?): List<T> =
      if (continuation == null) songs else emptyList()
  
  
@@ -141,7 +150,7 @@ index cf1df44..9523e0d 100644
      override fun onCreate(savedInstanceState: Bundle?) {
          super.onCreate(savedInstanceState)
          enableEdgeToEdge()
-@@ -479,7 +508,10 @@ class MainActivity : AppCompatActivity() {
+@@ -479,7 +510,10 @@ class MainActivity : AppCompatActivity() {
                  ThemeMode.LIGHT -> false
                  ThemeMode.DARK -> true
              }
@@ -153,7 +162,7 @@ index cf1df44..9523e0d 100644
                  // The glass surfaces sample this layer, and a layer records only
                  // what is drawn into it — which, for BitChord, is a page that
                  // paints no background of its own. Everywhere a page is not
-@@ -501,6 +533,7 @@ class MainActivity : AppCompatActivity() {
+@@ -501,6 +535,7 @@ class MainActivity : AppCompatActivity() {
                      LocalOverscrollFactory provides iosOverscrollFactory,
                      LocalLiquidGlassEnabled provides liquidGlassEnabled,
                      LocalAppBackdrop provides appBackdrop,
@@ -161,7 +170,7 @@ index cf1df44..9523e0d 100644
                  ) {
                  // The window's width, measured rather than asked for.
                  //
-@@ -615,6 +648,7 @@ private fun BitChordApp(
+@@ -615,6 +650,7 @@ private fun BitChordApp(
      LaunchedEffect(selectedTab) {
          if (selectedTab == TAB_EXPLORE) viewModel.onExploreShown()
      }
@@ -169,7 +178,7 @@ index cf1df44..9523e0d 100644
      /**
       * Whether the player's sheet is up. The player is always a full-screen
       * take-over raised over the page, on every window size — the library
-@@ -628,7 +662,7 @@ private fun BitChordApp(
+@@ -628,7 +664,7 @@ private fun BitChordApp(
      // The Top Picks and mood artwork loop forever; nobody sees it with the
      // app in the background or Now Playing pulled up over the page.
      val appForeground = com.music.bitchord.ui.rememberIsForeground()
@@ -178,7 +187,7 @@ index cf1df44..9523e0d 100644
      // Top Picks turns over each hour; coming back to the app after a
      // turn-over is an open too.
      LaunchedEffect(appForeground) {
-@@ -730,7 +764,6 @@ private fun BitChordApp(
+@@ -730,7 +766,6 @@ private fun BitChordApp(
      var editingSignatureApi by remember { mutableStateOf(false) }
      var librarySortMenuOpen by remember { mutableStateOf(false) }
      var showLyricsSources by remember { mutableStateOf(false) }
@@ -186,7 +195,7 @@ index cf1df44..9523e0d 100644
      var showAppLanguage by remember { mutableStateOf(false) }
      var showTranslationLanguage by remember { mutableStateOf(false) }
      var showAccountSelector by remember { mutableStateOf(false) }
-@@ -919,15 +952,17 @@ private fun BitChordApp(
+@@ -919,15 +954,17 @@ private fun BitChordApp(
      val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
      val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
      val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
@@ -208,7 +217,7 @@ index cf1df44..9523e0d 100644
          } else {
              homeState
          }
-@@ -943,9 +978,13 @@ private fun BitChordApp(
+@@ -943,9 +980,13 @@ private fun BitChordApp(
      val homeChipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
      val homeChipLoadingMore by viewModel.homeChipLoadingMore.collectAsStateWithLifecycle()
      // A chip's feed goes through the same video filter as the whole one.
@@ -224,7 +233,7 @@ index cf1df44..9523e0d 100644
      }
      val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
      val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
-@@ -973,7 +1012,10 @@ private fun BitChordApp(
+@@ -973,7 +1014,10 @@ private fun BitChordApp(
          }
      }
      val query by viewModel.query.collectAsStateWithLifecycle()
@@ -236,7 +245,7 @@ index cf1df44..9523e0d 100644
      val exploreState by viewModel.explore.collectAsStateWithLifecycle()
      val mixesState by viewModel.mixes.collectAsStateWithLifecycle()
      val selectedMoodGenre by viewModel.selectedMoodGenre.collectAsStateWithLifecycle()
-@@ -1304,15 +1346,15 @@ private fun BitChordApp(
+@@ -1304,15 +1348,15 @@ private fun BitChordApp(
          }
      }
  
@@ -259,7 +268,7 @@ index cf1df44..9523e0d 100644
      val currentListState = when (selectedTab) {
          TAB_HOME -> homeListState
          TAB_EXPLORE -> if (selectedMoodGenre == null) exploreListState else moodGenreListState
-@@ -1726,6 +1768,27 @@ private fun BitChordApp(
+@@ -1726,6 +1770,27 @@ private fun BitChordApp(
          }
      }
  
@@ -287,7 +296,7 @@ index cf1df44..9523e0d 100644
      /**
       * A song picked on its own — off a home card or a search hit — starts a
       * station rather than queueing the list it was shown in. Searching
-@@ -1893,58 +1956,6 @@ private fun BitChordApp(
+@@ -1893,58 +1958,6 @@ private fun BitChordApp(
              title,
          )
      }
@@ -346,7 +355,7 @@ index cf1df44..9523e0d 100644
      val addToQueue: (Song) -> Unit = { song ->
          scope.launch {
              if (refusedByHost()) return@launch
-@@ -1959,8 +1970,16 @@ private fun BitChordApp(
+@@ -1959,8 +1972,16 @@ private fun BitChordApp(
                      }
                  }
                  val current = it.currentMediaItem?.toSong()
@@ -365,7 +374,7 @@ index cf1df44..9523e0d 100644
                  val at = QueueCoordinator.findUserQueueInsertionIndex(
                      timeline = timeline,
                      currentIndex = it.currentMediaItemIndex,
-@@ -1989,8 +2008,16 @@ private fun BitChordApp(
+@@ -1989,8 +2010,16 @@ private fun BitChordApp(
                      }
                  }
                  val current = it.currentMediaItem?.toSong()
@@ -384,7 +393,7 @@ index cf1df44..9523e0d 100644
                  val at = QueueCoordinator.findUserQueueInsertionIndex(
                      timeline = timeline,
                      currentIndex = it.currentMediaItemIndex,
-@@ -2096,7 +2123,7 @@ private fun BitChordApp(
+@@ -2096,7 +2125,7 @@ private fun BitChordApp(
                      // never gets round to it.
                      play(songs, 0)
                  } else {
@@ -393,7 +402,7 @@ index cf1df44..9523e0d 100644
                          val upcoming = (c.mediaItemCount - (c.currentMediaItemIndex + 1)).coerceAtLeast(0)
                          val slotsLeft = (25 - upcoming).coerceAtLeast(0)
                          if (slotsLeft <= 0) {
-@@ -2107,8 +2134,16 @@ private fun BitChordApp(
+@@ -2107,8 +2136,16 @@ private fun BitChordApp(
                      } else {
                          songs
                      }
@@ -412,7 +421,7 @@ index cf1df44..9523e0d 100644
                      val at = QueueCoordinator.findUserQueueInsertionIndex(
                          timeline = timeline,
                          currentIndex = c.currentMediaItemIndex,
-@@ -2239,7 +2274,7 @@ private fun BitChordApp(
+@@ -2239,7 +2276,7 @@ private fun BitChordApp(
      val onBrowseLongPress: (ShelfItem) -> Unit = { item ->
          val id = item.browseId
          val type = id?.let { viewModel.browseTypeOf(it) }
@@ -421,7 +430,7 @@ index cf1df44..9523e0d 100644
              openBrowseMenu(
                  BrowseTarget(
                      browseId = id,
-@@ -2793,7 +2828,7 @@ private fun BitChordApp(
+@@ -2793,7 +2830,7 @@ private fun BitChordApp(
                      // a transition would otherwise be scaled by the
                      // previous song's length.
                      val duration = player.duration
@@ -430,7 +439,7 @@ index cf1df44..9523e0d 100644
                          player.seekTo(
                              (fraction * duration).toLong()
                                  .coerceIn(0L, (duration - SEEK_END_GUARD_MS).coerceAtLeast(0L)),
-@@ -3106,6 +3141,16 @@ private fun BitChordApp(
+@@ -3106,6 +3143,16 @@ private fun BitChordApp(
          // drawn over a page, then the alerts drawn over everything. Each sheet
          // and dialog further down registers its own handler as it opens, and
          // so outranks all of these while it is up.
@@ -447,7 +456,7 @@ index cf1df44..9523e0d 100644
          BackHandler(enabled = canGoBack, onBack = goBack)
          // Replay's stories and its share sheet are drawn over everything, and
          // unwind in the order they were opened. Only while there is a summary
-@@ -3140,6 +3185,7 @@ private fun BitChordApp(
+@@ -3140,6 +3187,7 @@ private fun BitChordApp(
              Row(
                  Modifier
                      .fillMaxSize()
@@ -455,7 +464,7 @@ index cf1df44..9523e0d 100644
                      .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
              ) {
                  Box(Modifier.weight(1f).fillMaxHeight()) {
-@@ -3188,6 +3234,7 @@ private fun BitChordApp(
+@@ -3188,6 +3236,7 @@ private fun BitChordApp(
                              }
                          },
                          modifier = Modifier
@@ -463,7 +472,18 @@ index cf1df44..9523e0d 100644
                              .hazeSource(hazeState)
                              .then(
                                  if (glassActive) {
-@@ -3372,6 +3419,29 @@ private fun BitChordApp(
+@@ -3345,7 +3394,9 @@ private fun BitChordApp(
+                                         viewModel.loadChannels()
+                                         showAccountSelector = true
+                                     },
+-                                    onSignOut = { viewModel.signOut() },
++                                    onSignOut = {
++                                        AskFirst.ask(R.string.sign_out_ask, R.string.sign_out_ask_body, R.string.sign_out) { viewModel.signOut() }
++                                    },
+                                     onOpenListenBrainzLogin = { showListenBrainzLogin = true },
+                                     onOpenLastfmLogin = { showLastfmLogin = true },
+                                     onOpenResonanceLogin = { showResonanceLogin = true },
+@@ -3372,6 +3423,29 @@ private fun BitChordApp(
                                  WearOsScreen(contentPadding = listPadding)
                              } else if (pageRoute == AppRoute.Connect) {
                                  com.music.bitchord.ui.screens.ConnectScreen(contentPadding = listPadding)
@@ -493,7 +513,7 @@ index cf1df44..9523e0d 100644
                              } else if (pageRoute == AppRoute.DriveBackup) {
                                  DriveBackupScreen(
                                      contentPadding = listPadding,
-@@ -3406,7 +3476,10 @@ private fun BitChordApp(
+@@ -3406,7 +3480,10 @@ private fun BitChordApp(
                                  EqualizerScreen(
                                      contentPadding = listPadding,
                                      onOpenPresets = { navigator.push(AppRoute.EqualizerPresets) },
@@ -504,9 +524,14 @@ index cf1df44..9523e0d 100644
                              } else if (pageRoute == AppRoute.EqualizerPresets) {
                                  EqualizerPresetPage(
                                      onChosen = { navigator.pop() },
-@@ -3435,14 +3508,17 @@ private fun BitChordApp(
+@@ -3433,16 +3510,21 @@ private fun BitChordApp(
+                                         navigator.clear()
+                                         webSession = WebSessionMode.SIGN_IN
                                      },
-                                     onSignOut = { viewModel.signOut() },
+-                                    onSignOut = { viewModel.signOut() },
++                                    onSignOut = {
++                                        AskFirst.ask(R.string.sign_out_ask, R.string.sign_out_ask_body, R.string.sign_out) { viewModel.signOut() }
++                                    },
                                      onAccountScrobbling = { navigator.push(AppRoute.AccountScrobbling) },
 +                                    onAiPlaylists = { navigator.push(AppRoute.AiPlaylistAccounts) },
 +                                    onHiddenSongs = { navigator.push(AppRoute.HiddenSongs) },
@@ -523,7 +548,7 @@ index cf1df44..9523e0d 100644
                                      onTranslationLanguage = { showTranslationLanguage = true },
                                      onSources = { navigator.push(AppRoute.Sources) },
                                      onListenTogether = { navigator.push(AppRoute.ListenTogether) },
-@@ -3758,7 +3834,7 @@ private fun BitChordApp(
+@@ -3758,7 +3840,7 @@ private fun BitChordApp(
                                      artworkMotion = artworkMotion,
                                      replayYear = replayYearBadge,
                                      homeLayout = homeLayout,
@@ -532,7 +557,7 @@ index cf1df44..9523e0d 100644
                                      onTopPickLongPress = { pick ->
                                          pick.browseId?.let { browseId ->
                                              onShelfLongPress(
-@@ -3773,49 +3849,56 @@ private fun BitChordApp(
+@@ -3773,49 +3855,56 @@ private fun BitChordApp(
                                          }
                                      },
                                  )
@@ -630,7 +655,7 @@ index cf1df44..9523e0d 100644
                                  TAB_SEARCH -> SearchScreen(
                                      query = query,
                                      onQueryChange = viewModel::onQueryChange,
-@@ -3891,22 +3974,20 @@ private fun BitChordApp(
+@@ -3891,22 +3980,20 @@ private fun BitChordApp(
                                      onBrowseLongPress = { item ->
                                          // A search row does say what it is, so its own type is
                                          // better than what the browse id can be read to mean.
@@ -664,7 +689,7 @@ index cf1df44..9523e0d 100644
                                      onSubmit = viewModel::submitSearch,
                                      // Suggestions land in search history via searchFor → recordSearch.
                                      // History items (onHistoryClick) navigate/play without re-logging.
-@@ -4027,6 +4108,7 @@ private fun BitChordApp(
+@@ -4027,6 +4114,7 @@ private fun BitChordApp(
                                  else -> LibraryScreen(
                                      signedIn = signedIn,
                                      state = libraryState,
@@ -672,7 +697,7 @@ index cf1df44..9523e0d 100644
                                      listState = libraryListState,
                                      onShelfItemClick = onLibraryItemClick,
                                      // Every shelf here has a menu behind it now — the account's
-@@ -4036,6 +4118,7 @@ private fun BitChordApp(
+@@ -4036,6 +4124,7 @@ private fun BitChordApp(
                                      onShelfItemLongPress = onBrowseLongPress,
                                      onNewPlaylist = { creatingPlaylist = true },
                                      onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
@@ -680,7 +705,7 @@ index cf1df44..9523e0d 100644
                                      onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
                                      replay = {
                                          LibraryReplayEntry(
-@@ -4063,17 +4146,18 @@ private fun BitChordApp(
+@@ -4063,17 +4152,18 @@ private fun BitChordApp(
                          // A pushed page keeps its saved state — a scroll position,
                          // a search typed into Settings — for as long as it is on
                          // the stack, so coming back to it finds it as it was left.
@@ -702,7 +727,7 @@ index cf1df44..9523e0d 100644
                                  pageStates.SaveableStateProvider(key, pageContent)
                              }
                          }
-@@ -4158,13 +4242,20 @@ private fun BitChordApp(
+@@ -4158,13 +4248,20 @@ private fun BitChordApp(
                              AppRoute.ListenTogether -> stringResource(R.string.listen_together)
                              AppRoute.WearOs -> stringResource(R.string.wear_os_page_title)
                              AppRoute.Connect -> stringResource(R.string.connect_to_pc)
@@ -724,7 +749,7 @@ index cf1df44..9523e0d 100644
                              AppRoute.Replay -> stringResource(R.string.replay)
                              null -> when {
                                  detail != null && detailActiveShelf != null -> detailActiveShelf?.title.orEmpty()
-@@ -4203,7 +4294,7 @@ private fun BitChordApp(
+@@ -4203,7 +4300,7 @@ private fun BitChordApp(
                              route != null || detail != null || selectedMoodGenre != null -> goBack
                              else -> null
                          },
@@ -733,7 +758,7 @@ index cf1df44..9523e0d 100644
                          // Only on the Search tab itself, not on anything pushed over it.
                          accessory = if (
                              selectedTab == TAB_SEARCH && route == null && detail == null && selectedMoodGenre == null
-@@ -4216,7 +4307,7 @@ private fun BitChordApp(
+@@ -4216,7 +4313,7 @@ private fun BitChordApp(
                                  LaunchedEffect(searchFocusRequested) {
                                      if (searchFocusRequested) {
                                          searchFieldFocus.requestFocus()
@@ -742,7 +767,7 @@ index cf1df44..9523e0d 100644
                                          searchFocusRequested = false
                                      }
                                  }
-@@ -4440,7 +4531,7 @@ private fun BitChordApp(
+@@ -4440,7 +4537,7 @@ private fun BitChordApp(
                                  // Left of the account photo, on an artist page: iOS's
                                  // share glyph, sending the artist's channel link — the
                                  // one YouTube Music itself shares for an artist.
@@ -751,7 +776,7 @@ index cf1df44..9523e0d 100644
                                      detailActiveShelf == null && detail.browseId.startsWith("UC")
                                  ) {
                                      IconButton(
-@@ -4539,6 +4630,7 @@ private fun BitChordApp(
+@@ -4539,6 +4636,7 @@ private fun BitChordApp(
                      val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
                      if (glassActive) Column(
                          modifier = Modifier
@@ -759,7 +784,7 @@ index cf1df44..9523e0d 100644
                              .align(Alignment.BottomCenter)
                              .widthIn(max = FLOATING_BAR_MAX_WIDTH)
                              .fillMaxWidth()
-@@ -4578,6 +4670,7 @@ private fun BitChordApp(
+@@ -4578,6 +4676,7 @@ private fun BitChordApp(
                          )
                      } else Column(
                          modifier = Modifier
@@ -767,7 +792,7 @@ index cf1df44..9523e0d 100644
                              .align(Alignment.BottomCenter)
                              // Capped and centred rather than run to the page's edges
                              // — see [FLOATING_BAR_MAX_WIDTH]. It sits on the Column
-@@ -4612,7 +4705,7 @@ private fun BitChordApp(
+@@ -4612,7 +4711,7 @@ private fun BitChordApp(
                                  onBlockedControl = showHostOnlyNotice,
                                  dock = activeDock,
                                  pull = playerSheetMotion.takeIf { !reducePlayerMotion },
@@ -776,7 +801,7 @@ index cf1df44..9523e0d 100644
                                  autoMixArtwork = miniArtwork,
                              )
                              Spacer(Modifier.height(8.dp))
-@@ -4631,6 +4724,7 @@ private fun BitChordApp(
+@@ -4631,6 +4730,7 @@ private fun BitChordApp(
          }
  
          val playerRaised = showNowPlaying && playerSong != null
@@ -784,7 +809,7 @@ index cf1df44..9523e0d 100644
  
          // ---- The page's still, for a menu hung over it ----
          // Taken as a ⋮ or ⋯ menu opens over a page, let go once it has played
-@@ -4844,6 +4938,14 @@ private fun BitChordApp(
+@@ -4844,6 +4944,14 @@ private fun BitChordApp(
                  likeStatus = likeStatusOf(song),
                  onPlayNext = { playNext(song); songActions = null },
                  onAddToQueue = { addToQueue(song); songActions = null },
@@ -799,7 +824,7 @@ index cf1df44..9523e0d 100644
                  onStartRadio = { startRadio(song); songActions = null },
                  // Stays open: the row it replaces itself with is the
                  // progress, and closing the sheet would hide the only
-@@ -5024,8 +5126,18 @@ private fun BitChordApp(
+@@ -5024,8 +5132,18 @@ private fun BitChordApp(
                  // this row to build a link from — SongActionsMenu already
                  // drops it for a local file via `isOffline`, this catches
                  // the rest.
@@ -820,7 +845,7 @@ index cf1df44..9523e0d 100644
                      {
                          songActions = null
                          scope.launch {
-@@ -5538,23 +5650,7 @@ private fun BitChordApp(
+@@ -5538,23 +5656,7 @@ private fun BitChordApp(
                  hazeState = hazeState,
                  signedIn = signedIn,
                  onImported = { title, privacy, songs ->
@@ -845,7 +870,7 @@ index cf1df44..9523e0d 100644
                  },
                  onDismiss = { showSpotifyImportDialog = false },
              )
-@@ -5700,7 +5796,7 @@ private fun BitChordApp(
+@@ -5700,7 +5802,7 @@ private fun BitChordApp(
                  // channel link, not a release, and nobody asked for it)
                  // and off anything with no real browse id behind it.
                  onShare = target.browseId
@@ -854,7 +879,7 @@ index cf1df44..9523e0d 100644
                      ?.let { id ->
                          {
                              val url = if (target.type == BrowseType.PLAYLIST) {
-@@ -5716,6 +5812,7 @@ private fun BitChordApp(
+@@ -5716,6 +5818,7 @@ private fun BitChordApp(
                              browseActions = null
                          }
                      },
@@ -862,7 +887,7 @@ index cf1df44..9523e0d 100644
                  isPinned = pinnableId != null && pinnableId in pinnedPlaylists,
                  onTogglePin = pinnableId?.let { id ->
                      {
-@@ -5882,6 +5979,13 @@ private fun BitChordApp(
+@@ -5882,6 +5985,13 @@ private fun BitChordApp(
  
          // ---- Google sign-in (full screen WebView) ----
          webSession?.let { mode ->
@@ -876,7 +901,7 @@ index cf1df44..9523e0d 100644
              BackHandler { webSession = null }
              // Raised by "Use this channel", read by the browser as "take the
              // session from the page as it now stands". A counter rather than a
-@@ -5987,16 +6091,6 @@ private fun BitChordApp(
+@@ -5987,16 +6097,6 @@ private fun BitChordApp(
              )
          }
  
@@ -893,7 +918,31 @@ index cf1df44..9523e0d 100644
          if (songSortMenuOpen) {
              BackHandler { songSortMenuOpen = false }
              FrostedSortMenu(
-@@ -6387,7 +6481,7 @@ private fun BitChordApp(
+@@ -6066,8 +6166,10 @@ private fun BitChordApp(
+                     webSession = WebSessionMode.SIGN_IN
+                 },
+                 onRemoveAccount = { selected ->
+-                    viewModel.removeAccount(selected.accountId)
+                     showAccountSelector = false
++                    AskFirst.ask(R.string.sign_out_ask, R.string.sign_out_ask_body, R.string.sign_out) {
++                        viewModel.removeAccount(selected.accountId)
++                    }
+                 },
+                 onOpenSettings = {
+                     showAccountSelector = false
+@@ -6352,8 +6454,10 @@ private fun BitChordApp(
+                 onDismiss = { editingSource = null },
+                 onSaved = { editingSource = null },
+                 onDelete = {
+-                    SourceRegistry.remove(config.id)
+                     editingSource = null
++                    AskFirst.ask(R.string.remove_ask, R.string.remove_source_ask_body, R.string.remove, config.displayName) {
++                        SourceRegistry.remove(config.id)
++                    }
+                 },
+                 scope = scope,
+             )
+@@ -6387,7 +6491,7 @@ private fun BitChordApp(
                      // Off the stored config, not the one this list opened with:
                      // a probe may have refreshed it since.
                      SourceRegistry.config(config.id)?.let {
@@ -902,7 +951,16 @@ index cf1df44..9523e0d 100644
                      }
                      choosingSourceQuality = null
                  },
-@@ -6649,7 +6743,8 @@ private fun FrostedMenuPanel(
+@@ -6410,6 +6514,8 @@ private fun BitChordApp(
+             )
+         }
+ 
++        AskFirstAlert(hazeState)
++
+         if (confirmJioSaavn) {
+             ConfirmationAlert(
+                 hazeState = hazeState,
+@@ -6649,7 +6755,8 @@ private fun FrostedMenuPanel(
                          )
                      },
                  )
@@ -912,7 +970,7 @@ index cf1df44..9523e0d 100644
          ) {
              Column(Modifier.padding(vertical = 8.dp), content = content)
          }
-@@ -7017,13 +7112,6 @@ private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
+@@ -7017,13 +7124,6 @@ private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
      )
  }
  
@@ -926,7 +984,7 @@ index cf1df44..9523e0d 100644
  /**
   * The stream ceiling addon rows in search are dimmed against. Collected rather
   * than read once, so they re-dim the moment the quality setting, the connection
-@@ -7037,76 +7125,3 @@ private fun collectAddonCeiling() = AppSettings.ceilingFor(
+@@ -7037,76 +7137,3 @@ private fun collectAddonCeiling() = AppSettings.ceilingFor(
      metered = AppSettings.meteredConnection.collectAsStateWithLifecycle().value,
      override = AppSettings.streamCeilingOverride.collectAsStateWithLifecycle().value,
  )
@@ -3780,6 +3838,19 @@ index 0000000..068f648
 +        }
 +    }
 +}
+diff --git a/app/src/main/java/com/music/bitchord/data/innertube/potoken/PoTokenWebView.kt b/app/src/main/java/com/music/bitchord/data/innertube/potoken/PoTokenWebView.kt
+index ba349da..e87beef 100644
+--- a/app/src/main/java/com/music/bitchord/data/innertube/potoken/PoTokenWebView.kt
++++ b/app/src/main/java/com/music/bitchord/data/innertube/potoken/PoTokenWebView.kt
+@@ -204,7 +204,7 @@ class PoTokenWebView private constructor(
+      */
+     @JavascriptInterface
+     fun onRunBotguardResult(botguardResponse: String) {
+-        TrackLog.d(TAG, "botguardResponse: $botguardResponse")
++        TrackLog.d(TAG, "BotGuard answered (${botguardResponse.length} chars)")
+         makeBotguardServiceRequest(
+             "https://www.youtube.com/api/jnn/v1/GenerateIT",
+             "[ \"$REQUEST_KEY\", \"$botguardResponse\" ]",
 diff --git a/app/src/main/java/com/music/bitchord/data/profile/ProfileCoding.kt b/app/src/main/java/com/music/bitchord/data/profile/ProfileCoding.kt
 new file mode 100644
 index 0000000..9dac045
@@ -5600,6 +5671,22 @@ index 0000000..fd89272
 +        }
 +    }
 +}
+diff --git a/app/src/main/java/com/music/bitchord/data/remote/RemoteArtworkStore.kt b/app/src/main/java/com/music/bitchord/data/remote/RemoteArtworkStore.kt
+index 066309b..e85b4be 100644
+--- a/app/src/main/java/com/music/bitchord/data/remote/RemoteArtworkStore.kt
++++ b/app/src/main/java/com/music/bitchord/data/remote/RemoteArtworkStore.kt
+@@ -77,7 +77,10 @@ object RemoteArtworkStore {
+             val dir = File(context.cacheDir, "remote_art").apply { mkdirs() }
+             val file = File(dir, "${cacheKey(key)}.${extensionFor(picture.mime)}")
+             runCatching {
+-                file.outputStream().use { it.write(picture.bytes) }
++                // Whole or not at all: a cut picture would be found again for ever.
++                val part = File(dir, "part-${file.name}")
++                part.writeBytes(picture.bytes)
++                check(part.renameTo(file))
+                 evict(dir)
+             }.getOrNull() ?: return@withContext null
+             Uri.fromFile(file).toString()
 diff --git a/app/src/main/java/com/music/bitchord/data/remote/RemoteSong.kt b/app/src/main/java/com/music/bitchord/data/remote/RemoteSong.kt
 index 0e215fd..d2f5bc6 100644
 --- a/app/src/main/java/com/music/bitchord/data/remote/RemoteSong.kt
@@ -7360,7 +7447,7 @@ index e574464..d2532c3 100644
          // Shares AppSettings' preference file, so it has already been
          // overwritten by the line above — it just doesn't know yet.
 diff --git a/app/src/main/java/com/music/bitchord/data/stats/ListeningStats.kt b/app/src/main/java/com/music/bitchord/data/stats/ListeningStats.kt
-index 65f1c56..c717a43 100644
+index 65f1c56..5e6d4e0 100644
 --- a/app/src/main/java/com/music/bitchord/data/stats/ListeningStats.kt
 +++ b/app/src/main/java/com/music/bitchord/data/stats/ListeningStats.kt
 @@ -3,6 +3,8 @@ package com.music.bitchord.data.stats
@@ -7372,7 +7459,20 @@ index 65f1c56..c717a43 100644
  import kotlinx.coroutines.CoroutineScope
  import kotlinx.coroutines.Dispatchers
  import kotlinx.coroutines.SupervisorJob
-@@ -538,6 +540,60 @@ object ListeningStats {
+@@ -469,7 +471,11 @@ object ListeningStats {
+         val file = File(directory, "$key.json")
+         if (!file.exists()) return null
+         return runCatching { json.decodeFromString(StoredBucket.serializer(), file.readText()) }
+-            .onFailure { Log.w(TAG, "Discarding unreadable listening bucket $key", it) }
++            .onFailure {
++                Log.w(TAG, "Unreadable listening bucket $key, kept aside", it)
++                // The next flush writes this month over; a copy can still be mended by hand.
++                runCatching { file.copyTo(File(directory, "$key.bad"), overwrite = true) }
++            }
+             .getOrNull()
+     }
+ 
+@@ -538,6 +544,60 @@ object ListeningStats {
          return months().mapNotNull { read(it.toString()) }
      }
  
@@ -7433,7 +7533,38 @@ index 65f1c56..c717a43 100644
      /**
       * Replaces everything held with [buckets].
       *
-@@ -565,6 +621,18 @@ object ListeningStats {
+@@ -548,23 +608,39 @@ object ListeningStats {
+     fun importAll(buckets: List<StoredBucket>) {
+         if (!ready) return
+         synchronized(lock) {
++            // Written aside first: a full disk, or a kill halfway, must not cost
++            // the months that are already here.
++            val aside = File(directory.parentFile, "$DIRECTORY.new")
++            runCatching {
++                replaceMonths(directory, aside, buckets.mapNotNull { bucket ->
++                    val key = runCatching { YearMonth.parse(bucket.month).toString() }.getOrNull()
++                        ?: return@mapNotNull null
++                    key to json.encodeToString(StoredBucket.serializer(), bucket)
++                }.toMap())
++            }.onFailure {
++                Log.w(TAG, "Could not import the listening history; keeping what is here", it)
++                aside.deleteRecursively()
++                return
++            }
+             open = null
+             dirty = false
+-            directory.listFiles()?.forEach { it.delete() }
+-            directory.mkdirs()
+             version++
+             cached = null
+-            buckets.forEach { bucket ->
+-                val key = runCatching { YearMonth.parse(bucket.month).toString() }.getOrNull()
+-                    ?: return@forEach
+-                runCatching {
+-                    File(directory, "$key.json")
+-                        .writeText(json.encodeToString(StoredBucket.serializer(), bucket))
+-                }.onFailure { Log.w(TAG, "Could not import bucket $key", it) }
+-            }
          }
      }
  
@@ -7452,6 +7583,25 @@ index 65f1c56..c717a43 100644
      // ── Shapes ──────────────────────────────────────────────────────────────
  
      /**
+@@ -1280,3 +1356,18 @@ data class ReplaySummary(
+         .maxByOrNull { it.value }
+         ?.index
+ }
++
++/** Makes [months] (name to content) all that [directory] holds, or leaves it as it was and throws. */
++internal fun replaceMonths(directory: File, aside: File, months: Map<String, String>) {
++    aside.deleteRecursively()
++    check(aside.mkdirs()) { "cannot make ${aside.name}" }
++    months.forEach { (key, content) -> File(aside, "$key.json").writeText(content) }
++    directory.mkdirs()
++    months.keys.forEach { key ->
++        val ready = File(aside, "$key.json")
++        val file = File(directory, "$key.json")
++        if (!ready.renameTo(file)) ready.copyTo(file, overwrite = true)
++    }
++    directory.listFiles()?.filter { it.name.removeSuffix(".json") !in months }?.forEach { it.delete() }
++    aside.deleteRecursively()
++}
 diff --git a/app/src/main/java/com/music/bitchord/data/stats/PeerListening.kt b/app/src/main/java/com/music/bitchord/data/stats/PeerListening.kt
 index 4844623..baa0ed7 100644
 --- a/app/src/main/java/com/music/bitchord/data/stats/PeerListening.kt
@@ -9731,6 +9881,63 @@ index 52a4cea..6726b3e 100644
          ) {
              Column(
                  modifier = Modifier
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/AskFirst.kt b/app/src/main/java/com/music/bitchord/ui/components/AskFirst.kt
+new file mode 100644
+index 0000000..ba60c8e
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/ui/components/AskFirst.kt
+@@ -0,0 +1,51 @@
++package com.music.bitchord.ui.components
++
++import androidx.annotation.StringRes
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.res.stringResource
++import dev.chrisbanes.haze.HazeState
++
++/**
++ * The question before something the listener typed, paired or signed in to goes
++ * away. Held here because the rows that ask are deep in the settings, and the
++ * alert has to be drawn over the whole window ([AskFirstAlert], in MainActivity).
++ */
++object AskFirst {
++    internal class Question(
++        @StringRes val title: Int,
++        @StringRes val body: Int,
++        @StringRes val confirm: Int,
++        val name: String,
++        val action: () -> Unit,
++    )
++
++    internal var question by mutableStateOf<Question?>(null)
++        private set
++
++    /** Asks [title] with [name] in it, and runs [action] only after a yes. */
++    fun ask(@StringRes title: Int, @StringRes body: Int, @StringRes confirm: Int, name: String = "", action: () -> Unit) {
++        question = Question(title, body, confirm, name, action)
++    }
++
++    internal fun answer(yes: Boolean) {
++        val asked = question ?: return
++        question = null
++        if (yes) asked.action()
++    }
++}
++
++@Composable
++fun AskFirstAlert(hazeState: HazeState) {
++    val asked = AskFirst.question ?: return
++    ConfirmationAlert(
++        hazeState = hazeState,
++        title = stringResource(asked.title, asked.name),
++        description = stringResource(asked.body),
++        confirmLabel = stringResource(asked.confirm),
++        onConfirm = { AskFirst.answer(true) },
++        onDismiss = { AskFirst.answer(false) },
++    )
++}
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/AudioPopupCard.kt b/app/src/main/java/com/music/bitchord/ui/components/AudioPopupCard.kt
 index 462a7fb..134b78b 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/AudioPopupCard.kt
@@ -11852,10 +12059,14 @@ index 0000000..4859d29
 +    }
 +}
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/ConnectSettings.kt b/app/src/main/java/com/music/bitchord/ui/screens/ConnectSettings.kt
-index 9baa2bf..ac2399c 100644
+index 9baa2bf..31efe29 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/ConnectSettings.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/ConnectSettings.kt
-@@ -30,6 +30,7 @@ import com.music.bitchord.connect.PairedDevice
+@@ -27,9 +27,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import com.music.bitchord.R
+ import com.music.bitchord.connect.LanConnect
+ import com.music.bitchord.connect.PairedDevice
++import com.music.bitchord.ui.components.AskFirst
  import com.music.bitchord.ui.components.IosSwitch
  import com.music.bitchord.ui.components.PillTextField
  import com.music.bitchord.ui.icons.SfIcons
@@ -11863,7 +12074,7 @@ index 9baa2bf..ac2399c 100644
  
  /**
   * Settings' way in to BitChord Connect, under Listen Together: the PCs this
-@@ -76,6 +77,7 @@ fun ConnectScreen(contentPadding: PaddingValues, modifier: Modifier = Modifier)
+@@ -76,6 +78,7 @@ fun ConnectScreen(contentPadding: PaddingValues, modifier: Modifier = Modifier)
      Column(
          modifier = modifier
              .fillMaxWidth()
@@ -11871,6 +12082,21 @@ index 9baa2bf..ac2399c 100644
              .verticalScroll(rememberScrollState())
              .padding(contentPadding),
      ) {
+@@ -176,7 +179,13 @@ private fun PairedRow(device: PairedDevice, addons: List<com.music.bitchord.conn
+         title = device.name,
+         subtitle = subtitle,
+         trailing = {
+-            TextButton(onClick = { LanConnect.forget(device.id) }) {
++            TextButton(
++                onClick = {
++                    AskFirst.ask(R.string.connect_forget_ask, R.string.connect_forget_ask_body, R.string.connect_forget, device.name) {
++                        LanConnect.forget(device.id)
++                    }
++                },
++            ) {
+                 Text(stringResource(R.string.connect_forget))
+             }
+         },
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt
 index 590eb9a..18b1936 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt
@@ -13122,7 +13348,7 @@ index 34cb7cc..f2da2a8 100644
                      Text(
                          text = label(option),
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt b/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt
-index 6dd5a94..a5bc00d 100644
+index 6dd5a94..c4ce805 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SourcesScreen.kt
 @@ -1,20 +1,16 @@
@@ -13191,7 +13417,7 @@ index 6dd5a94..a5bc00d 100644
  import androidx.compose.ui.graphics.graphicsLayer
  import androidx.compose.ui.graphics.vector.ImageVector
  import androidx.compose.ui.input.pointer.pointerInput
-@@ -67,25 +64,37 @@ import androidx.compose.ui.res.stringResource
+@@ -67,25 +64,38 @@ import androidx.compose.ui.res.stringResource
  import androidx.compose.ui.text.style.TextOverflow
  import androidx.compose.ui.unit.dp
  import androidx.compose.ui.zIndex
@@ -13217,6 +13443,7 @@ index 6dd5a94..a5bc00d 100644
 +import com.music.bitchord.playback.audio.LosslessOutput
 +import com.music.bitchord.playback.audio.bluetooth.CodecSettings
  import com.music.bitchord.ui.components.AddonEditorAlert
++import com.music.bitchord.ui.components.AskFirst
 +import com.music.bitchord.ui.components.IosSwitch
 +import com.music.bitchord.ui.icons.SfIcons
 +import com.music.bitchord.ui.remote.remoteList
@@ -13232,7 +13459,7 @@ index 6dd5a94..a5bc00d 100644
  
  /**
   * Where the app is allowed to get audio from.
-@@ -187,6 +196,24 @@ fun SourcesScreen(
+@@ -187,6 +197,24 @@ fun SourcesScreen(
          }
      }
  
@@ -13257,7 +13484,7 @@ index 6dd5a94..a5bc00d 100644
      // The ceiling in force *right now*, which is the only one this screen can
      // speak for: the rows below are switches the user set once, and whether a
      // given source is reached also depends on which connection is up. Reading
-@@ -205,6 +232,7 @@ fun SourcesScreen(
+@@ -205,6 +233,7 @@ fun SourcesScreen(
      Column(
          modifier = modifier
              .fillMaxWidth()
@@ -13265,7 +13492,7 @@ index 6dd5a94..a5bc00d 100644
              .verticalScroll(rememberScrollState())
              .padding(contentPadding),
      ) {
-@@ -214,6 +242,10 @@ fun SourcesScreen(
+@@ -214,6 +243,10 @@ fun SourcesScreen(
              header = stringResource(R.string.sources_order_header),
              footer = buildString {
                  append(stringResource(R.string.sources_order_footer))
@@ -13276,7 +13503,7 @@ index 6dd5a94..a5bc00d 100644
                  if (cappedByQuality) {
                      append("\n\n")
                      append(stringResource(R.string.sources_quality_capped))
-@@ -244,6 +276,7 @@ fun SourcesScreen(
+@@ -244,6 +277,7 @@ fun SourcesScreen(
                          position = position,
                          config = config,
                          health = health[config.id],
@@ -13284,7 +13511,33 @@ index 6dd5a94..a5bc00d 100644
                          // Switched on, but not reached on this connection. Said
                          // on the row rather than by moving the switch, so the
                          // switch keeps meaning "I want this source" and the
-@@ -829,6 +862,7 @@ private fun SourceRow(
+@@ -338,7 +372,11 @@ fun SourcesScreen(
+             onTest = {
+                 WebDavRepository.testConnection(webdavUrl, webdavUsername, webdavPassword)
+             },
+-            onDisconnect = { AppSettings.clearWebDav() },
++            onDisconnect = {
++                AskFirst.ask(R.string.disconnect_ask, R.string.disconnect_server_ask_body, R.string.disconnect, "WebDAV") {
++                    AppSettings.clearWebDav()
++                }
++            },
+         )
+ 
+         // A personal library on a file share, filed next to the WebDAV one
+@@ -369,7 +407,11 @@ fun SourcesScreen(
+                     smbPassword,
+                 )
+             },
+-            onDisconnect = { AppSettings.clearSmb() },
++            onDisconnect = {
++                AskFirst.ask(R.string.disconnect_ask, R.string.disconnect_server_ask_body, R.string.disconnect, "SMB") {
++                    AppSettings.clearSmb()
++                }
++            },
+         )
+ 
+         SettingsGroup(
+@@ -829,6 +871,7 @@ private fun SourceRow(
      position: Int,
      config: SourceConfig,
      health: SourceHealth?,
@@ -13292,7 +13545,7 @@ index 6dd5a94..a5bc00d 100644
      onClick: (() -> Unit)?,
      onChooseQuality: () -> Unit,
      onEditProxy: () -> Unit,
-@@ -981,6 +1015,11 @@ private fun SourceRow(
+@@ -981,6 +1024,11 @@ private fun SourceRow(
                  // row grows to fit it. [ReorderableAddons] measures each row's
                  // own height, so a tall row still drags correctly.
              )
@@ -13304,7 +13557,7 @@ index 6dd5a94..a5bc00d 100644
              // The addon's own `allowDownloads`, on a line of its own and both
              // ways round, so whether downloads come from it is answered here
              // rather than found out from where a downloaded file came from.
-@@ -1086,6 +1125,45 @@ private fun SourceRow(
+@@ -1086,6 +1134,45 @@ private fun SourceRow(
      }
  }
  
@@ -13798,7 +14051,7 @@ index 9f14d40..d61d97f 100644
  }
  
 diff --git a/app/src/main/res/values-it/strings.xml b/app/src/main/res/values-it/strings.xml
-index 7031ca0..1c096a0 100644
+index 7031ca0..2d07ca8 100644
 --- a/app/src/main/res/values-it/strings.xml
 +++ b/app/src/main/res/values-it/strings.xml
 @@ -127,10 +127,10 @@
@@ -13880,6 +14133,24 @@ index 7031ca0..1c096a0 100644
      <string name="jiosaavn_mismatch_warning">Potrebbe trovare la versione sbagliata di un brano. Attivalo a tuo rischio.</string>
      <string name="enable_jiosaavn">Attivare JioSaavn?</string>
      <string name="enable_anyway">Attiva comunque</string>
+@@ -728,7 +742,7 @@
+     <string name="open">Apri</string>
+     <string name="open_playlist">Apri playlist</string>
+     <string name="pin">Fissa</string>
+-    <string name="unpin">Rimuovi fissaggio</string>
++    <string name="unpin">Togli dai fissati</string>
+     <string name="rename">Rinomina</string>
+     <string name="downloading">Download in corso</string>
+     <string name="delete_playlist">Elimina playlist</string>
+@@ -811,7 +825,7 @@
+     <string name="profile_unavailable">Nessun profilo con accesso effettuato è ancora disponibile su questa pagina.</string>
+ 
+     <!-- Listen together -->
+-    <string name="listen_together">Ascoltare insieme</string>
++    <string name="listen_together">Ascolta insieme</string>
+     <string name="listen_together_subtitle">Condividi un codice e ascoltate la stessa musica, in sincrono</string>
+     <string name="listen_together_in_party">In un party · %1$s</string>
+     <string name="listen_together_sign_in_footer">Per ascoltare insieme serve un account, così tutti nel party vedono chi altro c’è.</string>
 @@ -862,7 +876,7 @@
      <string name="listen_together_listening">In ascolto · %1$d di %2$d</string>
      <string name="listen_together_members_footer">Un party ospita %1$d dispositivi. Chiunque ci sia dentro può controllare la musica.</string>
@@ -13889,6 +14160,39 @@ index 7031ca0..1c096a0 100644
      <string name="listen_together_away">Assente — il posto è tenuto</string>
      <string name="listen_together_landing_title">Avvia un party</string>
      <string name="listen_together_landing_subtitle">Perché la musica suona meglio in compagnia. Invita gli amici ad ascoltare e aggiungere brani in tempo reale, ovunque si trovino.</string>
+@@ -922,11 +936,11 @@
+     <string name="miscellaneous_footer">Quando attivo, chiudere l\'app dalla schermata delle app recenti interrompe anche la riproduzione musicale.</string>
+ 
+ 
+-    <string name="add_addon">Aggiungi un componente aggiuntivo</string>
++    <string name="add_addon">Aggiungi un add-on</string>
+ 
+-    <string name="add_addon_detail">Collega BitChord a un server di componenti aggiuntivi che gestisci o di cui hai un link</string>
++    <string name="add_addon_detail">Collega BitChord a un server di add-on che gestisci o di cui hai un link</string>
+ 
+-    <string name="addon_url_description">Incolla l\'URL del componente aggiuntivo — radice o manifest.json. BitChord leggerà i contenuti disponibili.</string>
++    <string name="addon_url_description">Incolla l\'URL dell\'add-on — radice o manifest.json. BitChord leggerà i contenuti disponibili.</string>
+ 
+ 
+     <string name="blur_unfocused_lyrics">Sfoca testi non a fuoco</string>
+@@ -955,14 +969,14 @@
+     <string name="playlist_sync_done_title">Aggiunti a %1$s: %2$d</string>
+     <string name="playlist_updates_channel">Aggiornamenti playlist</string>
+ 
+-    <string name="player_theme">Tema del lettore</string>
++    <string name="player_theme">Tema del player</string>
+     <string name="player_theme_default">Predefinito</string>
+     <string name="player_theme_legacy">Classico</string>
+     <string name="player_theme_simple">Semplice</string>
+     <string name="player_theme_default_subtitle">I colori della copertina proseguono sotto di essa</string>
+-    <string name="player_theme_simple_subtitle">La copertina sfocata dietro tutto il lettore</string>
++    <string name="player_theme_simple_subtitle">La copertina sfocata dietro tutto il player</string>
+ 
+-    <string name="player_theme_legacy_subtitle">Ripristina le sfumature di colore animate dietro il lettore della v1.5</string>
++    <string name="player_theme_legacy_subtitle">Ripristina le sfumature di colore animate dietro il player della v1.5</string>
+ 
+     <string name="lyrics_debug_logs">Log di debug dei testi</string>
+ 
 @@ -980,7 +994,7 @@
      <string name="pipeline_loudness">Intensità</string>
      <string name="pipeline_loudness_gain">Guadagno</string>
@@ -13941,9 +14245,9 @@ index 7031ca0..1c096a0 100644
 -    <string name="prefer_music_only_subtitle">Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version; the next queue track is prepared ahead of time.</string>
 +    <string name="home_section_top_picks">Scelti per te</string>
 +    <string name="square_video_thumbnails">Miniature quadrate dei video</string>
-+    <string name="square_video_thumbnails_subtitle">Mostra quadrati i video musicali ovunque, anche nel lettore</string>
++    <string name="square_video_thumbnails_subtitle">Mostra quadrati i video musicali ovunque, anche nel player</string>
 +    <string name="prefer_music_only">Sostituisci i video con i brani</string>
-+    <string name="prefer_music_only_subtitle">Riproduce la traccia audio al posto del video. Prova prima gli addon installati, poi la versione audio di YouTube Music; il brano successivo in coda è preparato in anticipo</string>
++    <string name="prefer_music_only_subtitle">Riproduce la traccia audio al posto del video. Prova prima gli add-on installati, poi la versione audio di YouTube Music; il brano successivo in coda è preparato in anticipo</string>
      <string name="smart_version_alignment">Allineamento audio intelligente</string>
      <string name="smart_version_alignment_subtitle">Analizza le forme d\'onda per trovare l\'esatto punto di riproduzione corrispondente</string>
  
@@ -14177,6 +14481,17 @@ index 7031ca0..1c096a0 100644
      <string name="song_added_to_playlist">Aggiunto alla playlist</string>
      <string name="song_already_in_playlist">Già nella playlist</string>
      <plurals name="add_to_playlists_count">
+@@ -1354,8 +1368,8 @@
+     <string name="artist_signatures_url_hint">https://signatures.example.com</string>
+     <string name="artist_signatures_unconfigured">Non configurato — tocca per impostare l\'URL dell\'API</string>
+     <string name="artist_signatures_test_failed">Impossibile raggiungere l\'API a questo URL</string>
+-    <string name="search_source_addons">Addon</string>
+-    <string name="search_addons_none">Nessun addon attivo. Aggiungine uno in Impostazioni → Fonti.</string>
++    <string name="search_source_addons">Add-on</string>
++    <string name="search_addons_none">Nessun add-on attivo. Aggiungine uno in Impostazioni → Sorgenti.</string>
+     <string name="app_icon">Icona dell’app</string>
+     <string name="app_icon_default">Predefinita</string>
+     <string name="show_queue_history">Mostra cronologia della coda</string>
 @@ -1422,9 +1436,9 @@
      <string name="song_info_unavailable">Non disponibile</string>
      <string name="song_info_error">Impossibile caricare alcune informazioni.</string>
@@ -14186,11 +14501,21 @@ index 7031ca0..1c096a0 100644
 -    <string name="version_switch_in_party">Everyone in Listen Together hears the same version</string>
 +    <string name="no_audio_version">Nessuna versione audio trovata per questo video</string>
 +    <string name="no_video_version">Nessun video trovato per questo brano</string>
-+    <string name="version_switch_in_party">In Ascoltare insieme tutti sentono la stessa versione</string>
++    <string name="version_switch_in_party">In Ascolta insieme tutti sentono la stessa versione</string>
      <string name="opened_file">File aperto</string>
      <string name="folders">Cartelle</string>
      <string name="folder">Cartella</string>
-@@ -1440,8 +1454,8 @@
+@@ -1432,21 +1446,21 @@
+     <string name="offline_playlist_empty">Questa playlist è ancora vuota. Aggiungi brani dal loro menu.</string>
+     <string name="offline_liked_empty">I brani che ti piacciono su questo dispositivo compaiono qui</string>
+     <string name="saved_on_this_device">Salvata su questo dispositivo</string>
+-    <string name="direct_source_stream_in_party">Disattivato durante una festa Listen Together</string>
+-    <string name="direct_source_stream">Streaming diretto dalla fonte</string>
++    <string name="direct_source_stream_in_party">Disattivato durante un party di Ascolta insieme</string>
++    <string name="direct_source_stream">Streaming diretto dalla sorgente</string>
+     <string name="find_your_mood">Trova il tuo mood</string>
+     <string name="progressive_blur">Sfocatura progressiva</string>
+     <string name="glass_performance">Prestazioni migliori per il vetro</string>
      <string name="remove_from_history">Rimuovi dalla cronologia</string>
      <string name="remove_from_history_failed">Impossibile rimuovere dalla cronologia</string>
      <string name="addon_blocked_title">Impossibile riprodurre questo brano</string>
@@ -14199,9 +14524,63 @@ index 7031ca0..1c096a0 100644
 +    <string name="addon_blocked_quality">La qualità audio su %1$s è impostata su %2$s. I brani di %3$s si riproducono solo in Alta o Lossless: cambiala in Impostazioni → Qualità audio per riprodurre questo.</string>
 +    <string name="addon_blocked_watch">La musica viene riprodotta dall\'orologio, che limita la qualità dell\'audio. I brani di %1$s torneranno a suonare quando il telefono riprenderà la musica.</string>
      <string name="download_addon_left_out_title">Download senza %1$s</string>
-     <string name="download_addon_not_allowed">%1$s non consente i download, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
-     <string name="download_addon_needs_lossless_output">%1$s fornisce musica solo con cuffie cablate, USB o di classe LDAC collegate. I download lo saltano finché non ne colleghi una, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
-@@ -1718,4 +1732,231 @@
+-    <string name="download_addon_not_allowed">%1$s non consente i download, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
+-    <string name="download_addon_needs_lossless_output">%1$s fornisce musica solo con cuffie cablate, USB o di classe LDAC collegate. I download lo saltano finché non ne colleghi una, quindi i tuoi brani vengono salvati dalle altre fonti.</string>
+-    <string name="show_listen_together_button">Mostra il pulsante Ascoltare insieme</string>
+-    <string name="show_listen_together_button_subtitle">Se disattivato, il lettore mostra solo il pulsante dell\'uscita audio tra il testo e la coda</string>
++    <string name="download_addon_not_allowed">%1$s non consente i download, quindi i tuoi brani vengono salvati dalle altre sorgenti.</string>
++    <string name="download_addon_needs_lossless_output">%1$s fornisce musica solo con cuffie cablate, USB o di classe LDAC collegate. I download lo saltano finché non ne colleghi una, quindi i tuoi brani vengono salvati dalle altre sorgenti.</string>
++    <string name="show_listen_together_button">Mostra il pulsante Ascolta insieme</string>
++    <string name="show_listen_together_button_subtitle">Se disattivato, il player mostra solo il pulsante dell\'uscita audio tra il testo e la coda</string>
+     <string name="font">Carattere</string>
+     <string name="font_default">Predefinito</string>
+     <string name="font_legacy">Classico</string>
+@@ -1489,7 +1503,7 @@
+     <string name="sleep_timer_fade_out">Dissolvenza prima della pausa</string>
+     <string name="sleep_timer_fade_out_subtitle">Abbassa gradualmente il volume negli ultimi 30 secondi</string>
+     <string name="disable_spotify_canvas">Disattiva Spotify Canvas</string>
+-    <string name="disable_spotify_canvas_subtitle">Non usare mai Spotify Canvas. Le copertine animate arrivano dalle altre fonti</string>
++    <string name="disable_spotify_canvas_subtitle">Non usare mai Spotify Canvas. Le copertine animate arrivano dalle altre sorgenti</string>
+     <plurals name="queue_removed_count">
+         <item quantity="one">%1$d brano rimosso</item>
+         <item quantity="other">%1$d brani rimossi</item>
+@@ -1671,7 +1685,7 @@
+     <string name="proxy_username">Nome utente (facoltativo)</string>
+     <string name="source_proxy">Proxy</string>
+     <string name="source_proxy_custom">Proxy personalizzato</string>
+-    <string name="source_proxy_custom_detail">Usa un proxy diverso solo per questa fonte.</string>
++    <string name="source_proxy_custom_detail">Usa un proxy diverso solo per questa sorgente.</string>
+     <string name="source_proxy_direct">Connessione diretta</string>
+     <string name="source_proxy_direct_detail">Connettiti sempre senza proxy, anche quando ne è attivo uno.</string>
+     <string name="source_proxy_edit">Impostazioni proxy</string>
+@@ -1680,7 +1694,7 @@
+     <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
+     <string name="source_proxy_summary_direct">Connessione diretta</string>
+     <string name="source_proxy_summary_inherit">Uso del proxy dell\'app</string>
+-    <string name="source_proxy_test">Verifica il proxy di questa fonte</string>
++    <string name="source_proxy_test">Verifica il proxy di questa sorgente</string>
+     <string name="auto_play_on_bluetooth_connection">Riproduzione automatica alla connessione Bluetooth</string>
+     <string name="auto_play_on_bluetooth_connection_subtitle">Riprende la riproduzione quando si collegano cuffie o un altoparlante Bluetooth, a meno che tu non l\'abbia messa in pausa</string>
+     <string name="disable_artist_video">Disattiva il video in loop dell\'artista</string>
+@@ -1690,7 +1704,7 @@
+     <string name="connect_track_not_portable">Questo brano non può essere riprodotto su %1$s</string>
+     <string name="connect_now_playing_here">In riproduzione qui, da %1$s</string>
+     <string name="connect_pair_title">Associare con %1$s?</string>
+-    <string name="connect_pair_body">Controlla che anche %1$s mostri questo codice. I dispositivi associati sulla tua rete possono controllare la riproduzione e copiare i componenti aggiuntivi.</string>
++    <string name="connect_pair_body">Controlla che anche %1$s mostri questo codice. I dispositivi associati sulla tua rete possono controllare la riproduzione e copiare gli add-on.</string>
+     <string name="connect_pair_accept">Associa</string>
+     <string name="connect_pair_decline">Non ora</string>
+     <string name="connect_playing_on">In riproduzione su %1$s</string>
+@@ -1709,7 +1723,7 @@
+     <string name="connect_peer_playing">In riproduzione: %1$s</string>
+     <string name="connect_peer_away">Non su questa rete</string>
+     <string name="connect_forget">Dimentica</string>
+-    <string name="connect_addons_on">Componenti aggiuntivi su %1$s</string>
++    <string name="connect_addons_on">Add-on su %1$s</string>
+     <string name="connect_addon_add">Aggiungi</string>
+     <string name="connect_addon_added_short">Aggiunto</string>
+     <string name="connect_addon_added">%1$s aggiunto</string>
+@@ -1718,4 +1732,239 @@
      <string name="connect_footer">Funziona sulla stessa rete Wi-Fi o Ethernet, sull’hotspot di questo telefono e tramite tethering USB. Un PC associato si riconnette da solo, anche dopo un riavvio o un cambio di indirizzo IP.</string>
      <string name="connect_download_pc">Scarica BitChord per PC</string>
      <string name="connect_download_pc_subtitle">L’app desktop, gratis su GitHub</string>
@@ -14432,9 +14811,17 @@ index 7031ca0..1c096a0 100644
 +    <string name="palette_footer">Pulsanti, interruttori, barre di avanzamento ed evidenziazioni prendono il colore della palette. Chiaro o scuro dipende sempre da Tema.</string>
 +    <string name="colophon_developer">Sviluppatore</string>
 +    <string name="colophon_website">Sito</string>
++    <string name="sign_out_ask">Uscire dall’account?</string>
++    <string name="sign_out_ask_body">La libreria e i consigli di questo account spariscono da questo dispositivo. Per tornare dovrai rifare l’accesso.</string>
++    <string name="remove_ask">Rimuovere %1$s?</string>
++    <string name="remove_source_ask_body">BitChord non gli chiederà più brani. Per aggiungerlo di nuovo servirà il suo indirizzo.</string>
++    <string name="disconnect_ask">Disconnettere %1$s?</string>
++    <string name="disconnect_server_ask_body">L’indirizzo e la password vengono cancellati da questo dispositivo. I file restano dove sono.</string>
++    <string name="connect_forget_ask">Dimenticare %1$s?</string>
++    <string name="connect_forget_ask_body">Per collegarli di nuovo servirà un nuovo codice.</string>
  </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index 167b1a4..ea967c6 100644
+index 167b1a4..eede9af 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -34,8 +34,8 @@
@@ -14507,7 +14894,7 @@ index 167b1a4..ea967c6 100644
      <string name="jiosaavn_mismatch_warning">May match the wrong version of a song. Enable at your own risk.</string>
      <string name="enable_jiosaavn">Enable JioSaavn?</string>
      <string name="enable_anyway">Enable anyway</string>
-@@ -1655,4 +1669,235 @@
+@@ -1655,4 +1669,243 @@
      <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
      <string name="connect_download_pc">Download BitChord for PC</string>
      <string name="connect_download_pc_subtitle">The desktop app, free on GitHub</string>
@@ -14742,6 +15129,14 @@ index 167b1a4..ea967c6 100644
 +    <string name="palette_footer">Buttons, switches, progress bars and highlights take the palette’s colour. Light or dark still comes from Theme.</string>
 +    <string name="colophon_developer">Developer</string>
 +    <string name="colophon_website">Website</string>
++    <string name="sign_out_ask">Sign out?</string>
++    <string name="sign_out_ask_body">This account’s library and recommendations go away from this device. To come back you’ll have to sign in again.</string>
++    <string name="remove_ask">Remove %1$s?</string>
++    <string name="remove_source_ask_body">BitChord stops asking it for songs. To add it again you’ll need its address.</string>
++    <string name="disconnect_ask">Disconnect %1$s?</string>
++    <string name="disconnect_server_ask_body">Its address and password are deleted from this device. The files on it stay where they are.</string>
++    <string name="connect_forget_ask">Forget %1$s?</string>
++    <string name="connect_forget_ask_body">To connect the two again you’ll need a new code.</string>
  </resources>
 diff --git a/app/src/main/res/xml/backup_rules.xml b/app/src/main/res/xml/backup_rules.xml
 index bf2d29c..f653c9e 100644
@@ -15089,6 +15484,44 @@ index 0000000..14c927d
 +        assertFalse(CanvasNames.isSingle(null, "Easy On Me", listOf("30")))
 +    }
 +}
+diff --git a/app/src/test/java/com/music/bitchord/data/stats/ReplaceMonthsTest.kt b/app/src/test/java/com/music/bitchord/data/stats/ReplaceMonthsTest.kt
+new file mode 100644
+index 0000000..1bea25d
+--- /dev/null
++++ b/app/src/test/java/com/music/bitchord/data/stats/ReplaceMonthsTest.kt
+@@ -0,0 +1,32 @@
++package com.music.bitchord.data.stats
++
++import java.io.File
++import kotlin.io.path.createTempDirectory
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class ReplaceMonthsTest {
++    private val root = createTempDirectory().toFile()
++    private val directory = File(root, "listening").apply { mkdirs() }
++    private val aside = File(root, "listening.new")
++
++    private fun held() = directory.listFiles().orEmpty().associate { it.name to it.readText() }
++
++    @Test
++    fun `an import becomes all there is`() {
++        File(directory, "2026-10.json").writeText("old")
++        File(directory, "2026-11.json").writeText("old")
++        replaceMonths(directory, aside, mapOf("2026-11" to "new", "2026-12" to "new"))
++        assertEquals(mapOf("2026-11.json" to "new", "2026-12.json" to "new"), held())
++        assertTrue(!aside.exists())
++    }
++
++    @Test
++    fun `an import that cannot be written leaves the months alone`() {
++        File(directory, "2026-10.json").writeText("old")
++        // A name no disk takes stands in for one that is full.
++        assertTrue(runCatching { replaceMonths(directory, aside, mapOf("x/y" to "new")) }.isFailure)
++        assertEquals(mapOf("2026-10.json" to "old"), held())
++    }
++}
 diff --git a/app/src/test/java/com/music/bitchord/playback/SameSongBlendTest.kt b/app/src/test/java/com/music/bitchord/playback/SameSongBlendTest.kt
 new file mode 100644
 index 0000000..03dab3c
@@ -15136,6 +15569,34 @@ index 0000000..03dab3c
 +            assertEquals(1f, SameSongBlend.gains(1f, together).first, 0.001f)
 +            assertEquals(0f, SameSongBlend.gains(1f, together).second, 0.001f)
 +        }
++    }
++}
+diff --git a/app/src/test/java/com/music/bitchord/ui/components/AskFirstTest.kt b/app/src/test/java/com/music/bitchord/ui/components/AskFirstTest.kt
+new file mode 100644
+index 0000000..8d44931
+--- /dev/null
++++ b/app/src/test/java/com/music/bitchord/ui/components/AskFirstTest.kt
+@@ -0,0 +1,22 @@
++package com.music.bitchord.ui.components
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Test
++
++class AskFirstTest {
++    @Test
++    fun `acts on a yes, once, and never on a no`() {
++        var done = 0
++        AskFirst.ask(1, 2, 3, "Muzo") { done++ }
++        assertEquals("Muzo", AskFirst.question?.name)
++        AskFirst.answer(false)
++        assertEquals(0, done)
++        assertNull(AskFirst.question)
++
++        AskFirst.ask(1, 2, 3) { done++ }
++        AskFirst.answer(true)
++        AskFirst.answer(true)
++        assertEquals(1, done)
 +    }
 +}
 diff --git a/app/src/test/java/com/music/bitchord/ui/player/ClipHealthTest.kt b/app/src/test/java/com/music/bitchord/ui/player/ClipHealthTest.kt
@@ -16207,6 +16668,21 @@ index 5616c62..3c4d9c6 100644
      )
      /**
       * Flags a browse card as video content: "50 videos" in a subtitle
+diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/potoken/PoTokenPage.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/potoken/PoTokenPage.kt
+index 6f47d2f..c6fbfef 100644
+--- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/potoken/PoTokenPage.kt
++++ b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/potoken/PoTokenPage.kt
+@@ -212,7 +212,9 @@ const val PO_TOKEN_HTML = """<!DOCTYPE html>
+       }
+ 
+       // Validate token size (expected 110-128 bytes per BgUtils documentation)
+-      if (result.length < 100 || result.length > 140) {
++      // Said once for a page: every song asks for a token, and the size stays what it is.
++      if ((result.length < 100 || result.length > 140) && !globalThis.oddTokenSaid) {
++        globalThis.oddTokenSaid = true;
+         console.warn('[obtainPoToken] Token size ' + result.length + ' bytes may be outside expected range (110-128)');
+       }
+ 
 diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/settings/PlayerEnums.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/settings/PlayerEnums.kt
 index e34473e..a9e99c0 100644
 --- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/settings/PlayerEnums.kt
@@ -16720,10 +17196,10 @@ index 0000000..f0a99a3
 +    }
 +}
 diff --git a/sharedUi/src/commonMain/composeResources/values-it/strings.xml b/sharedUi/src/commonMain/composeResources/values-it/strings.xml
-index b57c69c..174860d 100644
+index b57c69c..2567c64 100644
 --- a/sharedUi/src/commonMain/composeResources/values-it/strings.xml
 +++ b/sharedUi/src/commonMain/composeResources/values-it/strings.xml
-@@ -3,9 +3,9 @@
+@@ -3,12 +3,12 @@
      <string name="analysis_complete">analizzato</string>
      <string name="analysis_in_progress">analisi in corso…</string>
      <string name="analysis_refining">analizzato, rifinitura…</string>
@@ -16735,7 +17211,11 @@ index b57c69c..174860d 100644
 +    <string name="audio_pipeline">Percorso audio</string>
      <string name="automix_analysis_status">Automix · questo brano: %1$s · successivo: %2$s</string>
      <string name="automix_not_supported_video">Automix non supportato sui video musicali</string>
-     <string name="automix_stopped_in_party">Automix: interrotto in “Ascoltare insieme”</string>
+-    <string name="automix_stopped_in_party">Automix: interrotto in “Ascoltare insieme”</string>
++    <string name="automix_stopped_in_party">Automix: interrotto in “Ascolta insieme”</string>
+     <string name="automix_stopped_karaoke">Automix: in pausa finché il karaoke è attivo</string>
+     <string name="automix_waiting_cool">Automix: in attesa che il telefono si raffreddi</string>
+     <string name="autoplay">AutoPlay</string>
 @@ -18,28 +18,28 @@
      <string name="autoplay_queue_description">Musica simile, selezionata per la riproduzione successiva</string>
      <string name="bit_depth">%1$d bit</string>
@@ -16749,7 +17229,8 @@ index b57c69c..174860d 100644
 +    <string name="cast_connecting">Connessione in corso…</string>
 +    <string name="cast_row_subtitle">Altoparlanti Chromecast e Google Cast</string>
      <string name="channel_count">%1$d canali</string>
-     <string name="choose_lyrics_provider">Scegli la fonte dei testi</string>
+-    <string name="choose_lyrics_provider">Scegli la fonte dei testi</string>
++    <string name="choose_lyrics_provider">Scegli la sorgente dei testi</string>
      <string name="clear">Cancella</string>
      <string name="close_lyrics">Chiudi testi</string>
 -    <string name="data_saver">Data-Saver</string>
@@ -16767,7 +17248,8 @@ index b57c69c..174860d 100644
 +    <string name="increase_lyrics_offset">Ritarda il testo</string>
      <string name="instrumental">Strumentale</string>
      <string name="like">Mi piace</string>
-     <string name="listen_together">Ascoltare insieme</string>
+-    <string name="listen_together">Ascoltare insieme</string>
++    <string name="listen_together">Ascolta insieme</string>
      <string name="listen_together_away">Assente — il posto è tenuto</string>
 -    <string name="listen_together_host">Host</string>
 +    <string name="listen_together_host">Chi ospita</string>
@@ -16783,19 +17265,21 @@ index b57c69c..174860d 100644
          <item>Prima il basso, poi le parole</item>
          <item>Aspetta</item>
          <item>Senti la crescita</item>
-@@ -81,9 +81,9 @@
+@@ -81,10 +81,10 @@
          <item>Quasi trovate le parole</item>
      </string-array>
      <string name="lyrics_not_available">Testi non disponibili</string>
 -    <string name="lyrics_offset">Lyrics offset</string>
 -    <string name="lyrics_offset_description">Positive values show lyrics later</string>
 -    <string name="lyrics_offset_reset">Reset</string>
+-    <string name="lyrics_provider_current">Fonte attuale</string>
 +    <string name="lyrics_offset">Sincronia del testo</string>
 +    <string name="lyrics_offset_description">Con i valori positivi il testo compare più tardi</string>
 +    <string name="lyrics_offset_reset">Ripristina</string>
-     <string name="lyrics_provider_current">Fonte attuale</string>
++    <string name="lyrics_provider_current">Sorgente attuale</string>
      <string name="lyrics_provider_fetching">Recupero del testo…</string>
      <string name="lyrics_provider_found">Testo trovato · Tocca per usarlo</string>
+     <string name="lyrics_provider_not_fetched">Tocca per recuperare</string>
 @@ -95,7 +95,7 @@
      <string name="lyrics_share_pick_limit">La scheda è piena</string>
      <string name="lyrics_translated_to">Tradotto in %1$s</string>
@@ -16889,8 +17373,8 @@ index b57c69c..174860d 100644
 +    <string name="queue_from_autoplay_repeat_all">Da AutoPlay (la coda si ripete, AutoPlay in pausa)</string>
 +    <string name="queue_from_autoplay_repeat_one">Da AutoPlay (il brano si ripete, salta per musica simile)</string>
 +    <string name="queue_is_empty">La coda è vuota</string>
-+    <string name="search_addons_hint">Cerca nei tuoi addon</string>
-+    <string name="search_addons_empty">Cerca in tutti gli addon attivi insieme. I brani vengono riprodotti direttamente dall’addon.</string>
++    <string name="search_addons_hint">Cerca nei tuoi add-on</string>
++    <string name="search_addons_empty">Cerca in tutti gli add-on attivi insieme. I brani vengono riprodotti direttamente dall’add-on.</string>
 +    <string name="santa_cap_play">Riproduci musica di Natale</string>
 +    <string name="sign_in_with_google">Accedi con Google</string>
 +    <string name="top_picks_for_you">Scelti per te</string>
@@ -16960,7 +17444,7 @@ index b57c69c..174860d 100644
 +    <string name="mix_view_one_bar">1 battuta</string>
 +    <string name="mix_view_bpm">%1$d bpm</string>
 +    <string name="automix_overview_unavailable">Nessuna transizione Automix in arrivo</string>
-+    <string name="search_addons_no_results">Nessun addon ha “%1$s”.</string>
++    <string name="search_addons_no_results">Nessun add-on ha “%1$s”.</string>
 +    <string name="top_pick_featuring">Con %1$s</string>
 +    <string name="top_pick_and_similar">%1$s e artisti simili</string>
 +    <string name="top_pick_named_station">Stazione di %1$s</string>
@@ -19221,7 +19705,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..903afc3 100644
+index f62b461..55b3e19 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,10 +88,10 @@ android {
@@ -19233,8 +19717,8 @@ index f62b461..903afc3 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20018
-+        versionName = "2.0.18"
++        versionCode = 20019
++        versionName = "2.0.19"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
@@ -19699,6 +20183,489 @@ index d4391e7..c47d80e 100644
      /**
       * Returns true if the device has a working microphone hardware feature.
       */
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/TvItalian.kt b/tv/src/main/java/com/music/bitchord/ui/tv/TvItalian.kt
+index 9f33331..ecfa1a7 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/TvItalian.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/TvItalian.kt
+@@ -94,6 +94,7 @@ internal val ITALIAN: Map<String, String> = mapOf(
+     "Enter current 4-digit PIN to remove lock" to "Inserisci il PIN attuale per togliere il blocco",
+     "Incorrect PIN" to "PIN errato",
+     "Sign Out" to "Esci",
++    "%s goes away from this TV. To come back you’ll have to sign in again." to "%s viene tolto da questa TV. Per tornare dovrai rifare l'accesso.",
+     "App Lock (4-Digit PIN)" to "Blocco con PIN di 4 cifre",
+     "Profile lock is On" to "Il profilo è bloccato",
+     "Profile lock is Off" to "Il profilo non è bloccato",
+@@ -114,8 +115,8 @@ internal val ITALIAN: Map<String, String> = mapOf(
+     "Free software under the GNU GPL v3. Not affiliated with YouTube or Google." to "Software libero con licenza GNU GPL v3. Non è affiliato a YouTube o Google.",
+     "Refresh Rate" to "Frequenza di aggiornamento",
+     "Appearance" to "Aspetto",
+-    "Lyrics Sources" to "Fonti dei testi",
+-    "Select to turn a source on or off. Press Left or Right to move it up or down; the first is asked first." to "OK attiva o disattiva una fonte. Sinistra e destra la spostano su o giù: la prima viene interrogata per prima.",
++    "Lyrics Sources" to "Sorgenti testi",
++    "Select to turn a source on or off. Press Left or Right to move it up or down; the first is asked first." to "OK attiva o disattiva una sorgente. Sinistra e destra la spostano su o giù: la prima viene interrogata per prima.",
+     "Prefer Word-Synced" to "Preferisci parola per parola",
+     "Hold out for word-by-word lyrics before settling for line-by-line." to "Cerca prima i testi parola per parola, poi quelli riga per riga.",
+     "Reset to Default" to "Ripristina",
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/auth/TvAuthServer.kt b/tv/src/main/java/com/music/bitchord/ui/tv/auth/TvAuthServer.kt
+index e4b0a35..630f5f0 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/auth/TvAuthServer.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/auth/TvAuthServer.kt
+@@ -1,17 +1,8 @@
+ package com.music.bitchord.ui.tv.auth
+ 
+-import android.content.Context
+ import android.util.Log
+-import com.music.bitchord.data.YtMusicRepository
+-import com.music.bitchord.data.model.SearchFilter
+-import com.music.bitchord.data.model.SearchResult
+-import com.music.bitchord.data.model.Song
+-import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+-import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withContext
+-import org.json.JSONArray
+-import org.json.JSONObject
+ import java.io.BufferedReader
+ import java.io.InputStreamReader
+ import java.io.PrintWriter
+@@ -22,32 +13,23 @@ import java.net.Socket
+ import java.net.URLDecoder
+ import java.util.concurrent.atomic.AtomicBoolean
+ 
+-data class TvRemoteStatus(
+-    val isPlaying: Boolean,
+-    val title: String,
+-    val artist: String,
+-    val artworkUrl: String?,
+-    val currentPositionMs: Long,
+-    val durationMs: Long,
+-)
+-
++/**
++ * The page the TV serves to a phone on the same network while its sign-in dialog
++ * is open, and only then: it takes a YouTube Music session and hands it over.
++ */
+ object TvAuthServer {
+ 
+     private const val TAG = "TvAuthServer"
+     private const val DEFAULT_PORT = 8765
+ 
++    /** A session is a few KB; a bigger "length" is a mistake, or somebody asking for the TV's memory. */
++    private const val MAX_BODY_CHARS = 64 * 1024
++
++    /** A phone that opens the page and says nothing doesn't hold a thread for ever. */
++    private const val READ_TIMEOUT_MS = 15_000
++
+     private var serverSocket: ServerSocket? = null
+     private val isRunning = AtomicBoolean(false)
+-    private val scope = CoroutineScope(Dispatchers.IO)
+-
+-    // Remote callbacks
+-    var statusProvider: (() -> TvRemoteStatus)? = null
+-    var onPlayPauseAction: (() -> Unit)? = null
+-    var onNextAction: (() -> Unit)? = null
+-    var onPreviousAction: (() -> Unit)? = null
+-    var onSeekAction: ((Long) -> Unit)? = null
+-    var onPlaySongAction: ((Song) -> Unit)? = null
+-    var onKeyAction: ((String) -> Unit)? = null
+ 
+     fun getLocalIpAddress(): String? {
+         try {
+@@ -120,22 +102,21 @@ object TvAuthServer {
+     private fun handleClient(client: Socket, onCookieReceived: ((String) -> Unit)?) {
+         Thread {
+             try {
++                client.soTimeout = READ_TIMEOUT_MS
+                 val reader = BufferedReader(InputStreamReader(client.getInputStream()))
+                 val writer = PrintWriter(client.getOutputStream(), true)
+ 
+                 val requestLine = reader.readLine() ?: return@Thread
+                 val parts = requestLine.split(" ")
+                 val method = parts.getOrNull(0) ?: "GET"
+-                val rawPath = parts.getOrNull(1) ?: "/"
+-                val path = rawPath.substringBefore("?")
+-                val query = if (rawPath.contains("?")) rawPath.substringAfter("?") else ""
++                val path = (parts.getOrNull(1) ?: "/").substringBefore("?")
+ 
+                 var contentLength = 0
+                 var line: String?
+                 while (reader.readLine().also { line = it } != null) {
+                     if (line.isNullOrBlank()) break
+                     if (line!!.startsWith("Content-Length:", ignoreCase = true)) {
+-                        contentLength = line!!.substringAfter(":").trim().toIntOrNull() ?: 0
++                        contentLength = line!!.substringAfter(":").trim().toIntOrNull()?.coerceIn(0, MAX_BODY_CHARS) ?: 0
+                     }
+                 }
+ 
+@@ -148,88 +129,10 @@ object TvAuthServer {
+                         if (count <= 0) break
+                         read += count
+                     }
+-                    requestBody = String(bodyChars)
++                    requestBody = String(bodyChars, 0, read)
+                 }
+ 
+                 when {
+-                    // 1. API: Get Current Status
+-                    path == "/api/status" -> {
+-                        val status = statusProvider?.invoke() ?: TvRemoteStatus(false, "No Song Playing", "BitChord TV", null, 0, 0)
+-                        val json = JSONObject().apply {
+-                            put("isPlaying", status.isPlaying)
+-                            put("title", status.title)
+-                            put("artist", status.artist)
+-                            put("artworkUrl", status.artworkUrl ?: "")
+-                            put("currentPositionMs", status.currentPositionMs)
+-                            put("durationMs", status.durationMs)
+-                        }
+-                        sendJsonResponse(writer, json.toString())
+-                    }
+-
+-                    // 2. API: Control Playback Actions
+-                    path == "/api/action" -> {
+-                        val action = if (method == "POST") {
+-                            parseFormParam(requestBody, "action") ?: parseQueryParam(query, "action")
+-                        } else {
+-                            parseQueryParam(query, "action")
+-                        }
+-
+-                        when (action) {
+-                            "play", "pause", "play_pause" -> onPlayPauseAction?.invoke()
+-                            "next" -> onNextAction?.invoke()
+-                            "prev", "previous" -> onPreviousAction?.invoke()
+-                            "seek" -> {
+-                                val ms = (parseFormParam(requestBody, "ms") ?: parseQueryParam(query, "ms"))?.toLongOrNull() ?: 0L
+-                                onSeekAction?.invoke(ms)
+-                            }
+-                            "key_up", "key_down", "key_left", "key_right", "key_select", "key_back" -> {
+-                                onKeyAction?.invoke(action)
+-                            }
+-                        }
+-                        sendJsonResponse(writer, """{"success":true}""")
+-                    }
+-
+-                    // 3. API: Search Music from Phone
+-                    path == "/api/search" -> {
+-                        val q = parseQueryParam(query, "q") ?: ""
+-                        if (q.isBlank()) {
+-                            sendJsonResponse(writer, "[]")
+-                        } else {
+-                            scope.launch {
+-                                val results = YtMusicRepository.search(q, SearchFilter.SONGS).getOrDefault(emptyList())
+-                                val arr = JSONArray()
+-                                results.take(15).forEach { item ->
+-                                    val song = (item as? SearchResult.Track)?.song
+-                                    if (song != null) {
+-                                        val itemObj = JSONObject().apply {
+-                                            put("videoId", song.videoId)
+-                                            put("title", song.title)
+-                                            put("subtitle", song.artist)
+-                                            put("thumbnailUrl", song.thumbnailUrl ?: "")
+-                                        }
+-                                        arr.put(itemObj)
+-                                    }
+-                                }
+-                                sendJsonResponse(writer, arr.toString())
+-                            }
+-                        }
+-                    }
+-
+-                    // 4. API: Play Song from Phone Search
+-                    path == "/api/play" -> {
+-                        val videoId = parseFormParam(requestBody, "videoId") ?: parseQueryParam(query, "videoId")
+-                        val title = parseFormParam(requestBody, "title") ?: parseQueryParam(query, "title") ?: "Track"
+-                        val artist = parseFormParam(requestBody, "artist") ?: parseQueryParam(query, "artist") ?: ""
+-                        val thumb = parseFormParam(requestBody, "thumbnailUrl") ?: parseQueryParam(query, "thumbnailUrl")
+-
+-                        if (!videoId.isNullOrBlank()) {
+-                            val song = Song(videoId = videoId, title = title, artist = artist, thumbnailUrl = thumb)
+-                            onPlaySongAction?.invoke(song)
+-                        }
+-                        sendJsonResponse(writer, """{"success":true}""")
+-                    }
+-
+-                    // 5. Auth Cookie Submission
+                     path == "/submit" && method == "POST" -> {
+                         val cookieValue = parseCookieFromBody(requestBody)
+                         if (!cookieValue.isNullOrBlank()) {
+@@ -240,12 +143,6 @@ object TvAuthServer {
+                         }
+                     }
+ 
+-                    // 6. Mobile Web Remote Control Page (/remote)
+-                    path == "/remote" -> {
+-                        sendHtmlResponse(writer, getRemoteControlHtml())
+-                    }
+-
+-                    // 7. Default Landing & Auth Page (/)
+                     else -> {
+                         sendHtmlResponse(writer, getAuthHtml())
+                     }
+@@ -258,16 +155,6 @@ object TvAuthServer {
+         }.start()
+     }
+ 
+-    private fun sendJsonResponse(writer: PrintWriter, json: String) {
+-        writer.print("HTTP/1.1 200 OK\r\n")
+-        writer.print("Content-Type: application/json; charset=utf-8\r\n")
+-        writer.print("Access-Control-Allow-Origin: *\r\n")
+-        writer.print("Content-Length: ${json.toByteArray().size}\r\n")
+-        writer.print("\r\n")
+-        writer.print(json)
+-        writer.flush()
+-    }
+-
+     private fun sendHtmlResponse(writer: PrintWriter, html: String) {
+         writer.print("HTTP/1.1 200 OK\r\n")
+         writer.print("Content-Type: text/html; charset=utf-8\r\n")
+@@ -277,24 +164,6 @@ object TvAuthServer {
+         writer.flush()
+     }
+ 
+-    private fun parseFormParam(body: String, param: String): String? {
+-        val pairs = body.split("&")
+-        for (pair in pairs) {
+-            val idx = pair.indexOf("=")
+-            if (idx > 0) {
+-                val key = URLDecoder.decode(pair.substring(0, idx), "UTF-8")
+-                if (key == param) {
+-                    return URLDecoder.decode(pair.substring(idx + 1), "UTF-8")
+-                }
+-            }
+-        }
+-        return null
+-    }
+-
+-    private fun parseQueryParam(query: String, param: String): String? {
+-        return parseFormParam(query, param)
+-    }
+-
+     private fun parseCookieFromBody(body: String): String? {
+         if (body.startsWith("cookie=")) {
+             val raw = body.substring("cookie=".length)
+@@ -318,153 +187,6 @@ object TvAuthServer {
+         return null
+     }
+ 
+-    // ─────────────────────────────────────────────────────────────────────────
+-    // HTML Templates: Apple TV Mobile Remote & Google Sign-In Pages
+-    // ─────────────────────────────────────────────────────────────────────────
+-
+-    private fun getRemoteControlHtml(): String = """
+-<!DOCTYPE html>
+-<html lang="en">
+-<head>
+-<meta charset="UTF-8">
+-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+-<title>BitChord TV • Mobile Remote</title>
+-<style>
+-* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+-body { background: #08080B; color: #FFF; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; min-height: 100vh; padding: 18px; display: flex; flex-direction: column; align-items: center; }
+-.header { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 400px; padding: 10px 0 16px; }
+-.logo-badge { width: 34px; height: 34px; border-radius: 50%; background: #FA2D48; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+-.header h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.4px; }
+-.card { width: 100%; max-width: 400px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); border-radius: 24px; padding: 20px; margin-bottom: 16px; backdrop-filter: blur(20px); }
+-.now-playing { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
+-.art { width: 68px; height: 68px; border-radius: 14px; background: #222; object-fit: cover; box-shadow: 0 8px 20px rgba(0,0,0,0.5); }
+-.info { flex: 1; min-width: 0; }
+-.title { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+-.artist { font-size: 13px; color: #A0A0AB; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+-.progress-bar { width: 100%; height: 6px; background: rgba(255,255,255,0.2); border-radius: 3px; position: relative; margin: 12px 0 6px; cursor: pointer; }
+-.progress-fill { height: 100%; background: #FA2D48; border-radius: 3px; width: 0%; transition: width 0.3s linear; }
+-.time-row { display: flex; justify-content: space-between; font-size: 11px; color: #888; }
+-.transport-row { display: flex; justify-content: center; align-items: center; gap: 20px; margin-top: 14px; }
+-.btn { border: none; outline: none; background: rgba(255,255,255,0.15); color: #FFF; border-radius: 50%; width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; font-size: 20px; cursor: pointer; active { transform: scale(0.92); } }
+-.btn-play { width: 64px; height: 64px; background: #FA2D48; font-size: 26px; box-shadow: 0 4px 18px rgba(250,45,72,0.4); }
+-.dpad-card { width: 100%; max-width: 400px; display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 16px; }
+-.dpad-row { display: flex; gap: 8px; }
+-.dpad-btn { width: 72px; height: 54px; border-radius: 14px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15); color: #FFF; font-size: 16px; font-weight: bold; cursor: pointer; }
+-.dpad-ok { background: #FA2D48; border-color: #FA2D48; }
+-.search-card { width: 100%; max-width: 400px; }
+-.search-input { width: 100%; height: 44px; border-radius: 14px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.18); color: #FFF; padding: 0 14px; font-size: 15px; outline: none; }
+-.search-results { margin-top: 10px; max-height: 220px; overflow-y: auto; }
+-.result-item { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; cursor: pointer; margin-bottom: 4px; }
+-.result-item:hover { background: rgba(255,255,255,0.1); }
+-.result-thumb { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; }
+-.result-text { flex: 1; min-width: 0; }
+-.result-title { font-size: 13px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+-.result-sub { font-size: 11px; color: #888; }
+-</style>
+-</head>
+-<body>
+-<div class="header">
+-  <div class="logo-badge">♪</div>
+-  <h1>BitChord TV Remote</h1>
+-</div>
+-
+-<div class="card">
+-  <div class="now-playing">
+-    <img id="trackArt" class="art" src="" style="display:none;" />
+-    <div class="info">
+-      <div id="trackTitle" class="title">Loading TV...</div>
+-      <div id="trackArtist" class="artist">Connecting to BitChord TV</div>
+-    </div>
+-  </div>
+-  <div class="progress-bar" id="pBar" onclick="handleSeek(event)">
+-    <div class="progress-fill" id="pFill"></div>
+-  </div>
+-  <div class="time-row">
+-    <span id="tElapsed">0:00</span>
+-    <span id="tRemain">-0:00</span>
+-  </div>
+-  <div class="transport-row">
+-    <button class="btn" onclick="sendAction('prev')">⏮</button>
+-    <button class="btn btn-play" id="playBtn" onclick="sendAction('play_pause')">▶</button>
+-    <button class="btn" onclick="sendAction('next')">⏭</button>
+-  </div>
+-</div>
+-
+-<div class="card dpad-card">
+-  <div class="dpad-row"><button class="dpad-btn" onclick="sendAction('key_up')">▲</button></div>
+-  <div class="dpad-row">
+-    <button class="dpad-btn" onclick="sendAction('key_left')">◀</button>
+-    <button class="dpad-btn dpad-ok" onclick="sendAction('key_select')">OK</button>
+-    <button class="dpad-btn" onclick="sendAction('key_right')">▶</button>
+-  </div>
+-  <div class="dpad-row"><button class="dpad-btn" onclick="sendAction('key_down')">▼</button></div>
+-  <div class="dpad-row" style="margin-top: 6px;">
+-    <button class="dpad-btn" style="width: 110px;" onclick="sendAction('key_back')">Back</button>
+-  </div>
+-</div>
+-
+-<div class="card search-card">
+-  <input type="text" class="search-input" id="sQuery" placeholder="Search song to play on TV..." onkeydown="if(event.key==='Enter')searchMusic()" />
+-  <div class="search-results" id="sResults"></div>
+-</div>
+-
+-<script>
+-let dur = 0;
+-function fmtTime(ms) {
+-  if (ms <= 0) return "0:00";
+-  let s = Math.floor(ms / 1000), m = Math.floor(s / 60), r = s % 60;
+-  return m + ":" + (r < 10 ? "0" : "") + r;
+-}
+-function updateStatus() {
+-  fetch('/api/status').then(r => r.json()).then(data => {
+-    document.getElementById('trackTitle').innerText = data.title || "No Song Playing";
+-    document.getElementById('trackArtist').innerText = data.artist || "BitChord TV";
+-    let art = document.getElementById('trackArt');
+-    if (data.artworkUrl) { art.src = data.artworkUrl; art.style.display = 'block'; } else { art.style.display = 'none'; }
+-    document.getElementById('playBtn').innerText = data.isPlaying ? '❚❚' : '▶';
+-    dur = data.durationMs || 1;
+-    let pos = data.currentPositionMs || 0;
+-    let pct = Math.min(100, Math.max(0, (pos / dur) * 100));
+-    document.getElementById('pFill').style.width = pct + '%';
+-    document.getElementById('tElapsed').innerText = fmtTime(pos);
+-    document.getElementById('tRemain').innerText = '-' + fmtTime(Math.max(0, dur - pos));
+-  }).catch(() => {});
+-}
+-function sendAction(act, extra = '') {
+-  fetch('/api/action?action=' + act + extra, { method: 'POST' });
+-  setTimeout(updateStatus, 150);
+-}
+-function handleSeek(e) {
+-  let rect = document.getElementById('pBar').getBoundingClientRect();
+-  let pct = (e.clientX - rect.left) / rect.width;
+-  let targetMs = Math.floor(pct * dur);
+-  sendAction('seek', '&ms=' + targetMs);
+-}
+-function searchMusic() {
+-  let q = document.getElementById('sQuery').value;
+-  if (!q) return;
+-  fetch('/api/search?q=' + encodeURIComponent(q)).then(r => r.json()).then(items => {
+-    let container = document.getElementById('sResults');
+-    container.innerHTML = '';
+-    items.forEach(item => {
+-      let div = document.createElement('div');
+-      div.className = 'result-item';
+-      div.innerHTML = '<img class="result-thumb" src="' + (item.thumbnailUrl || '') + '" /><div class="result-text"><div class="result-title">' + item.title + '</div><div class="result-sub">' + item.subtitle + '</div></div>';
+-      div.onclick = () => {
+-        fetch('/api/play?videoId=' + encodeURIComponent(item.videoId) + '&title=' + encodeURIComponent(item.title) + '&artist=' + encodeURIComponent(item.subtitle) + '&thumbnailUrl=' + encodeURIComponent(item.thumbnailUrl), { method: 'POST' });
+-        container.innerHTML = '<div style="padding:10px;text-align:center;color:#00E5FF;">Playing ' + item.title + ' on TV!</div>';
+-      };
+-      container.appendChild(div);
+-    });
+-  });
+-}
+-setInterval(updateStatus, 1200);
+-updateStatus();
+-</script>
+-</body>
+-</html>
+-""".trimIndent()
+-
+     private fun getAuthHtml(error: String? = null): String = """
+ <!DOCTYPE html>
+ <html lang="en">
+@@ -527,15 +249,13 @@ textarea { width: 100%; height: 90px; background: rgba(0,0,0,0.5); border: 1px s
+ <style>
+ body { background: #08080B; color: #FFF; font-family: -apple-system, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; text-align: center; }
+ .card { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 24px; padding: 32px; max-width: 380px; }
+-.btn { display: inline-block; background: #FA2D48; color: #FFF; padding: 12px 24px; border-radius: 14px; text-decoration: none; font-weight: bold; margin-top: 18px; }
+ </style>
+ </head>
+ <body>
+ <div class="card">
+   <div style="font-size: 48px; margin-bottom: 12px;">✅</div>
+   <h1 style="font-size: 22px; font-weight: bold; margin-bottom: 8px;">Paired Successfully!</h1>
+-  <p style="font-size: 14px; color: #AAA;">Your BitChord TV is now connected. You can now use the mobile remote to control playback.</p>
+-  <a href="/remote" class="btn">📱 Open TV Remote</a>
++  <p style="font-size: 14px; color: #AAA;">Your BitChord TV is now connected. You can close this page.</p>
+ </div>
+ </body>
+ </html>
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvDialogs.kt b/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvDialogs.kt
+index ccde988..08656b1 100644
+--- a/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvDialogs.kt
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/dialogs/TvDialogs.kt
+@@ -568,7 +568,7 @@ private fun TvProfileSettingsButton(
+     }
+ }
+ 
+-private enum class PinMode { Set, Confirm, Remove, SignOut }
++private enum class PinMode { Set, Confirm, Remove, SignOut, AskSignOut }
+ 
+ @Composable
+ private fun TvAccountSettingsDialog(
+@@ -661,6 +661,28 @@ private fun TvAccountSettingsDialog(
+                 onDismiss = { pinMode = null; pinError = null },
+             )
+         }
++        // With no PIN to type, a question: one press on the remote must not lose the account.
++        PinMode.AskSignOut -> {
++            TvDialog(
++                title = tr("Sign Out"),
++                message = tr("%s goes away from this TV. To come back you’ll have to sign in again.", profile.name.ifBlank { account.name }),
++                onDismissRequest = { pinMode = null },
++            ) {
++                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
++                    TvDialogButton(
++                        text = tr("Sign Out"),
++                        destructive = true,
++                        onClick = {
++                            TvSettings.wipeAllPins()
++                            pinMode = null
++                            onSignOut()
++                            onDismiss()
++                        },
++                    )
++                    TvDialogButton(text = tr("Cancel"), onClick = { pinMode = null }, initialFocus = true)
++                }
++            }
++        }
+         null -> {
+             val isFirstProfile = !profile.isBrandAccount ||
+                 account.profiles.firstOrNull { !it.isBrandAccount }?.profileId == profile.profileId ||
+@@ -707,9 +729,7 @@ private fun TvAccountSettingsDialog(
+                                     pinError = null
+                                     pinMode = PinMode.SignOut
+                                 } else {
+-                                    TvSettings.wipeAllPins()
+-                                    onSignOut()
+-                                    onDismiss()
++                                    pinMode = PinMode.AskSignOut
+                                 }
+                             },
+                         )
 diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/onboarding/TvSetupScreen.kt b/tv/src/main/java/com/music/bitchord/ui/tv/onboarding/TvSetupScreen.kt
 index c584bed..02120c8 100644
 --- a/tv/src/main/java/com/music/bitchord/ui/tv/onboarding/TvSetupScreen.kt
@@ -19887,6 +20854,19 @@ index 0000000..69daf43
 +        RemoteControl.heldLong = false
 +    }
 +}
+diff --git a/tv/src/main/res/values-it/connect.xml b/tv/src/main/res/values-it/connect.xml
+index dd3316d..8dd5fca 100644
+--- a/tv/src/main/res/values-it/connect.xml
++++ b/tv/src/main/res/values-it/connect.xml
+@@ -10,7 +10,7 @@
+     <string name="tv_connect_away">Non è su questa rete</string>
+     <string name="tv_connect_done">Fatto</string>
+     <string name="tv_connect_forget_title">Dimenticare %1$s?</string>
+-    <string name="tv_connect_forget_body">Le fonti che ha condiviso con questa TV vengono tolte. Per comandarla di nuovo servirà un nuovo codice.</string>
++    <string name="tv_connect_forget_body">Le sorgenti che ha condiviso con questa TV vengono tolte. Per comandarla di nuovo servirà un nuovo codice.</string>
+     <string name="tv_connect_forget">Dimentica</string>
+     <string name="tv_connect_keep">Tieni</string>
+     <string name="tv_connect_pair_title">Permettere a %1$s di comandare questa TV?</string>
 diff --git a/tv/src/plus/res/drawable-hdpi/tv_banner.png b/tv/src/plus/res/drawable-hdpi/tv_banner.png
 new file mode 100644
 index 0000000000000000000000000000000000000000..ed5b76b6c63102c5ba70b1a63c1357976bb05618
