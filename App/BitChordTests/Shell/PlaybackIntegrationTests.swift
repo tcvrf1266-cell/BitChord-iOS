@@ -1051,6 +1051,50 @@ final class QualityUpgradeWiringTests: XCTestCase {
         }
     }
 
+    /// "Upgrade quality" on a music video: nothing looks by itself, a press does, and the copy is
+    /// lined up with the video's sound. What it was lined up by is told on, for the lyrics and the
+    /// picture.
+    func testAMusicVideoIsUpgradedOnlyByHand() async throws {
+        let youTube = FakeStreamResolver()
+        let harness = PlayerHarness(test: self, youTube: youTube)
+        let search = FakeUpgradeSearch()
+        let upgrades = controller(harness, search: search, align: { _, _ in .init(offset: 0.2, confidence: 1, sampleAccurate: true) })
+        var measured: [Int] = []
+        upgrades.copiesMeasured = { id, shift in if id == "videoByHand" { measured.append(shift) } }
+        let id = "videoByHand"
+        harness.resolver.serve(id, from: try TestAudio.tone(seconds: 12, in: harness.directory, name: id), origin: .youtube)
+        search.answer("Clip", with: try losslessCopy(harness, seconds: 12, name: "clipFlac"))
+        harness.player.play([Song(videoId: id, title: "Clip", artist: "A", durationText: "0:12", isVideo: true)], startAt: 0)
+        await waitUntil("playing") { harness.engine.isPlaying }
+        XCTAssertTrue(search.searchedTitles.isEmpty)
+
+        harness.player.upgradeQuality()
+        await waitUntil("the upgrade is swapped in", timeout: 20) {
+            if case .upgraded? = harness.player.qualityUpgrade?.phase { return harness.engine.currentItem?.id.hasSuffix("#hifi") == true }
+            return false
+        }
+        XCTAssertEqual(search.searchedTitles, ["Clip"])
+        // Told only where the cache names the copies; the test player has none.
+        XCTAssertTrue(measured.isEmpty || measured == [200])
+    }
+
+    /// A copy that can't be lined up with a video keeps the video's own sound, now and on a replay.
+    func testAVideoKeepsItsSoundWhenTheCopyCannotBeLinedUp() async throws {
+        let harness = PlayerHarness(test: self)
+        let search = FakeUpgradeSearch()
+        let upgrades = controller(harness, search: search, align: { _, _ in nil })
+        let id = "videoNoLine"
+        harness.resolver.serve(id, from: try TestAudio.tone(seconds: 12, in: harness.directory, name: id), origin: .youtube)
+        search.answer("Clip", with: try losslessCopy(harness, seconds: 12, name: "clipFlac"))
+        harness.player.play([Song(videoId: id, title: "Clip", artist: "A", durationText: "0:12", isVideo: true)], startAt: 0)
+        await waitUntil("playing") { harness.engine.isPlaying }
+
+        harness.player.upgradeQuality()
+        await waitUntil("the upgrade gives up", timeout: 20) { harness.player.qualityUpgrade?.phase == .unavailable }
+        XCTAssertNil(upgrades.upgrade.shelved(id))
+        XCTAssertFalse(harness.engine.currentItem?.id.contains("#") ?? true)
+    }
+
     func testUpgradeQualityWithoutASearchReopensTheTrackForReal() async throws {
         // No upgrade controller (or nothing outranks YouTube): the track is resolved again. The
         // reopen needs a new engine identity, or the engine would reuse the asset it already has.

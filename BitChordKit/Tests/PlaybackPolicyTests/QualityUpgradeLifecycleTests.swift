@@ -70,6 +70,24 @@ final class QualityUpgradeLifecycleTests: XCTestCase {
         XCTAssertFalse(stats.isRacing(id))
     }
 
+    /// "Upgrade quality" pressed on a video: the only way one is looked at, and for that play only.
+    func testAMusicVideoIsLookedAtOnlyWhenTheListenerAsks() async {
+        let video = QualityUpgrade.Target(title: "Bounce", artist: "A", durationSec: 200, isVideo: true)
+        let found = ResolvedStream(url: URL(string: "https://a.example/bounce.flac")!, origin: .addon,
+                                   format: StreamFormat(codec: "flac"), durationSeconds: 200, sourceConfigId: "addon-1")
+        search.candidates = [found]
+        XCTAssertFalse(upgrade.settledForLess(id, target: video))
+
+        upgrade.askByHand(id)
+        XCTAssertTrue(upgrade.couldStillUpgrade(id, uri: uri + "&m=1"))
+        XCTAssertTrue(upgrade.settledForLess(id, target: video))
+        let answer = await upgrade.lookAgain(id, playingDurationSec: 200)
+        XCTAssertEqual(answer?.url, found.url)
+
+        upgrade.setAside(id)
+        XCTAssertFalse(upgrade.couldStillUpgrade(id, uri: uri + "&m=1"))
+    }
+
     func testCouldStillUpgradeReadsTheQueueEntry() {
         XCTAssertTrue(upgrade.couldStillUpgrade(id, uri: uri))
         XCTAssertFalse(upgrade.couldStillUpgrade(id, uri: nil))

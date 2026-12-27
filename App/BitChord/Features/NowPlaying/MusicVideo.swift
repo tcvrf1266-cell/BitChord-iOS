@@ -35,6 +35,9 @@ struct MusicVideoOverlay: View {
                     gravity: fill ? .resizeAspectFill : .resizeAspect,
                     active: app.isInForeground,
                     player: app.player,
+                    lead: { [delay = app.lyricsDelay, player = app.player] in
+                        player.currentSong.map { delay.leadOverYouTube(videoId: $0.videoId) } ?? 0
+                    },
                     onReady: { ready = $0 }
                 )
             }
@@ -62,6 +65,7 @@ private struct MusicVideoPlayerView: UIViewRepresentable {
     let gravity: AVLayerVideoGravity
     let active: Bool
     let player: PlayerController
+    let lead: @MainActor () -> TimeInterval
     let onReady: (Bool) -> Void
 
     func makeUIView(context: Context) -> MusicVideoUIView {
@@ -72,6 +76,7 @@ private struct MusicVideoPlayerView: UIViewRepresentable {
         view.playerLayer.videoGravity = gravity
         view.onReady = onReady
         view.audio = player
+        view.lead = lead
         view.active = active
         view.mount(stream)
     }
@@ -88,6 +93,9 @@ final class MusicVideoUIView: UIView {
     let playerLayer = AVPlayerLayer()
     var onReady: (Bool) -> Void = { _ in }
     weak var audio: PlayerController?
+    /// How far the sound runs ahead of the picture's own: another copy of it may start elsewhere
+    /// ("Upgrade quality" on a video).
+    var lead: @MainActor () -> TimeInterval = { 0 }
     var active = true
 
     private var player: AVPlayer?
@@ -165,7 +173,7 @@ final class MusicVideoUIView: UIView {
         guard let player, let audio, let item = player.currentItem, item.status == .readyToPlay else { return }
         let playing = audio.isPlaying && active
         let now = CACurrentMediaTime()
-        let read = audio.position
+        let read = max(audio.position - lead(), 0)
         if anchor?.position != read { anchor = (read, now) }
         let target = (anchor?.position ?? read) + (playing ? now - (anchor?.at ?? now) : 0)
 

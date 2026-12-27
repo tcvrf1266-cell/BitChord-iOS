@@ -51,6 +51,13 @@ final class LyricsDelay {
         store(changed)
     }
 
+    /// How far (seconds) the copy playing runs ahead of YouTube's upload, whose picture a music
+    /// video shows: 0 on YouTube's own sound, or when the two were never measured.
+    func leadOverYouTube(videoId: String) -> Double {
+        guard let shift = shifts[videoId], playingCopy(videoId) == .addon else { return 0 }
+        return Double(shift) / 1_000
+    }
+
     /// Both delays as the log tells them, once the listener is done setting them.
     func log(videoId: String, source: Lyrics.LyricsSource?) {
         DebugLog.i("Lyrics", "delay \(videoId): this song \(songMs(videoId: videoId, source: source)) ms with \(Self.name(source))"

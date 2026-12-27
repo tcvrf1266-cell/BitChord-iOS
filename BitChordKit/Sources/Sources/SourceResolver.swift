@@ -368,13 +368,16 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
     /// is the check a title can't fake. `servedBy` is left out (asking it again only reproduces the
     /// stream playing). A copy whose server won't send it (a 502, a dead link) is passed over for
     /// the next source's, rather than chosen and then dropped by the upgrade's own warm-up.
+    ///
+    /// A music video is searched for too: whether one may be is the caller's to say (`QualityUpgrade`
+    /// lets only the listener ask).
     public func upgradeFor(
         _ target: TrackMatcher.Target,
         playing: StreamFormat?,
         servedBy: String? = nil,
         request: StreamRequest
     ) async throws -> ResolvedStream? {
-        guard target.title.nonBlank != nil, target.durationSec != nil, !target.isVideo else { return nil }
+        guard target.title.nonBlank != nil, target.durationSec != nil else { return nil }
         let active = registry.activeForPlayback(request)
         guard let youtube = active.first(where: { $0.kind == .youtube }) else { return nil }
         let candidates = Self.rankedAbove(youtube.configId, active).filter { $0.configId != servedBy }

@@ -433,7 +433,8 @@ final class QualityUpgradeController {
         if status?.videoId == song.videoId, status?.isUpgrading == true { status = nil }
     }
 
-    /// "Upgrade quality" pressed (Android `upgradeQualityNow`).
+    /// "Upgrade quality" pressed (Android `upgradeQualityNow`). The one way a music video is ever
+    /// looked at (``QualityUpgrade/askByHand(_:)``).
     func requestByHand(for song: Song, playing: ResolvedStream?) -> ManualUpgradeResult {
         switch upgrade.requestByHand(song.videoId, nowMs: nowMs(), upgradeRunning: jobVideoId == song.videoId) {
         case .alreadyRunning: return .alreadyRunning
@@ -443,15 +444,15 @@ final class QualityUpgradeController {
         // A row played whole off the disk resolved nothing to measure it by: it is adopted as the
         // automatic look adopts it, its floor measured off the decoder and the entry (Android's press
         // runs `lookForBetterCopy`, and so `adoptCachedTrack`). With no floor only lossless passed.
-        if playing == nil, !song.isVideo, player?.sources.playingFromCache(for: song.videoId) == true,
+        if playing == nil, player?.sources.playingFromCache(for: song.videoId) == true,
            upgrade.couldStillUpgrade(song.videoId, uri: playbackURI(for: song)) {
             start(for: song, playing: nil, generation: generation(for: song), adoptCached: true, afresh: true)
             return .searching
         }
         let target = QualityUpgrade.Target(song: song)
         let outgrown = playing.map { upgrade.isOutgrown($0, for: song.videoId) } ?? false
-        guard !song.isVideo, upgrade.settledForLess(song.videoId, target: target, playing: playing?.format,
-                                                          servedBy: outgrown ? nil : playing?.sourceConfigId) else {
+        guard upgrade.settledForLess(song.videoId, target: target, playing: playing?.format,
+                                     servedBy: outgrown ? nil : playing?.sourceConfigId) else {
             return .nothingToSearch
         }
         start(for: song, playing: playing?.format, generation: generation(for: song), afresh: true)
@@ -830,8 +831,10 @@ final class QualityUpgradeController {
                 // stutter. Without a certain alignment the copy waits for the next play, from the top.
                 Self.log("upgrade shelved: the copies' audio couldn't be lined up with certainty"
                     + (reference.map { " (lengths " + String(format: "%.2f", abs(proved - $0)) + " s apart)" } ?? "")
-                    + " in \(TrackLog.ms(since: measuring))ms; kept for a replay", song)
-                shelve(song, stream: found)
+                    + " in \(TrackLog.ms(since: measuring))ms; "
+                    + (song.isVideo ? "the video keeps its own sound" : "kept for a replay"), song)
+                // From the top it would be another cut under the video's picture.
+                if song.isVideo { finish(song, phase: .unavailable) } else { shelve(song, stream: found) }
                 return
             }
             guard !Task.isCancelled else { return }

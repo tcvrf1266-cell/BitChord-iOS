@@ -697,8 +697,10 @@ final class PlaybackSourceFactory {
                         asksFirst = await MainActor.run { factory.map { !$0.isPlaying(song.videoId) } ?? false }
                     }
                     let known = await cache.renditions(ofTrack: song.videoId)
+                    // A music video opens on its own sound even with an upgrade's copy on disk: from the
+                    // top, unmeasured, that one would run out of step with the picture.
                     cachedKey = PlaybackSourceFactory.cachedCopy(
-                        among: known, videoId: song.videoId, pinned: pinned,
+                        among: known, videoId: song.videoId, pinned: pinned || song.isVideo,
                         wantsLossless: wanted.wantsLossless, atmosAllowed: atmos, offline: isOffline(), asksSourcesFirst: asksFirst,
                         capped: wanted.maxKbps != nil, unmetered: isUnmetered())
                     if cachedKey == nil, asksFirst, known.contains(where: { $0.isComplete && $0.key == .youtube(videoId: song.videoId) }) {
