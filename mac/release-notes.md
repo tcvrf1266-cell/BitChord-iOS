@@ -1,5 +1,6 @@
 **Novità**
 
+- In un album o in una playlist si scelgono più brani insieme (menu della pagina, "Seleziona brani"): si aggiungono a una playlist, si scaricano o si tolgono dalla tua.
 - Le Impostazioni sono divise in pagine, e la ricerca le guarda tutte.
 - I testi rispettano la versione che ascolti: remix, acustica e dal vivo non prendono più quelli del brano normale.
 - Il ritardo dei testi si può regolare per un solo brano, oltre che per tutti, e segue il brano su ogni dispositivo.

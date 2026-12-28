@@ -58,6 +58,10 @@ down; down; down; key DPAD_RIGHT; shot home-album
 hold; shot menu-tenuto-premuto 2
 down; down; shot menu-giu; back; shot menu-chiuso; ok; shot album 7; down; shot album-giu; down; down; shot album-giu-2; back; shot album-indietro 2; part home
 
+# Several songs of an album picked from its menu, with the buttons beside them.
+fresh; down; down; down; key DPAD_RIGHT DPAD_CENTER; sleep 7; up; key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT; shot scelta-barra; ok; down; down; down; shot scelta-menu; ok; shot scelta-inizio 3
+ok; down; ok; shot scelta-due; key DPAD_RIGHT; shot scelta-pulsanti; up; ok; shot scelta-tutti; key DPAD_LEFT; shot scelta-ritorno; back; shot scelta-fine 2; part scelta
+
 # Back leads from any page to Home, as on the phone, so every tab starts from a fresh Home.
 steps=
 for t in esplora radio libreria cerca; do
