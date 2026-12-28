@@ -16,6 +16,10 @@ struct RootTabView: View {
     @Environment(\.locale) private var locale
     @Environment(\.layoutDirection) private var layoutDirection
     @State private var downloadsReady = false
+    /// Settings → Playlists beside the pages (iPad).
+    @AppStorage(PlaylistSidebar.settingKey) private var sidebarWanted = true
+    @State private var hasRoomForSidebar = false
+    private var showsSidebar: Bool { sidebarWanted && hasRoomForSidebar }
 
     var body: some View {
         @Bindable var router = router
@@ -74,15 +78,31 @@ struct RootTabView: View {
         }
         .ignoresSafeArea()
         #else
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            HStack(spacing: 0) {
+                if showsSidebar { PlaylistSidebar() }
+                tabView(tabs)
+            }
+            .onGeometryChange(for: Bool.self) { PlaylistSidebar.fits($0.size.width) } action: { hasRoomForSidebar = $0 }
+            // The menu of shortcuts names the tabs, in the app's language.
+            .onChange(of: tabs, initial: true) { UIMenuSystem.main.setNeedsRebuild() }
+        } else {
+            tabView(tabs)
+        }
+        #endif
+    }
+
+    #if !targetEnvironment(macCatalyst)
+    private func tabView(_ tabs: [AppTab]) -> some View {
         TabView(selection: tabSelection) {
             ForEach(tabs) { tab in
-                TabStack(tab: tab)
+                TabStack(tab: tab, isBesideSidebar: showsSidebar)
                     .tabItem { Label(tab.title, systemImage: tab.symbol) }
                     .tag(tab)
             }
         }
-        #endif
     }
+    #endif
 
     /// A sheet or cover hung from the TabView, given the environment this view reads. On a Mac
     /// (Catalyst) such a presentation does not inherit it, and its first view reading `AppModel`
@@ -143,6 +163,8 @@ struct RootTabView: View {
 /// player and the queue notice inset above the tab bar so every page scrolls clear of them.
 struct TabStack: View {
     let tab: AppTab
+    /// The playlists are at its left (iPad).
+    var isBesideSidebar = false
     @Environment(AppRouter.self) private var router
     /// Where the window ends and where the accessory starts, in global coordinates, so pages can
     /// end just above the mini player instead of guessing its height.
@@ -154,6 +176,7 @@ struct TabStack: View {
     var body: some View {
         NavigationStack(path: pathBinding) {
             root
+                .background { LargeTitleInset(inset: isBesideSidebar ? AppTheme.gutter : 0) }
                 .appTopBar(TopBarPlacement(tab: tab, route: nil, path: router.path(for: tab)))
                 .clearsBottomAccessory(accessoryHeight)
                 .navigationDestination(for: AppRoute.self) { route in
@@ -260,6 +283,8 @@ struct RouteDestination: View {
         switch route {
         case .album(let browseId, let seed), .playlist(let browseId, let seed):
             AlbumPlaylistScreen(browseId: browseId, seed: seed)
+                // One playlist can take another's place (AppRouter.showPlaylist): a new page then.
+                .id(browseId)
         case .artist(let browseId, let seed):
             ArtistScreen(browseId: browseId, seed: seed)
         case .moodGenre(let moodGenre):

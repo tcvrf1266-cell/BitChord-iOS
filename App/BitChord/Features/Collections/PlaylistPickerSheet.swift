@@ -60,6 +60,9 @@ struct PlaylistPickerSheet: View {
         .inAppLayoutDirection()
     }
 
+    /// The header names the first song alone: several say how many they are.
+    private var countLabel: String { songs.count > 1 ? " · " + L10n.songCountPlural(songs.count) : "" }
+
     private var picker: some View {
         ScrollView {
             VStack(spacing: 0) {
@@ -67,7 +70,7 @@ struct PlaylistPickerSheet: View {
                     SheetTrackHeader(song: song)
                     SheetDivider()
                 }
-                SheetHeading(text: songs.isEmpty ? L10n.yourPlaylists : L10n.addToPlaylist)
+                SheetHeading(text: songs.isEmpty ? L10n.yourPlaylists : L10n.addToPlaylist + countLabel)
                 SheetActionRow(symbol: AppSymbol.plus, label: L10n.newPlaylist, identifier: "picker.newPlaylist") {
                     creating = true
                 }

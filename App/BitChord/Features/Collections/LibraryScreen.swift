@@ -103,12 +103,11 @@ struct LibraryScreen: View {
         // A fresh account has no Playlists shelf at all — and is the one most in need of the tile
         // that makes one, so the row is drawn either way.
         if !page.shelves.contains(where: { $0.title == playlistsTitle }) {
-            let empty = HomeShelf(title: playlistsTitle, items: [])
-            playlistShelf(LibraryShelves.withSpotify(empty), pinned: pinned)
+            playlistShelf(LibraryShelves.playlists(page, pinned: pinned), pinned: pinned)
         }
         ForEach(Array(page.shelves.enumerated()), id: \.element.title) { _, shelf in
             if shelf.title == playlistsTitle {
-                playlistShelf(LibraryShelves.withSpotify(shelf.pinnedFirst(pinned)), pinned: pinned)
+                playlistShelf(LibraryShelves.playlists(page, pinned: pinned), pinned: pinned)
             } else {
                 // Albums and artists pinned in the Library lead their shelves, as playlists do.
                 LibraryGridShelf(shelf: shelf.pinnedFirst(pinned), pinned: pinned, onOpen: open, onLongPress: longPress) { showAll(shelf) }
@@ -137,12 +136,7 @@ struct LibraryScreen: View {
     }
 
     private func open(_ item: ShelfItem) {
-        if let id = item.browseId, let route = SpotifyPlaylistsFeed.shared.route(for: id) {
-            model.router.open(.spotifyPlaylist(route))
-            return
-        }
-        guard let browse = item.asBrowseItem() else { return }
-        model.router.open(AppRoute.browse(browse.browseId, seed: browse))
+        if let route = LibraryShelves.route(for: item) { model.router.open(route) }
     }
 
     /// Holding a card (MainActivity's `onBrowseLongPress`): the album or playlist menu. A Spotify
@@ -181,6 +175,30 @@ enum LibraryShelves {
         return merged
     }
 
+    /// The Playlists shelf as it is shown: pinned ones first, then the signed-in Spotify library's.
+    /// Empty for a fresh account, which has none.
+    @MainActor
+    static func playlists(_ page: LibraryPage, pinned: [String]) -> HomeShelf {
+        let title = YTMusicRepository.playlistsShelfTitle
+        let shelf = page.shelves.first { $0.title == title } ?? HomeShelf(title: title, items: [])
+        return withSpotify(shelf.pinnedFirst(pinned))
+    }
+
+    /// The page a card opens; nil for one that opens none.
+    @MainActor
+    static func route(for item: ShelfItem) -> AppRoute? {
+        if let id = item.browseId, let spotify = SpotifyPlaylistsFeed.shared.route(for: id) { return .spotifyPlaylist(spotify) }
+        return item.asBrowseItem().map { AppRoute.browse($0.browseId, seed: $0) }
+    }
+
+    /// Each playlist downloaded whole.
+    static func downloadedPlaylists(_ playlists: [SavedCollection]) -> [ShelfItem] {
+        playlists.map { playlist in
+            ShelfItem(title: playlist.title, subtitle: playlist.subtitle.isEmpty ? L10n.downloadedPlaylist : playlist.subtitle,
+                      thumbnailUrl: playlist.thumbnailUrl, videoId: nil, browseId: LocalBrowseID.playlistPrefix + playlist.id)
+        }
+    }
+
     /// The On device shelf (LibraryScreen.kt): the two device folders, the two network shares
     /// (saying whether they are set up), then each playlist downloaded whole — billed with the
     /// credit it was downloaded with, which is also what its page reads its header from.
@@ -192,16 +210,12 @@ enum LibraryShelves {
             ShelfItem(title: L10n.smb, subtitle: settings.smbHost.isEmpty || settings.smbShare.isEmpty ? L10n.smbNotConfigured : L10n.smbSubtitle,
                       thumbnailUrl: nil, videoId: nil, browseId: LocalBrowseID.smb),
         ]
-        let playlists = downloadedPlaylists.map { playlist in
-            ShelfItem(title: playlist.title, subtitle: playlist.subtitle.isEmpty ? L10n.downloadedPlaylist : playlist.subtitle,
-                      thumbnailUrl: playlist.thumbnailUrl, videoId: nil, browseId: LocalBrowseID.playlistPrefix + playlist.id)
-        }
         return HomeShelf(title: L10n.onDevice, items: [
             ShelfItem(title: L10n.downloads, subtitle: L10n.downloadedSongs, thumbnailUrl: nil, videoId: nil, browseId: LocalBrowseID.downloads),
             ShelfItem(title: L10n.localMusic, subtitle: L10n.audioFilesOnDevice, thumbnailUrl: nil, videoId: nil, browseId: LocalBrowseID.all),
             ShelfItem(title: DownloadsText.offlineBackup, subtitle: DownloadsText.offlineBackupSubtitle, thumbnailUrl: nil, videoId: nil,
                       browseId: LocalBrowseID.offlineBackup),
-        ] + remotes + playlists)
+        ] + remotes + Self.downloadedPlaylists(downloadedPlaylists))
     }
 }
 

@@ -20,13 +20,11 @@ struct BitChordApp: App {
 
 /// UIKit callbacks SwiftUI has no modifier for.
 final class AppDelegate: UIResponder, UIApplicationDelegate {
-    #if targetEnvironment(macCatalyst)
     override func buildMenu(with builder: any UIMenuBuilder) {
         super.buildMenu(with: builder)
-        guard builder.system == .main else { return }
-        MacMenu.build(builder)
+        guard builder.system == .main, UIDevice.current.userInterfaceIdiom != .phone else { return }
+        AppMenu.build(builder)
     }
-    #endif
 
     /// Finished background downloads wake the app here; the download queue takes them over. A wake
     /// that launched the process has no window and so no model yet, which ``SystemAppAccess`` builds.

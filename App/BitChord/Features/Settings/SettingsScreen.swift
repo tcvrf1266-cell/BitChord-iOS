@@ -53,6 +53,7 @@ struct SettingsScreen: View {
     @State private var showingHiddenSongs = false
     @State private var pickingPalette = false
     @State private var editingLayout = false
+    @AppStorage(PlaylistSidebar.settingKey) private var playlistSidebar = true
     @State private var askingAboutKaraokeModel = false
 
     var body: some View {
@@ -246,7 +247,8 @@ struct SettingsScreen: View {
                            karaokeModel: settings.karaokeSeparation || app.karaokeModel.state != .notInstalled,
                            profileSync: app.profileSync.status != .unavailable,
                            connectDevices: settings.connectDevices,
-                           settingsSync: app.profileSync.status != .connected)
+                           settingsSync: app.profileSync.status != .connected,
+                           playlistSidebar: UIDevice.current.userInterfaceIdiom == .pad)
     }
 
     private var backup: SettingsBackup {
@@ -416,6 +418,9 @@ struct SettingsScreen: View {
             SettingsRow(symbol: "square.grid.3x1.below.line.grid.1x2", title: L10n.layoutTitle, subtitle: L10n.layoutSubtitle) {
                 editingLayout = true
             }
+        case .playlistSidebar:
+            SettingsToggleRow(symbol: "sidebar.left", title: L10n.playlistSidebar,
+                              subtitle: L10n.playlistSidebarSubtitle, isOn: $playlistSidebar)
         case .accentPalette:
             SettingsRow(symbol: "paintpalette", title: L10n.colorPalette,
                         subtitle: AccentPalette(setting: settings.accentPalette).label) {

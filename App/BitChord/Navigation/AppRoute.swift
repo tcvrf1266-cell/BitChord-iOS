@@ -116,6 +116,14 @@ enum AppRoute: Hashable {
         }
     }
 
+    /// Settings, one of its pages, or the account page, which hide the bar's items.
+    var isSettings: Bool {
+        switch self {
+        case .settings, .settingsPage, .account: return true
+        default: return false
+        }
+    }
+
     /// The page a browse id opens, by the id's shape (Core's `BrowseType.of`), the way
     /// MainActivity's `openBrowse` picked a destination.
     static func browse(_ browseId: String, seed: BrowseItem? = nil) -> AppRoute {

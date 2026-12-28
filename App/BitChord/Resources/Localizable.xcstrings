@@ -120870,6 +120870,91 @@
           }
         }
       }
+    },
+    "playlist_sidebar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlists at the side"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist di lato"
+          }
+        }
+      }
+    },
+    "playlist_sidebar_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always in view, to the left of every page"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sempre visibili, a sinistra di ogni pagina"
+          }
+        }
+      }
+    },
+    "settings_info_playlist_sidebar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps the list of your playlists to the left of every page of the iPad."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiene l’elenco delle tue playlist a sinistra di ogni pagina dell’iPad."
+          }
+        }
+      }
+    },
+    "settings_info_playlist_sidebar_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They are the playlists of your Library, in the same order, and holding one opens the same menu. Below them are the ones downloaded whole, which open without the internet. When BitChord shares the screen with another app the list steps aside to leave room for the page."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sono le playlist della tua Libreria, nello stesso ordine, e tenendo premuto si apre lo stesso menu. Sotto ci sono quelle scaricate per intero, che si aprono anche senza internet. Quando BitChord divide lo schermo con un’altra app l’elenco si fa da parte per lasciare spazio alla pagina."
+          }
+        }
+      }
+    },
+    "settings_info_playlist_sidebar_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On if you often move between playlists. Off if you prefer wider pages."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivo se passi spesso da una playlist all’altra. Spento se preferisci pagine più larghe."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
