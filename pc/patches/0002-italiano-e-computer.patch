@@ -1033,11 +1033,12 @@ index 07bd6b9..4f2a2b9 100644
  export const SlidersIcon = strokeIcon('0 0 24 24', () => (
    <>
 diff --git a/app/src/components/music/AlbumActions.tsx b/app/src/components/music/AlbumActions.tsx
-index 63d712c..0b18214 100644
+index 63d712c..de7a550 100644
 --- a/app/src/components/music/AlbumActions.tsx
 +++ b/app/src/components/music/AlbumActions.tsx
 @@ -1,5 +1,6 @@
- import { ChevronRight, MoreHorizontal, Search, X } from 'lucide-react';
+-import { ChevronRight, MoreHorizontal, Search, X } from 'lucide-react';
++import { ChevronRight, CircleCheck, MoreHorizontal, Search, X } from 'lucide-react';
  import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 +import { isOffYouTube } from '@/playback/ownFiles';
  import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
@@ -1084,19 +1085,21 @@ index 63d712c..0b18214 100644
      >
        Download all
      </MenuItem>
-@@ -203,6 +210,7 @@ function AlbumMenuItems({
+@@ -203,6 +210,8 @@ function AlbumMenuItems({
    playableTracks,
    context,
    shareUrl,
 +  pin,
++  onSelectSongs,
    onClose,
  }: {
    albumId: string;
-@@ -210,13 +218,14 @@ function AlbumMenuItems({
+@@ -210,13 +219,15 @@ function AlbumMenuItems({
    playableTracks: Track[];
    context: ListContext;
    shareUrl: string | null;
 +  pin: MusicItem | null;
++  onSelectSongs?: () => void;
    onClose: () => void;
  }) {
    const [view, setView] = useState<'main' | 'playlists'>('main');
@@ -1108,36 +1111,51 @@ index 63d712c..0b18214 100644
      [playableTracks],
    );
  
-@@ -269,6 +278,7 @@ function AlbumMenuItems({
+@@ -269,6 +280,18 @@ function AlbumMenuItems({
          playableTracks={playableTracks}
          onClose={onClose}
        />
++      {onSelectSongs && playableTracks.length >= 2 && (
++        <MenuItem
++          icon={<CircleCheck size={17} />}
++          onSelect={() => {
++            onClose();
++            onSelectSongs();
++          }}
++        >
++          Select songs
++        </MenuItem>
++      )}
 +      {pin && <PinItem item={pin} onClose={onClose} />}
        {shareUrl && (
          <>
            <MenuSeparator />
-@@ -307,6 +317,7 @@ export function AlbumActions({
+@@ -307,6 +330,8 @@ export function AlbumActions({
    onCloseSearch,
    kind = 'album',
    shareUrl = albumShareUrl(albumId),
 +  pin = null,
++  onSelectSongs,
  }: {
    albumId: string;
    albumTitle: string;
-@@ -323,6 +334,8 @@ export function AlbumActions({
+@@ -323,6 +348,10 @@ export function AlbumActions({
    onCloseSearch: () => void;
    kind?: 'album' | 'playlist';
    shareUrl?: string | null;
 +  /** The page as a card of Home's pinned shelf. */
 +  pin?: MusicItem | null;
++  /** Several songs picked together: see SongSelection. */
++  onSelectSongs?: () => void;
  }) {
    const [sortAnchor, setSortAnchor] = useState<HTMLElement | null>(null);
    const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
-@@ -505,6 +518,7 @@ export function AlbumActions({
+@@ -505,6 +534,8 @@ export function AlbumActions({
              playableTracks={playableTracks}
              context={context}
              shareUrl={shareUrl}
 +            pin={pin}
++            onSelectSongs={onSelectSongs}
              onClose={closeMore}
            />
          </Menu>
@@ -1252,28 +1270,163 @@ index 4c8f065..884284f 100644
            placeholder="Artists, Songs, Lyrics, and More"
            aria-label="Search"
 diff --git a/app/src/components/music/TrackList.tsx b/app/src/components/music/TrackList.tsx
-index 6099e88..ed83cc0 100644
+index 6099e88..8b9ae30 100644
 --- a/app/src/components/music/TrackList.tsx
 +++ b/app/src/components/music/TrackList.tsx
-@@ -31,6 +31,8 @@ interface TrackListProps {
+@@ -1,4 +1,5 @@
+ import { useVirtualizer } from '@tanstack/react-virtual';
++import { Check } from 'lucide-react';
+ import { useEffect, useRef, useState } from 'react';
+ import { PrefetchLink } from '@/components/PrefetchLink';
+ import { PauseIcon, PlayIcon } from '@/components/icons/Transport';
+@@ -10,6 +11,7 @@ import { albumHref, artistHref, formatDuration } from './links';
+ import { playList, playTrack, prepareTrack, type ListContext } from './play';
+ import { isTrackRowCurrent } from './nowPlayingMatch';
+ import { PlayingIndicator } from './PlayingIndicator';
++import type { SongPicks } from './SongSelection';
+ import { TrackMenu } from './TrackMenu';
+ 
+ type Variant = 'album' | 'playlist';
+@@ -31,6 +33,10 @@ interface TrackListProps {
    source?: ListContext['source'];
    /** Optional override when playing a filtered subset while queueing from the full list. */
    onPlayTrack?: (track: Track, index: number) => void;
 +  /** The column names over a playlist's rows. */
 +  header?: boolean;
++  /** While songs are being picked: a click anywhere on a row picks it, and it has no menu and no play button. */
++  picks?: SongPicks | null;
  }
  
  /* Track lists (report §3 album rows, §14 playlist rows). */
-@@ -227,7 +229,7 @@ function Header() {
+@@ -96,9 +102,10 @@ interface RowProps {
+   fallbackArtists?: ArtistRef[];
+   source?: ListContext['source'];
+   onPlayRow: () => void;
++  picks?: SongPicks | null;
+ }
+ 
+-function Row({ track, variant, position, fallbackArtwork, fallbackArtists, source, onPlayRow }: RowProps) {
++function Row({ track, variant, position, fallbackArtwork, fallbackArtists, source, onPlayRow, picks }: RowProps) {
+   const current = usePlayer((s) =>
+     isTrackRowCurrent(s.nowPlaying, s.nowPlaying ? (s.queue[s.index]?.source ?? null) : null, track, {
+       source,
+@@ -110,18 +117,46 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
+   const unavailable = track.unavailable;
+   // Only the playlist row draws the thumbnail; the album row's first cell is a number.
+   const video = variant === 'playlist' && track.video === true;
+-  const onPlay = () => (unavailable ? undefined : current ? togglePlay() : onPlayRow());
++  const onPlay = () => (unavailable || picks ? undefined : current ? togglePlay() : onPlayRow());
++  const picked = picks?.has(track) ?? false;
++  // The number and the badge make room for the play button the pointer brings up.
++  const givesWay = picks ? '' : 'group-hover/row:invisible';
+ 
+   return (
+     <div
+-      className={`${row} ${rowVariant[variant]}`}
++      className={`${row} ${rowVariant[variant]} ${picks ? 'cursor-pointer select-none [&_a]:pointer-events-none' : ''}`}
+       data-variant={variant}
+       data-current={current || undefined}
+       data-unavailable={unavailable}
+       title={unavailable === 'matching' ? 'Looking for this on YouTube Music…' : unavailable === 'missing' ? 'Not found on YouTube Music' : undefined}
+       onDoubleClick={onPlay}
++      // Before the artist and album links of the row: they don't open while picking.
++      onClickCapture={
++        picks
++          ? (event) => {
++              event.preventDefault();
++              event.stopPropagation();
++              picks.toggle(track, event.shiftKey);
++            }
++          : undefined
++      }
++      // Shift picks a run of songs, not their words.
++      onMouseDown={picks ? (event) => event.shiftKey && event.preventDefault() : undefined}
+     >
+       <div className={`${cell} gap-3`}>
++        {picks && !unavailable && (
++          <button
++            type="button"
++            role="checkbox"
++            aria-checked={picked}
++            aria-label={`Select ${track.title}`}
++            className={`ms-2 grid size-5 shrink-0 place-items-center rounded-full border ${
++              picked ? 'border-key bg-key text-white' : 'border-tertiary text-transparent'
++            }`}
++          >
++            <Check size={12} strokeWidth={3} />
++          </button>
++        )}
+         <div className={`relative grid shrink-0 place-items-center ${video ? 'w-[71px]' : 'w-10'}${variant === 'playlist' ? ' ms-[7px]' : ''}`}>
+           {variant === 'playlist' ? (
+             <>
+@@ -135,29 +170,31 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
+                 // Android's 3-bar now-playing badge centered over the artwork.
+                 <PlayingIndicator
+                   playing={playing}
+-                  className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 group-hover/row:invisible"
++                  className={`pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 ${givesWay}`}
+                 />
+               )}
+             </>
+           ) : (
+-            <span className="type-body text-secondary group-hover/row:invisible">
++            <span className={`type-body text-secondary ${givesWay}`}>
+               {current ? (
+-                <PlayingIndicator playing={playing} plate={false} className="text-primary group-hover/row:invisible" />
++                <PlayingIndicator playing={playing} plate={false} className={`text-primary ${givesWay}`} />
+               ) : (
+                 (track.index ?? position)
+               )}
+             </span>
+           )}
+-          <button
+-            className={`absolute inset-0 grid place-items-center rounded-artwork-sm opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 group-data-unavailable/row:hidden ${
+-              variant === 'playlist' ? 'bg-lockup-hover text-white' : 'text-primary'
+-            }`}
+-            aria-label={playing ? `Pause ${track.title}` : `Play ${track.title}`}
+-            onClick={onPlay}
+-            disabled={!!unavailable}
+-          >
+-            {playing ? <PauseIcon size={variant === 'playlist' ? 18 : 16} /> : <PlayIcon size={variant === 'playlist' ? 18 : 16} />}
+-          </button>
++          {!picks && (
++            <button
++              className={`absolute inset-0 grid place-items-center rounded-artwork-sm opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 group-data-unavailable/row:hidden ${
++                variant === 'playlist' ? 'bg-lockup-hover text-white' : 'text-primary'
++              }`}
++              aria-label={playing ? `Pause ${track.title}` : `Play ${track.title}`}
++              onClick={onPlay}
++              disabled={!!unavailable}
++            >
++              {playing ? <PauseIcon size={variant === 'playlist' ? 18 : 16} /> : <PlayIcon size={variant === 'playlist' ? 18 : 16} />}
++            </button>
++          )}
+         </div>
+         <div
+           className={`flex min-w-0 flex-col ${dimmed} group-data-[unavailable=matching]/row:animate-matching motion-reduce:group-data-[unavailable=matching]/row:animate-none`}
+@@ -196,10 +233,10 @@ function Row({ track, variant, position, fallbackArtwork, fallbackArtists, sourc
+       )}
+       <div className={`${cell} ${time[variant]} ${dimmed}`}>
+         {/* The ⋯ button (TrackMenu) takes the time's place on hover, as Apple's rows do. */}
+-        <span className={unavailable ? undefined : 'group-focus-within/row:invisible group-hover/row:invisible group-has-[[data-open]]/row:invisible'}>
++        <span className={unavailable || picks ? undefined : 'group-focus-within/row:invisible group-hover/row:invisible group-has-[[data-open]]/row:invisible'}>
+           {unavailable === 'missing' ? 'Not found' : formatDuration(track.durationSec)}
+         </span>
+-        {!unavailable && (
++        {!unavailable && !picks && (
+           <TrackMenu
+             track={prepareTrack(track, { fallbackArtwork, fallbackArtists, source })}
+             source={source}
+@@ -227,7 +264,7 @@ function Header() {
   * hover fill, the number (or artwork) turning into a play button. Long lists
   * are virtualized against the page's scroll container (prompt §3).
   */
 -export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, onNearEnd, source, onPlayTrack }: TrackListProps) {
-+export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, onNearEnd, source, onPlayTrack, header = true }: TrackListProps) {
++export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, onNearEnd, source, onPlayTrack, header = true, picks }: TrackListProps) {
    const playRow = (i: number) => {
      const track = tracks[i]!;
      if (onPlayTrack) return onPlayTrack(track, i);
-@@ -260,7 +262,7 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
+@@ -260,7 +297,7 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
  
    return (
      <div className="mx-(--body-gutter) type-callout text-secondary" data-variant={variant} role="table" aria-label="Songs">
@@ -1282,8 +1435,24 @@ index 6099e88..ed83cc0 100644
        <div ref={container}>
          {virtual ? (
            <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+@@ -283,6 +320,7 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
+                   fallbackArtists={fallbackArtists}
+                   source={source}
+                   onPlayRow={() => playRow(item.index)}
++                  picks={picks}
+                 />
+               </div>
+             ))}
+@@ -298,6 +336,7 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
+               fallbackArtists={fallbackArtists}
+               source={source}
+               onPlayRow={() => playRow(i)}
++              picks={picks}
+             />
+           ))
+         )}
 diff --git a/app/src/components/music/TrackMenu.tsx b/app/src/components/music/TrackMenu.tsx
-index 8deac82..fccb880 100644
+index 8deac82..aee79a1 100644
 --- a/app/src/components/music/TrackMenu.tsx
 +++ b/app/src/components/music/TrackMenu.tsx
 @@ -1,5 +1,5 @@
@@ -1365,7 +1534,36 @@ index 8deac82..fccb880 100644
  /** The link YouTube Music's own Share gives. */
  const shareUrl = (videoId: string) => `https://music.youtube.com/watch?v=${videoId}`;
  
-@@ -253,10 +266,69 @@ function SleepTimerChoices({ onBack, onDone }: { onBack: () => void; onDone: ()
+@@ -109,7 +122,8 @@ export function PlaylistChoices({
+ }: {
+   videoId: string | string[];
+   onDone: () => void;
+-  onBack: () => void;
++  /** Left out where the choices are the whole menu. */
++  onBack?: () => void;
+ }) {
+   const firstId = Array.isArray(videoId) ? (videoId[0] ?? '') : videoId;
+   const options = usePlaylistOptions(firstId, Boolean(firstId));
+@@ -117,10 +131,14 @@ export function PlaylistChoices({
+   const count = Array.isArray(videoId) ? videoId.length : 1;
+   return (
+     <>
+-      <MenuItem icon={<ChevronLeft size={14} />} onSelect={onBack}>
+-        Back
+-      </MenuItem>
+-      <MenuSeparator />
++      {onBack && (
++        <>
++          <MenuItem icon={<ChevronLeft size={14} />} onSelect={onBack}>
++            Back
++          </MenuItem>
++          <MenuSeparator />
++        </>
++      )}
+       <MenuHeader>Add to Playlist</MenuHeader>
+       {options.isPending && (
+         <MenuItem disabled onSelect={() => {}}>
+@@ -253,10 +271,69 @@ function SleepTimerChoices({ onBack, onDone }: { onBack: () => void; onDone: ()
    );
  }
  
@@ -1438,7 +1636,7 @@ index 8deac82..fccb880 100644
    const [dragging, setDragging] = useState(false);
  
    const fraction =
-@@ -266,7 +338,7 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+@@ -266,7 +343,7 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
      if (rect.width <= 0) return;
      const f = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
      const raw = MIN_LYRICS_OFFSET_MS + f * (MAX_LYRICS_OFFSET_MS - MIN_LYRICS_OFFSET_MS);
@@ -1447,7 +1645,7 @@ index 8deac82..fccb880 100644
    };
  
    return (
-@@ -279,17 +351,34 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+@@ -279,17 +356,34 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
          <div className="type-[700_15px/19px] text-primary">Lyrics offset</div>
          <p className="mt-0.5 type-caption-1 text-secondary">Positive values show lyrics later</p>
  
@@ -1484,7 +1682,7 @@ index 8deac82..fccb880 100644
              >
                <Minus size={14} strokeWidth={2.2} />
              </button>
-@@ -300,7 +389,7 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+@@ -300,7 +394,7 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
                aria-valuemin={MIN_LYRICS_OFFSET_MS}
                aria-valuemax={MAX_LYRICS_OFFSET_MS}
                aria-valuenow={offsetMs}
@@ -1493,7 +1691,7 @@ index 8deac82..fccb880 100644
                data-dragging={dragging || undefined}
                className="group/offset flex h-7 flex-1 cursor-pointer touch-none items-center outline-none"
                onPointerDown={(e) => {
-@@ -317,11 +406,11 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+@@ -317,11 +411,11 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
                  if (e.key === 'ArrowLeft') {
                    e.stopPropagation();
                    e.preventDefault();
@@ -1507,7 +1705,7 @@ index 8deac82..fccb880 100644
                  } else if (e.key === 'Home') {
                    e.stopPropagation();
                    e.preventDefault();
-@@ -345,7 +434,7 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+@@ -345,7 +439,7 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
                className="grid size-7 flex-none place-items-center rounded-full text-primary/85 transition-colors hover:bg-quaternary disabled:opacity-25"
                aria-label="Increase lyrics offset"
                disabled={offsetMs >= MAX_LYRICS_OFFSET_MS}
@@ -1516,7 +1714,7 @@ index 8deac82..fccb880 100644
              >
                <Plus size={14} strokeWidth={2.2} />
              </button>
-@@ -366,13 +455,33 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
+@@ -366,13 +460,33 @@ function LyricsOffsetChoices({ onBack }: { onBack: () => void }) {
              Reset
            </button>
          </div>
@@ -1551,7 +1749,7 @@ index 8deac82..fccb880 100644
    const status = useLikeStatus(signedIn && ownSong ? track.videoId : null);
    const setLiked = useSetLiked();
    const setDisliked = useSetDisliked();
-@@ -436,7 +545,7 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
+@@ -436,7 +550,7 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
    const upgrading = useUpgrades((s) => s.upgrading.includes(track.videoId));
    const noBetter = useUpgrades((s) => s.noBetter?.videoId === track.videoId);
    const inParty = useParty((s) => !!s.code);
@@ -1560,7 +1758,7 @@ index 8deac82..fccb880 100644
    // The addon list loads lazily; the row needs it to know addons are set up.
    useEffect(() => void ensureAddonsLoaded(), []);
    const versions = useQuery({
-@@ -456,12 +565,20 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
+@@ -456,12 +570,20 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
    const versionRow = !inParty;
    if (!copyRow && !versionRow) return null;
  
@@ -1583,7 +1781,7 @@ index 8deac82..fccb880 100644
      else toast('Nothing to upgrade right now');
    };
  
-@@ -483,8 +600,8 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
+@@ -483,8 +605,8 @@ function NowPlayingItems({ track, onClose }: { track: Track; onClose: () => void
          ) : (
            <MenuItem
              icon={<UpgradeIcon size={17} />}
@@ -1594,7 +1792,7 @@ index 8deac82..fccb880 100644
              onSelect={() => void upgrade()}
            >
              {upgrading ? 'Upgrading Quality…' : noBetter ? 'No Better Copy Found' : 'Upgrade Quality'}
-@@ -539,6 +656,14 @@ function copyLog(track: Track) {
+@@ -539,6 +661,14 @@ function copyLog(track: Track) {
    void copyText(text, `Copied ${lineCount} log line${lineCount === 1 ? '' : 's'}`);
  }
  
@@ -1609,7 +1807,7 @@ index 8deac82..fccb880 100644
  /** Android-parity Download row: stays open to show live progress ring + %, flips to Downloaded, then auto-collapses. */
  function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void }) {
    const downloading = useDownloads((s) => s.active[track.videoId]);
-@@ -596,20 +721,23 @@ function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void
+@@ -596,20 +726,23 @@ function DownloadMenuRow({ track, onClose }: { track: Track; onClose: () => void
  
    if (downloadedPath) {
      return (
@@ -1647,7 +1845,7 @@ index 8deac82..fccb880 100644
      );
    }
  
-@@ -631,12 +759,12 @@ function TrackMenuItems({
+@@ -631,12 +764,12 @@ function TrackMenuItems({
    source?: QueueSource | null;
    onClose: () => void;
  }) {
@@ -1662,7 +1860,7 @@ index 8deac82..fccb880 100644
    const navigate = useNavigate();
    const removeFromPlaylist = useRemoveFromPlaylist();
    const removeFromHistory = useRemoveFromHistory();
-@@ -657,6 +785,9 @@ function TrackMenuItems({
+@@ -657,6 +790,9 @@ function TrackMenuItems({
    if (view === 'playlists') {
      return <PlaylistChoices videoId={track.videoId} onDone={onClose} onBack={() => setView('main')} />;
    }
@@ -1672,7 +1870,7 @@ index 8deac82..fccb880 100644
    if (view === 'sleep-timer') {
      return <SleepTimerChoices onBack={() => setView('main')} onDone={onClose} />;
    }
-@@ -674,17 +805,19 @@ function TrackMenuItems({
+@@ -674,17 +810,19 @@ function TrackMenuItems({
    }
  
    const { playNext, addToQueue, startRadio } = usePlayer.getState();
@@ -1698,7 +1896,7 @@ index 8deac82..fccb880 100644
    const fallbackQuery = [track.title, artistNames].filter(Boolean).join(' ');
  
    return (
-@@ -693,40 +826,15 @@ function TrackMenuItems({
+@@ -693,40 +831,15 @@ function TrackMenuItems({
  
        {nowPlaying && <NowPlayingItems track={track} onClose={onClose} />}
  
@@ -1747,7 +1945,7 @@ index 8deac82..fccb880 100644
          <MenuItem
            icon={<RadioIcon size={17} />}
            onSelect={() => {
-@@ -737,29 +845,38 @@ function TrackMenuItems({
+@@ -737,29 +850,38 @@ function TrackMenuItems({
            Start radio
          </MenuItem>
        )}
@@ -1782,7 +1980,7 @@ index 8deac82..fccb880 100644
 -              onError: () => toast('Couldn’t remove it from history'),
 -            });
 +            removeFromPlaylist.mutate(
-+              { playlistId: removal.playlistId, videoId: track.videoId, setVideoId: removal.setVideoId },
++              { playlistId: removal.playlistId, entries: [{ videoId: track.videoId, setVideoId: removal.setVideoId }] },
 +              {
 +                onSuccess: () => toast('Removed from playlist'),
 +                onError: () => toast('Couldn’t remove it from the playlist'),
@@ -1800,7 +1998,7 @@ index 8deac82..fccb880 100644
        {showAlbum && (
          <MenuItem
            icon={<AlbumIcon size={17} />}
-@@ -785,21 +902,10 @@ function TrackMenuItems({
+@@ -785,21 +907,10 @@ function TrackMenuItems({
            Open artist
          </MenuItem>
        )}
@@ -1822,7 +2020,7 @@ index 8deac82..fccb880 100644
            <MenuItem
              icon={<SleepTimerIcon size={17} />}
              description={sleepEndsAt !== null ? 'On' : sleepAfterTrack ? 'After this song' : null}
-@@ -808,11 +914,71 @@ function TrackMenuItems({
+@@ -808,11 +919,71 @@ function TrackMenuItems({
            >
              Sleep timer
            </MenuItem>
@@ -2378,7 +2576,7 @@ index 5067d1d..680de23 100644
    return album?.trim() ? parseTitle(album).versions : new Set();
  }
 diff --git a/app/src/data/music/api.ts b/app/src/data/music/api.ts
-index 6f7f382..4b1f502 100644
+index 6f7f382..91a2c9d 100644
 --- a/app/src/data/music/api.ts
 +++ b/app/src/data/music/api.ts
 @@ -3,11 +3,14 @@ import type { Candidate } from '@/playback/queue/builder';
@@ -2466,8 +2664,56 @@ index 6f7f382..4b1f502 100644
  }
  
  const emptyPage = (title: string): BrowsePage => ({ title, shelves: [], grid: [], tracks: [] });
-@@ -327,16 +383,18 @@ export async function addToPlaylist(playlistId: string, videoId: string | string
-   });
+@@ -266,14 +322,18 @@ export async function setTrackDisliked(videoId: string, disliked: boolean): Prom
+   await yt.actions.execute(disliked ? '/like/dislike' : '/like/removelike', { target: { videoId }, client: 'YTMUSIC' });
+ }
+ 
+-/** Takes one entry out of an editable playlist, by the entry id its row's menu named. */
+-export async function removeFromPlaylist(playlistId: string, videoId: string, setVideoId: string): Promise<void> {
++/** Takes entries out of an editable playlist, by the entry ids their rows' menus named. */
++export async function removeFromPlaylist(playlistId: string, entries: { videoId: string; setVideoId: string }[]): Promise<void> {
+   const yt = await getSignedInnertube();
+-  await yt.actions.execute('/browse/edit_playlist', {
+-    playlistId: playlistId.replace(/^VL/, ''),
+-    actions: [{ action: 'ACTION_REMOVE_VIDEO', setVideoId, removedVideoId: videoId }],
+-    client: 'YTMUSIC',
+-  });
++  for (let at = 0; at < entries.length; at += SONGS_PER_REQUEST) {
++    await yt.actions.execute('/browse/edit_playlist', {
++      playlistId: playlistId.replace(/^VL/, ''),
++      actions: entries
++        .slice(at, at + SONGS_PER_REQUEST)
++        .map(({ videoId, setVideoId }) => ({ action: 'ACTION_REMOVE_VIDEO', setVideoId, removedVideoId: videoId })),
++      client: 'YTMUSIC',
++    });
++  }
+ }
+ 
+ /** Removes a row from the account's listening history (its menu's feedback token). */
+@@ -316,27 +376,31 @@ export async function addToPlaylist(playlistId: string, videoId: string | string
+   const ids = (Array.isArray(videoId) ? videoId : [videoId]).filter(Boolean);
+   if (ids.length === 0) return;
+   const yt = await getSignedInnertube();
+-  await yt.actions.execute('/browse/edit_playlist', {
+-    playlistId: playlistId.replace(/^VL/, ''),
+-    actions: ids.map((id) => ({
+-      action: 'ACTION_ADD_VIDEO',
+-      addedVideoId: id,
+-      dedupeOption: 'DEDUPE_OPTION_SKIP',
+-    })),
+-    client: 'YTMUSIC',
+-  });
++  for (let at = 0; at < ids.length; at += SONGS_PER_REQUEST) {
++    await yt.actions.execute('/browse/edit_playlist', {
++      playlistId: playlistId.replace(/^VL/, ''),
++      actions: ids.slice(at, at + SONGS_PER_REQUEST).map((id) => ({
++        action: 'ACTION_ADD_VIDEO',
++        addedVideoId: id,
++        dedupeOption: 'DEDUPE_OPTION_SKIP',
++      })),
++      client: 'YTMUSIC',
++    });
++  }
  }
  
 +export type PlaylistPrivacy = 'PRIVATE' | 'UNLISTED' | 'PUBLIC';
@@ -2488,7 +2734,7 @@ index 6f7f382..4b1f502 100644
      videoIds,
      client: 'YTMUSIC',
    });
-@@ -345,6 +403,18 @@ export async function createPlaylist(title: string, videoIds: string[], descript
+@@ -345,6 +409,16 @@ export async function createPlaylist(title: string, videoIds: string[], descript
    return id;
  }
  
@@ -2498,16 +2744,14 @@ index 6f7f382..4b1f502 100644
 +/** A new playlist holding a list of any length, sent in parts. */
 +export async function createPlaylistOf(title: string, videoIds: string[], privacy: PlaylistPrivacy): Promise<string> {
 +  const id = await createPlaylist(title, videoIds.slice(0, SONGS_PER_REQUEST), '', privacy);
-+  for (let at = SONGS_PER_REQUEST; at < videoIds.length; at += SONGS_PER_REQUEST) {
-+    await addToPlaylist(id, videoIds.slice(at, at + SONGS_PER_REQUEST));
-+  }
++  await addToPlaylist(id, videoIds.slice(SONGS_PER_REQUEST));
 +  return id;
 +}
 +
  // ---- AutoPlay (phase 6) -------------------------------------------------------------
  
  /**
-@@ -387,6 +457,19 @@ export async function fetchRadio(videoId: string): Promise<Radio> {
+@@ -387,6 +461,19 @@ export async function fetchRadio(videoId: string): Promise<Radio> {
    };
  }
  
@@ -2623,7 +2867,7 @@ index 009ef1a..d708350 100644
  export function mapBrowse(page: { header?: unknown; sections?: readonly unknown[] }, fallbackTitle: string): BrowsePage {
    const sections = (page.sections ?? []) as AnyNode[];
 diff --git a/app/src/data/music/queries.ts b/app/src/data/music/queries.ts
-index 79b7869..57adb1f 100644
+index 79b7869..82251cc 100644
 --- a/app/src/data/music/queries.ts
 +++ b/app/src/data/music/queries.ts
 @@ -22,6 +22,7 @@ import {
@@ -2655,6 +2899,21 @@ index 79b7869..57adb1f 100644
  /** The sidebar's playlist list. */
  export function useLibraryPlaylists() {
    const signedIn = useSignedIn();
+@@ -358,11 +366,11 @@ export function useSetDisliked() {
+   });
+ }
+ 
+-/** "Remove from this playlist": the playlist's pages are fetched again once YouTube has it. */
++/** "Remove from this playlist", for one song or several: the playlist's pages are fetched again once YouTube has it. */
+ export function useRemoveFromPlaylist() {
+   return useMutation({
+-    mutationFn: ({ playlistId, videoId, setVideoId }: { playlistId: string; videoId: string; setVideoId: string }) =>
+-      removeFromPlaylist(playlistId, videoId, setVideoId),
++    mutationFn: ({ playlistId, entries }: { playlistId: string; entries: { videoId: string; setVideoId: string }[] }) =>
++      removeFromPlaylist(playlistId, entries),
+     onSettled: (_data, _error, { playlistId }) => {
+       const bare = playlistId.replace(/^VL/, '');
+       void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', bare] });
 diff --git a/app/src/data/music/songInfo.ts b/app/src/data/music/songInfo.ts
 index 2eb0fea..fac26e0 100644
 --- a/app/src/data/music/songInfo.ts
@@ -3569,10 +3828,30 @@ index b2c86a6..4b9456b 100644
          </div>
        </div>
 diff --git a/app/src/pages/AlbumPage.tsx b/app/src/pages/AlbumPage.tsx
-index b0e3d6f..e4a0178 100644
+index b0e3d6f..8edb47b 100644
 --- a/app/src/pages/AlbumPage.tsx
 +++ b/app/src/pages/AlbumPage.tsx
-@@ -53,6 +53,7 @@ export default function AlbumPage() {
+@@ -2,9 +2,10 @@ import { useMemo } from 'react';
+ import { useParams } from 'react-router';
+ import { AlbumActions, useTrackListControls } from '@/components/music/AlbumActions';
+ import { DetailHeader } from '@/components/music/DetailHeader';
+-import { playList, shuffleList } from '@/components/music/play';
++import { playList, prepareTracks, shuffleList } from '@/components/music/play';
+ import { Shelves } from '@/components/music/ShelfView';
+ import { LoadError, NeedsExtension } from '@/components/music/States';
++import { SongSelectionBar, useSongSelection } from '@/components/music/SongSelection';
+ import { TrackList } from '@/components/music/TrackList';
+ import { useAlbumMotion } from '@/data/apple/motionArt';
+ import { useAlbum, useYouTubeReady } from '@/data/music/queries';
+@@ -27,6 +28,7 @@ export default function AlbumPage() {
+     [data?.tracks],
+   );
+   const controls = useTrackListControls(numberedTracks);
++  const selection = useSongSelection(controls.visibleTracks);
+ 
+   if (missing) return <NeedsExtension />;
+   if (album.isError) return <LoadError error={album.error} onRetry={() => void album.refetch()} />;
+@@ -53,6 +55,7 @@ export default function AlbumPage() {
            <AlbumActions
              albumId={data.id}
              albumTitle={data.title}
@@ -3580,6 +3859,35 @@ index b0e3d6f..e4a0178 100644
              tracks={controls.sortedTracks}
              context={context}
              sort={controls.sortOrder}
+@@ -64,12 +67,14 @@ export default function AlbumPage() {
+             onOpenSearch={controls.openSearch}
+             onSearchChange={controls.setSearchQuery}
+             onCloseSearch={controls.closeSearch}
++            onSelectSongs={selection.start}
+           />
+         }
+       />
+       {controls.visibleTracks.length > 0 ? (
+         <TrackList
+           tracks={controls.visibleTracks}
++          picks={selection.picks}
+           variant="album"
+           fallbackArtwork={data.thumbnail}
+           fallbackArtists={data.artists}
+@@ -90,6 +95,13 @@ export default function AlbumPage() {
+           No songs matching “{controls.searchQuery.trim()}”
+         </div>
+       )}
++      <SongSelectionBar
++        listId={data.id}
++        listTitle={data.title}
++        rows={controls.visibleTracks}
++        selection={selection}
++        prepare={(tracks) => prepareTracks(tracks, context)}
++      />
+       <footer className={detailFooter}>
+         <p>{data.subtitle}</p>
+         <p>{data.meta}</p>
 diff --git a/app/src/pages/AppearanceSettingsPage.tsx b/app/src/pages/AppearanceSettingsPage.tsx
 index 4e1c340..b1005d8 100644
 --- a/app/src/pages/AppearanceSettingsPage.tsx
@@ -4585,10 +4893,29 @@ index f373a9d..64d254f 100644
            <div className="mt-5">
              <h2 className={settingsUi.sectionHeader}>
 diff --git a/app/src/pages/PlaylistPage.tsx b/app/src/pages/PlaylistPage.tsx
-index a7dd8ac..7f7538e 100644
+index a7dd8ac..a7c2fc0 100644
 --- a/app/src/pages/PlaylistPage.tsx
 +++ b/app/src/pages/PlaylistPage.tsx
-@@ -53,6 +53,7 @@ export default function PlaylistPage() {
+@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo } from 'react';
+ import { useParams } from 'react-router';
+ import { AlbumActions, playlistShareUrl, useTrackListControls } from '@/components/music/AlbumActions';
+ import { DetailHeader } from '@/components/music/DetailHeader';
+-import { playList, shuffleList } from '@/components/music/play';
++import { playList, prepareTracks, shuffleList } from '@/components/music/play';
+ import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
++import { SongSelectionBar, useSongSelection } from '@/components/music/SongSelection';
+ import { TrackList } from '@/components/music/TrackList';
+ import { drainPlaylist, usePlaylist, useYouTubeReady } from '@/data/music/queries';
+ import { useArtworkColor } from '@/lib/artworkColor';
+@@ -21,6 +22,7 @@ export default function PlaylistPage() {
+ 
+   const tracks = useMemo(() => playlist.data?.pages.flatMap((page) => page.tracks) ?? [], [playlist.data?.pages]);
+   const controls = useTrackListControls(tracks);
++  const selection = useSongSelection(controls.visibleTracks);
+ 
+   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = playlist;
+   const onNearEnd = useCallback(() => {
+@@ -53,6 +55,7 @@ export default function PlaylistPage() {
            <AlbumActions
              albumId={id}
              albumTitle={header.title}
@@ -4596,6 +4923,36 @@ index a7dd8ac..7f7538e 100644
              tracks={controls.sortedTracks}
              context={context}
              sort={controls.sortOrder}
+@@ -64,6 +67,7 @@ export default function PlaylistPage() {
+             onOpenSearch={controls.openSearch}
+             onSearchChange={controls.setSearchQuery}
+             onCloseSearch={controls.closeSearch}
++            onSelectSongs={selection.start}
+             kind="playlist"
+             shareUrl={playlistShareUrl(id)}
+           />
+@@ -72,6 +76,7 @@ export default function PlaylistPage() {
+       {controls.visibleTracks.length > 0 || !controls.normalizedQuery ? (
+         <TrackList
+           tracks={controls.visibleTracks}
++          picks={selection.picks}
+           variant="playlist"
+           onNearEnd={onNearEnd}
+           source={context.source}
+@@ -89,6 +94,13 @@ export default function PlaylistPage() {
+           No songs matching “{controls.searchQuery.trim()}”
+         </div>
+       )}
++      <SongSelectionBar
++        listId={id}
++        listTitle={header.title}
++        rows={controls.visibleTracks}
++        selection={selection}
++        prepare={(tracks) => prepareTracks(tracks, context)}
++      />
+       {isFetchingNextPage && <div className="flex justify-center py-5 type-callout text-secondary">Loading more songs…</div>}
+       {playlist.isFetchNextPageError && <LoadMoreError onRetry={() => void fetchNextPage()} />}
+       <footer className={detailFooter}>
 diff --git a/app/src/pages/ScrobblingSettingsPage.tsx b/app/src/pages/ScrobblingSettingsPage.tsx
 index 942e26f..9275b97 100644
 --- a/app/src/pages/ScrobblingSettingsPage.tsx
@@ -4888,10 +5245,29 @@ index 518efde..5e22a1e 100644
 +  });
 +});
 diff --git a/app/src/pages/SpotifyPlaylistPage.tsx b/app/src/pages/SpotifyPlaylistPage.tsx
-index 2052197..92d93c5 100644
+index 2052197..20689dc 100644
 --- a/app/src/pages/SpotifyPlaylistPage.tsx
 +++ b/app/src/pages/SpotifyPlaylistPage.tsx
-@@ -73,6 +73,7 @@ export default function SpotifyPlaylistPage() {
+@@ -4,8 +4,9 @@ import { useState } from 'react';
+ import { useNavigate, useParams } from 'react-router';
+ import { AlbumActions, spotifyPlaylistShareUrl, useTrackListControls } from '@/components/music/AlbumActions';
+ import { DetailHeader, detailButton } from '@/components/music/DetailHeader';
+-import { playList, shuffleList } from '@/components/music/play';
++import { playList, prepareTracks, shuffleList } from '@/components/music/play';
+ import { EmptyState, LoadError, NeedsExtension } from '@/components/music/States';
++import { SongSelectionBar, useSongSelection } from '@/components/music/SongSelection';
+ import { TrackList } from '@/components/music/TrackList';
+ import { createPlaylist } from '@/data/music/api';
+ import { useSignedIn } from '@/data/music/queries';
+@@ -32,6 +33,7 @@ export default function SpotifyPlaylistPage() {
+   const rows = useSpotifyRows(id);
+   usePageTint(useArtworkColor(info.data?.imageUrl));
+   const controls = useTrackListControls(rows.rows);
++  const selection = useSongSelection(controls.visibleTracks);
+ 
+   if (extension.state === 'missing') return <NeedsExtension what="your Spotify playlists" />;
+   if (!signedIn) return <EmptyState title="Sign in to Spotify" detail="Open Spotify in the sidebar to connect your account." />;
+@@ -73,6 +75,7 @@ export default function SpotifyPlaylistPage() {
            <AlbumActions
              albumId={`spotify:${id}`}
              albumTitle={info.data.name}
@@ -4899,6 +5275,36 @@ index 2052197..92d93c5 100644
              tracks={controls.sortedTracks}
              context={context}
              sort={controls.sortOrder}
+@@ -84,6 +87,7 @@ export default function SpotifyPlaylistPage() {
+             onOpenSearch={controls.openSearch}
+             onSearchChange={controls.setSearchQuery}
+             onCloseSearch={controls.closeSearch}
++            onSelectSongs={selection.start}
+             kind="playlist"
+             shareUrl={spotifyPlaylistShareUrl(id)}
+           />
+@@ -92,6 +96,7 @@ export default function SpotifyPlaylistPage() {
+       {controls.visibleTracks.length > 0 || !controls.normalizedQuery ? (
+         <TrackList
+           tracks={controls.visibleTracks}
++          picks={selection.picks}
+           variant="playlist"
+           source={context.source}
+           onPlayTrack={
+@@ -108,6 +113,13 @@ export default function SpotifyPlaylistPage() {
+           No songs matching “{controls.searchQuery.trim()}”
+         </div>
+       )}
++      <SongSelectionBar
++        listId={`spotify:${id}`}
++        listTitle={info.data.name}
++        rows={controls.visibleTracks}
++        selection={selection}
++        prepare={(tracks) => prepareTracks(tracks, context)}
++      />
+       <footer className={detailFooter}>
+         <p>From Spotify. Songs are matched to YouTube Music by title, artist and length.</p>
+       </footer>
 diff --git a/app/src/pages/settingsStyles.ts b/app/src/pages/settingsStyles.ts
 index 33f270e..4d25192 100644
 --- a/app/src/pages/settingsStyles.ts

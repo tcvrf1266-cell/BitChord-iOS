@@ -95,6 +95,24 @@ try {
     const picture = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
     writeFileSync(join(out, `${name}.jpg`), Buffer.from(picture.data, 'base64'));
   }
+  // Several songs of a playlist picked together. YouTube can be slow to answer here: then it is only said.
+  await read(`history.pushState({}, '', '/playlist/VLRDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs'), dispatchEvent(new PopStateEvent('popstate')), 0`);
+  await wait(8000);
+  const picked = await read(`(async () => {
+    const next = () => new Promise((done) => setTimeout(done, 400));
+    const more = document.querySelector('main button[aria-label^="Altre opzioni per"], main button[aria-label^="More options for"]');
+    if (!more) return 'the playlist didn’t open';
+    more.click();
+    await next();
+    [...document.querySelectorAll('[role=menuitem]')].find((item) => /^(Seleziona brani|Select songs)$/.test(item.innerText.trim()))?.click();
+    await next();
+    [...document.querySelectorAll('main [role=checkbox]')].slice(0, 3).forEach((box) => box.click());
+    await next();
+    return document.querySelector('[role=toolbar]')?.innerText ?? 'no selection bar';
+  })()`);
+  console.log(`picked songs: ${JSON.stringify(picked)}`);
+  if (/no selection bar/.test(picked)) problems.push('songs couldn’t be picked in a playlist');
+  writeFileSync(join(out, 'scelta-brani.jpg'), Buffer.from((await send('Page.captureScreenshot', { format: 'jpeg', quality: 80 })).data, 'base64'));
   // A shared folder on this machine, opened by name and password as a NAS would be.
   if (process.env.SHARE_PASSWORD) {
     const found = await read(`(async () => {

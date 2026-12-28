@@ -189,6 +189,12 @@ Songs have the phones' ids (`webdav:…`, `smb:…`) and play through `bitchord-
 and reaches only the server that was set up. The address travels in the shared profile as `webdav_url`, `smb_host`…, the
 password as `cred.webdav_password` and `cred.smb_password`; neither is in an exported file.
 
+## Several songs at once
+
+`components/music/SongSelection.tsx`, from "Select songs" in the menu of an album or playlist, as on the iPhone: added to a
+playlist, downloaded, or taken out of one's own. An entry is known by its `setVideoId`, so of a song that is in the playlist
+twice only the one picked goes. Only rows on screen count: a search that hides a picked song leaves it alone.
+
 ## Recent searches
 
 `state/recentSearches.ts`, on the Search page: what was opened or played from the results, twenty at most, with Clear

@@ -1,5 +1,6 @@
 **Novità**
 
+- In un album o in una playlist si scelgono più brani insieme (menu della pagina, "Seleziona brani"): si aggiungono a una playlist, si scaricano o si tolgono dalla tua. I pulsanti sono a destra dei brani.
 - I testi rispettano la versione che ascolti: remix, acustica e dal vivo non prendono più quelli del brano normale.
 - Il ritardo dei testi si può regolare per un solo brano, oltre che per tutti, e segue il brano su ogni dispositivo.
 - "Non consigliare questo artista": sparisce da consigli, radio e riproduzione automatica. Si rimette dalla sua pagina o da Brani nascosti.
