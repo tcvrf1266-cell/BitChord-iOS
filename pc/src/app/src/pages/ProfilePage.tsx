@@ -14,7 +14,7 @@ export default function ProfilePage() {
   useEffect(() => () => desktop?.profile?.do('cancel'), []);
   return (
     <div className={settingsUi.centered}>
-      <PageHeader title="Profile on every device" back fallback="/settings" />
+      <PageHeader title="Profile on every device" back fallback="/settings/your-data" />
       <div className={settingsUi.body}>{view && (view.status === 'connected' ? <Connected view={view} /> : <Connect view={view} />)}</div>
     </div>
   );
@@ -30,7 +30,7 @@ const PROBLEMS: Record<NonNullable<ProfileView['problem']>, string> = {
 const REFUSALS = {
   declined: 'You said no on the iPhone or iPad. If you change your mind, try again.',
   unavailable:
-    'That iPhone or iPad isn’t connected to a profile yet. On it, open Settings, Profile on every device, and continue with Google. Then try again here.',
+    'That iPhone or iPad isn’t connected to a profile yet. On it, open Settings, Your data, Profile on every device, and continue with Google. Then try again here.',
   'no-connection': 'Couldn’t connect. Check the connection and try again.',
 };
 

@@ -49,7 +49,7 @@ export function BackupSection() {
 
   return (
     <>
-      <h2 className={settingsUi.sectionHeader}>Your data</h2>
+      <h2 className={settingsUi.sectionHeader}>Backup</h2>
       <section className={settingsUi.group}>
         <div className={`${settingsUi.row} gap-4`}>
           <span className={settingsUi.rowIcon} aria-hidden="true">

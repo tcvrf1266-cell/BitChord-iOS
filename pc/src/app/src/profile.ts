@@ -9,10 +9,12 @@ import { desktop, type ProfileChanges, type ProfileView } from '@/desktop';
 import { ytAuthQueryKey, ytAuthSnapshot } from '@/extension/useYtAuth';
 import { queryClient } from '@/lib/queryClient';
 import { useLyricsSettings } from '@/lyrics/settings';
+import { useSongDelays } from '@/lyrics/songDelays';
 import { useReplaySettings } from '@/playback/listening';
 import { QUALITY_STEPS, useQuality, type QualityStep } from '@/playback/quality';
 import { useSkipSilence } from '@/playback/skipSilence/store';
 import { CROSSFADE_CHOICES, isRemote, usePlayer, type RepeatMode } from '@/state/player';
+import { useMuted } from '@/state/mutedArtists';
 import { useHidden, usePreferences } from '@/state/preferences';
 import { useLayout } from '@/state/layout';
 import { usePins } from '@/state/pins';
@@ -59,6 +61,7 @@ export function heldSettings(): Record<string, string | number | boolean> {
     accent_palette: preferences.palette,
     ...(preferences.customAccent && { custom_accent_hex: preferences.customAccent.toUpperCase() }),
     hidden_songs_v1: useHidden.getState().text,
+    muted_artists_v1: useMuted.getState().text,
     tab_layout_v1: useLayout.getState().text,
     home_pins_v2: usePins.getState().text,
     smart_fade_enabled: player.automix,
@@ -71,6 +74,7 @@ export function heldSettings(): Record<string, string | number | boolean> {
     direct_source_stream: addons.directSourceStream,
     prioritize_syllable_sync: lyrics.preferSyllables,
     lyrics_offset_ms: lyrics.offsetMs,
+    song_lyrics_offsets: useSongDelays.getState().text,
     translation_language: lyrics.translateTo,
     replay_genres: useReplaySettings.getState().genres,
     animated_canvas: useAppleSettings.getState().motion,
@@ -126,6 +130,8 @@ export function takeSettings(settings: ProfileChanges['settings']): void {
   if (customAccent) change({ customAccent });
   const hidden = has('hidden_songs_v1', 'string');
   if (hidden !== undefined) useHidden.getState().take(hidden);
+  const muted = has('muted_artists_v1', 'string');
+  if (muted !== undefined) useMuted.getState().take(muted);
   const layout = has('tab_layout_v1', 'string');
   if (layout !== undefined) useLayout.getState().take(layout);
   const pins = has('home_pins_v2', 'string');
@@ -147,6 +153,8 @@ export function takeSettings(settings: ProfileChanges['settings']): void {
   on('prioritize_syllable_sync', useLyricsSettings.getState().setPreferSyllables);
   const offset = has('lyrics_offset_ms', 'number');
   if (offset !== undefined) useLyricsSettings.getState().setOffsetMs(offset);
+  const songDelays = has('song_lyrics_offsets', 'string');
+  if (songDelays !== undefined) useSongDelays.getState().take(songDelays);
   const language = has('translation_language', 'string');
   if (language !== undefined) useLyricsSettings.getState().setTranslateTo(language);
   on('replay_genres', useReplaySettings.getState().setGenres);
@@ -226,7 +234,7 @@ export function startProfile(): (() => void) | undefined {
         if (addons) takeAddons(addons);
         report(id);
       }),
-      ...[usePlayer, useQuality, useUi, useAddons, useLyricsSettings, useAppleSettings, useSpotifySettings, useAi, useReplaySettings, useSkipSilence, usePreferences, useHidden, useLayout, usePins].map((store) => store.subscribe(look)),
+      ...[usePlayer, useQuality, useUi, useAddons, useLyricsSettings, useAppleSettings, useSpotifySettings, useAi, useReplaySettings, useSkipSilence, usePreferences, useHidden, useMuted, useLayout, usePins, useSongDelays].map((store) => store.subscribe(look)),
       queryClient.getQueryCache().subscribe((event) => {
         if (event.type === 'updated' && event.query.queryHash === JSON.stringify(ytAuthQueryKey)) look();
       }),

@@ -60,13 +60,13 @@ const ofType = (type: SettingType, names: string) =>
     .map((name) => [name, type] as const);
 
 /** The iPhone's lists shared as they are, held here as the text inside them. '' is a list never made. */
-const LISTS = new Set(['hidden_songs_v1', 'tab_layout_v1', 'home_pins_v2']);
+const LISTS = new Set(['hidden_songs_v1', 'muted_artists_v1', 'tab_layout_v1', 'home_pins_v2']);
 
 /** The settings this app shares, with the type the phones store them as: a value of another type isn't taken. */
 export const SETTINGS: ReadonlyMap<string, SettingType> = new Map<string, SettingType>([
   ...ofType(
     'string',
-    `audio_quality_wifi theme_mode lastfm_username translation_language
+    `audio_quality_wifi theme_mode lastfm_username translation_language song_lyrics_offsets
      accent_palette custom_accent_hex ai_playlist_provider ai_playlist_model_gemini ai_playlist_model_groq ai_playlist_model_openrouter
      webdav_url webdav_username smb_host smb_share smb_base_path smb_username`,
   ),

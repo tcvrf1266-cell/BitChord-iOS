@@ -107,7 +107,7 @@ export default function LayoutSettingsPage() {
 
   return (
     <div className={settingsUi.centered}>
-      <PageHeader title="Tabs and sections" back fallback="/settings" />
+      <PageHeader title="Tabs and sections" back fallback="/settings/appearance" />
       <div className={settingsUi.body}>
         <p className="mx-4 -mt-2 mb-1 type-callout text-secondary">
           Drag a row, or use its arrows, to move it; the switch hides it. It only changes what you see: nothing is deleted. With the profile on every

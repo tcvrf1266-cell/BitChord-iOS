@@ -1,6 +1,5 @@
-import { lookupLyrics } from '@/lyrics/repository';
-import { useLyricsSettings } from '@/lyrics/settings';
-import type { LyricLine } from '@/lyrics/model';
+import { lookupLyrics, type LyricsResult } from '@/lyrics/repository';
+import { lyricsDelayMs } from '@/lyrics/songDelays';
 import { usePlayer } from '@/state/player';
 import { usePreferences } from '@/state/preferences';
 import type { TrackAnalysis } from './automix/analysis/types';
@@ -13,9 +12,9 @@ import { trackLog } from './trackLog';
  * The lyrics are the player's own lookup, so a song whose lyrics were shown costs nothing.
  */
 const KEPT = 40;
-const lyrics = new Map<string, readonly LyricLine[] | null>();
+const lyrics = new Map<string, LyricsResult | null>();
 
-function lyricsOf(videoId: string): readonly LyricLine[] | null {
+function lyricsOf(videoId: string): LyricsResult | null {
   const known = lyrics.get(videoId);
   if (known !== undefined) return known;
   const track = usePlayer.getState().queue.find((entry) => entry.track.videoId === videoId)?.track;
@@ -30,7 +29,7 @@ function lyricsOf(videoId: string): readonly LyricLine[] | null {
     album: track.album?.name ?? null,
   }).then(
     (found) => {
-      if (found?.synced) lyrics.set(videoId, found.lines);
+      if (found?.synced) lyrics.set(videoId, found);
     },
     (error: unknown) => trackLog.w(`no lyrics for the mix: ${String(error)}`, videoId),
   );
@@ -38,15 +37,16 @@ function lyricsOf(videoId: string): readonly LyricLine[] | null {
 }
 
 /** Read once per answer: the loop asks every second. */
-const read = new WeakMap<TrackAnalysis, { lines: readonly LyricLine[] | null; offsetMs: number; spans: Span[] }>();
+const read = new WeakMap<TrackAnalysis, { words: LyricsResult | null; offsetMs: number; spans: Span[] }>();
 
 setSungSource((analysis) => {
   if (!usePreferences.getState().automixLyricSafe) return null;
-  const lines = lyricsOf(analysis.fileKey);
-  const { offsetMs } = useLyricsSettings.getState();
+  const words = lyricsOf(analysis.fileKey);
+  // Each song's own delay with it: the words are placed where the listener has put them.
+  const offsetMs = lyricsDelayMs(analysis.fileKey, words?.source);
   const known = read.get(analysis);
-  if (known && known.lines === lines && known.offsetMs === offsetMs) return known.spans;
-  const spans = sungSpans(analysis, lines, offsetMs);
-  read.set(analysis, { lines, offsetMs, spans });
+  if (known && known.words === words && known.offsetMs === offsetMs) return known.spans;
+  const spans = sungSpans(analysis, words?.lines ?? null, offsetMs);
+  read.set(analysis, { words, offsetMs, spans });
   return spans;
 });
