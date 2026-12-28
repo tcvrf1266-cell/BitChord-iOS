@@ -115,6 +115,8 @@ final class PlaylistsVerifyTests: XCTestCase {
     /// In Italian, the longer labels.
     func testPickingSeveralSongsOfAnAlbum() {
         continueAfterFailure = false
+        // A minute, unless asked: the launch alone can take that on GitHub's machines.
+        executionTimeAllowance = 900
         let app = launchForVerify(["-app_language_override", "it", "-AppleLanguages", "(it)", "-AppleLocale", "it_IT",
                                    "-collectionsDemo", "-browseOpen", "search:pino+daniele"])
         func element(_ identifier: String) -> XCUIElement {
