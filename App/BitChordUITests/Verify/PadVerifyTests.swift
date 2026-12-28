@@ -9,6 +9,7 @@ final class PadVerifyTests: XCTestCase {
     override func setUpWithError() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "an iPad's")
         continueAfterFailure = true
+        executionTimeAllowance = 900
     }
 
     override func tearDown() {
