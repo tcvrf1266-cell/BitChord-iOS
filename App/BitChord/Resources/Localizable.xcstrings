@@ -31815,13 +31815,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Their songs and releases no longer come up on Home, in radio or in autoplay, also when they are a guest on someone else's song. Nothing is deleted: you still find them in search, on their page and in your playlists.\n\nThe choice reaches your other devices. To undo it, come back here or open Settings, Hidden songs and artists."
+            "value" : "Their songs and releases no longer come up on Home, in radio or in autoplay, also when they are a guest on someone else's song. Nothing is deleted: you still find them in search, on their page and in your playlists.\n\nThe choice reaches your other devices. To undo it, come back here or open Settings, Content Preferences, Hidden songs and artists."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I suoi brani e le sue uscite non compaiono più in Home, nella radio e nella riproduzione automatica, anche quando è ospite nel brano di un altro. Non viene cancellato nulla: lo trovi comunque nella ricerca, nella sua pagina e nelle tue playlist.\n\nLa scelta arriva agli altri tuoi dispositivi. Per annullarla torna qui oppure apri Impostazioni, Brani e artisti nascosti."
+            "value" : "I suoi brani e le sue uscite non compaiono più in Home, nella radio e nella riproduzione automatica, anche quando è ospite nel brano di un altro. Non viene cancellato nulla: lo trovi comunque nella ricerca, nella sua pagina e nelle tue playlist.\n\nLa scelta arriva agli altri tuoi dispositivi. Per annullarla torna qui oppure apri Impostazioni, Preferenze sui contenuti, Brani e artisti nascosti."
           }
         }
       }
@@ -119008,13 +119008,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your add-ons have reached their request limit, so they can’t look for a better copy of this song right now. Their status is in Settings, under Sources."
+            "value" : "Your add-ons have reached their request limit, so they can’t look for a better copy of this song right now. Their status is in Settings, Audio quality, Sources."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I tuoi add-on hanno raggiunto il limite di richieste, quindi per ora non possono cercare una copia migliore di questo brano. Trovi il loro stato in Impostazioni, alla voce Sorgenti."
+            "value" : "I tuoi add-on hanno raggiunto il limite di richieste, quindi per ora non possono cercare una copia migliore di questo brano. Trovi il loro stato in Impostazioni, Qualità audio, Sorgenti."
           }
         }
       }

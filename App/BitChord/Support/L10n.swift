@@ -2939,7 +2939,7 @@ enum L10n {
     static func addonLimitLine(_ a1: String) -> String { String(format: tr("addon_limit_line"), locale: LanguageBundle.locale, a1) }
     /// %1$s is at its limit until %2$s
     static func addonLimitLineUntil(_ a1: String, _ a2: String) -> String { String(format: tr("addon_limit_line_until"), locale: LanguageBundle.locale, a1, a2) }
-    /// Your add-ons have reached their request limit, so they can’t look for a better copy of this song right now. Their status is in Settings, under Sources.
+    /// Your add-ons have reached their request limit, so they can’t look for a better copy of this song right now. Their status is in Settings, Audio quality, Sources.
     static var addonLimitExplained: String { tr("addon_limit_explained") }
     /// %1$s has it in %2$s, but it doesn’t open
     static func addonFileRefusedLine(_ a1: String, _ a2: String) -> String { String(format: tr("addon_file_refused_line"), locale: LanguageBundle.locale, a1, a2) }
