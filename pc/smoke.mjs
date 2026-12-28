@@ -100,11 +100,11 @@ try {
   await wait(8000);
   const picked = await read(`(async () => {
     const next = () => new Promise((done) => setTimeout(done, 400));
-    const more = document.querySelector('main button[aria-label^="Altre opzioni per"]');
+    const more = document.querySelector('main button[aria-label^="Altre opzioni per"], main button[aria-label^="More options for"]');
     if (!more) return 'the playlist didn’t open';
     more.click();
     await next();
-    [...document.querySelectorAll('[role=menuitem]')].find((item) => item.innerText.trim() === 'Seleziona brani')?.click();
+    [...document.querySelectorAll('[role=menuitem]')].find((item) => /^(Seleziona brani|Select songs)$/.test(item.innerText.trim()))?.click();
     await next();
     [...document.querySelectorAll('main [role=checkbox]')].slice(0, 3).forEach((box) => box.click());
     await next();

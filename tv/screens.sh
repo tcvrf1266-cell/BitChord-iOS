@@ -54,13 +54,7 @@ done; echo "language: $(tr -d '\r' < "$out/language.txt" | tr '\n' ' ')"
 # Past the first set-up.
 shot benvenuto 10; down; down; shot benvenuto-giu; ok
 shot home 12
-down; down; down; key DPAD_RIGHT; shot home-album
-hold; shot menu-tenuto-premuto 2
-down; down; shot menu-giu; back; shot menu-chiuso; ok; shot album 7; down; shot album-giu; down; down; shot album-giu-2; back; shot album-indietro 2; part home
-
-# Several songs of an album picked from its menu, with the buttons beside them.
-fresh; down; down; down; key DPAD_RIGHT DPAD_CENTER; sleep 7; up; key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_LEFT; shot scelta-barra; ok; down; down; down; shot scelta-menu; ok; shot scelta-inizio 3
-ok; down; ok; shot scelta-due; key DPAD_RIGHT; shot scelta-pulsanti; up; ok; shot scelta-tutti; key DPAD_LEFT; shot scelta-ritorno; back; shot scelta-fine 2; part scelta
+down; down; down; shot home-giu; ok; shot tutti-gli-umori 5; down; down; shot tutti-gli-umori-giu; back; shot tutti-gli-umori-indietro 2; part home
 
 # Back leads from any page to Home, as on the phone, so every tab starts from a fresh Home.
 steps=
@@ -69,8 +63,14 @@ for t in esplora radio libreria cerca; do
   key $steps DPAD_CENTER; shot "$t" 6; up; shot "$t-su"; down; shot "$t-giu"; ok; shot "$t-ok" 5; back; shot "$t-indietro" 2
 done; part sezioni
 
-# A mood opened from the middle of the tiles: back finds that tile again.
-fresh; back; key DPAD_RIGHT DPAD_CENTER; sleep 5; up; down; key DPAD_RIGHT DPAD_RIGHT; shot umore-scelto; ok; shot umore 5; back; shot umore-indietro 3; part umore
+# A mood opened from the middle of the tiles, and a playlist from there: back finds each of them again.
+fresh; back; key DPAD_RIGHT DPAD_CENTER; sleep 5; up; down; key DPAD_RIGHT DPAD_RIGHT; shot umore-scelto; ok; shot umore 5
+hold; shot menu-tenuto-premuto 2; down; down; shot menu-giu; back; shot menu-chiuso
+ok; shot playlist 7; down; down; shot playlist-giu; up; up
+# Several of its songs picked from the page's menu, with the buttons beside them.
+up; up; key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; shot scelta-barra; ok; down; down; down; shot scelta-menu; ok; shot scelta-inizio 3
+ok; down; ok; shot scelta-due; key DPAD_RIGHT; shot scelta-pulsanti; up; ok; shot scelta-tutti; key DPAD_LEFT; shot scelta-ritorno; back; shot scelta-fine 2
+back; shot playlist-indietro 3; back; shot umore-indietro 3; part umore
 
 # AI playlists, from the card in the Library to the page of the keys.
 fresh; back; key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; sleep 5; up; shot libreria-inizio; down; down; shot libreria-playlist; key DPAD_RIGHT; shot libreria-ai; ok; shot ai 3; ok; shot ai-chiavi 3; ok; shot ai-chiave 2; down; down; shot ai-collega; back; back; shot ai-indietro 2; part ai
@@ -89,7 +89,7 @@ fresh; back; up; shot mini-lettore; ok; shot lettore 4; up; up; up; shot lettore
 # Settings: the main page, then each of its pages, opened from it and left again.
 fresh; up; shot profilo; ok; shot impostazioni 4; down; down; down; down
 for one in audio riproduzione download locale tema lettore copertine contenuti memoria dati lingua avanzate; do
-  down; ok; shot "impostazioni-$one" 2; [ $one != riproduzione ] || { for n in 1 2 3 4 5 6 7 8 9; do down; done; shot impostazioni-riproduzione-giu; }
+  down; ok; shot "impostazioni-$one" 2; [ $one != riproduzione ] || { for step in 1 2 3 4 5 6 7 8 9; do down; done; shot impostazioni-riproduzione-giu; }
   back; sleep 1
 done; shot impostazioni-indietro; part impostazioni
 
