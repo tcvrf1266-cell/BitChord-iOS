@@ -23668,10 +23668,10 @@ index 0000000..63a2896
 +    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
 new file mode 100644
-index 0000000..1d9521b
+index 0000000..6d2386b
 --- /dev/null
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
-@@ -0,0 +1,614 @@
+@@ -0,0 +1,615 @@
 +package com.music.bitchord.ui.remote
 +
 +import androidx.compose.foundation.ExperimentalFoundationApi
@@ -23866,18 +23866,19 @@ index 0000000..1d9521b
 +    val scope = rememberCoroutineScope()
 +    val slack = with(LocalDensity.current) { 40.dp.toPx() }
 +    val step = LocalWindowInfo.current.containerSize.height / 3f
-+    // One more group on the way down to the item, which has to remember too.
-+    val page = rememberList()
-+    return focusRequester(page).focusProperties {
++    val list = rememberList()
++    // On the list's own way out and not on a group around it: one more group is one more to lead back
++    // to the item, and two on the same node take each other's memory.
++    return focusProperties {
 +        onExit = {
-+            runCatching { page.saveFocusedChild() }
++            runCatching { list.saveFocusedChild() }
 +            val left = scroll.maxValue - scroll.value
 +            if (requestedFocusDirection == FocusDirection.Down && left > slack) {
 +                cancelFocusChange()
 +                scope.launch { scroll.animateScrollBy(step.coerceAtMost(left.toFloat())) }
 +            }
 +        }
-+    }.focusGroup().remoteList().verticalScroll(scroll)
++    }.focusRequester(list).focusRestorer().verticalScroll(scroll)
 +}
 +
 +/**
@@ -25072,7 +25073,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..9a33ecf 100644
+index f62b461..85c7222 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,10 +88,10 @@ android {
@@ -25084,8 +25085,8 @@ index f62b461..9a33ecf 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20023
-+        versionName = "2.0.23"
++        versionCode = 20024
++        versionName = "2.0.24"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
@@ -30342,10 +30343,10 @@ index 0000000..9efcbda
 +}
 diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
 new file mode 100644
-index 0000000..c7dc3b2
+index 0000000..3ea6f8d
 --- /dev/null
 +++ b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-@@ -0,0 +1,1112 @@
+@@ -0,0 +1,1126 @@
 +package com.music.bitchord.ui.remote
 +
 +import android.app.Application
@@ -30525,7 +30526,7 @@ index 0000000..c7dc3b2
 +        ShadowChoreographer.setPaused(false)
 +        wordsUnderTheLastButtonAreShown()
 +        everySettingHasItsPage(activity)
-+        closingAListGoesBackToItsRow(activity)
++        settingsGoesBackToTheRowItWasLeftOn(activity)
 +        turningAutomixOnStaysOnAutomix(activity)
 +        theQuizStartsOnSkipAndGoesByAnswers(activity)
 +        holdingOkOnASongStaysOnTheSong()
@@ -30840,11 +30841,10 @@ index 0000000..c7dc3b2
 +    }
 +
 +    /** Android gives the remote to the first thing on the screen when what had it goes away. */
-+    private fun closingAListGoesBackToItsRow(activity: ComponentActivity) {
++    private fun settingsGoesBackToTheRowItWasLeftOn(activity: ComponentActivity) {
 +        page = "home"
 +        settle(800)
-+        section = null
-+        page = "settings-pages"
++        page = "settings-home"
 +        settle(800)
 +        intoThePage()
 +        for (n in 1..30) if (texts(activity) != "App language") press(DOWN)
@@ -30856,6 +30856,17 @@ index 0000000..c7dc3b2
 +        settle(800)
 +        assertEquals(false, languages)
 +        assertEquals("App language", texts(activity))
++        for (row in listOf("Your data", "Audio quality")) {
++            for (n in 1..30) if (texts(activity) != row) press(UP)
++            assertEquals(row, texts(activity))
++            press(OK)
++            settle(2500)
++            assertEquals("settings-open", page)
++            assertEquals(true, RemoteControl.pageFocused)
++            page = "settings-home"
++            settle(2500)
++            assertEquals(row, texts(activity))
++        }
 +    }
 +
 +    /** Words under the last button, behind the bars: down shows them, and only then leaves. */
@@ -31129,7 +31140,11 @@ index 0000000..c7dc3b2
 +                            Box(Modifier.stop("only-button").clickable {}.fillMaxWidth().height(300.dp))
 +                            Spacer(Modifier.height(400.dp))
 +                        }
-+                        "settings-pages" -> RealSettings(section) { section = it }
++                        "settings-home" -> RealSettings(null) {
++                            section = it
++                            this@RemoteFocusTest.page = "settings-open"
++                        }
++                        "settings-open", "settings-pages" -> RealSettings(section) { section = it }
 +                        "playback" -> RealSettings(SettingsCategory.PLAYBACK)
 +                        "layout" -> TabLayoutScreen(UiState.Loading, PaddingValues(top = 80.dp, bottom = 200.dp))
 +                        "pins" -> HomeScreen(

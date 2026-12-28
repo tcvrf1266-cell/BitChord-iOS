@@ -10,6 +10,7 @@
 - Se un add-on trova un brano ma il suo file non si apre, l'app lo dice.
 - Le Impostazioni sono divise in pagine come sull'iPhone: qualità audio, riproduzione, download, tema, player, copertine e testi, dati e opzioni avanzate. La ricerca le guarda tutte.
 - Dopo una ricerca nelle Impostazioni, nella Cronologia o nella Libreria il telecomando va subito al primo risultato. La freccia giù mostra anche le scritte in fondo a una pagina.
+- 2.0.24: tornando indietro da una pagina delle Impostazioni, o chiudendo un riquadro, il telecomando resta sulla riga da cui era partito.
 
 BitChord per TV: Google TV, Android TV e Fire TV con Fire OS 7 o successivo. Si aggiorna da sola e non tocca l'app ufficiale, se c'è. Apre la stessa interfaccia del telefono, comandata con il telecomando.
 
