@@ -51,7 +51,8 @@ final class PadVerifyTests: XCTestCase {
         // Nothing is asked of the Home meanwhile: on GitHub's Macs reading it whole right after a
         // launch takes longer than XCTest waits.
         Thread.sleep(forTimeInterval: 20)
-        // The first key of a launch went missing in two runs of three; Esc does nothing here.
+        // While the app is still busy starting, a simulator can lose a Cmd key; none of sixteen went
+        // missing after that. Esc does nothing here.
         app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
         let field = app.textFields["search.field"]
         var presses = 0
@@ -106,23 +107,6 @@ final class PadVerifyTests: XCTestCase {
         app.typeKey("l", modifierFlags: .command)
         Thread.sleep(forTimeInterval: 5)
         capture(app, "9-player")
-    }
-
-    /// TEMPORARY: how often the app's own Cmd keys go missing with nothing to type in on screen.
-    @MainActor
-    func testCmdKeysGoMissing() {
-        let app = launchForVerify(Self.arguments)
-        Thread.sleep(forTimeInterval: 20)
-        var own = "", late = ""
-        for turn in 0..<16 {
-            let name = turn % 2 == 0 ? "Radio" : "Libreria"
-            app.typeKey(turn % 2 == 0 ? "3" : "4", modifierFlags: .command)
-            let tab = app.buttons.matching(NSPredicate(format: "label == %@ AND selected == true", name)).firstMatch
-            let arrived = tab.waitForExistence(timeout: 8)
-            own += arrived ? "." : "L"
-            if !arrived { late += tab.waitForExistence(timeout: 20) ? "late " : "never " }
-            XCTContext.runActivity(named: "KEYS Cmd+3/4 so far: \(own) \(late)") { _ in }
-        }
     }
 
     @MainActor
