@@ -52,15 +52,13 @@ enum AppMenu {
         /// what is being typed gets them before any menu does.
         var modifiers: UIKeyModifierFlags {
             #if !targetEnvironment(macCatalyst)
-            if UserDefaults.standard.string(forKey: "tryMenu") != "nokeys", [.playPause, .next, .previous].contains(self) { return [] }
+            if [.playPause, .next, .previous].contains(self) { return [] }
             #endif
             return .command
         }
     }
 
     static func build(_ builder: any UIMenuBuilder) {
-        let tryMenu = UserDefaults.standard.string(forKey: "tryMenu") // TEMPORARY
-        if tryMenu == "none" { return }
         #if targetEnvironment(macCatalyst)
         // The system's menus that have nothing to do here. Find would also answer the shortcut of
         // the app's own search, and hiding the toolbar would hide the tabs.
@@ -73,7 +71,7 @@ enum AppMenu {
         let unused: [UIMenu.Identifier] = [.format, .find]
         let sound: [Item] = []
         #endif
-        if tryMenu != "keepall" { for menu in unused { builder.remove(menu: menu) } }
+        for menu in unused { builder.remove(menu: menu) }
         let tabs = TabLayout.shared.visibleTabs.enumerated().map { index, tab in
             command(tab.title, "\(index + 1)", .command, "tab.\(tab.rawValue)")
         }

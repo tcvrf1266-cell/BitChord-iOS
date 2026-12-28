@@ -71,20 +71,22 @@ final class PadVerifyTests: XCTestCase {
         app.typeKey(XCUIKeyboardKey.rightArrow, modifierFlags: [])
         app.typeKey("e", modifierFlags: [])
         expect("ab dce", in: field, after: "the right arrow")
-        app.typeKey(XCUIKeyboardKey.delete, modifierFlags: [])
-        expect("ab dc", in: field, after: "the delete key")
+        // As text: a simulator ignores the key itself, whatever menu the app has.
         field.typeText(XCUIKeyboardKey.delete.rawValue)
-        expect("ab d", in: field, after: "a delete typed as text")
+        expect("ab dc", in: field, after: "the delete key")
         capture(app, "7-typed")
     }
 
     @MainActor
     func testWithAKeyboardWhilePlaying() {
         let app = launchForVerify(Self.arguments + ["-browseOpen", "search:pino+daniele+quando"])
+        let field = app.textFields["search.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 60), "the search did not open")
+        // Return runs the search and lets go of the field, which would keep the space bar.
+        field.tap()
+        field.typeText("\n")
         let row = app.descendants(matching: .any).matching(identifier: "songRow").firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 60), "no song found")
-        // The link leaves the cursor in the search field; Return runs the search and lets go of it.
-        app.textFields["search.field"].typeText("\n")
+        XCTAssertTrue(row.waitForExistence(timeout: 90), "no song found")
         let title = app.staticTexts["miniPlayer.title"]
         // YouTube seldom gives GitHub's Macs a song, so it may stay at the spinner: what counts is
         // whether the player wants to play.
@@ -104,25 +106,6 @@ final class PadVerifyTests: XCTestCase {
         app.typeKey("l", modifierFlags: .command)
         Thread.sleep(forTimeInterval: 5)
         capture(app, "9-player")
-    }
-
-    /// TEMPORARY: which part of the menu, if any, keeps the delete key from the text.
-    @MainActor
-    func testTheDeleteKey() {
-        for menu in ["none", "nokeys", "keepall", "full"] {
-            let app = launchForVerify(Self.arguments + ["-tryMenu", menu, "-browseOpen", "typing:abcd"])
-            let field = app.textFields["search.field"]
-            XCTAssertTrue(field.waitForExistence(timeout: 60), menu)
-            field.tap()
-            app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
-            app.typeKey("z", modifierFlags: [])
-            _ = waits(for: { (field.value as? String)?.hasSuffix("z") == true })
-            let before = field.value as? String ?? ""
-            app.typeKey(XCUIKeyboardKey.delete, modifierFlags: [])
-            _ = waits(for: { field.value as? String != before })
-            XCTContext.runActivity(named: "MENU \(menu): \(before) -> \(field.value ?? "")") { _ in }
-            app.terminate()
-        }
     }
 
     @MainActor
