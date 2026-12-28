@@ -108,32 +108,21 @@ final class PadVerifyTests: XCTestCase {
         capture(app, "9-player")
     }
 
-    /// TEMPORARY: how often a Cmd key goes missing, the app's own against the system's Select All.
+    /// TEMPORARY: how often the app's own Cmd keys go missing with nothing to type in on screen.
     @MainActor
     func testCmdKeysGoMissing() {
-        let app = launchForVerify(Self.arguments + ["-browseOpen", "recents"])
-        let field = app.textFields["search.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 60))
-        field.tap()
-        var system = "", own = ""
-        for turn in 0..<8 {
-            field.typeText("abc")
-            app.typeKey("a", modifierFlags: .command)
-            app.typeKey(turn % 2 == 0 ? "x" : "y", modifierFlags: [])
-            Thread.sleep(forTimeInterval: 1)
-            let value = field.value as? String ?? ""
-            system += value.count == 1 ? "." : "L"
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: value.count))
-        }
-        XCTContext.runActivity(named: "KEYS Cmd+A: \(system)") { _ in }
-        for turn in 0..<12 {
+        let app = launchForVerify(Self.arguments)
+        Thread.sleep(forTimeInterval: 20)
+        var own = "", late = ""
+        for turn in 0..<16 {
             let name = turn % 2 == 0 ? "Radio" : "Libreria"
             app.typeKey(turn % 2 == 0 ? "3" : "4", modifierFlags: .command)
             let tab = app.buttons.matching(NSPredicate(format: "label == %@ AND selected == true", name)).firstMatch
-            own += tab.waitForExistence(timeout: 8) ? "." : "L"
+            let arrived = tab.waitForExistence(timeout: 8)
+            own += arrived ? "." : "L"
+            if !arrived { late += tab.waitForExistence(timeout: 20) ? "late " : "never " }
+            XCTContext.runActivity(named: "KEYS Cmd+3/4 so far: \(own) \(late)") { _ in }
         }
-        XCTContext.runActivity(named: "KEYS Cmd+3/4: \(own)") { _ in }
-        capture(app, "keys")
     }
 
     @MainActor
