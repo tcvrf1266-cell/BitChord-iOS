@@ -44,10 +44,13 @@ final class PadVerifyTests: XCTestCase {
         capture(app, "6-landscape-library")
     }
 
+    /// Named to run second: on GitHub's Macs a simulator just started takes over half a minute to
+    /// answer what is on screen, and XCTest gives up on it.
     @MainActor
-    func testTheKeyboard() {
+    func testWithAKeyboard() {
         let app = launchForVerify(Self.arguments)
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        Thread.sleep(forTimeInterval: 10)
         let playlists = app.descendants(matching: .any).matching(identifier: "sidebar.playlist").firstMatch
         XCTAssertTrue(playlists.waitForExistence(timeout: 60), "the app has not drawn its pages")
         let field = app.textFields["search.field"]
