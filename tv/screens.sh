@@ -23,7 +23,12 @@ launch() { adb shell monkey -p "$id" -c android.intent.category.LEANBACK_LAUNCHE
 # Each part starts from Home with the app just opened, so one part can't lead the next astray. Google's
 # keyboard starts again too: closing an app that was typed in leaves it taking the arrows for itself.
 fresh() { [ -z "${ime:-}" ] || adb shell am force-stop "$ime"; adb shell am force-stop "$id"; launch; sleep 12; }
-part() { echo "$1: $(adb shell dumpsys window | grep -m1 mCurrentFocus | tr -d '\r')"; }
+# A part that ends outside the app lost its way: the pictures of it are worthless, and nothing is published.
+lost=0
+part() {
+  local front; front=$(adb shell dumpsys window | grep -m1 mCurrentFocus | tr -d '\r'); echo "$1: $front"
+  case $front in *"$id"*) ;; *) echo "::error::$1 ended outside the app"; lost=1 ;; esac
+}
 
 booted
 # Older images take the language as root; those that refuse root (Google TV) take it per app, below.
@@ -102,4 +107,4 @@ if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -lt 29 ]; then
 fi
 adb logcat -d > "$out/logcat.txt"
 grep -n 'FATAL EXCEPTION' -A 12 "$out/logcat.txt" | head -60
-exit 0
+exit $lost
