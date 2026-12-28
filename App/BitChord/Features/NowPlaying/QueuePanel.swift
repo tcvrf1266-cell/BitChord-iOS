@@ -122,12 +122,13 @@ struct QueuePanel: View {
                 }
             }
             if selecting {
-                QueueSelectionBar(
+                SongSelectionBar(
                     enabled: !selectedRows(in: selectable).isEmpty,
                     onPlaylist: { addSelectionToPlaylist(selectable) },
                     onRemove: { removeSelection(selectable) },
                     onDownload: { downloadSelection(selectable) }
                 )
+                .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .padding(.top, 4)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -481,48 +482,6 @@ struct QueueUndoNotice: View {
         .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
         .padding(.horizontal, 8)
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// What a selection can do (QueueSelectionBar): add to a playlist, take out of the queue, download.
-private struct QueueSelectionBar: View {
-    let enabled: Bool
-    let onPlaylist: () -> Void
-    let onRemove: () -> Void
-    let onDownload: () -> Void
-
-    var body: some View {
-        HStack(spacing: 0) {
-            item(symbol: AppSymbol.plus, label: L10n.queueAddToPlaylist, action: onPlaylist)
-            item(symbol: "trash", label: L10n.queueSelectionRemove, action: onRemove)
-            item(symbol: AppSymbol.download, label: L10n.queueDownload, action: onDownload)
-        }
-        // Capped so the three actions stay grouped on an iPad.
-        .frame(maxWidth: 520)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 4)
-        .padding(.vertical, 6)
-        .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    private func item(symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: symbol)
-                    .font(.title3)
-                Text(label)
-                    .font(.caption.weight(.medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.38)
     }
 }
 

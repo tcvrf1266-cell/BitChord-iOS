@@ -350,6 +350,9 @@ struct CollectionsSongRow: View {
     var downloadedTint: Color? = .accentColor
     var activeTint: Color = .accentColor
     var swipeToQueue = true
+    /// Whether the row is picked, while the page is selecting; nil otherwise. A row being picked has
+    /// no menu and no swipe: a tap anywhere on it picks it.
+    var selection: Bool?
     let onTap: () -> Void
     let onMore: () -> Void
 
@@ -359,6 +362,13 @@ struct CollectionsSongRow: View {
         let isCurrent = player.currentSong?.isSameTrackAs(song) == true
         let isPlaying = isCurrent && player.isPlaying
         HStack(spacing: 0) {
+            if let selection {
+                Image(systemName: selection ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(selection ? activeTint : subtitleColor)
+                    .frame(width: 24)
+                    .padding(.trailing, 12)
+            }
             leading(isCurrent: isCurrent, isPlaying: isPlaying)
             VStack(alignment: .leading, spacing: 2) {
                 ExplicitSongTitle(song: song, font: CollectionsType.title, color: isCurrent ? activeTint : titleColor)
@@ -382,18 +392,20 @@ struct CollectionsSongRow: View {
                     .foregroundStyle(subtitleColor)
                     .padding(.leading, 8)
             }
-            Button {
-                Haptics.shared.play(.tap)
-                onMore()
-            } label: {
-                Image(systemName: AppSymbol.more)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 36, height: 44)
-                    .contentShape(Rectangle())
+            if selection == nil {
+                Button {
+                    Haptics.shared.play(.tap)
+                    onMore()
+                } label: {
+                    Image(systemName: AppSymbol.more)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 36, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.more)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L10n.more)
         }
         .padding(.horizontal, CollectionsMetrics.gutter)
         .padding(.vertical, 4)
@@ -401,14 +413,16 @@ struct CollectionsSongRow: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
         .onLongPressGesture(minimumDuration: 0.4) {
+            guard selection == nil else { return onTap() }
             Haptics.shared.play(.tap)
             onMore()
         }
-        .modifier(SwipeToQueue(enabled: swipeToQueue, playNext: player.settings.swipeToPlayNext) {
+        .modifier(SwipeToQueue(enabled: swipeToQueue && selection == nil, playNext: player.settings.swipeToPlayNext) {
             player.queueFromSwipe(song)
         })
         .animation(.easeInOut(duration: 0.2), value: isCurrent)
         .modifier(SongRowAccessibility(song: song, isCurrent: isCurrent, onTap: onTap, onMore: onMore))
+        .accessibilityAddTraits(selection == true ? .isSelected : [])
         .accessibilityAction(named: Text(player.settings.swipeToPlayNext ? L10n.playNext : L10n.addToQueue)) {
             player.queueFromSwipe(song)
         }

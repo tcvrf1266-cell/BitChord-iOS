@@ -3087,4 +3087,8 @@ enum L10n {
     static var recentSearchesCleared: String { tr("recent_searches_cleared") }
     /// Find a song or artist
     static var findInHistory: String { tr("find_in_history") }
+    /// Select songs
+    static var selectSongs: String { tr("select_songs") }
+    /// Remove %1$@ from this playlist?
+    static func removeSelectionConfirm(_ a1: String) -> String { String(format: tr("remove_selection_confirm"), locale: LanguageBundle.locale, a1) }
 }

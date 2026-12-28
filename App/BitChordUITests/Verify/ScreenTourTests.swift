@@ -70,9 +70,7 @@ final class ScreenTourTests: XCTestCase {
             app.swipeUp()
             settle(1)
             capture(app, "22-song-menu-below")
-            app.swipeDown(velocity: .fast)
-            app.swipeDown(velocity: .fast)
-            settle(1)
+            pullDownSheet(app, "sheet.songActions")
         }
         for (filter, name) in [("ALBUMS", "23-album"), ("ARTISTS", "25-artist")] {
             let pill = element(app, "search.filter.\(filter)")
@@ -87,6 +85,17 @@ final class ScreenTourTests: XCTestCase {
             settle(1)
             capture(app, name + "-below")
             app.navigationBars.buttons.element(boundBy: 0).tap()
+            settle(1)
+        }
+    }
+
+    /// Closes a sheet by its grabber, however far it was pulled up: a swipe over its rows only
+    /// scrolls them.
+    private func pullDownSheet(_ app: XCUIApplication, _ identifier: String) {
+        let sheet = element(app, identifier)
+        for _ in 0..<3 where sheet.exists {
+            let top = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
+            top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
             settle(1)
         }
     }

@@ -110,4 +110,49 @@ final class PlaylistsVerifyTests: XCTestCase {
         XCTAssertTrue(meta.waitForExistence(timeout: 30), "the header shows no play time next to the track count")
         capture(app, "3-page-header-play-time")
     }
+
+    /// The page menu's "Select songs": two of an album's songs picked, and handed to the playlists.
+    /// In Italian, the longer labels.
+    func testPickingSeveralSongsOfAnAlbum() {
+        continueAfterFailure = false
+        // A minute, unless asked: the launch alone can take that on GitHub's machines.
+        executionTimeAllowance = 900
+        let app = launchForVerify(["-app_language_override", "it", "-AppleLanguages", "(it)", "-AppleLocale", "it_IT",
+                                   "-collectionsDemo", "-browseOpen", "search:pino+daniele"])
+        func element(_ identifier: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+        }
+        let albums = element("search.filter.ALBUMS")
+        XCTAssertTrue(albums.waitForExistence(timeout: 30), "no Albums filter")
+        albums.tap()
+        let album = element("browseRow")
+        XCTAssertTrue(album.waitForExistence(timeout: 30), "no album row 30 s after filtering")
+        album.tap()
+        let more = element("detail.more")
+        XCTAssertTrue(more.waitForExistence(timeout: 25), "the album page did not open")
+        XCTAssertTrue(element("songRow").waitForExistence(timeout: 30), "the album has no songs")
+        more.tap()
+        let select = element("browseActions.select")
+        XCTAssertTrue(select.waitForExistence(timeout: 10), "the menu has no Select songs")
+        capture(app, "1-album-menu")
+        select.tap()
+        let close = element("selection.close")
+        XCTAssertTrue(close.waitForExistence(timeout: 10), "the page is not selecting")
+        XCTAssertFalse(element("selection.playlist").isEnabled, "nothing picked: the button is off")
+        app.swipeUp()
+        Thread.sleep(forTimeInterval: 1)
+        capture(app, "2-nothing-picked")
+
+        // Not the first ones on screen, which may lie under the bar.
+        let rows = app.descendants(matching: .any).matching(identifier: "songRow").allElementsBoundByIndex.filter(\.isHittable).dropFirst(2).prefix(2)
+        XCTAssertEqual(rows.count, 2)
+        rows.forEach { $0.tap() }
+        XCTAssertTrue(rows.allSatisfy(\.isSelected), "a tap did not pick the row")
+        capture(app, "3-two-picked")
+        element("selection.playlist").tap()
+        XCTAssertTrue(element("sheet.playlistPicker").waitForExistence(timeout: 20), "the playlists did not open")
+        XCTAssertTrue(element("picker.playlist").waitForExistence(timeout: 20), "no playlist to choose")
+        capture(app, "4-playlists")
+        XCTAssertFalse(close.exists, "the page is still selecting")
+    }
 }

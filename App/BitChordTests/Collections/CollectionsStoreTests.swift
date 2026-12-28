@@ -33,6 +33,46 @@ final class AlbumPlaylistPageTests: XCTestCase {
         XCTAssertEqual(harness.player.playingFromSource?.id, CollectionsFixtures.albumId)
     }
 
+    /// "Select songs" in the page's menu: a tap picks a row instead of playing it, and the picked
+    /// ones download in the album's order, with the album's name.
+    func testPickedSongsOfAnAlbumAreDownloadedTogether() async throws {
+        await enableAccessibilityTree()
+        let service = FakeCollectionsService()
+        service.songPages[CollectionsFixtures.albumId] = CollectionsFixtures.albumPage
+        let (model, store, _) = makeCollectionsTestModel(self, service: service)
+        var batches: [[Song]] = []
+        store.enqueueDownloads = { songs, _ in batches.append(songs) }
+        let harness = PlayerHarness(test: self)
+        let host = await host(AlbumPlaylistScreen(browseId: CollectionsFixtures.albumId, seed: nil), model: model,
+                              player: harness.player, inScene: true, settle: 0.8)
+        store.selectionRequest = CollectionsFixtures.albumId
+        await waitUntil("the selection panel is up") { host.view.renderedLabels.contains(L10n.queueSelectAll) }
+        XCTAssertNil(store.selectionRequest)
+        for title in ["Digital Love", "One More Time"] {
+            let row = try XCTUnwrap(host.view.element(labelContaining: title), "\(title) is not on screen: \(host.view.renderedLabels)")
+            XCTAssertTrue(row.accessibilityActivate())
+        }
+        await waitUntil("two are picked") { host.view.renderedLabels.contains(L10n.queueSelectedCount(2)) }
+        XCTAssertNil(harness.player.currentSong, "a picked row plays nothing")
+        let download = await host.view.control(identifier: "selection.download", label: L10n.queueDownload)
+        XCTAssertTrue(try XCTUnwrap(download).accessibilityActivate())
+        XCTAssertEqual(batches.map { $0.map(\.videoId) }, [["v1", "v3"]])
+        XCTAssertEqual(batches.first?.first?.albumName, "Discovery")
+        await waitUntil("the selection is over") { !host.view.renderedLabels.contains(L10n.queueSelectAll) }
+    }
+
+    /// A playlist that holds a song twice: each entry is picked on its own.
+    func testASelectionTellsTwoEntriesOfTheSameSongApart() {
+        let first = CollectionsFixtures.song("p1", "Zebra", setVideoId: "s1")
+        let second = CollectionsFixtures.song("p1", "Zebra", setVideoId: "s2")
+        var selection = SongSelection()
+        selection.toggle(second)
+        XCTAssertEqual(selection.songs(in: [first, second]).map(\.setVideoId), ["s2"])
+        selection.toggle(second)
+        XCTAssertTrue(selection.songs(in: [first, second]).isEmpty)
+        XCTAssertEqual(SongSelection([first, second]).songs(in: [first]).count, 1, "a row that is gone is not acted on")
+    }
+
     /// The page is drawn from what the card knew, then filled in from the header: an album's
     /// header subtitle (with its year) replaces the card's, the description is kept for About.
     func testAnOpenedAlbumTakesItsHeaderAndDescription() async {
@@ -590,6 +630,18 @@ final class PlaylistManagementTests: XCTestCase {
         XCTAssertNil(store.library.value?.shelves.first { $0.title == "Playlists" }, "an emptied shelf goes; the create tile stays")
         XCTAssertNil(store.page(CollectionsFixtures.playlistId))
         XCTAssertEqual(closed, [CollectionsFixtures.playlistId])
+    }
+
+    /// Several picked songs go in one request, and only the entries YouTube can tell apart.
+    func testRemovingSeveralSongsIsOneRequest() async {
+        let (store, service) = makeCollectionsStore()
+        let songs = CollectionsFixtures.playlistSongs + [CollectionsFixtures.song("p4", "No entry id")]
+        service.songPages[CollectionsFixtures.playlistId] = .init(songs: songs, continuation: nil, owned: true)
+        await store.openPage(CollectionsFixtures.playlistId, seed: nil, type: .playlist)
+        await store.removeFromPlaylist(CollectionsFixtures.playlistId, songs: [songs[0], songs[2], songs[3]])
+        XCTAssertEqual(service.removed.map(\.entries), [[PlaylistEntryRef(setVideoId: "s1", videoId: "p1"),
+                                                         PlaylistEntryRef(setVideoId: "s3", videoId: "p3")]])
+        XCTAssertEqual(store.page(CollectionsFixtures.playlistId)?.songs.value?.map(\.videoId), ["p2", "p4"])
     }
 
     /// A refused removal or deletion says so and leaves the song and the playlist where they are.
