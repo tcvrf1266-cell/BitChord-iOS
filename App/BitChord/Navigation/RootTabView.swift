@@ -19,6 +19,7 @@ struct RootTabView: View {
     /// Settings → Playlists beside the pages (iPad).
     @AppStorage(PlaylistSidebar.settingKey) private var sidebarWanted = true
     @State private var hasRoomForSidebar = false
+    private var showsSidebar: Bool { sidebarWanted && hasRoomForSidebar }
 
     var body: some View {
         @Bindable var router = router
@@ -79,7 +80,7 @@ struct RootTabView: View {
         #else
         if UIDevice.current.userInterfaceIdiom == .pad {
             HStack(spacing: 0) {
-                if sidebarWanted, hasRoomForSidebar { PlaylistSidebar() }
+                if showsSidebar { PlaylistSidebar() }
                 tabView(tabs)
             }
             .onGeometryChange(for: Bool.self) { PlaylistSidebar.fits($0.size.width) } action: { hasRoomForSidebar = $0 }
@@ -95,7 +96,7 @@ struct RootTabView: View {
     private func tabView(_ tabs: [AppTab]) -> some View {
         TabView(selection: tabSelection) {
             ForEach(tabs) { tab in
-                TabStack(tab: tab)
+                TabStack(tab: tab, isBesideSidebar: showsSidebar)
                     .tabItem { Label(tab.title, systemImage: tab.symbol) }
                     .tag(tab)
             }
@@ -162,6 +163,8 @@ struct RootTabView: View {
 /// player and the queue notice inset above the tab bar so every page scrolls clear of them.
 struct TabStack: View {
     let tab: AppTab
+    /// The playlists are at its left (iPad).
+    var isBesideSidebar = false
     @Environment(AppRouter.self) private var router
     /// Where the window ends and where the accessory starts, in global coordinates, so pages can
     /// end just above the mini player instead of guessing its height.
@@ -173,6 +176,7 @@ struct TabStack: View {
     var body: some View {
         NavigationStack(path: pathBinding) {
             root
+                .background { LargeTitleInset(inset: isBesideSidebar ? AppTheme.gutter : 0) }
                 .appTopBar(TopBarPlacement(tab: tab, route: nil, path: router.path(for: tab)))
                 .clearsBottomAccessory(accessoryHeight)
                 .navigationDestination(for: AppRoute.self) { route in

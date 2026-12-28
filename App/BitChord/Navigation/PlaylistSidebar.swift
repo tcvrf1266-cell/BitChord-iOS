@@ -1,6 +1,7 @@
 import BitChordCore
 import InnerTube
 import SwiftUI
+import UIKit
 
 /// The playlists beside every page on an iPad: the ones the Library shows, in the same order and
 /// with the same menu when held. Settings → Theme & colours puts it away.
@@ -137,5 +138,38 @@ struct PlaylistSidebar: View {
         guard !SpotifyPlaylistsFeed.isSpotify(item.browseId), let browse = item.asBrowseItem() else { return }
         Haptics.shared.play(.tap)
         model.router.present(.browseActions(browse))
+    }
+}
+
+/// Moves the large titles of a navigation stack in from the sidebar's edge. The system gives a bar
+/// its side margins only where it touches the window's, so beside the sidebar a title sat against
+/// the line between the two.
+struct LargeTitleInset: UIViewControllerRepresentable {
+    let inset: CGFloat
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) { controller.inset = inset }
+
+    final class Controller: UIViewController {
+        var inset: CGFloat = 0 {
+            didSet { if inset != oldValue { apply() } }
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            apply()
+        }
+
+        private func apply() {
+            guard let bar = navigationController?.navigationBar else { return }
+            guard inset > 0 else {
+                if bar.largeTitleTextAttributes != nil { bar.largeTitleTextAttributes = nil }
+                return
+            }
+            let style = NSMutableParagraphStyle()
+            style.firstLineHeadIndent = inset
+            style.lineBreakMode = .byTruncatingTail
+            bar.largeTitleTextAttributes = [.paragraphStyle: style]
+        }
     }
 }

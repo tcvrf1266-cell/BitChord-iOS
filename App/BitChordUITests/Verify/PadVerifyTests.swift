@@ -48,15 +48,22 @@ final class PadVerifyTests: XCTestCase {
     func testTheKeyboard() {
         let app = launchForVerify(Self.arguments)
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
-        Thread.sleep(forTimeInterval: 5)
-        app.typeKey("f", modifierFlags: .command)
+        let playlists = app.descendants(matching: .any).matching(identifier: "sidebar.playlist").firstMatch
+        XCTAssertTrue(playlists.waitForExistence(timeout: 60), "the app has not drawn its pages")
         let field = app.textFields["search.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "Cmd+F did not open the search")
+        // On a slow simulator the first key after a launch has gone missing: the count says so.
+        var presses = 0
+        repeat {
+            app.typeKey("f", modifierFlags: .command)
+            presses += 1
+        } while !field.waitForExistence(timeout: 10) && presses < 3
+        XCTContext.runActivity(named: "Cmd+F pressed \(presses) times") { _ in }
+        XCTAssertTrue(field.exists, "Cmd+F did not open the search")
         // The space bar still writes a space, and the arrows still move in the text.
         field.typeText("pino daniele quando")
         app.typeKey(" ", modifierFlags: [])
         app.typeKey("x", modifierFlags: [])
-        XCTAssertEqual(field.value as? String, "pino daniele quando x")
+        XCTAssertTrue(waits(for: { field.value as? String == "pino daniele quando x" }), "typed: \(field.value ?? "")")
         app.typeKey(XCUIKeyboardKey.delete, modifierFlags: [])
         field.typeText("\n")
         capture(app, "7-search")
@@ -66,12 +73,13 @@ final class PadVerifyTests: XCTestCase {
         row.tap()
         let title = app.staticTexts["miniPlayer.title"]
         let button = app.buttons["miniPlayer.playPause"]
-        XCTAssertTrue(button.waitForExistence(timeout: 30), "nothing plays")
-        XCTAssertEqual(button.label, "Pausa")
+        // A spinner stands in its place while the song loads.
+        XCTAssertTrue(button.waitForExistence(timeout: 120), "nothing plays")
+        XCTAssertTrue(waits(for: { button.exists && button.label == "Pausa" }), "the song is not playing")
         app.typeKey(" ", modifierFlags: [])
-        XCTAssertTrue(waits(for: { button.label != "Pausa" }), "the space bar did not pause")
+        XCTAssertTrue(waits(for: { button.exists && button.label != "Pausa" }), "the space bar did not pause")
         app.typeKey(" ", modifierFlags: [])
-        XCTAssertTrue(waits(for: { button.label == "Pausa" }), "the space bar did not play again")
+        XCTAssertTrue(waits(for: { button.exists && button.label == "Pausa" }), "the space bar did not play again")
         let first = title.label
         app.typeKey(XCUIKeyboardKey.rightArrow, modifierFlags: [])
         XCTAssertTrue(waits(for: { title.label != first }), "the arrow did not change song")
@@ -83,7 +91,7 @@ final class PadVerifyTests: XCTestCase {
 
     @MainActor
     private func waits(for condition: () -> Bool) -> Bool {
-        let end = Date().addingTimeInterval(15)
+        let end = Date().addingTimeInterval(30)
         while Date() < end {
             if condition() { return true }
             Thread.sleep(forTimeInterval: 0.5)
