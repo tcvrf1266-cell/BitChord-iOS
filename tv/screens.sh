@@ -65,11 +65,10 @@ done; part sezioni
 
 # A mood opened from the middle of the tiles, and a playlist from there: back finds each of them again.
 fresh; back; key DPAD_RIGHT DPAD_CENTER; sleep 5; up; down; key DPAD_RIGHT DPAD_RIGHT; shot umore-scelto; ok; shot umore 5
-hold; shot menu-tenuto-premuto 2; down; down; shot menu-giu; back; shot menu-chiuso
 ok; shot playlist 7; down; down; shot playlist-giu; up; up
 # Several of its songs picked from the page's menu, with the buttons beside them.
 up; up; key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; shot scelta-barra; ok; down; down; down; shot scelta-menu; ok; shot scelta-inizio 3
-ok; down; ok; shot scelta-due; key DPAD_RIGHT; shot scelta-pulsanti; up; ok; shot scelta-tutti; key DPAD_LEFT; shot scelta-ritorno; back; shot scelta-fine 2
+ok; down; ok; shot scelta-due; key DPAD_RIGHT; shot scelta-pulsanti; up; ok; shot scelta-tutti; key DPAD_LEFT; shot scelta-ritorno; down; back; shot scelta-fine 2
 back; shot playlist-indietro 3; back; shot umore-indietro 3; part umore
 
 # AI playlists, from the card in the Library to the page of the keys.

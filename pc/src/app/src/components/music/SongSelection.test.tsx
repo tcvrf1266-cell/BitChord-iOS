@@ -124,6 +124,13 @@ it('picks with a click anywhere on the row, without playing it or following its 
   expect(bar()!.textContent).toContain('0 selected');
 });
 
+it('counts two clicks that come before the page is drawn again', () => {
+  show([song('a'), song('b')]);
+  start();
+  act(() => ['a', 'b'].forEach((id) => box(id)!.dispatchEvent(new MouseEvent('click', { bubbles: true }))));
+  expect(bar()!.textContent).toContain('2 selected');
+});
+
 it('takes a run of songs with Shift, and Select all leaves out what cannot be played', () => {
   show([song('a'), song('b'), song('c', undefined, 'missing'), song('d'), song('e')]);
   start();

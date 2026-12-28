@@ -16869,10 +16869,10 @@ index 0000000..89e96e8
 +}
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SongPicking.kt b/app/src/main/java/com/music/bitchord/ui/screens/SongPicking.kt
 new file mode 100644
-index 0000000..520e059
+index 0000000..f7e3e7a
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SongPicking.kt
-@@ -0,0 +1,218 @@
+@@ -0,0 +1,223 @@
 +package com.music.bitchord.ui.screens
 +
 +import androidx.activity.compose.BackHandler
@@ -16909,6 +16909,7 @@ index 0000000..520e059
 +import androidx.compose.ui.focus.FocusRequester
 +import androidx.compose.ui.focus.focusRequester
 +import androidx.compose.ui.focus.focusRestorer
++import androidx.compose.ui.focus.onFocusChanged
 +import androidx.compose.ui.graphics.Color
 +import androidx.compose.ui.graphics.vector.ImageVector
 +import androidx.compose.ui.res.stringResource
@@ -16964,9 +16965,12 @@ index 0000000..520e059
 +    /** What is picked, in the page's order. A song the search hides is not acted on. */
 +    fun picked(songs: List<Song>) = songs.filter { it.canBePicked && has(it) }
 +
-+    /** The buttons go away with the focus on one of them: the rows take it first. */
++    /** The remote is on the buttons beside the rows. */
++    internal var besideRows = false
++
++    /** The buttons go away: with the focus on one of them, the rows take it first. */
 +    fun stop() {
-+        if (RemoteControl.active) runCatching { list.requestFocus() }
++        if (besideRows) runCatching { list.requestFocus() }
 +        active = false
 +        busy = false
 +        keys = emptySet()
@@ -17040,6 +17044,7 @@ index 0000000..520e059
 +    Column(
 +        modifier = modifier
 +            .remoteBeside(state.list)
++            .onFocusChanged { state.besideRows = it.hasFocus }
 +            // Entered from a row far down, the nearest button would be the last one, Cancel.
 +            .focusRestorer(add)
 +            .focusGroup()
@@ -30791,10 +30796,10 @@ index 0000000..9efcbda
 +}
 diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
 new file mode 100644
-index 0000000..27c429f
+index 0000000..e171b22
 --- /dev/null
 +++ b/tv/src/test/java/com/music/bitchord/ui/remote/RemoteFocusTest.kt
-@@ -0,0 +1,1204 @@
+@@ -0,0 +1,1212 @@
 +package com.music.bitchord.ui.remote
 +
 +import android.app.Application
@@ -31231,6 +31236,14 @@ index 0000000..27c429f
 +        settle(1000)
 +        assertEquals(false, picking.active)
 +        assertEquals("one", texts(activity))
++
++        picking.start()
++        settle(2000)
++        press(DOWN)
++        press(KeyEvent.KEYCODE_BACK)
++        settle(1000)
++        assertEquals(false, picking.active)
++        assertEquals("two", texts(activity))
 +    }
 +
 +    private fun theLibraryLeadsToTheAiCard(activity: ComponentActivity) {

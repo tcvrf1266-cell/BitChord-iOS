@@ -38,16 +38,19 @@ export function useSongSelection(rows: Track[]) {
         toggle: (track, range) => {
           if (!pickable(track)) return;
           const key = keyOf(track);
-          const next = new Set(keys);
           const from = range ? rows.findIndex((row) => keyOf(row) === last.current) : -1;
-          if (from >= 0) {
-            const to = rows.findIndex((row) => keyOf(row) === key);
-            for (const row of rows.slice(Math.min(from, to), Math.max(from, to) + 1)) if (pickable(row)) next.add(keyOf(row));
-          } else if (!next.delete(key)) {
-            next.add(key);
-          }
           last.current = key;
-          setKeys(next);
+          // From what is picked by then, not by the last drawing: two quick clicks both count.
+          setKeys((picked) => {
+            const next = new Set(picked);
+            if (from >= 0) {
+              const to = rows.findIndex((row) => keyOf(row) === key);
+              for (const row of rows.slice(Math.min(from, to), Math.max(from, to) + 1)) if (pickable(row)) next.add(keyOf(row));
+            } else if (!next.delete(key)) {
+              next.add(key);
+            }
+            return next;
+          });
         },
       },
     [keys, rows],
