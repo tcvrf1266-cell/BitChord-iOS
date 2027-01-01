@@ -1,5 +1,10 @@
 **Novità**
 
+- I FLAC arrivano più spesso: alcuni add-on dichiarano la durata del video musicale al posto di quella del brano, e la copia giusta veniva scartata. Ora conta la durata vera del file. Un add-on che lo permette riceve direttamente il brano, senza ricerca, e si consumano meno richieste al giorno.
+- Il primo brano ha la connessione tutta per sé: le altre preparazioni aspettano che abbia abbastanza musica pronta.
+- Il lettore dice "Questa TV" quando suona la TV: con alcuni modelli diceva "Cuffie con cavo".
+- La preparazione dei video usa molta meno memoria.
+- La playlist privata in cui l'iPhone tiene le impostazioni non compare più tra le tue.
 - In un album o in una playlist si scelgono più brani insieme (menu della pagina, "Seleziona brani"): si aggiungono a una playlist, si scaricano o si tolgono dalla tua. I pulsanti sono a destra dei brani.
 - I testi rispettano la versione che ascolti: remix, acustica e dal vivo non prendono più quelli del brano normale.
 - Il ritardo dei testi si può regolare per un solo brano, oltre che per tutti, e segue il brano su ogni dispositivo.

@@ -6868,7 +6868,7 @@ index e8a180a..1687dee 100644
          _recent.value = value
          prefs.edit().putString(KEY_HISTORY, json.encodeToString(serializer, value)).apply()
 diff --git a/app/src/main/java/com/music/bitchord/data/sources/AddonSource.kt b/app/src/main/java/com/music/bitchord/data/sources/AddonSource.kt
-index 9120dea..6e12f15 100644
+index 9120dea..58d6ed4 100644
 --- a/app/src/main/java/com/music/bitchord/data/sources/AddonSource.kt
 +++ b/app/src/main/java/com/music/bitchord/data/sources/AddonSource.kt
 @@ -4,9 +4,11 @@ import com.music.bitchord.data.TrackLog
@@ -6883,7 +6883,42 @@ index 9120dea..6e12f15 100644
  import com.music.bitchord.data.sources.addon.AddonManifest
  import com.music.bitchord.data.sources.addon.AddonNotFound
  import com.music.bitchord.data.sources.addon.AddonStream
-@@ -350,7 +352,7 @@ class AddonSource(
+@@ -318,8 +320,25 @@ class AddonSource(
+      * addon thinks best.
+      */
+     suspend fun stream(trackId: String, request: StreamRequest, stereoOnly: Boolean): SourceStream? =
++        lookUp(trackId, request, stereoOnly) {}
++
++    override suspend fun streamDirectly(trackId: String, request: StreamRequest): DirectAnswer {
++        var unreachable = false
++        val stream = lookUp(trackId, request, stereoOnly = false) { unreachable = true }
++        return stream?.let(DirectAnswer::Found) ?: if (unreachable) DirectAnswer.Unreachable else DirectAnswer.NotHeld
++    }
++
++    private suspend fun lookUp(
++        trackId: String,
++        request: StreamRequest,
++        stereoOnly: Boolean,
++        onUnreachable: () -> Unit,
++    ): SourceStream? =
+         withContext(Dispatchers.IO) {
+-            if (!admitted("a stream")) return@withContext null
++            if (!admitted("a stream")) {
++                onUnreachable()
++                return@withContext null
++            }
+             val tier = request.tier
+             val result = client.stream(trackId, tier, stereoOnly)
+             val answer = result.getOrNull()
+@@ -332,6 +351,7 @@ class AddonSource(
+                 val failure = result.exceptionOrNull()
+                 if (failure !is AddonNotFound) {
+                     TrackLog.w(TAG, "${config.displayName}: stream failed for $trackId — ${failure?.message}")
++                    onUnreachable()
+                 }
+                 return@withContext fromRow(trackId, tier)
+             }
+@@ -350,7 +370,7 @@ class AddonSource(
                  return@withContext fromRow(trackId, tier)
              }
  
@@ -6892,7 +6927,7 @@ index 9120dea..6e12f15 100644
                  if (stereoOnly && stream?.format?.isDolbyAtmos == true) {
                      TrackLog.w(
                          TAG,
-@@ -361,6 +363,26 @@ class AddonSource(
+@@ -361,6 +381,26 @@ class AddonSource(
              }
          }
  
@@ -6919,7 +6954,7 @@ index 9120dea..6e12f15 100644
      /**
       * The stream the search row carried, when the `/stream` call had nothing.
       *
-@@ -494,6 +516,20 @@ class AddonSource(
+@@ -494,6 +534,20 @@ class AddonSource(
                  if (maxKbps <= ModuleSource.LOW_CEILING_KBPS) AddonClient.TIER_LOW else AddonClient.TIER_HIGH
          }
  
@@ -6940,11 +6975,117 @@ index 9120dea..6e12f15 100644
      /** Dropped along with the source it belongs to — see [SourceRegistry.publish]. */
      fun release() {
          rows.clear()
+diff --git a/app/src/main/java/com/music/bitchord/data/sources/DirectLookups.kt b/app/src/main/java/com/music/bitchord/data/sources/DirectLookups.kt
+new file mode 100644
+index 0000000..591c8f1
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/data/sources/DirectLookups.kt
+@@ -0,0 +1,75 @@
++package com.music.bitchord.data.sources
++
++import android.content.SharedPreferences
++import com.music.bitchord.data.TrackLog
++import java.util.concurrent.ConcurrentHashMap
++
++/**
++ * Which addons file their catalogue under YouTube's ids, so a YouTube track
++ * can be asked for by its own id with no search in between — the iPhone's
++ * DirectLookups.swift.
++ *
++ * Muzo does. A search there costs part of the day's quota, and its rows can
++ * state the length of the *music video* instead of the song's: the right file
++ * was found, and refused for a length it does not have. The id names the
++ * recording itself, so neither happens.
++ *
++ * Nothing is assumed of an addon: a search whose winning row's id is the
++ * YouTube id that was asked about marks it. If asking by id then comes back
++ * empty while a search finds that same id, the addon evidently needs the
++ * search first, and is left to it for [REFUSAL_MS].
++ */
++internal object DirectLookups {
++
++    /** By addon, with no address in it: [KEYED], or when it refused. */
++    private val states = ConcurrentHashMap<String, Long>()
++
++    @Volatile
++    private var prefs: SharedPreferences? = null
++
++    internal var now: () -> Long = System::currentTimeMillis
++
++    fun init(store: SharedPreferences) {
++        prefs = store
++        store.all.forEach { (id, state) -> if (state is Long) states[id] = state }
++    }
++
++    /** Whether the addon [configId] is worth asking by YouTube id before searching. */
++    fun asksDirectly(configId: String): Boolean = states[configId] == KEYED
++
++    /** A search found a row filed under the very YouTube id it was for. */
++    fun noteKeyed(configId: String, name: String) {
++        val state = states[configId]
++        if (state == KEYED || (state != null && now() - state < REFUSAL_MS)) return
++        set(configId, KEYED)
++        TrackLog.d(TAG, "$name files its songs under YouTube's ids; asking it by id from now on, without a search")
++    }
++
++    /** Asked by id it had nothing, and a search found that same id. */
++    fun noteRefused(configId: String, name: String) {
++        set(configId, now())
++        TrackLog.w(TAG, "$name gave nothing by id but found the same id by search; searching first again")
++    }
++
++    internal fun forgetAll() = states.clear()
++
++    private fun set(configId: String, state: Long) {
++        states[configId] = state
++        prefs?.edit()?.putLong(configId, state)?.apply()
++    }
++
++    private const val TAG = "DirectLookups"
++    private const val KEYED = -1L
++    private const val REFUSAL_MS = 7L * 24 * 60 * 60 * 1000
++}
++
++/** What an addon asked by a YouTube id came back with — see [MusicSource.streamDirectly]. */
++sealed interface DirectAnswer {
++    data class Found(val stream: SourceStream) : DirectAnswer
++
++    /** It answered, and has nothing under that id: searching may still find it. */
++    data object NotHeld : DirectAnswer
++
++    /** It couldn't be reached: a search goes to the same server and would fail the same way, slowly. */
++    data object Unreachable : DirectAnswer
++}
+diff --git a/app/src/main/java/com/music/bitchord/data/sources/MusicSource.kt b/app/src/main/java/com/music/bitchord/data/sources/MusicSource.kt
+index c026f2a..ea7336a 100644
+--- a/app/src/main/java/com/music/bitchord/data/sources/MusicSource.kt
++++ b/app/src/main/java/com/music/bitchord/data/sources/MusicSource.kt
+@@ -159,4 +159,12 @@ interface MusicSource {
+      *   [SourceResolver] move to the next source without logging a failure.
+      */
+     suspend fun stream(trackId: String, request: StreamRequest): SourceStream?
++
++    /**
++     * [stream] for an id this source was never handed by its own search — a
++     * YouTube id, see [DirectLookups] — telling a miss from a server that
++     * couldn't be reached.
++     */
++    suspend fun streamDirectly(trackId: String, request: StreamRequest): DirectAnswer =
++        stream(trackId, request)?.let(DirectAnswer::Found) ?: DirectAnswer.NotHeld
+ }
 diff --git a/app/src/main/java/com/music/bitchord/data/sources/SourceRegistry.kt b/app/src/main/java/com/music/bitchord/data/sources/SourceRegistry.kt
-index b66579b..0fa89fe 100644
+index b66579b..0720cc3 100644
 --- a/app/src/main/java/com/music/bitchord/data/sources/SourceRegistry.kt
 +++ b/app/src/main/java/com/music/bitchord/data/sources/SourceRegistry.kt
-@@ -232,7 +232,10 @@ object SourceRegistry {
+@@ -154,6 +154,7 @@ object SourceRegistry {
+     private var instances: Map<String, MusicSource> = emptyMap()
+ 
+     fun init(context: Context) {
++        DirectLookups.init(context.getSharedPreferences("bitchord_direct_lookups", Context.MODE_PRIVATE))
+         // Same repair and degradation as AuthStore; see EncryptedPrefs.
+         prefs = EncryptedPrefs.open(context, "bitchord_sources", "bitchord_sources_plain")
+ 
+@@ -232,7 +233,10 @@ object SourceRegistry {
       * stream is budgeted further by [activeForPlayback]; downloads deliberately
       * apply no connection-quality ceiling — see [SourceResolver.forDownload].
       */
@@ -6956,7 +7097,7 @@ index b66579b..0fa89fe 100644
          val unverified = AddonAuth.standingRefusal() != null
          return enabledConfigs(configs.value)
              // Not in the walk at all while it would be refused anyway: an addon
-@@ -247,6 +250,116 @@ object SourceRegistry {
+@@ -247,6 +251,116 @@ object SourceRegistry {
              .mapNotNull { instances[it.id] }
      }
  
@@ -7073,7 +7214,7 @@ index b66579b..0fa89fe 100644
      /**
       * [active], minus the addons whose manifest said `allowDownloads: 0`. A
       * download walks this instead, so the next source in line serves it.
-@@ -340,9 +453,20 @@ object SourceRegistry {
+@@ -340,9 +454,20 @@ object SourceRegistry {
          publish(configs.value.map { if (it.id == configId) it.copy(bitchordAuth = false) else it })
      }
  
@@ -7097,7 +7238,7 @@ index b66579b..0fa89fe 100644
  
      /**
       * [active], minus the sources the ceiling on the connection in hand does
-@@ -368,15 +492,23 @@ object SourceRegistry {
+@@ -368,15 +493,23 @@ object SourceRegistry {
       *
       * Null or unknown is a yes: a stream that names no source is YouTube's own,
       * and YouTube is permitted on every rung.
@@ -7122,7 +7263,7 @@ index b66579b..0fa89fe 100644
      fun instance(configId: String): MusicSource? = instances[configId]
  
      fun config(configId: String): SourceConfig? = configs.value.firstOrNull { it.id == configId }
-@@ -449,6 +581,22 @@ object SourceRegistry {
+@@ -449,6 +582,22 @@ object SourceRegistry {
          publish(configs.value.map { if (it.id == configId) it.copy(enabled = enabled) else it })
      }
  
@@ -7145,7 +7286,7 @@ index b66579b..0fa89fe 100644
      /**
       * Puts the addons in [orderedIds], which is the order they will be asked in.
       *
-@@ -476,6 +624,21 @@ object SourceRegistry {
+@@ -476,6 +625,21 @@ object SourceRegistry {
          publish(reordered + configs.value.filterNot { it.kind.isUserAdded })
      }
  
@@ -7167,7 +7308,7 @@ index b66579b..0fa89fe 100644
      private fun publish(next: List<SourceConfig>, persist: Boolean = true) {
          configs.value = next
          val proxyRoutes = next
-@@ -667,6 +830,7 @@ object SourceRegistry {
+@@ -667,6 +831,7 @@ object SourceRegistry {
      private val BUILT_IN_KINDS = listOf(SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
  
      private const val KEY_SOURCES = "sources"
@@ -7176,7 +7317,7 @@ index b66579b..0fa89fe 100644
      private const val KEY_JIOSAAVN_OPT_IN_V1 = "jiosaavn_opt_in_v1"
      private const val PREFIX = "src:"
 diff --git a/app/src/main/java/com/music/bitchord/data/sources/SourceResolver.kt b/app/src/main/java/com/music/bitchord/data/sources/SourceResolver.kt
-index ab329ef..1bd6011 100644
+index ab329ef..bc95e46 100644
 --- a/app/src/main/java/com/music/bitchord/data/sources/SourceResolver.kt
 +++ b/app/src/main/java/com/music/bitchord/data/sources/SourceResolver.kt
 @@ -49,8 +49,8 @@ object SourceResolver {
@@ -7190,7 +7331,15 @@ index ab329ef..1bd6011 100644
       */
      fun requestForNow(): StreamRequest {
          val ceiling = AppSettings.effectiveAudioQuality
-@@ -207,7 +207,8 @@ object SourceResolver {
+@@ -187,6 +187,7 @@ object SourceResolver {
+         album = uri.getQueryParameter("l"),
+         isExplicit = uri.getQueryParameter("e")?.let { it == "1" },
+         isVideo = uri.getQueryParameter("m") == "1",
++        youTubeId = uri.getQueryParameter("v")?.let(TrackMatcher::youTubeIdOf),
+     )
+ 
+     /**
+@@ -207,7 +208,8 @@ object SourceResolver {
          // reopen disabled JioSaavn/addon tracks already sitting in the queue.
          // Resolve the pin only from the enabled list so Off means off for both
          // newly matched tracks and source-backed rows queued earlier.
@@ -7200,7 +7349,7 @@ index ab329ef..1bd6011 100644
  
          // The upgrade path: with lossless asked for and the pinned source
          // unable to serve it, anything ranked above it that can is worth
-@@ -217,7 +218,7 @@ object SourceResolver {
+@@ -217,7 +219,7 @@ object SourceResolver {
          // A row picked by hand is not up for substitution — see [MIX_PARAM].
          val picked = pickedMix != null && pinned is AddonSource
          if (!picked && request is StreamRequest.Lossless && pinned?.kind?.canServeLossless != true) {
@@ -7209,7 +7358,7 @@ index ab329ef..1bd6011 100644
                  if (!source.kind.canServeLossless) continue
                  val upgraded = matchAndStream(source, target, request) ?: continue
                  // Only a genuinely lossless answer is an upgrade. A source that
-@@ -253,7 +254,7 @@ object SourceResolver {
+@@ -253,7 +255,7 @@ object SourceResolver {
          // Opus is a lesser copy of a different upload, and the listener chose
          // this addon's precisely to not be hearing it — see [MIX_PARAM].
          val fallbacks = active.filterNot {
@@ -7218,7 +7367,7 @@ index ab329ef..1bd6011 100644
          }
          val (fallbackSource, stream) = bestAcross(fallbacks, target, request) ?: return null
          TrackLog.d(TAG, "fallback: '${target.title}' served by ${fallbackSource.displayName}")
-@@ -291,8 +292,9 @@ object SourceResolver {
+@@ -291,8 +293,9 @@ object SourceResolver {
          val active = SourceRegistry.activeForPlayback()
          val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
          val request = requestForNow()
@@ -7230,7 +7379,7 @@ index ab329ef..1bd6011 100644
          // Says what was found, not what the caller will do with it. This
          // line used to read "substituted" unconditionally, including for
          // streams the caller went on to refuse — which made a log of a
-@@ -442,6 +444,7 @@ object SourceResolver {
+@@ -442,6 +445,7 @@ object SourceResolver {
          if (target.title.isBlank() || target.isVideo) return@coroutineScope null
          val addons = directAddons()
          if (addons.isEmpty()) return@coroutineScope null
@@ -7238,7 +7387,7 @@ index ab329ef..1bd6011 100644
          // Never allowed to fail: a child of this scope that throws takes the
          // addon search down with it, and a missing runtime is not worth that.
          val length = lengthOf?.takeIf { target.durationSec == null }?.let { fetch ->
-@@ -459,7 +462,7 @@ object SourceResolver {
+@@ -459,7 +463,7 @@ object SourceResolver {
              bestAcross(
                  addons,
                  target,
@@ -7247,7 +7396,7 @@ index ab329ef..1bd6011 100644
                  // Strict whenever a runtime is known, by the time the rows are
                  // filtered — see [matchAndStream]'s `lengthLater`.
                  strictLength = true,
-@@ -467,7 +470,7 @@ object SourceResolver {
+@@ -467,7 +471,7 @@ object SourceResolver {
                  driftSec = upgradeSlackSec(),
                  lengthLater = length?.let { pending -> { pending.await() } },
                  checkFileLength = true,
@@ -7256,7 +7405,7 @@ index ab329ef..1bd6011 100644
          } finally {
              length?.cancel()
          }
-@@ -536,7 +539,10 @@ object SourceResolver {
+@@ -536,7 +540,10 @@ object SourceResolver {
          val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
          val quick = rankedAbove(youtube.configId, active).filter { it.kind.worthPrefetching }
          if (quick.isEmpty()) return null
@@ -7268,7 +7417,7 @@ index ab329ef..1bd6011 100644
          TrackLog.d(
              TAG,
              "warmed: '${target.title}' from ${source.displayName} at ${stream.format.summary}",
-@@ -600,7 +606,9 @@ object SourceResolver {
+@@ -600,7 +607,9 @@ object SourceResolver {
          playing: StreamFormat? = null,
          servedBy: String? = null,
      ): SourceStream? {
@@ -7279,7 +7428,7 @@ index ab329ef..1bd6011 100644
          val request = requestForNow()
          val active = SourceRegistry.activeForPlayback()
          val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
-@@ -641,7 +649,7 @@ object SourceResolver {
+@@ -641,7 +650,7 @@ object SourceResolver {
              requireSharedArtist = true,
              driftSec = upgradeSlackSec(),
          ) { candidate, stream ->
@@ -7288,7 +7437,7 @@ index ab329ef..1bd6011 100644
                  // Named rather than skipped silently. This is the one refusal
                  // in the upgrade path that discards a stream already found,
                  // matched and length-checked, and a silent skip reads in the log
-@@ -1003,6 +1011,24 @@ object SourceResolver {
+@@ -1003,6 +1012,24 @@ object SourceResolver {
       */
      fun upgradeSlackSec(): Int = AppSettings.upgradeLengthSlackSeconds.value
  
@@ -7313,7 +7462,7 @@ index ab329ef..1bd6011 100644
      /**
       * Whether anything outranks YouTube right now — i.e. whether a YouTube
       * track is worth offering around before it is resolved.
-@@ -1176,6 +1202,8 @@ object SourceResolver {
+@@ -1176,6 +1203,8 @@ object SourceResolver {
       * answer is what made a source look like it was missing half of what it
       * had. A source that *throws* still gets no second chance: that is its
       * server having a problem, and asking it again differently won't fix it.
@@ -7322,7 +7471,7 @@ index ab329ef..1bd6011 100644
       *
       * @param waitForAll holds a multi-backend search open for every backend
       *   instead of answering from whichever of them are quick — affordable only
-@@ -1198,7 +1226,7 @@ object SourceResolver {
+@@ -1198,7 +1227,7 @@ object SourceResolver {
       *   accepting it — see [cutShort]. Only for a caller with no audition
       *   behind it.
       */
@@ -7331,11 +7480,10 @@ index ab329ef..1bd6011 100644
          source: MusicSource,
          target: TrackMatcher.Target,
          request: StreamRequest,
-@@ -1208,6 +1236,30 @@ object SourceResolver {
-         driftSec: Int = UPGRADE_DRIFT_SEC,
+@@ -1209,6 +1238,59 @@ object SourceResolver {
          lengthLater: (suspend () -> Int?)? = null,
          checkFileLength: Boolean = false,
-+    ): SourceStream? {
+     ): SourceStream? {
 +        var asking = source
 +        val asked = HashSet<String>()
 +        while (true) {
@@ -7359,33 +7507,130 @@ index ab329ef..1bd6011 100644
 +        driftSec: Int,
 +        lengthLater: (suspend () -> Int?)?,
 +        checkFileLength: Boolean,
-     ): SourceStream? {
++    ): SourceStream? {
++        // By the YouTube id first, where the addon is known to file its songs
++        // that way: no search spent, and no row whose length can be wrong. Not
++        // for a music video, whose id names the video and not the song.
++        val youTubeId = target.youTubeId?.takeIf { source.kind == SourceKind.ADDON && !target.isVideo }
++        var nothingById = false
++        if (youTubeId != null && DirectLookups.asksDirectly(source.configId)) {
++            when (val answer = attempt(source) { source.streamDirectly(youTubeId, request) } ?: DirectAnswer.Unreachable) {
++                is DirectAnswer.Found -> {
++                    val held = driftSec.takeIf { strictLength } ?: upgradeSlackSec().takeIf { checkFileLength }
++                    fittingDirectly(source, answer.stream, youTubeId, target, request, held)?.let { return it }
++                }
++                DirectAnswer.NotHeld -> {
++                    nothingById = true
++                    noteRefusedCopy(source, youTubeId, target)
++                    TrackLog.d(TAG, "${source.displayName} has nothing under $youTubeId asked directly; searching for '${target.title}'")
++                }
++                DirectAnswer.Unreachable -> {
++                    TrackLog.d(TAG, "${source.displayName} couldn't be reached for '${target.title}'; not searching it either")
++                    return null
++                }
++            }
++        }
++        // A row filed under the very id that was asked about: see [DirectLookups].
++        val learn = { trackId: String ->
++            if (trackId == youTubeId) {
++                if (nothingById) DirectLookups.noteRefused(source.configId, source.displayName)
++                else DirectLookups.noteKeyed(source.configId, source.displayName)
++            }
++        }
          var matchOn = target
          for (query in TrackMatcher.queries(target)) {
-@@ -1267,6 +1319,7 @@ object SourceResolver {
+             val candidates = attempt(source) {
+@@ -1267,6 +1349,7 @@ object SourceResolver {
              // song; a runtime that agrees this closely is one recording, and
              // nothing else is worth cutting a listener's audio for — or filing
              // on their device under the name of the track they asked for.
-+            var unmeasured = emptyList<Song>()
++            var unproven = emptyList<Song>()
              if (strict) {
                  val (sameLength, otherLength) = matches.partition {
                      TrackMatcher.withinSeconds(it, matchOn, driftSec)
-@@ -1283,6 +1336,14 @@ object SourceResolver {
+@@ -1283,6 +1366,21 @@ object SourceResolver {
                      )
                  }
                  matches = sameLength
-+                // An addon that names the song and not its length: the file itself can say it.
-+                if (sameLength.isEmpty()) {
-+                    unmeasured = otherLength.filter { TrackMatcher.secondsOf(it.durationText) == null }.take(MEASURED_ROWS)
++                // An addon that names the song and not its length, or a wrong
++                // one (Muzo's rows can carry the music video's): the file
++                // itself can say it. One row that stated another length at
++                // most, since each costs a request of the day's.
++                if (sameLength.isEmpty() && source.kind == SourceKind.ADDON) {
++                    val (silent, stating) = otherLength.partition { TrackMatcher.secondsOf(it.durationText) == null }
++                    unproven = (silent + stating.take(1)).take(MEASURED_ROWS).filter { row ->
++                        val known = fileSeconds[row.videoId]
++                        known == null || sameRecordingAs(known, matchOn.durationSec, driftSec)
++                    }
 +                }
 +            }
-+            if (unmeasured.isNotEmpty()) {
-+                streamBest(source, unmeasured, matchOn, request, measuredWithinSec = driftSec)?.let { return it }
++            if (unproven.isNotEmpty()) {
++                streamBest(source, unproven, matchOn, request, measuredWithinSec = driftSec, onServed = learn)?.let { return it }
 +                continue
              }
              if (matches.isEmpty()) continue
              return streamBest(
-@@ -1399,6 +1460,13 @@ object SourceResolver {
+@@ -1297,11 +1395,59 @@ object SourceResolver {
+                 // Only the patient lookups can afford to open more than one row.
+                 compareRows = waitForAll,
+                 checkFileLength = checkFileLength,
++                onServed = learn,
+             )
+         }
+         return null
+     }
+ 
++    /**
++     * [stream], which an addon gave for the YouTube id [youTubeId] itself, or
++     * null when it isn't what was asked for after all.
++     *
++     * The id names the recording, so the matcher's tests have nothing to add.
++     * Only the file's own length is checked, where a FLAC's header says it and
++     * [withinSec] is the bar. A lossy copy where lossless was asked is still
++     * taken, as a floor: the search almost never finds better than the id did.
++     */
++    private suspend fun fittingDirectly(
++        source: MusicSource,
++        stream: SourceStream,
++        youTubeId: String,
++        target: TrackMatcher.Target,
++        request: StreamRequest,
++        withinSec: Int?,
++    ): SourceStream? {
++        val lasts = if (withinSec == null) null else StreamLengthProbe.flacSecondsOf(stream)
++        if (lasts != null && withinSec != null && target.durationSec != null && !sameRecordingAs(lasts, target.durationSec, withinSec)) {
++            TrackLog.d(
++                TAG,
++                "${source.displayName}'s file under $youTubeId lasts ${lasts}s, not ${target.durationSec}s; " +
++                    "searching for '${target.title}'",
++            )
++            return null
++        }
++        val served = stream.format
++        val below = request is StreamRequest.Lossless && served.isLossless != true && !served.isDolbyAtmos && !served.statesNothingLossy
++        TrackLog.d(
++            TAG,
++            "${source.displayName} asked directly for '${target.title}' ($youTubeId), no search → ${served.summary}" +
++                if (below) " (below request)" else "",
++        )
++        return stream.copy(
++            durationSec = lasts ?: target.durationSec,
++            sourceConfigId = source.configId,
++            belowRequest = below,
++        )
++    }
++
++    /** What the files measured so far said they last, by row: a song is asked about again at every play. */
++    private val fileSeconds = java.util.concurrent.ConcurrentHashMap<String, Int>()
++
++    private fun noteRefusedCopy(source: MusicSource, trackId: String, target: TrackMatcher.Target) {
++        (source as? AddonSource)?.refusedCopy(trackId)?.let { refusedCopies[songKey(target)] = source.displayName to it }
++    }
++
+     /**
+      * Opens the best of [matches] that can actually serve [request].
+      *
+@@ -1399,6 +1545,13 @@ object SourceResolver {
       *   hint only where the catalogue gave one — the stream's own format is
       *   the only place the bit depth and rate are certain.
       */
@@ -7399,33 +7644,37 @@ index ab329ef..1bd6011 100644
      private suspend fun streamBest(
          source: MusicSource,
          matches: List<Song>,
-@@ -1407,6 +1475,8 @@ object SourceResolver {
+@@ -1407,6 +1560,10 @@ object SourceResolver {
          sameLengthSec: Int = SAME_RECORDING_SEC,
          compareRows: Boolean = false,
          checkFileLength: Boolean = false,
-+        /** For rows that state no length: only a file that says it lasts as long as [target], give or take this. */
++        /** For rows that state no length, or another one: only a file that says it lasts as long as [target], give or take this. */
 +        measuredWithinSec: Int? = null,
++        /** Told the source's own id of each row whose stream opened. */
++        onServed: (String) -> Unit = {},
      ): SourceStream? {
          val wantsLossless = request is StreamRequest.Lossless
          val ordered = preferred(matches, target, wantsLossless, sameLengthSec)
-@@ -1419,12 +1489,25 @@ object SourceResolver {
+@@ -1419,12 +1576,27 @@ object SourceResolver {
                  if (best.format.isDolbyAtmos || match.sourceQuality != ModuleSource.LOSSLESS) break
              }
              val trackId = SourceRegistry.parseTrackKey(match.videoId)?.second ?: match.videoId
 -            val opened = attempt(source) { source.stream(trackId, request) } ?: continue
 +            val opened = attempt(source) { source.stream(trackId, request) }
 +            if (opened == null) {
-+                (source as? AddonSource)?.refusedCopy(trackId)?.let { refusedCopies[songKey(target)] = source.displayName to it }
++                noteRefusedCopy(source, trackId, target)
 +                continue
 +            }
++            onServed(trackId)
              // The row this URL came from knows how long the recording is; the
              // URL itself doesn't. Carried along so a caller swapping this into
              // a track already playing can check it — see [SourceStream.durationSec].
 +            val measured = if (measuredWithinSec == null) null else StreamLengthProbe.flacSecondsOf(opened)
++            if (measured != null) fileSeconds[match.videoId] = measured
 +            if (measuredWithinSec != null && !sameRecordingAs(measured, target.durationSec, measuredWithinSec)) {
 +                TrackLog.d(
 +                    TAG,
-+                    "${source.displayName}: '${match.title}' states no length and its file " +
++                    "${source.displayName}: '${match.title}' states ${match.durationText ?: "no length"} and its file " +
 +                        (measured?.let { "lasts ${it}s, not ${target.durationSec}s" } ?: "doesn't say it (${opened.format.summary})"),
 +                )
 +                continue
@@ -7436,11 +7685,11 @@ index ab329ef..1bd6011 100644
                  sourceConfigId = source.configId,
              )
              // Dropped outright, not kept as a floor: a clip is not a lesser
-@@ -1590,6 +1673,9 @@ object SourceResolver {
+@@ -1590,6 +1762,9 @@ object SourceResolver {
       */
      private const val STREAM_ATTEMPTS = 3
  
-+    /** Rows with no stated length whose files are opened to read it: the best two, a request each. */
++    /** Rows with no stated length, or another one, whose files are opened to read it: a request each. */
 +    private const val MEASURED_ROWS = 2
 +
      /**
@@ -8586,7 +8835,7 @@ index 2b02f12..11e9ca1 100644
      }
  }
 diff --git a/app/src/main/java/com/music/bitchord/playback/AudioRouting.kt b/app/src/main/java/com/music/bitchord/playback/AudioRouting.kt
-index edaa209..26b30b4 100644
+index edaa209..4259cd1 100644
 --- a/app/src/main/java/com/music/bitchord/playback/AudioRouting.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/AudioRouting.kt
 @@ -2,6 +2,7 @@ package com.music.bitchord.playback
@@ -8606,7 +8855,7 @@ index edaa209..26b30b4 100644
          return infos
              .mapNotNull { info -> kindOf(info.type)?.let { info to it } }
              .map { (info, kind) ->
-@@ -137,17 +138,41 @@ object AudioRouting {
+@@ -137,15 +138,44 @@ object AudioRouting {
       * Which device the audio is actually reaching.
       *
       * The chosen one when it is still connected. Otherwise Android's own order
@@ -8621,20 +8870,29 @@ index edaa209..26b30b4 100644
 +     * One thing the list cannot tell: whether a television with a soundbar
 +     * attached is playing through it or through its own speakers, which is a
 +     * choice made in the television's settings. [systemRoute] answers that
-+     * where Android can, and is asked only between those two.
++     * where Android can, and is asked only between those.
       */
 -    fun activeOf(infos: Array<AudioDeviceInfo>, chosenId: Int?): AudioDeviceInfo? {
 +    fun activeOf(infos: Array<AudioDeviceInfo>, chosenId: Int?, systemRoute: Set<Int> = emptySet()): AudioDeviceInfo? {
          chosenId?.let { id -> infos.firstOrNull { it.id == id } }?.let { return it }
 -        return systemDefault(infos)
-+        val expected = systemDefault(infos)
-+        if (expected != null && staysPlugged(expected.type)) {
-+            infos.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER && it.type in systemRoute }
-+                ?.let { return it }
-+        }
-+        return expected
-     }
- 
++        val type = activeType(infos.map { it.type }, systemRoute)
++        return infos.firstOrNull { it.type == type }
++    }
++
++    /** [activeOf] by type alone: which of the connected [types] the music comes out of. */
++    internal fun activeType(types: List<Int>, systemRoute: Set<Int>): Int? {
++        fun first(kind: Kind) = types.firstOrNull { kindOf(it) == kind }
++        (first(Kind.BLUETOOTH) ?: first(Kind.WIRED) ?: first(Kind.USB))?.let { return it }
++        val speaker = types.firstOrNull { it == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
++        val hdmi = first(Kind.HDMI)
++        // An optical socket is listed with nothing in it: on a television it
++        // means something only where Android itself says the music goes there.
++        val optical = first(Kind.OTHER)
++        return listOfNotNull(hdmi, optical, speaker).singleOrNull { it in systemRoute }
++            ?: hdmi ?: speaker ?: optical
++    }
++
 +    /** The types of the sinks Android itself would play music through now; empty where it doesn't say (before Android 13). */
 +    fun systemRoute(manager: AudioManager): Set<Int> {
 +        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return emptySet()
@@ -8644,25 +8902,34 @@ index edaa209..26b30b4 100644
 +            .build()
 +        return runCatching { manager.getAudioDevicesForAttributes(music).mapTo(mutableSetOf()) { it.type } }
 +            .getOrDefault(emptySet())
-+    }
-+
-+    /** A soundbar's or an amplifier's cable, plugged in whether or not the sound goes there. */
-+    private fun staysPlugged(type: Int): Boolean =
-+        kindOf(type) == Kind.HDMI || type == AudioDeviceInfo.TYPE_LINE_DIGITAL
-+
+     }
+ 
      /**
-      * Which of several entries for one device to offer, lowest first.
-      *
-@@ -178,6 +203,8 @@ object AudioRouting {
-         AudioDeviceInfo.TYPE_WIRED_HEADSET,
+@@ -160,13 +190,6 @@ object AudioRouting {
+         else -> 2
+     }
+ 
+-    private fun systemDefault(infos: Array<AudioDeviceInfo>): AudioDeviceInfo? =
+-        infos.firstOrNull { kindOf(it.type) == Kind.BLUETOOTH }
+-            ?: infos.firstOrNull { kindOf(it.type) == Kind.WIRED }
+-            ?: infos.firstOrNull { kindOf(it.type) == Kind.USB }
+-            ?: infos.firstOrNull { kindOf(it.type) == Kind.HDMI }
+-            ?: infos.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+-
+     /**
+      * Null for the sinks that are not somewhere music is listened to — the
+      * telephony earpiece, a remote submix, the virtual sink a screen recorder
+@@ -179,6 +202,9 @@ object AudioRouting {
          AudioDeviceInfo.TYPE_LINE_ANALOG,
          AudioDeviceInfo.TYPE_AUX_LINE,
-+        // A television's optical socket.
-+        AudioDeviceInfo.TYPE_LINE_DIGITAL,
          -> Kind.WIRED
++        // A television's optical socket. Counted among the headphones, it made
++        // the Fire TV, which lists it with nothing in it, say "Wired headphones".
++        AudioDeviceInfo.TYPE_LINE_DIGITAL -> Kind.OTHER
          AudioDeviceInfo.TYPE_USB_DEVICE,
          AudioDeviceInfo.TYPE_USB_HEADSET,
-@@ -197,6 +224,9 @@ object AudioRouting {
+         AudioDeviceInfo.TYPE_USB_ACCESSORY,
+@@ -197,6 +223,9 @@ object AudioRouting {
          -> Kind.BLUETOOTH
          AudioDeviceInfo.TYPE_HDMI,
          AudioDeviceInfo.TYPE_HDMI_ARC,
@@ -8672,6 +8939,15 @@ index edaa209..26b30b4 100644
          -> Kind.HDMI
          else -> null
      }
+@@ -299,7 +328,7 @@ object AudioRouting {
+      * — so only the outputs that carry their own name keep it.
+      */
+     private fun nameOf(info: AudioDeviceInfo, kind: Kind): String = when (kind) {
+-        Kind.PHONE, Kind.WIRED -> ""
++        Kind.PHONE, Kind.WIRED, Kind.OTHER -> ""
+         else -> info.productName?.toString()?.trim().orEmpty()
+     }
+ }
 diff --git a/app/src/main/java/com/music/bitchord/playback/AutomixWords.kt b/app/src/main/java/com/music/bitchord/playback/AutomixWords.kt
 new file mode 100644
 index 0000000..73453ca
@@ -9059,7 +9335,7 @@ index 6644d74..9dd85e8 100644
      val currentUri = localConfiguration?.uri ?: return null
      if (currentUri.authority != "source") return null
 diff --git a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
-index d052ae3..cdec9ac 100644
+index d052ae3..eb4e785 100644
 --- a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
 @@ -15,6 +15,7 @@ import android.widget.Toast
@@ -9291,7 +9567,36 @@ index d052ae3..cdec9ac 100644
  
          reportProgress()
          watchDirectWindow()
-@@ -3391,12 +3431,14 @@ class PlaybackService : MediaLibraryService() {
+@@ -2634,6 +2674,19 @@ class PlaybackService : MediaLibraryService() {
+         }
+     }
+ 
++    /**
++     * Whether the song playing has too little in hand to share the connection:
++     * the analyzer's own copy of it, several megabytes, waits until it has. It
++     * left in the same second as a lossless song's first bytes, and on the Fire
++     * TV that song took 4.7 s from its decoder to its first sound, then ran dry
++     * two seconds in. Asked on every tick, so the wait ends by itself.
++     */
++    private fun songNeedsTheLine(): Boolean {
++        val playing = player ?: return false
++        if (!playing.playWhenReady || playing.playbackState == Player.STATE_IDLE) return false
++        return needsTheLine(playing.totalBufferedDuration, playing.bufferedPosition, playing.duration)
++    }
++
+     private fun createCrossfadeController() = CrossfadeController(
+             scope,
+             active = { requireNotNull(player) },
+@@ -2641,7 +2694,7 @@ class PlaybackService : MediaLibraryService() {
+             onHandoff = ::adoptPlayer,
+             analysisFor = { item -> trackAnalyzer.analysisFor(item.mediaId) },
+             requestAnalysis = { item, durationMs ->
+-                item.localConfiguration?.uri?.let { uri ->
++                item.localConfiguration?.uri?.takeUnless { songNeedsTheLine() }?.let { uri ->
+                     trackAnalyzer.request(item.mediaId, uri, durationMs / 1000.0)
+                 }
+             },
+@@ -3391,12 +3444,14 @@ class PlaybackService : MediaLibraryService() {
          audioFormatFor = incoming.currentMediaItem?.mediaId
      }
  
@@ -9307,7 +9612,7 @@ index d052ae3..cdec9ac 100644
  
          player = incoming
          spare = outgoing
-@@ -3407,6 +3449,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -3407,6 +3462,8 @@ class PlaybackService : MediaLibraryService() {
  
          incoming.addListener(playbackListener)
          incoming.addAnalyticsListener(formatListener)
@@ -9316,7 +9621,7 @@ index d052ae3..cdec9ac 100644
          adoptFormatOf(incoming)
  
          switchSessionPlayer(incoming, requireNotNull(crossfade))
-@@ -3422,6 +3466,12 @@ class PlaybackService : MediaLibraryService() {
+@@ -3422,6 +3479,12 @@ class PlaybackService : MediaLibraryService() {
          swappingMediaId = null
          refreshCustomLayouts()
  
@@ -9329,7 +9634,7 @@ index d052ae3..cdec9ac 100644
          onTrackBecameCurrent(
              incoming.currentMediaItem,
              previousEnded = false,
-@@ -3435,7 +3485,19 @@ class PlaybackService : MediaLibraryService() {
+@@ -3435,7 +3498,19 @@ class PlaybackService : MediaLibraryService() {
          val activePlayer = player ?: return
          val index = activePlayer.currentMediaItemIndex
          if (index !in 0 until activePlayer.mediaItemCount) return
@@ -9350,7 +9655,7 @@ index d052ae3..cdec9ac 100644
          if (!song.hasYouTubeOriginal() ||
              song.localUri != null ||
              OriginalVersion.isPinned(song.videoId)
-@@ -4640,12 +4702,12 @@ class PlaybackService : MediaLibraryService() {
+@@ -4640,12 +4715,12 @@ class PlaybackService : MediaLibraryService() {
       * handed back in queue order for the one caller that intends to put them
       * in again.
       */
@@ -9365,7 +9670,7 @@ index d052ae3..cdec9ac 100644
              dropped += item
              exoPlayer.removeMediaItem(index)
          }
-@@ -4737,9 +4799,10 @@ class PlaybackService : MediaLibraryService() {
+@@ -4737,9 +4812,10 @@ class PlaybackService : MediaLibraryService() {
          filter: TransitionFilterProcessor,
          loudness: LoudnessProcessor,
          karaoke: KaraokeProcessor,
@@ -9377,7 +9682,7 @@ index d052ae3..cdec9ac 100644
          .setMediaSourceFactory(requireNotNull(mediaSourceFactory))
          .setLoadControl(farBufferingLoadControl())
          .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
-@@ -4769,6 +4832,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -4769,6 +4845,7 @@ class PlaybackService : MediaLibraryService() {
  
          outgoing.removeListener(playbackListener)
          outgoing.removeAnalyticsListener(formatListener)
@@ -9385,7 +9690,7 @@ index d052ae3..cdec9ac 100644
          // The fields move before the listeners are attached, so anything the
          // first callback reads already describes the new arrangement.
          player = incoming
-@@ -4778,6 +4842,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -4778,6 +4855,8 @@ class PlaybackService : MediaLibraryService() {
          spareFilter = heldFilter
          incoming.addListener(playbackListener)
          incoming.addAnalyticsListener(formatListener)
@@ -9394,7 +9699,7 @@ index d052ae3..cdec9ac 100644
          adoptFormatOf(incoming)
  
          switchSessionPlayer(incoming, requireNotNull(crossfade))
-@@ -4938,8 +5004,6 @@ class PlaybackService : MediaLibraryService() {
+@@ -4938,8 +5017,6 @@ class PlaybackService : MediaLibraryService() {
          // The entry this track is read from now counts as played — the only
          // kind the Cached songs folder lists. See [AudioCache.Origin].
          mediaItem?.let { AudioCache.notePlayed(it.toSong(), it.localConfiguration?.uri) }
@@ -9403,7 +9708,7 @@ index d052ae3..cdec9ac 100644
          scheduleForeignCachePurge()
          mediaItem?.mediaId?.let { id ->
              resolveLocalBitrate(id, mediaItem)
-@@ -5277,6 +5341,11 @@ class PlaybackService : MediaLibraryService() {
+@@ -5277,6 +5354,11 @@ class PlaybackService : MediaLibraryService() {
              // manifest-based so that individual media segments — opened through
              // separate DataSource.open calls — are cached on first read and
              // served locally thereafter, including after network loss.
@@ -9415,7 +9720,7 @@ index d052ae3..cdec9ac 100644
              if (StreamContainer.manifestMimeOf(stream.url) != null) {
                  TrackLog.d(
                      "BitChord",
-@@ -5380,6 +5449,39 @@ class PlaybackService : MediaLibraryService() {
+@@ -5380,6 +5462,39 @@ class PlaybackService : MediaLibraryService() {
              exoPlayer.playbackState == Player.STATE_BUFFERING &&
              exoPlayer.currentPosition > 0
          SmartTrackBuffer.setHolding(starving)
@@ -9455,7 +9760,7 @@ index d052ae3..cdec9ac 100644
      }
  
      /**
-@@ -5527,6 +5629,13 @@ class PlaybackService : MediaLibraryService() {
+@@ -5527,6 +5642,13 @@ class PlaybackService : MediaLibraryService() {
          val mediaId = item.mediaId
          val uri = item.localConfiguration?.uri
          val position = player.currentPosition.coerceAtLeast(0L)
@@ -9469,7 +9774,7 @@ index d052ae3..cdec9ac 100644
          if (error.cause is ManifestSourceRequired &&
              replayAsManifest(player, item, uri, position, beforeRead = true)
          ) return
-@@ -5722,6 +5831,20 @@ class PlaybackService : MediaLibraryService() {
+@@ -5722,6 +5844,20 @@ class PlaybackService : MediaLibraryService() {
          uri: Uri?,
          position: Long,
          error: PlaybackException,
@@ -9490,7 +9795,7 @@ index d052ae3..cdec9ac 100644
      ): Boolean {
          val playbackUri = uri ?: return false
          // A track the listener picked from an addon is that addon's or nothing:
-@@ -5735,8 +5858,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -5735,8 +5871,8 @@ class PlaybackService : MediaLibraryService() {
              item = item,
              playbackUri = playbackUri,
              position = position,
@@ -9501,7 +9806,7 @@ index d052ae3..cdec9ac 100644
          )
      }
  
-@@ -5782,7 +5905,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -5782,7 +5918,7 @@ class PlaybackService : MediaLibraryService() {
                  if (live.currentMediaItem?.mediaId != mediaId) return@withContext
                  swappingMediaId = mediaId
                  live.replaceMediaItem(live.currentMediaItemIndex, fallback)
@@ -9510,7 +9815,7 @@ index d052ae3..cdec9ac 100644
                  live.prepare()
              }
          }
-@@ -6104,6 +6227,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -6104,6 +6240,8 @@ class PlaybackService : MediaLibraryService() {
      private fun lookForBetterCopy(player: ExoPlayer) {
          val item = player.currentMediaItem ?: return
          val mediaId = item.mediaId
@@ -9519,7 +9824,7 @@ index d052ae3..cdec9ac 100644
          val uri = item.localConfiguration?.uri
          val alreadyPending = QualityUpgrade.isPending(mediaId)
          val shelved = QualityUpgrade.shelvedFor(mediaId)
-@@ -6179,9 +6304,14 @@ class PlaybackService : MediaLibraryService() {
+@@ -6179,9 +6317,14 @@ class PlaybackService : MediaLibraryService() {
              ) {
                  return@launch
              }
@@ -9535,7 +9840,7 @@ index d052ae3..cdec9ac 100644
              try {
                  swapIn(mediaId, better)
              } finally {
-@@ -6383,7 +6513,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -6383,7 +6526,7 @@ class PlaybackService : MediaLibraryService() {
          // A search or a shelved proof can outlive the ceiling it was made
          // under — see [onCeilingLowered]. Asked again here, where it decides
          // whether the audio is cut, rather than only where it was found.
@@ -9544,7 +9849,7 @@ index d052ae3..cdec9ac 100644
              TrackLog.d("BitChord", "upgrade dropped: the quality ceiling no longer allows its source", about = mediaId)
              return
          }
-@@ -6393,6 +6523,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -6393,6 +6536,7 @@ class PlaybackService : MediaLibraryService() {
              return
          }
  
@@ -9552,7 +9857,7 @@ index d052ae3..cdec9ac 100644
          val upgradedUri = QualityUpgrade.upgradedUri(at.uri)
          // Whether the rendition entry already holds *this* stream's bytes,
          // asked before [force] overwrites the record of what filled it. True
-@@ -6408,7 +6539,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -6408,7 +6552,7 @@ class PlaybackService : MediaLibraryService() {
          val warmedThrough = auditionUpgrade(mediaId, at, upgradedUri, stream, alreadyFilled)
              // The audition takes seconds, long enough for the ceiling to drop
              // under it; treated as a failed one, so nothing is cut.
@@ -9561,15 +9866,15 @@ index d052ae3..cdec9ac 100644
          if (warmedThrough == null) {
              // Nothing was cut, so there is nothing to put back: the listener
              // keeps the stream they already had and never learns this
-@@ -6419,6 +6550,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -6419,6 +6563,7 @@ class PlaybackService : MediaLibraryService() {
              // to prove itself.
              QualityUpgrade.forget(mediaId)
              withContext(Dispatchers.IO) { AudioCache.discardRendition(Uri.parse(upgradedUri)) }
-+            if (isVideo) videoKeepsItsSound(mediaId, "the copy found didn't open")
++            if (isVideo) videoKeepsItsSound(mediaId, "the copy found didn't prove itself, as said above")
              return
          }
  
-@@ -6488,6 +6620,16 @@ class PlaybackService : MediaLibraryService() {
+@@ -6488,6 +6633,16 @@ class PlaybackService : MediaLibraryService() {
              }
          }
  
@@ -9586,7 +9891,7 @@ index d052ae3..cdec9ac 100644
          withContext(Dispatchers.Main) {
              val now = swapPointFor(mediaId)
              if (crossfade?.isTransitioning() == true) {
-@@ -6544,67 +6686,353 @@ class PlaybackService : MediaLibraryService() {
+@@ -6544,67 +6699,353 @@ class PlaybackService : MediaLibraryService() {
              val previousFormat = NerdStats.declaredFormat(mediaId)
              swappingMediaId = mediaId
              swapCutAt = SystemClock.elapsedRealtime()
@@ -9997,7 +10302,7 @@ index d052ae3..cdec9ac 100644
              }
          }
      }
-@@ -6743,6 +7171,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -6743,6 +7184,7 @@ class PlaybackService : MediaLibraryService() {
                          }
                          is Audition.Waiting -> {
                              waitingFor = verdict.reason
@@ -10005,7 +10310,7 @@ index d052ae3..cdec9ac 100644
                              delay(UPGRADE_PROVE_STEP_MS)
                          }
                      }
-@@ -6904,6 +7333,21 @@ class PlaybackService : MediaLibraryService() {
+@@ -6904,6 +7346,21 @@ class PlaybackService : MediaLibraryService() {
          return Audition.Waiting("buffer_coverage")
      }
  
@@ -10027,7 +10332,7 @@ index d052ae3..cdec9ac 100644
      /**
       * The throwaway player an upgrade is proved on.
       *
-@@ -6936,7 +7380,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -6936,7 +7393,7 @@ class PlaybackService : MediaLibraryService() {
                      /* bufferForPlaybackMs = */ START_PLAYBACK_MS,
                      /* bufferForPlaybackAfterRebufferMs = */ START_PLAYBACK_MS,
                  )
@@ -10036,7 +10341,7 @@ index d052ae3..cdec9ac 100644
                  .build(),
          )
          .build()
-@@ -7022,7 +7466,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -7022,7 +7479,7 @@ class PlaybackService : MediaLibraryService() {
                      .setMimeType(null)
                      .build(),
              )
@@ -10045,7 +10350,7 @@ index d052ae3..cdec9ac 100644
              player.prepare()
              // Whatever the replacement wrote is a prefix of a file nothing will
              // ever finish, under a key the *next* upgrade of this track would
-@@ -7936,8 +8380,9 @@ class PlaybackService : MediaLibraryService() {
+@@ -7936,8 +8393,9 @@ class PlaybackService : MediaLibraryService() {
      }
  
      /**
@@ -10057,7 +10362,7 @@ index d052ae3..cdec9ac 100644
       *
       * [SourceRegistry.activeForPlayback] already keeps those sources out of
       * every resolve from here on, but a lot of playback is never resolved
-@@ -7957,23 +8402,14 @@ class PlaybackService : MediaLibraryService() {
+@@ -7957,23 +8415,14 @@ class PlaybackService : MediaLibraryService() {
       */
      private fun onCeilingLowered(ceiling: AudioQuality, lost: List<SourceKind>) {
          val exoPlayer = player ?: return
@@ -10085,7 +10390,7 @@ index d052ae3..cdec9ac 100644
          cancelStaleUpgradeJob()
          cancelPrefetch()
          StreamChoice.forgetWhere(keep) { !permitted(it) }
-@@ -7983,6 +8419,46 @@ class PlaybackService : MediaLibraryService() {
+@@ -7983,6 +8432,46 @@ class PlaybackService : MediaLibraryService() {
          lookForBetterCopy(exoPlayer)
      }
  
@@ -10132,7 +10437,17 @@ index d052ae3..cdec9ac 100644
      /**
       * Hands the cache the queue ahead of the one playing: [AudioCache.QUEUE_DEPTH]
       * tracks is more than it does anything with, but it decides that, not this.
-@@ -8295,7 +8771,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -7996,6 +8485,9 @@ class PlaybackService : MediaLibraryService() {
+             if (preferredPrefetchRequest != null) cancelPrefetch()
+             return
+         }
++        // The song asked for first: looking up the next one in the seconds it
++        // takes to begin only made it begin later. Its first sound comes back here.
++        if (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING) return
+         val nextIndex = player.nextMediaItemIndex
+         val upcomingSongs = if (nextIndex != C.INDEX_UNSET) {
+             val end = (nextIndex + AudioCache.QUEUE_DEPTH - 1).coerceAtMost(player.mediaItemCount - 1)
+@@ -8295,7 +8787,7 @@ class PlaybackService : MediaLibraryService() {
          val nextIndex = exoPlayer.nextMediaItemIndex
          if (nextIndex == C.INDEX_UNSET) return
          val next = exoPlayer.getMediaItemAt(nextIndex)
@@ -10141,7 +10456,7 @@ index d052ae3..cdec9ac 100644
          val duration = exoPlayer.duration
          if (duration == C.TIME_UNSET || duration <= 0L) return
          val boundary = crossfade?.plannedTransitionFor(current.mediaId) ?: duration
-@@ -8319,6 +8795,21 @@ class PlaybackService : MediaLibraryService() {
+@@ -8319,6 +8811,21 @@ class PlaybackService : MediaLibraryService() {
          AudioCache.cancel()
      }
  
@@ -10163,7 +10478,7 @@ index d052ae3..cdec9ac 100644
      /**
       * Feeds played-seconds to [PlaybackTracker]. The tracker can't read the
       * player itself — ExoPlayer is confined to this thread — and a history
-@@ -8336,7 +8827,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8336,7 +8843,7 @@ class PlaybackService : MediaLibraryService() {
                  // has been silent since the last crossfade.
                  val player = this@PlaybackService.player
                  if (player != null && player.isPlaying) {
@@ -10172,7 +10487,7 @@ index d052ae3..cdec9ac 100644
                      player.currentMediaItem?.mediaId?.let {
                          PlaybackTracker.onProgress(it, lastPositionSeconds)
                      }
-@@ -8490,7 +8981,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8490,7 +8997,7 @@ class PlaybackService : MediaLibraryService() {
          .setBufferDurationsMs(
              DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
              /* maxBufferMs = */ FAR_BUFFER_MS,
@@ -10181,7 +10496,7 @@ index d052ae3..cdec9ac 100644
              /* bufferForPlaybackAfterRebufferMs = */ RESUME_PLAYBACK_MS,
          )
          .setTargetBufferBytes(FAR_BUFFER_BYTES)
-@@ -8513,6 +9004,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8513,6 +9020,7 @@ class PlaybackService : MediaLibraryService() {
          transition: TransitionFilterProcessor,
          loudness: LoudnessProcessor,
          karaoke: KaraokeProcessor,
@@ -10189,7 +10504,7 @@ index d052ae3..cdec9ac 100644
      ) = object : FfmpegFallbackRenderersFactory(this) {
          init {
              // Do not force PCM_FLOAT onto an OEM speaker mixer merely because
-@@ -8552,6 +9044,15 @@ class PlaybackService : MediaLibraryService() {
+@@ -8552,6 +9060,15 @@ class PlaybackService : MediaLibraryService() {
              enableAudioTrackPlaybackParams: Boolean,
          ): AudioSink {
              val defaultSink = DefaultAudioSink.Builder(context)
@@ -10205,7 +10520,7 @@ index d052ae3..cdec9ac 100644
                  .setEnableFloatOutput(enableFloatOutput)
                  // Speed handled by the AudioTrack itself on a float-capable
                  // route, rather than by Sonic. `DefaultAudioSink.configure`
-@@ -8593,7 +9094,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8593,7 +9110,7 @@ class PlaybackService : MediaLibraryService() {
              // them for the same reason: it belongs to the listener and
              // the whole session, while the transition filter belongs to
              // one handoff and has to have the last word on it.
@@ -10214,7 +10529,7 @@ index d052ae3..cdec9ac 100644
              val precision = PrecisionAudioSink(
                  delegate = defaultSink,
                  dspChain = dspChain,
-@@ -8840,6 +9341,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8840,6 +9357,7 @@ class PlaybackService : MediaLibraryService() {
          crossfade?.release()
          oldActive.removeListener(playbackListener)
          oldActive.removeAnalyticsListener(formatListener)
@@ -10222,7 +10537,7 @@ index d052ae3..cdec9ac 100644
  
          configuredFloatOutput = enableFloat
          activeFilter = transitionFilterA
-@@ -8850,6 +9352,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8850,6 +9368,7 @@ class PlaybackService : MediaLibraryService() {
              transitionFilterA,
              loudnessA,
              karaokeA,
@@ -10230,7 +10545,7 @@ index d052ae3..cdec9ac 100644
              ownsSession = true,
          )
          val newSpare = buildPlayer(
-@@ -8858,6 +9361,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8858,6 +9377,7 @@ class PlaybackService : MediaLibraryService() {
              transitionFilterB,
              loudnessB,
              karaokeB,
@@ -10238,7 +10553,7 @@ index d052ae3..cdec9ac 100644
              ownsSession = false,
          )
          player = newActive
-@@ -8879,6 +9383,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -8879,6 +9399,8 @@ class PlaybackService : MediaLibraryService() {
          }
          newActive.addListener(playbackListener)
          newActive.addAnalyticsListener(formatListener)
@@ -10247,7 +10562,7 @@ index d052ae3..cdec9ac 100644
  
          val newCrossfade = createCrossfadeController()
          crossfade = newCrossfade
-@@ -8908,7 +9414,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8908,7 +9430,7 @@ class PlaybackService : MediaLibraryService() {
          val infos = runCatching { manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS) }.getOrNull() ?: return null
          val chosen = AudioRouting.infoFor(manager, AudioRouting.selectedId.value)
          val preferred = chosen ?: preferredUsbDevice().takeIf { AppSettings.preferUsbDac.value }
@@ -10256,7 +10571,7 @@ index d052ae3..cdec9ac 100644
      }
  
      private fun resolveActiveRouteKind(device: AudioDeviceInfo?): AudioRouting.Kind {
-@@ -8919,7 +9425,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -8919,7 +9441,7 @@ class PlaybackService : MediaLibraryService() {
      private fun shouldEnableFloatOutput(): Boolean {
          val activeDevice = resolveActiveOutputDevice()
          val routeKind = resolveActiveRouteKind(activeDevice)
@@ -10265,7 +10580,7 @@ index d052ae3..cdec9ac 100644
          val directFloatSupported = audioManager?.let { mgr ->
              DirectAudioProbe.probeDirectSupport(mgr, 48000, 2, activeDevice).supportsFloat
          } ?: false
-@@ -8927,8 +9433,8 @@ class PlaybackService : MediaLibraryService() {
+@@ -8927,8 +9449,8 @@ class PlaybackService : MediaLibraryService() {
          // off, Media3 downconverts *every* input encoding to 16-bit, because
          // float and 16-bit are the only two linear-PCM tracks its sink can
          // open. Float is what carries a 24-bit sample to the hardware intact,
@@ -10276,7 +10591,7 @@ index d052ae3..cdec9ac 100644
          return AudioOutputPolicy.shouldUseFloatOutput(
              requestedMode = AppSettings.outputPcmMode.value,
              routeKind = routeKind,
-@@ -8974,6 +9480,15 @@ class PlaybackService : MediaLibraryService() {
+@@ -8974,6 +9496,15 @@ class PlaybackService : MediaLibraryService() {
          scope.launch {
              AppSettings.skipSilence.collect { on -> eachPlayer { it.skipSilenceEnabled = on } }
          }
@@ -10292,7 +10607,7 @@ index d052ae3..cdec9ac 100644
          scope.launch {
              // The queue as it stands is re-judged at once, rather than at the
              // next track, and read-ahead may have been warming a video.
-@@ -9733,7 +10248,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -9733,7 +10264,7 @@ class PlaybackService : MediaLibraryService() {
          // fires STATE_ENDED, and the tracker's own scope outlives this service,
          // so the ping still goes out after the service scope is cancelled.
          PlaybackTracker.onPlaybackFinished(
@@ -10301,7 +10616,7 @@ index d052ae3..cdec9ac 100644
          )
          // Also the last chance to close out the track that was playing — a
          // swipe-away or stop never fires STATE_ENDED, so the session would
-@@ -9816,8 +10331,10 @@ class PlaybackService : MediaLibraryService() {
+@@ -9816,8 +10347,10 @@ class PlaybackService : MediaLibraryService() {
          if (StableSessionPlayer.running === sessionFacade) StableSessionPlayer.running = null
          player?.removeListener(playbackListener)
          player?.removeAnalyticsListener(formatListener)
@@ -10312,7 +10627,7 @@ index d052ae3..cdec9ac 100644
          // Released too, and not conditionally: mid-crossfade it is holding a
          // decoder and an open audio track of its own, and the service going away
          // is not a reason to leave either behind.
-@@ -12344,6 +12861,16 @@ class PlaybackService : MediaLibraryService() {
+@@ -12344,6 +12877,16 @@ class PlaybackService : MediaLibraryService() {
          /** Enough to cover the decoder's own latency, not seconds of dead air. */
          const val START_PLAYBACK_MS = 500
  
@@ -10329,7 +10644,7 @@ index d052ae3..cdec9ac 100644
          /** More room after a stall than at the start — see the load control. */
          const val RESUME_PLAYBACK_MS = 2_000
  
-@@ -12453,7 +12980,7 @@ class PlaybackService : MediaLibraryService() {
+@@ -12453,7 +12996,7 @@ class PlaybackService : MediaLibraryService() {
           * this feature exists to fetch and exactly the one the old
           * cut-then-wait order threw away.
           */
@@ -10338,7 +10653,7 @@ index d052ae3..cdec9ac 100644
  
          /**
           * How far past the listener an upgrade has to be buffered before it is
-@@ -12511,6 +13038,37 @@ class PlaybackService : MediaLibraryService() {
+@@ -12511,6 +13054,37 @@ class PlaybackService : MediaLibraryService() {
  
          const val AUDITION_BUFFER_BYTES = 24 * 1024 * 1024
  
@@ -10376,7 +10691,7 @@ index d052ae3..cdec9ac 100644
          /**
           * The pause between releasing the audition player and swapping onto
           * what it cached. Same reason as [RECOVERY_DELAY_MS] — Media3 lets go
-@@ -12555,6 +13113,12 @@ class PlaybackService : MediaLibraryService() {
+@@ -12555,6 +13129,12 @@ class PlaybackService : MediaLibraryService() {
           */
          const val RECOVERY_DELAY_MS = 350L
  
@@ -10389,6 +10704,19 @@ index d052ae3..cdec9ac 100644
          /** Avoid hammering the radio endpoint while an empty AutoPlay queue heals. */
          const val AUTOPLAY_EMPTY_REFRESH_DELAY_MS = 2_000L
  
+@@ -12675,6 +13255,12 @@ internal fun lyricsSettingChanges(
+ }.distinctUntilChanged()
+ 
+ /** The session wrapper when present, because it routes pause to the active speaker. */
++/** Less than [LINE_IS_FREE_MS] ahead, and more of the song still to come. */
++internal fun needsTheLine(aheadMs: Long, bufferedToMs: Long, durationMs: Long): Boolean =
++    aheadMs < LINE_IS_FREE_MS && (durationMs == C.TIME_UNSET || bufferedToMs < durationMs)
++
++private const val LINE_IS_FREE_MS = 10_000L
++
+ internal fun sleepPauseTarget(sessionPlayer: Player?, localPlayer: Player?): Player? = sessionPlayer ?: localPlayer
+ 
+ /** A valid index even when the player is empty. */
 diff --git a/app/src/main/java/com/music/bitchord/playback/PlaybackWatch.kt b/app/src/main/java/com/music/bitchord/playback/PlaybackWatch.kt
 new file mode 100644
 index 0000000..d29f279
@@ -10564,10 +10892,18 @@ index b095632..497d68f 100644
   * The inverse of [toMediaItem], as far as a MediaItem can carry a [Song].
   *
 diff --git a/app/src/main/java/com/music/bitchord/playback/QualityUpgrade.kt b/app/src/main/java/com/music/bitchord/playback/QualityUpgrade.kt
-index 5311747..0a2fd64 100644
+index 5311747..0439231 100644
 --- a/app/src/main/java/com/music/bitchord/playback/QualityUpgrade.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/QualityUpgrade.kt
-@@ -277,9 +277,11 @@ object QualityUpgrade {
+@@ -7,6 +7,7 @@ import com.music.bitchord.data.NerdStats
+ import com.music.bitchord.data.sources.SourceResolver
+ import com.music.bitchord.data.sources.SourceStream
+ import com.music.bitchord.data.sources.StreamFormat
++import com.music.bitchord.data.sources.StreamLengthProbe
+ import com.music.bitchord.data.sources.StreamRequest
+ import com.music.bitchord.data.sources.TrackMatcher
+ import kotlinx.coroutines.Deferred
+@@ -277,9 +278,11 @@ object QualityUpgrade {
       * entry and the settings; nothing here touches the network.
       */
      fun couldStillUpgrade(mediaId: String, uri: Uri?): Boolean {
@@ -10582,7 +10918,24 @@ index 5311747..0a2fd64 100644
          // Already upgraded: this *is* the better copy. Except when the listener
          // has asked by hand, where the marker is on a *reverted* item and
          // saying "this is the copy that was chosen" is the very thing being
-@@ -693,6 +695,8 @@ object QualityUpgrade {
+@@ -475,8 +478,15 @@ object QualityUpgrade {
+             // difference was a 189-second cut swapped into a 163-second song,
+             // which played for five seconds of silence and was then put back.
+             waiting.inFlight?.let { lookup ->
+-                val late = runCatching { lookup.await() }.getOrNull()
++                val claimed = runCatching { lookup.await() }.getOrNull()
+                 val slack = SourceResolver.upgradeSlackSec()
++                // The length it carries is what the addon's row stated, and that
++                // can be the music video's. The file, already at hand, says its own.
++                val late = if (claimed == null || SourceResolver.sameRecordingAs(claimed.durationSec, effectiveDurationSec, slack)) {
++                    claimed
++                } else {
++                    claimed.copy(durationSec = StreamLengthProbe.flacSecondsOf(claimed) ?: claimed.durationSec)
++                }
+                 val sameLength = late != null &&
+                     SourceResolver.sameRecordingAs(late.durationSec, effectiveDurationSec, slack)
+                 // The live lookup logs "substituted … at <format>" on finding
+@@ -693,6 +703,8 @@ object QualityUpgrade {
       */
      private val handAsked = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
  
@@ -10591,7 +10944,7 @@ index 5311747..0a2fd64 100644
      /**
       * Re-opens the upgrade question for [mediaId] because the listener asked
       * it — the player menu's "Upgrade quality", see
-@@ -714,6 +718,17 @@ object QualityUpgrade {
+@@ -714,6 +726,17 @@ object QualityUpgrade {
          refused -= mediaId
      }
  
@@ -11032,7 +11385,7 @@ index 952b99d..1786d36 100644
  
              // Encode processed samples to target PCM output buffer (Float32 or PCM16)
 diff --git a/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt b/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt
-index d031602..7fefc21 100644
+index d031602..d0f0d9e 100644
 --- a/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt
 @@ -50,11 +50,11 @@ object AudioDecoder {
@@ -11049,10 +11402,13 @@ index d031602..7fefc21 100644
       *
       * Planar rather than interleaved because the only consumer is the vocal
       * front end, which wants one array per channel; a mono source is widened
-@@ -92,9 +92,13 @@ object AudioDecoder {
+@@ -92,9 +92,16 @@ object AudioDecoder {
          }
      }
  
++    /** What is decoded ahead of a region: a decoder needs a few packets to settle. */
++    private const val LEAD_IN_US = 500_000L
++
 +    /** The rate stereo regions are kept at, or the first whole fraction of the source's above it: both models read less. */
 +    private const val STEREO_RATE = 44_100.0
 +
@@ -11065,7 +11421,7 @@ index d031602..7fefc21 100644
       *
       * The extractor seeks to the closest sync sample at or before the
       * requested start, so a little more audio than asked for may come back at
-@@ -111,15 +115,24 @@ object AudioDecoder {
+@@ -111,15 +118,24 @@ object AudioDecoder {
          source: MediaDataSource,
          startSeconds: Double,
          endSeconds: Double,
@@ -11094,7 +11450,7 @@ index d031602..7fefc21 100644
      /**
       * As [decodeRegion], but keeping the two channels apart.
       *
-@@ -134,12 +147,18 @@ object AudioDecoder {
+@@ -134,12 +150,18 @@ object AudioDecoder {
          endSeconds: Double,
          abort: () -> Boolean = { false },
      ): Pair<StereoPcm, Double>? {
@@ -11118,7 +11474,7 @@ index d031602..7fefc21 100644
      }
  
      /**
-@@ -158,16 +177,12 @@ object AudioDecoder {
+@@ -158,16 +180,12 @@ object AudioDecoder {
              onChunk(toMono(buffer, info, channels), info.presentationTimeUs / 1_000_000.0, rate)
          }
  
@@ -11141,7 +11497,22 @@ index d031602..7fefc21 100644
  
      /**
       * Runs the decode loop, handing each output buffer to [onBuffer], and
-@@ -221,6 +236,7 @@ object AudioDecoder {
+@@ -199,6 +217,14 @@ object AudioDecoder {
+             val startUs = (startSeconds * 1_000_000).toLong()
+             val endUs = (endSeconds * 1_000_000).toLong()
+             extractor.seekTo(startUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
++            // A file with no index has nowhere to seek to, and starts from its
++            // top: the last seconds of a video were decoded, and kept, with the
++            // four minutes before them (two requests of 72 MB each on the Fire
++            // TV, both refused). Every audio packet stands alone, so the ones
++            // before the region are passed over without being decoded.
++            while (extractor.sampleTime in 0 until startUs - LEAD_IN_US) {
++                if (abort() || !extractor.advance()) return null
++            }
+ 
+             codec = runCatching { MediaCodec.createDecoderByType(mime) }
+                 .onFailure { Log.w(TAG, "No decoder for $mime", it) }
+@@ -221,6 +247,7 @@ object AudioDecoder {
                  // costs in both time and heap. `finally` still tears the codec
                  // and extractor down.
                  if (abort()) return null
@@ -11149,7 +11520,7 @@ index d031602..7fefc21 100644
                  // Every free input slot is filled, and every ready output
                  // drained, before anything waits. Feeding one packet and then
                  // blocking for its frame left the loop waiting on the codec's
-@@ -322,8 +338,8 @@ object AudioDecoder {
+@@ -322,8 +349,8 @@ object AudioDecoder {
          buffer: ByteBuffer,
          info: MediaCodec.BufferInfo,
          channels: Int,
@@ -11160,7 +11531,7 @@ index d031602..7fefc21 100644
      ) {
          val safeChannels = max(1, channels)
          val shorts = buffer.duplicate().apply {
-@@ -340,8 +356,8 @@ object AudioDecoder {
+@@ -340,8 +367,8 @@ object AudioDecoder {
              leftChunk[index] = frame[0] / 32768f
              rightChunk[index] = (if (safeChannels > 1) frame[1] else frame[0]) / 32768f
          }
@@ -11393,7 +11764,7 @@ index 6e2580c..231150d 100644
      } else {
          stringResource(
 diff --git a/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt b/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt
-index 87bd13e..abc69d9 100644
+index 87bd13e..f62b8c8 100644
 --- a/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/MainViewModel.kt
 @@ -52,6 +52,7 @@ import com.music.bitchord.data.model.AccountChannel
@@ -11519,7 +11890,15 @@ index 87bd13e..abc69d9 100644
                  )
              }
      }
-@@ -3020,6 +3027,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+@@ -2876,6 +2883,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+                         album = audio.albumName,
+                         isExplicit = audio.isExplicit,
+                         isVideo = audio.isVideo,
++                        youTubeId = TrackMatcher.youTubeIdOf(audio.videoId),
+                     ),
+                 )
+                 if (warmed != null) {
+@@ -3020,6 +3028,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
          }
      }
  
@@ -11537,7 +11916,7 @@ index 87bd13e..abc69d9 100644
      fun openDetail(
          browseId: String,
          title: String,
-@@ -3134,7 +3152,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+@@ -3134,7 +3153,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                  UiState.Success(page.songs.withArtwork(thumbnailUrl ?: artwork))
                              }
                          },
@@ -11546,7 +11925,7 @@ index 87bd13e..abc69d9 100644
                      )
                  }
                  else -> {
-@@ -3172,7 +3190,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+@@ -3172,7 +3191,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                  UiState.Success(page.songs.withArtwork(thumbnailUrl ?: artwork))
                              }
                          },
@@ -11555,7 +11934,7 @@ index 87bd13e..abc69d9 100644
                      )
                  }
              }
-@@ -3279,7 +3297,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+@@ -3279,7 +3298,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                      setSongs(UiState.Success(soFar.map { it.asPendingSong() }))
                  }
              }.getOrElse {
@@ -11564,7 +11943,7 @@ index 87bd13e..abc69d9 100644
                  return@launch
              }
              if (tracks.isEmpty()) {
-@@ -3396,7 +3414,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
+@@ -3396,7 +3415,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
              Downloads.recordIdOf(browseId) != null ->
                  nonEmpty(downloadedPlaylist(browseId)) { text(R.string.downloaded_playlist_empty) }
              browseId == "local:downloads" ->
@@ -19265,6 +19644,189 @@ index 299b48f..638be11 100644
          assertTrue(AudioQuality.HIGH.permits(SourceKind.JIOSAAVN))
          assertTrue(AudioQuality.HIGH.permits(SourceKind.YOUTUBE))
      }
+diff --git a/app/src/test/java/com/music/bitchord/DirectLookupsTest.kt b/app/src/test/java/com/music/bitchord/DirectLookupsTest.kt
+new file mode 100644
+index 0000000..0d455ef
+--- /dev/null
++++ b/app/src/test/java/com/music/bitchord/DirectLookupsTest.kt
+@@ -0,0 +1,177 @@
++package com.music.bitchord
++
++import com.music.bitchord.data.model.Song
++import com.music.bitchord.data.sources.DirectAnswer
++import com.music.bitchord.data.sources.DirectLookups
++import com.music.bitchord.data.sources.MusicSource
++import com.music.bitchord.data.sources.SourceHealth
++import com.music.bitchord.data.sources.SourceKind
++import com.music.bitchord.data.sources.SourceResolver
++import com.music.bitchord.data.sources.SourceStream
++import com.music.bitchord.data.sources.StreamFormat
++import com.music.bitchord.data.sources.StreamRequest
++import com.music.bitchord.data.sources.TrackMatcher
++import kotlinx.coroutines.runBlocking
++import okhttp3.mockwebserver.Dispatcher
++import okhttp3.mockwebserver.MockResponse
++import okhttp3.mockwebserver.MockWebServer
++import okhttp3.mockwebserver.RecordedRequest
++import okio.Buffer
++import org.junit.After
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertNull
++import org.junit.Assert.assertTrue
++import org.junit.Before
++import org.junit.Test
++
++class DirectLookupsTest {
++
++    private val server = MockWebServer()
++    private var fileLasts = 301
++
++    @Before
++    fun setUp() {
++        DirectLookups.forgetAll()
++        server.dispatcher = object : Dispatcher() {
++            override fun dispatch(request: RecordedRequest) =
++                MockResponse().setResponseCode(206).setBody(Buffer().write(flacHead(fileLasts)))
++        }
++        server.start()
++    }
++
++    @After
++    fun tearDown() {
++        DirectLookups.now = System::currentTimeMillis
++        server.shutdown()
++    }
++
++    /** A FLAC's first bytes: marker, then STREAMINFO with the rate in 20 bits and the samples in 36. */
++    private fun flacHead(seconds: Int) = ByteArray(42).also { head ->
++        "fLaC".toByteArray().copyInto(head)
++        head[7] = 34
++        val rateWord = (44_100 shl 12) or (1 shl 9) or (15 shl 4)
++        val samples = 44_100 * seconds
++        for (i in 0..3) {
++            head[18 + i] = (rateWord ushr (24 - 8 * i)).toByte()
++            head[22 + i] = (samples ushr (24 - 8 * i)).toByte()
++        }
++    }
++
++    private inner class Muzo(private vararg val rows: Pair<String, String?>, val holds: (String) -> Boolean = { true }) : MusicSource {
++        override val configId = "muzo"
++        override val displayName = "Muzo"
++        override val kind = SourceKind.ADDON
++        var searches = 0
++        val streamed = mutableListOf<String>()
++        var unreachable = false
++
++        override suspend fun health() = SourceHealth.Ok()
++
++        override suspend fun search(
++            query: String,
++            limit: Int,
++            waitForAll: Boolean,
++            request: StreamRequest?,
++            target: TrackMatcher.Target?,
++        ): List<Song> {
++            searches++
++            return rows.map { (id, length) ->
++                Song(videoId = id, title = TITLE, artist = ARTIST, thumbnailUrl = null, durationText = length, sourceQuality = "LOSSLESS")
++            }
++        }
++
++        override suspend fun stream(trackId: String, request: StreamRequest): SourceStream? {
++            streamed += trackId
++            return if (holds(trackId)) SourceStream(server.url("/$trackId.flac").toString(), format = StreamFormat("flac")) else null
++        }
++
++        override suspend fun streamDirectly(trackId: String, request: StreamRequest) =
++            if (unreachable) DirectAnswer.Unreachable else super.streamDirectly(trackId, request)
++    }
++
++    private fun find(source: Muzo, strict: Boolean = true) = runBlocking {
++        SourceResolver.matchAndStream(
++            source,
++            TrackMatcher.Target(TITLE, ARTIST, durationSec = 302, youTubeId = ID),
++            StreamRequest.Lossless,
++            strictLength = strict,
++            requireSharedArtist = true,
++            driftSec = 5,
++        )
++    }
++
++    /** Fire TV, 1 January 2027: Muzo stated the video's 4:39 for a file of 5:01, and the song of 5:02 was refused. */
++    @Test
++    fun `a row stating the music video's length is believed by its file`() {
++        assertEquals(301, find(Muzo("nirvana-video" to "4:39"))?.durationSec)
++    }
++
++    @Test
++    fun `a file that is another cut is refused, and asked for once`() {
++        fileLasts = 279
++        val muzo = Muzo("nirvana-cut" to "4:39", "nirvana-cut-2" to "4:41")
++        assertNull(find(muzo))
++        assertEquals(listOf("nirvana-cut"), muzo.streamed.distinct())
++        val asked = muzo.streamed.size
++        assertNull(find(muzo))
++        assertEquals(asked, muzo.streamed.size)
++    }
++
++    @Test
++    fun `an addon that files songs under YouTube ids is searched once, then asked by id`() {
++        val muzo = Muzo(ID to "5:02")
++        find(muzo)
++        assertEquals(1, muzo.searches)
++        assertTrue(DirectLookups.asksDirectly("muzo"))
++        val found = find(muzo)
++        assertEquals(1, muzo.searches)
++        assertEquals(301, found?.durationSec)
++        assertEquals("muzo", found?.sourceConfigId)
++    }
++
++    @Test
++    fun `it is searched when it has nothing under the id, or another cut`() {
++        DirectLookups.noteKeyed("muzo", "Muzo")
++        assertEquals(1, Muzo("other-row" to "5:02") { it != ID }.also { assertEquals(302, find(it)?.durationSec) }.searches)
++        fileLasts = 279
++        assertEquals(1, Muzo("other-row" to "5:02").also { assertEquals(302, find(it)?.durationSec) }.searches)
++        assertTrue(DirectLookups.asksDirectly("muzo"))
++    }
++
++    @Test
++    fun `it is not searched when it could not be reached by id`() {
++        DirectLookups.noteKeyed("muzo", "Muzo")
++        val muzo = Muzo(ID to "5:02").apply { unreachable = true }
++        assertNull(find(muzo))
++        assertEquals(0, muzo.searches)
++        assertTrue(DirectLookups.asksDirectly("muzo"))
++    }
++
++    @Test
++    fun `an addon that needs the search first is left to it for a week`() {
++        var clock = 1_000_000L
++        DirectLookups.now = { clock }
++        DirectLookups.noteKeyed("muzo", "Muzo")
++        var asked = 0
++        find(Muzo(ID to "5:02") { asked++ > 0 })
++        assertFalse(DirectLookups.asksDirectly("muzo"))
++        DirectLookups.noteKeyed("muzo", "Muzo")
++        assertFalse(DirectLookups.asksDirectly("muzo"))
++        clock += 8L * 24 * 60 * 60 * 1000
++        DirectLookups.noteKeyed("muzo", "Muzo")
++        assertTrue(DirectLookups.asksDirectly("muzo"))
++    }
++
++    @Test
++    fun `only eleven characters of YouTube make an id`() {
++        assertEquals("-_aZ09-_aZ0", TrackMatcher.youTubeIdOf("-_aZ09-_aZ0"))
++        listOf("short", "hTWKbfoike/", "src:muzo::hTWKbfoikeg", "").forEach { assertNull(TrackMatcher.youTubeIdOf(it)) }
++    }
++
++    private companion object {
++        const val TITLE = "Smells Like Teen Spirit"
++        const val ARTIST = "Nirvana"
++        const val ID = "hTWKbfoikeg"
++    }
++}
 diff --git a/app/src/test/java/com/music/bitchord/RemoteListingTest.kt b/app/src/test/java/com/music/bitchord/RemoteListingTest.kt
 index 0baa06e..25ee2aa 100644
 --- a/app/src/test/java/com/music/bitchord/RemoteListingTest.kt
@@ -19310,6 +19872,28 @@ index 0baa06e..25ee2aa 100644
 +        assertEquals("1999" to "Remix", RemoteSong.splitArtistTitle("1999 - Remix"))
 +    }
  }
+diff --git a/app/src/test/java/com/music/bitchord/SearchPagingTest.kt b/app/src/test/java/com/music/bitchord/SearchPagingTest.kt
+index dc107c1..9d743cc 100644
+--- a/app/src/test/java/com/music/bitchord/SearchPagingTest.kt
++++ b/app/src/test/java/com/music/bitchord/SearchPagingTest.kt
+@@ -706,6 +706,17 @@ class SearchPagingTest {
+         assertEquals("Road songs", page.items.single().title)
+     }
+ 
++    /** Fire TV, 1 January 2027: it was offered as a playlist to add songs to. */
++    @Test
++    fun `the private playlist the iPhone keeps its settings in is not shown`() {
++        val cards = listOf("BitChord · settings sync" to "VLPLSYNC", "Road songs" to "VLPLROAD").joinToString { (title, id) ->
++            """{ "musicTwoRowItemRenderer": { "title": { "runs": [{ "text": "$title" }] },
++              "navigationEndpoint": { "browseEndpoint": { "browseId": "$id" } } } }"""
++        }
++        val root = Json.parseToJsonElement("""{ "contents": [$cards] }""")
++        assertEquals(listOf("VLPLROAD"), InnertubeParser.parseUserPlaylists(root).map { "VL${it.playlistId}" })
++    }
++
+     @Test
+     fun `user playlists filter still excludes non editable auto playlists after paging`() {
+         val playlists = InnertubeParser.parseUserPlaylists(
 diff --git a/app/src/test/java/com/music/bitchord/StreamContainerTest.kt b/app/src/test/java/com/music/bitchord/StreamContainerTest.kt
 index 1641e17..dd40185 100644
 --- a/app/src/test/java/com/music/bitchord/StreamContainerTest.kt
@@ -19470,7 +20054,7 @@ index 0000000..1bea25d
 +    }
 +}
 diff --git a/app/src/test/java/com/music/bitchord/playback/AudioOutputPolicyTest.kt b/app/src/test/java/com/music/bitchord/playback/AudioOutputPolicyTest.kt
-index 4351d93..4844993 100644
+index 4351d93..d90a193 100644
 --- a/app/src/test/java/com/music/bitchord/playback/AudioOutputPolicyTest.kt
 +++ b/app/src/test/java/com/music/bitchord/playback/AudioOutputPolicyTest.kt
 @@ -1,6 +1,9 @@
@@ -19483,7 +20067,7 @@ index 4351d93..4844993 100644
  import org.junit.Assert.assertFalse
  import org.junit.Assert.assertTrue
  import org.junit.Test
-@@ -149,4 +152,21 @@ class AudioOutputPolicyTest {
+@@ -149,4 +152,42 @@ class AudioOutputPolicyTest {
          assertTrue(AudioOutputPolicy.isUnsafeFloatFlacDecoder("OMX.SEC.FLAC.Decoder"))
          assertFalse(AudioOutputPolicy.isUnsafeFloatFlacDecoder("c2.android.flac.decoder"))
      }
@@ -19492,8 +20076,29 @@ index 4351d93..4844993 100644
 +    fun aSoundbarOverEarcIsNotTheTelevisionsOwnSpeaker() {
 +        assertEquals(AudioRouting.Kind.HDMI, AudioRouting.kindOf(AudioDeviceInfo.TYPE_HDMI_EARC))
 +        assertEquals(AudioRouting.Kind.HDMI, AudioRouting.kindOf(AudioDeviceInfo.TYPE_HDMI_ARC))
-+        assertEquals(AudioRouting.Kind.WIRED, AudioRouting.kindOf(AudioDeviceInfo.TYPE_LINE_DIGITAL))
 +        assertEquals(AudioRouting.Kind.PHONE, AudioRouting.kindOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
++    }
++
++    @Test
++    fun aTelevisionPlaysThroughItsSpeakersUntilSomethingElseIsSaidToPlay() {
++        val speaker = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
++        val optical = AudioDeviceInfo.TYPE_LINE_DIGITAL
++        val earc = AudioDeviceInfo.TYPE_HDMI_EARC
++        // The Fire TV: its optical socket is always listed, and it can't say where the music goes.
++        assertEquals(speaker, AudioRouting.activeType(listOf(speaker, optical), emptySet()))
++        assertEquals(optical, AudioRouting.activeType(listOf(speaker, optical), setOf(optical)))
++        assertEquals(optical, AudioRouting.activeType(listOf(optical), emptySet()))
++        // A soundbar, chosen in the television's settings or not.
++        assertEquals(earc, AudioRouting.activeType(listOf(speaker, optical, earc), emptySet()))
++        assertEquals(earc, AudioRouting.activeType(listOf(speaker, optical, earc), setOf(earc)))
++        assertEquals(speaker, AudioRouting.activeType(listOf(speaker, optical, earc), setOf(speaker)))
++        assertEquals(optical, AudioRouting.activeType(listOf(speaker, optical, earc), setOf(optical)))
++        // Headphones win over all of them, and nothing at all is nothing.
++        assertEquals(
++            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
++            AudioRouting.activeType(listOf(speaker, earc, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP), setOf(speaker)),
++        )
++        assertEquals(null, AudioRouting.activeType(emptyList(), setOf(speaker)))
 +    }
 +
 +    @Test
@@ -19552,6 +20157,35 @@ index 0000000..03dab3c
 +            assertEquals(1f, SameSongBlend.gains(1f, together).first, 0.001f)
 +            assertEquals(0f, SameSongBlend.gains(1f, together).second, 0.001f)
 +        }
++    }
++}
+diff --git a/app/src/test/java/com/music/bitchord/playback/SongFirstTest.kt b/app/src/test/java/com/music/bitchord/playback/SongFirstTest.kt
+new file mode 100644
+index 0000000..25f89b9
+--- /dev/null
++++ b/app/src/test/java/com/music/bitchord/playback/SongFirstTest.kt
+@@ -0,0 +1,23 @@
++package com.music.bitchord.playback
++
++import androidx.media3.common.C
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++/** The analyzer's own copy of a song waits until the song has something in hand. */
++class SongFirstTest {
++
++    @Test
++    fun aSongThatHasJustBegunHasTheLineToItself() {
++        assertTrue(needsTheLine(aheadMs = 0, bufferedToMs = 0, durationMs = C.TIME_UNSET))
++        assertTrue(needsTheLine(aheadMs = 1_900, bufferedToMs = 1_900, durationMs = 195_000))
++    }
++
++    @Test
++    fun itSharesItOnceItIsAheadOrAllThere() {
++        assertFalse(needsTheLine(aheadMs = 10_000, bufferedToMs = 10_000, durationMs = 195_000))
++        // The last seconds of a song are never ten ahead.
++        assertFalse(needsTheLine(aheadMs = 3_000, bufferedToMs = 195_000, durationMs = 195_000))
 +    }
 +}
 diff --git a/app/src/test/java/com/music/bitchord/ui/components/AskFirstTest.kt b/app/src/test/java/com/music/bitchord/ui/components/AskFirstTest.kt
@@ -20725,7 +21359,7 @@ index fb34d95..658f50b 100644
      private const val KEPT_PLAYERS = 3
  }
 diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnertubeParser.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnertubeParser.kt
-index 5616c62..c65ce1e 100644
+index 5616c62..1189b1f 100644
 --- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnertubeParser.kt
 +++ b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/innertube/InnertubeParser.kt
 @@ -10,6 +10,7 @@ import com.music.bitchord.data.model.completeArtistCredits
@@ -20792,7 +21426,22 @@ index 5616c62..c65ce1e 100644
          if (playlistScope == null && suggestionShelves.isEmpty()) return null
  
          val pageCredit = pageCredit(root)
-@@ -783,7 +799,7 @@ object InnertubeParser {
+@@ -680,9 +696,14 @@ object InnertubeParser {
+                 ShelfItem(item.title, item.subtitle, item.thumbnailUrl, null, item.browseId),
+             )
+         }
++        // The iPhone's private playlist for its settings: its own bookkeeping,
++        // not a playlist to play or to add to.
++        out.values.removeAll { it.title == SETTINGS_SYNC_PLAYLIST }
+         return LibraryItemPage(out.values.toList(), continuationToken(root))
+     }
+ 
++    private const val SETTINGS_SYNC_PLAYLIST = "BitChord · settings sync"
++
+     /**
+      * Token for the next page of a paged response, or null once it has run out.
+      *
+@@ -783,7 +804,7 @@ object InnertubeParser {
          // row that says "Episode" or links to a show is an episode; any other
          // row carrying the type is a video.
          val show = showNameFromRuns(subtitleRuns)
@@ -20801,7 +21450,7 @@ index 5616c62..c65ce1e 100644
  
          val thumbnails = renderer.o("thumbnail").o("musicThumbnailRenderer")
              .o("thumbnail").a("thumbnails")
-@@ -883,7 +899,7 @@ object InnertubeParser {
+@@ -883,7 +904,7 @@ object InnertubeParser {
          RUNTIME_PART.findAll(text).forEach { part ->
              val count = part.groupValues[1].toLong()
              seconds += when (part.groupValues[2].lowercase(Locale.ROOT).first()) {
@@ -20810,7 +21459,7 @@ index 5616c62..c65ce1e 100644
                  'm' -> count * 60
                  else -> count
              }
-@@ -1443,7 +1459,7 @@ object InnertubeParser {
+@@ -1443,7 +1464,7 @@ object InnertubeParser {
              albumName = credits.albumName,
              // A catalogue track is credited "Artist • Album • Year"; the
              // matching music video is "Artist • 417M views • 2.4M likes".
@@ -20819,7 +21468,7 @@ index 5616c62..c65ce1e 100644
              isPodcast = renderer.musicVideoType() == MUSIC_VIDEO_TYPE_PODCAST_EPISODE,
              isExplicit = renderer.hasExplicitBadge(),
          )
-@@ -1848,7 +1864,7 @@ object InnertubeParser {
+@@ -1848,7 +1869,7 @@ object InnertubeParser {
  
      private val DURATION = Regex("""\d+:\d{2}""")
      /** One unit of an episode's runtime — "2 hr", "43 min", "10 sec". */
@@ -20828,7 +21477,7 @@ index 5616c62..c65ce1e 100644
      private val YEAR = Regex("""\d{4}""")
      /**
       * A counted quantity rather than a name — "12.4M plays", "13 songs",
-@@ -1857,12 +1873,16 @@ object InnertubeParser {
+@@ -1857,12 +1878,16 @@ object InnertubeParser {
       * counting one of the words YouTube counts with.
       */
      private val TALLY = Regex(
@@ -20848,7 +21497,7 @@ index 5616c62..c65ce1e 100644
      private val HEADER_RENDERERS = listOf(
          "musicResponsiveHeaderRenderer",
          "musicDetailHeaderRenderer",
-@@ -1872,6 +1892,8 @@ object InnertubeParser {
+@@ -1872,6 +1897,8 @@ object InnertubeParser {
      private val TYPE_WORDS = setOf(
          "song", "video", "album", "single", "ep", "artist",
          "playlist", "podcast", "episode",
@@ -21621,6 +22270,34 @@ index e34473e..a9e99c0 100644
      LOSSLESS(Int.MAX_VALUE, "Lossless", "Your addons + JioSaavn, bit-exact where available", "300+ MB/hr"),
      ;
  }
+diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/sources/TrackMatcher.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/sources/TrackMatcher.kt
+index 94674fd..670ce6f 100644
+--- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/sources/TrackMatcher.kt
++++ b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/sources/TrackMatcher.kt
+@@ -52,8 +52,15 @@ object TrackMatcher {
+         val isExplicit: Boolean? = null,
+         /** Music-video timing includes visual intros/outros that catalogue audio omits. */
+         val isVideo: Boolean = false,
++        /** YouTube's id for it: some addons file their songs under it, and can be asked with no search. */
++        val youTubeId: String? = null,
+     )
+ 
++    private val YOUTUBE_ID = Regex("[A-Za-z0-9_-]{11}")
++
++    /** [id] when it is one of YouTube's, and not a source's own key or a file's. */
++    fun youTubeIdOf(id: String): String? = id.takeIf(YOUTUBE_ID::matches)
++
+     fun targetOf(song: Song) = Target(
+         song.title,
+         song.artist,
+@@ -61,6 +68,7 @@ object TrackMatcher {
+         song.albumName,
+         song.isExplicit,
+         song.isVideo,
++        youTubeIdOf(song.videoId),
+     )
+ 
+     // ── Asking ──────────────────────────────────────────────────────────────
 diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/QueueTimeline.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/QueueTimeline.kt
 index 8715043..c8da37f 100644
 --- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/QueueTimeline.kt
@@ -22472,7 +23149,7 @@ index 9d59066..2a49eb9 100644
          onRevealControls = {},
          onHideControls = {},
 diff --git a/sharedUi/src/commonMain/composeResources/values-it/strings.xml b/sharedUi/src/commonMain/composeResources/values-it/strings.xml
-index b57c69c..2bec081 100644
+index b57c69c..6875dcc 100644
 --- a/sharedUi/src/commonMain/composeResources/values-it/strings.xml
 +++ b/sharedUi/src/commonMain/composeResources/values-it/strings.xml
 @@ -3,12 +3,12 @@
@@ -22583,7 +23260,7 @@ index b57c69c..2bec081 100644
      <string name="playing_radio">Riproduzione radio %1$s</string>
      <string name="queue">Coda</string>
      <string name="remove_from_liked">Rimuovi da Musica che mi piace</string>
-@@ -138,11 +141,11 @@
+@@ -138,11 +141,12 @@
      <string name="waiting">in attesa</string>
      <string name="widget_next">Successivo</string>
      <string name="widget_previous">Precedente</string>
@@ -22594,12 +23271,13 @@ index b57c69c..2bec081 100644
      <string name="hdmi_output">HDMI</string>
 -    <string name="personal_phone">%1$s’s Phone</string>
 -    <string name="this_phone">This phone</string>
++    <string name="optical_output">Uscita ottica</string>
 +    <string name="personal_phone">Telefono di %1$s</string>
 +    <string name="this_phone">Questo telefono</string>
      <string name="albums">Album</string>
      <string name="artists">Artisti</string>
      <string name="card_plays_format">%1$s riproduzioni</string>
-@@ -208,6 +211,8 @@
+@@ -208,6 +212,8 @@
      <string name="member_since">Membro da</string>
      <string name="import_spotify">Importa da Spotify</string>
      <string name="import_spotify_subtitle">Da un collegamento playlist</string>
@@ -22608,7 +23286,7 @@ index b57c69c..2bec081 100644
      <string name="search_library_empty">Cerca i brani nella cartella Musica locale.</string>
      <string name="search_library_hint">Brani, artisti e album</string>
      <string name="search_library_no_results">Nulla in Musica locale corrisponde a «%1$s».</string>
-@@ -217,15 +222,15 @@
+@@ -217,15 +223,15 @@
      <string name="queue_select">Seleziona</string>
      <string name="queue_close_selection">Chiudi selezione</string>
      <string name="queue_add_to_playlist">Playlist</string>
@@ -22628,7 +23306,7 @@ index b57c69c..2bec081 100644
      <string name="library_view_list">Vista elenco</string>
      <string name="library_view_grid">Vista griglia</string>
      <string name="library_sort_recents">Recenti</string>
-@@ -237,4 +242,109 @@
+@@ -237,4 +243,109 @@
          <item quantity="one">%1$d elemento</item>
          <item quantity="other">%1$d elementi</item>
      </plurals>
@@ -22739,7 +23417,7 @@ index b57c69c..2bec081 100644
 +    <string name="undo">Annulla</string>
  </resources>
 diff --git a/sharedUi/src/commonMain/composeResources/values/strings.xml b/sharedUi/src/commonMain/composeResources/values/strings.xml
-index 7e20a29..317b6dc 100644
+index 7e20a29..13dc6d8 100644
 --- a/sharedUi/src/commonMain/composeResources/values/strings.xml
 +++ b/sharedUi/src/commonMain/composeResources/values/strings.xml
 @@ -8,6 +8,7 @@
@@ -22760,7 +23438,15 @@ index 7e20a29..317b6dc 100644
      <string name="lyrics_provider_current">Current provider</string>
      <string name="lyrics_provider_fetching">Fetching lyrics…</string>
      <string name="lyrics_provider_found">Lyrics found · Tap to use</string>
-@@ -235,6 +239,8 @@
+@@ -161,6 +165,7 @@
+     <string name="wired_headphones">Wired headphones</string>
+     <string name="usb_audio">USB audio</string>
+     <string name="hdmi_output">HDMI</string>
++    <string name="optical_output">Optical output</string>
+     <string name="personal_phone">%1$s’s Phone</string>
+     <string name="this_phone">This phone</string>
+     <string name="albums">Albums</string>
+@@ -235,6 +240,8 @@
      <string name="member_since">Member since</string>
      <string name="import_spotify">Import Spotify</string>
      <string name="import_spotify_subtitle">From a playlist link</string>
@@ -22769,7 +23455,7 @@ index 7e20a29..317b6dc 100644
      <string name="sign_in_with_google">Sign in with Google</string>
      <string name="top_picks_for_you">Top Picks for You</string>
      <string name="top_pick_made_for_you">Made for You</string>
-@@ -334,4 +340,11 @@
+@@ -334,4 +341,11 @@
          <item quantity="one">%1$d item</item>
          <item quantity="other">%1$d items</item>
      </plurals>
@@ -23171,7 +23857,7 @@ index b81185f..cf99017 100644
  
  /**
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/AudioOutputLabels.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/AudioOutputLabels.kt
-index a3b7d18..13c301c 100644
+index a3b7d18..60c57d6 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/AudioOutputLabels.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/AudioOutputLabels.kt
 @@ -1,5 +1,6 @@
@@ -23181,15 +23867,16 @@ index a3b7d18..13c301c 100644
  import androidx.compose.runtime.Composable
  import androidx.compose.runtime.getValue
  import androidx.lifecycle.compose.collectAsStateWithLifecycle
-@@ -22,6 +23,7 @@ internal fun outputLabel(device: AudioOutputDevice, accountName: String?): Strin
+@@ -22,6 +23,8 @@ internal fun outputLabel(device: AudioOutputDevice, accountName: String?): Strin
          device.kind == AudioOutputKind.WIRED -> stringResource(Res.string.wired_headphones)
          device.kind == AudioOutputKind.USB -> stringResource(Res.string.usb_audio)
          device.kind == AudioOutputKind.HDMI -> stringResource(Res.string.hdmi_output)
++        device.kind == AudioOutputKind.OTHER -> stringResource(Res.string.optical_output)
 +        RemoteControl.active -> stringResource(Res.string.this_tv)
          firstName != null -> stringResource(Res.string.personal_phone, firstName)
          else -> stringResource(Res.string.this_phone)
      }
-@@ -46,7 +48,9 @@ internal fun rememberAudioOutputName(accountName: String?): String {
+@@ -46,7 +49,9 @@ internal fun rememberAudioOutputName(accountName: String?): String {
      if (watch.active) watch.name?.takeIf { it.isNotBlank() }?.let { return it }
      val outputs = rememberAudioOutputs()
      val active = outputs.firstOrNull { it.isActive }
@@ -25526,7 +26213,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..2c43db2 100644
+index f62b461..adf8e26 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,10 +88,10 @@ android {
@@ -25538,8 +26225,8 @@ index f62b461..2c43db2 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20025
-+        versionName = "2.0.25"
++        versionCode = 20026
++        versionName = "2.0.26"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
