@@ -64,6 +64,18 @@ final class TrackMatcherTests: XCTestCase {
         XCTAssertEqual(found("9. The Runaways - Cherry Bomb", "Joel Gustafsson", "2:18", cherryBomb), cherryBomb[0])
     }
 
+    /// What the Windows app played on 1 January 2027 when the real song wasn't among the results.
+    func testAKaraokeBandNamedAfterTheArtistNeverReplacesAVideo() {
+        var video = song("Smooth Criminal (Official Video)", "Michael Jackson", "9:27")
+        video.isVideo = true
+        let target = TrackMatcher.targetOf(video)
+        let karaoke = song("Smooth Criminal (In The Style Of Michael Jackson)", "Michael Jackson Karaoke's band", "3:31")
+        XCTAssertNil(TrackMatcher.best([karaoke], target))
+        XCTAssertNil(TrackMatcher.bestOfficialAudioForVideo([karaoke], target))
+        let real = song("Smooth Criminal", "Michael Jackson", "4:18")
+        XCTAssertEqual(TrackMatcher.bestOfficialAudioForVideo([karaoke, real], target), real)
+    }
+
     func testAnUploadsTitleIsOnlyTakenAtItsWordWhenEverythingAgrees() {
         func found(_ title: String, _ length: String?, _ candidate: Song) -> Song? {
             var upload = song(title, "jazzhole13", length)
