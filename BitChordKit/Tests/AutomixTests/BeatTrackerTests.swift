@@ -4,6 +4,12 @@ import XCTest
 /// Beat This! post-processing, and the model itself through ONNX Runtime.
 final class BeatTrackerTests: XCTestCase {
 
+    override func setUp() {
+        super.setUp()
+        // One window takes a second on a server and up to 15 on a loaded simulator.
+        executionTimeAllowance = 180
+    }
+
     // MARK: - Peak picking
 
     func testPeaksAreLocalMaximaThatArePositive() {
