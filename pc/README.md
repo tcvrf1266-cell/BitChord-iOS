@@ -59,6 +59,13 @@ or iPad through Connect, once they say yes there (`connect/manager.ts`, messages
 `profile`): Google refuses the hidden folder to the sign-in it has for TVs and other limited devices
 (`invalid_scope`), whatever its documentation says.
 
+## Connect
+
+This computer calls, phones and televisions listen: nobody on the network can list it until it calls.
+So it keeps looking every 12 seconds while its window is on screen, paired phones or not, and a phone
+whose listener picked it there answers the hello with `invites: true`. `ConnectInvitation.tsx` then
+asks here; a pairing never starts without that click, because anyone on the network can send the field.
+
 ## The iPhone's own choices
 
 `src/app/src/state/preferences.ts` holds what the official app doesn't have: pure black, what Home leaves
