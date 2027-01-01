@@ -45,6 +45,7 @@ final class FakeCrossfadeHost: CrossfadeHost {
     var upcomingDuration: TimeInterval?
     var crossfadeSeconds: TimeInterval = 6
     var automixActive = false
+    var automixMixesVideos = false
     var planner: TransitionPlanning?
     var transitionsSuspended = false
     var sleepsAfterCurrentTrack = false

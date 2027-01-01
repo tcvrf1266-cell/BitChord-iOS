@@ -132,6 +132,9 @@ public final class AudioPlayerEngine {
     /// Let ``transitionPlanner`` time each transition. Independent of ``crossfadeDuration``, which it
     /// only uses as the fallback length.
     public var automixEnabled = false
+    /// Mix music videos too. Set where their picture is never shown: the listener sees a cover and
+    /// hears a song, and had no way to tell why Automix stayed out (a drive of 28 December 2026).
+    public var automixMixesVideos = false
 
     /// Fade the volume out over the last ``sleepFadeOutDuration`` seconds of a timed sleep timer
     /// instead of cutting off (Android 1.10's `sleepTimerFadeOut`). Read when the timer is armed and
