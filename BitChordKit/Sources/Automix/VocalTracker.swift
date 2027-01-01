@@ -47,11 +47,44 @@ final class VocalTracker: @unchecked Sendable {
         model = AutomixModelSession(modelURL: modelURL, threads: threads)
     }
 
-    /// One vocal-presence value per STFT frame in 0...1, or nil when unavailable.
+    /// What the model hears in one window, one value per STFT frame in 0...1 each.
+    struct Hearing {
+        /// The model's mask averaged over ``lowHz``...``highHz``: how much of the sound there is
+        /// voice. A voice over a full band rarely fills half of it, so this is no test of singing
+        /// by itself; the thresholds that read it were set against its scale.
+        var mask: [Float]
+        /// How loud the separated voice is next to the song at that moment: 0.5 at
+        /// ``voiceBelowSong``, a step of 1 every ``voiceSpan``. What says where a song sings.
+        var voice: [Float]
+    }
+
+    /// Decibels under the song at which a voice still counts as singing. Measured on 50 sung
+    /// excerpts, the same songs without the voice, and both ends of 50 instrumentals: 91% of the
+    /// sung time found and 11% of the unsung called sung, against 50% and 4% for the mask at 0.5.
+    static let voiceBelowSong = -8.0
+    static let voiceSpan = 24.0
+    /// A moment this far under the window's loud ones is silence, whatever the model makes of it.
+    static let silenceBelowLoud = 45.0
+    /// No stretch is raised by more than this, so the hiss of a silent window stays hiss, and a
+    /// frame that would still be 20 dB short of ``modelLevel`` is silence too.
+    static let mostGain = 40.0
+    /// The loudness every stretch is brought to before the model reads it (the summed power of a
+    /// spectrogram frame, dB: where mastered songs sit), and how long a stretch is. The model is
+    /// 8-bit, and on quiet input its answer falls apart: songs 25 dB down, as in a soft opening,
+    /// gave a voice of 1.0 dB SDR as they were and 5.6 dB levelled.
+    static let modelLevel = 52.0
+    static let levelSeconds = 1.5
+
+    /// The mask alone: see ``listen(left:right:sampleRate:)``.
+    func track(left: [Float], right: [Float], sampleRate: Double) -> [Float]? {
+        listen(left: left, right: right, sampleRate: sampleRate)?.mask
+    }
+
+    /// Where and how much this window sings, or nil when unavailable.
     ///
     /// The model's input width is fixed at ``fixedFrames``. Shorter input is zero-padded; longer is
     /// refused rather than chunked, because a transition never needs more than one window.
-    func track(left: [Float], right: [Float], sampleRate: Double) -> [Float]? {
+    func listen(left: [Float], right: [Float], sampleRate: Double) -> Hearing? {
         // Before the resampling and the STFT, which are most of the cost when there is no model
         // to hand them to.
         guard model.isConfigured else { return nil }
@@ -60,24 +93,29 @@ final class VocalTracker: @unchecked Sendable {
         else { return nil }
 
         let started = Date()
-        guard let spectrogram = VocalSpectrogram.compute(left: resampledLeft, right: resampledRight) else { return nil }
+        guard var spectrogram = VocalSpectrogram.compute(left: resampledLeft, right: resampledRight) else { return nil }
         if spectrogram.frames > Self.fixedFrames {
             Self.logger.debug("Window of \(spectrogram.frames) frames exceeds the model's \(Self.fixedFrames)")
             return nil
         }
         let bins = spectrogram.bins
-        let curve: [Float]? = model.run(
+        let levels = Self.levels(spectrogram)
+        Self.evenOut(&spectrogram, levels: levels)
+        let hearing: Hearing? = model.run(
             shape: [1, VocalSpectrogram.channels, bins, Self.fixedFrames],
             fill: { input in Self.fillFixedFrames(input, values: spectrogram.values, bins: bins, frames: spectrogram.frames) },
             read: { outputs, mix in
                 guard let target = outputs.first, target.count == mix.count else { return nil }
-                return Self.reduceToBandCurve(mix: mix, target: target, bins: bins, usableFrames: spectrogram.frames)
+                return Hearing(
+                    mask: Self.reduceToBandCurve(mix: mix, target: target, bins: bins, usableFrames: spectrogram.frames),
+                    voice: Self.voiceCurve(mix: mix, target: target, bins: bins, levels: levels)
+                )
             }
         )
-        if curve != nil {
+        if hearing != nil {
             Self.logger.debug("vocal mask \(spectrogram.frames) frames in \(Int(Date().timeIntervalSince(started) * 1000))ms")
         }
-        return curve
+        return hearing
     }
 
     func release() { model.release() }
@@ -119,6 +157,82 @@ final class VocalTracker: @unchecked Sendable {
         }
     }
 
+    private static var band: ClosedRange<Int> {
+        let perHz = Double(VocalSpectrogram.fftSize) / VocalSpectrogram.sampleRate
+        return max(0, Int((lowHz * perHz).rounded(.down)))...min(VocalSpectrogram.bins - 1, Int((highHz * perHz).rounded(.up)))
+    }
+
+    /// Each frame's loudness: its power summed over bins and channels, dB.
+    static func levels(_ spectrogram: VocalSpectrogram.Spectrogram) -> [Double] {
+        let frames = spectrogram.frames
+        var power = [Double](repeating: 0, count: frames)
+        for row in 0..<(VocalSpectrogram.channels * spectrogram.bins) {
+            for frame in 0..<frames {
+                let value = Double(spectrogram.values[row * frames + frame])
+                power[frame] += value * value
+            }
+        }
+        return power.map { 10 * log10($0 + 1e-9) }
+    }
+
+    /// Where silence starts in a window: ``silenceBelowLoud`` under its 95th percentile.
+    static func silenceLevel(_ levels: [Double]) -> Double {
+        let sorted = levels.sorted()
+        guard !sorted.isEmpty else { return 0 }
+        return sorted[Int((Double(sorted.count - 1) * 0.95).rounded())] - silenceBelowLoud
+    }
+
+    /// Brings every stretch of ``levelSeconds`` to ``modelLevel``. A mask is a ratio, so what the
+    /// model answers still belongs to the song as it was. Silence is not lifted out of the floor.
+    static func evenOut(_ spectrogram: inout VocalSpectrogram.Spectrogram, levels: [Double]) {
+        let frames = spectrogram.frames
+        guard frames > 0, levels.count == frames else { return }
+        let width = max(1, Int(levelSeconds * VocalSpectrogram.frameRate))
+        // A running mean of the power, the first and last frames standing in past the ends.
+        func power(_ index: Int) -> Double { pow(10, levels[min(max(index, 0), frames - 1)] / 10) }
+        var sum = 0.0
+        for index in (-width / 2)..<(width - width / 2) { sum += power(index) }
+        var smooth = [Double](repeating: 0, count: frames)
+        for frame in 0..<frames {
+            smooth[frame] = 10 * log10(max(sum / Double(width), 1e-9))
+            sum += power(frame + width - width / 2) - power(frame - width / 2)
+        }
+        let floor = max(silenceLevel(smooth), modelLevel - mostGain)
+        let gains = smooth.map { Float(pow(10, (modelLevel - max($0, floor)) / 20)) }
+        for row in 0..<(VocalSpectrogram.channels * spectrogram.bins) {
+            for frame in 0..<frames { spectrogram.values[row * frames + frame] *= gains[frame] }
+        }
+    }
+
+    /// ``Hearing/voice``: the power of `mask · mix` over the mix's own, in the band a voice occupies.
+    /// `levels` are the song's own, before ``evenOut(_:levels:)``, one per frame carrying audio.
+    static func voiceCurve(
+        mix: UnsafeBufferPointer<Float>,
+        target: UnsafeBufferPointer<Float>,
+        bins: Int,
+        levels: [Double]
+    ) -> [Float] {
+        let band = self.band
+        let silence = max(silenceLevel(levels), modelLevel - mostGain - 20)
+        return levels.indices.map { frame in
+            guard levels[frame] > silence else { return 0 }
+            var song = 0.0
+            var voice = 0.0
+            for channel in 0..<VocalSpectrogram.channels {
+                for bin in band {
+                    let index = (channel * bins + bin) * fixedFrames + frame
+                    let mixValue = Double(mix[index])
+                    if mixValue <= 1e-6 { continue }
+                    let voiceValue = min(max(Double(target[index]), 0), mixValue)
+                    song += mixValue * mixValue
+                    voice += voiceValue * voiceValue
+                }
+            }
+            guard song > 0, voice > 0 else { return 0 }
+            return Float(min(max(0.5 + (10 * log10(voice / song) - voiceBelowSong) / voiceSpan, 0), 1))
+        }
+    }
+
     /// Averages `mask = target / (mix + eps)` across a frequency band, then across channels.
     ///
     /// Band-averaging rather than a full per-bin mask: the only consumer is a single number per
@@ -131,8 +245,8 @@ final class VocalTracker: @unchecked Sendable {
         bins: Int,
         usableFrames: Int
     ) -> [Float] {
-        let lowBin = max(0, Int((lowHz * Double(VocalSpectrogram.fftSize) / VocalSpectrogram.sampleRate).rounded(.down)))
-        let highBin = min(bins - 1, Int((highHz * Double(VocalSpectrogram.fftSize) / VocalSpectrogram.sampleRate).rounded(.up)))
+        let lowBin = band.lowerBound
+        let highBin = min(bins - 1, band.upperBound)
         if highBin <= lowBin || usableFrames <= 0 { return [] }
 
         var curve = [Float](repeating: 0, count: usableFrames)

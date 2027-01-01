@@ -15,8 +15,8 @@ import Foundation
 /// end, an ad-lib before the first line, lyrics timed for another cut). With neither, that side of
 /// the plan is left as it was. ``TransitionAudit`` then measures the result.
 public enum VocalGuard {
-    /// The vocal model's output above which a frame counts as sung here. Stricter than LoopMix's,
-    /// which wants a loop wholly clean: a false voice here costs the mix its shape.
+    /// The voice curve (``TrackAnalysis/voiceWindows``) above which a frame counts as sung here:
+    /// its middle is where the sung and the unsung part best.
     public static let maskThreshold: Float = 0.5
     /// Sung frames closer than this belong to one run; runs shorter than ``minRun`` are blips.
     public static let bridge = 0.6
@@ -105,10 +105,10 @@ public enum VocalGuard {
         var result = plan
         var notes: [String] = []
         let rate = plan.incomingPlaybackRate.isFinite && plan.incomingPlaybackRate > 0 ? plan.incomingPlaybackRate : 1
-        let outRanges = sungRanges(lyrics: outgoingSung, windows: outgoing.vocalWindows)
-        let inRanges = sungRanges(lyrics: incomingSung, windows: incoming.vocalWindows)
-        let outSource = evidence(lyrics: outgoingSung, windows: outgoing.vocalWindows)
-        let inSource = evidence(lyrics: incomingSung, windows: incoming.vocalWindows)
+        let outRanges = sungRanges(lyrics: outgoingSung, windows: outgoing.singingWindows)
+        let inRanges = sungRanges(lyrics: incomingSung, windows: incoming.singingWindows)
+        let outSource = evidence(lyrics: outgoingSung, windows: outgoing.singingWindows)
+        let inSource = evidence(lyrics: incomingSung, windows: incoming.singingWindows)
 
         // Outgoing first (it may shorten the fade, which only relaxes the incoming side): past the
         // fade's first stretch, nothing sung may be faded out or dropped.
@@ -206,8 +206,8 @@ public enum VocalGuard {
         playbackTime: Double
     ) -> Outcome {
         guard !plan.blocked, plan.fadeSeconds > 0, outgoingLength > 0 else { return Outcome(plan: plan, note: nil) }
-        let outRanges = sungRanges(lyrics: outgoingSung, windows: outgoing.vocalWindows)
-        let inRanges = sungRanges(lyrics: incomingSung, windows: incoming.vocalWindows)
+        let outRanges = sungRanges(lyrics: outgoingSung, windows: outgoing.singingWindows)
+        let inRanges = sungRanges(lyrics: incomingSung, windows: incoming.singingWindows)
         let soundEnd = soundEnd(outgoing, length: outgoingLength)
         var result = plan
 
@@ -271,8 +271,8 @@ public enum VocalGuard {
         playbackTime: Double
     ) -> Outcome {
         guard !plan.blocked, plan.fadeSeconds > 0, outgoingLength > joinTail else { return Outcome(plan: plan, note: nil) }
-        let outRanges = sungRanges(lyrics: outgoingSung, windows: outgoing.vocalWindows)
-        let inRanges = sungRanges(lyrics: incomingSung, windows: incoming.vocalWindows)
+        let outRanges = sungRanges(lyrics: outgoingSung, windows: outgoing.singingWindows)
+        let inRanges = sungRanges(lyrics: incomingSung, windows: incoming.singingWindows)
         let soundEnd = soundEnd(outgoing, length: outgoingLength)
         var result = plan
 
@@ -521,10 +521,10 @@ extension VocalGuard {
     ) -> TransitionAudit {
         TransitionAudit.measure(
             plan,
-            outgoingSung: sungRanges(lyrics: outgoingSung, windows: outgoing.vocalWindows),
-            incomingSung: sungRanges(lyrics: incomingSung, windows: incoming.vocalWindows),
-            outgoingEvidence: evidence(lyrics: outgoingSung, windows: outgoing.vocalWindows),
-            incomingEvidence: evidence(lyrics: incomingSung, windows: incoming.vocalWindows),
+            outgoingSung: sungRanges(lyrics: outgoingSung, windows: outgoing.singingWindows),
+            incomingSung: sungRanges(lyrics: incomingSung, windows: incoming.singingWindows),
+            outgoingEvidence: evidence(lyrics: outgoingSung, windows: outgoing.singingWindows),
+            incomingEvidence: evidence(lyrics: incomingSung, windows: incoming.singingWindows),
             outgoingLength: outgoingLength,
             incomingLength: incomingLength
         )

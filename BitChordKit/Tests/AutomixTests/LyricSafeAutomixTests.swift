@@ -229,6 +229,18 @@ final class VocalGuardTests: XCTestCase {
         XCTAssertEqual(ranges.last?.upperBound ?? 0, 199, accuracy: 0.11)
         XCTAssertEqual(VocalGuard.evidence(lyrics: [LoopMix.Span(start: 185, end: 190)], windows: withVoice.vocalWindows), "lyrics+model")
     }
+
+    /// A voice over a full band: the mask never reaches half, its loudness beside the song does.
+    func testSingingIsReadFromTheVoicesLoudnessWhereThereIsOne() {
+        func window(_ value: Float) -> [CurveWindow] {
+            [CurveWindow(startTime: 180, frameRate: 10, values: [Float](repeating: value, count: 200))]
+        }
+        var analysis = song
+        analysis.vocalWindows = window(0.35)
+        XCTAssertTrue(VocalGuard.maskRuns(analysis.singingWindows).isEmpty)
+        analysis.voiceWindows = window(0.6)
+        XCTAssertEqual(VocalGuard.maskRuns(analysis.singingWindows), [180...200])
+    }
 }
 
 final class LyricTimingTests: XCTestCase {

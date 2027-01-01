@@ -44,7 +44,9 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
     /// 2: the loop mix's head and tail grids, vocal windows and level windows. A version-1 entry
     /// has none of them, and without a re-analysis its track could never be looped.
     /// 3: the beat model that PC and TV use. The grids of the one before it were mostly wrong.
-    static let schemaVersion = 3
+    /// 4: where a song sings is read from the voice's loudness, and the vocal model hears every
+    /// stretch at the same level.
+    static let schemaVersion = 4
 
     /// A few thousand tracks' worth, at tens of kilobytes each.
     static let defaultMaxEntries = 2_000
@@ -194,6 +196,7 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
         var headBeats: StoredBeats?
         var tailBeats: StoredBeats?
         var vocalWindows: [StoredCurve] = []
+        var voiceWindows: [StoredCurve] = []
         var levelWindows: [StoredCurve] = []
 
         init(_ analysis: TrackAnalysis) {
@@ -222,6 +225,7 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
             headBeats = analysis.headBeats.map(StoredBeats.init)
             tailBeats = analysis.tailBeats.map(StoredBeats.init)
             vocalWindows = analysis.vocalWindows.map(StoredCurve.init)
+            voiceWindows = analysis.voiceWindows.map(StoredCurve.init)
             levelWindows = analysis.levelWindows.map(StoredCurve.init)
         }
 
@@ -253,6 +257,7 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
             headBeats = try c.decodeIfPresent(StoredBeats.self, forKey: .headBeats)
             tailBeats = try c.decodeIfPresent(StoredBeats.self, forKey: .tailBeats)
             vocalWindows = try c.decodeIfPresent([StoredCurve].self, forKey: .vocalWindows) ?? []
+            voiceWindows = try c.decodeIfPresent([StoredCurve].self, forKey: .voiceWindows) ?? []
             levelWindows = try c.decodeIfPresent([StoredCurve].self, forKey: .levelWindows) ?? []
         }
 
@@ -285,6 +290,7 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
                 headBeats: headBeats?.side,
                 tailBeats: tailBeats?.side,
                 vocalWindows: vocalWindows.map(\.window),
+                voiceWindows: voiceWindows.map(\.window),
                 levelWindows: levelWindows.map(\.window)
             )
         }
