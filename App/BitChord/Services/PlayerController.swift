@@ -1289,6 +1289,9 @@ final class PlayerController {
         trackers.append(ChangeTracker.track({ settings.smartFadeEnabled }) { [weak self] on in
             self?.engine.automixEnabled = on
         })
+        trackers.append(ChangeTracker.track({ settings.musicVideoQuality == .off }) { [weak self] off in
+            self?.engine.automixMixesVideos = off
+        })
         trackers.append(ChangeTracker.track({ [weak self] in self?.queue.currentSong?.videoId }, initial: false) { [weak self] _ in
             // Every song starts with the karaoke slider at the centre.
             guard let self else { return }

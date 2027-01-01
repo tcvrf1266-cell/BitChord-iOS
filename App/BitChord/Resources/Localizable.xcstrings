@@ -84337,13 +84337,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automix analyses each song (tempo, beats, where the intro and the ending are) and builds a transition for that pair: it picks when to start the next song, matches the speed and blends them on the beat. The analysis runs on the device and uses some battery; on older devices turn it off if the device gets warm or playback stutters. It is in beta."
+            "value" : "Automix analyses each song (tempo, beats, where the intro and the ending are) and builds a transition for that pair: it picks when to start the next song, matches the speed and blends them on the beat. Music videos are mixed too when Video quality is off; with the video on screen they are left whole. The analysis runs on the device and uses some battery; on older devices turn it off if the device gets warm or playback stutters. It is in beta."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L'Automix analizza ogni brano (tempo, battute, dove sono l'intro e il finale) e costruisce una transizione su misura: sceglie quando far partire il brano successivo, allinea la velocità e li unisce a tempo. L'analisi avviene sul dispositivo e usa un po' di batteria; sui dispositivi meno recenti disattivalo se il dispositivo si scalda o la riproduzione scatta. È in beta."
+            "value" : "L'Automix analizza ogni brano (tempo, battute, dove sono l'intro e il finale) e costruisce una transizione su misura: sceglie quando far partire il brano successivo, allinea la velocità e li unisce a tempo. Mixa anche i video musicali se Qualità video è disattivata; con il video sullo schermo li lascia interi. L'analisi avviene sul dispositivo e usa un po' di batteria; sui dispositivi meno recenti disattivalo se il dispositivo si scalda o la riproduzione scatta. È in beta."
           }
         }
       }
@@ -86020,13 +86020,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Higher resolutions (720p, 1080p) look sharper but use far more data. Auto chooses from the connection. Off plays only the audio, never the video."
+            "value" : "Higher resolutions (720p, 1080p) look sharper but use far more data. Auto chooses from the connection. Off plays only the audio, never the video, and lets Automix mix music videos like any song."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le risoluzioni più alte (720p, 1080p) sono più nitide ma consumano molti più dati. Automatica sceglie in base alla connessione. Disattivato riproduce solo l'audio, mai il video."
+            "value" : "Le risoluzioni più alte (720p, 1080p) sono più nitide ma consumano molti più dati. Automatica sceglie in base alla connessione. Disattivato riproduce solo l'audio, mai il video, e permette all'Automix di mixare i video musicali come gli altri brani."
           }
         }
       }
@@ -86275,13 +86275,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Many songs on YouTube are music videos, whose audio can have spoken intros, skits or lower quality. With this on, BitChord finds the official audio version and plays that instead: usually cleaner sound and no talking. Turn it off to hear exactly the video's soundtrack."
+            "value" : "Many songs on YouTube are music videos, whose audio can have spoken intros, skits or lower quality. With this on, BitChord finds the official audio version and plays that instead: usually cleaner sound and no talking. It also recognises songs uploaded by other listeners, from the artist and title they wrote. Turn it off to hear exactly the video's soundtrack."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Molti brani su YouTube sono video musicali, il cui audio può avere introduzioni parlate, scenette o una qualità più bassa. Con questa opzione BitChord cerca la versione audio ufficiale e riproduce quella: di solito suono più pulito e niente parlato. Disattivala per sentire esattamente l'audio del video."
+            "value" : "Molti brani su YouTube sono video musicali, il cui audio può avere introduzioni parlate, scenette o una qualità più bassa. Con questa opzione BitChord cerca la versione audio ufficiale e riproduce quella: di solito suono più pulito e niente parlato. Riconosce anche i brani caricati da altri ascoltatori, dall'artista e dal titolo che hanno scritto. Disattivala per sentire esattamente l'audio del video."
           }
         }
       }
@@ -86292,13 +86292,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On. You hear the difference only when a music video plays (from search, Home or a video card): songs from albums and playlists are album audio already, so with them nothing changes."
+            "value" : "On. You hear the difference only when a music video plays (from search, Home or a video card): songs from albums are album audio already, while playlists made on YouTube are often full of videos."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Attivo. La differenza si sente solo quando parte un video musicale (dalla ricerca, dalla Home o da una scheda video): i brani di album e playlist sono già l'audio dell'album, quindi con loro non cambia nulla."
+            "value" : "Attivo. La differenza si sente solo quando parte un video musicale (dalla ricerca, dalla Home o da una scheda video): i brani degli album sono già l'audio dell'album, mentre le playlist create su YouTube sono spesso piene di video."
           }
         }
       }

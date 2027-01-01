@@ -380,7 +380,9 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             lyricSpans = [:]
             lyricSources = [:]
         }
-        guard let lookup = loopMixLyrics else {
+        // Lyrics are timed on the release; a video of it can start with a scene. The vocal model
+        // listens to the audio that plays.
+        guard let lookup = loopMixLyrics, !song.isVideo else {
             lyricSpans[id] = .some(nil)
             return
         }

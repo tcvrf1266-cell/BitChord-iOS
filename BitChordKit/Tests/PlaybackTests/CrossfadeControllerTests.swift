@@ -562,6 +562,19 @@ final class AutomixExecutionTests: XCTestCase {
         XCTAssertTrue(planner.contexts.isEmpty)
     }
 
+    func testAVideoPlayedAsSoundAloneGetsAutomix() {
+        let host = FakeCrossfadeHost.playing()
+        host.automixActive = true
+        host.automixMixesVideos = true
+        host.current = FakeCrossfadeHost.item("one", duration: 30, videoOrigin: true)
+        host.planner = StubPlanner(spec: TransitionSpec(startTime: 22, overlap: 8))
+        let controller = CrossfadeController(host: host)
+        host.deckA.position = 18
+        controller.tick()
+        XCTAssertEqual(controller.phase, .arming)
+        XCTAssertEqual(controller.currentSpec?.overlap, 8)
+    }
+
     func testTurningAutomixOffMidTransitionFinishesItButAStandardFadeIgnoresIt() {
         let host = FakeCrossfadeHost.playing()
         host.automixActive = true

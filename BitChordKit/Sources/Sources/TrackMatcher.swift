@@ -156,6 +156,40 @@ public enum TrackMatcher {
         return stableSortedDescending(scored).first?.0
     }
 
+    /// What a listener's own upload says it is: "John Coltrane - Blue Train", "Nefertiti by Miles
+    /// Davis", sent in by someone who is neither. The row credits the uploader, so the artist has to
+    /// be read from the title. Either half of a dash can be the artist, so both readings come back;
+    /// ``sameRecording(_:_:)`` decides between them.
+    public static func readingsOfTitle(_ target: Target) -> [Target] {
+        func reading(_ title: String, _ artist: String) -> Target? {
+            let title = title.trimmingCharacters(in: .whitespaces)
+            // "Wynton Kelly Trio (Wes Montgomery)", "Charlie "Bird" Parker": neither is the name's.
+            let artist = nickname.replacing(in: bracketed.replacing(in: artist, with: " "), with: " ").trimmingCharacters(in: .whitespaces)
+            guard !parseTitle(title).core.isEmpty, !artistNames(artist).isEmpty, !sharesArtist(artist, target.artist) else { return nil }
+            var read = target
+            read.title = title
+            read.artist = artist
+            return read
+        }
+        let title = listNumber.replacing(in: target.title, with: "")
+        let halves = uploadSeparator.split(title).filter { $0.nonBlank != nil }
+        if halves.count == 2 {
+            return [reading(halves[1], halves[0]), reading(halves[0], halves[1])].compactMap { $0 }
+        }
+        guard halves.count == 1, let by = title.range(of: " by ", options: [.caseInsensitive, .backwards]) else { return [] }
+        return [reading(String(title[..<by.lowerBound]), String(title[by.upperBound...]))].compactMap { $0 }
+    }
+
+    /// The candidate that is the very recording a title reading names (``readingsOfTitle(_:)``), or
+    /// nil. The uploader vouches for nothing, so everything has to agree: title, take, the artist by
+    /// name, and the length to ``uploadDriftSec``, which is what tells one take of a jazz standard
+    /// from the next.
+    public static func sameRecording(_ candidates: [Song], _ reading: Target) -> Song? {
+        ranked(candidates.filter {
+            withinSeconds($0, reading, uploadDriftSec) && sharesArtist(reading.artist, $0.artist)
+        }, reading).first
+    }
+
     /// Every candidate that really is `target`, most confident first. The whole list rather than
     /// the winner: which copy to open is a quality question, and that belongs to
     /// ``SourceResolver``.
@@ -628,6 +662,8 @@ public enum TrackMatcher {
     private static let durationTightSec = 3
     /// Past this, two tracks sharing a title are not sharing a recording.
     public static let durationLimitSec = 30
+    /// How far a fan's upload may run from the release it was copied from: trimmed silence.
+    static let uploadDriftSec = 3
     /// Visual intros/outros can make a video substantially longer than its audio master.
     private static let videoDurationLimitSec = 90
     private static let bracketPasses = 3
@@ -636,6 +672,14 @@ public enum TrackMatcher {
     private static let bracketed = Pattern(#"[(\[]([^()\[\]]*)[)\]]"#)
     // U+3000 is the ideographic space Japanese titles use; U+FF0D a full-width hyphen.
     private static let dash = Pattern(#"[\s　]+[-–—|－]+[\s　]+"#)
+    /// What an uploader puts between artist and title: a dash, or what became of one in a file name
+    /// ("Oscar Peterson   Night Train", "Wes Montgomery_ Unit 7"). A hyphen with no space at all is
+    /// part of a word.
+    private static let uploadSeparator = Pattern(#"\s+[-–—|]+\s*|\s*[-–—|]+\s+|\s*－\s*|_\s+|\s{2,}"#)
+    /// "Charlie "Bird" Parker".
+    private static let nickname = Pattern(#"["“][^"“”]*["”]"#)
+    /// "9. The Runaways - Cherry Bomb".
+    private static let listNumber = Pattern(#"^\s*\d{1,3}[.)]\s+"#)
     private static let featuring = Pattern(#"\b(feat|ft|featuring|with)\b.*"#)
     private static let brazilianFeaturing =
         Pattern(#"[(\[]\s*part(?:\.\s+(?!(?:\d|(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|dez|dos|cuatro|siete|ocho|nueve|diez)\b|[a-z]\s*(?:$|[()\[\]–—|-])))|\s+(?:esp\.?|especial)\b)(?:(?!\s[-–—|]+\s)[^()\[\]])*[)\]]?|\bpart(?:\.\s+(?!(?:\d|(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|dez|dos|cuatro|siete|ocho|nueve|diez)\b|[a-z]\s*(?:$|[()\[\]–—|-])))|\s+(?:esp\.?|especial)\b)(?:(?!\s[-–—|]+\s)[^()\[\]])*"#)

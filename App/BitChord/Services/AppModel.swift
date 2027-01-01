@@ -928,6 +928,19 @@ struct TrackMatcherVersions: SongVersionMatching {
     func bestOfficialAudio(forVideo song: Song, among candidates: [Song]) -> Song? {
         TrackMatcher.bestOfficialAudioForVideo(candidates, TrackMatcher.targetOf(song))
     }
+
+    func readingsOfTitle(of song: Song) -> [Song] {
+        TrackMatcher.readingsOfTitle(TrackMatcher.targetOf(song)).map { reading in
+            var read = song
+            read.title = reading.title
+            read.artist = reading.artist
+            return read
+        }
+    }
+
+    func sameRecording(among candidates: [Song], asReading reading: Song) -> Song? {
+        TrackMatcher.sameRecording(candidates, TrackMatcher.targetOf(reading))
+    }
 }
 
 extension AppModel {

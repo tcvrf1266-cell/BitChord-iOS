@@ -108,6 +108,21 @@ final class AutomixPlannerWiringTests: XCTestCase {
         XCTAssertEqual(planner.pairStatus?.current, .analysed)
     }
 
+    /// A video mixed as sound alone: its lyrics are timed on the release, so only the model is asked.
+    func testAVideosWordsAreNotTakenFromTheReleasesLyrics() async throws {
+        let analyzer = RecordedAnalyses()
+        analyzer.analyses = ["shSong00001": try RecordedAnalyses.recorded("soundhelix-song-1", as: "shSong00001", test: self),
+                             "shSong00002": try RecordedAnalyses.recorded("soundhelix-song-2", as: "shSong00002", test: self)]
+        let planner = AutomixTransitionPlanner { analyzer }
+        var asked: [String] = []
+        planner.loopMixLyrics = { song, _ in asked.append(song.videoId); return nil }
+        let video = Song(videoId: "shSong00001", title: "Song 1", artist: "SoundHelix", isVideo: true)
+        let next = Song(videoId: "shSong00002", title: "Song 2", artist: "SoundHelix")
+        XCTAssertNotNil(planner.transitionSpec(for: context(outgoing: video, incoming: next, position: 30, duration: 372, incomingDuration: 425)))
+        await waitUntil("the song's lyrics are asked for") { !asked.isEmpty }
+        XCTAssertEqual(asked, ["shSong00002"])
+    }
+
     /// Two songs in one mix, each with a delay of its own, for the lyrics it was given for.
     func testEachSongsWordsMoveByItsOwnLyricsDelay() async throws {
         let analyzer = RecordedAnalyses()
