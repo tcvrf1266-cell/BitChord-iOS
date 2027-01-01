@@ -447,7 +447,8 @@ final class AppModel {
                 conditions: {
                     let reading = battery.reading
                     return .current(batteryLevel: reading.level, charging: reading.charging)
-                }
+                },
+                report: { DebugLog.d("Automix", $0) }
             )
         }
 

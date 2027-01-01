@@ -88,6 +88,8 @@ public final class TrackAnalyzer: @unchecked Sendable {
     private let store: AutomixAnalysisStore?
     private let catalogMatcher: AutomixCatalogMatcher?
     private let isStoppedProvider: @Sendable () -> Bool
+    /// Told one line per window the beat model ran on, for the app's diagnostic log.
+    private let report: @Sendable (String) -> Void
     private let budgetSetting: @Sendable () -> AutomixBudgetSetting
     private let conditions: @Sendable () -> AutomixDeviceConditions
     /// How long passes take on this phone, which the automatic budget plans with.
@@ -137,13 +139,15 @@ public final class TrackAnalyzer: @unchecked Sendable {
     ///     it: a fixed level, or automatic, chosen from the time left before the transition
     ///     (``noteTransition(in:)``), `conditions` and how fast this phone has been.
     ///   - conditions: the phone's temperature, power mode and battery, for the automatic budget.
+    ///   - report: one line per window the beat model ran on: model, time taken, what it found.
     public init(
         renditions: AutomixRenditionProvider? = nil,
         store: AutomixAnalysisStore? = AutomixAnalysisStore(),
         catalogMatcher: AutomixCatalogMatcher? = nil,
         isStopped: @escaping @Sendable () -> Bool = { false },
         budget: @escaping @Sendable () -> AutomixBudgetSetting = { .fixed(.balanced) },
-        conditions: @escaping @Sendable () -> AutomixDeviceConditions = { .current() }
+        conditions: @escaping @Sendable () -> AutomixDeviceConditions = { .current() },
+        report: @escaping @Sendable (String) -> Void = { _ in }
     ) {
         self.renditions = renditions
         self.store = store
@@ -151,6 +155,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
         self.isStoppedProvider = isStopped
         self.budgetSetting = budget
         self.conditions = conditions
+        self.report = report
         let active = AutomixActiveBudget(TrackAnalyzer.startingLevel(budget()))
         self.activeBudget = active
         self.tracker = BeatTracker(threads: { active.value.inferenceThreads })
@@ -165,7 +170,8 @@ public final class TrackAnalyzer: @unchecked Sendable {
         budget: @escaping @Sendable () -> AutomixBudgetSetting,
         conditions: @escaping @Sendable () -> AutomixDeviceConditions = { .current() },
         beatModelURL: URL?,
-        vocalModelURL: URL?
+        vocalModelURL: URL?,
+        report: @escaping @Sendable (String) -> Void = { _ in }
     ) {
         self.renditions = renditions
         self.store = store
@@ -173,6 +179,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
         self.isStoppedProvider = isStopped
         self.budgetSetting = budget
         self.conditions = conditions
+        self.report = report
         let active = AutomixActiveBudget(TrackAnalyzer.startingLevel(budget()))
         self.activeBudget = active
         self.tracker = BeatTracker(modelURL: beatModelURL, threads: { active.value.inferenceThreads })
@@ -603,7 +610,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
             }
         }
 
-        guard let head = await region(rendition.fileURL, from: 0, to: BeatTracker.windowSeconds, features: nil, deriveFeatures: true) else {
+        guard let head = await region(trackId, rendition.fileURL, from: 0, to: BeatTracker.windowSeconds, features: nil, deriveFeatures: true) else {
             if !stopped { Self.logger.debug("Head pass for \(trackId, privacy: .public) could not decode rendition \(rendition.key, privacy: .public)") }
             return nil
         }
@@ -735,10 +742,10 @@ public final class TrackAnalyzer: @unchecked Sendable {
         // track is both of those at different moments; the middle is never decoded for this.
         let window = BeatTracker.windowSeconds
         let tailStart = max(0, effectiveDuration - window)
-        let head = await region(copy.url, from: 0, to: min(window, effectiveDuration), features: features)
+        let head = await region(trackId, copy.url, from: 0, to: min(window, effectiveDuration), features: features)
         if stopped { return WholeTrack() }
         let tail = tailStart > window / 2
-            ? await region(copy.url, from: tailStart, to: effectiveDuration, features: features)
+            ? await region(trackId, copy.url, from: tailStart, to: effectiveDuration, features: features)
             : nil
         // An abort during the tail leaves `tail` nil, which is indistinguishable from a window the
         // models found nothing in; a result assembled from a half-finished analysis is worse than none.
@@ -813,6 +820,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
     /// extractor can start slightly before what was asked for, so the region's real start is what
     /// beat times are stated against.
     private func region(
+        _ trackId: String,
         _ url: URL,
         from start: Double,
         to end: Double,
@@ -833,6 +841,8 @@ public final class TrackAnalyzer: @unchecked Sendable {
         let seconds = stereo.durationSeconds
         let tracker = self.tracker
         let vocals = self.vocals
+        let report = self.report
+        let threads = activeBudget.value.inferenceThreads
         return await onWorker { () -> Region in
             // The full-rate mono downmix is the largest single allocation here and is read exactly
             // twice, so both of its readers are fed inside one scope that releases it.
@@ -843,8 +853,14 @@ public final class TrackAnalyzer: @unchecked Sendable {
                 modelInput: tracker.isConfigured
             )
             let vocal = features.flatMap { Self.vocalMask(stereo, features: $0, actualStart: stereo.startSeconds, vocals: vocals) }
+            let asked = Date()
+            let grid = forModel.flatMap { tracker.track($0, offsetSeconds: stereo.startSeconds) }
+            if forModel != nil {
+                report(Self.beatLine(trackId, grid: grid, from: stereo.startSeconds, seconds: seconds,
+                                     took: Date().timeIntervalSince(asked), threads: threads))
+            }
             return Region(
-                grid: forModel.flatMap { tracker.track($0, offsetSeconds: stereo.startSeconds) },
+                grid: grid,
                 vocalMask: vocal?.mask,
                 seconds: seconds,
                 features: derived,
@@ -852,6 +868,19 @@ public final class TrackAnalyzer: @unchecked Sendable {
                 levelWindow: features != nil ? Self.levelCurve(stereo) : nil
             )
         }
+    }
+
+    /// "beats abc: 0-30 s, beat_this_final0_q8 in 812 ms (2 threads): 64 beats, 16 bars, 128.0 bpm,
+    /// conf 0.95".
+    static func beatLine(
+        _ trackId: String, grid: BeatTracker.Grid?, from start: Double, seconds: Double, took: TimeInterval, threads: Int
+    ) -> String {
+        let found = grid.map {
+            "\($0.beats.count) beats, \($0.downbeats.count) bars, "
+                + String(format: "%.1f bpm, conf %.2f", $0.bpm, $0.beatConfidence)
+        } ?? "no grid"
+        return "beats \(trackId): \(Int(start))-\(Int(start + seconds)) s, \(AutomixModel.beatThis.rawValue) in "
+            + "\(Int(took * 1000)) ms (\(threads) threads): \(found)"
     }
 
     /// RMS of the stereo mix in frames of 1 / ``CurveWindow/levelFrameRate`` s, on the

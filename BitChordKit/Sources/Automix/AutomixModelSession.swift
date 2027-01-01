@@ -51,8 +51,10 @@ public enum AutomixAnalysisBudget: String, Sendable, CaseIterable {
 
 /// The two models Automix ships as module resources.
 enum AutomixModel: String {
-    /// Beat This! (CPJKU, ISMIR 2024), int8. MIT code and weights.
-    case beatThis = "beat_this_int8"
+    /// Beat This! final0 (CPJKU, ISMIR 2024), only its matrix products in int8: the file PC and TV
+    /// use. MIT code and weights. The smaller one it replaced also had its convolutions in int8 and
+    /// lost most beats: the stated tempo in 28 of 72 windows of real songs, against 61 with this one.
+    case beatThis = "beat_this_final0_q8"
     /// open-unmix "vocals" target (Inria/SigSep), int8. MIT weights.
     case vocals = "vocals_umxhq_int8"
 

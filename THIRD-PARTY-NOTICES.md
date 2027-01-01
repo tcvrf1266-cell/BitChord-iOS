@@ -35,14 +35,14 @@ A licence is given only where a licence file or a licence statement was found. W
 
 ## Models in this repository
 
-Both models are byte-identical to the copies in BitChord for Android (`app/src/main/assets/`). They are loaded by `BitChordKit/Sources/Automix/AutomixModelSession.swift`.
+Both models are byte-identical to the copies in BitChord for Android v1.12 (`app/src/main/assets/`) and for PC (`app/public/models/`). They are loaded by `BitChordKit/Sources/Automix/AutomixModelSession.swift`.
 
 | File | Model | Origin | Licence |
 |---|---|---|---|
-| `BitChordKit/Sources/Automix/Models/beat_this_int8.onnx` | Beat This! beat and downbeat tracker, int8 | CPJKU ([beat_this](https://github.com/CPJKU/beat_this)) | MIT for code and weights, as stated in `AutomixModelSession.swift` and `BeatTracker.swift`. Not checked against the release. |
+| `BitChordKit/Sources/Automix/Models/beat_this_final0_q8.onnx` | Beat This! beat and downbeat tracker, checkpoint final0, matrix products in int8 | CPJKU ([beat_this](https://github.com/CPJKU/beat_this)) | MIT for code and weights, as stated in `AutomixModelSession.swift` and `BeatTracker.swift`. Not checked against the release. |
 | `BitChordKit/Sources/Automix/Models/vocals_umxhq_int8.onnx` | Open-Unmix UMX-HQ "vocals" target, int8 | Inria and SigSep ([open-unmix-pytorch](https://github.com/sigsep/open-unmix-pytorch)) | MIT weights, as stated in `AutomixModelSession.swift`. The Android source says this was confirmed on the Zenodo deposit. Not checked against the deposit. |
 
-Who converted the models to int8 ONNX is not recorded in either repository.
+The beat model was exported on 2026-10-23 by the BitChord for PC project from the official final0 checkpoint (its `models.ts`); SHA-256 `7801f9c1adfd5ff193f37ececa3320bf1fda1ddee2bf7de341cea4c25ffd0acd`. Who converted the vocals model to int8 ONNX is not recorded in either repository.
 
 ## Swift package dependencies
 

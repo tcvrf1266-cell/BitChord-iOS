@@ -60,7 +60,7 @@ final class AutomixAnalysisStoreTests: XCTestCase {
 
     func testMissingKeysReadAsDefaultsAndUnknownKeysAreIgnored() throws {
         let store = try makeStore()
-        try Data(#"{"version": 2, "bpm": 128.5, "someFutureField": [1, 2]}"#.utf8).write(to: store.fileURL(for: "sparse"))
+        try Data(#"{"version": 3, "bpm": 128.5, "someFutureField": [1, 2]}"#.utf8).write(to: store.fileURL(for: "sparse"))
         let loaded = try XCTUnwrap(store.load("sparse"))
         XCTAssertEqual(loaded.bpm, 128.5)
         XCTAssertEqual(loaded.beatConfidence, 0)
