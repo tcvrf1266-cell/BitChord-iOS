@@ -1,5 +1,9 @@
 **Novità**
 
+- Un computer che si fa vivo compare tra i dispositivi anche se non è ancora associato, e si associa da qui.
+- Un add-on tenuto premuto in Sorgenti si modifica o si toglie.
+- Un video senza versione solo audio parte subito dopo il precedente, senza pausa.
+- Il registro diagnostico si condivide come un file solo.
 - In un album o in una playlist si scelgono più brani insieme (menu della pagina, "Seleziona brani"): si aggiungono a una playlist, si scaricano o si tolgono dalla tua.
 - Le Impostazioni sono divise in pagine, e la ricerca le guarda tutte.
 - I testi rispettano la versione che ascolti: remix, acustica e dal vivo non prendono più quelli del brano normale.
