@@ -19,6 +19,7 @@ describe('the page’s half of the profile', () => {
       smart_fade_enabled: true,
       repeat_mode: 1,
       shuffle_enabled: true,
+      karaoke_separation: true,
       disable_spotify_canvas: true,
       lyrics_offset_ms: 300,
       replay_genres: false,
