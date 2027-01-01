@@ -4230,14 +4230,14 @@ index b0e3d6f..8edb47b 100644
          <p>{data.subtitle}</p>
          <p>{data.meta}</p>
 diff --git a/app/src/pages/AppearanceSettingsPage.tsx b/app/src/pages/AppearanceSettingsPage.tsx
-index 4e1c340..b1005d8 100644
+index 4e1c340..1954769 100644
 --- a/app/src/pages/AppearanceSettingsPage.tsx
 +++ b/app/src/pages/AppearanceSettingsPage.tsx
 @@ -1,22 +1,13 @@
 -﻿import { lazy, Suspense, useEffect, useState } from 'react';
 -import { AudioLines, ChevronRight, Gauge, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
 -import { config } from '@/config';
-+﻿import { Layers, ListOrdered, Maximize2, Moon, Palette, SwatchBook } from 'lucide-react';
++﻿import { History, Layers, ListOrdered, Maximize2, Moon, PaintBucket, Palette, SwatchBook, Timer, Wind } from 'lucide-react';
  import { PageHeader } from '@/components/PageHeader';
 -import { useAppleSettings, type MotionQuality } from '@/data/apple/motionArt';
 -import {
@@ -4437,7 +4437,7 @@ index 4e1c340..b1005d8 100644
 -  const [lyrics, setLyrics] = useState(false);
    const theme = useUi((s) => s.theme);
    const setTheme = useUi((s) => s.setTheme);
-+  const { pureBlack, pureBlackPlayer, change } = usePreferences();
++  const { pureBlack, pureBlackPlayer, reduceAnimation, tintedPlayer, totalDuration, queueHistory, change } = usePreferences();
    const fullScreenTheme = useUi((s) => s.fullScreenTheme);
    const setFullScreenTheme = useUi((s) => s.setFullScreenTheme);
 -  const motion = useAppleSettings((s) => s.motion);
@@ -4497,7 +4497,7 @@ index 4e1c340..b1005d8 100644
            <div className={`${settingsUi.row} gap-4`}>
              <span className={settingsUi.rowIcon} aria-hidden="true"><Layers size={18} /></span>
              <span className={settingsUi.rowLabel}>Full Screen Theme</span>
-@@ -233,49 +147,9 @@ export default function AppearanceSettingsPage() {
+@@ -233,49 +147,37 @@ export default function AppearanceSettingsPage() {
                onChange={setFullScreenTheme}
              />
            </div>
@@ -4530,13 +4530,39 @@ index 4e1c340..b1005d8 100644
 -        </section>
 -
 -        <section className={`${settingsUi.group} mt-3`}>
--          <Toggle
+           <Toggle
 -            label="Prefer syllable timing"
 -            detail="Keep looking past a line-timed answer for a word-timed one."
 -            icon={<AudioLines size={18} />}
 -            checked={preferSyllables}
 -            onChange={setPreferSyllables}
--          />
++            label="Reduce animation"
++            detail="The full-screen player’s colours stand still instead of drifting."
++            icon={<Wind size={18} />}
++            checked={reduceAnimation}
++            onChange={(on) => change({ reduceAnimation: on })}
++          />
++          <Toggle
++            label="Coloured player bar"
++            detail="The player bar takes on the colour of the cover."
++            icon={<PaintBucket size={18} />}
++            checked={tintedPlayer}
++            onChange={(on) => change({ tintedPlayer: on })}
+           />
++          <Toggle
++            label="Show total duration"
++            detail="Shows the song’s full length instead of the time remaining."
++            icon={<Timer size={18} />}
++            checked={totalDuration}
++            onChange={(on) => change({ totalDuration: on })}
++          />
++          <Toggle
++            label="Show queue history"
++            detail="Up to 25 previously played songs above what comes next in the queue."
++            icon={<History size={18} />}
++            checked={queueHistory}
++            onChange={(on) => change({ queueHistory: on })}
++          />
 +          <LinkRow to="/settings/layout" icon={<span className={settingsUi.rowIcon}><ListOrdered size={18} /></span>} title="Tabs and sections" value="What the sidebar and Home show" />
          </section>
        </div>
@@ -5081,22 +5107,66 @@ index c92d1ab..84020bc 100644
                Join
              </button>
            </span>
+diff --git a/app/src/pages/ModelSettings.tsx b/app/src/pages/ModelSettings.tsx
+index 0f35f33..e107f61 100644
+--- a/app/src/pages/ModelSettings.tsx
++++ b/app/src/pages/ModelSettings.tsx
+@@ -3,6 +3,7 @@ import { useState } from 'react';
+ import { ConfirmDialog } from '@/components/ConfirmDialog';
+ import { setKaraokeFeature, useKaraoke } from '@/playback/karaoke/store';
+ import { downloadAllModels, modelSizes, modelsDownloaded, removeModels, useModels } from '@/playback/models';
++import { KaraokeWarning } from '@/shell/KaraokeControl';
+ import { usePlayer } from '@/state/player';
+ import { Toggle } from './IntegrationSettings';
+ import { settingsUi } from './settingsStyles';
+@@ -19,26 +20,19 @@ export function KaraokeToggle() {
+     <>
+       <Toggle
+         label="Karaoke"
+-        detail="A mic in the lyrics turns the vocals down on any song."
++        detail="The mic in the lyrics opens a slider on any song: up for the voice alone, down for the music alone."
+         icon={<MicVocal size={18} />}
+         checked={feature}
+         onChange={(on) => (on ? setAsking(true) : setKaraokeFeature(false))}
+       />
+       {asking && (
+-        <ConfirmDialog
+-          title="Turn On Karaoke?"
+-          confirmLabel="Turn On"
+-          onConfirm={() => {
++        <KaraokeWarning
++          onYes={() => {
+             setAsking(false);
+             setKaraokeFeature(true);
+           }}
+           onCancel={() => setAsking(false)}
+-        >
+-          <p>
+-            Automix stops while Karaoke is on. Karaoke separates the vocals of each song on this computer as it plays, so it
+-            keeps the processor busy, and it may not keep up on older or low-power computers.
+-          </p>
+-        </ConfirmDialog>
++        />
+       )}
+     </>
+   );
 diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
-index f373a9d..64d254f 100644
+index f373a9d..2bec011 100644
 --- a/app/src/pages/PlaybackSettingsPage.tsx
 +++ b/app/src/pages/PlaybackSettingsPage.tsx
 @@ -1,4 +1,4 @@
 -import { AudioLines, AudioWaveform, Disc3, Gauge, ListMusic, MonitorSmartphone, RefreshCw, Speaker } from 'lucide-react';
-+import { AudioLines, AudioWaveform, Disc3, ListChecks, ListMusic, MicVocal, MonitorSmartphone, Music, RefreshCw, Shuffle, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
++import { AudioLines, AudioWaveform, Disc3, History, ListChecks, ListMusic, MicVocal, MonitorSmartphone, Moon, Music, RefreshCw, Shuffle, SlidersHorizontal, Speaker, Volume2, VolumeX } from 'lucide-react';
  import { useEffect, useMemo } from 'react';
  import { PageHeader } from '@/components/PageHeader';
  import { Select } from '@/components/Select';
-@@ -14,14 +14,20 @@ import {
+@@ -14,14 +14,21 @@ import {
    useExclusiveSupported,
    useSetDesktopSettings,
  } from '@/desktop';
 +import { useLoudness } from '@/playback/loudness';
 +import { useSkipSilence } from '@/playback/skipSilence/store';
++import { setSleepFadeOut, useSleepTimer } from '@/playback/sleepTimer';
 +import { useSpeed } from '@/playback/speed';
  import { useParty } from '@/party/listenTogether';
  import { AUTOMIX_BARS } from '@/playback/automix/choices';
@@ -5112,7 +5182,7 @@ index f373a9d..64d254f 100644
  import { settingsUi } from './settingsStyles';
  
  const AUTO_EXTERNAL_VALUE = '__auto__';
-@@ -32,18 +38,25 @@ function formatRateKhz(hz: number): string {
+@@ -32,18 +39,27 @@ function formatRateKhz(hz: number): string {
    return Number.isInteger(khz) ? `${khz} kHz` : `${khz.toFixed(1)} kHz`;
  }
  
@@ -5122,6 +5192,8 @@ index f373a9d..64d254f 100644
 +  const preferMusicOnly = usePlayer((s) => s.preferMusicOnly);
    const autoplay = usePlayer((s) => s.autoplay);
 +  const noDuplicates = usePreferences((s) => s.noDuplicates);
++  const dontRepeat = usePreferences((s) => s.dontRepeat);
++  const sleepFade = useSleepTimer((s) => s.fadeOut);
 +  const shuffleWhenEmpty = usePreferences((s) => s.shuffleWhenEmpty);
    const crossfadeSec = usePlayer((s) => s.crossfadeSec);
    const automix = usePlayer((s) => s.automix);
@@ -5141,7 +5213,7 @@ index f373a9d..64d254f 100644
  
    const settings = useDesktopSettings();
    const set = useSetDesktopSettings();
-@@ -128,11 +141,19 @@ export default function PlaybackSettingsPage() {
+@@ -128,11 +144,19 @@ export default function PlaybackSettingsPage() {
        <div className={settingsUi.body}>
          <section className={settingsUi.group}>
            <Toggle
@@ -5166,7 +5238,7 @@ index f373a9d..64d254f 100644
            />
            <label
              className={`${settingsUi.controlRow} ${crossfadeHeld ? 'cursor-not-allowed opacity-50 hover:bg-transparent' : ''}`}
-@@ -163,6 +184,8 @@ export default function PlaybackSettingsPage() {
+@@ -163,6 +187,8 @@ export default function PlaybackSettingsPage() {
              detail={
                karaokeOn && automix
                  ? 'Stopped while Karaoke is on.'
@@ -5175,7 +5247,7 @@ index f373a9d..64d254f 100644
                  : 'Beat-matched DJ blends between songs. Overrides Crossfade.'
              }
              icon={<AudioWaveform size={18} />}
-@@ -205,15 +228,27 @@ export default function PlaybackSettingsPage() {
+@@ -205,15 +231,34 @@ export default function PlaybackSettingsPage() {
                onChange={setAutomixSameAlbum}
              />
            )}
@@ -5191,18 +5263,25 @@ index f373a9d..64d254f 100644
 +              onChange={(on) => usePreferences.getState().change({ automixLyricSafe: on })}
 +            />
 +          )}
-           <Toggle
--            label="Show Stats for Nerds"
--            detail="Codec, bitrate and sample rate under the artist in the full-screen player, and what Automix is doing."
--            icon={<Gauge size={18} />}
--            checked={showNerdStats}
--            onChange={setShowNerdStats}
++          <Toggle
 +            label="Skip silence"
 +            detail={mixerBypassed ? 'Unavailable while Bit-Perfect DAC output is active' : 'Trim gaps longer than a second'}
 +            icon={<VolumeX size={18} />}
 +            checked={skipSilence}
 +            disabled={mixerBypassed}
 +            onChange={useSkipSilence.getState().setOn}
++          />
+           <Toggle
+-            label="Show Stats for Nerds"
+-            detail="Codec, bitrate and sample rate under the artist in the full-screen player, and what Automix is doing."
+-            icon={<Gauge size={18} />}
+-            checked={showNerdStats}
+-            onChange={setShowNerdStats}
++            label="Fade out before pausing"
++            detail="The sleep timer gradually lowers the volume over the last 30 seconds."
++            icon={<Moon size={18} />}
++            checked={sleepFade}
++            onChange={setSleepFadeOut}
            />
 +          <KaraokeToggle />
 +          <ModelsRow />
@@ -5210,7 +5289,7 @@ index f373a9d..64d254f 100644
            <Toggle
              label="Sync Song"
              detail="Sync your song across Desktop and Mobile Application logged in with same Account"
-@@ -231,6 +266,31 @@ export default function PlaybackSettingsPage() {
+@@ -231,6 +276,38 @@ export default function PlaybackSettingsPage() {
            </p>
          )}
  
@@ -5222,6 +5301,13 @@ index f373a9d..64d254f 100644
 +            icon={<ListMusic size={18} />}
 +            checked={autoplay}
 +            onChange={setAutoplay}
++          />
++          <Toggle
++            label="Don’t repeat songs in current session"
++            detail="AutoPlay won’t suggest a song already played or suggested this session."
++            icon={<History size={18} />}
++            checked={dontRepeat}
++            onChange={(on) => usePreferences.getState().change({ dontRepeat: on })}
 +          />
 +          <Toggle
 +            label="No duplicates in the queue"
@@ -5734,6 +5820,15 @@ index 917e2b2..72b99ff 100644
 +// ONNX Runtime starts its threads from this same file, and each listens on `onmessage` itself: taking
 +// it over there left the models waiting for their threads for ever.
 +if (!self.name.startsWith('em-pthread')) self.onmessage = answer;
+diff --git a/app/src/playback/automix/choices.ts b/app/src/playback/automix/choices.ts
+index 205bfd1..974ba3b 100644
+--- a/app/src/playback/automix/choices.ts
++++ b/app/src/playback/automix/choices.ts
+@@ -1,2 +1,2 @@
+-/** Blend lengths offered, in bars: a most, as no blend runs past 20 s or a quarter of the song. Kept apart so Settings doesn't load the engine. */
+-export const AUTOMIX_BARS = [4, 8, 16] as const;
++/** Blend lengths offered, in bars: a most, as no blend runs past 20 s or a quarter of the song: that leaves no room for 16 bars below 192 bpm, so BitChord doesn't offer them. Kept apart so Settings doesn't load the engine. */
++export const AUTOMIX_BARS = [4, 8] as const;
 diff --git a/app/src/playback/automix/engine/autodj.ts b/app/src/playback/automix/engine/autodj.ts
 index c8a8517..7d9f1c5 100644
 --- a/app/src/playback/automix/engine/autodj.ts
@@ -6257,6 +6352,126 @@ index 25a1092..8fdd454 100644
    if (!desktop?.downloads) return null;
    const savedPath = useDownloads.getState().downloaded[videoId];
    if (!savedPath) return null;
+diff --git a/app/src/playback/karaoke/dsp.test.ts b/app/src/playback/karaoke/dsp.test.ts
+index d15e7dc..5c91186 100644
+--- a/app/src/playback/karaoke/dsp.test.ts
++++ b/app/src/playback/karaoke/dsp.test.ts
+@@ -1,7 +1,7 @@
+ import { readFileSync } from 'node:fs';
+ import { fileURLToPath } from 'node:url';
+ import { describe, expect, it } from 'vitest';
+-import { HOP, LATENCY, type MaskAt, maskOf, VocalCut } from './dsp';
++import { gains, HOP, LATENCY, type MaskAt, maskOf, VocalCut } from './dsp';
+ 
+ // The same cases as VocalCutTest.kt.
+ const RATE = 44100;
+@@ -101,6 +101,23 @@ describe('VocalCut', () => {
+     expect([maskOf(1, 2), maskOf(3, 2), maskOf(1, 0)]).toEqual([0.5, 1, 0]);
+   });
+ 
++  it('splits a song in two that add up to it again', () => {
++    const input = signal(LATENCY * 6);
++    const music = run(Object.assign(new VocalCut(), gains(-1)), input, lowBand(0.8, 0.1));
++    const voice = run(Object.assign(new VocalCut(), gains(1)), input, lowBand(0.8, 0.1));
++    expect(rms(voice, LATENCY * 6)).toBeGreaterThan(0.1);
++    expect(rms(music, LATENCY * 6)).toBeGreaterThan(0.1);
++    let worst = 0;
++    for (let i = LATENCY * 6; i < input.length; i++) worst = Math.max(worst, Math.abs(voice[i]! + music[i]! - input[i - LATENCY * 2]!));
++    expect(worst).toBeLessThan(1e-4);
++  });
++
++  it('keeps what the iPhone keeps at each place of the slider', () => {
++    expect([-1, -0.25, 0, 0.5, 1, 4, NaN].map(gains).map((g) => [g.level, g.backing])).toEqual([
++      [0, 1], [0.75, 1], [1, 1], [1, 0.5], [1, 0], [1, 0], [1, 1],
++    ]);
++  });
++
+   it('matches the Kotlin on the shared vectors', () => {
+     const vectors = JSON.parse(
+       readFileSync(fileURLToPath(new URL('../../../../fixtures/karaoke-vectors.json', import.meta.url)), 'utf8'),
+diff --git a/app/src/playback/karaoke/dsp.ts b/app/src/playback/karaoke/dsp.ts
+index 7dbc6a7..a0d33e9 100644
+--- a/app/src/playback/karaoke/dsp.ts
++++ b/app/src/playback/karaoke/dsp.ts
+@@ -1,13 +1,14 @@
+ /**
+  * VocalCut.kt (shared/src/jvmSharedMain/.../playback/karaoke) for the web: turns the lead
+  * vocal down in interleaved PCM by the open-unmix mask, each bin keeping
+- * `1 - (1 - level) * mask` of itself. Plain TypeScript with no imports so the karaoke
++ * `1 - (1 - level) * mask` of itself. BitChord: the music can go down instead, as on the
++ * iPhone's slider, so a bin keeps `backing + (level - backing) * mask`. Plain TypeScript with no imports so the karaoke
+  * AudioWorklet can bundle it. Held to the same numbers as the Kotlin
+  * (fixtures/karaoke-vectors.json); change both together.
+  *
+  * Periodic Hann of FFT samples every HOP, frame f centred on sample f * HOP: the model's
+  * own front end, so a mask frame lines up with its audio. Output is the input LATENCY
+- * samples later. Wherever the last four frames were left untouched (no mask, level 1) the
++ * samples later. Wherever the last four frames were left untouched (no mask, both levels 1) the
+  * output is that delayed input itself, so 100% is the original audio exactly.
+  */
+ export const FFT = 4096;
+@@ -40,11 +41,25 @@ export type MaskAt = (centreSample: number, channel: number, into: Float32Array)
+ export const maskOf = (estimate: number, mixture: number) =>
+   mixture > 1e-9 ? Math.min(1, Math.max(0, estimate / mixture)) : 0;
+ 
++const glide = (from: number, to: number) => Math.fround(Math.abs(to - from) < SETTLED ? to : from + (to - from) * GLIDE);
++
++/**
++ * What a place on the slider keeps of the two, as the iPhone's VocalReducer.gains: 0 is the
++ * song as it is, toward 1 the music goes down to nothing, toward -1 the voice does.
++ */
++export function gains(balance: number): { level: number; backing: number } {
++  const b = Number.isFinite(balance) ? Math.min(1, Math.max(-1, balance)) : 0;
++  return b >= 0 ? { level: 1, backing: 1 - b } : { level: 1 + b, backing: 1 };
++}
++
+ export class VocalCut {
+   /** The slider: 1 leaves the vocal alone, 0 takes all of it the mask finds. */
+   level = 1;
+   /** The level in use, gliding toward `level` a frame at a time. */
+   applied = 1;
++  /** The same for the music, everything the mask doesn't call voice. */
++  backing = 1;
++  appliedBacking = 1;
+ 
+   private position = 0;
+   private filled = 0;
+@@ -68,6 +83,7 @@ export class VocalCut {
+     this.filled = 0;
+     this.cutFrames = 0;
+     this.applied = this.level;
++    this.appliedBacking = this.backing;
+     for (let c = 0; c < this.channels; c++) {
+       this.history[c]!.fill(0);
+       this.sum[c]!.fill(0);
+@@ -93,14 +109,15 @@ export class VocalCut {
+ 
+   private frame(maskAt: MaskAt) {
+     const { re, im, mask } = this;
+-    const step = this.level - this.applied;
+-    this.applied = Math.fround(Math.abs(step) < SETTLED ? this.level : this.applied + step * GLIDE);
++    this.applied = glide(this.applied, this.level);
++    this.appliedBacking = glide(this.appliedBacking, this.backing);
++    const { applied: voice, appliedBacking: backing } = this;
+     const centre = this.position - FFT / 2;
+     let cut = false;
+     for (let c = 0; c < this.channels; c++) {
+       const x = this.history[c]!;
+       const acc = this.sum[c]!;
+-      if (this.applied < 1 && maskAt(centre, c, mask)) {
++      if ((voice < 1 || backing < 1) && maskAt(centre, c, mask)) {
+         cut = true;
+         for (let t = 0; t < FFT; t++) {
+           re[t] = x[t]! * WINDOW[t]!;
+@@ -108,7 +125,7 @@ export class VocalCut {
+         }
+         fft(re, im, false);
+         for (let k = 0; k < BINS; k++) {
+-          const keep = 1 - (1 - this.applied) * mask[k]!;
++          const keep = backing + (voice - backing) * mask[k]!;
+           re[k]! *= keep;
+           im[k]! *= keep;
+         }
 diff --git a/app/src/playback/karaoke/karaoke.worker.ts b/app/src/playback/karaoke/karaoke.worker.ts
 index 6ed81bb..6c1c052 100644
 --- a/app/src/playback/karaoke/karaoke.worker.ts
@@ -6278,8 +6493,43 @@ index 6ed81bb..6c1c052 100644
 +// ONNX Runtime starts its threads from this same file, and each listens on `onmessage` itself: taking
 +// it over there left the model waiting for its threads for ever.
 +if (!self.name.startsWith('em-pthread')) self.onmessage = answer;
+diff --git a/app/src/playback/karaoke/karaoke.worklet.ts b/app/src/playback/karaoke/karaoke.worklet.ts
+index c9538ad..334cbb7 100644
+--- a/app/src/playback/karaoke/karaoke.worklet.ts
++++ b/app/src/playback/karaoke/karaoke.worklet.ts
+@@ -1,10 +1,10 @@
+ /**
+  * Karaoke's cut in the audio graph: the front deck's element runs through VocalCut here,
+  * between its source and the EQ. The page sends the masks for the playing track, the
+- * slider's level, and anchors tying the element's time to the context's, from which each
++ * slider's place, and anchors tying the element's time to the context's, from which each
+  * block's track time is worked out; a seek is just an anchor that jumps.
+  */
+-import { VocalCut } from './dsp';
++import { gains, VocalCut } from './dsp';
+ import { MaskStore } from './masks';
+ 
+ // AudioWorkletGlobalScope, which the DOM typings don't describe.
+@@ -16,7 +16,7 @@ declare class AudioWorkletProcessor {
+ declare function registerProcessor(name: string, processor: new () => AudioWorkletProcessor): void;
+ 
+ export type KaraokeMessage =
+-  | { type: 'level'; value: number }
++  | { type: 'balance'; value: number }
+   | { type: 'track'; id: string }
+   | { type: 'window'; id: string; index: number; start: number; values: Uint8Array; frames: number }
+   | { type: 'anchor'; trackSec: number; ctxSec: number };
+@@ -34,7 +34,7 @@ class KaraokeProcessor extends AudioWorkletProcessor {
+     super();
+     this.port.onmessage = (e: MessageEvent<KaraokeMessage>) => {
+       const m = e.data;
+-      if (m.type === 'level') this.cut.level = m.value;
++      if (m.type === 'balance') Object.assign(this.cut, gains(m.value));
+       else if (m.type === 'anchor') this.anchor = m;
+       else if (m.type === 'track') {
+         this.track = m.id;
 diff --git a/app/src/playback/karaoke/session.ts b/app/src/playback/karaoke/session.ts
-index 6f6607e..34420d9 100644
+index 6f6607e..8f82589 100644
 --- a/app/src/playback/karaoke/session.ts
 +++ b/app/src/playback/karaoke/session.ts
 @@ -9,6 +9,7 @@
@@ -6299,23 +6549,28 @@ index 6f6607e..34420d9 100644
  
  interface TrackAudio {
    id: string;
-@@ -42,6 +45,15 @@ export function startKaraoke(): () => void {
+@@ -42,22 +45,36 @@ export function startKaraoke(): () => void {
    const aborts = new AbortController();
    const worker = new Worker(new URL('./karaoke.worker.ts', import.meta.url), { type: 'module' });
    let current = '';
 +  // BitChord: what happened, for the log.
 +  const started = performance.now();
 +  const since = (from = started) => `${Math.round(performance.now() - from)}ms`;
-+  const percent = () => Math.round(useKaraoke.getState().level * 100);
-+  let loggedLevel = percent();
-+  let lastLevel = loggedLevel;
++  let loggedBalance = 0;
++  let lastBalance = 0;
 +  let cutting = false;
 +  let silent: ReturnType<typeof setTimeout> | undefined;
-+  trackLog.i(`karaoke on, vocal at ${loggedLevel}%`, usePlayer.getState().nowPlaying?.videoId);
++  trackLog.i('karaoke on', usePlayer.getState().nowPlaying?.videoId);
  
    const post = (m: KaraokeMessage, transfer: Transferable[] = []) => node?.port.postMessage(m, transfer);
++  const sendBalance = () => post({ type: 'balance', value: useKaraoke.getState().balance });
++  /** Heard as the slider moves, not a tick later. */
++  const stopListening = useKaraoke.subscribe((state, before) => {
++    if (state.balance !== before.balance) sendBalance();
++  });
    const fail = () => useKaraoke.setState({ status: 'failed' });
-@@ -50,14 +62,15 @@ export function startKaraoke(): () => void {
+ 
+   function load(id: string): TrackAudio {
      let track = tracks.get(id);
      if (track) return track;
      const created: TrackAudio = { id, windows: new Map(), asked: new Set(), failed: false, samples: Promise.resolve(null) };
@@ -6336,7 +6591,7 @@ index 6f6607e..34420d9 100644
          created.failed = true;
          return null;
        });
-@@ -74,27 +87,41 @@ export function startKaraoke(): () => void {
+@@ -74,27 +91,41 @@ export function startKaraoke(): () => void {
      if (from >= samples.left.length) return;
      const left = samples.left.slice(from, from + WINDOW_SAMPLES);
      const right = samples.right.slice(from, from + WINDOW_SAMPLES);
@@ -6382,7 +6637,7 @@ index 6f6607e..34420d9 100644
    }
  
    let route: Awaited<ReturnType<typeof karaokeRoute>> = null;
-@@ -110,7 +137,7 @@ export function startKaraoke(): () => void {
+@@ -110,7 +141,7 @@ export function startKaraoke(): () => void {
          loadedContexts.add(ctx);
        }
      } catch (error) {
@@ -6391,17 +6646,23 @@ index 6f6607e..34420d9 100644
        return fail();
      }
      if (stopped) return;
-@@ -136,6 +163,9 @@ export function startKaraoke(): () => void {
+@@ -135,7 +166,14 @@ export function startKaraoke(): () => void {
+     }
      const { nowPlaying, queue, index } = usePlayer.getState();
      const id = nowPlaying?.videoId ?? '';
-     post({ type: 'level', value: useKaraoke.getState().level });
-+    const level = percent();
-+    if (level === lastLevel && level !== loggedLevel) trackLog.d(`karaoke: vocal at ${(loggedLevel = level)}%`, nowPlaying?.videoId);
-+    lastLevel = level;
+-    post({ type: 'level', value: useKaraoke.getState().level });
++    sendBalance();
++    // Once it has stopped moving, in the iPhone's words.
++    const { balance, status } = useKaraoke.getState();
++    if (balance === lastBalance && balance !== loggedBalance) {
++      loggedBalance = balance;
++      trackLog.i(`karaoke slider at ${balance < 0 ? '' : '+'}${balance.toFixed(2)} (${status})`, nowPlaying?.videoId);
++    }
++    lastBalance = balance;
      anchor();
      if (!id) return;
      if (id !== current) {
-@@ -145,7 +175,7 @@ export function startKaraoke(): () => void {
+@@ -145,7 +183,7 @@ export function startKaraoke(): () => void {
        for (const held of tracks.keys()) if (held !== id && held !== queue[index + 1]?.track.videoId) tracks.delete(held);
      }
      const track = load(id);
@@ -6410,18 +6671,18 @@ index 6f6607e..34420d9 100644
      const [first, second] = neededWindows(sec);
      for (const k of track.windows.keys()) if (k < first) track.windows.delete(k);
      void ask(track, first).then(() => ask(track, second));
-@@ -157,6 +187,10 @@ export function startKaraoke(): () => void {
+@@ -157,6 +195,10 @@ export function startKaraoke(): () => void {
        void ask(upcoming, 0).then(() => ask(upcoming, 1));
      }
      if (!modelReady) return;
 +    if (!cutting && track.windows.has(first)) {
 +      cutting = true;
-+      trackLog.i(`karaoke: the voice goes down from ${sec.toFixed(1)}s, ready after ${since()}`, id);
++      trackLog.i(`karaoke: voice and music separated from ${sec.toFixed(1)}s, ready after ${since()}`, id);
 +    }
      useKaraoke.setState({
        status: track.failed ? 'failed' : track.windows.has(first) ? 'singing' : 'preparing',
      });
-@@ -165,7 +199,10 @@ export function startKaraoke(): () => void {
+@@ -165,7 +207,10 @@ export function startKaraoke(): () => void {
    useKaraoke.setState({ status: 'preparing' });
    void ensureModels(KARAOKE_MODELS).then((ok) => {
      if (stopped) return;
@@ -6433,16 +6694,119 @@ index 6f6607e..34420d9 100644
      modelReady = true;
      tick();
    });
-@@ -174,7 +211,9 @@ export function startKaraoke(): () => void {
+@@ -174,7 +219,10 @@ export function startKaraoke(): () => void {
  
    return () => {
      stopped = true;
-+    trackLog.i(`karaoke off after ${since()}${cutting ? '' : ', before the voice went down'}`, usePlayer.getState().nowPlaying?.videoId);
++    trackLog.i(`karaoke off after ${since()}${cutting ? '' : ', before anything was separated'}`, usePlayer.getState().nowPlaying?.videoId);
      clearInterval(timer);
++    stopListening();
 +    clearTimeout(silent);
      aborts.abort();
      worker.terminate();
      deck?.setInsert(null);
+diff --git a/app/src/playback/karaoke/store.ts b/app/src/playback/karaoke/store.ts
+index 6125b3d..53e2b8f 100644
+--- a/app/src/playback/karaoke/store.ts
++++ b/app/src/playback/karaoke/store.ts
+@@ -1,25 +1,32 @@
+ /**
+- * Karaoke's state (SPEC.md): whether it is offered at all (Settings, in beta, as on the
+- * phone), on for this visit only, the vocal level kept across visits, and what it is doing.
+- * No imports beyond zustand, so the player can read it without loading the rest of Karaoke.
++ * Karaoke's state (SPEC.md): whether it is set up at all (Settings, in beta, as on the
++ * phone), and for the song playing now where its slider is and what it is doing. No imports
++ * beyond zustand, so the player can read it without loading the rest of Karaoke.
++ *
++ * BitChord: the slider is the iPhone's. Its centre is the song as it is; up, the music goes
++ * down until only the voice is left; down, the voice goes until only the music is left.
+  */
+ import { create } from 'zustand';
+ 
+ export type KaraokeStatus = 'off' | 'preparing' | 'singing' | 'failed';
+ 
+ interface KaraokeState {
+-  /** Offered at all: without it the lyrics have no mic. Kept across visits. */
++  /** Said yes to: until then the microphone asks first. Kept across visits. */
+   feature: boolean;
++  /** The slider is open over the microphone. */
++  open: boolean;
++  /** 0 the song as it is, 1 only the voice, -1 only the music; for one song. */
++  balance: number;
++  /** Separating: the slider is open, or closed away from its centre. */
+   on: boolean;
+-  /** 1 the original vocal, 0 as much of it out as the mask finds. */
+-  level: number;
+   status: KaraokeStatus;
+   /** How far the cut holds the sound back, for the playhead; 0 while it isn't in the graph. */
+   latencySec: number;
+ }
+ 
+ const FEATURE_KEY = 'bitchord:karaoke';
+-const LEVEL_KEY = 'bitchord:karaoke-level';
++/** This near its centre the slider snaps to it, so the original mix is easy to find. */
++const DETENT = 0.06;
+ 
+ function stored(key: string): string | null {
+   try {
+@@ -29,38 +36,38 @@ function stored(key: string): string | null {
+   }
+ }
+ 
+-function storedLevel(): number {
+-  const raw = stored(LEVEL_KEY);
+-  const level = Number(raw);
+-  return raw !== null && Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0.2;
+-}
+-
+ export const useKaraoke = create<KaraokeState>()(() => ({
+   feature: stored(FEATURE_KEY) === '1',
++  open: false,
++  balance: 0,
+   on: false,
+-  level: storedLevel(),
+   status: 'off',
+   latencySec: 0,
+ }));
+ 
+-export const setKaraokeOn = (on: boolean) => useKaraoke.setState((s) => ({ on: on && s.feature }));
++const CLOSED = { open: false, balance: 0, on: false };
++
++/** The microphone: opens the slider, or puts it away where it is. */
++export const toggleKaraokeSlider = () =>
++  useKaraoke.setState((s) => (s.feature ? { open: !s.open, on: !s.open || s.balance !== 0 } : {}));
++
++export function setKaraokeBalance(balance: number) {
++  const clamped = Number.isFinite(balance) ? Math.min(1, Math.max(-1, balance)) : 0;
++  useKaraoke.setState((s) => {
++    const next = s.feature && Math.abs(clamped) >= DETENT ? clamped : 0;
++    return { balance: next, on: s.open || next !== 0 };
++  });
++}
++
++/** Another song: back to the original mix. */
++export const resetKaraoke = () => useKaraoke.setState(CLOSED);
+ 
+ /** Settings' switch; turning it off turns Karaoke off too. */
+ export function setKaraokeFeature(feature: boolean) {
+-  useKaraoke.setState((s) => ({ feature, on: feature && s.on }));
++  useKaraoke.setState(feature ? { feature } : { feature, ...CLOSED });
+   try {
+     localStorage.setItem(FEATURE_KEY, feature ? '1' : '0');
+   } catch {
+     // private mode: for this visit only
+   }
+ }
+-
+-export function setKaraokeLevel(level: number) {
+-  const clamped = Math.min(1, Math.max(0, level));
+-  useKaraoke.setState({ level: clamped });
+-  try {
+-    localStorage.setItem(LEVEL_KEY, String(clamped));
+-  } catch {
+-    // private mode: for this visit only
+-  }
+-}
 diff --git a/app/src/playback/localPlayback.test.ts b/app/src/playback/localPlayback.test.ts
 index 2f63e74..6a3787e 100644
 --- a/app/src/playback/localPlayback.test.ts
@@ -8404,8 +8768,244 @@ index 43bdd90..edf069d 100644
              <FavoriteButton
                videoId={nowPlaying.videoId}
                className={actionPillStyle}
+diff --git a/app/src/shell/KaraokeControl.tsx b/app/src/shell/KaraokeControl.tsx
+index 240135d..be1a520 100644
+--- a/app/src/shell/KaraokeControl.tsx
++++ b/app/src/shell/KaraokeControl.tsx
+@@ -1,65 +1,185 @@
+-import { Loader2, MicVocal } from 'lucide-react';
+-import { setKaraokeLevel, setKaraokeOn, useKaraoke } from '@/playback/karaoke/store';
++import { AudioLines, CircleAlert, Guitar, Loader2, MicVocal } from 'lucide-react';
++import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
++import { ConfirmDialog } from '@/components/ConfirmDialog';
++import { setKaraokeBalance, setKaraokeFeature, toggleKaraokeSlider, useKaraoke } from '@/playback/karaoke/store';
+ import { usePlayer } from '@/state/player';
+-import { rangeLook } from './VolumeControl';
+ 
+ /**
+- * Karaoke in the lyrics panel, after Apple Music's Sing (SPEC.md): a microphone that turns
+- * it on, and while it is on a slider for how much of the original vocal stays. Offered for
+- * every song, timed lyrics or not: the cut comes from the audio. Only once Karaoke is on in
+- * Settings → Playback.
++ * Karaoke as on the iPhone (its KaraokeDisc and KaraokeSlider): a microphone between the
++ * lyrics' Pronounce and Translate that opens an upright slider over it. The centre is the
++ * song as it is; up, the music goes down until only the voice is left; down, the voice goes.
++ * Offered for every song, timed lyrics or not: the separation comes from the audio.
+  */
+-export function KaraokeControl() {
++
++/** What turning Karaoke on means, asked once: by the microphone, or by Settings' switch. */
++export function KaraokeWarning({ onYes, onCancel }: { onYes: () => void; onCancel: () => void }) {
++  return (
++    <ConfirmDialog title="Turn On Karaoke?" confirmLabel="Turn On" onConfirm={onYes} onCancel={onCancel}>
++      <p>
++        Automix stops while Karaoke is on. Karaoke separates the vocals of each song on this computer as it plays, so it
++        keeps the processor busy, and it may not keep up on older or low-power computers.
++      </p>
++    </ConfirmDialog>
++  );
++}
++
++/**
++ * The glass capsule floated over the lyrics, with the microphone in its middle and the
++ * slider above it. It comes with the pointer, as the provider picker does, and stays while
++ * the slider is open or the song isn't as it was made.
++ */
++export function LyricsFoot({ low, before, after }: { low: boolean; before?: ReactNode; after?: ReactNode }) {
++  const pinned = useKaraoke((s) => s.on);
++  const open = useKaraoke((s) => s.open);
++  return (
++    <div
++      className={`absolute ${low ? 'bottom-4' : 'bottom-20'} left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2 transition-[opacity,scale] duration-200 ease-out ${
++        pinned
++          ? ''
++          : 'pointer-events-none scale-[0.98] opacity-0 group-hover/panel:pointer-events-auto group-hover/panel:scale-100 group-hover/panel:opacity-100 focus-within:pointer-events-auto focus-within:scale-100 focus-within:opacity-100'
++      }`}
++    >
++      {open && (
++        <>
++          <KaraokeVoice />
++          <KaraokeSlider />
++        </>
++      )}
++      <div className="liquid-glass relative flex items-center gap-1 rounded-pill p-1">
++        {before}
++        <KaraokeMic />
++        {after}
++      </div>
++    </div>
++  );
++}
++
++function KaraokeMic() {
+   const feature = useKaraoke((s) => s.feature);
+   const on = useKaraoke((s) => s.on);
+-  const status = useKaraoke((s) => s.status);
+-  const level = useKaraoke((s) => s.level);
++  const open = useKaraoke((s) => s.open);
++  const working = useKaraoke((s) => !s.open && s.status === 'preparing');
+   const hasTrack = usePlayer((s) => !!s.nowPlaying);
+-  if (!feature) return null;
++  const [asking, setAsking] = useState(false);
++  const label = open ? 'Hide the karaoke slider' : 'Show the karaoke slider';
+   return (
+-    <div className="flex items-center gap-1.5">
+-      {on && (
+-        <input
+-          className={`block h-4 w-20 cursor-pointer appearance-none bg-transparent ${rangeLook}`}
+-          type="range"
+-          min={0}
+-          max={1}
+-          step={0.01}
+-          value={level}
+-          aria-label="Vocal level"
+-          aria-valuetext={`${Math.round(level * 100)}%`}
+-          style={{ '--fill': `${level * 100}%` } as React.CSSProperties}
+-          onChange={(e) => setKaraokeLevel(Number(e.currentTarget.value))}
+-        />
+-      )}
++    <>
+       <button
+-        className="grid size-7 place-items-center rounded-[8px] text-secondary hover:bg-quinary disabled:opacity-40 aria-pressed:text-key"
++        type="button"
++        className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 disabled:opacity-40 ${
++          on ? 'bg-[color-mix(in_srgb,var(--systemPrimary)_26%,transparent)] text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
++        }`}
++        title={label}
++        aria-label={label}
+         aria-pressed={on}
+         disabled={!hasTrack && !on}
+-        aria-label={on ? (status === 'preparing' ? 'Getting the vocals ready' : 'Stop singing along') : 'Sing along: turn the vocals down'}
+-        onClick={() => setKaraokeOn(!on)}
++        onClick={() => (feature ? toggleKaraokeSlider() : setAsking(true))}
+       >
+-        {on && status === 'preparing' ? <Loader2 size={15} className="animate-spin" /> : <MicVocal size={16} />}
++        {working ? <Loader2 size={17} className="animate-spin" /> : <MicVocal size={17} />}
+       </button>
+-    </div>
++      {asking && (
++        <KaraokeWarning
++          onYes={() => {
++            setAsking(false);
++            setKaraokeFeature(true);
++            toggleKaraokeSlider();
++          }}
++          onCancel={() => setAsking(false)}
++        />
++      )}
++    </>
+   );
+ }
+ 
+-/** Under the lyrics' header while Karaoke is on: why it can't cut, or that Automix is stopped. */
+-export function KaraokeNote() {
+-  const on = useKaraoke((s) => s.on);
++const glass = 'bg-[color-mix(in_srgb,var(--systemPrimary)_16%,transparent)] backdrop-blur-xl';
++
++/** Over the slider: whether the voice is separated yet, and what is stopped meanwhile. */
++function KaraokeVoice() {
+   const status = useKaraoke((s) => s.status);
+   const mixing = usePlayer((s) => s.automix || s.crossfadeSec > 0);
+-  if (!on) return null;
+-  const note =
+-    status === 'failed'
+-      ? 'Karaoke couldn’t read this song.'
+-      : mixing
+-        ? 'Automix and crossfade are stopped while Karaoke is on.'
+-        : null;
+-  return note ? (
+-    <p className="px-6 pb-1 text-center type-[400_12px/16px] text-secondary" role="status">
+-      {note}
+-    </p>
+-  ) : null;
++  return (
++    <div className={`flex w-max max-w-[260px] items-center gap-2 rounded-[18px] px-3.5 py-2 text-primary ${glass}`} role="status">
++      {status === 'failed' ? (
++        <CircleAlert size={15} className="flex-none" />
++      ) : status === 'singing' ? (
++        <AudioLines size={15} className="flex-none" />
++      ) : (
++        <Loader2 size={15} className="flex-none animate-spin" />
++      )}
++      <div>
++        <p className="type-callout-emphasized">
++          {status === 'failed'
++            ? 'This song’s voice couldn’t be separated'
++            : status === 'singing'
++              ? 'Separated voice, built-in model'
++              : 'Preparing the separated voice…'}
++        </p>
++        {status !== 'singing' && status !== 'failed' && (
++          <p className="type-footnote text-secondary">The original plays until it’s ready</p>
++        )}
++        {mixing && <p className="type-footnote text-secondary">Automix and crossfade are stopped while Karaoke is on.</p>}
++      </div>
++    </div>
++  );
++}
++
++// The iPhone's sizes, in its points.
++const WIDTH = 44;
++const HEIGHT = 176;
++const THUMB = 30;
++/** How far the thumb's centre goes each way from the middle. */
++const TRAVEL = (HEIGHT - WIDTH) / 2;
++const STEP = 0.1;
++
++function KaraokeSlider() {
++  const balance = useKaraoke((s) => s.balance);
++  const rail = useRef<HTMLDivElement>(null);
++  const percent = Math.round(Math.abs(balance) * 100);
++
++  const drag = (e: PointerEvent<HTMLDivElement>) => {
++    const box = rail.current?.getBoundingClientRect();
++    if (box) setKaraokeBalance((box.top + box.height / 2 - e.clientY) / TRAVEL);
++  };
++  const key = (e: KeyboardEvent<HTMLDivElement>) => {
++    const to = { ArrowUp: balance + STEP, ArrowDown: balance - STEP, Home: 1, End: -1, Enter: 0 }[e.key];
++    if (to === undefined) return;
++    // Not the player's volume or its next song.
++    e.preventDefault();
++    e.stopPropagation();
++    setKaraokeBalance(Math.round(to * 10) / 10);
++  };
++
++  return (
++    <div
++      ref={rail}
++      className={`relative cursor-pointer touch-none rounded-pill text-primary select-none ${glass}`}
++      style={{ width: WIDTH, height: HEIGHT }}
++      role="slider"
++      tabIndex={0}
++      aria-orientation="vertical"
++      aria-label="Karaoke"
++      aria-valuemin={-100}
++      aria-valuemax={100}
++      aria-valuenow={Math.round(balance * 100)}
++      aria-valuetext={balance > 0 ? `${percent}% less music` : balance < 0 ? `${percent}% less voice` : 'Original mix'}
++      title="Up: only the voice · Down: only the music · Double click: original"
++      onPointerDown={(e) => {
++        if (e.button !== 0) return;
++        e.currentTarget.setPointerCapture(e.pointerId);
++        drag(e);
++      }}
++      onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && drag(e)}
++      onDoubleClick={() => setKaraokeBalance(0)}
++      onKeyDown={key}
++    >
++      <span className="absolute left-1/2 w-1 -translate-x-1/2 rounded-full bg-current opacity-15" style={{ top: WIDTH / 2, height: TRAVEL * 2 }} />
++      <span className="absolute top-1/2 left-1/2 h-0.5 w-3.5 -translate-1/2 rounded-full bg-current opacity-50" />
++      <MicVocal size={13} className="absolute top-2 left-1/2 -translate-x-1/2 opacity-60" />
++      <Guitar size={13} className="absolute bottom-2 left-1/2 -translate-x-1/2 opacity-60" />
++      <span
++        className={`absolute left-1/2 rounded-full bg-white shadow-[0_1px_3px_#0004] ${balance === 0 ? 'opacity-80' : ''}`}
++        style={{ width: THUMB, height: THUMB, marginLeft: -THUMB / 2, top: HEIGHT / 2 - THUMB / 2 - balance * TRAVEL }}
++      />
++    </div>
++  );
+ }
 diff --git a/app/src/shell/LyricsPanel.tsx b/app/src/shell/LyricsPanel.tsx
-index ed16fbd..080311c 100644
+index ed16fbd..c718a5d 100644
 --- a/app/src/shell/LyricsPanel.tsx
 +++ b/app/src/shell/LyricsPanel.tsx
 @@ -9,6 +9,7 @@ import { getBridge } from '@/extension/bridge';
@@ -8416,7 +9016,7 @@ index ed16fbd..080311c 100644
  import type { LyricsResult, LyricsResultSource, SourceState } from '@/lyrics/repository';
  import {
    adjustedLyricsPositionMs,
-@@ -16,10 +17,13 @@ import {
+@@ -16,11 +17,15 @@ import {
    enabledSources,
    useLyricsSettings,
  } from '@/lyrics/settings';
@@ -8426,11 +9026,14 @@ index ed16fbd..080311c 100644
  import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
  import { useIsDarkTheme } from '@/lib/usePageTint';
  import { getAudio, getAudioOutputDelaySec, getPlayhead, isRemote, usePlayer } from '@/state/player';
+-import { KaraokeControl, KaraokeNote } from './KaraokeControl';
++import { usePreferences } from '@/state/preferences';
 +import { toast } from '@/state/toast';
- import { KaraokeControl, KaraokeNote } from './KaraokeControl';
++import { LyricsFoot } from './KaraokeControl';
  import { LyricsSettings } from './LyricsSettings';
  
-@@ -34,7 +38,9 @@ type AmLyricsElement = HTMLElement & {
+ type AmLyricsElement = HTMLElement & {
+@@ -34,7 +39,9 @@ type AmLyricsElement = HTMLElement & {
    showRomanization: boolean;
    showTranslation: boolean;
    toggleRomanization: () => Promise<void>;
@@ -8441,7 +9044,7 @@ index ed16fbd..080311c 100644
    updateComplete?: Promise<unknown>;
  };
  
-@@ -202,6 +208,7 @@ const FULL_SIZE =
+@@ -202,6 +209,7 @@ const FULL_SIZE =
   */
  function LyricsView({
    ttml,
@@ -8449,7 +9052,7 @@ index ed16fbd..080311c 100644
    full,
    trackId,
    paused = false,
-@@ -210,6 +217,7 @@ function LyricsView({
+@@ -210,6 +218,7 @@ function LyricsView({
    darkSurface = false,
  }: {
    ttml: string;
@@ -8457,7 +9060,7 @@ index ed16fbd..080311c 100644
    full: boolean;
    trackId?: string;
    paused?: boolean;
-@@ -225,12 +233,14 @@ function LyricsView({
+@@ -225,12 +234,14 @@ function LyricsView({
    const mixing = usePlayer((s) => s.mixing);
    const liveVideoId = usePlayer((s) => s.nowPlaying?.videoId);
    const videoId = trackId ?? liveVideoId;
@@ -8473,7 +9076,7 @@ index ed16fbd..080311c 100644
    const isDarkTheme = useIsDarkTheme();
    // Keep light dark-text styling on the light frosted glass panel (`!isDarkTheme`) unless Canvas/fullscreen provides dark backing.
    const isLightPanel = !full && !hasCanvas && !darkSurface && !isDarkTheme;
-@@ -333,6 +343,12 @@ function LyricsView({
+@@ -333,6 +344,12 @@ function LyricsView({
      let cancelled = false;
      // Pause time pushes while TTML updates so Lit never sees `ttml` and `currentTime` dirty together.
      setElReady(false);
@@ -8486,7 +9089,7 @@ index ed16fbd..080311c 100644
      el.ttml = ttml;
      void (async () => {
        await Promise.resolve(el.updateComplete);
-@@ -475,12 +491,40 @@ function LyricsView({
+@@ -475,12 +492,40 @@ function LyricsView({
      void el.toggleRomanization();
      setRomanization(el.showRomanization);
    };
@@ -8532,30 +9135,100 @@ index ed16fbd..080311c 100644
  
    // am-lyrics renders and scrolls itself; it only needs the space. Full screen fades it out at the top and bottom.
    return (
-@@ -494,8 +538,11 @@ function LyricsView({
+@@ -493,34 +538,40 @@ function LyricsView({
+             : 'flex min-h-0 flex-1'
          }
        />
-       {/* A floating glass capsule over the lines, revealed with the provider
+-      {/* A floating glass capsule over the lines, revealed with the provider
 -          picker on hover; the same control in the side panel and full screen. */}
 -      <div className="liquid-glass pointer-events-none absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100">
-+          picker on hover; the same control in the side panel and full screen.
-+          In the side panel the player bar can reach under the lyrics, so it stands above it. */}
-+      <div
-+        className={`liquid-glass pointer-events-none absolute ${full || darkSurface ? 'bottom-4' : 'bottom-20'} left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100`}
-+      >
-         <button
-           type="button"
-           className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
-@@ -518,7 +565,7 @@ function LyricsView({
-           aria-pressed={translation}
-           onClick={toggleTranslation}
-         >
+-        <button
+-          type="button"
+-          className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
+-            romanization ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
+-          }`}
+-          title="Pronounce"
+-          aria-label="Pronounce"
+-          aria-pressed={romanization}
+-          onClick={toggleRomanization}
+-        >
+-          <Speech size={17} />
+-        </button>
+-        <button
+-          type="button"
+-          className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
+-            translation ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
+-          }`}
+-          title="Translate"
+-          aria-label="Translate"
+-          aria-pressed={translation}
+-          onClick={toggleTranslation}
+-        >
 -          <Languages size={17} />
-+          {translating ? <PillLoader size={15} /> : <Languages size={17} />}
-         </button>
-       </div>
+-        </button>
+-      </div>
++      {/* Floating over the lines, revealed with the provider picker on hover; the same in the
++          side panel and full screen. In the side panel the player bar can reach under the
++          lyrics, so it stands above it. */}
++      <LyricsFoot
++        low={full || darkSurface}
++        before={
++          <button
++            type="button"
++            className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
++              romanization ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
++            }`}
++            title="Pronounce"
++            aria-label="Pronounce"
++            aria-pressed={romanization}
++            onClick={toggleRomanization}
++          >
++            <Speech size={17} />
++          </button>
++        }
++        after={
++          <button
++            type="button"
++            className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
++              translation ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
++            }`}
++            title="Translate"
++            aria-label="Translate"
++            aria-pressed={translation}
++            onClick={toggleTranslation}
++          >
++            {translating ? <PillLoader size={15} /> : <Languages size={17} />}
++          </button>
++        }
++      />
      </div>
-@@ -810,6 +857,7 @@ export function LyricsPanel({
+   );
+ }
+@@ -583,7 +634,6 @@ function ProviderPicker({
+           <span>{label}</span>
+           <ChevronDown size={14} />
+         </button>
+-        <KaraokeControl />
+         <button
+           className="grid size-7 place-items-center rounded-pill text-secondary transition-colors hover:bg-quinary hover:text-primary"
+           aria-label="Lyric settings"
+@@ -725,6 +775,7 @@ export function LyricsPanel({
+   const picked = useLyricsUi((s) => s.picked[videoId]);
+   const ungranted = useUngranted();
+   const canvas = useCanvas();
++  const blurred = usePreferences((s) => s.lyricsBlur);
+   const fontReady = useLyricFont();
+   const [mountReady, setMountReady] = useState(deferMs === 0);
+   useEffect(() => {
+@@ -792,7 +843,6 @@ export function LyricsPanel({
+         videoId={displayVideoId}
+         flushTop={darkSurface}
+       />
+-      <KaraokeNote />
+       {/* Only worth raising when nothing was found: then the hosts behind the extension might have it. */}
+       {!holdingPrevious && ungranted.length > 0 && !displayResult && !lyrics.isFetching && (
+         <PermissionNotice origins={ungranted} />
+@@ -810,10 +860,11 @@ export function LyricsPanel({
          mountReady ? (
            <LyricsView
              ttml={displayResult.ttml}
@@ -8563,6 +9236,41 @@ index ed16fbd..080311c 100644
              full={full}
              trackId={displayVideoId}
              paused={paused || holdingPrevious}
+-            noBlur={noBlur}
++            noBlur={noBlur || !blurred}
+             hasCanvas={Boolean(canvas)}
+             darkSurface={darkSurface}
+           />
+@@ -831,6 +882,8 @@ export function LyricsPanel({
+           <p>None of the lyric providers has this song. Try another in the list above.</p>
+         </div>
+       )}
++      {/* Karaoke works without lyrics too; with them it sits between their own two buttons. */}
++      {hasTrack && !(displayResult && mountReady && !waitingForTrackOrLyrics) && <LyricsFoot low={full || darkSurface} />}
+     </div>
+   );
+ }
+diff --git a/app/src/shell/MeshBackdrop.tsx b/app/src/shell/MeshBackdrop.tsx
+index 613a560..89563ed 100644
+--- a/app/src/shell/MeshBackdrop.tsx
++++ b/app/src/shell/MeshBackdrop.tsx
+@@ -1,5 +1,6 @@
+ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+ import { artworkAtPixels } from '@/lib/artwork';
++import { usePreferences } from '@/state/preferences';
+ import {
+   cachedBackdropTrio,
+   cachedMeshPalette,
+@@ -305,7 +306,8 @@ export function MeshBackdrop({
+ }) {
+   const glassy = variant === 'glassy';
+   const shaderHostRef = useRef<HTMLDivElement>(null);
+-  const still = useReducedMotion();
++  const reduced = usePreferences((s) => s.reduceAnimation);
++  const still = useReducedMotion() || reduced;
+   const animate = !glassy && active && playing && !still && !paused;
+   const animateRef = useRef(animate);
+   animateRef.current = animate;
 diff --git a/app/src/shell/NerdStats.tsx b/app/src/shell/NerdStats.tsx
 index 483445e..3d6791b 100644
 --- a/app/src/shell/NerdStats.tsx
@@ -8586,12 +9294,14 @@ index 483445e..3d6791b 100644
      const next = state?.nextKey ?? nextInQueue;
      text = `Automix · this song: ${label(videoId, true)} · next: ${next ? label(next, false) : 'none'}`;
 diff --git a/app/src/shell/PlayerBar.tsx b/app/src/shell/PlayerBar.tsx
-index 1058a12..23b566e 100644
+index 1058a12..7d9d793 100644
 --- a/app/src/shell/PlayerBar.tsx
 +++ b/app/src/shell/PlayerBar.tsx
-@@ -15,6 +15,9 @@ import { PillLoader } from '@/components/PillLoader';
+@@ -14,7 +14,11 @@ import { FavoriteButton } from '@/components/music/FavoriteButton';
+ import { PillLoader } from '@/components/PillLoader';
  import { TrackMenu } from '@/components/music/TrackMenu';
  import { highestArtwork } from '@/lib/artwork';
++import { useArtworkColor } from '@/lib/artworkColor';
  import { meshPalette } from '@/lib/meshPalette';
 +import '@/playback/autoDownload';
 +import '@/playback/emptyQueue';
@@ -8599,15 +9309,19 @@ index 1058a12..23b566e 100644
  import { usePlayer } from '@/state/player';
  import { DevicesButton } from '@/connect/DevicesButton';
  import { useUi } from '@/state/ui';
-@@ -44,6 +47,7 @@ export function PlayerBar() {
+@@ -44,8 +48,11 @@ export function PlayerBar() {
    const setFullScreen = useUi((s) => s.setFullScreen);
    // While a phone plays (BitChord Connect) the store mirrors it, so this is the phone's track then.
    const hasTrack = usePlayer((s) => s.nowPlaying !== null);
 +  const shuffleWhenEmpty = usePreferences((s) => s.shuffleWhenEmpty);
    const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? null);
    const artworkUrl = usePlayer((s) => s.nowPlaying?.artworkUrl ?? null);
++  // BitChord: the iPhone's coloured mini player.
++  const tint = useArtworkColor(usePreferences((s) => s.tintedPlayer) ? artworkUrl : null);
    // The queue's entry for what's playing: the track menu needs the full track.
-@@ -156,7 +160,7 @@ export function PlayerBar() {
+   const track = usePlayer((s) => {
+     const entry = s.queue[s.index]?.track;
+@@ -156,7 +163,7 @@ export function PlayerBar() {
    return (
      // The side panel overlays the page; shift the pill left via transform on wide screens.
      <div
@@ -8616,7 +9330,24 @@ index 1058a12..23b566e 100644
        data-panel-open={sidePanel !== null}
      >
        {/* Untransformed wrapper so FullScreenPlayer always measures the resting pill bounds. */}
-@@ -222,7 +226,7 @@ export function PlayerBar() {
+@@ -190,6 +197,16 @@ export function PlayerBar() {
+             setFullScreen(true);
+           }}
+         >
++          {tint?.accent && (
++            <div
++              aria-hidden="true"
++              className="pointer-events-none absolute inset-0 rounded-pill transition-[background-image] duration-300"
++              style={{
++                // Strongest by the cover, and light enough for the words in either theme.
++                backgroundImage: `linear-gradient(90deg, color-mix(in srgb, ${tint.accent} 14%, transparent), color-mix(in srgb, ${tint.accent} 34%, transparent) 42%, color-mix(in srgb, ${tint.accent} 10%, transparent))`,
++              }}
++            />
++          )}
+           <div
+             ref={pillMixRef}
+             data-mix-pill
+@@ -222,7 +239,7 @@ export function PlayerBar() {
              />
            </div>
            <div
@@ -8625,7 +9356,7 @@ index 1058a12..23b566e 100644
              style={{
                opacity: contentHidden ? 0 : 1,
                transition: contentHidden ? 'opacity 0.08s ease-out' : 'opacity 0.2s ease-out',
-@@ -246,7 +250,7 @@ export function PlayerBar() {
+@@ -246,7 +263,7 @@ export function PlayerBar() {
              >
                <BackwardIcon size={26} pulse={prevPulse} />
              </button>
@@ -8821,11 +9552,48 @@ index 59bb511..7b9e252 100644
    const artists = track.artists.map((a) => a.name).join(', ');
    const loading = canFetchRemote && query.isPending;
  
+diff --git a/app/src/shell/UpNext.test.tsx b/app/src/shell/UpNext.test.tsx
+index 636d452..e4d2b6f 100644
+--- a/app/src/shell/UpNext.test.tsx
++++ b/app/src/shell/UpNext.test.tsx
+@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ import type { QueueEntry } from '@/playback/queue/timeline';
+ import { usePlayer } from '@/state/player';
++import { usePreferences } from '@/state/preferences';
+ import { UpNext } from './UpNext';
+ 
+ /** UpNext reads desktop settings through react-query (the Bit-Perfect bypass). */
+@@ -143,3 +144,24 @@ describe('UpNext fullscreen pill scrollbar', () => {
+     expect(host.querySelector('[data-fs-scrollbar-track]')).toBeNull();
+   });
+ });
++
++describe('the iPhone\'s queue history', () => {
++  const titles = () => [...host.querySelectorAll('ol li')].map((li) => /Track \d+/.exec(li.textContent ?? '')?.[0]);
++
++  it('shows what was played above what comes next, only when asked', () => {
++    usePlayer.setState({ queue: makeEntries(6), index: 3 });
++    act(() => root.render(withQuery(<UpNext />)));
++    expect(titles()).toEqual(['Track 4', 'Track 5']);
++    act(() => usePreferences.getState().change({ queueHistory: true }));
++    expect(titles()).toEqual(['Track 0', 'Track 1', 'Track 2', 'Track 4', 'Track 5']);
++    act(() => usePreferences.getState().change({ queueHistory: false }));
++  });
++
++  it('stops at 25 songs', () => {
++    usePlayer.setState({ queue: makeEntries(40), index: 30 });
++    act(() => usePreferences.getState().change({ queueHistory: true }));
++    act(() => root.render(withQuery(<UpNext />)));
++    expect(titles().slice(0, 25)).toEqual(Array.from({ length: 25 }, (_, i) => `Track ${i + 5}`));
++    act(() => usePreferences.getState().change({ queueHistory: false }));
++  });
++});
 diff --git a/app/src/shell/UpNext.tsx b/app/src/shell/UpNext.tsx
-index 1d3c8c6..d752f72 100644
+index 1d3c8c6..28e71cc 100644
 --- a/app/src/shell/UpNext.tsx
 +++ b/app/src/shell/UpNext.tsx
-@@ -5,6 +5,10 @@ import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
+@@ -5,9 +5,14 @@ import { Menu, MenuHeader, MenuItem, MenuSeparator } from '@/components/Menu';
  import { desktop, useBitPerfectBypass } from '@/desktop';
  import { Artwork } from '@/components/music/Artwork';
  import { formatDuration } from '@/components/music/links';
@@ -8836,7 +9604,11 @@ index 1d3c8c6..d752f72 100644
  import { autoplaySectionStart, upcomingUserQueueIndices, type QueueEntry } from '@/playback/queue/timeline';
  import { useTurnOnAutomix } from '@/shell/AutomixWarning';
  import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
-@@ -326,6 +330,11 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
++import { usePreferences } from '@/state/preferences';
+ 
+ // Circular buttons matching FullScreenPlayer's ╬ô├┐├Ñ and ╬ô├»┬╗ circles (key colour when AutoPlay is on).
+ const circleButton =
+@@ -326,10 +331,18 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
    const [dragFrom, setDragFrom] = useState<number | null>(null);
    const close = useCallback(() => setAnchor(null), []);
  
@@ -8848,7 +9620,14 @@ index 1d3c8c6..d752f72 100644
    const tiers = queue.map((e) => e.tier);
    const autoplayAt = autoplaySectionStart(tiers, index);
    const canClear = upcomingUserQueueIndices(tiers, index).length > 0;
-@@ -361,6 +370,17 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
+   const upcoming = queue.map((entry, at) => ({ entry, at })).filter(({ at }) => at > index);
++  const queueHistory = usePreferences((s) => s.queueHistory);
++  /** The iPhone's queue history: what this queue has already played, the last one nearest. */
++  const past = queueHistory ? queue.slice(Math.max(0, index - 25), Math.max(0, index)) : [];
+   const beforeAutoplay = upcoming.filter(({ at }) => at < autoplayAt);
+   const afterAutoplay = upcoming.filter(({ at }) => at >= autoplayAt);
+   const playingFrom = queue[index]?.source?.title;
+@@ -361,6 +374,17 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
              Clear
            </button>
          )}
@@ -8866,7 +9645,28 @@ index 1d3c8c6..d752f72 100644
          <button
            className={circleButton}
            aria-label="AutoPlay"
-@@ -411,7 +431,7 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
+@@ -394,7 +418,7 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
+         {automixWarning.dialog}
+       </div>
+ 
+-      {upcoming.length === 0 ? (
++      {upcoming.length === 0 && past.length === 0 ? (
+         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 pb-20 text-center type-callout text-secondary">
+           <p className="type-callout-emphasized">Nothing in Up Next</p>
+           <p>
+@@ -405,13 +429,19 @@ export function UpNext({ sidePanel = false }: { sidePanel?: boolean }) {
+         </div>
+       ) : (
+         <QueueScrollContainer sidePanel={sidePanel}>
++          {past.length > 0 && (
++            <>
++              <h4 className="mx-2.5 mb-0.5 type-callout-emphasized">Previously played</h4>
++              <ol className={`${list} mb-[18px] opacity-60`}>{rows(past.map((entry, i) => ({ entry, at: index - past.length + i })))}</ol>
++            </>
++          )}
+           <ol className={list}>{rows(beforeAutoplay)}</ol>
+           {afterAutoplay.length > 0 && (
+             <>
                <h4 className="mx-2.5 mt-[18px] mb-0.5 flex items-center gap-1.5 type-callout-emphasized">
                  <InfinityIcon size={14} strokeWidth={2.4} /> AutoPlay
                </h4>
@@ -8977,11 +9777,57 @@ index 082a84f..f66a18d 100644
    const stated = linked?.artists.find((a) => a.id && isExactArtistMatch(a.name, credit.name));
    if (stated) return artistHref(stated.id)!;
    const found = await queryClient
+diff --git a/app/src/shell/useScrubber.test.tsx b/app/src/shell/useScrubber.test.tsx
+index 7a8951a..635117e 100644
+--- a/app/src/shell/useScrubber.test.tsx
++++ b/app/src/shell/useScrubber.test.tsx
+@@ -42,6 +42,7 @@ vi.mock('@/state/player', async () => {
+ });
+ 
+ import { usePlayer } from '@/state/player';
++import { usePreferences } from '@/state/preferences';
+ import { MIXING_CHARS, subscribeMixFrame } from './mixSync';
+ import { useScrubber } from './useScrubber';
+ 
+@@ -108,6 +109,19 @@ afterEach(() => {
+ });
+ 
+ describe('useScrubber Automix timestamp visibility', () => {
++  it('says the time left, or the whole length when asked (the iPhone\'s setting)', async () => {
++    usePlayer.setState({ mixing: false });
++    await act(async () => root.render(<MiniplayerHarness />));
++    await act(async () => void (await new Promise((r) => setTimeout(r, 40))));
++    const remaining = host.querySelector('[data-testid="remaining"]')!;
++    expect(remaining.textContent).toBe('-2:15');
++    await act(async () => usePreferences.getState().change({ totalDuration: true }));
++    await act(async () => void (await new Promise((r) => setTimeout(r, 40))));
++    expect(remaining.textContent).toBe('3:00');
++    act(() => usePreferences.getState().change({ totalDuration: false }));
++    usePlayer.setState({ mixing: true });
++  });
++
+   it('never writes inline opacity onto miniplayer hover-only timestamps during Automix', async () => {
+     await act(async () => {
+       root.render(<MiniplayerHarness />);
 diff --git a/app/src/shell/useScrubber.ts b/app/src/shell/useScrubber.ts
-index 4f3a53b..eb969c0 100644
+index 4f3a53b..b198e55 100644
 --- a/app/src/shell/useScrubber.ts
 +++ b/app/src/shell/useScrubber.ts
-@@ -60,6 +60,8 @@ export function useScrubber(pausedByHost = false, { hideTimestampsDuringMix = tr
+@@ -1,4 +1,5 @@
+ import { useEffect, useRef, useState } from 'react';
++import { usePreferences } from '@/state/preferences';
+ import { getAudio as localAudio, getMixBeat, getPlayhead, isCrossfading, isRemote, usePlayer } from '@/state/player';
+ import {
+   acquireMixClock,
+@@ -41,6 +42,7 @@ export function useScrubber(pausedByHost = false, { hideTimestampsDuringMix = tr
+   const exclusiveActive = usePlayer((s) => Boolean(s.exclusiveState?.active));
+   const nowPlaying = usePlayer((s) => s.nowPlaying);
+   const seek = usePlayer((s) => s.seek);
++  const total = usePreferences((s) => s.totalDuration);
+   const [dragging, setDragging] = useState<number | null>(null);
+ 
+   useEffect(() => {
+@@ -60,6 +62,8 @@ export function useScrubber(pausedByHost = false, { hideTimestampsDuringMix = tr
      let lastRemaining = '';
      let lastMixActive = false;
      const reducedMotion = prefersReducedMotion();
@@ -8990,7 +9836,7 @@ index 4f3a53b..eb969c0 100644
      const draw = () => {
        const duration =
          audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (nowPlaying?.durationSec ?? 0);
-@@ -111,12 +113,12 @@ export function useScrubber(pausedByHost = false, { hideTimestampsDuringMix = tr
+@@ -111,12 +115,12 @@ export function useScrubber(pausedByHost = false, { hideTimestampsDuringMix = tr
          }
          lastMixActive = mix.active;
        }
@@ -9001,21 +9847,21 @@ index 4f3a53b..eb969c0 100644
          elapsed.current.textContent = nextElapsed;
        }
 -      const nextRemaining = `-${clock((duration || 0) - time)}`;
-+      const nextRemaining = live ? 'On air' : `-${clock((duration || 0) - time)}`;
++      const nextRemaining = live ? 'On air' : total ? clock(duration || 0) : `-${clock((duration || 0) - time)}`;
        if (remaining.current && nextRemaining !== lastRemaining) {
          lastRemaining = nextRemaining;
          remaining.current.textContent = nextRemaining;
-@@ -162,7 +164,7 @@ export function useScrubber(pausedByHost = false, { hideTimestampsDuringMix = tr
+@@ -162,7 +166,7 @@ export function useScrubber(pausedByHost = false, { hideTimestampsDuringMix = tr
        audio.removeEventListener('seeked', onSeeked);
        resetMixStyles();
      };
 -  }, [status, deck, dragging, mixing, exclusiveActive, pausedByHost, hideTimestampsDuringMix, nowPlaying?.videoId, nowPlaying?.durationSec]);
-+  }, [status, deck, dragging, mixing, exclusiveActive, pausedByHost, hideTimestampsDuringMix, nowPlaying?.videoId, nowPlaying?.durationSec, nowPlaying?.format]);
++  }, [status, deck, dragging, mixing, exclusiveActive, pausedByHost, hideTimestampsDuringMix, nowPlaying?.videoId, nowPlaying?.durationSec, nowPlaying?.format, total]);
  
    const fractionAt = (event: React.PointerEvent<HTMLElement>) => {
      const rect = event.currentTarget.getBoundingClientRect();
 diff --git a/app/src/state/player.ts b/app/src/state/player.ts
-index 10bfb24..28034f8 100644
+index 10bfb24..f0bf88a 100644
 --- a/app/src/state/player.ts
 +++ b/app/src/state/player.ts
 @@ -4,7 +4,9 @@ import type { Track } from '@/data/music/types';
@@ -9041,8 +9887,9 @@ index 10bfb24..28034f8 100644
  import { toast } from '@/state/toast';
  import { equalPowerCrossfade } from '@/playback/equalPowerFade';
  import { hasLocalDownload } from '@/playback/downloadedStore';
+-import { useKaraoke } from '@/playback/karaoke/store';
 +import { isOffYouTube } from '@/playback/ownFiles';
- import { useKaraoke } from '@/playback/karaoke/store';
++import { resetKaraoke, useKaraoke } from '@/playback/karaoke/store';
 +import type { EqualizerSession } from '@/playback/equalizer/session';
 +import type { SkipSilenceSession } from '@/playback/skipSilence/session';
 +import { useEqualizer } from '@/playback/equalizer/store';
@@ -9057,6 +9904,26 @@ index 10bfb24..28034f8 100644
  import { trackLog } from '@/playback/trackLog';
  import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
  import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
+@@ -173,7 +187,7 @@ const DEFAULT_SETTINGS: Settings = {
+   muted: false,
+   crossfadeSec: 0,
+   automix: false,
+-  automixBars: 16,
++  automixBars: 8,
+   automixSameAlbum: false,
+   showNerdStats: false,
+   preferMusicOnly: false,
+@@ -183,8 +197,8 @@ const DEFAULT_SETTINGS: Settings = {
+ function loadSettings(): Settings {
+   try {
+     const saved = { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>) };
+-    // No blend runs past 20 s now, so the old 32-bar choice is 16.
+-    return { ...saved, automixBars: Math.min(saved.automixBars, 16) };
++    // No blend runs past 20 s, so the old choices of 16 and 32 bars sounded as 8 does.
++    return { ...saved, automixBars: Math.min(saved.automixBars, 8) };
+   } catch {
+     return DEFAULT_SETTINGS;
+   }
 @@ -206,6 +220,11 @@ interface Deck {
    audio: HTMLAudioElement;
    /** The crossfade's share of the volume, 0–1. */
@@ -9384,7 +10251,15 @@ index 10bfb24..28034f8 100644
      front.engine.seekControl(clamped);
      graph?.dj.noteSeek(clamped);
      updatePositionState();
-@@ -1352,9 +1527,26 @@ function positions(queue: readonly QueueEntry[]): Map<string, number> {
+@@ -1302,6 +1477,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
+   setAutomixSameAlbum(automixSameAlbum) {
+     set({ automixSameAlbum });
+     saveSettings(get());
++    usePreferences.getState().change({ albumMixChosen: true });
+     if (graph) graph.dj.mixSameAlbum = automixSameAlbum;
+   },
+ 
+@@ -1352,9 +1528,26 @@ function positions(queue: readonly QueueEntry[]): Map<string, number> {
    return new Map(queue.map((e, i) => [e.entryId, i]));
  }
  
@@ -9412,16 +10287,18 @@ index 10bfb24..28034f8 100644
    const entries = tracks.map((t) => asEntry(t, 'user', source));
    if (index < 0) {
      usePlayer.setState({ queue: entries });
-@@ -1518,7 +1710,7 @@ async function advance(auto: boolean, autoplay = true): Promise<void> {
+@@ -1518,8 +1711,9 @@ async function advance(auto: boolean, autoplay = true): Promise<void> {
  }
  
  /** Once a track is under way: prune hand-queued tracks already played, and top up AutoPlay. */
 -function afterTrackStarted() {
 +function afterTrackStarted(heard = true) {
    const { queue, index } = usePlayer.getState();
++  if (queue[index]) sessionSongs.add(queue[index].track.videoId);
    const played = new Set(playedUserQueueIndices(queue.map((e) => e.tier), index));
    if (played.size) {
-@@ -1529,7 +1721,7 @@ function afterTrackStarted() {
+     usePlayer.setState({
+@@ -1529,7 +1723,7 @@ function afterTrackStarted() {
    }
    void refillAutoplay();
    if (extensionReady() && decks?.[0]) void decks[0].engine.warm().catch(() => {});
@@ -9430,7 +10307,18 @@ index 10bfb24..28034f8 100644
    scheduleNextPrefetch();
  }
  
-@@ -1736,9 +1928,9 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
+@@ -1718,6 +1912,10 @@ const RADIO_LENGTH = 25;
+ let refilling: Promise<void> | null = null;
+ /** The track the last top-up was seeded from, so one track isn't asked about twice. */
+ let autoplaySeed: string | null = null;
++/** BitChord, as on the iPhone: what was played or suggested since the app opened. */
++const sessionSongs = new Set<string>();
++const unheard = (candidates: Candidate[]): Candidate[] =>
++  usePreferences.getState().dontRepeat ? candidates.filter((c) => !sessionSongs.has(c.track.videoId)) : candidates;
+ /** Seeds that gave nothing new, so the same empty radio isn't asked for again. */
+ const exhaustedSeeds = new Set<string>();
+ 
+@@ -1736,9 +1934,9 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
    // Seeded from the playing track (loadAutoplayForCurrentTrack), not the queue's tail.
    const playing = queue[index]?.track;
    // An addon or disk-only track has no YouTube radio: the latest YouTube track before it seeds instead.
@@ -9442,16 +10330,24 @@ index 10bfb24..28034f8 100644
      seed = queue
        .slice(0, index)
        .reverse()
-@@ -1754,7 +1946,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
+@@ -1754,7 +1952,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
        const current = usePlayer.getState();
        const extra = extendStation(
          current.queue.map((e) => e.track),
 -        candidates,
-+        wanted(candidates),
++        unheard(wanted(candidates)),
          needed,
          // Music-only stations stay on catalogue cuts even when a video seeded them.
          seedIsVideo && !musicOnlyActive(),
-@@ -1796,8 +1988,8 @@ function ensureAutoplay() {
+@@ -1769,6 +1967,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
+         autoplaySeed = null;
+         return;
+       }
++      for (const t of extra) sessionSongs.add(t.videoId);
+       usePlayer.setState({ queue: [...current.queue, ...extra.map((t) => asEntry(t, 'autoplay', source))] });
+       trackLog.i(`AutoPlay added ${extra.length} tracks from ${seed.title}'s radio`, seed.videoId);
+     } catch (error) {
+@@ -1796,8 +1995,8 @@ function ensureAutoplay() {
    const { autoplay, repeat, queue, index, status } = usePlayer.getState();
    if (!autoplay || repeat !== 'off' || index < 0 || status !== 'playing' || partyHooks?.inParty()) return;
    if (index + 1 < queue.length || refilling) return;
@@ -9462,7 +10358,7 @@ index 10bfb24..28034f8 100644
    const now = Date.now();
    if (now - lastEmptyRetry < EMPTY_RETRY_MS) return;
    lastEmptyRetry = now;
-@@ -1984,7 +2176,7 @@ const VERSION_FADE_MS = 1000;
+@@ -1984,7 +2183,7 @@ const VERSION_FADE_MS = 1000;
  export async function convertVersion(): Promise<void> {
    const { queue, index } = usePlayer.getState();
    const entry = queue[index];
@@ -9471,7 +10367,7 @@ index 10bfb24..28034f8 100644
    const { otherVersionOf, markMissing, useVersionSwitch } = await import('@/playback/versionSwitch');
    if (useVersionSwitch.getState().switching) return;
    const stillHere = () => usePlayer.getState().queue[usePlayer.getState().index]?.entryId === entry.entryId;
-@@ -2118,6 +2310,12 @@ async function crossfadeToBackDeck(
+@@ -2118,6 +2317,12 @@ async function crossfadeToBackDeck(
    videoId: string,
    logMessage: (initialAt: number) => string,
    loadBack: (back: Deck, initialAt: number) => Promise<LoadedTrack>,
@@ -9484,7 +10380,7 @@ index 10bfb24..28034f8 100644
  ): Promise<SourceMergeResult> {
    if (!decks || decks[active] !== fromDeck) return 'unavailable';
    // A blend or fade in flight: the caller tries again once it settles.
-@@ -2157,6 +2355,15 @@ async function crossfadeToBackDeck(
+@@ -2157,6 +2362,15 @@ async function crossfadeToBackDeck(
      return 'cancelled';
    }
  
@@ -9500,7 +10396,7 @@ index 10bfb24..28034f8 100644
    const wasPlaying = !front.audio.paused;
    // Re-align the newly buffered lossless deck to the normal deck's live playhead before fading.
    const driftSec = Math.abs(back.audio.currentTime - front.audio.currentTime);
-@@ -2198,10 +2405,29 @@ async function crossfadeToBackDeck(
+@@ -2198,10 +2412,29 @@ async function crossfadeToBackDeck(
          return 'cancelled';
        }
      }
@@ -9531,7 +10427,7 @@ index 10bfb24..28034f8 100644
        await waitForAudioSeek(back.audio, front.audio.currentTime);
        if (!fade || fade.token !== token || !decks || decks[active] !== front) {
          back.gain = 1;
-@@ -2210,9 +2436,8 @@ async function crossfadeToBackDeck(
+@@ -2210,9 +2443,8 @@ async function crossfadeToBackDeck(
          return 'cancelled';
        }
      }
@@ -9543,7 +10439,7 @@ index 10bfb24..28034f8 100644
  
    fade.pending = false;
    const from = front;
-@@ -2257,18 +2482,52 @@ async function crossfadeToBackDeck(
+@@ -2257,18 +2489,52 @@ async function crossfadeToBackDeck(
    return 'merged';
  }
  
@@ -9597,7 +10493,7 @@ index 10bfb24..28034f8 100644
    );
  }
  
-@@ -2277,11 +2536,14 @@ async function swapRevertToYouTube(
+@@ -2277,11 +2543,14 @@ async function swapRevertToYouTube(
    videoId: string,
    meta: TrackMeta | null,
  ): Promise<SourceMergeResult> {
@@ -9613,7 +10509,7 @@ index 10bfb24..28034f8 100644
    );
  }
  
-@@ -2300,7 +2562,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
+@@ -2300,7 +2569,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
      streamInfo: `${track.format} via ${track.client}`,
      stream: { ...track.stream, client: track.client },
      format: track.format,
@@ -9622,7 +10518,7 @@ index 10bfb24..28034f8 100644
    };
    usePlayer.setState({ nowPlaying, error: null });
    updateMediaSession(nowPlaying);
-@@ -2452,13 +2714,37 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
+@@ -2452,13 +2721,37 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
  function bindElement(deck: Deck, n: number) {
    const element = deck.audio;
    const inFront = () => active === n;
@@ -9661,7 +10557,7 @@ index 10bfb24..28034f8 100644
    element.addEventListener('playing', () => {
      set('playing');
      if (inFront() && !remote() && automixDeferred) syncAutomix();
-@@ -2472,6 +2758,7 @@ function bindElement(deck: Deck, n: number) {
+@@ -2472,6 +2765,7 @@ function bindElement(deck: Deck, n: number) {
      handleFrontEnded();
    });
    element.addEventListener('timeupdate', () => {
@@ -9669,7 +10565,7 @@ index 10bfb24..28034f8 100644
      if (!inFront()) return;
      maybeCrossfade();
      ensureAutoplay();
-@@ -2492,6 +2779,22 @@ function bindElement(deck: Deck, n: number) {
+@@ -2492,6 +2786,22 @@ function bindElement(deck: Deck, n: number) {
  // ---- Media Session (prompt §5.2 step 6) ---------------------------------------------
  
  let handlersBound = false;
@@ -9692,7 +10588,7 @@ index 10bfb24..28034f8 100644
  
  function updateMediaSession(track: NowPlaying | null) {
    if (!('mediaSession' in navigator)) return;
-@@ -2500,13 +2803,16 @@ function updateMediaSession(track: NowPlaying | null) {
+@@ -2500,13 +2810,16 @@ function updateMediaSession(track: NowPlaying | null) {
      session.metadata = null;
      return;
    }
@@ -9714,7 +10610,7 @@ index 10bfb24..28034f8 100644
  
    if (handlersBound) return;
    handlersBound = true;
-@@ -2751,7 +3057,10 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2751,7 +3064,10 @@ export async function prefetchRestoredTrack(): Promise<void> {
    if (!nowPlaying || index < 0 || status !== 'paused' || (!extensionReady() && !hasLocalDownload(nowPlaying.videoId))) return;
    let entry = queue[index];
    if (!entry || entry.track.videoId !== nowPlaying.videoId) return;
@@ -9725,7 +10621,7 @@ index 10bfb24..28034f8 100644
  
    const token = ++loadToken;
    const job = { token, videoId: entry.track.videoId, startPlay: false, seekToSec: null as number | null };
-@@ -2794,6 +3103,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2794,6 +3110,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
        meta: metaOf(entry.track),
        inParty: inParty(),
        prefetch: true,
@@ -9733,7 +10629,7 @@ index 10bfb24..28034f8 100644
      });
      if (token !== loadToken || remote()) {
        if (remote()) void deck.engine.stop().catch(() => {});
-@@ -2808,6 +3118,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2808,6 +3125,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
      const shouldPlay = job.startPlay;
      prefetching = null;
      prefetchedVideoId = entry.track.videoId;
@@ -9741,7 +10637,7 @@ index 10bfb24..28034f8 100644
      restoredPositionSec = null;
  
      applyingPrefetch = true;
-@@ -2823,17 +3134,51 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2823,17 +3141,51 @@ export async function prefetchRestoredTrack(): Promise<void> {
        applyingPrefetch = false;
      }
  
@@ -9794,6 +10690,13 @@ index 10bfb24..28034f8 100644
  // Automix's models are fetched when it is switched on, or at launch if it already is (the
  // phone's AutomixModels.install); until they are here songs crossfade at their ends.
  usePlayer.subscribe((state, before) => {
+@@ -2846,5 +3198,5 @@ usePlayer.subscribe((state, before) => {
+   const song = state.nowPlaying?.videoId ?? null;
+   if (song === (before.nowPlaying?.videoId ?? null) || !useKaraoke.getState().on) return;
+   if (karaokeSong === null) karaokeSong = song;
+-  else if (song !== null && song !== karaokeSong) useKaraoke.setState({ on: false });
++  else if (song !== null && song !== karaokeSong) resetKaraoke();
+ });
 diff --git a/app/src/state/video.test.ts b/app/src/state/video.test.ts
 index d5dc88a..bcf2df5 100644
 --- a/app/src/state/video.test.ts

@@ -12,6 +12,7 @@ import { useLyricsSettings } from '@/lyrics/settings';
 import { useSongDelays } from '@/lyrics/songDelays';
 import { useReplaySettings } from '@/playback/listening';
 import { setKaraokeFeature, useKaraoke } from '@/playback/karaoke/store';
+import { setSleepFadeOut, useSleepTimer } from '@/playback/sleepTimer';
 import { QUALITY_STEPS, useQuality, type QualityStep } from '@/playback/quality';
 import { useSkipSilence } from '@/playback/skipSilence/store';
 import { CROSSFADE_CHOICES, isRemote, usePlayer, type RepeatMode } from '@/state/player';
@@ -58,6 +59,15 @@ export function heldSettings(): Record<string, string | number | boolean> {
     show_best_part: preferences.bestPart,
     adaptive_audio_quality: preferences.adaptiveQuality,
     automix_lyric_safe: preferences.automixLyricSafe,
+    // On from the start on the iPhone and off here: shared only once somebody has chosen.
+    ...(preferences.albumMixChosen && { automix_same_album: player.automixSameAlbum }),
+    dont_repeat_suggestions: preferences.dontRepeat,
+    show_queue_history: preferences.queueHistory,
+    show_total_duration: preferences.totalDuration,
+    reduce_animation: preferences.reduceAnimation,
+    tinted_mini_player: preferences.tintedPlayer,
+    lyrics_blur: preferences.lyricsBlur,
+    sleep_timer_fade_out: useSleepTimer.getState().fadeOut,
     onboarding_done: preferences.onboardingDone,
     accent_palette: preferences.palette,
     ...(preferences.customAccent && { custom_accent_hex: preferences.customAccent.toUpperCase() }),
@@ -125,6 +135,14 @@ export function takeSettings(settings: ProfileChanges['settings']): void {
   on('show_best_part', (bestPart) => change({ bestPart }));
   on('adaptive_audio_quality', (adaptiveQuality) => change({ adaptiveQuality }));
   on('automix_lyric_safe', (automixLyricSafe) => change({ automixLyricSafe }));
+  on('automix_same_album', player.setAutomixSameAlbum);
+  on('dont_repeat_suggestions', (dontRepeat) => change({ dontRepeat }));
+  on('show_queue_history', (queueHistory) => change({ queueHistory }));
+  on('show_total_duration', (totalDuration) => change({ totalDuration }));
+  on('reduce_animation', (reduceAnimation) => change({ reduceAnimation }));
+  on('tinted_mini_player', (tintedPlayer) => change({ tintedPlayer }));
+  on('lyrics_blur', (lyricsBlur) => change({ lyricsBlur }));
+  on('sleep_timer_fade_out', setSleepFadeOut, useSleepTimer.getState().fadeOut);
   on('onboarding_done', (onboardingDone) => change({ onboardingDone }));
   const palette = has('accent_palette', 'string');
   if (isPalette(palette)) change({ palette });
@@ -237,7 +255,7 @@ export function startProfile(): (() => void) | undefined {
         if (addons) takeAddons(addons);
         report(id);
       }),
-      ...[usePlayer, useQuality, useUi, useAddons, useLyricsSettings, useAppleSettings, useSpotifySettings, useAi, useReplaySettings, useSkipSilence, usePreferences, useHidden, useMuted, useLayout, usePins, useSongDelays, useKaraoke].map((store) => store.subscribe(look)),
+      ...[usePlayer, useQuality, useUi, useAddons, useLyricsSettings, useAppleSettings, useSpotifySettings, useAi, useReplaySettings, useSkipSilence, usePreferences, useHidden, useMuted, useLayout, usePins, useSongDelays, useKaraoke, useSleepTimer].map((store) => store.subscribe(look)),
       queryClient.getQueryCache().subscribe((event) => {
         if (event.type === 'updated' && event.query.queryHash === JSON.stringify(ytAuthQueryKey)) look();
       }),

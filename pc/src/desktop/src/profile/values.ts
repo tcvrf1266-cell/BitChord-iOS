@@ -78,7 +78,8 @@ export const SETTINGS: ReadonlyMap<string, SettingType> = new Map<string, Settin
   ...ofType('float', 'scrobble_delay_percent'),
   ...ofType(
     'bool',
-    `direct_source_stream smart_fade_enabled skip_silence autoplay pure_black pure_black_player hide_recents hide_home_videos hide_top_picks hide_home_moods queue_no_duplicates shuffle_library_when_empty show_best_part adaptive_audio_quality automix_lyric_safe onboarding_done
+    `direct_source_stream smart_fade_enabled skip_silence autoplay pure_black pure_black_player hide_recents hide_home_videos hide_top_picks hide_home_moods queue_no_duplicates shuffle_library_when_empty show_best_part adaptive_audio_quality automix_lyric_safe automix_same_album onboarding_done
+     dont_repeat_suggestions show_queue_history show_total_duration reduce_animation tinted_mini_player lyrics_blur sleep_timer_fade_out
      shuffle_enabled karaoke_separation prefer_music_only show_nerd_stats
      animated_canvas disable_spotify_canvas prioritize_syllable_sync replay_genres
      lastfm_scrobble_enabled lastfm_now_playing lastfm_primary_artist_only listenbrainz_enabled listenbrainz_primary_artist_only

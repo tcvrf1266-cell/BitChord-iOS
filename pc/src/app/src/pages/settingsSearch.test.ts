@@ -42,7 +42,7 @@ describe('the search in Settings', () => {
   });
 
   it('names the settings that answer', () => {
-    expect(settingsFound('playback', wordsOf('dissolvenza'))).toEqual(['Dissolvenza']);
+    expect(settingsFound('playback', wordsOf('dissolvenza'))).toEqual(['Dissolvenza', 'Dissolvenza prima della pausa']);
     expect(settingsFound('playback', wordsOf('crossfade'))).toHaveLength(1);
     expect(settingsFound('playback', wordsOf('casse'))).toEqual([]);
     expect(settingsFound('playback', [])).toEqual([]);

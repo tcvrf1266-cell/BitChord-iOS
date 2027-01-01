@@ -1,5 +1,7 @@
 **Novità**
 
+- Karaoke come sull'iPhone e sul PC: il microfono nel testo apre lo stesso cursore verticale. Con le frecce su e giù lo muovi: su resta solo la voce, giù solo la musica, al centro il brano originale; OK lo chiude. A ogni brano nuovo torna al centro. Il karaoke si accende in Impostazioni, Riproduzione.
+- "Mixa brani dell'album" passa da un dispositivo all'altro col profilo, da quando la scegli tu.
 - Una copia "In the style of" o di un gruppo karaoke non passa più per il brano originale.
 - Il primo brano dopo l'apertura dell'app non va più a scatti: la TV prepara in anticipo anche il motore audio.
 - "Sostituisci i video con i brani" e "Converti in audio" trovano il brano vero anche dei video caricati dagli utenti: l'artista si legge dal titolo, e vale solo la stessa registrazione con la stessa durata.

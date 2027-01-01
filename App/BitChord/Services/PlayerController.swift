@@ -371,6 +371,8 @@ final class PlayerController {
         return status
     }
     var isSmartMixInProgress: Bool { engine.isSmartMixInProgress }
+    /// An Automix blend is being heard on this device, for the word and the bar that show it.
+    var isMixingHere: Bool { remote == nil && engine.isSmartMixInProgress }
 
     var pipelineStatus: PipelineStatus {
         if let remote {

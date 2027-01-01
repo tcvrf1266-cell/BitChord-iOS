@@ -65,5 +65,6 @@ describe('visibleShelves', () => {
 it('the choices are written down', () => {
   usePreferences.getState().change({ pureBlack: true });
   expect(JSON.parse(saved.get('bitchord:preferences')!)).toEqual({ pureBlack: true, pureBlackPlayer: true, hideRecents: false, hideHomeVideos: false, hideTopPicks: false, hideHomeMoods: false, noDuplicates: false, shuffleWhenEmpty: false,
-    bestPart: true, adaptiveQuality: true, automixLyricSafe: false, hideNew: false, onboardingDone: false, palette: 'apple_music', customAccent: '' });
+    bestPart: true, adaptiveQuality: true, automixLyricSafe: false, hideNew: false, onboardingDone: false, palette: 'apple_music', customAccent: '',
+    dontRepeat: false, queueHistory: false, totalDuration: false, reduceAnimation: false, tintedPlayer: false, lyricsBlur: true, albumMixChosen: false });
 });
