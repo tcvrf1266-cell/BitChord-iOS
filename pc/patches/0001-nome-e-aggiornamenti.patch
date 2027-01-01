@@ -353,7 +353,7 @@ index c365dd8..1c9bddf 100644
  win:
    target:
 diff --git a/desktop/package.json b/desktop/package.json
-index 11aa54e..44be29b 100644
+index 11aa54e..b5ab900 100644
 --- a/desktop/package.json
 +++ b/desktop/package.json
 @@ -1,8 +1,9 @@
@@ -363,7 +363,7 @@ index 11aa54e..44be29b 100644
    "private": true,
 -  "version": "1.12.0",
 -  "description": "BitChord for Windows, macOS and Linux",
-+  "version": "2.0.30",
++  "version": "2.0.31",
 +  "description": "BitChord for Windows and macOS",
    "author": "Kushagra Singh",
    "homepage": "https://bitchord.in",
@@ -560,8 +560,33 @@ index 317e429..33d2e80 100644
    } catch (error) {
      try {
        rmSync(temp, { force: true });
+diff --git a/desktop/src/connect/ipc.ts b/desktop/src/connect/ipc.ts
+index 7ae7e44..d78ecf8 100644
+--- a/desktop/src/connect/ipc.ts
++++ b/desktop/src/connect/ipc.ts
+@@ -6,10 +6,16 @@ type FromPage = (event: { sender: Electron.WebContents; senderFrame?: Electron.W
+ 
+ /** The page's door to BitChord Connect (preload.ts's `bitchordDesktop.connect`). */
+ export function serveConnect(window: () => BrowserWindow | null, fromPage: FromPage): ConnectManager {
+-  const manager = new ConnectManager((event: ConnectEvent) => {
+-    const contents = window()?.webContents;
+-    if (contents && !contents.isDestroyed()) contents.send('bitchord-connect:event', event);
+-  });
++  const manager = new ConnectManager(
++    (event: ConnectEvent) => {
++      const contents = window()?.webContents;
++      if (contents && !contents.isDestroyed()) contents.send('bitchord-connect:event', event);
++    },
++    () => {
++      const shown = window();
++      return !!shown && !shown.isDestroyed() && shown.isVisible() && !shown.isMinimized();
++    },
++  );
+ 
+   ipcMain.handle('bitchord-connect:snapshot', (event) => (fromPage(event) ? manager.snapshot() : null));
+   ipcMain.handle('bitchord-connect:set', (event, change: unknown) => {
 diff --git a/desktop/src/connect/manager.ts b/desktop/src/connect/manager.ts
-index d87f8c7..7cd7a69 100644
+index d87f8c7..760679e 100644
 --- a/desktop/src/connect/manager.ts
 +++ b/desktop/src/connect/manager.ts
 @@ -1,7 +1,6 @@
@@ -586,10 +611,36 @@ index d87f8c7..7cd7a69 100644
  import { randomId } from './crypto';
  import { browse, gateways, networkSignature, type Found } from './discovery';
  import { greet, HandshakeError, Link, type Own } from './link';
-@@ -70,6 +72,16 @@ interface Live {
-   addons: ConnectDevice['addons'];
- }
+@@ -26,13 +28,16 @@ import { greet, HandshakeError, Link, type Own } from './link';
+  * got a new IP, a computer that restarted, or both moving to another network
+  * together, all reconnect by themselves without asking anybody anything.
+  *
+- * It looks every [SCAN_MS] while a paired phone is missing, at once when the
+- * computer's networks change or it wakes from sleep, and never while Connect
+- * is off.
++ * It looks every [SCAN_MS] while a paired phone is missing or the window is on
++ * screen, at once when the computer's networks change or it wakes from sleep,
++ * and never while Connect is off. A phone hears of this computer only when it
++ * calls: looking on with no paired phone is what lets one list it.
+  */
  
+ const SCAN_MS = 12_000;
+ const NETWORK_POLL_MS = 4_000;
++/** An unpaired phone that fails this many looks in a row is no longer listed. */
++const GONE_AFTER = 3;
+ 
+ interface Sealed {
+   sealed: boolean;
+@@ -68,6 +73,20 @@ interface Live {
+   stateAt: number;
+   queue: ConnectDevice['queue'];
+   addons: ConnectDevice['addons'];
++  /** It is waiting to be paired with (Hello.invites). */
++  invites: boolean;
++  /** Looks in a row that did not find it. */
++  unseen: number;
++}
++
 +/** What the profile sync tells this about itself, and hears from it. */
 +export interface ProfileAsker {
 +  /** The listener is waiting on this computer's screen for the profile. */
@@ -598,15 +649,20 @@ index d87f8c7..7cd7a69 100644
 +  readonly wantsProfile: boolean;
 +  askedOn(name: string): void;
 +  answered(from: string, name: string, answer: ProfileAnswer): void;
-+}
-+
+ }
+ 
  type Emit = (event: ConnectEvent) => void;
+@@ -84,7 +103,36 @@ export class ConnectManager {
+   private lastNetwork = '';
+   private readonly dialling = new Set<string>();
  
- export class ConnectManager {
-@@ -86,6 +98,31 @@ export class ConnectManager {
- 
-   constructor(private readonly emit: Emit) {}
- 
+-  constructor(private readonly emit: Emit) {}
++  /** [isSeen]: whether the window is on screen. */
++  constructor(
++    private readonly emit: Emit,
++    private readonly isSeen: () => boolean = () => false,
++  ) {}
++
 +  // ---- The profile -------------------------------------------------------------------
 +
 +  /** The profile sync (profile.ts), which gets its sign-in from the listener's iPhone or iPad. */
@@ -631,29 +687,71 @@ index d87f8c7..7cd7a69 100644
 +      if (asked) profile.askedOn(link.peer.name);
 +    }
 +  }
-+
+ 
    // ---- Lifecycle ---------------------------------------------------------------------
  
-   start() {
-@@ -143,6 +180,7 @@ export class ConnectManager {
+@@ -98,7 +146,9 @@ export class ConnectManager {
+     this.lastNetwork = networkSignature();
+     this.scanSoon();
+     this.scanTimer ??= setInterval(() => {
+-      if (this.phones.some((p) => !this.live.get(p.id)?.link)) this.scanSoon();
++      // Not in the middle of a pairing: the phone is busy with the code.
++      if (this.isPairing) return;
++      if (this.isSeen() || this.phones.some((p) => !this.live.get(p.id)?.link)) this.scanSoon();
+     }, SCAN_MS);
+     this.netTimer ??= setInterval(() => {
+       const now = networkSignature();
+@@ -143,6 +193,8 @@ export class ConnectManager {
          stateAt: entry?.stateAt ?? 0,
          queue: entry?.queue ?? null,
          addons: entry?.addons ?? null,
++        invites: !paired && entry?.invites === true,
 +        givesSources: entry?.link?.peer.features?.includes('sources') === true,
        };
      });
      return { enabled: this.enabled, name: this.own().name, form: this.own().form as DeviceForm, devices, pairing: this.pairing };
-@@ -266,6 +304,9 @@ export class ConnectManager {
+@@ -179,11 +231,15 @@ export class ConnectManager {
+     this.scanSoon();
+   }
+ 
++  private get isPairing() {
++    return this.pairing?.status === 'waiting' || this.pairing?.status === 'connecting';
++  }
++
+   /** Starts pairing with a phone found on the network: its listener accepts the code there. */
+   async pair(id: string) {
+     const entry = this.live.get(id);
+     const found = entry?.found;
+-    if (!found || this.pairing?.status === 'waiting' || this.pairing?.status === 'connecting') return;
++    if (!found || this.isPairing) return;
+     const name = entry.hello?.name ?? found.name ?? 'Phone';
+     this.pairing = { deviceId: id, name, code: null, status: 'connecting' };
+     this.changed();
+@@ -262,10 +318,23 @@ export class ConnectManager {
+         candidates.push({ id: null, name: null, host, port: CONNECT_DEFAULT_PORT, via: 'gateway' });
+       }
+     }
++    for (const entry of this.live.values()) entry.unseen++;
+     await Promise.all(candidates.map((candidate) => this.consider(candidate)));
++    this.dropGone();
      this.changed();
    }
  
++  /** Unpaired phones that left are not offered any more; a look or two without an answer is only Wi-Fi. */
++  private dropGone() {
++    for (const [id, entry] of this.live) {
++      const isOurs = entry.link || this.phones.some((p) => p.id === id) || (this.isPairing && this.pairing?.deviceId === id);
++      if (!isOurs && entry.unseen >= GONE_AFTER) this.live.delete(id);
++    }
++  }
++
 +  /** Addresses that did not answer: why, and how often since the log said so. */
 +  private readonly missed = new Map<string, { why: string; times: number }>();
 +
    /** Says hello to one candidate; resumes the session when it is a paired phone, lists it when not. */
    private async consider(candidate: Found) {
      if (candidate.id && this.live.get(candidate.id)?.link) return;
-@@ -274,6 +315,11 @@ export class ConnectManager {
+@@ -274,10 +343,17 @@ export class ConnectManager {
      this.dialling.add(key);
      try {
        const greeting = await greet(candidate.host, candidate.port, this.own(), candidate.via === 'mdns' ? 3000 : 1500);
@@ -665,7 +763,13 @@ index d87f8c7..7cd7a69 100644
        const id = greeting.hello.id;
        const found: Found = { ...candidate, id, name: greeting.hello.name };
        const entry = this.entry(id);
-@@ -306,7 +352,14 @@ export class ConnectManager {
+       entry.found = found;
++      entry.unseen = 0;
++      entry.invites = greeting.hello.invites === true;
+       entry.hello = { name: greeting.hello.name, platform: greeting.hello.platform, form: greeting.hello.form };
+       if (entry.link) {
+         greeting.socket.close('duplicate');
+@@ -306,7 +382,14 @@ export class ConnectManager {
          // A gateway is only a guess and misses on every scan; a phone that
          // answered mDNS (or where one was before) failing to connect is the
          // thing worth seeing, and it used to vanish without a trace.
@@ -681,7 +785,7 @@ index d87f8c7..7cd7a69 100644
        }
      } finally {
        this.dialling.delete(key);
-@@ -325,16 +378,20 @@ export class ConnectManager {
+@@ -325,23 +408,27 @@ export class ConnectManager {
        phone.name = link.peer.name;
        this.savePhones();
      }
@@ -702,7 +806,15 @@ index d87f8c7..7cd7a69 100644
      this.changed();
    }
  
-@@ -372,6 +429,12 @@ export class ConnectManager {
+   private entry(id: string): Live {
+     let entry = this.live.get(id);
+     if (!entry) {
+-      entry = { found: null, link: null, hello: null, state: null, stateAt: 0, queue: null, addons: null };
++      entry = { found: null, link: null, hello: null, state: null, stateAt: 0, queue: null, addons: null, invites: false, unseen: 0 };
+       this.live.set(id, entry);
+     }
+     return entry;
+@@ -372,6 +459,12 @@ export class ConnectManager {
        case 'ping':
          entry.link?.send({ t: 'pong', at: message.at });
          return;
@@ -715,7 +827,7 @@ index d87f8c7..7cd7a69 100644
        case 'addonsRequest':
          // Answered by the page, which owns the addon list.
          break;
-@@ -400,11 +463,7 @@ export class ConnectManager {
+@@ -400,11 +493,7 @@ export class ConnectManager {
    private file = () => join(app.getPath('userData'), 'bitchord-connect.json');
  
    private load() {
@@ -728,7 +840,7 @@ index d87f8c7..7cd7a69 100644
      if (!this.stored.deviceId) this.save({ deviceId: randomId() });
      const raw = unseal(this.stored.phones);
      try {
-@@ -417,10 +476,7 @@ export class ConnectManager {
+@@ -417,10 +506,7 @@ export class ConnectManager {
    private save(change: Partial<Stored>) {
      this.stored = { ...this.stored, ...change };
      for (const key of Object.keys(change) as (keyof Stored)[]) if (change[key] === undefined) delete this.stored[key];
@@ -1805,19 +1917,21 @@ index 008d329..408bb17 100644
        written += value.byteLength;
        if (!out.write(value)) await once(out, 'drain');
 diff --git a/shared/src/connect/protocol.ts b/shared/src/connect/protocol.ts
-index b81bc72..d2c548c 100644
+index b81bc72..c36e814 100644
 --- a/shared/src/connect/protocol.ts
 +++ b/shared/src/connect/protocol.ts
-@@ -30,6 +30,8 @@ export interface Hello {
+@@ -30,6 +30,10 @@ export interface Hello {
    nonce: string;
    /** Listener only: it holds a pairing key for the dialler. */
    known?: boolean;
++  /** Listener only: its listener has just picked this dialler there, and waits to be paired with from here. */
++  invites?: boolean;
 +  /** What this side does beyond version 1: `profile`, gives its sign-in to the listener's profile to a device that asks. */
 +  features?: string[];
  }
  
  export interface PairOffer {
-@@ -150,6 +152,8 @@ export interface ConnectAddon {
+@@ -150,6 +154,8 @@ export interface ConnectAddon {
    name: string;
    /** addon, or module (a source only the phone can run). */
    kind?: 'addon' | 'module' | string;
@@ -1826,7 +1940,7 @@ index b81bc72..d2c548c 100644
  }
  
  export interface Addons {
-@@ -157,6 +161,22 @@ export interface Addons {
+@@ -157,6 +163,22 @@ export interface Addons {
    addons: ConnectAddon[];
  }
  
@@ -1849,7 +1963,7 @@ index b81bc72..d2c548c 100644
  /** A song liked or unliked on one device, so the other's star follows at once. */
  export interface Favorite {
    t: 'favorite';
-@@ -207,6 +227,8 @@ export type SessionMessage =
+@@ -207,6 +229,8 @@ export type SessionMessage =
    | DeviceInfo
    | AddonsRequest
    | Addons
@@ -1858,10 +1972,12 @@ index b81bc72..d2c548c 100644
    | Favorite
    | LyricsRequest
    | LyricsAnswer;
-@@ -231,6 +253,8 @@ export interface ConnectDevice {
+@@ -231,6 +255,10 @@ export interface ConnectDevice {
    stateAt: number;
    queue: Queue | null;
    addons: ConnectAddon[] | null;
++  /** Not paired, and waiting on its own screen for this computer to start: never a pairing by itself. */
++  invites: boolean;
 +  /** It lends its sources, and only on its listener's yes: they are taken by themselves. */
 +  givesSources: boolean;
  }

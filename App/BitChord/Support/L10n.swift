@@ -2995,6 +2995,14 @@ enum L10n {
     static func connectCodeWaiting(_ a1: String) -> String { String(format: tr("connect_code_waiting"), locale: LanguageBundle.locale, a1) }
     /// %1$@ wants to connect. Accept only if it shows this same code.
     static func connectCodeAsked(_ a1: String) -> String { String(format: tr("connect_code_asked"), locale: LanguageBundle.locale, a1) }
+    /// Pairing with %1$@ starts on the computer. Keep this page open, and there:
+    static func connectPairThere(_ a1: String) -> String { String(format: tr("connect_pair_there"), locale: LanguageBundle.locale, a1) }
+    /// In BitChord, click the phone icon in the player bar at the bottom.
+    static var connectPairThereOpen: String { tr("connect_pair_there_open") }
+    /// Click Pair next to “%1$@”.
+    static func connectPairTherePick(_ a1: String) -> String { String(format: tr("connect_pair_there_pick"), locale: LanguageBundle.locale, a1) }
+    /// A code comes up here. If the computer shows the same one, tap Accept.
+    static var connectPairThereCode: String { tr("connect_pair_there_code") }
     /// Accept
     static var connectAccept: String { tr("connect_accept") }
     /// Decline
@@ -3023,7 +3031,7 @@ enum L10n {
     static func connectForgetProfileText(_ a1: String) -> String { String(format: tr("connect_forget_profile_text"), locale: LanguageBundle.locale, a1) }
     /// Forget this device
     static var connectForget: String { tr("connect_forget") }
-    /// %1$@ will need a new code to connect again.
+    /// %1$@ will need a new code to connect again. Open BitChord on it and pick it again in this list.
     static func connectForgetText(_ a1: String) -> String { String(format: tr("connect_forget_text"), locale: LanguageBundle.locale, a1) }
     /// Playing on %1$@
     static func connectPlayingOn(_ a1: String) -> String { String(format: tr("connect_playing_on"), locale: LanguageBundle.locale, a1) }

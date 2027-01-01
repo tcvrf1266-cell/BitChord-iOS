@@ -63,6 +63,8 @@ final class ConnectHubTests: XCTestCase {
         var connectMayMove = true
         var secret: Data?
         var notices: [ConnectHub.Notice] = []
+        /// How far this device's clock is ahead.
+        var later: TimeInterval = 0
 
         init(_ id: String, in house: House, secret: Data? = nil) {
             let defaults = UserDefaults(suiteName: "connect-\(UUID().uuidString)")!
@@ -72,7 +74,8 @@ final class ConnectHubTests: XCTestCase {
             self.secret = secret
             hub = ConnectHub(queue: queue, player: self, network: Wire(house), store: ConnectDeviceStore(credentials: InMemoryCredentialStore()),
                              defaults: defaults, identity: { ConnectIdentity(id: id, name: id.uppercased(), platform: "ios", form: "phone", app: "1") },
-                             accountSecret: { [unowned self] in self.secret })
+                             accountSecret: { [unowned self] in self.secret },
+                             now: { [unowned self] in ProcessInfo.processInfo.systemUptime + later })
             hub.onNotice = { [unowned self] in notices.append($0) }
             queue.onCurrentItemChange = { [unowned self] change in
                 if hub.speaker.isActive {
@@ -99,6 +102,15 @@ final class ConnectHubTests: XCTestCase {
             queue.setItems(numbers.map { Song(videoId: String(format: "song%07d", $0), title: "T\($0)", artist: "A") }, startIndex: 0, playback: .play)
         }
         var ids: [String] { queue.state.songs.map(\.videoId) }
+    }
+
+    private final class Box<Value>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var held: Value?
+        var value: Value? {
+            get { lock.withLock { held } }
+            set { lock.withLock { held = newValue } }
+        }
     }
 
     private var homes: [Home] = []
@@ -206,6 +218,96 @@ final class ConnectHubTests: XCTestCase {
         await wait("the question gone") { tv.hub.pairing == nil }
         XCTAssertNil(phone.hub.connecting)
         XCTAssertTrue(phone.notices.isEmpty)
+    }
+
+    // MARK: Computers, which call and never listen
+
+    /// What a computer does with every device it finds: hello, and off again when it isn't known there.
+    private func knock(_ computer: ConnectIdentity, at id: String, in house: House) async {
+        let socket: PipeSocket
+        do { socket = try house.dial(from: computer.id, to: id) } catch { return XCTFail("nobody there") }
+        do {
+            _ = try await ConnectHandshake.dial(socket, as: computer, keys: ConnectKeys())
+            XCTFail("let in")
+        } catch {
+            XCTAssertEqual(error as? ConnectFailure, .unpaired)
+        }
+    }
+
+    private let computer = ConnectIdentity(id: "pc", name: "PC", platform: "windows", form: "desktop", app: "2")
+
+    func testAComputerThatCallsIsListedAndPairedFromHere() async throws {
+        let house = House()
+        let phone = home("a-phone", in: house)
+        await knock(computer, at: "a-phone", in: house)
+        await wait("listed") { standing(phone, "pc") == .calling }
+        XCTAssertEqual(phone.hub.devices.first?.name, "PC")
+        await knock(ConnectIdentity(id: "guest", name: "Guest", platform: "ios", form: "phone", app: "1"), at: "a-phone", in: house)
+        XCTAssertNil(standing(phone, "guest"), "a phone is announced: listed while it is")
+        XCTAssertNil(phone.hub.pairing, "nobody picked it")
+        phone.playSongs(1...2)
+
+        phone.hub.select("pc")
+        guard case .invited(let invited)? = phone.hub.pairing else { return XCTFail("what to do there isn't shown") }
+        XCTAssertEqual(invited.name, "PC")
+        let hello = Box<ConnectHello>()
+        let calling = Task { [computer] in
+            try await ConnectHandshake.dial(try house.dial(from: "pc", to: "a-phone"), as: computer, keys: ConnectKeys()) { hello.value = $0.peer }
+        }
+        await wait("the code") { if case .asked? = phone.hub.pairing { true } else { false } }
+        XCTAssertEqual(hello.value?.invites, true, "the computer can say so on its own screen")
+        phone.hub.acceptPairing()
+        let link = try await calling.value
+        await wait("the music there") { phone.hub.speaker.peer?.id == "pc" }
+        XCTAssertNil(phone.hub.pairing)
+        XCTAssertEqual(standing(phone, "pc"), .connected)
+        XCTAssertNotNil(phone.hub.store.record("pc")?.key)
+
+        // Forgotten: its next call brings it back to the list, as a new one, and no music goes there by itself.
+        phone.hub.forget("pc")
+        link.close(reason: "forgotten")
+        XCTAssertNil(standing(phone, "pc"))
+        await knock(computer, at: "a-phone", in: house)
+        await wait("listed again") { standing(phone, "pc") == .calling }
+        XCTAssertNil(phone.hub.pairing)
+        XCTAssertFalse(phone.hub.speaker.isActive)
+    }
+
+    func testAnInvitationGivenUpIsForgotten() async throws {
+        let house = House()
+        let phone = home("a-phone", in: house)
+        await knock(computer, at: "a-phone", in: house)
+        await wait("listed") { standing(phone, "pc") == .calling }
+        phone.playSongs(1...2)
+        phone.hub.select("pc")
+        phone.hub.cancelPairing()
+        XCTAssertNil(phone.hub.pairing)
+
+        // Paired later from the computer's side: the music stays where it is.
+        let hello = Box<ConnectHello>()
+        let calling = Task { [computer] in
+            try await ConnectHandshake.dial(try house.dial(from: "pc", to: "a-phone"), as: computer, keys: ConnectKeys()) { hello.value = $0.peer }
+        }
+        await wait("the code") { if case .asked? = phone.hub.pairing { true } else { false } }
+        XCTAssertNil(hello.value?.invites)
+        phone.hub.acceptPairing()
+        let link = try await calling.value
+        await wait("connected") { standing(phone, "pc") == .connected }
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertFalse(phone.hub.speaker.isActive)
+        link.close(reason: "done")
+    }
+
+    func testAComputerThatStopsCallingLeavesTheList() async {
+        let house = House()
+        let phone = home("a-phone", in: house)
+        await knock(computer, at: "a-phone", in: house)
+        await wait("listed") { standing(phone, "pc") == .calling }
+        phone.later = ConnectHub.callerSeconds - 5
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        XCTAssertEqual(standing(phone, "pc"), .calling)
+        phone.later = ConnectHub.callerSeconds + 1
+        await wait("gone") { standing(phone, "pc") == nil }
     }
 
     // MARK: Losing and finding again

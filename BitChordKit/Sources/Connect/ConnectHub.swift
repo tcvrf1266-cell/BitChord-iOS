@@ -31,6 +31,9 @@ public final class ConnectHub {
             case nearby
             /// Seen on the network, never paired.
             case new
+            /// A computer that calls this device and doesn't know it: it can't be called back, so
+            /// pairing starts on its side.
+            case calling
             /// Known, not seen.
             case away
         }
@@ -68,6 +71,8 @@ public final class ConnectHub {
         case waiting(ConnectPairingRequest)
         /// Another device asks to pair with this one.
         case asked(ConnectPairingRequest)
+        /// This device was told to pair with one that only calls: the listener goes on there.
+        case invited(ConnectNearby)
     }
 
     public enum Notice: Equatable, Sendable {
@@ -134,6 +139,10 @@ public final class ConnectHub {
     @ObservationIgnored private var dialling: [String: Task<Void, Never>] = [:]
     /// Failed or dropped connections in a row, and when the next try is due.
     @ObservationIgnored private var retries: [String: (count: Int, due: TimeInterval)] = [:]
+    /// Computers that called without being known here, and when they last did.
+    @ObservationIgnored private var callers: [String: (who: ConnectNearby, at: TimeInterval)] = [:]
+    /// The caller picked here: the music goes there once it has paired.
+    @ObservationIgnored private var invited: String?
     /// Said it doesn't know this device: only a code helps.
     @ObservationIgnored private var strangers: Set<String> = []
     @ObservationIgnored private var askingForProfile: Set<String> = []
@@ -157,6 +166,9 @@ public final class ConnectHub {
     static let quietSeconds: TimeInterval = 15
     static let deadSeconds: TimeInterval = 25
     static let driftMs: Int64 = 700
+    /// How long a caller stays listed: an open computer calls every 12 seconds.
+    static let callerSeconds: TimeInterval = 90
+    static let maxCallers = 8
 
     public init(queue: PlaybackQueueController, player: any ConnectLocalPlayer, network: any ConnectNetwork, store: ConnectDeviceStore,
                 defaults: UserDefaults, identity: @escaping @MainActor () -> ConnectIdentity, accountSecret: @escaping @MainActor () -> Data? = { nil },
@@ -223,6 +235,7 @@ public final class ConnectHub {
         for session in sessions.values { end(session, reason: "off") }
         sessions = [:]
         nearby = [:]
+        callers = [:]
         strangers = []
         retries = [:]
         lostAt = nil
@@ -277,6 +290,7 @@ public final class ConnectHub {
                 strangers.remove(id)
                 log("found \(nearby[id]?.name ?? id) (\(nearby[id]?.platform ?? "?"))")
             }
+            for id in before where nearby[id] == nil { log("\(name(of: id)) is no longer announced") }
             dialKnown()
             refreshDevices()
         case .incoming(let socket):
@@ -359,18 +373,46 @@ public final class ConnectHub {
 
     private func answer(_ socket: any ConnectSocket) {
         let own = identity(), keys = keys
+        let caller = Caller()
         Task { [weak self] in
             do {
-                let link = try await ConnectHandshake.answer(socket, as: own, keys: keys) { [weak self] request in
+                let link = try await ConnectHandshake.answer(socket, as: own, keys: keys, stranger: { [weak self] hello in
+                    await self?.called(by: hello, caller) ?? false
+                }) { [weak self] request in
                     guard let self else { return false }
                     return try await self.ask(request)
                 }
                 guard let self, self.isRunning else { return link.close(reason: "off") }
                 self.adopt(link)
             } catch {
-                self?.log("a device that called was not let in (\(error))")
+                // An unknown computer hangs up after every hello, and was logged when it was first listed.
+                if caller.isListed, case ConnectFailure.closed = error { return }
+                self?.log("\(caller.name ?? "a device") that called was not let in (\(error))")
             }
         }
+    }
+
+    /// Who is calling, as far as they have said.
+    @MainActor
+    private final class Caller {
+        var name: String?
+        var isListed = false
+    }
+
+    /// A device this one doesn't know says hello: a computer is listed, and told when it is the one just picked.
+    private func called(by hello: ConnectHello, _ caller: Caller) -> Bool {
+        guard isRunning else { return false }
+        caller.name = hello.name
+        // Any other device is announced, and listed for as long as it is.
+        guard hello.isComputer else { return false }
+        if callers[hello.id] == nil {
+            guard callers.count < Self.maxCallers else { return false }
+            log("\(hello.name) (\(hello.platform) \(hello.app)) calls and isn't paired: listed")
+        }
+        caller.isListed = true
+        callers[hello.id] = (ConnectNearby(id: hello.id, name: hello.name, platform: hello.platform, form: hello.form), now())
+        refreshDevices()
+        return invited == hello.id
     }
 
     /// The session replaces an older one with the same device. When two devices dial each other at
@@ -387,6 +429,7 @@ public final class ConnectHub {
             end(old, reason: "replaced")
         }
         store.keep(link.peer, key: link.newKey)
+        callers[id] = nil
         retries[id] = nil
         strangers.remove(id)
         let session = Session(link: link, at: now())
@@ -415,6 +458,19 @@ public final class ConnectHub {
             speaker.reconnected(as: peer(id))
         }
         refreshDevices()
+        if invited == id { paired(id) }
+    }
+
+    /// The computer picked here has paired: what it was picked for.
+    private func paired(_ id: String) {
+        invited = nil
+        selection += 1
+        let token = selection
+        Task { [weak self] in
+            // What it plays arrives right behind the connection.
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            if let self, selection == token, sessions[id] != nil { move(to: id) }
+        }
     }
 
     private func end(_ session: Session, reason: String) {
@@ -442,7 +498,7 @@ public final class ConnectHub {
         session.link.send(.ping(Int64(now() * 1_000)))
     }
 
-    private func name(of id: String) -> String { store.record(id)?.name ?? sessions[id]?.link.peer.name ?? nearby[id]?.name ?? id }
+    private func name(of id: String) -> String { store.record(id)?.name ?? sessions[id]?.link.peer.name ?? nearby[id]?.name ?? callers[id]?.who.name ?? id }
 
     private func peer(_ id: String) -> ConnectSpeaker.Peer {
         guard let hello = sessions[id]?.link.peer else { return ConnectSpeaker.Peer(id: id, name: name(of: id)) }
@@ -454,7 +510,12 @@ public final class ConnectHub {
     /// Another device wants in: the screen shows the code until the listener answers, the other side
     /// gives up or the time is over.
     private func ask(_ request: ConnectPairingRequest) async throws -> Bool {
-        guard isRunning, pairing == nil else { throw ConnectFailure.busy }
+        switch pairing {
+        case nil, .invited: break
+        case .asked, .waiting: throw ConnectFailure.busy
+        }
+        guard isRunning else { throw ConnectFailure.busy }
+        if invited != request.peer.id { invited = nil }
         log("\(request.peer.name) asks to pair")
         pairing = .asked(request)
         let accepted = await withTaskCancellationHandler {
@@ -477,6 +538,7 @@ public final class ConnectHub {
         switch pairing {
         case .asked(let request): answerPairing(false, to: request)
         case .waiting: cancelSelection()
+        case .invited: uninvite()
         case nil: break
         }
     }
@@ -484,8 +546,14 @@ public final class ConnectHub {
     private func answerPairing(_ accepted: Bool, to request: ConnectPairingRequest) {
         guard pairing == .asked(request) else { return }
         pairing = nil
+        if !accepted { invited = nil }
         pairingAnswer?.resume(returning: accepted)
         pairingAnswer = nil
+    }
+
+    private func uninvite() {
+        invited = nil
+        if case .invited? = pairing { pairing = nil }
     }
 
     public func forget(_ id: String) {
@@ -590,6 +658,12 @@ public final class ConnectHub {
             move(to: id)
             return
         }
+        if nearby[id] == nil, let caller = callers[id] {
+            log("\(caller.who.name) was picked: waiting for it to ask for a code")
+            invited = id
+            pairing = .invited(caller.who)
+            return
+        }
         connecting = id
         dialling[id]?.cancel()
         dialling[id] = Task { [weak self] in
@@ -625,6 +699,7 @@ public final class ConnectHub {
     }
 
     private func cancelSelection() {
+        uninvite()
         guard let id = connecting else { return }
         selection += 1
         dialling[id]?.cancel()
@@ -910,6 +985,14 @@ public final class ConnectHub {
         }
         publishIfChanged()
         dialKnown()
+        let silent = callers.filter { $0.key != invited && now() - $0.value.at > Self.callerSeconds }
+        if !silent.isEmpty {
+            for (id, caller) in silent {
+                callers[id] = nil
+                log("\(caller.who.name) stopped calling")
+            }
+            refreshDevices()
+        }
         if let lostAt, speaker.isActive, now() - lostAt > Self.graceSeconds, let name = speaker.peer?.name {
             log("\(name) did not come back: paused here")
             letGo()
@@ -922,11 +1005,11 @@ public final class ConnectHub {
 
     private func refreshDevices() {
         var list: [Device] = []
-        for id in Set(sessions.keys).union(nearby.keys).union(store.records.map(\.id)) {
-            let hello = sessions[id]?.link.peer, record = store.record(id), found = nearby[id]
-            let standing: Device.Standing = if hello != nil { .connected } else if found != nil {
+        for id in Set(sessions.keys).union(nearby.keys).union(callers.keys).union(store.records.map(\.id)) {
+            let hello = sessions[id]?.link.peer, record = store.record(id), found = nearby[id] ?? callers[id]?.who
+            let standing: Device.Standing = if hello != nil { .connected } else if nearby[id] != nil {
                 strangers.contains(id) || (record?.key == nil && accountSecret() == nil) ? .new : .nearby
-            } else { .away }
+            } else if callers[id] != nil { .calling } else { .away }
             let state = sessions[id]?.state
             list.append(Device(id: id, name: name(of: id), platform: hello?.platform ?? record?.platform ?? found?.platform ?? "",
                                form: hello?.form ?? record?.form ?? found?.form ?? "", standing: standing,
@@ -937,7 +1020,7 @@ public final class ConnectHub {
         func rank(_ device: Device) -> Int {
             switch device.standing {
             case .connected: 0
-            case .nearby, .new: 1
+            case .nearby, .new, .calling: 1
             case .away: 2
             }
         }

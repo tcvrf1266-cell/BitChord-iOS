@@ -1,5 +1,7 @@
 **Novità**
 
+- Un computer tolto dall'iPhone si ritrova: con la finestra aperta il PC continua a cercare i telefoni vicini, e quando lo scegli dall'iPhone chiede qui "vuole collegarsi". Parte solo se premi Associa. (Per sceglierlo dall'iPhone serve la prossima versione dell'app; fino ad allora si parte dal PC, dall'icona del telefono nella barra del lettore.)
+- Un telefono che se ne va sparisce dall'elenco dei vicini.
 - In un album o in una playlist si scelgono più brani insieme (menu della pagina, "Seleziona brani"): si aggiungono a una playlist, si scaricano o si tolgono dalla tua. Con Maiusc si prende tutta una fila, con Esc si esce.
 - I testi rispettano la versione che ascolti: remix, acustica e dal vivo non prendono più quelli del brano normale.
 - Il ritardo dei testi si può regolare per un solo brano, oltre che per tutti, e segue il brano su ogni dispositivo.
