@@ -255,7 +255,7 @@ public enum TransitionPlanner {
     static let autoFallbackSeconds = 8.0
 
     /// Below this a track would spend too much of itself transitioning to be worth planning.
-    static let minSmartDurationSeconds = 45.0
+    public static let minSmartDurationSeconds = 45.0
 
     /// Leave enough incoming material after a calibrated handoff to avoid landing in its outro.
     static let minIncomingClearanceSeconds = 5.0
@@ -322,6 +322,12 @@ public enum TransitionPlanner {
         return [track.title, track.artist, track.album]
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .joined(separator: " ")
+    }
+
+    /// A pair with speech or a performance in it, by its titles, artists and albums: never mixed.
+    public static func isSpeechOrLive(_ current: TransitionTrackInfo?, _ next: TransitionTrackInfo?) -> Bool {
+        let text = "\(itemText(current)) \(itemText(next))"
+        return blockedText.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
     /// Gapless is for an album being played through, not for any two songs that happen to share
@@ -925,8 +931,7 @@ public enum TransitionPlanner {
             )
         }
 
-        let text = "\(itemText(currentTrack)) \(itemText(nextTrack))"
-        if blockedText.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil {
+        if isSpeechOrLive(currentTrack, nextTrack) {
             return blocked("blocked-speech-or-live")
         }
 

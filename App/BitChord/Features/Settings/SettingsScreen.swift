@@ -32,6 +32,7 @@ struct SettingsScreen: View {
     @State private var picking: QualityTarget?
     @State private var pickingDownloadQuality = false
     @State private var pickingAutomixPerformance = false
+    @State private var pickingAutomixMixBars = false
     @State private var pickingPlayerTheme = false
     @State private var pickingVideoQuality = false
     @State private var pickingDirectSourceStream = false
@@ -70,6 +71,7 @@ struct SettingsScreen: View {
         .sheet(item: $picking) { target in qualitySheet(target) }
         .sheet(isPresented: $pickingDownloadQuality) { downloadQualitySheet }
         .sheet(isPresented: $pickingAutomixPerformance) { automixPerformanceSheet }
+        .sheet(isPresented: $pickingAutomixMixBars) { automixMixBarsSheet }
         .sheet(isPresented: $pickingPlayerTheme) { playerThemeSheet }
         .confirmationDialog(L10n.videoQuality, isPresented: $pickingVideoQuality, titleVisibility: .visible) {
             ForEach(MusicVideoQuality.allCases, id: \.self) { quality in
@@ -238,7 +240,7 @@ struct SettingsScreen: View {
     }
 
     private var visibility: SettingsVisibility {
-        SettingsVisibility(automix: settings.smartFadeEnabled,
+        SettingsVisibility(automix: settings.smartFadeEnabled, automixNewerPlanner: settings.automixNewerPlanner,
                            animatedCanvas: settings.animatedCanvas,
                            syncedLyrics: settings.syncedLyrics,
                            alternateIcons: UIApplication.shared.supportsAlternateIcons,
@@ -376,6 +378,14 @@ struct SettingsScreen: View {
         case .automixSameAlbum:
             SettingsSubToggleRow(title: L10n.automixSameAlbum, subtitle: L10n.automixSameAlbumSubtitle,
                                  isOn: $settings.automixSameAlbum)
+        case .automixNewerPlanner:
+            SettingsSubToggleRow(title: L10n.automixNewerPlanner, subtitle: L10n.automixNewerPlannerSubtitle,
+                                 isOn: $settings.automixNewerPlanner)
+        case .automixMixBars:
+            SettingsRow(title: L10n.automixMixBars, subtitle: L10n.automixMixBarsSubtitle,
+                        value: Self.mixBarsLabel(settings.automixMixBars)) { pickingAutomixMixBars = true }
+                .padding(.leading, SettingsMetrics.textInset)
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 10, trailing: 16))
         case .automixPerformance:
             SettingsRow(symbol: "slider.horizontal.3", title: L10n.automixPerformance,
                         subtitle: L10n.automixPerformanceSubtitle,
@@ -764,6 +774,21 @@ struct SettingsScreen: View {
             selected: settings.automixPerformanceMode
         ) { settings.automixPerformanceMode = $0 }
     }
+
+    private var automixMixBarsSheet: some View {
+        SettingsChoiceSheet(
+            symbol: "timer",
+            title: L10n.automixMixBars,
+            subtitle: L10n.automixMixBarsFooter,
+            options: AppSettings.automixMixBarsChoices.map {
+                SettingsChoice(value: $0, label: Self.mixBarsLabel($0),
+                               detail: $0 == 4 ? L10n.automixMixBars4Detail : L10n.automixMixBars8Detail)
+            },
+            selected: settings.automixMixBars
+        ) { settings.automixMixBars = $0 }
+    }
+
+    private static func mixBarsLabel(_ bars: Int) -> String { bars == 4 ? L10n.automixMixBars4 : L10n.automixMixBars8 }
 }
 
 /// Which ceiling the open quality sheet is editing.

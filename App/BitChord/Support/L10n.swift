@@ -2736,6 +2736,24 @@ enum L10n {
     /// Mix album tracks
     static var automixSameAlbum: String { tr("automix_same_album") }
     static var automixSameAlbumSubtitle: String { tr("automix_same_album_subtitle") }
+    /// Mix like on PC and TV
+    static var automixNewerPlanner: String { tr("automix_newer_planner") }
+    /// Uses the newer Automix of our other apps, with more kinds of mix, in place of the classic one
+    static var automixNewerPlannerSubtitle: String { tr("automix_newer_planner_subtitle") }
+    /// Blend length
+    static var automixMixBars: String { tr("automix_mix_bars") }
+    /// The longest two songs can play together
+    static var automixMixBarsSubtitle: String { tr("automix_mix_bars_subtitle") }
+    /// A blend never lasts more than 20 seconds.
+    static var automixMixBarsFooter: String { tr("automix_mix_bars_footer") }
+    /// Up to 8 bars
+    static var automixMixBars8: String { tr("automix_mix_bars_8") }
+    /// About 16 seconds at 120 beats per minute
+    static var automixMixBars8Detail: String { tr("automix_mix_bars_8_detail") }
+    /// Up to 4 bars
+    static var automixMixBars4: String { tr("automix_mix_bars_4") }
+    /// About 8 seconds at 120 beats per minute
+    static var automixMixBars4Detail: String { tr("automix_mix_bars_4_detail") }
     /// Respect the lyrics
     static var automixLyricSafe: String { tr("automix_lyric_safe") }
     /// Never blends two voices: the mix waits for the singing to end and still follows the beat

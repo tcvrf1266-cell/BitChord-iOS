@@ -454,6 +454,8 @@ final class AppModel {
 
         automixPlanner.lyricSafe = { [settings] in settings.automixLyricSafe }
         automixPlanner.mixesAlbums = { [settings] in settings.automixSameAlbum }
+        automixPlanner.mixesLikeComputers = { [settings] in settings.automixNewerPlanner }
+        automixPlanner.mixBars = { [settings] in settings.automixMixBars }
         automixPlanner.isShuffled = { [queue] in queue.state.shuffleEnabled }
         automixPlanner.lyricsDelayMs = { [lyricsDelay] in lyricsDelay.totalMs(videoId: $0, source: $1) }
         automix = automixPlanner

@@ -18,6 +18,18 @@ final class AppSettingsTests: XCTestCase {
 
     // MARK: Defaults
 
+    /// PC and TV may have stored 16, which plans as 8 does.
+    func testABlendLengthThisAppDoesNotOfferReadsAsEight() {
+        let s = makeSettings()
+        s.automixMixBars = 4
+        XCTAssertEqual(s.mergePrefs(["automix_mix_bars": .int(16)]), 1)
+        XCTAssertEqual(s.automixMixBars, 8)
+        s.mergePrefs(["automix_mix_bars": .int(4)])
+        XCTAssertEqual(s.automixMixBars, 4)
+        s.automixMixBars = 0
+        XCTAssertEqual(s.automixMixBars, 8)
+    }
+
     func testAFreshInstallHasAndroidsDefaults() {
         let s = makeSettings()
         XCTAssertEqual(s.audioQualityWifi, .lossless)
@@ -28,6 +40,8 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(s.crossfadeSeconds, 0)
         XCTAssertFalse(s.smartFadeEnabled)
         XCTAssertTrue(s.automixSameAlbum, "albums are mixed too, as they always were on iOS")
+        XCTAssertFalse(s.automixNewerPlanner, "the iPhone's own mixes until the listener picks the others")
+        XCTAssertEqual(s.automixMixBars, 8)
         XCTAssertEqual(s.automixPerformanceMode, .automatic)
         XCTAssertFalse(s.skipSilence)
         XCTAssertTrue(s.loudnessNormalization)
@@ -128,6 +142,8 @@ final class AppSettingsTests: XCTestCase {
         s.crossfadeSeconds = 6
         s.smartFadeEnabled = true
         s.automixPerformanceMode = .performance
+        s.automixNewerPlanner = true
+        s.automixMixBars = 4
         s.skipSilence = true
         s.loudnessNormalization = false
         s.dolbyAtmos = false
@@ -223,6 +239,8 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(r.crossfadeSeconds, 6)
         XCTAssertTrue(r.smartFadeEnabled)
         XCTAssertEqual(r.automixPerformanceMode, .performance)
+        XCTAssertTrue(r.automixNewerPlanner)
+        XCTAssertEqual(r.automixMixBars, 4)
         XCTAssertTrue(r.skipSilence)
         XCTAssertFalse(r.loudnessNormalization)
         XCTAssertFalse(r.dolbyAtmos)

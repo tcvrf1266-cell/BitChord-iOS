@@ -145,6 +145,27 @@ public final class AppSettings {
         didSet { write(.automixSameAlbum, automixSameAlbum) }
     }
 
+    /// Automix plans its mixes as PC and TV do (``MixPlanner``) instead of the iPhone's own way.
+    public var automixNewerPlanner: Bool = false {
+        didSet { write(.automixNewerPlanner, automixNewerPlanner) }
+    }
+
+    /// The lengths ``automixMixBars`` can have. PC and TV once offered 16 too, which never made a
+    /// mix differ from 8.
+    public nonisolated static let automixMixBarsChoices = [8, 4]
+
+    /// The newer planner's longest blend, in bars. Shared with PC and TV.
+    public var automixMixBars: Int = 8 {
+        didSet {
+            let known = Self.knownMixBars(automixMixBars)
+            if known != automixMixBars { automixMixBars = known; return }
+            write(.automixMixBars, automixMixBars)
+        }
+    }
+
+    /// Any length another version or device may have stored that isn't offered here reads as 8.
+    private nonisolated static func knownMixBars(_ bars: Int) -> Int { automixMixBarsChoices.contains(bars) ? bars : 8 }
+
     /// Settings follow the signed-in account to every device (a private playlist on the account
     /// holds them). iOS only.
     public var settingsSync: Bool = true {
@@ -1125,6 +1146,8 @@ public final class AppSettings {
         automixPerformanceMode = readEnum(.automixPerformanceMode, default: .automatic)
         automixLyricSafe = readBool(.automixLyricSafe, default: false)
         automixSameAlbum = readBool(.automixSameAlbum, default: true)
+        automixNewerPlanner = readBool(.automixNewerPlanner, default: false)
+        automixMixBars = Self.knownMixBars(readInt(.automixMixBars, default: 8))
         karaokeSeparation = readBool(.karaokeSeparation, default: false)
         settingsSync = readBool(.settingsSync, default: true)
         onboardingDone = readBool(.onboardingDone, default: false)

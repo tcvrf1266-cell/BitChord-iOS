@@ -60,7 +60,8 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // Downloads
     case downloadQuality, downloadWifiOnly, downloadLikedSongs, syncDownloadedPlaylists
     // Playback
-    case preferMusicOnly, loudnessNormalization, crossfade, automix, automixSameAlbum, automixLyricSafe, automixPerformance, skipSilence,
+    case preferMusicOnly, loudnessNormalization, crossfade, automix, automixSameAlbum, automixLyricSafe,
+         automixNewerPlanner, automixMixBars, automixPerformance, skipSilence,
          sleepTimerFadeOut, resumeInCar, spatialAudio, karaokeSeparation, karaokeHighQuality, equalizer
     // Queue
     case playNextOnSwipe, dontRepeatSongs, queueNoDuplicates, shuffleLibraryWhenEmpty
@@ -108,6 +109,7 @@ struct SettingsGroupSpec: Hashable, Identifiable {
 struct SettingsVisibility: Hashable {
     /// Automix picks its own overlap, so the crossfade slider goes while it is on.
     var automix = false
+    var automixNewerPlanner = false
     /// The cellular and Spotify rows only mean something while animated covers are on.
     var animatedCanvas = true
     /// The lyrics blur, sources and translation rows only mean something while synced lyrics are on.
@@ -227,6 +229,11 @@ enum SettingsCatalog {
             playback.append(row(.automixSameAlbum, L10n.automixSameAlbum, "album", "gapless", "live", "concerto", sub: true))
             playback.append(row(.automixLyricSafe, L10n.automixLyricSafe, "lyrics", "vocals", "voice", "words",
                                 "testo", "testi", "voci", "cantato", sub: true))
+            playback.append(row(.automixNewerPlanner, L10n.automixNewerPlanner, "automix", "computer", "windows", "tv", "nuovo", sub: true))
+            if v.automixNewerPlanner {
+                playback.append(row(.automixMixBars, L10n.automixMixBars, "automix", "bars", "seconds", "length",
+                                    "battute", "secondi", "lunghezza", sub: true))
+            }
         }
         playback += [
             row(.automixPerformance, L10n.automixPerformance, "cpu", "battery"),
