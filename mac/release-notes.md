@@ -1,5 +1,7 @@
 **Novità**
 
+- Un video caricato da un ascoltatore trova da solo il brano vero, quando titolo, versione, artista e durata coincidono.
+- L'Automix lavora anche sui video quando "Qualità video" è disattivata.
 - Un computer che si fa vivo compare tra i dispositivi anche se non è ancora associato, e si associa da qui.
 - Un add-on tenuto premuto in Sorgenti si modifica o si toglie.
 - Un video senza versione solo audio parte subito dopo il precedente, senza pausa.
