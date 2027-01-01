@@ -2558,7 +2558,7 @@ index 7280106..e08536b 100644
    return null;
  }
 diff --git a/app/src/data/match/trackMatcher.ts b/app/src/data/match/trackMatcher.ts
-index 5067d1d..6acac24 100644
+index 5067d1d..656eef4 100644
 --- a/app/src/data/match/trackMatcher.ts
 +++ b/app/src/data/match/trackMatcher.ts
 @@ -29,6 +29,8 @@ export interface MatchTarget {
@@ -2581,15 +2581,34 @@ index 5067d1d..6acac24 100644
  }
  
  // ── Weights ─────────────────────────────────────────────────────────────
-@@ -60,6 +66,7 @@ const BRACKETED = /[([]([^()[\]]*)[)\]]/g;
+@@ -53,13 +59,26 @@ const CONTEXT_SHARED = 20;
+ const DURATION_TIGHT_SEC = 3;
+ export const DURATION_LIMIT_SEC = 30;
+ const VIDEO_DURATION_LIMIT_SEC = 90;
++/** How far a fan's upload may run from the release it was copied from: trimmed silence. */
++const UPLOAD_DRIFT_SEC = 3;
+ const BRACKET_PASSES = 3;
+ const DASH_PASSES = 3;
+ 
+ const BRACKETED = /[([]([^()[\]]*)[)\]]/g;
  const BRACKETED_TEST = /[([]([^()[\]]*)[)\]]/;
  const DASH = /\s+[-–—|]+\s+/;
++/**
++ * What an uploader puts between artist and title: a dash, or what became of one in a file name
++ * ("Oscar Peterson   Night Train", "Wes Montgomery_ Unit 7"). A hyphen with no space at all is part
++ * of a word.
++ */
++const UPLOAD_SEPARATOR = /\s+[-–—|]+\s*|\s*[-–—|]+\s+|\s*－\s*|_\s+|\s{2,}/;
++/** "Charlie "Bird" Parker". */
++const NICKNAME = /["“][^"“”]*["”]/g;
++/** "9. The Runaways - Cherry Bomb". */
++const LIST_NUMBER = /^\s*\d{1,3}[.)]\s+/;
  const FEATURING = /\b(feat|ft|featuring|with)\b.*/g;
 +const PT_BR_FEATURING = /[([]\s*part(?:\.\s+(?!(?:\d|(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|dez|dos|cuatro|siete|ocho|nueve|diez)\b|[a-z]\s*(?:$|[()[\]–—|-])))|\s+(?:esp\.?|especial)\b)(?:(?!\s[-–—|]+\s)[^()[\]])*[)\]]?|\bpart(?:\.\s+(?!(?:\d|(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|dez|dos|cuatro|siete|ocho|nueve|diez)\b|[a-z]\s*(?:$|[()[\]–—|-])))|\s+(?:esp\.?|especial)\b)(?:(?!\s[-–—|]+\s)[^()[\]])*/giu;
  const WORD_SPLIT = /[\s.·~〜]+/u;
  const NON_ALNUM = /[^\p{L}\p{N}]/gu;
  const LATIN = /[a-z0-9]/;
-@@ -87,6 +94,32 @@ const VERSION_WORDS = new Set([
+@@ -87,6 +106,32 @@ const VERSION_WORDS = new Set([
    '커버', '라이브', '리믹스',
  ]);
  const TRAILING_TAKES = new Set(['instrumental', 'karaoke', 'acapella', 'acappella', 'remix', 'rmx', 'nightcore']);
@@ -2622,7 +2641,7 @@ index 5067d1d..6acac24 100644
  const NOVOCAL_TAKES = new Set(['instrumental', 'karaoke', 'acapella', 'acappella', 'backing', 'stems', 'stem']);
  const NEUTRAL_SEGMENTS = new Set([
    'albumversion', 'originalversion', 'originalmix', 'singleversion',
-@@ -161,7 +194,7 @@ export function queries(target: MatchTarget): string[] {
+@@ -161,7 +206,7 @@ export function queries(target: MatchTarget): string[] {
  
  export function searchableTitle(title: string, artist = ''): string {
    const parts = parseTitle(title, artist);
@@ -2631,7 +2650,44 @@ index 5067d1d..6acac24 100644
  }
  
  export function primaryArtist(artist: string): string {
-@@ -198,14 +231,14 @@ export function score(candidate: MatchCandidate, target: MatchTarget): number |
+@@ -180,6 +225,36 @@ export function best<T extends MatchCandidate>(candidates: T[], target: MatchTar
+   return ranked(candidates, target)[0] ?? null;
+ }
+ 
++/**
++ * What a listener's own upload says it is: "John Coltrane - Blue Train", "Nefertiti by Miles Davis",
++ * sent in by someone who is neither. The row credits the uploader, so the artist has to be read from
++ * the title. Either half of a dash can be the artist, so both readings come back; [sameRecording]
++ * decides between them. The iPhone reads the same way (TrackMatcher.swift).
++ */
++export function readingsOfTitle(target: MatchTarget): MatchTarget[] {
++  const reading = (title: string, credit: string): MatchTarget[] => {
++    // "Wynton Kelly Trio (Wes Montgomery)", "Charlie "Bird" Parker": neither is the name's.
++    const artist = credit.replace(BRACKETED, ' ').replace(NICKNAME, ' ').trim();
++    if (!parseTitle(title).core.trim() || !artistNames(artist).length || sharesArtist(artist, target.artist ?? '')) return [];
++    return [{ ...target, title: title.trim(), artist }];
++  };
++  const title = target.title.replace(LIST_NUMBER, '');
++  const halves = title.split(UPLOAD_SEPARATOR).filter((half) => half.trim());
++  if (halves.length === 2) return [...reading(halves[1]!, halves[0]!), ...reading(halves[0]!, halves[1]!)];
++  const by = title.toLowerCase().lastIndexOf(' by ');
++  return halves.length === 1 && by >= 0 ? reading(title.slice(0, by), title.slice(by + 4)) : [];
++}
++
++/**
++ * The candidate that is the very recording one of [readingsOfTitle] names, or null. The uploader
++ * vouches for nothing, so everything has to agree: title, take, the artist by name, and the length to
++ * UPLOAD_DRIFT_SEC, which is what tells one take of a jazz standard from the next.
++ */
++export function sameRecording<T extends MatchCandidate>(candidates: T[], reading: MatchTarget): T | null {
++  const close = candidates.filter((c) => withinSeconds(c, reading, UPLOAD_DRIFT_SEC) && sharesArtist(reading.artist ?? '', c.artist));
++  return ranked(close, reading)[0] ?? null;
++}
++
+ export function ranked<T extends MatchCandidate>(candidates: T[], target: MatchTarget): T[] {
+   const scored = candidates.flatMap((candidate) => {
+     const value = score(candidate, target);
+@@ -198,14 +273,14 @@ export function score(candidate: MatchCandidate, target: MatchTarget): number |
    const isTitleMatch =
      wanted.core === got.core ||
      romajiOf(wanted.core) === romajiOf(got.core) ||
@@ -2651,7 +2707,7 @@ index 5067d1d..6acac24 100644
  
    const creditedArtist = artistScore(target.artist ?? '', candidate.artist);
    const duration = durationScore(target.durationSec ?? null, positive(candidate.durationSec), creditedArtist !== null);
-@@ -265,18 +298,26 @@ function positive(seconds: number | null | undefined): number | null {
+@@ -265,18 +340,26 @@ function positive(seconds: number | null | undefined): number | null {
  export function parseTitle(raw: string, artist = ''): TitleParts {
    const versions = new Set<string>();
    const context = new Set<string>();
@@ -2681,7 +2737,7 @@ index 5067d1d..6acac24 100644
      text = text.slice(0, open);
    }
  
-@@ -292,7 +333,7 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
+@@ -292,7 +375,7 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
        classify(head, versions, context);
        text = tail;
      } else {
@@ -2690,7 +2746,7 @@ index 5067d1d..6acac24 100644
        text = head;
      }
    }
-@@ -311,7 +352,26 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
+@@ -311,7 +394,26 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
    }
  
    const core = containsCJK ? text.replace(CJK_CORE_STRIP, '') : foldLatin(words.join(''));
@@ -2718,7 +2774,7 @@ index 5067d1d..6acac24 100644
  }
  
  function classify(segment: string, versions: Set<string>, context: Set<string>): void {
-@@ -529,6 +589,31 @@ function explicitScore(wanted: boolean | null, got: boolean | null): number | nu
+@@ -529,6 +631,31 @@ function explicitScore(wanted: boolean | null, got: boolean | null): number | nu
    return wanted !== got ? null : EXPLICIT_EXACT;
  }
  
@@ -2751,13 +2807,15 @@ index 5067d1d..6acac24 100644
    return album?.trim() ? parseTitle(album).versions : new Set();
  }
 diff --git a/app/src/data/music/api.ts b/app/src/data/music/api.ts
-index 6f7f382..cd09a0e 100644
+index 6f7f382..82789af 100644
 --- a/app/src/data/music/api.ts
 +++ b/app/src/data/music/api.ts
-@@ -3,11 +3,14 @@ import type { Candidate } from '@/playback/queue/builder';
+@@ -2,12 +2,15 @@ import type { YTMusic, YTNodes } from 'youtubei.js/web';
+ import type { Candidate } from '@/playback/queue/builder';
  import { getInnertube, getMusicClient, getSignedInnertube } from '@/playback/youtube/innertube';
  import { isExactArtistMatch, normalizedArtistName } from '@/lib/artistCredits';
- import { best, queries, type MatchTarget } from '@/data/match/trackMatcher';
+-import { best, queries, type MatchTarget } from '@/data/match/trackMatcher';
++import { best, queries, readingsOfTitle, sameRecording, type MatchTarget } from '@/data/match/trackMatcher';
 +import { trackLog } from '@/playback/trackLog';
  import { LIBRARY_SECTIONS, LIKED_MUSIC_PLAYLIST, type LibrarySection } from './library';
 +import type { KeyedMix } from './mixes';
@@ -2816,8 +2874,8 @@ index 6f7f382..cd09a0e 100644
    const token = (grids[0]?.continuation ?? (lists.length === 1 ? lists[0]?.continuation : null)) || null;
 -  return { data: { ...page, title }, next: token ? () => orEnd(() => libraryContinuation(token, title), emptyPage(title)) : null };
 +  return { data: { ...withoutBookkeeping(page), title, days }, next: token ? () => orEnd(() => libraryContinuation(token, title), emptyPage(title)) : null };
-+}
-+
+ }
+ 
 +/** The "Mixed for you" cards, each with its English title (mixes.ts sorts them by it). */
 +export async function fetchMixes(): Promise<KeyedMix[]> {
 +  const yt = await getSignedInnertube();
@@ -2836,8 +2894,8 @@ index 6f7f382..cd09a0e 100644
 +  const [shown, english] = await Promise.all([page(shownIn), shownIn.startsWith('en') ? [] : page('en').catch(() => [])]);
 +  const titles = new Map(english.map((item) => [item.id, item.title]));
 +  return shown.map((item) => ({ item, english: titles.get(item.id) ?? item.title }));
- }
- 
++}
++
 +/** The iPhone keeps its settings in a private playlist of this name: not one to play or to add to. */
 +const SETTINGS_SYNC_PLAYLIST = 'BitChord · settings sync';
 +const withoutBookkeeping = (page: BrowsePage): BrowsePage => ({ ...page, grid: page.grid.filter((item) => item.title !== SETTINGS_SYNC_PLAYLIST) });
@@ -2961,6 +3019,49 @@ index 6f7f382..cd09a0e 100644
  /**
   * A watch-queue row's cuts. A wrapper pairs the two cuts of one track (song
   * and music video), with either as its primary.
+@@ -485,22 +576,26 @@ export async function fetchAudioVersion(videoId: string): Promise<Track | null>
+       album: seed.album?.name ?? null,
+       isVideo: true,
+     };
+-    const queriesList = queries(target);
+-    for (const q of queriesList) {
+-      const candidates = await searchSongs(q);
+-      const candObjs = candidates.map((t) => ({
+-        title: t.title,
+-        artist: t.artists.map((a) => a.name).join(', '),
+-        durationSec: t.durationSec,
+-        album: t.album?.name ?? null,
+-        explicit: t.explicit,
+-      }));
+-      const match = best(candObjs, target);
+-      if (match) {
+-        const idx = candObjs.indexOf(match);
+-        const found = idx >= 0 ? candidates[idx] : undefined;
+-        if (found && found.videoId !== videoId) return found;
+-      }
++    const songs = async (q: string) =>
++      (await searchSongs(q))
++        .filter((t) => t.videoId !== videoId)
++        .map((t) => ({
++          title: t.title,
++          artist: t.artists.map((a) => a.name).join(', '),
++          durationSec: t.durationSec,
++          album: t.album?.name ?? null,
++          explicit: t.explicit,
++          track: t,
++        }));
++    for (const q of queries(target)) {
++      const match = best(await songs(q), target);
++      if (match) return match.track;
++    }
++    // A listener's upload is credited to the listener, and no catalogue has a song by them.
++    for (const reading of readingsOfTitle(target)) {
++      const q = queries(reading)[0];
++      const match = q ? sameRecording(await songs(q), reading) : null;
++      if (match) return match.track;
+     }
+   } catch {
+     // Give up: the video plays as itself.
 diff --git a/app/src/data/music/mappers.ts b/app/src/data/music/mappers.ts
 index 009ef1a..d708350 100644
 --- a/app/src/data/music/mappers.ts
@@ -6176,6 +6277,53 @@ index 2b0482f..68885e4 100644
  /** Runs [block], logging how long it took whatever the outcome (StreamResolver's `timed`). */
  export async function timed<T>(label: string, about: string | null, block: () => Promise<T>): Promise<T> {
    const start = performance.now();
+diff --git a/app/src/playback/versionSwitch.ts b/app/src/playback/versionSwitch.ts
+index 04a158b..46fbb94 100644
+--- a/app/src/playback/versionSwitch.ts
++++ b/app/src/playback/versionSwitch.ts
+@@ -1,7 +1,7 @@
+ import { create } from 'zustand';
+ import { fetchWatchNext, searchSongs, searchVideos } from '@/data/music/api';
+ import type { Track } from '@/data/music/types';
+-import { queries, ranked } from '@/data/match/trackMatcher';
++import { queries, ranked, readingsOfTitle, sameRecording } from '@/data/match/trackMatcher';
+ import { ytAuthSnapshot } from '@/extension/useYtAuth';
+ import { MUSIC_VIDEO_TYPE_ATV as ATV, musicVideoTypeFromRaw } from '@/data/music/videoType';
+ import { trackLog } from './trackLog';
+@@ -224,17 +224,24 @@ export async function otherVersionOf(track: Track): Promise<{ track: Track; isVi
+   }
+   // Video timing includes intros and outros the song doesn't have, so runtimes aren't held against each other.
+   const target = { title: track.title, artist, durationSec: null, isVideo: info.isVideo };
+-  for (const query of queries(target)) {
+-    const found = await (wantVideo ? searchVideos(query) : searchSongs(query)).catch(() => [] as Track[]);
+-    const candidates = found
++  const found = async (query: string) =>
++    (await (wantVideo ? searchVideos(query) : searchSongs(query)).catch(() => [] as Track[]))
+       .filter((t) => t.videoId && t.videoId !== track.videoId)
+       .map((t) => ({ title: t.title, artist: artistLine(t), durationSec: t.durationSec, album: t.album?.name ?? null, track: t }));
+-    const best = ranked(candidates, target)[0];
+-    if (best) {
+-      trackLog.d(`versions: no official pair; '${track.title}' -> '${best.title}' (${best.track.videoId}) by search`, track.videoId);
+-      rememberPair(track, info.isVideo, best.track, null);
+-      return { track: { ...best.track, video: wantVideo }, isVideo: wantVideo, map: null };
+-    }
++  const take = (match: { title: string; track: Track }) => {
++    trackLog.d(`versions: no official pair; '${track.title}' -> '${match.title}' (${match.track.videoId}) by search`, track.videoId);
++    rememberPair(track, info.isVideo, match.track, null);
++    return { track: { ...match.track, video: wantVideo }, isVideo: wantVideo, map: null };
++  };
++  for (const query of queries(target)) {
++    const best = ranked(await found(query), target)[0];
++    if (best) return take(best);
++  }
++  // A listener's upload is credited to the listener, and no catalogue has a song by them.
++  for (const reading of wantVideo ? [] : readingsOfTitle({ ...target, durationSec: track.durationSec ?? info.self?.durationSec ?? null })) {
++    const query = queries(reading)[0];
++    const match = query ? sameRecording(await found(query), reading) : null;
++    if (match) return take(match);
+   }
+   trackLog.w(`versions: no ${wantVideo ? 'video' : 'song'} version of '${track.title}'`, track.videoId);
+   return null;
 diff --git a/app/src/playback/youtube/ShakaPlayerAdapter.test.ts b/app/src/playback/youtube/ShakaPlayerAdapter.test.ts
 index 1405f5e..6369d2f 100644
 --- a/app/src/playback/youtube/ShakaPlayerAdapter.test.ts

@@ -1,5 +1,6 @@
 **Novità**
 
+- "Preferisci solo audio" e "Converti in audio" trovano il brano vero anche dei video caricati dagli utenti: l'app legge l'artista dal titolo ("Artista - Titolo") e accetta solo la stessa registrazione, con la stessa durata.
 - Se l'app si chiude all'improvviso, il registro diagnostico dice fino a che ora era accesa e se è andata in errore o è stata chiusa da fuori. Il rapporto dell'errore resta sul computer: non viene inviato a nessuno.
 - I FLAC arrivano più spesso: alcuni add-on dichiarano la durata del video musicale al posto di quella del brano, e la copia giusta veniva scartata. Ora conta la durata vera del file. Un add-on che lo permette riceve direttamente il brano, senza ricerca, e si consumano meno richieste al giorno.
 - La playlist privata in cui l'iPhone tiene le impostazioni non compare più tra le tue.
