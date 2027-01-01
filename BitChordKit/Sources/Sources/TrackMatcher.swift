@@ -146,6 +146,7 @@ public enum TrackMatcher {
         let scored: [(Song, Int)] = candidates.compactMap { candidate in
             let got = parseTitle(candidate.title, artist: candidate.artist)
             guard sameTitle(wanted, got), wanted.versions == got.versions, wanted.languages == got.languages,
+                  standsIn(title: target.title, artist: target.artist) == standsIn(title: candidate.title, artist: candidate.artist),
                   let artist = artistScore(target.artist, candidate.artist) else { return nil }
             var duration = 0
             if let expected = target.durationSec {
@@ -210,7 +211,9 @@ public enum TrackMatcher {
     public static func score(_ candidate: Song, _ target: Target) -> Int? {
         let wanted = parseTitle(target.title, artist: target.artist)
         let got = parseTitle(candidate.title, artist: candidate.artist)
-        guard sameTitle(wanted, got) else { return nil }
+        guard sameTitle(wanted, got),
+              standsIn(title: target.title, artist: target.artist) == standsIn(title: candidate.title, artist: candidate.artist)
+        else { return nil }
         // Both directions: the album cut must not land on the live take, nor the reverse. The release
         // can name the take instead of the row: a plain title on "(Karaoke Version)" is the karaoke,
         // and one on "Kalyani (Remix)" completes a request for the remix, never the other way round,
@@ -479,6 +482,13 @@ public enum TrackMatcher {
         return want == have ? artistExact : artistShared
     }
 
+    /// Whether a row is somebody standing in for the artist it names: "Smooth Criminal (In The Style Of
+    /// Michael Jackson)" by "Michael Jackson Karaoke's band". Such a credit holds the artist's whole
+    /// name, so nothing else tells it from the real one.
+    private static func standsIn(title: String, artist: String) -> Bool {
+        standInTitle.contains(in: title) || standInArtist.contains(in: artist)
+    }
+
     /// The credited artists, each as its own list of words, so containment is checked on whole
     /// names ("Queen" is not one of "Queensrÿche"'s artists). Single letters go: "A. R. Rahman" is
     /// "AR Rahman".
@@ -683,6 +693,8 @@ public enum TrackMatcher {
     private static let featuring = Pattern(#"\b(feat|ft|featuring|with)\b.*"#)
     private static let brazilianFeaturing =
         Pattern(#"[(\[]\s*part(?:\.\s+(?!(?:\d|(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|dez|dos|cuatro|siete|ocho|nueve|diez)\b|[a-z]\s*(?:$|[()\[\]–—|-])))|\s+(?:esp\.?|especial)\b)(?:(?!\s[-–—|]+\s)[^()\[\]])*[)\]]?|\bpart(?:\.\s+(?!(?:\d|(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|dez|dos|cuatro|siete|ocho|nueve|diez)\b|[a-z]\s*(?:$|[()\[\]–—|-])))|\s+(?:esp\.?|especial)\b)(?:(?!\s[-–—|]+\s)[^()\[\]])*"#)
+    private static let standInTitle = Pattern(#"\b(in the style of|(made (famous|popular)|originally (performed|recorded|sung)) by|tribute to)\b"#, caseInsensitive: true)
+    private static let standInArtist = Pattern(#"\b(karaoke\w*|tributes?)\b"#, caseInsensitive: true)
     private static let wordSplit = Pattern(#"[\s　.·]+"#)
     private static let artistSeparators =
         Pattern(#"\s*(?:[,&/;·|]|\band\b|\bx\b|\bvs\.?\b|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b)\s*"#)
