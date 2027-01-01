@@ -15,7 +15,6 @@ final class InstallProfileTests: XCTestCase {
     func testAnUnknownSignerIsLeftOut() {
         let profile = InstallProfile(variant: .full, signer: .unknown, profileDetails: "no provisioning profile in the bundle")
         XCTAssertEqual(profile.logFileName(at: date, timeZone: zone), "bitchord_full_2026-12-23_16-58.log")
-        XCTAssertEqual(profile.logFileName(at: date, timeZone: zone, index: 1), "bitchord_full_2026-12-23_16-58_part2.log")
         XCTAssertEqual(profile.summary, "full IPA (no provisioning profile in the bundle)")
     }
 }

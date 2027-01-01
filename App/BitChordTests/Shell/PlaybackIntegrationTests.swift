@@ -478,6 +478,43 @@ final class VersionSwitchWiringTests: XCTestCase {
         XCTAssertNil(harness.player.notice, "no \"couldn't find\" for an automatic conversion")
     }
 
+    /// The look ahead has found no audio version of the next video: it starts without the lookup's
+    /// pause, which in the car cost 1.4 s of silence at every change.
+    func testAVideoKnownToHaveNoAudioVersionFollowsWithoutAPause() async throws {
+        let harness = PlayerHarness(test: self)
+        let first = try harness.song("noPauseFirst", seconds: 20)
+        var video = try harness.song("noPauseVideo", seconds: 20)
+        video.isVideo = true
+        let id = video.videoId
+        var looks = 0
+        var released = false
+        harness.player.versionFinder = { song in
+            guard song.videoId == id else { return nil }
+            looks += 1
+            var waited = 0
+            while looks > 1, !released, waited < 400 {
+                try? await Task.sleep(for: .milliseconds(20))
+                waited += 1
+            }
+            return nil
+        }
+        harness.settings.preferMusicOnly = true
+        harness.player.play([first, video], startAt: 0)
+        await waitUntil("the first track plays") { harness.engine.isPlaying }
+        await waitUntil("the look ahead is done") { looks == 1 }
+
+        harness.player.next()
+        await waitUntil("the video is asked about again") { looks == 2 }
+        XCTAssertTrue(harness.player.playWhenReady, "not held for an answer already known")
+        await waitUntil("the video plays during the lookup") {
+            harness.player.currentSong?.videoId == id && harness.engine.isPlaying
+        }
+        released = true
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(harness.engine.isPlaying)
+        XCTAssertNil(harness.player.notice)
+    }
+
     /// The automatic lookup pauses the video; a skip during it is the listener moving on while
     /// playing, so the next track plays rather than loading into the lookup's pause.
     func testASkipDuringTheMusicOnlyLookupPlaysTheNextTrack() async throws {

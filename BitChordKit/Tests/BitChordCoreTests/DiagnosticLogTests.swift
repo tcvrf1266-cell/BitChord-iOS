@@ -64,6 +64,24 @@ final class DiagnosticLogTests: XCTestCase {
         XCTAssertEqual(log.existingFileURLs, [log.fileURL, log.rotatedFileURL])
     }
 
+    /// Past 8 MB the log is two files on disk; what is shared is always one, in the order it was written.
+    func testTheSharedLogIsOneFileOldestLinesFirst() throws {
+        let log = try makeLog(maxFileBytes: 150)
+        let profile = InstallProfile(variant: .full, signer: .unknown), at = Date(timeIntervalSince1970: 0)
+        XCTAssertNil(log.shareableCopy(profile: profile, at: at), "no log, nothing to share")
+
+        log.record(.info, category: "Cat", track: nil, message: "msg00")
+        let first = try XCTUnwrap(log.shareableCopy(profile: profile, at: at))
+        XCTAssertEqual(text(first), "1970-01-01 00:16:40.000 I Cat [-] msg00\n")
+        XCTAssertEqual(first.lastPathComponent, profile.logFileName(at: at))
+
+        for index in 1..<6 { log.record(.info, category: "Cat", track: nil, message: String(format: "msg%02d", index)) }
+        let whole = try XCTUnwrap(log.shareableCopy(profile: profile, at: at.addingTimeInterval(60)))
+        XCTAssertEqual(text(whole), (0..<6).map { String(format: "1970-01-01 00:16:40.000 I Cat [-] msg%02d\n", $0) }.joined())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.path), "the older share is gone")
+        XCTAssertEqual(log.existingFileURLs.count, 2, "the log itself is as it was")
+    }
+
     func testTurningTheLogOffDeletesBothFilesAndStopsWriting() throws {
         let log = try makeLog(maxFileBytes: 100)
         for index in 0..<5 { log.record(.info, category: "Cat", track: nil, message: "line \(index)") }

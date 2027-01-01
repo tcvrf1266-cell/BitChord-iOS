@@ -675,7 +675,16 @@ public final class SourceResolver: StreamResolving, @unchecked Sendable {
                     SourcesLog.d("\(source.displayName) has \(unstated) of \(matches.count) copies of '\(target.title)' "
                         + "stating no length; not standing one in for the song playing")
                 }
-                matches = matches.filter { TrackMatcher.withinSeconds($0, target, Self.upgradeDriftSec) }
+                let near = matches.filter { TrackMatcher.withinSeconds($0, target, Self.upgradeDriftSec) }
+                // A row can state its music video's length over the right file (Muzo, "Smells Like
+                // Teen Spirit", 1 January 2027): the log says how often a length alone refuses one.
+                let stated = matches.compactMap { TrackMatcher.secondsOf($0.durationText) }
+                if near.isEmpty, !stated.isEmpty, let wanted = target.durationSec {
+                    SourcesLog.d("\(source.displayName) has '\(target.title)' only at "
+                        + stated.prefix(3).map(TrackMatcher.durationText).joined(separator: ", ")
+                        + ", against \(TrackMatcher.durationText(wanted)) playing; not swapping to it on its stated length")
+                }
+                matches = near
             } else if !target.isVideo {
                 matches = matches.filter { Self.mayStartSongRow($0, target, from: source) }
             }

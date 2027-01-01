@@ -96,16 +96,14 @@ public struct InstallProfile: Sendable, Equatable {
     }
 
     /// `bitchord_full_Enterprise_2026-12-12_16-43`, or `bitchord_full_2026-12-12_16-43` when nothing
-    /// says who signed it (`index` > 0 adds `_part2` and so on, for the
-    /// rotated file).
-    public func logFileName(at date: Date, timeZone: TimeZone = .current, index: Int = 0) -> String {
+    /// says who signed it.
+    public func logFileName(at date: Date, timeZone: TimeZone = .current) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = timeZone
         formatter.dateFormat = "yyyy-MM-dd_HH-mm"
-        let part = index > 0 ? "_part\(index + 1)" : ""
         let signedBy = signer == .unknown ? "" : "_\(signer.rawValue)"
-        return "bitchord_\(variant.rawValue)\(signedBy)_\(formatter.string(from: date))\(part).log"
+        return "bitchord_\(variant.rawValue)\(signedBy)_\(formatter.string(from: date)).log"
     }
 
     /// For the log's opening line.
