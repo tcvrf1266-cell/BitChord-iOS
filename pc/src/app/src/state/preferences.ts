@@ -27,6 +27,20 @@ export interface Preferences {
   adaptiveQuality: boolean;
   /** Automix never fades a line being sung nor lays one voice over another. */
   automixLyricSafe: boolean;
+  /** AutoPlay leaves out what was already played or suggested since the app opened. */
+  dontRepeat: boolean;
+  /** Up to 25 songs already played, above what comes next. */
+  queueHistory: boolean;
+  /** The song's length at the end of the seek line, instead of the time left. */
+  totalDuration: boolean;
+  /** The full-screen player's colours stand still. */
+  reduceAnimation: boolean;
+  /** The player bar takes a wash of the cover's colour. */
+  tintedPlayer: boolean;
+  /** The lines around the one being sung are out of focus. */
+  lyricsBlur: boolean;
+  /** "Mix Album Tracks" was chosen, here or on another device: until then each keeps its own start. */
+  albumMixChosen: boolean;
   /** New, which only computers have, is left out of the sidebar. */
   hideNew: boolean;
   /** The listening quiz was answered or skipped, here or on another device of the account. */
@@ -48,6 +62,13 @@ const DEFAULTS: Preferences = {
   bestPart: true,
   adaptiveQuality: true,
   automixLyricSafe: false,
+  dontRepeat: false,
+  queueHistory: false,
+  totalDuration: false,
+  reduceAnimation: false,
+  tintedPlayer: false,
+  lyricsBlur: true,
+  albumMixChosen: false,
   hideNew: false,
   onboardingDone: false,
   palette: 'apple_music',

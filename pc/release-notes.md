@@ -2,6 +2,7 @@
 
 - Karaoke come sull'iPhone: il microfono sta sotto il testo, fra Pronuncia e Traduci, e apre lo stesso cursore verticale. Su resta solo la voce, giù solo la musica, al centro il brano originale (doppio clic per tornarci). C'è su ogni brano, anche senza testo; la prima volta chiede se accenderlo, e a ogni brano nuovo torna al centro.
 - Automix, durata del passaggio: via "fino a 16 battute", che non cambiava nulla. Un passaggio dura al massimo 20 secondi e 16 battute non ci stanno: chi l'aveva scelta si ritrova "fino a 8", con lo stesso risultato di prima.
+- Sette impostazioni dell'iPhone ora ci sono anche qui, e passano da un dispositivo all'altro col profilo: Dissolvenza prima della pausa e Non ripetere i brani nella sessione corrente (Riproduzione), Riduci animazioni, Barra del player colorata, Mostra durata totale e Mostra cronologia della coda (Tema e colori), Sfoca testi non a fuoco (Copertine e testi). Finché non le tocchi, tutto resta com'era.
 - Se salti avanti o metti in pausa nei primi secondi, il brano passa lo stesso al FLAC: prima restava sulla copia di YouTube fino alla fine.
 - Karaoke funziona: il motore che separa la voce restava bloccato per sempre e la voce non si abbassava mai. Lo stesso blocco fermava l'analisi di Automix, che ora riconosce il tempo dei brani e li mixa a ritmo.
 - L'impostazione del karaoke è condivisa con l'iPhone: accesa lì, è accesa anche qui.

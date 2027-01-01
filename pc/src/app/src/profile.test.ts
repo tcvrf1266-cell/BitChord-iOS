@@ -8,6 +8,7 @@ const { useAddons } = await import('@/addons/store');
 const { useAi } = await import('@/ai/store');
 const { useQuality } = await import('@/playback/quality');
 const { usePlayer } = await import('@/state/player');
+const { usePreferences } = await import('@/state/preferences');
 
 describe('the page’s half of the profile', () => {
   beforeEach(() => usePlayer.setState({ automix: false, crossfadeSec: 0, repeat: 'off', shuffle: false }));
@@ -20,6 +21,13 @@ describe('the page’s half of the profile', () => {
       repeat_mode: 1,
       shuffle_enabled: true,
       karaoke_separation: true,
+      dont_repeat_suggestions: true,
+      show_queue_history: true,
+      show_total_duration: true,
+      reduce_animation: true,
+      tinted_mini_player: true,
+      lyrics_blur: false,
+      sleep_timer_fade_out: false,
       disable_spotify_canvas: true,
       lyrics_offset_ms: 300,
       replay_genres: false,
@@ -37,6 +45,16 @@ describe('the page’s half of the profile', () => {
     usePlayer.setState({ automix: true });
     takeSettings({ crossfade_seconds: 11 });
     expect(usePlayer.getState()).toMatchObject({ automix: true, crossfadeSec: 12 });
+  });
+
+  it('shares Mix Album Tracks only once it has been chosen, here or elsewhere', () => {
+    usePreferences.getState().change({ albumMixChosen: false });
+    expect(heldSettings()).not.toHaveProperty('automix_same_album');
+    takeSettings({ automix_same_album: true });
+    expect(usePlayer.getState().automixSameAlbum).toBe(true);
+    expect(heldSettings()).toMatchObject({ automix_same_album: true });
+    usePlayer.getState().setAutomixSameAlbum(false);
+    expect(heldSettings()).toMatchObject({ automix_same_album: false });
   });
 
   it('ignores what makes no sense', () => {

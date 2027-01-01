@@ -1,6 +1,6 @@
 import { useReducedMotion } from '@/data/spotify/canvas';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { AudioLines, ChevronRight, Gauge, Languages, Link2, PenTool, Quote, ShieldCheck } from 'lucide-react';
+import { AudioLines, ChevronRight, Focus, Gauge, Languages, Link2, PenTool, Quote, ShieldCheck } from 'lucide-react';
 import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
@@ -15,6 +15,7 @@ import { useExtension } from '@/extension/useExtension';
 import { queryClient } from '@/lib/queryClient';
 import { appLanguage, languageName, translationLanguages } from '@/lyrics/languages';
 import { useLyricsSettings } from '@/lyrics/settings';
+import { usePreferences } from '@/state/preferences';
 import { SegmentedPills } from './AppearanceSettingsPage';
 import { AppleMusicToggles, LyricSourcesAccess, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
@@ -142,6 +143,7 @@ export default function CoversLyricsSettingsPage() {
   const motionQuality = useAppleSettings((s) => s.motionQuality);
   const setMotionQuality = useAppleSettings((s) => s.setMotionQuality);
   const { preferSyllables, setPreferSyllables, translateTo, setTranslateTo } = useLyricsSettings();
+  const lyricsBlur = usePreferences((s) => s.lyricsBlur);
   const languages = useMemo(
     () => [{ value: '', label: `App language (${languageName(appLanguage())})` }, ...translationLanguages()],
     [],
@@ -196,6 +198,13 @@ export default function CoversLyricsSettingsPage() {
             icon={<AudioLines size={18} />}
             checked={preferSyllables}
             onChange={setPreferSyllables}
+          />
+          <Toggle
+            label="Blur unfocused lyrics"
+            detail="Keeps the spotlight on the current line."
+            icon={<Focus size={18} />}
+            checked={lyricsBlur}
+            onChange={(on) => usePreferences.getState().change({ lyricsBlur: on })}
           />
           <div className={`${settingsUi.row} gap-4`}>
             <span className={settingsUi.rowIcon} aria-hidden="true"><Languages size={18} /></span>
