@@ -774,6 +774,9 @@ final class PlayerController {
     /// videos' audio versions up while the current track plays, so their switch needs no search.
     @ObservationIgnored private var versionLookups: [String: Task<Song?, Never>] = [:]
     @ObservationIgnored private var versionLookupOrder: [String] = []
+    /// Tracks whose last lookup found no other cut (the newest 32). Asked again when they play, but
+    /// with the sound on: see ``switchVersion(automatic:)``.
+    @ObservationIgnored private var withoutOtherVersion: [String] = []
     /// How many videos ahead the music-only preference converts: a quick skip through two or three
     /// still lands on songs the engine could preload.
     private static let musicOnlyLookahead = 3
@@ -791,6 +794,11 @@ final class PlayerController {
         let found = await task.value
         // A miss may be a network blip: asked again next time, not remembered.
         if found == nil { versionLookups[song.videoId] = nil }
+        withoutOtherVersion.removeAll { $0 == song.videoId }
+        if found == nil || found?.videoId == song.videoId {
+            withoutOtherVersion.append(song.videoId)
+            if withoutOtherVersion.count > 32 { withoutOtherVersion.removeFirst() }
+        }
         return found
     }
 
@@ -847,7 +855,9 @@ final class PlayerController {
     /// `switchToMusicOnly(song, pauseWhileResolving = true)`): playback is held while the other
     /// cut is resolved and lined up and resumed for whatever the lookup leaves playing, and a
     /// failed or identical match keeps this cut silently — on Android a miss just leaves the
-    /// video playing rather than reporting it.
+    /// video playing rather than reporting it. Not held when the look ahead has already found no
+    /// other cut: the pause of 50 ms for the same answer cost 1.4 s of sound in the car, at every
+    /// video of a playlist (log of 2.0.232, 28 December 2026).
     func switchVersion(automatic: Bool = false) async {
         guard let song = currentSong, versionFinder != nil else { return }
         // Another device plays: only a switch asked for by hand is worth interrupting it.
@@ -869,11 +879,12 @@ final class PlayerController {
         }
         // Android's pauseWhileResolving: the automatic preference holds playback through the
         // lookup; a manual switch lets the current cut keep playing meanwhile.
-        if automatic {
+        let holds = automatic && !withoutOtherVersion.contains(song.videoId)
+        if holds {
             if engine.playWhenReady { musicOnlyHold = song }
             engine.pause()
         }
-        let fromTheTop = automatic && engine.position < Self.musicOnlyFromTheTopSeconds
+        let fromTheTop = holds && engine.position < Self.musicOnlyFromTheTopSeconds
         isSwappingVersion = true
         defer {
             isSwappingVersion = false
