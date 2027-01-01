@@ -1,7 +1,9 @@
 **Novità**
 
+- Il primo brano dopo l'apertura dell'app non va più a scatti: la TV prepara in anticipo anche il motore audio.
+- "Sostituisci i video con i brani" e "Converti in audio" trovano il brano vero anche dei video caricati dagli utenti: l'artista si legge dal titolo, e vale solo la stessa registrazione con la stessa durata.
 - L'immagine di un video musicale compare prima: se YouTube rifiuta un indirizzo si passa subito al successivo. E torna dopo il salvaschermo.
-- I tasti avanti veloce e indietro del telecomando spostano il brano di dieci secondi, e continuano finché li tieni premuti.
+- I tasti avanti veloce e indietro del telecomando spostano il brano di dieci secondi, e continuano finché li tieni premuti, anche con il player aperto.
 - Il passaggio dalla copia di YouTube al FLAC cade più preciso anche quando la TV è occupata.
 - La scelta della lingua si apre su quella in uso.
 - I FLAC arrivano più spesso: alcuni add-on dichiarano la durata del video musicale al posto di quella del brano, e la copia giusta veniva scartata. Ora conta la durata vera del file. Un add-on che lo permette riceve direttamente il brano, senza ricerca, e si consumano meno richieste al giorno.
