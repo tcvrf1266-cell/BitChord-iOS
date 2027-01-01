@@ -142,7 +142,7 @@ try {
     const files = readFileSync(packed).toString('latin1');
     const [karaoke, automix] = ['karaoke', 'models'].map((name) => files.match(new RegExp(`${name}\\.worker-[\\w-]+\\.js`))?.[0]);
     const heard = await read(`(async () => {
-      const fetched = await window.bitchordDesktop.models.download(['beat_this_final0_q8.onnx', 'vocals_umxhq_int8.onnx']).catch(String);
+      const fetched = await window.bitchordDesktop.models.download(['beat_this_final0_q8.onnx', 'vocals_umxhq_int8.onnx', 'stems_scnet_q8.onnx']).catch(String);
       const noise = (rate, seconds) => Float32Array.from({ length: rate * seconds }, (_, i) => Math.sin(i / 20) * (i % (rate / 2) < 2000 ? 0.8 : 0.1));
       const ask = (file, message) => new Promise((done) => {
         const started = performance.now();
@@ -158,13 +158,14 @@ try {
       return {
         fetched,
         isolated: crossOriginIsolated,
-        karaoke: await ask(${JSON.stringify(karaoke)}, { id: 'x', index: 0, left: side, right: side, modelBase }),
+        karaoke: await ask(${JSON.stringify(karaoke)}, { id: 'x', index: 0, left: side, right: side, modelBase, quality: 'fast' }),
+        voice: await ask(${JSON.stringify(karaoke)}, { id: 'x', index: 0, left: noise(44100, 7), right: noise(44100, 7), modelBase, quality: 'high' }),
         automix: await ask(${JSON.stringify(automix)}, { type: 'models', fileKey: 'x', modelBase, beatWindows: [{ offsetSec: 0, pcm: noise(22050, 20) }], vocalWindows: [{ offsetSec: 0, left: side, right: side }] }),
       };
     })()`);
     console.log(`models: ${JSON.stringify(heard)}`);
     // Without the network there is nothing to try; with the models there, each must answer.
-    if (heard?.fetched === true) for (const name of ['karaoke', 'automix']) if (!/^answered/.test(heard[name])) problems.push(`${name}'s model: ${heard[name]}`);
+    if (heard?.fetched === true) for (const name of ['karaoke', 'voice', 'automix']) if (!/^answered/.test(heard[name])) problems.push(`${name}'s model: ${heard[name]}`);
   }
   console.log(`page memory ${Math.round((await read('performance.memory.usedJSHeapSize')) / 1e6)} MB`);
   if (gone !== null) problems.push(`the app closed by itself (${gone})`);
