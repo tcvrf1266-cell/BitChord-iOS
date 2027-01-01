@@ -1,9 +1,10 @@
-import { app, ipcMain, powerMonitor, shell, type BrowserWindow } from 'electron';
+import { app, crashReporter, ipcMain, powerMonitor, shell, type BrowserWindow } from 'electron';
 import os from 'node:os';
 import { join } from 'node:path';
 import { format } from 'node:util';
 import { appRoot } from './appPaths';
-import { DiagnosticLog, type Level } from './diagnosticLog';
+import { crashReports, howItEnded } from './crashReports';
+import { clock, DiagnosticLog, type Level } from './diagnosticLog';
 import { formatDeviceLabel } from './deviceInfo';
 
 /**
@@ -43,7 +44,10 @@ function start(): void {
       const next = new DiagnosticLog(directory);
       const before = next.start(header());
       log = next;
-      if (before && !before.endsWith(QUITS)) note('W', 'App', 'the run before this ended without quitting');
+      const reports = crashReports(app.getPath('crashDumps'));
+      if (before && !before.endsWith(QUITS)) note('W', 'App', howItEnded(reports, next.aliveBefore, clock));
+      // Kept on this computer: the only trace of a crash too sudden for a line here.
+      crashReporter.start({ uploadToServer: false });
       break;
     } catch (error) {
       console.error(`BitChord: no log in ${directory}`, error);
@@ -72,6 +76,7 @@ function health(): string {
 /** Every five minutes, while there is music. */
 function beat(): void {
   if (log && playing) note('I', 'Health', health());
+  log?.stillHere();
 }
 
 /** This process's own complaints go to the file too. */
