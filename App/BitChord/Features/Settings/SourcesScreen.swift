@@ -27,7 +27,17 @@ struct SourcesScreen: View {
                     confirmJioSaavn: $confirmJioSaavn, tester: { kind, values in try await app.testRemoteLibrary(kind, values) })
             .navigationTitle(L10n.source)
             .navigationBarTitleDisplayMode(.large)
-            .onAppear { if self.model == nil { self.model = model } }
+            .onAppear {
+                #if DEBUG
+                // `-sourcesDemo`: two addons to look at and take away, for the UI tests.
+                if ProcessInfo.processInfo.arguments.contains("-sourcesDemo"), self.model == nil, model.addons.isEmpty {
+                    for name in ["Muzo Data", "Muzo Data 2"] {
+                        app.sourceRegistry.add(SourceConfig(kind: .addon, label: name, baseUrl: "https://addon.example/\(name.count)"))
+                    }
+                }
+                #endif
+                if self.model == nil { self.model = model }
+            }
             .task { await model.refreshHealth() }
             .task {
                 await model.refreshAllowances()
@@ -75,6 +85,7 @@ struct SourcesList: View {
     @Binding var confirmJioSaavn: Bool
     let tester: RemoteLibraryTester
     @State private var choosingQuality: SourceConfig?
+    @State private var removing: SourceConfig?
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
@@ -125,6 +136,13 @@ struct SourcesList: View {
         // Dragging a row only works in edit mode, which also draws the grips.
         .environment(\.editMode, .constant(.active))
         .sheet(item: $choosingQuality) { qualitySheet($0) }
+        // Names the server too: two versions of one addon have the same name.
+        .alert(L10n.removeSource, isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } }, presenting: removing) { config in
+            Button(L10n.removeSource, role: .destructive) { model.remove(config) }
+            Button(L10n.cancel, role: .cancel) {}
+        } message: { config in
+            Text([config.displayName, URL(string: config.baseUrl)?.host()].compactMap { $0 }.joined(separator: " · ") + "\n" + L10n.removeSourceConfirm)
+        }
     }
 
     /// The addon's own list, in its order and its words, under Automatic.
@@ -156,6 +174,12 @@ struct SourcesList: View {
             quality: model.qualityLabel(config),
             onChooseQuality: { choosingQuality = config }
         )
+        .contextMenu {
+            if config.kind.isUserAdded {
+                Button(L10n.editSourceAddress, systemImage: "pencil") { editing = config }
+                Button(L10n.removeSource, systemImage: "trash", role: .destructive) { removing = config }
+            }
+        }
     }
 }
 

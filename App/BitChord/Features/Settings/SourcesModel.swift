@@ -95,6 +95,7 @@ final class SourcesModel {
     /// The group's footer: the order rule, then what caps lossless today if anything does.
     func footer(ceiling: AudioQuality) -> String {
         var text = L10n.sourcesOrderFooter
+        if !addons.isEmpty { text += "\n\n" + L10n.sourcesEditHint }
         let anyLosslessSource = registry.configs.contains { $0.enabled && $0.isComplete && $0.kind.canServeLossless }
         if ceiling == .medium || ceiling == .low {
             text += "\n\n" + L10n.sourcesQualityCapped
@@ -168,6 +169,12 @@ final class SourcesModel {
         if config.kind == .jioSaavn && on && !config.enabled { return true }
         registry.setEnabled(config.id, on)
         return false
+    }
+
+    /// Takes an addon away for good, and with it its place in the profile shared between devices.
+    func remove(_ config: SourceConfig) {
+        registry.remove(config.id)
+        readActivity()
     }
 
     func confirmJioSaavn() {

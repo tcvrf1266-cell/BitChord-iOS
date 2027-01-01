@@ -122,6 +122,23 @@ final class SourcesScreenModelTests: XCTestCase {
         XCTAssertEqual(registry.addonsAtLimit()?.name, "Test Addon")
     }
 
+    /// Edoardo switched an old addon off and couldn't find how to take it away (2027-01-01).
+    func testAnAddonIsTakenAwayForGoodAndTheFooterSaysHow() {
+        let old = SourceConfig(id: "old", kind: .addon, label: "Muzo Data", baseUrl: "https://old.test")
+        let new = SourceConfig(id: "new", kind: .addon, label: "Muzo Data", baseUrl: "https://new.test")
+        let registry = makeSettingsTestRegistry([old, new])
+        let model = SourcesModel(registry: registry)
+        XCTAssertTrue(model.footer(ceiling: .lossless).contains(L10n.sourcesEditHint))
+        model.remove(old)
+        XCTAssertEqual(model.addons.map(\.id), ["new"])
+        XCTAssertNil(model.activity["old"])
+        model.remove(new)
+        XCTAssertFalse(model.footer(ceiling: .lossless).contains(L10n.sourcesEditHint))
+        let fixed = model.fixed
+        fixed.forEach(model.remove)
+        XCTAssertEqual(model.fixed, fixed, "YouTube and JioSaavn stay")
+    }
+
     func testTheStateLineTellsALimitFromAnOutageAndARefusal() {
         let spent = AddonActivity(atLimit: true, allowance: AddonAllowance(remainingToday: 0, dailyLimit: 100))
         XCTAssertEqual(AddonState(health: .ok(detail: nil), activity: spent).text,
