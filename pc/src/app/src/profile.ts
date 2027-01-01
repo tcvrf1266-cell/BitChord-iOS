@@ -11,6 +11,7 @@ import { queryClient } from '@/lib/queryClient';
 import { useLyricsSettings } from '@/lyrics/settings';
 import { useSongDelays } from '@/lyrics/songDelays';
 import { useReplaySettings } from '@/playback/listening';
+import { setKaraokeFeature, useKaraoke } from '@/playback/karaoke/store';
 import { QUALITY_STEPS, useQuality, type QualityStep } from '@/playback/quality';
 import { useSkipSilence } from '@/playback/skipSilence/store';
 import { CROSSFADE_CHOICES, isRemote, usePlayer, type RepeatMode } from '@/state/player';
@@ -65,6 +66,7 @@ export function heldSettings(): Record<string, string | number | boolean> {
     tab_layout_v1: useLayout.getState().text,
     home_pins_v2: usePins.getState().text,
     smart_fade_enabled: player.automix,
+    karaoke_separation: useKaraoke.getState().feature,
     autoplay: player.autoplay,
     prefer_music_only: player.preferMusicOnly,
     show_nerd_stats: player.showNerdStats,
@@ -136,6 +138,7 @@ export function takeSettings(settings: ProfileChanges['settings']): void {
   if (layout !== undefined) useLayout.getState().take(layout);
   const pins = has('home_pins_v2', 'string');
   if (pins !== undefined) usePins.getState().take(pins);
+  on('karaoke_separation', setKaraokeFeature, useKaraoke.getState().feature);
   on('autoplay', player.setAutoplay, player.autoplay);
   on('prefer_music_only', player.setPreferMusicOnly, player.preferMusicOnly);
   on('show_nerd_stats', player.setShowNerdStats);
@@ -234,7 +237,7 @@ export function startProfile(): (() => void) | undefined {
         if (addons) takeAddons(addons);
         report(id);
       }),
-      ...[usePlayer, useQuality, useUi, useAddons, useLyricsSettings, useAppleSettings, useSpotifySettings, useAi, useReplaySettings, useSkipSilence, usePreferences, useHidden, useMuted, useLayout, usePins, useSongDelays].map((store) => store.subscribe(look)),
+      ...[usePlayer, useQuality, useUi, useAddons, useLyricsSettings, useAppleSettings, useSpotifySettings, useAi, useReplaySettings, useSkipSilence, usePreferences, useHidden, useMuted, useLayout, usePins, useSongDelays, useKaraoke].map((store) => store.subscribe(look)),
       queryClient.getQueryCache().subscribe((event) => {
         if (event.type === 'updated' && event.query.queryHash === JSON.stringify(ytAuthQueryKey)) look();
       }),

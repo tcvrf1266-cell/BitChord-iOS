@@ -22637,7 +22637,7 @@ index e34473e..a9e99c0 100644
      ;
  }
 diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/sources/TrackMatcher.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/sources/TrackMatcher.kt
-index 94674fd..4ab7dd9 100644
+index 94674fd..889af4a 100644
 --- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/sources/TrackMatcher.kt
 +++ b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/sources/TrackMatcher.kt
 @@ -52,8 +52,15 @@ object TrackMatcher {
@@ -22664,7 +22664,15 @@ index 94674fd..4ab7dd9 100644
      )
  
      // ── Asking ──────────────────────────────────────────────────────────────
-@@ -170,6 +178,38 @@ object TrackMatcher {
+@@ -163,6 +171,7 @@ object TrackMatcher {
+                     secondsOf(candidate.durationText)?.let { actual -> -abs(expected - actual) }
+                         ?: -120
+                 } ?: 0
++                if (standsIn(target.title, target.artist) != standsIn(candidate.title, candidate.artist)) return@mapNotNull null
+                 candidate to (artist * 1_000 + duration)
+             }
+             .sortedByDescending { it.second }
+@@ -170,6 +179,46 @@ object TrackMatcher {
              ?.first
      }
  
@@ -22700,10 +22708,26 @@ index 94674fd..4ab7dd9 100644
 +            reading,
 +        ).firstOrNull()
 +
++    /**
++     * Whether the credits say that somebody else plays the song in the artist's place: "Smooth
++     * Criminal (In The Style Of Michael Jackson)" by "Michael Jackson Karaoke's band". The artist's
++     * whole name is in there, so nothing else tells it from the real one.
++     */
++    private fun standsIn(title: String, artist: String): Boolean =
++        STAND_IN in normalize(title) || STAND_IN_ARTIST in normalize(artist)
++
      /**
       * Every candidate that really is [target], most confident first.
       *
-@@ -867,6 +907,9 @@ object TrackMatcher {
+@@ -205,6 +254,7 @@ object TrackMatcher {
+      * track — still plays what the user asked for.
+      */
+     fun score(candidate: Song, target: Target): Int? {
++        if (standsIn(target.title, target.artist) != standsIn(candidate.title, candidate.artist)) return null
+         val wanted = parseTitle(target.title, target.artist)
+         val got = parseTitle(candidate.title, candidate.artist)
+         if (wanted.core.isBlank() || got.core.isBlank()) return null
+@@ -867,6 +917,9 @@ object TrackMatcher {
          return abs(actualSec - expectedSec) > DURATION_LIMIT_SEC
      }
  
@@ -22713,7 +22737,7 @@ index 94674fd..4ab7dd9 100644
      /** Visual intros/outros can make the video substantially longer than its audio master. */
      private const val VIDEO_DURATION_LIMIT_SEC = 90
  
-@@ -882,6 +925,19 @@ object TrackMatcher {
+@@ -882,6 +935,19 @@ object TrackMatcher {
  
      private val BRACKETED = Regex("""[(\[]([^()\[\]]*)[)\]]""")
      private val DASH = Regex("""\s+[-–—|]+\s+""")
@@ -22733,6 +22757,17 @@ index 94674fd..4ab7dd9 100644
      private val FEATURING = Regex("""\b(feat|ft|featuring|with)\b.*""")
      /**
       * The Portuguese spelling of the same credit, see [parseTitle]. Only the
+@@ -895,6 +961,10 @@ object TrackMatcher {
+         RegexOption.IGNORE_CASE,
+     )
+     /** `~` and the wave dash `〜` join words in Japanese titles ("真夜中のドア〜stay"). */
++    private val STAND_IN = Regex(
++        """\bin the style of\b|\b(?:made (?:famous|popular)|originally (?:performed|recorded|sung)) by\b|\btribute to\b""",
++    )
++    private val STAND_IN_ARTIST = Regex("""\bkaraoke|\btributes?\b""")
+     private val WORD_SPLIT = Regex("""[\s.·~〜]+""")
+     /**
+      * What survives into identity: any language's letters and digits.
 diff --git a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/QueueTimeline.kt b/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/QueueTimeline.kt
 index 8715043..c8da37f 100644
 --- a/shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/QueueTimeline.kt
@@ -23425,10 +23460,10 @@ index 0000000..4ec7c9d
 +}
 diff --git a/shared/src/jvmTest/kotlin/com/music/bitchord/data/sources/TrackMatcherUploadsTest.kt b/shared/src/jvmTest/kotlin/com/music/bitchord/data/sources/TrackMatcherUploadsTest.kt
 new file mode 100644
-index 0000000..47c92cf
+index 0000000..6a862fd
 --- /dev/null
 +++ b/shared/src/jvmTest/kotlin/com/music/bitchord/data/sources/TrackMatcherUploadsTest.kt
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,70 @@
 +package com.music.bitchord.data.sources
 +
 +import com.music.bitchord.data.model.Song
@@ -23484,6 +23519,19 @@ index 0000000..47c92cf
 +        assertTrue(readings("bitch lasagna", "PewDiePie").isEmpty())
 +        assertTrue(readings("Hi-Fly", "Somebody").isEmpty())
 +        assertEquals(listOf("Bohemian Rhapsody"), readings("Queen - Bohemian Rhapsody", "Queen").map { it.artist })
++    }
++
++    @Test
++    fun aStandInThatCarriesTheArtistsNameIsNotTheArtist() {
++        val real = song("Smooth Criminal (2012 Remaster)", "Michael Jackson", "4:18")
++        val karaoke = song("Smooth Criminal (In The Style Of Michael Jackson)", "Michael Jackson Karaoke's band", "3:31")
++        val target = TrackMatcher.targetOf(song("Smooth Criminal", "Michael Jackson", "4:18", isVideo = true))
++        assertEquals(real, TrackMatcher.best(listOf(karaoke, real), target))
++        assertNull(TrackMatcher.best(listOf(karaoke), target))
++        assertNull(TrackMatcher.bestOfficialAudioForVideo(listOf(karaoke), target))
++        // Asked for by name it is found, and a song called Tribute is only a title.
++        assertEquals(karaoke, TrackMatcher.best(listOf(real, karaoke), TrackMatcher.targetOf(karaoke)))
++        assertTrue(TrackMatcher.matches(song("Tribute", "Tenacious D", "4:08"), "Tribute", "Tenacious D", 248))
 +    }
 +}
 diff --git a/shared/src/jvmTest/kotlin/com/music/bitchord/playback/smart/DownsamplerTest.kt b/shared/src/jvmTest/kotlin/com/music/bitchord/playback/smart/DownsamplerTest.kt
@@ -26740,7 +26788,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..8348281 100644
+index f62b461..3ab0a9e 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,10 +88,10 @@ android {
@@ -26752,8 +26800,8 @@ index f62b461..8348281 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20028
-+        versionName = "2.0.28"
++        versionCode = 20029
++        versionName = "2.0.29"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  

@@ -2,9 +2,9 @@
 //   node pc/smoke.mjs <pictures folder> <program> [arguments…]
 // Fails when the window doesn't open, a page stays empty or the page throws.
 import { spawn } from 'node:child_process';
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const [out, program, ...rest] = process.argv.slice(2);
 const PORT = 9333;
@@ -134,6 +134,37 @@ try {
     await wait(2500);
     const picture = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
     writeFileSync(join(out, 'cartella-condivisa.jpg'), Buffer.from(picture.data, 'base64'));
+  }
+  // Karaoke's and Automix's models, on the computer's own threads: for a while neither ever answered in the
+  // packaged app, and nothing said so. The workers' names change with every build, so they are read from it.
+  const packed = join(dirname(program), 'resources', 'app.asar');
+  if (existsSync(packed)) {
+    const files = readFileSync(packed).toString('latin1');
+    const [karaoke, automix] = ['karaoke', 'models'].map((name) => files.match(new RegExp(`${name}\\.worker-[\\w-]+\\.js`))?.[0]);
+    const heard = await read(`(async () => {
+      const fetched = await window.bitchordDesktop.models.download(['beat_this_final0_q8.onnx', 'vocals_umxhq_int8.onnx']).catch(String);
+      const noise = (rate, seconds) => Float32Array.from({ length: rate * seconds }, (_, i) => Math.sin(i / 20) * (i % (rate / 2) < 2000 ? 0.8 : 0.1));
+      const ask = (file, message) => new Promise((done) => {
+        const started = performance.now();
+        const worker = new Worker('/assets/' + file, { type: 'module' });
+        const end = (what) => { clearTimeout(late); worker.terminate(); done(what + ' in ' + Math.round(performance.now() - started) + ' ms'); };
+        const late = setTimeout(() => end('no answer'), 60000);
+        worker.onerror = (e) => end('error ' + e.message);
+        worker.onmessage = ({ data }) => end(data.error || data.message || (data.values?.length || data.result?.vocals?.length ? 'answered' : 'empty answer'));
+        worker.postMessage(message);
+      });
+      const modelBase = 'bitchord-model://local/';
+      const side = noise(44100, 10);
+      return {
+        fetched,
+        isolated: crossOriginIsolated,
+        karaoke: await ask(${JSON.stringify(karaoke)}, { id: 'x', index: 0, left: side, right: side, modelBase }),
+        automix: await ask(${JSON.stringify(automix)}, { type: 'models', fileKey: 'x', modelBase, beatWindows: [{ offsetSec: 0, pcm: noise(22050, 20) }], vocalWindows: [{ offsetSec: 0, left: side, right: side }] }),
+      };
+    })()`);
+    console.log(`models: ${JSON.stringify(heard)}`);
+    // Without the network there is nothing to try; with the models there, each must answer.
+    if (heard?.fetched === true) for (const name of ['karaoke', 'automix']) if (!/^answered/.test(heard[name])) problems.push(`${name}'s model: ${heard[name]}`);
   }
   console.log(`page memory ${Math.round((await read('performance.memory.usedJSHeapSize')) / 1e6)} MB`);
   if (gone !== null) problems.push(`the app closed by itself (${gone})`);

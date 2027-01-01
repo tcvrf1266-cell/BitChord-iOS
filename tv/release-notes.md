@@ -1,5 +1,6 @@
 **Novità**
 
+- Una copia "In the style of" o di un gruppo karaoke non passa più per il brano originale.
 - Il primo brano dopo l'apertura dell'app non va più a scatti: la TV prepara in anticipo anche il motore audio.
 - "Sostituisci i video con i brani" e "Converti in audio" trovano il brano vero anche dei video caricati dagli utenti: l'artista si legge dal titolo, e vale solo la stessa registrazione con la stessa durata.
 - L'immagine di un video musicale compare prima: se YouTube rifiuta un indirizzo si passa subito al successivo. E torna dopo il salvaschermo.
