@@ -1,5 +1,7 @@
 **Novità**
 
+- I FLAC arrivano più spesso: alcuni add-on dichiarano la durata del video musicale al posto di quella del brano, e la copia giusta veniva scartata. Ora conta la durata vera del file. Un add-on che lo permette riceve direttamente il brano, senza ricerca, e si consumano meno richieste al giorno.
+- La playlist privata in cui l'iPhone tiene le impostazioni non compare più tra le tue.
 - Un computer tolto dall'iPhone si ritrova: con la finestra aperta il PC continua a cercare i telefoni vicini, e quando lo scegli dall'iPhone chiede qui "vuole collegarsi". Parte solo se premi Associa. (Per sceglierlo dall'iPhone serve la prossima versione dell'app; fino ad allora si parte dal PC, dall'icona del telefono nella barra del lettore.)
 - Un telefono che se ne va sparisce dall'elenco dei vicini.
 - In un album o in una playlist si scelgono più brani insieme (menu della pagina, "Seleziona brani"): si aggiungono a una playlist, si scaricano o si tolgono dalla tua. Con Maiusc si prende tutta una fila, con Esc si esce.
