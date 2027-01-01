@@ -59,27 +59,41 @@ final class MixingLabelTests: XCTestCase {
 
     /// While two songs blend the fill reaches the end of the bar; otherwise it stops at the position.
     func testTheBarIsFullWhileMixing() {
-        func litAtTheEnd(mixing: Bool) -> Bool {
+        /// How bright the bar is at most, 0 to 255, at each of `places` along its width.
+        func light(mixing: Bool, at places: [Double]) -> [UInt8] {
+            let size = CGSize(width: 200, height: 40)
             let host = hostAndLayOut(
-                PlayerThinSlider(value: 0.1, onChange: { _ in }, mixing: mixing, breathes: false)
-                    .frame(width: 200, height: 40)
+                PlayerThinSlider(value: 0.3, onChange: { _ in }, mixing: mixing, breathes: false)
+                    .frame(width: size.width, height: size.height)
                     .background(Color.black),
-                size: CGSize(width: 200, height: 40)
+                size: size
             )
             defer { host.view.window?.isHidden = true }
+            // A window this low would otherwise hold the bar below the status bar, out of the picture.
+            host.safeAreaRegions = []
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
             let image = UIGraphicsImageRenderer(bounds: host.view.bounds).image { _ in
                 _ = host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
             }
-            guard let cg = image.cgImage else { XCTFail("the bar produced no image"); return false }
+            guard let cg = image.cgImage else { XCTFail("the bar produced no image"); return places.map { _ in 0 } }
             var pixels = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
             let context = CGContext(data: &pixels, width: cg.width, height: cg.height, bitsPerComponent: 8,
                                     bytesPerRow: cg.width * 4, space: CGColorSpaceCreateDeviceRGB(),
                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
             context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
-            let column = cg.width * 9 / 10
-            return (0..<cg.height).contains { pixels[($0 * cg.width + column) * 4] > 200 }
+            return places.map { place in
+                let column = Int(Double(cg.width) * place)
+                return (0..<cg.height).map { pixels[($0 * cg.width + column) * 4] }.max() ?? 0
+            }
         }
-        XCTAssertTrue(litAtTheEnd(mixing: true))
-        XCTAssertFalse(litAtTheEnd(mixing: false))
+        let mixed = light(mixing: true, at: [0.15, 0.9])
+        XCTAssertGreaterThan(mixed[0], 200, "the fill at its start")
+        XCTAssertGreaterThan(mixed[1], 200, "the fill reaches the end")
+        let plain = light(mixing: false, at: [0.15, 0.9])
+        XCTAssertGreaterThan(plain[0], 200, "the fill up to the position")
+        XCTAssertLessThan(plain[1], 200, "only the track beyond it")
+        XCTAssertGreaterThan(plain[1], 30, "the track is drawn")
     }
 }
