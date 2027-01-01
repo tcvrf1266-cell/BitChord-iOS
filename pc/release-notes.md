@@ -1,5 +1,8 @@
 **Novità**
 
+- Karaoke, "Voce in alta qualità": il modello più grande dell'iPhone ora c'è anche sul computer. Si scarica da Impostazioni, Riproduzione (27 MB) e si può eliminare quando vuoi. La voce esce molto più pulita, e anche la base. Sopra il cursore leggi quale modello è in uso; se il computer non sta al passo, torna da solo quello incluso.
+- Karaoke con cuffie o schede audio a 88,2 kHz o più: il taglio della voce è più preciso.
+- Corretto: tornando indietro nel brano il Karaoke restava sull'originale.
 - Karaoke come sull'iPhone: il microfono sta sotto il testo, fra Pronuncia e Traduci, e apre lo stesso cursore verticale. Su resta solo la voce, giù solo la musica, al centro il brano originale (doppio clic per tornarci). C'è su ogni brano, anche senza testo; la prima volta chiede se accenderlo, e a ogni brano nuovo torna al centro.
 - Automix, durata del passaggio: via "fino a 16 battute", che non cambiava nulla. Un passaggio dura al massimo 20 secondi e 16 battute non ci stanno: chi l'aveva scelta si ritrova "fino a 8", con lo stesso risultato di prima.
 - Sette impostazioni dell'iPhone ora ci sono anche qui, e passano da un dispositivo all'altro col profilo: Dissolvenza prima della pausa e Non ripetere i brani nella sessione corrente (Riproduzione), Riduci animazioni, Barra del player colorata, Mostra durata totale e Mostra cronologia della coda (Tema e colori), Sfoca testi non a fuoco (Copertine e testi). Finché non le tocchi, tutto resta com'era.
