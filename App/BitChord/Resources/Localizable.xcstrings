@@ -118883,6 +118883,40 @@
         }
       }
     },
+    "edit_source_address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit its address"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifica l’indirizzo"
+          }
+        }
+      }
+    },
+    "sources_edit_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To change or remove an add-on, tap it or keep it pressed."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per modificare o rimuovere un add-on, toccalo o tienilo premuto."
+          }
+        }
+      }
+    },
     "addon_state_refused" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -1191,6 +1191,10 @@ enum L10n {
     static var removeSource: String { tr("remove_source") }
     /// To use it again you will need its address.
     static var removeSourceConfirm: String { tr("remove_source_confirm") }
+    /// Edit its address
+    static var editSourceAddress: String { tr("edit_source_address") }
+    /// To change or remove an add-on, tap it or keep it pressed.
+    static var sourcesEditHint: String { tr("sources_edit_hint") }
     /// Rename
     static var rename: String { tr("rename") }
     /// Rename playlist
