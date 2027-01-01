@@ -1,6 +1,8 @@
 **Novità**
 
 - Se salti avanti o metti in pausa nei primi secondi, il brano passa lo stesso al FLAC: prima restava sulla copia di YouTube fino alla fine.
+- Karaoke funziona: il motore che separa la voce restava bloccato per sempre e la voce non si abbassava mai. Lo stesso blocco fermava l'analisi di Automix, che ora riconosce il tempo dei brani e li mixa a ritmo.
+- L'impostazione del karaoke è condivisa con l'iPhone: accesa lì, è accesa anche qui.
 - Karaoke segue meglio la voce quando suona un FLAC che parte un po' prima o dopo la copia di YouTube.
 - Corretto: con "Preferisci solo audio" acceso la 2.0.34 poteva suonare una base karaoke al posto del brano dell'album. I brani che sono già quelli giusti ora non si toccano, e una copia "In the style of" o di un gruppo karaoke non passa più per l'originale.
 - "Preferisci solo audio" e "Converti in audio" trovano il brano vero anche dei video caricati dagli utenti: l'app legge l'artista dal titolo ("Artista - Titolo") e accetta solo la stessa registrazione, con la stessa durata.

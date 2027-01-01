@@ -5695,6 +5695,45 @@ index baede4b..34af39d 100644
      response.status,
    );
  }
+diff --git a/app/src/playback/automix/analysis/analyzer.ts b/app/src/playback/automix/analysis/analyzer.ts
+index c90bf3c..5eb989a 100644
+--- a/app/src/playback/automix/analysis/analyzer.ts
++++ b/app/src/playback/automix/analysis/analyzer.ts
+@@ -214,10 +214,13 @@ class Analyzer {
+     return new Promise((resolve) => {
+       const worker = create();
+       const finish = (response: R) => {
++        clearTimeout(silent);
+         if (this.inFlight) this.inFlight.stop = null;
+         worker.terminate();
+         resolve(response);
+       };
++      // BitChord: a worker that never answers would hold every later song's analysis too.
++      const silent = setTimeout(() => finish({ type: 'error', fileKey: message.fileKey, message: 'no answer in 4 minutes' } as R), 240_000);
+       if (this.inFlight) this.inFlight.stop = () => finish({ type: 'error', fileKey: message.fileKey, message: 'superseded' } as R);
+       worker.onmessage = (ev: MessageEvent<R>) => finish(ev.data);
+       worker.onerror = (ev) => finish({ type: 'error', fileKey: message.fileKey, message: ev.message ?? 'worker error' } as R);
+diff --git a/app/src/playback/automix/analysis/models.worker.ts b/app/src/playback/automix/analysis/models.worker.ts
+index 917e2b2..72b99ff 100644
+--- a/app/src/playback/automix/analysis/models.worker.ts
++++ b/app/src/playback/automix/analysis/models.worker.ts
+@@ -47,7 +47,7 @@ export interface ModelsResponse {
+   result?: ModelsAnswer;
+ }
+ 
+-self.onmessage = async (ev: MessageEvent<ModelsRequest>) => {
++const answer = async (ev: MessageEvent<ModelsRequest>) => {
+   const { fileKey, beatWindows, vocalWindows, modelBase } = ev.data;
+   setModelBase(modelBase);
+   try {
+@@ -101,3 +101,7 @@ function localGrid(side: BeatSide): LocalGrid {
+     gridConfidence: Math.max(0, Math.min(1, (side.confidence - 0.35) / 0.6)),
+   };
+ }
++
++// ONNX Runtime starts its threads from this same file, and each listens on `onmessage` itself: taking
++// it over there left the models waiting for their threads for ever.
++if (!self.name.startsWith('em-pthread')) self.onmessage = answer;
 diff --git a/app/src/playback/automix/engine/autodj.ts b/app/src/playback/automix/engine/autodj.ts
 index c8a8517..7d9f1c5 100644
 --- a/app/src/playback/automix/engine/autodj.ts
@@ -6218,8 +6257,29 @@ index 25a1092..8fdd454 100644
    if (!desktop?.downloads) return null;
    const savedPath = useDownloads.getState().downloaded[videoId];
    if (!savedPath) return null;
+diff --git a/app/src/playback/karaoke/karaoke.worker.ts b/app/src/playback/karaoke/karaoke.worker.ts
+index 6ed81bb..6c1c052 100644
+--- a/app/src/playback/karaoke/karaoke.worker.ts
++++ b/app/src/playback/karaoke/karaoke.worker.ts
+@@ -14,7 +14,7 @@ export type MaskResponse =
+   | { id: string; index: number; values: Uint8Array; frames: number }
+   | { id: string; index: number; error: string };
+ 
+-self.onmessage = async (e: MessageEvent<MaskRequest>) => {
++const answer = async (e: MessageEvent<MaskRequest>) => {
+   const { id, index, left, right, modelBase } = e.data;
+   setModelBase(modelBase);
+   try {
+@@ -30,3 +30,7 @@ self.onmessage = async (e: MessageEvent<MaskRequest>) => {
+     postMessage({ id, index, error: String(error) } satisfies MaskResponse);
+   }
+ };
++
++// ONNX Runtime starts its threads from this same file, and each listens on `onmessage` itself: taking
++// it over there left the model waiting for its threads for ever.
++if (!self.name.startsWith('em-pthread')) self.onmessage = answer;
 diff --git a/app/src/playback/karaoke/session.ts b/app/src/playback/karaoke/session.ts
-index 6f6607e..d7e7a5f 100644
+index 6f6607e..34420d9 100644
 --- a/app/src/playback/karaoke/session.ts
 +++ b/app/src/playback/karaoke/session.ts
 @@ -9,6 +9,7 @@
@@ -6230,7 +6290,16 @@ index 6f6607e..d7e7a5f 100644
  import { karaokeRoute, usePlayer } from '@/state/player';
  import { LATENCY } from './dsp';
  import type { KaraokeMessage } from './karaoke.worklet';
-@@ -42,6 +43,14 @@ export function startKaraoke(): () => void {
+@@ -18,6 +19,8 @@ import { useKaraoke } from './store';
+ 
+ const TICK_MS = 250;
+ const NEXT_FROM_END_SEC = 40;
++/** A window takes a second or two: past this the separation is stuck, and the listener is told. */
++const SILENT_MS = 30_000;
+ 
+ interface TrackAudio {
+   id: string;
+@@ -42,6 +45,15 @@ export function startKaraoke(): () => void {
    const aborts = new AbortController();
    const worker = new Worker(new URL('./karaoke.worker.ts', import.meta.url), { type: 'module' });
    let current = '';
@@ -6241,11 +6310,12 @@ index 6f6607e..d7e7a5f 100644
 +  let loggedLevel = percent();
 +  let lastLevel = loggedLevel;
 +  let cutting = false;
++  let silent: ReturnType<typeof setTimeout> | undefined;
 +  trackLog.i(`karaoke on, vocal at ${loggedLevel}%`, usePlayer.getState().nowPlaying?.videoId);
  
    const post = (m: KaraokeMessage, transfer: Transferable[] = []) => node?.port.postMessage(m, transfer);
    const fail = () => useKaraoke.setState({ status: 'failed' });
-@@ -50,14 +59,15 @@ export function startKaraoke(): () => void {
+@@ -50,14 +62,15 @@ export function startKaraoke(): () => void {
      let track = tracks.get(id);
      if (track) return track;
      const created: TrackAudio = { id, windows: new Map(), asked: new Set(), failed: false, samples: Promise.resolve(null) };
@@ -6266,7 +6336,21 @@ index 6f6607e..d7e7a5f 100644
          created.failed = true;
          return null;
        });
-@@ -82,7 +92,7 @@ export function startKaraoke(): () => void {
+@@ -74,27 +87,41 @@ export function startKaraoke(): () => void {
+     if (from >= samples.left.length) return;
+     const left = samples.left.slice(from, from + WINDOW_SAMPLES);
+     const right = samples.right.slice(from, from + WINDOW_SAMPLES);
++    silent ??= setTimeout(() => {
++      trackLog.w(`karaoke: the separation hasn't answered in ${SILENT_MS / 1000}s`, track.id);
++      track.failed = true;
++    }, SILENT_MS);
+     worker.postMessage({ id: track.id, index, left, right, modelBase } satisfies MaskRequest, [left.buffer, right.buffer]);
+   }
+ 
+   worker.onmessage = (e: MessageEvent<MaskResponse>) => {
++    clearTimeout(silent);
++    silent = undefined;
+     const m = e.data;
      const track = tracks.get(m.id);
      if (!track) return;
      if ('error' in m) {
@@ -6275,12 +6359,19 @@ index 6f6607e..d7e7a5f 100644
        track.failed = true;
        return;
      }
-@@ -91,10 +101,12 @@ export function startKaraoke(): () => void {
+     const window: MaskWindow = { start: m.index * STEP_SEC, values: m.values, frames: m.frames };
++    track.failed = false;
+     track.windows.set(m.index, window);
      if (m.id === current) post({ type: 'window', id: m.id, index: m.index, ...window });
    };
  
 +  /** The masks are worked out on YouTube's copy: where that one is, when an addon's plays [leadSec] ahead of it. */
 +  const trackSec = () => Math.max(0, (route?.audio.currentTime ?? 0) - (route?.engine.leadSec ?? 0));
++
++  worker.onerror = (e) => {
++    trackLog.w(`karaoke: the separation stopped: ${e.message}`);
++    for (const track of tracks.values()) track.failed = true;
++  };
 +
    function anchor() {
 -    const audio = route?.audio;
@@ -6291,7 +6382,7 @@ index 6f6607e..d7e7a5f 100644
    }
  
    let route: Awaited<ReturnType<typeof karaokeRoute>> = null;
-@@ -110,7 +122,7 @@ export function startKaraoke(): () => void {
+@@ -110,7 +137,7 @@ export function startKaraoke(): () => void {
          loadedContexts.add(ctx);
        }
      } catch (error) {
@@ -6300,7 +6391,7 @@ index 6f6607e..d7e7a5f 100644
        return fail();
      }
      if (stopped) return;
-@@ -136,6 +148,9 @@ export function startKaraoke(): () => void {
+@@ -136,6 +163,9 @@ export function startKaraoke(): () => void {
      const { nowPlaying, queue, index } = usePlayer.getState();
      const id = nowPlaying?.videoId ?? '';
      post({ type: 'level', value: useKaraoke.getState().level });
@@ -6310,7 +6401,7 @@ index 6f6607e..d7e7a5f 100644
      anchor();
      if (!id) return;
      if (id !== current) {
-@@ -145,7 +160,7 @@ export function startKaraoke(): () => void {
+@@ -145,7 +175,7 @@ export function startKaraoke(): () => void {
        for (const held of tracks.keys()) if (held !== id && held !== queue[index + 1]?.track.videoId) tracks.delete(held);
      }
      const track = load(id);
@@ -6319,7 +6410,7 @@ index 6f6607e..d7e7a5f 100644
      const [first, second] = neededWindows(sec);
      for (const k of track.windows.keys()) if (k < first) track.windows.delete(k);
      void ask(track, first).then(() => ask(track, second));
-@@ -157,6 +172,10 @@ export function startKaraoke(): () => void {
+@@ -157,6 +187,10 @@ export function startKaraoke(): () => void {
        void ask(upcoming, 0).then(() => ask(upcoming, 1));
      }
      if (!modelReady) return;
@@ -6330,7 +6421,7 @@ index 6f6607e..d7e7a5f 100644
      useKaraoke.setState({
        status: track.failed ? 'failed' : track.windows.has(first) ? 'singing' : 'preparing',
      });
-@@ -165,7 +184,10 @@ export function startKaraoke(): () => void {
+@@ -165,7 +199,10 @@ export function startKaraoke(): () => void {
    useKaraoke.setState({ status: 'preparing' });
    void ensureModels(KARAOKE_MODELS).then((ok) => {
      if (stopped) return;
@@ -6342,14 +6433,16 @@ index 6f6607e..d7e7a5f 100644
      modelReady = true;
      tick();
    });
-@@ -174,6 +196,7 @@ export function startKaraoke(): () => void {
+@@ -174,7 +211,9 @@ export function startKaraoke(): () => void {
  
    return () => {
      stopped = true;
 +    trackLog.i(`karaoke off after ${since()}${cutting ? '' : ', before the voice went down'}`, usePlayer.getState().nowPlaying?.videoId);
      clearInterval(timer);
++    clearTimeout(silent);
      aborts.abort();
      worker.terminate();
+     deck?.setInsert(null);
 diff --git a/app/src/playback/localPlayback.test.ts b/app/src/playback/localPlayback.test.ts
 index 2f63e74..6a3787e 100644
 --- a/app/src/playback/localPlayback.test.ts
