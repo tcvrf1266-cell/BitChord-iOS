@@ -2733,6 +2733,9 @@ enum L10n {
     static func aiModelAutomaticFooter(_ a1: String) -> String { String(format: tr("ai_model_automatic_footer"), locale: LanguageBundle.locale, a1) }
     /// Uses %1$@. Clear it to go back to Automatic.
     static func aiModelChosenFooter(_ a1: String) -> String { String(format: tr("ai_model_chosen_footer"), locale: LanguageBundle.locale, a1) }
+    /// Mix album tracks
+    static var automixSameAlbum: String { tr("automix_same_album") }
+    static var automixSameAlbumSubtitle: String { tr("automix_same_album_subtitle") }
     /// Respect the lyrics
     static var automixLyricSafe: String { tr("automix_lyric_safe") }
     /// Never blends two voices: the mix waits for the singing to end and still follows the beat

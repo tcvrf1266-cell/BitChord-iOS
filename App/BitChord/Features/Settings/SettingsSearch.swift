@@ -60,7 +60,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // Downloads
     case downloadQuality, downloadWifiOnly, downloadLikedSongs, syncDownloadedPlaylists
     // Playback
-    case preferMusicOnly, loudnessNormalization, crossfade, automix, automixLyricSafe, automixPerformance, skipSilence,
+    case preferMusicOnly, loudnessNormalization, crossfade, automix, automixSameAlbum, automixLyricSafe, automixPerformance, skipSilence,
          sleepTimerFadeOut, resumeInCar, spatialAudio, karaokeSeparation, karaokeHighQuality, equalizer
     // Queue
     case playNextOnSwipe, dontRepeatSongs, queueNoDuplicates, shuffleLibraryWhenEmpty
@@ -224,6 +224,7 @@ enum SettingsCatalog {
         }
         playback.append(row(.automix, L10n.automix, "crossfade", "smart fade", "mix"))
         if v.automix {
+            playback.append(row(.automixSameAlbum, L10n.automixSameAlbum, "album", "gapless", "live", "concerto", sub: true))
             playback.append(row(.automixLyricSafe, L10n.automixLyricSafe, "lyrics", "vocals", "voice", "words",
                                 "testo", "testi", "voci", "cantato", sub: true))
         }

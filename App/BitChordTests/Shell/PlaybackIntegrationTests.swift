@@ -108,6 +108,43 @@ final class AutomixPlannerWiringTests: XCTestCase {
         XCTAssertEqual(planner.pairStatus?.current, .analysed)
     }
 
+    /// "Mix album tracks" off: an album played in order runs on without a mix, as on PC and TV.
+    func testAnAlbumPlayedInOrderIsLeftAsItWasMadeWhenAsked() throws {
+        let analyzer = RecordedAnalyses()
+        let outgoing = try RecordedAnalyses.recorded("soundhelix-song-1", as: "shSong00001", test: self)
+        let incoming = try RecordedAnalyses.recorded("soundhelix-song-10", as: "shSong00002", test: self)
+        analyzer.analyses = ["shSong00001": outgoing, "shSong00002": incoming]
+        let planner = AutomixTransitionPlanner { analyzer }
+        func song(_ number: Int, album: String? = "MPREb_one", tier: QueueTier = .context, radio: String? = nil) -> Song {
+            Song(videoId: "shSong0000\(number)", title: "Song \(number)", artist: "SoundHelix", albumId: album,
+                 albumName: "Album", queueTier: tier, radioName: radio)
+        }
+        func spec(_ first: Song, _ second: Song) -> TransitionSpec? {
+            planner.transitionSpec(for: context(
+                outgoing: first, incoming: second, position: 30, duration: outgoing.duration, incomingDuration: incoming.duration
+            ))
+        }
+        let mixed = try XCTUnwrap(spec(song(1, album: nil), song(2, album: nil)))
+        XCTAssertEqual(spec(song(1), song(2)), mixed, "on, as it always was: albums are mixed too")
+        XCTAssertNotNil(planner.pairStatus)
+
+        planner.mixesAlbums = { false }
+        let asked = analyzer.requested.count
+        XCTAssertNil(spec(song(1), song(2)))
+        XCTAssertNil(planner.loopMix(for: context(outgoing: song(1), incoming: song(2), position: 30,
+                                                  duration: outgoing.duration, incomingDuration: incoming.duration)))
+        XCTAssertNil(planner.pairStatus, "no verdict of another pair is left standing")
+        XCTAssertEqual(analyzer.requested.count, asked + 2, "both songs are still measured, for the pairs they may be in next")
+
+        XCTAssertEqual(spec(song(1), song(2, album: "MPREb_two")), mixed, "two albums")
+        XCTAssertEqual(spec(song(1, album: ""), song(2, album: "")), mixed, "no album known")
+        XCTAssertEqual(spec(song(1), song(2, tier: .autoplay)), mixed, "AutoPlay's own pick")
+        XCTAssertEqual(spec(song(1, radio: "Song 1"), song(2, radio: "Song 1")), mixed, "a radio")
+        XCTAssertNotNil(spec(song(1), song(1)), "a song repeated into itself")
+        planner.isShuffled = { true }
+        XCTAssertEqual(spec(song(1), song(2)), mixed, "a shuffled album")
+    }
+
     /// A video mixed as sound alone: its lyrics are timed on the release, so only the model is asked.
     func testAVideosWordsAreNotTakenFromTheReleasesLyrics() async throws {
         let analyzer = RecordedAnalyses()
