@@ -119722,13 +119722,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ will need a new code to connect again."
+            "value" : "%1$@ will need a new code to connect again. Open BitChord on it and pick it again in this list."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Per ricollegare %1$@ servirà un nuovo codice."
+            "value" : "Per ricollegare %1$@ servirà un nuovo codice. Apri BitChord su quel dispositivo e sceglilo di nuovo in questo elenco."
           }
         }
       }
@@ -119763,6 +119763,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Volume di %1$@"
+          }
+        }
+      }
+    },
+    "connect_pair_there" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing with %1$@ starts on the computer. Keep this page open, and there:"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'abbinamento con %1$@ parte dal computer. Lascia aperta questa pagina e lì:"
+          }
+        }
+      }
+    },
+    "connect_pair_there_open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In BitChord, click the phone icon in the player bar at the bottom."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In BitChord, clicca l'icona del telefono nella barra del player in basso."
+          }
+        }
+      }
+    },
+    "connect_pair_there_pick" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click Pair next to “%1$@”."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clicca Associa accanto a “%1$@”."
+          }
+        }
+      }
+    },
+    "connect_pair_there_code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A code comes up here. If the computer shows the same one, tap Accept."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qui compare un codice. Se è uguale a quello sul computer, tocca Accetta."
           }
         }
       }

@@ -67,9 +67,12 @@ public struct ConnectHello: Codable, Equatable, Sendable {
     /// so a listener's own devices need no code. Other apps ignore it.
     public var account: String?
     public var features: [String]?
+    /// Listener only: its user just picked the dialler, which it doesn't know, and waits for it to ask
+    /// to pair. Only the dialler can: a computer calls and never listens. It asks its own user first.
+    public var invites: Bool?
 
     public init(v: Int = ConnectProtocol.version, id: String, name: String, platform: String, form: String, app: String = "",
-                nonce: String, known: Bool? = nil, account: String? = nil, features: [String]? = nil) {
+                nonce: String, known: Bool? = nil, account: String? = nil, features: [String]? = nil, invites: Bool? = nil) {
         self.v = v
         self.id = id
         self.name = name
@@ -80,6 +83,7 @@ public struct ConnectHello: Codable, Equatable, Sendable {
         self.known = known
         self.account = account
         self.features = features
+        self.invites = invites
     }
 
     public init(from decoder: Decoder) throws {
@@ -94,6 +98,7 @@ public struct ConnectHello: Codable, Equatable, Sendable {
         known = c.lenient(Bool.self, .known)
         account = c.lenient(String.self, .account)
         features = c.lenient([String].self, .features)
+        invites = c.lenient(Bool.self, .invites)
     }
 
     /// An unpatched Android device plays on with the queue it was given and ignores later edits.
