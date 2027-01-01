@@ -32,6 +32,9 @@ The app then speaks the system's language, and asks YouTube Music for its conten
 `scripts/analyze-log.py` reads all three. Settings › Advanced › Diagnostic log turns it off or saves a copy in
 Downloads; "Mark a problem here" is in the menu of the song that is playing. `src/desktop/src/diagnosticLog.ts`
 writes it, `diagnostics.ts` beside it and `src/app/src/playback/diagnostics.ts` say what goes in.
+A run that said no goodbye is explained by the next one: until when it was there (the file's time is renewed every
+five minutes) and whether it crashed. Chromium's crash handler leaves its report in the app's own data folder, the
+last three are kept, and none is ever sent (`crashReports.ts`).
 
 ## When something breaks
 

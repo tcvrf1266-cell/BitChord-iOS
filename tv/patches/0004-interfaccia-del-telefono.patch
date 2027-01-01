@@ -21,7 +21,7 @@ index 9f46bbd..ce5f093 100644
          // startup path: a save interrupted by process death, or a re-download
          // whose directory moved, leaves the whole package — segments, lyrics
 diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
-index cf1df44..e404644 100644
+index cf1df44..6ca7430 100644
 --- a/app/src/main/java/com/music/bitchord/MainActivity.kt
 +++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
 @@ -1,5 +1,17 @@
@@ -280,7 +280,26 @@ index cf1df44..e404644 100644
      val likeStatuses by viewModel.likeStatuses.collectAsStateWithLifecycle()
      // A device file's heart is the device's Liked playlist, not a YouTube
      // rating: the file has no identity there to rate. One rule for every
-@@ -1304,15 +1358,15 @@ private fun BitChordApp(
+@@ -1178,7 +1232,17 @@ private fun BitChordApp(
+     // A music video's picture follows this controller's clock — see [MusicVideoEngine].
+     DisposableEffect(controller) {
+         MusicVideoEngine.attach(controller)
+-        onDispose { MusicVideoEngine.attach(null) }
++        RemoteControl.skip = controller?.let { player ->
++            { ms ->
++                val end = (player.duration - SEEK_END_GUARD_MS).coerceAtLeast(0L)
++                // Not before the song has a length: there is nowhere to go yet.
++                if (player.duration > 0) player.seekTo((player.currentPosition + ms).coerceIn(0L, end))
++            }
++        }
++        onDispose {
++            MusicVideoEngine.attach(null)
++            RemoteControl.skip = null
++        }
+     }
+     // A resume in a party is performed on the instant the server schedules, not
+     // when it was pressed, and nothing about the player moves in between — so
+@@ -1304,15 +1368,15 @@ private fun BitChordApp(
          }
      }
  
@@ -303,7 +322,7 @@ index cf1df44..e404644 100644
      val currentListState = when (selectedTab) {
          TAB_HOME -> homeListState
          TAB_EXPLORE -> if (selectedMoodGenre == null) exploreListState else moodGenreListState
-@@ -1726,6 +1780,27 @@ private fun BitChordApp(
+@@ -1726,6 +1790,27 @@ private fun BitChordApp(
          }
      }
  
@@ -331,7 +350,7 @@ index cf1df44..e404644 100644
      /**
       * A song picked on its own — off a home card or a search hit — starts a
       * station rather than queueing the list it was shown in. Searching
-@@ -1893,58 +1968,6 @@ private fun BitChordApp(
+@@ -1893,58 +1978,6 @@ private fun BitChordApp(
              title,
          )
      }
@@ -390,7 +409,7 @@ index cf1df44..e404644 100644
      val addToQueue: (Song) -> Unit = { song ->
          scope.launch {
              if (refusedByHost()) return@launch
-@@ -1959,8 +1982,16 @@ private fun BitChordApp(
+@@ -1959,8 +1992,16 @@ private fun BitChordApp(
                      }
                  }
                  val current = it.currentMediaItem?.toSong()
@@ -409,7 +428,7 @@ index cf1df44..e404644 100644
                  val at = QueueCoordinator.findUserQueueInsertionIndex(
                      timeline = timeline,
                      currentIndex = it.currentMediaItemIndex,
-@@ -1989,8 +2020,16 @@ private fun BitChordApp(
+@@ -1989,8 +2030,16 @@ private fun BitChordApp(
                      }
                  }
                  val current = it.currentMediaItem?.toSong()
@@ -428,7 +447,7 @@ index cf1df44..e404644 100644
                  val at = QueueCoordinator.findUserQueueInsertionIndex(
                      timeline = timeline,
                      currentIndex = it.currentMediaItemIndex,
-@@ -2096,7 +2135,7 @@ private fun BitChordApp(
+@@ -2096,7 +2145,7 @@ private fun BitChordApp(
                      // never gets round to it.
                      play(songs, 0)
                  } else {
@@ -437,7 +456,7 @@ index cf1df44..e404644 100644
                          val upcoming = (c.mediaItemCount - (c.currentMediaItemIndex + 1)).coerceAtLeast(0)
                          val slotsLeft = (25 - upcoming).coerceAtLeast(0)
                          if (slotsLeft <= 0) {
-@@ -2107,8 +2146,16 @@ private fun BitChordApp(
+@@ -2107,8 +2156,16 @@ private fun BitChordApp(
                      } else {
                          songs
                      }
@@ -456,7 +475,7 @@ index cf1df44..e404644 100644
                      val at = QueueCoordinator.findUserQueueInsertionIndex(
                          timeline = timeline,
                          currentIndex = c.currentMediaItemIndex,
-@@ -2239,7 +2286,7 @@ private fun BitChordApp(
+@@ -2239,7 +2296,7 @@ private fun BitChordApp(
      val onBrowseLongPress: (ShelfItem) -> Unit = { item ->
          val id = item.browseId
          val type = id?.let { viewModel.browseTypeOf(it) }
@@ -465,7 +484,7 @@ index cf1df44..e404644 100644
              openBrowseMenu(
                  BrowseTarget(
                      browseId = id,
-@@ -2793,7 +2840,7 @@ private fun BitChordApp(
+@@ -2793,7 +2850,7 @@ private fun BitChordApp(
                      // a transition would otherwise be scaled by the
                      // previous song's length.
                      val duration = player.duration
@@ -474,7 +493,7 @@ index cf1df44..e404644 100644
                          player.seekTo(
                              (fraction * duration).toLong()
                                  .coerceIn(0L, (duration - SEEK_END_GUARD_MS).coerceAtLeast(0L)),
-@@ -3106,6 +3153,16 @@ private fun BitChordApp(
+@@ -3106,6 +3163,16 @@ private fun BitChordApp(
          // drawn over a page, then the alerts drawn over everything. Each sheet
          // and dialog further down registers its own handler as it opens, and
          // so outranks all of these while it is up.
@@ -491,7 +510,7 @@ index cf1df44..e404644 100644
          BackHandler(enabled = canGoBack, onBack = goBack)
          // Replay's stories and its share sheet are drawn over everything, and
          // unwind in the order they were opened. Only while there is a summary
-@@ -3140,6 +3197,7 @@ private fun BitChordApp(
+@@ -3140,6 +3207,7 @@ private fun BitChordApp(
              Row(
                  Modifier
                      .fillMaxSize()
@@ -499,7 +518,7 @@ index cf1df44..e404644 100644
                      .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
              ) {
                  Box(Modifier.weight(1f).fillMaxHeight()) {
-@@ -3188,6 +3246,7 @@ private fun BitChordApp(
+@@ -3188,6 +3256,7 @@ private fun BitChordApp(
                              }
                          },
                          modifier = Modifier
@@ -507,7 +526,7 @@ index cf1df44..e404644 100644
                              .hazeSource(hazeState)
                              .then(
                                  if (glassActive) {
-@@ -3254,6 +3313,7 @@ private fun BitChordApp(
+@@ -3254,6 +3323,7 @@ private fun BitChordApp(
                                      },
                                      onSongSwipe = onSongSwipe,
                                      onRetry = viewModel::loadHistory,
@@ -515,7 +534,7 @@ index cf1df44..e404644 100644
                                      contentPadding = listPadding,
                                  )
                              } else if (pageRoute is AppRoute.LibraryShowAll) {
-@@ -3345,7 +3405,9 @@ private fun BitChordApp(
+@@ -3345,7 +3415,9 @@ private fun BitChordApp(
                                          viewModel.loadChannels()
                                          showAccountSelector = true
                                      },
@@ -526,7 +545,7 @@ index cf1df44..e404644 100644
                                      onOpenListenBrainzLogin = { showListenBrainzLogin = true },
                                      onOpenLastfmLogin = { showLastfmLogin = true },
                                      onOpenResonanceLogin = { showResonanceLogin = true },
-@@ -3372,6 +3434,29 @@ private fun BitChordApp(
+@@ -3372,6 +3444,29 @@ private fun BitChordApp(
                                  WearOsScreen(contentPadding = listPadding)
                              } else if (pageRoute == AppRoute.Connect) {
                                  com.music.bitchord.ui.screens.ConnectScreen(contentPadding = listPadding)
@@ -556,7 +575,7 @@ index cf1df44..e404644 100644
                              } else if (pageRoute == AppRoute.DriveBackup) {
                                  DriveBackupScreen(
                                      contentPadding = listPadding,
-@@ -3406,7 +3491,10 @@ private fun BitChordApp(
+@@ -3406,7 +3501,10 @@ private fun BitChordApp(
                                  EqualizerScreen(
                                      contentPadding = listPadding,
                                      onOpenPresets = { navigator.push(AppRoute.EqualizerPresets) },
@@ -567,7 +586,7 @@ index cf1df44..e404644 100644
                              } else if (pageRoute == AppRoute.EqualizerPresets) {
                                  EqualizerPresetPage(
                                      onChosen = { navigator.pop() },
-@@ -3433,16 +3521,21 @@ private fun BitChordApp(
+@@ -3433,16 +3531,21 @@ private fun BitChordApp(
                                          navigator.clear()
                                          webSession = WebSessionMode.SIGN_IN
                                      },
@@ -591,7 +610,7 @@ index cf1df44..e404644 100644
                                      onTranslationLanguage = { showTranslationLanguage = true },
                                      onSources = { navigator.push(AppRoute.Sources) },
                                      onListenTogether = { navigator.push(AppRoute.ListenTogether) },
-@@ -3600,6 +3693,7 @@ private fun BitChordApp(
+@@ -3600,6 +3703,7 @@ private fun BitChordApp(
                                      // Album/playlist playback hands the page snapshot to
                                      // the service, which then owns continuation loading.
                                      onSongClick = ::playDetailSongs,
@@ -599,7 +618,7 @@ index cf1df44..e404644 100644
                                      onSongLongPress = { openSongMenu(withAlbum(it)) },
                                      onSongSwipe = { onSongSwipe(withAlbum(it)) },
                                      onPlay = { songs ->
-@@ -3670,6 +3764,35 @@ private fun BitChordApp(
+@@ -3670,6 +3774,35 @@ private fun BitChordApp(
                                      },
                                      songSort = songSort,
                                      folder = folder,
@@ -635,7 +654,7 @@ index cf1df44..e404644 100644
                                      contentPadding = listPadding,
                                      reorder = if (reordering != null) {
                                          { palette ->
-@@ -3758,7 +3881,7 @@ private fun BitChordApp(
+@@ -3758,7 +3891,7 @@ private fun BitChordApp(
                                      artworkMotion = artworkMotion,
                                      replayYear = replayYearBadge,
                                      homeLayout = homeLayout,
@@ -644,7 +663,7 @@ index cf1df44..e404644 100644
                                      onTopPickLongPress = { pick ->
                                          pick.browseId?.let { browseId ->
                                              onShelfLongPress(
-@@ -3773,49 +3896,56 @@ private fun BitChordApp(
+@@ -3773,49 +3906,56 @@ private fun BitChordApp(
                                          }
                                      },
                                  )
@@ -742,7 +761,7 @@ index cf1df44..e404644 100644
                                  TAB_SEARCH -> SearchScreen(
                                      query = query,
                                      onQueryChange = viewModel::onQueryChange,
-@@ -3826,6 +3956,7 @@ private fun BitChordApp(
+@@ -3826,6 +3966,7 @@ private fun BitChordApp(
                                      results = results,
                                      loadingMore = searchLoadingMore,
                                      onLoadMore = viewModel::loadMoreSearchResults,
@@ -750,7 +769,7 @@ index cf1df44..e404644 100644
                                      listState = searchListState,
                                      scrollResetTrigger = searchScrollReset,
                                      focusRequested = searchFocusRequested,
-@@ -3891,22 +4022,20 @@ private fun BitChordApp(
+@@ -3891,22 +4032,20 @@ private fun BitChordApp(
                                      onBrowseLongPress = { item ->
                                          // A search row does say what it is, so its own type is
                                          // better than what the browse id can be read to mean.
@@ -784,7 +803,7 @@ index cf1df44..e404644 100644
                                      onSubmit = viewModel::submitSearch,
                                      // Suggestions land in search history via searchFor → recordSearch.
                                      // History items (onHistoryClick) navigate/play without re-logging.
-@@ -3940,6 +4069,7 @@ private fun BitChordApp(
+@@ -3940,6 +4079,7 @@ private fun BitChordApp(
                                      },
                                      onHistoryRemove = viewModel::removeSearch,
                                      onHistoryClear = viewModel::clearSearchHistory,
@@ -792,7 +811,7 @@ index cf1df44..e404644 100644
                                      onTypeaheadLongPress = openSongMenu,
                                      contentPadding = listPadding,
                                      // Snug under the bar rather than a page's breathing
-@@ -4027,6 +4157,7 @@ private fun BitChordApp(
+@@ -4027,6 +4167,7 @@ private fun BitChordApp(
                                  else -> LibraryScreen(
                                      signedIn = signedIn,
                                      state = libraryState,
@@ -800,7 +819,7 @@ index cf1df44..e404644 100644
                                      listState = libraryListState,
                                      onShelfItemClick = onLibraryItemClick,
                                      // Every shelf here has a menu behind it now — the account's
-@@ -4036,6 +4167,7 @@ private fun BitChordApp(
+@@ -4036,6 +4177,7 @@ private fun BitChordApp(
                                      onShelfItemLongPress = onBrowseLongPress,
                                      onNewPlaylist = { creatingPlaylist = true },
                                      onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
@@ -808,7 +827,7 @@ index cf1df44..e404644 100644
                                      onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
                                      replay = {
                                          LibraryReplayEntry(
-@@ -4063,17 +4195,18 @@ private fun BitChordApp(
+@@ -4063,17 +4205,18 @@ private fun BitChordApp(
                          // A pushed page keeps its saved state — a scroll position,
                          // a search typed into Settings — for as long as it is on
                          // the stack, so coming back to it finds it as it was left.
@@ -830,7 +849,7 @@ index cf1df44..e404644 100644
                                  pageStates.SaveableStateProvider(key, pageContent)
                              }
                          }
-@@ -4158,13 +4291,20 @@ private fun BitChordApp(
+@@ -4158,13 +4301,20 @@ private fun BitChordApp(
                              AppRoute.ListenTogether -> stringResource(R.string.listen_together)
                              AppRoute.WearOs -> stringResource(R.string.wear_os_page_title)
                              AppRoute.Connect -> stringResource(R.string.connect_to_pc)
@@ -852,7 +871,7 @@ index cf1df44..e404644 100644
                              AppRoute.Replay -> stringResource(R.string.replay)
                              null -> when {
                                  detail != null && detailActiveShelf != null -> detailActiveShelf?.title.orEmpty()
-@@ -4203,7 +4343,7 @@ private fun BitChordApp(
+@@ -4203,7 +4353,7 @@ private fun BitChordApp(
                              route != null || detail != null || selectedMoodGenre != null -> goBack
                              else -> null
                          },
@@ -861,7 +880,7 @@ index cf1df44..e404644 100644
                          // Only on the Search tab itself, not on anything pushed over it.
                          accessory = if (
                              selectedTab == TAB_SEARCH && route == null && detail == null && selectedMoodGenre == null
-@@ -4216,7 +4356,7 @@ private fun BitChordApp(
+@@ -4216,7 +4366,7 @@ private fun BitChordApp(
                                  LaunchedEffect(searchFocusRequested) {
                                      if (searchFocusRequested) {
                                          searchFieldFocus.requestFocus()
@@ -870,7 +889,7 @@ index cf1df44..e404644 100644
                                          searchFocusRequested = false
                                      }
                                  }
-@@ -4440,7 +4580,7 @@ private fun BitChordApp(
+@@ -4440,7 +4590,7 @@ private fun BitChordApp(
                                  // Left of the account photo, on an artist page: iOS's
                                  // share glyph, sending the artist's channel link — the
                                  // one YouTube Music itself shares for an artist.
@@ -879,7 +898,7 @@ index cf1df44..e404644 100644
                                      detailActiveShelf == null && detail.browseId.startsWith("UC")
                                  ) {
                                      IconButton(
-@@ -4539,6 +4679,7 @@ private fun BitChordApp(
+@@ -4539,6 +4689,7 @@ private fun BitChordApp(
                      val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
                      if (glassActive) Column(
                          modifier = Modifier
@@ -887,7 +906,7 @@ index cf1df44..e404644 100644
                              .align(Alignment.BottomCenter)
                              .widthIn(max = FLOATING_BAR_MAX_WIDTH)
                              .fillMaxWidth()
-@@ -4578,6 +4719,7 @@ private fun BitChordApp(
+@@ -4578,6 +4729,7 @@ private fun BitChordApp(
                          )
                      } else Column(
                          modifier = Modifier
@@ -895,7 +914,7 @@ index cf1df44..e404644 100644
                              .align(Alignment.BottomCenter)
                              // Capped and centred rather than run to the page's edges
                              // — see [FLOATING_BAR_MAX_WIDTH]. It sits on the Column
-@@ -4612,7 +4754,7 @@ private fun BitChordApp(
+@@ -4612,7 +4764,7 @@ private fun BitChordApp(
                                  onBlockedControl = showHostOnlyNotice,
                                  dock = activeDock,
                                  pull = playerSheetMotion.takeIf { !reducePlayerMotion },
@@ -904,7 +923,7 @@ index cf1df44..e404644 100644
                                  autoMixArtwork = miniArtwork,
                              )
                              Spacer(Modifier.height(8.dp))
-@@ -4631,6 +4773,7 @@ private fun BitChordApp(
+@@ -4631,6 +4783,7 @@ private fun BitChordApp(
          }
  
          val playerRaised = showNowPlaying && playerSong != null
@@ -912,7 +931,7 @@ index cf1df44..e404644 100644
  
          // ---- The page's still, for a menu hung over it ----
          // Taken as a ⋮ or ⋯ menu opens over a page, let go once it has played
-@@ -4837,6 +4980,7 @@ private fun BitChordApp(
+@@ -4837,6 +4990,7 @@ private fun BitChordApp(
                  value = song.localUri == null &&
                      withContext(Dispatchers.IO) { AudioCache.holds(song.videoId) }
              }
@@ -920,7 +939,7 @@ index cf1df44..e404644 100644
              SongActionsMenu(
                  song = song,
                  fromQueue = fromQueue,
-@@ -4844,6 +4988,16 @@ private fun BitChordApp(
+@@ -4844,6 +4998,16 @@ private fun BitChordApp(
                  likeStatus = likeStatusOf(song),
                  onPlayNext = { playNext(song); songActions = null },
                  onAddToQueue = { addToQueue(song); songActions = null },
@@ -937,7 +956,7 @@ index cf1df44..e404644 100644
                  onStartRadio = { startRadio(song); songActions = null },
                  // Stays open: the row it replaces itself with is the
                  // progress, and closing the sheet would hide the only
-@@ -4899,7 +5053,7 @@ private fun BitChordApp(
+@@ -4899,7 +5063,7 @@ private fun BitChordApp(
                  onRemoveFromPlaylist = editable?.let {
                      {
                          songActions = null
@@ -946,7 +965,7 @@ index cf1df44..e404644 100644
                      }
                  } ?: detail?.browseId
                      ?.takeIf { !fromPlayer && song.localUri != null && OfflinePlaylists.isOfflinePlaylist(it) }
-@@ -4968,7 +5122,8 @@ private fun BitChordApp(
+@@ -4968,7 +5132,8 @@ private fun BitChordApp(
                  // match sounds like a wrong match whether or not anything
                  // announced itself. See [Song.hasYouTubeOriginal].
                  onRollbackToOriginal = if (fromPlayer &&
@@ -956,7 +975,7 @@ index cf1df44..e404644 100644
                      // Nothing to revert *from*: the listener is hearing a
                      // file they saved, not a stream anything chose.
                      song.localUri == null &&
-@@ -5024,8 +5179,18 @@ private fun BitChordApp(
+@@ -5024,8 +5189,18 @@ private fun BitChordApp(
                  // this row to build a link from — SongActionsMenu already
                  // drops it for a local file via `isOffline`, this catches
                  // the rest.
@@ -977,7 +996,7 @@ index cf1df44..e404644 100644
                      {
                          songActions = null
                          scope.launch {
-@@ -5538,23 +5703,7 @@ private fun BitChordApp(
+@@ -5538,23 +5713,7 @@ private fun BitChordApp(
                  hazeState = hazeState,
                  signedIn = signedIn,
                  onImported = { title, privacy, songs ->
@@ -1002,7 +1021,7 @@ index cf1df44..e404644 100644
                  },
                  onDismiss = { showSpotifyImportDialog = false },
              )
-@@ -5700,7 +5849,7 @@ private fun BitChordApp(
+@@ -5700,7 +5859,7 @@ private fun BitChordApp(
                  // channel link, not a release, and nobody asked for it)
                  // and off anything with no real browse id behind it.
                  onShare = target.browseId
@@ -1011,7 +1030,7 @@ index cf1df44..e404644 100644
                      ?.let { id ->
                          {
                              val url = if (target.type == BrowseType.PLAYLIST) {
-@@ -5716,6 +5865,11 @@ private fun BitChordApp(
+@@ -5716,6 +5875,11 @@ private fun BitChordApp(
                              browseActions = null
                          }
                      },
@@ -1023,7 +1042,7 @@ index cf1df44..e404644 100644
                  isPinned = pinnableId != null && pinnableId in pinnedPlaylists,
                  onTogglePin = pinnableId?.let { id ->
                      {
-@@ -5882,6 +6036,13 @@ private fun BitChordApp(
+@@ -5882,6 +6046,13 @@ private fun BitChordApp(
  
          // ---- Google sign-in (full screen WebView) ----
          webSession?.let { mode ->
@@ -1037,7 +1056,7 @@ index cf1df44..e404644 100644
              BackHandler { webSession = null }
              // Raised by "Use this channel", read by the browser as "take the
              // session from the page as it now stands". A counter rather than a
-@@ -5987,16 +6148,6 @@ private fun BitChordApp(
+@@ -5987,16 +6158,6 @@ private fun BitChordApp(
              )
          }
  
@@ -1054,7 +1073,7 @@ index cf1df44..e404644 100644
          if (songSortMenuOpen) {
              BackHandler { songSortMenuOpen = false }
              FrostedSortMenu(
-@@ -6066,8 +6217,10 @@ private fun BitChordApp(
+@@ -6066,8 +6227,10 @@ private fun BitChordApp(
                      webSession = WebSessionMode.SIGN_IN
                  },
                  onRemoveAccount = { selected ->
@@ -1066,7 +1085,7 @@ index cf1df44..e404644 100644
                  },
                  onOpenSettings = {
                      showAccountSelector = false
-@@ -6352,8 +6505,10 @@ private fun BitChordApp(
+@@ -6352,8 +6515,10 @@ private fun BitChordApp(
                  onDismiss = { editingSource = null },
                  onSaved = { editingSource = null },
                  onDelete = {
@@ -1078,7 +1097,7 @@ index cf1df44..e404644 100644
                  },
                  scope = scope,
              )
-@@ -6387,7 +6542,7 @@ private fun BitChordApp(
+@@ -6387,7 +6552,7 @@ private fun BitChordApp(
                      // Off the stored config, not the one this list opened with:
                      // a probe may have refreshed it since.
                      SourceRegistry.config(config.id)?.let {
@@ -1087,7 +1106,7 @@ index cf1df44..e404644 100644
                      }
                      choosingSourceQuality = null
                  },
-@@ -6410,6 +6565,8 @@ private fun BitChordApp(
+@@ -6410,6 +6575,8 @@ private fun BitChordApp(
              )
          }
  
@@ -1096,7 +1115,7 @@ index cf1df44..e404644 100644
          if (confirmJioSaavn) {
              ConfirmationAlert(
                  hazeState = hazeState,
-@@ -6649,7 +6806,8 @@ private fun FrostedMenuPanel(
+@@ -6649,7 +6816,8 @@ private fun FrostedMenuPanel(
                          )
                      },
                  )
@@ -1106,7 +1125,7 @@ index cf1df44..e404644 100644
          ) {
              Column(Modifier.padding(vertical = 8.dp), content = content)
          }
-@@ -7017,13 +7175,6 @@ private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
+@@ -7017,13 +7185,6 @@ private fun LastfmSignInHost(hazeState: HazeState, onClose: () -> Unit) {
      )
  }
  
@@ -1120,7 +1139,7 @@ index cf1df44..e404644 100644
  /**
   * The stream ceiling addon rows in search are dimmed against. Collected rather
   * than read once, so they re-dim the moment the quality setting, the connection
-@@ -7037,76 +7188,3 @@ private fun collectAddonCeiling() = AppSettings.ceilingFor(
+@@ -7037,76 +7198,3 @@ private fun collectAddonCeiling() = AppSettings.ceilingFor(
      metered = AppSettings.meteredConnection.collectAsStateWithLifecycle().value,
      override = AppSettings.streamCeilingOverride.collectAsStateWithLifecycle().value,
  )
@@ -9335,7 +9354,7 @@ index 6644d74..9dd85e8 100644
      val currentUri = localConfiguration?.uri ?: return null
      if (currentUri.authority != "source") return null
 diff --git a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
-index d052ae3..eb4e785 100644
+index d052ae3..a557586 100644
 --- a/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt
 @@ -15,6 +15,7 @@ import android.widget.Toast
@@ -10653,7 +10672,7 @@ index d052ae3..eb4e785 100644
  
          /**
           * How far past the listener an upgrade has to be buffered before it is
-@@ -12511,6 +13054,37 @@ class PlaybackService : MediaLibraryService() {
+@@ -12511,6 +13054,38 @@ class PlaybackService : MediaLibraryService() {
  
          const val AUDITION_BUFFER_BYTES = 24 * 1024 * 1024
  
@@ -10671,8 +10690,9 @@ index d052ae3..eb4e785 100644
 +
 +        /** The longest a player just started is given to report a position worth comparing, and how it is told. */
 +        const val OVERLAP_SETTLE_MS = 3_000L
-+        /** Automix waits for this, and a song has an end. */
-+        const val OVERLAP_ALIGN_MS = 12_000L
++
++        /** Automix waits for this, and a song has an end. The music goes on meanwhile. */
++        const val OVERLAP_ALIGN_MS = 20_000L
 +        const val OVERLAP_READING_MS = 200L
 +
 +        /** How much of the two copies is listened to, the longest that may take, and how soon silence says it can't be done. */
@@ -10691,7 +10711,7 @@ index d052ae3..eb4e785 100644
          /**
           * The pause between releasing the audition player and swapping onto
           * what it cached. Same reason as [RECOVERY_DELAY_MS] — Media3 lets go
-@@ -12555,6 +13129,12 @@ class PlaybackService : MediaLibraryService() {
+@@ -12555,6 +13130,12 @@ class PlaybackService : MediaLibraryService() {
           */
          const val RECOVERY_DELAY_MS = 350L
  
@@ -10704,7 +10724,7 @@ index d052ae3..eb4e785 100644
          /** Avoid hammering the radio endpoint while an empty AutoPlay queue heals. */
          const val AUTOPLAY_EMPTY_REFRESH_DELAY_MS = 2_000L
  
-@@ -12675,6 +13255,12 @@ internal fun lyricsSettingChanges(
+@@ -12675,6 +13256,12 @@ internal fun lyricsSettingChanges(
  }.distinctUntilChanged()
  
  /** The session wrapper when present, because it routes pause to the active speaker. */
@@ -10999,10 +11019,10 @@ index 0c2199b..b42aa17 100644
          timeline: List<Song>,
 diff --git a/app/src/main/java/com/music/bitchord/playback/SameSongBlend.kt b/app/src/main/java/com/music/bitchord/playback/SameSongBlend.kt
 new file mode 100644
-index 0000000..574e8d5
+index 0000000..35b3ee0
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/playback/SameSongBlend.kt
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,49 @@
 +package com.music.bitchord.playback
 +
 +import kotlin.math.PI
@@ -11013,8 +11033,9 @@ index 0000000..574e8d5
 +/** The arithmetic of passing one song from a player to another without a gap: see `overlapSameSong`. */
 +internal object SameSongBlend {
 +    /** Starts tried before the two copies are taken to be as close as they will get. */
-+    const val ALIGNMENTS = 6
++    const val ALIGNMENTS = 9
 +    private const val LEVEL_MS = 40L
++    private const val GENTLE_MS = 300L
 +    private const val MAX_LEAD_MS = 3_000L
 +
 +    /** [behind]: how far the new copy trails the one being heard, below zero when it is ahead. */
@@ -11023,9 +11044,19 @@ index 0000000..574e8d5
 +    /** Near enough to be made up by running fast or slow, further than which a new start is quicker. */
 +    fun canNudge(behind: Long): Boolean = abs(behind) <= 700L
 +
-+    /** How much faster, or slower, the new copy has to run to be level, and for how many milliseconds. */
-+    fun nudge(behind: Long): Pair<Float, Long> =
-+        if (behind > 0) 1.25f to behind * 4 else 0.8f to -behind * 5
++    /**
++     * How much faster, or slower, the new copy has to run to be level, and for how many milliseconds.
++     *
++     * The last stretch goes gently. On a busy television the change back comes late, and every
++     * moment too long at a quarter faster undoes the work: one copy went 118, -75, 183 and then
++     * -267 ms apart, and never got level. At a tenth, the same lateness costs less than half.
++     */
++    fun nudge(behind: Long): Pair<Float, Long> = when {
++        behind > GENTLE_MS -> 1.25f to behind * 4
++        behind < -GENTLE_MS -> 0.8f to -behind * 5
++        behind > 0 -> 1.1f to behind * 10
++        else -> 0.9f to -behind * 10
++    }
 +
 +    /** Where to start the new copy next, from where the old one is; below zero to hold it back. */
 +    fun nextLead(lead: Long, behind: Long): Long = (lead + behind).coerceIn(-MAX_LEAD_MS, MAX_LEAD_MS)
@@ -11384,6 +11415,21 @@ index 952b99d..1786d36 100644
              dspChain.process(audioBlock)
  
              // Encode processed samples to target PCM output buffer (Float32 or PCM16)
+diff --git a/app/src/main/java/com/music/bitchord/playback/karaoke/KaraokeMasks.kt b/app/src/main/java/com/music/bitchord/playback/karaoke/KaraokeMasks.kt
+index 4ba4052..b6333e0 100644
+--- a/app/src/main/java/com/music/bitchord/playback/karaoke/KaraokeMasks.kt
++++ b/app/src/main/java/com/music/bitchord/playback/karaoke/KaraokeMasks.kt
+@@ -111,10 +111,8 @@ class KaraokeMasks(context: Context) {
+             // A whole copy that won't decode here: past its end, unless it's the first window.
+             ?: return if (!copy.complete) Result.NotYet else if (index > 0) Result.PastEnd else Result.Failed
+         val (pcm, realStart) = decoded
+-        val decodedAt = System.currentTimeMillis() // TEMP-TIMING
+         val left = MelSpectrogram.resample(pcm.left, pcm.sampleRate, TrackMasks.MODEL_RATE) ?: return Result.Failed
+         val right = MelSpectrogram.resample(pcm.right, pcm.sampleRate, TrackMasks.MODEL_RATE) ?: return Result.Failed
+-        Log.i(TAG, "TEMP-TIMING decode ${decodedAt - began} ms, resample ${System.currentTimeMillis() - decodedAt} ms at ${pcm.sampleRate}")
+         val wanted = ((minOf(end, item.durationSeconds.takeIf { it > 0 } ?: end) - realStart) *
+             TrackMasks.MODEL_RATE).toInt()
+         // Short of what was asked for with more still to download: the rest isn't on disk yet.
 diff --git a/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt b/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt
 index d031602..d0f0d9e 100644
 --- a/app/src/main/java/com/music/bitchord/playback/smart/AudioDecoder.kt
@@ -12028,17 +12074,36 @@ index 930efaa..20f25ab 100644
              // Room under the last row to match the space between rows, so the
              // list doesn't stop short against the card's edge.
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/AppLanguageDialog.kt b/app/src/main/java/com/music/bitchord/ui/components/AppLanguageDialog.kt
-index 52a4cea..6726b3e 100644
+index 52a4cea..11e11b2 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/AppLanguageDialog.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/components/AppLanguageDialog.kt
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,7 @@
  package com.music.bitchord.ui.components
  
 +import com.music.bitchord.ui.remote.remoteLayer
++import com.music.bitchord.ui.remote.remoteSafe
  import androidx.appcompat.app.AppCompatDelegate
  import androidx.compose.foundation.background
  import androidx.compose.foundation.clickable
-@@ -162,7 +163,8 @@ fun AppLanguageDialog(
+@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.lazy.LazyColumn
+ import androidx.compose.foundation.lazy.items
++import androidx.compose.foundation.lazy.rememberLazyListState
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.Check
+@@ -92,6 +95,9 @@ fun languageDisplayNameRes(languageTag: String): Int {
+ /** How much of the screen the list may take before it scrolls inside the card. */
+ private val LANGUAGE_LIST_MAX_HEIGHT = 340.dp
+ 
++/** How many languages show above the one in use when the list opens. */
++private const val LANGUAGES_ABOVE = 2
++
+ /** Taps on the title that open the hidden tester-code field. */
+ private const val TESTER_TAPS = 10
+ 
+@@ -162,7 +168,8 @@ fun AppLanguageDialog(
                      indication = null,
                      interactionSource = remember { MutableInteractionSource() },
                      onClick = {},
@@ -12048,6 +12113,28 @@ index 52a4cea..6726b3e 100644
          ) {
              Column(
                  modifier = Modifier
+@@ -204,7 +211,12 @@ fun AppLanguageDialog(
+             // [TranslationLanguageDialog] — sixteen rows is short enough not
+             // to need that dialog's filter field, but still taller than the
+             // card should get to stay centred on a phone.
+-            LazyColumn(modifier = Modifier.heightIn(max = LANGUAGE_LIST_MAX_HEIGHT)) {
++            val chosen = SUPPORTED_LANGUAGES.indexOfFirst {
++                com.music.bitchord.data.LocaleTags.normalizeAppTag(it.tag) == currentLanguage
++            }
++            // Opened at the language in use, which a remote starts on.
++            val list = rememberLazyListState((chosen - LANGUAGES_ABOVE).coerceAtLeast(0))
++            LazyColumn(modifier = Modifier.heightIn(max = LANGUAGE_LIST_MAX_HEIGHT), state = list) {
+                 items(SUPPORTED_LANGUAGES, key = { it.tag }) { language ->
+                     AlertRule()
+                     LanguageRow(
+@@ -230,6 +242,7 @@ private fun LanguageRow(language: AppLanguage, selected: Boolean, onClick: () ->
+     Row(
+         modifier = Modifier
+             .fillMaxWidth()
++            .then(if (selected) Modifier.remoteSafe() else Modifier)
+             .heightIn(min = ACTION_HEIGHT)
+             .background(
+                 if (pressed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f) else Color.Transparent,
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/AskFirst.kt b/app/src/main/java/com/music/bitchord/ui/components/AskFirst.kt
 new file mode 100644
 index 0000000..ba60c8e
@@ -13572,9 +13659,25 @@ index 314961c..22f6ecd 100644
 +    var modest = false
  }
 diff --git a/app/src/main/java/com/music/bitchord/ui/player/MusicVideoPlayer.kt b/app/src/main/java/com/music/bitchord/ui/player/MusicVideoPlayer.kt
-index c473a07..7aed1e3 100644
+index c473a07..d0ea47b 100644
 --- a/app/src/main/java/com/music/bitchord/ui/player/MusicVideoPlayer.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/player/MusicVideoPlayer.kt
+@@ -1,6 +1,7 @@
+ package com.music.bitchord.ui.player
+ 
+ import android.content.Context
++import android.os.SystemClock
+ import android.view.TextureView
+ import android.view.ViewGroup
+ import androidx.compose.animation.core.animateFloatAsState
+@@ -28,7 +29,6 @@ import androidx.media3.common.PlaybackParameters
+ import androidx.media3.common.Player
+ import androidx.media3.common.VideoSize
+ import androidx.media3.common.util.UnstableApi
+-import androidx.media3.datasource.HttpDataSource
+ import androidx.media3.datasource.okhttp.OkHttpDataSource
+ import androidx.media3.exoplayer.ExoPlayer
+ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 @@ -40,6 +40,7 @@ import com.music.bitchord.data.innertube.StreamResolver
  import com.music.bitchord.data.model.Song
  import com.music.bitchord.data.settings.AppSettings
@@ -13583,7 +13686,61 @@ index c473a07..7aed1e3 100644
  import com.music.bitchord.playback.MusicOnlyPlayback
  import com.music.bitchord.playback.toSong
  import com.music.bitchord.ui.rememberIsForeground
-@@ -313,6 +314,8 @@ object MusicVideoEngine {
+@@ -136,6 +137,12 @@ object MusicVideoEngine {
+     /** Clients whose picture googlevideo refused mid-playback, by video. */
+     private val refused = HashMap<String, MutableSet<String>>()
+ 
++    /** Those same clients for every other video, for a while. */
++    private val resting = PictureRefusals.Resting(SystemClock::elapsedRealtime)
++
++    /** Videos whose decoder was lost once: another app, or the screen saver, may have taken it. */
++    private val decoderLost = HashSet<String>()
++
+     /** The client that minted the loaded picture, for [refused]. */
+     private var loadedProfile: String? = null
+ 
+@@ -147,6 +154,7 @@ object MusicVideoEngine {
+                 noPicture.clear()
+                 streams.clear()
+                 refused.clear()
++                resting.clear()
+                 refresh()
+             }
+         }
+@@ -197,6 +205,8 @@ object MusicVideoEngine {
+         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = refresh()
+         override fun onIsPlayingChanged(isPlaying: Boolean) {
+             _playing.value = isPlaying
++            // A picture lost while paused is asked for again with the music.
++            if (isPlaying && loadedId == null) refresh()
+             sync()
+         }
+         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) = sync()
+@@ -240,7 +250,8 @@ object MusicVideoEngine {
+             // googlevideo turned this client's URL away: the next client in
+             // InnerTubeX's catalog gets a turn, as the audio's probe does.
+             val profile = loadedProfile
+-            if (profile != null && isRefusal(error)) {
++            if (profile != null && PictureRefusals.isRefusal(error)) {
++                resting.rest(profile)
+                 val skip = refused.getOrPut(id) { HashSet() }
+                 if (skip.add(profile) && skip.size <= MAX_REFUSED_CLIENTS) {
+                     TrackLog.w(TAG, "video: $profile refused; asking the next client", about = id)
+@@ -255,6 +266,13 @@ object MusicVideoEngine {
+                 load(id)
+                 return
+             }
++            // Not the video's fault the first time: a television's screen saver
++            // takes the decoder away from a paused one.
++            if (error.errorCode in DECODER_ERRORS && decoderLost.add(id)) {
++                unload()
++                if (controller?.isPlaying == true) refresh()
++                return
++            }
+             noPicture += id
+             unload()
+         }
+@@ -313,6 +331,8 @@ object MusicVideoEngine {
      }
  
      private fun ensurePlayer(context: Context): ExoPlayer = player ?: ExoPlayer.Builder(context)
@@ -13592,7 +13749,52 @@ index c473a07..7aed1e3 100644
          .build()
          .apply {
              volume = 0f
-@@ -557,7 +560,7 @@ object MusicVideoEngine {
+@@ -378,11 +398,20 @@ object MusicVideoEngine {
+         return if (videoId in stepDown) minOf(held, AUTO_HEIGHT) else held
+     }
+ 
+-    /** A refusal from googlevideo itself, as opposed to a decoder or network failure. */
+-    private fun isRefusal(error: PlaybackException): Boolean =
+-        generateSequence<Throwable>(error) { it.cause }
+-            .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
+-            .any { it.responseCode in REFUSAL_CODES }
++    /** [videoId]'s picture, from the clients refused lately only when no other has it. */
++    private suspend fun resolve(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
++        val refusedHere = refused[videoId].orEmpty()
++        val left = resting.profiles() - refusedHere
++        if (left.isEmpty()) return resolve(videoId, cap, refusedHere)
++        return try {
++            resolve(videoId, cap, refusedHere + left)
++        } catch (e: StreamResolveException) {
++            if (e.reason !in NEWPIPE_REASONS) throw e
++            TrackLog.d(TAG, "video: nothing without $left; asking them again", about = videoId)
++            resting.clear()
++            resolve(videoId, cap, refusedHere)
++        }
++    }
+ 
+     /**
+      * [videoId]'s picture, asked plainly and then — when that found nothing —
+@@ -390,8 +419,11 @@ object MusicVideoEngine {
+      * [InnerTubeXResolver.extractVideo]. A video that needed it is asked that
+      * way from the start next time.
+      */
+-    private suspend fun resolve(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
+-        val refusedHere = refused[videoId].orEmpty()
++    private suspend fun resolve(
++        videoId: String,
++        cap: Int,
++        refusedHere: Set<String>,
++    ): InnerTubeXResolver.VideoStream? {
+         return try {
+             withVisionOsFallback(videoId, cap, refusedHere - StreamResolver.NEWPIPE_VIDEO_PROFILE)
+         } catch (e: StreamResolveException) {
+@@ -553,11 +585,12 @@ object MusicVideoEngine {
+             val upstream = OkHttpDataSource.Factory(Http.client)
+                 .setDefaultRequestProperties(stream.headers)
+             val source = ProgressiveMediaSource.Factory(ChunkedDataSource.Factory(upstream, CHUNK_BYTES))
++                .setLoadErrorHandlingPolicy(PictureRefusals.Policy())
+                 .createMediaSource(MediaItem.fromUri(stream.url))
              if (stream.aspect > 0f) _aspect.value = stream.aspect
              _quality.value = _quality.value.copy(heights = stream.heights, activeHeight = stream.height)
              loadedProfile = stream.profileId
@@ -13601,7 +13803,7 @@ index c473a07..7aed1e3 100644
              exo.setMediaSource(source, start + seekLeadMs)
              exo.playWhenReady = controller?.isPlaying == true
              exo.prepare()
-@@ -603,13 +606,17 @@ object MusicVideoEngine {
+@@ -603,13 +636,17 @@ object MusicVideoEngine {
          }
      }
  
@@ -13620,6 +13822,86 @@ index c473a07..7aed1e3 100644
          val now = System.currentTimeMillis()
          if (!audio.isPlaying) {
              exo.playWhenReady = false
+@@ -650,8 +687,8 @@ object MusicVideoEngine {
+     private const val METERED_HEIGHT = 480
+     private const val KEY_QUALITY = "quality"
+ 
+-    /** The same as the audio's: googlevideo's ways of refusing a URL. */
+-    private val REFUSAL_CODES = setOf(403, 404, 410)
++    private val DECODER_ERRORS =
++        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FAILED
+ 
+     /** How many refused clients a picture is worth before it's given up — the audio's three. */
+     private const val MAX_REFUSED_CLIENTS = 3
+diff --git a/app/src/main/java/com/music/bitchord/ui/player/PictureRefusals.kt b/app/src/main/java/com/music/bitchord/ui/player/PictureRefusals.kt
+new file mode 100644
+index 0000000..e1ef003
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/ui/player/PictureRefusals.kt
+@@ -0,0 +1,63 @@
++package com.music.bitchord.ui.player
++
++import androidx.annotation.OptIn
++import androidx.media3.common.C
++import androidx.media3.common.util.UnstableApi
++import androidx.media3.datasource.HttpDataSource
++import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
++import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
++
++/**
++ * What googlevideo turned away when a music video's picture was asked for.
++ *
++ * Measured on a Fire TV on 1 January 2027: three clients in a row were refused,
++ * each link was asked again for up to 24 seconds before the next client got its
++ * turn, and the picture came 65 seconds after the song.
++ */
++internal object PictureRefusals {
++    /** googlevideo's ways of refusing a URL, the same as the audio's. */
++    val CODES = setOf(403, 404, 410)
++
++    /** One more try, soon: a link that is refused twice stays refused. */
++    private const val SECOND_TRY_MS = 400L
++
++    fun isRefusal(error: Throwable?): Boolean =
++        generateSequence(error) { it.cause }
++            .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
++            .any { it.responseCode in CODES }
++
++    /** How long before a refused link is asked again the [count]th time. */
++    fun retryDelayMs(count: Int): Long = if (count <= 1) SECOND_TRY_MS else C.TIME_UNSET
++
++    /** Gives a refused link one more try; anything else keeps Media3's own patience. */
++    @OptIn(UnstableApi::class)
++    class Policy : DefaultLoadErrorHandlingPolicy() {
++        override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
++            if (isRefusal(loadErrorInfo.exception)) retryDelayMs(loadErrorInfo.errorCount)
++            else super.getRetryDelayMsFor(loadErrorInfo)
++    }
++
++    /**
++     * Clients refused for one video's picture, left for last by the next ones:
++     * YouTube turns away a client, not a video, and for a while. The audio
++     * leaves a refused sign-in alone for the same half hour.
++     */
++    class Resting(private val now: () -> Long) {
++        private val until = HashMap<String, Long>()
++
++        fun rest(profile: String) {
++            until[profile] = now() + REST_MS
++        }
++
++        fun profiles(): Set<String> {
++            until.values.removeAll { it <= now() }
++            return until.keys.toSet()
++        }
++
++        fun clear() = until.clear()
++
++        private companion object {
++            const val REST_MS = 30 * 60 * 1000L
++        }
++    }
++}
 diff --git a/app/src/main/java/com/music/bitchord/ui/remote/RemoteBack.kt b/app/src/main/java/com/music/bitchord/ui/remote/RemoteBack.kt
 new file mode 100644
 index 0000000..a99cda4
@@ -20252,6 +20534,46 @@ index 0000000..f85b90d
 +        assertTrue(health.unfit(2, fine))
 +    }
 +}
+diff --git a/app/src/test/java/com/music/bitchord/ui/player/PictureRefusalsTest.kt b/app/src/test/java/com/music/bitchord/ui/player/PictureRefusalsTest.kt
+new file mode 100644
+index 0000000..af3612c
+--- /dev/null
++++ b/app/src/test/java/com/music/bitchord/ui/player/PictureRefusalsTest.kt
+@@ -0,0 +1,34 @@
++package com.music.bitchord.ui.player
++
++import androidx.media3.common.C
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import java.io.IOException
++
++class PictureRefusalsTest {
++    @Test
++    fun `a refused link gets one more try and then makes way`() {
++        assertTrue(PictureRefusals.retryDelayMs(1) in 0L..999L)
++        assertEquals(C.TIME_UNSET, PictureRefusals.retryDelayMs(2))
++    }
++
++    @Test
++    fun `a bad moment of the network is no refusal`() {
++        assertFalse(PictureRefusals.isRefusal(IOException("timeout")))
++        assertFalse(PictureRefusals.isRefusal(null))
++    }
++
++    @Test
++    fun `a refused client rests for half an hour`() {
++        var now = 0L
++        val resting = PictureRefusals.Resting { now }
++        resting.rest("A")
++        now = 29 * 60_000L
++        resting.rest("B")
++        assertEquals(setOf("A", "B"), resting.profiles())
++        now = 31 * 60_000L
++        assertEquals(setOf("B"), resting.profiles())
++    }
++}
 diff --git a/app/src/test/java/com/music/bitchord/ui/screens/SettingsWordsTest.kt b/app/src/test/java/com/music/bitchord/ui/screens/SettingsWordsTest.kt
 new file mode 100644
 index 0000000..ee4816b
@@ -24793,10 +25115,10 @@ index 0000000..63a2896
 +    key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
 new file mode 100644
-index 0000000..d60cf42
+index 0000000..af7eea7
 --- /dev/null
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/remote/RemoteControl.kt
-@@ -0,0 +1,630 @@
+@@ -0,0 +1,633 @@
 +package com.music.bitchord.ui.remote
 +
 +import androidx.compose.foundation.ExperimentalFoundationApi
@@ -24855,6 +25177,9 @@ index 0000000..d60cf42
 + * before the first frame; everywhere else [active] stays false and nothing here does anything.
 + */
 +object RemoteControl {
++    /** Moves the song by so many milliseconds, for the remote's own forward and rewind keys. */
++    var skip: ((Long) -> Unit)? = null
++
 +    var active by mutableStateOf(false)
 +
 +    /** Opens the TV's own sign-in, which the remote can type in, in place of the phone's. */
@@ -26213,7 +26538,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..adf8e26 100644
+index f62b461..adeade1 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,10 +88,10 @@ android {
@@ -26225,8 +26550,8 @@ index f62b461..adf8e26 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20026
-+        versionName = "2.0.26"
++        versionCode = 20027
++        versionName = "2.0.27"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
@@ -26333,10 +26658,10 @@ index 0000000..7455bf1
 +HSPLdev/chrisbanes/haze/**->**(**)**
 diff --git a/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt b/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt
 new file mode 100644
-index 0000000..b796336
+index 0000000..fc2cc22
 --- /dev/null
 +++ b/tv/src/main/java/com/music/bitchord/TvHomeActivity.kt
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,129 @@
 +package com.music.bitchord
 +
 +import android.content.ComponentName
@@ -26363,6 +26688,7 @@ index 0000000..b796336
 +import com.music.bitchord.ui.tv.dialogs.TvAccountDialog
 +import com.music.bitchord.ui.tv.onboarding.TvSetupScreen
 +import com.music.bitchord.ui.tv.remote.FocusRing
++import com.music.bitchord.ui.tv.remote.skipped
 +import com.music.bitchord.ui.tv.remote.timed
 +import com.music.bitchord.ui.tv.theme.BitChordTvTheme
 +
@@ -26408,7 +26734,8 @@ index 0000000..b796336
 +        FocusRing.follow(window.decorView) { !settingUp && !signingIn }
 +    }
 +
-+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = event.timed { super.dispatchKeyEvent(it) }
++    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
++        event.skipped() || event.timed { super.dispatchKeyEvent(it) }
 +
 +    private fun signIn(open: Boolean) {
 +        signingIn = open
@@ -27830,6 +28157,35 @@ index 0000000..69daf43
 +    } finally {
 +        RemoteControl.heldLong = false
 +    }
++}
+diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/remote/SkipKeys.kt b/tv/src/main/java/com/music/bitchord/ui/tv/remote/SkipKeys.kt
+new file mode 100644
+index 0000000..645e61d
+--- /dev/null
++++ b/tv/src/main/java/com/music/bitchord/ui/tv/remote/SkipKeys.kt
+@@ -0,0 +1,23 @@
++package com.music.bitchord.ui.tv.remote
++
++import android.view.KeyEvent
++import com.music.bitchord.ui.remote.RemoteControl
++
++private const val SKIP_MS = 10_000L
++
++/** A held key repeats twenty times a second: one skip every so many. */
++private const val REPEATS_A_SKIP = 6
++
++/**
++ * The remote's forward and rewind keys: ten seconds a press, and on and on while held. True when
++ * the key was one of them, which nothing on screen has a use for.
++ */
++internal fun KeyEvent.skipped(): Boolean {
++    val by = when (keyCode) {
++        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> SKIP_MS
++        KeyEvent.KEYCODE_MEDIA_REWIND -> -SKIP_MS
++        else -> return false
++    }
++    if (action == KeyEvent.ACTION_DOWN && repeatCount % REPEATS_A_SKIP == 0) RemoteControl.skip?.invoke(by)
++    return true
 +}
 diff --git a/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvLibraryScreen.kt b/tv/src/main/java/com/music/bitchord/ui/tv/screens/TvLibraryScreen.kt
 index b91a9da..8c8a94f 100644
@@ -32697,6 +33053,51 @@ index 0000000..e171b22
 +        const val LEFT = KeyEvent.KEYCODE_DPAD_LEFT
 +        const val RIGHT = KeyEvent.KEYCODE_DPAD_RIGHT
 +        const val OK = KeyEvent.KEYCODE_DPAD_CENTER
++    }
++}
+diff --git a/tv/src/test/java/com/music/bitchord/ui/remote/SkipKeysTest.kt b/tv/src/test/java/com/music/bitchord/ui/remote/SkipKeysTest.kt
+new file mode 100644
+index 0000000..14d6b6f
+--- /dev/null
++++ b/tv/src/test/java/com/music/bitchord/ui/remote/SkipKeysTest.kt
+@@ -0,0 +1,39 @@
++package com.music.bitchord.ui.remote
++
++import android.view.KeyEvent
++import com.music.bitchord.ui.tv.remote.skipped
++import org.junit.After
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++
++@RunWith(RobolectricTestRunner::class)
++class SkipKeysTest {
++    private val skips = mutableListOf<Long>()
++
++    @After
++    fun forget() {
++        RemoteControl.skip = null
++    }
++
++    @Test
++    fun `the forward and rewind keys move the song, and nothing else does`() {
++        RemoteControl.skip = { skips += it }
++        for (key in listOf(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND)) {
++            assertTrue(KeyEvent(KeyEvent.ACTION_DOWN, key).skipped())
++            assertTrue(KeyEvent(KeyEvent.ACTION_UP, key).skipped())
++        }
++        assertFalse(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT).skipped())
++        assertEquals(listOf(10_000L, -10_000L), skips)
++    }
++
++    @Test
++    fun `held for a second it skips a few times, not twenty`() {
++        RemoteControl.skip = { skips += it }
++        repeat(20) { KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, it).skipped() }
++        assertEquals(4, skips.size)
 +    }
 +}
 diff --git a/tv/src/test/java/com/music/bitchord/ui/theme/AccentPaletteTest.kt b/tv/src/test/java/com/music/bitchord/ui/theme/AccentPaletteTest.kt

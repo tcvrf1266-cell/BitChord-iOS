@@ -743,7 +743,7 @@ index 36f92a7..1b47009 100644
  
  /** Forgets completed lookups so an explicit retry asks the addons again. */
 diff --git a/app/src/addons/store.ts b/app/src/addons/store.ts
-index ad0d05d..2ce5586 100644
+index ad0d05d..58bce20 100644
 --- a/app/src/addons/store.ts
 +++ b/app/src/addons/store.ts
 @@ -3,6 +3,7 @@ import { config } from '@/config';
@@ -835,7 +835,7 @@ index ad0d05d..2ce5586 100644
    // A removed addon's answers describe a server that's no longer selected.
    for (const old of previous) {
      if (!next.some((s) => s.id === old.id)) {
-@@ -189,6 +227,10 @@ function publish(next: AddonConfig[]): void {
+@@ -189,20 +227,30 @@ function publish(next: AddonConfig[]): void {
  }
  
  export const addonsEditor = {
@@ -845,8 +845,16 @@ index ad0d05d..2ce5586 100644
 +  },
    add(source: AddonConfig) {
      publish([...useAddons.getState().sources, source]);
++    trackLog.i(`Add-on added: ${addonName(source)}`);
    },
-@@ -201,8 +243,11 @@ export const addonsEditor = {
+   update(source: AddonConfig) {
+     publish(useAddons.getState().sources.map((s) => (s.id === source.id ? source : s)));
+   },
+   remove(id: string) {
++    const gone = addonById(id);
+     publish(useAddons.getState().sources.filter((s) => s.id !== id));
++    if (gone) trackLog.i(`Add-on removed: ${addonName(gone)}`);
+   },
    setEnabled(id: string, enabled: boolean) {
      publish(useAddons.getState().sources.map((s) => (s.id === id ? { ...s, enabled } : s)));
    },
@@ -859,7 +867,7 @@ index ad0d05d..2ce5586 100644
    },
    /** Moves [id] one place up (-1) or down (+1): the order they're asked in. */
    move(id: string, by: -1 | 1) {
-@@ -299,16 +344,8 @@ export async function identifyAddon(raw: string, existing?: AddonConfig): Promis
+@@ -299,16 +347,8 @@ export async function identifyAddon(raw: string, existing?: AddonConfig): Promis
   * token and two tokens differing in case are two credentials.
   */
  export function duplicateOf(raw: string, exceptId?: string): AddonConfig | null {

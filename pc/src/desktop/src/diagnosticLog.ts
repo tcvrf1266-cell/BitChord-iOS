@@ -1,4 +1,4 @@
-import { appendFileSync, closeSync, copyFileSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, copyFileSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -56,6 +56,8 @@ export class DiagnosticLog {
   private writing: Promise<void> | null = null;
   private inFlight = '';
   private on = false;
+  /** When the run before this last wrote, or last said it was there. */
+  aliveBefore: Date | null = null;
 
   constructor(
     readonly directory: string,
@@ -74,12 +76,23 @@ export class DiagnosticLog {
   start(header: string): string | null {
     mkdirSync(this.directory, { recursive: true });
     const before = this.lastEntry();
+    if (before) this.aliveBefore = statSync(this.file).mtime;
     appendFileSync(this.file, '');
     this.size = statSync(this.file).size;
     this.on = true;
     this.record('I', 'App', null, header);
     if (before) this.record('I', 'App', null, `previous run's last line: ${before}`);
     return before;
+  }
+
+  /** Marks the file as still in use, without a line in it: a quiet app has nothing to say for hours. */
+  stillHere(): void {
+    try {
+      const at = this.now();
+      if (this.on) utimesSync(this.file, at, at);
+    } catch {
+      // Only the time of a sudden end is lost.
+    }
   }
 
   /** Stops writing and deletes what was written. */

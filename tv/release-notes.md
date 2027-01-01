@@ -1,5 +1,9 @@
 **Novità**
 
+- L'immagine di un video musicale compare prima: se YouTube rifiuta un indirizzo si passa subito al successivo. E torna dopo il salvaschermo.
+- I tasti avanti veloce e indietro del telecomando spostano il brano di dieci secondi, e continuano finché li tieni premuti.
+- Il passaggio dalla copia di YouTube al FLAC cade più preciso anche quando la TV è occupata.
+- La scelta della lingua si apre su quella in uso.
 - I FLAC arrivano più spesso: alcuni add-on dichiarano la durata del video musicale al posto di quella del brano, e la copia giusta veniva scartata. Ora conta la durata vera del file. Un add-on che lo permette riceve direttamente il brano, senza ricerca, e si consumano meno richieste al giorno.
 - Il primo brano ha la connessione tutta per sé: le altre preparazioni aspettano che abbia abbastanza musica pronta.
 - Il lettore dice "Questa TV" quando suona la TV: con alcuni modelli diceva "Cuffie con cavo".
