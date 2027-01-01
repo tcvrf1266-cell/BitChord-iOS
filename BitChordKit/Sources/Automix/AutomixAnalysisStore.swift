@@ -43,7 +43,8 @@ public final class AutomixAnalysisStore: @unchecked Sendable {
     /// interpreted under the wrong assumptions is silently wrong for the life of the file.
     /// 2: the loop mix's head and tail grids, vocal windows and level windows. A version-1 entry
     /// has none of them, and without a re-analysis its track could never be looped.
-    static let schemaVersion = 2
+    /// 3: the beat model that PC and TV use. The grids of the one before it were mostly wrong.
+    static let schemaVersion = 3
 
     /// A few thousand tracks' worth, at tens of kilobytes each.
     static let defaultMaxEntries = 2_000

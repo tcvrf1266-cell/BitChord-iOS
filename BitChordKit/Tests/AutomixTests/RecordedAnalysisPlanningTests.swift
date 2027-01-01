@@ -1,8 +1,8 @@
 import XCTest
 @testable import Automix
 
-/// The planner over analyses of real songs, recorded by ``AutomixLiveTests`` (SoundHelix songs 1
-/// and 2, analysed with both models) and loaded through the store's own file format.
+/// The planner over analyses of real songs, recorded by ``AutomixLiveTests`` (SoundHelix songs 1,
+/// 2 and 10, analysed with both models on a Mac) and loaded through the store's own file format.
 final class RecordedAnalysisPlanningTests: XCTestCase {
 
     private func recorded(_ id: String) throws -> TrackAnalysis {
@@ -15,7 +15,7 @@ final class RecordedAnalysisPlanningTests: XCTestCase {
     func testRecordedAnalysesLoadThroughTheStore() throws {
         let first = try recorded("soundhelix-song-1")
         let second = try recorded("soundhelix-song-2")
-        for analysis in [first, second] {
+        for analysis in [first, second, try recorded("soundhelix-song-10")] {
             XCTAssertTrue(analysis.isUsable)
             XCTAssertEqual(analysis.vocalActivityMask.count, analysis.energyCurve.count)
             XCTAssertEqual(analysis.lowEnergyCurve.count, analysis.energyCurve.count)
@@ -27,9 +27,9 @@ final class RecordedAnalysisPlanningTests: XCTestCase {
 
     func testTwoRealSongsBlendOnTheBeat() throws {
         let outgoing = try recorded("soundhelix-song-1")
-        let incoming = try recorded("soundhelix-song-2")
+        let incoming = try recorded("soundhelix-song-10")
         let verdict = TransitionPolicy.assessTier(outgoing, incoming)
-        XCTAssertEqual(verdict.tier, .beatmatched, "both grids trusted, tempi within 4% once octave-folded")
+        XCTAssertEqual(verdict.tier, .beatmatched, "both grids trusted, tempi within 4%")
 
         let plan = TransitionPlanner.plan(
             analysis: outgoing,
@@ -62,14 +62,39 @@ final class RecordedAnalysisPlanningTests: XCTestCase {
         XCTAssertEqual(plan.vocalOverlap, 0, "no moment where both are singing")
 
         // What the live run planned from the same numbers.
-        XCTAssertEqual(plan.transitionStart, 361.810, accuracy: 0.01)
-        XCTAssertEqual(plan.fadeSeconds, 5.329, accuracy: 0.01)
-        XCTAssertEqual(plan.incomingCueTime, 40.576, accuracy: 0.01)
+        XCTAssertEqual(plan.transitionStart, 360.056, accuracy: 0.01)
+        XCTAssertEqual(plan.fadeSeconds, 7.083, accuracy: 0.01)
+        XCTAssertEqual(plan.incomingCueTime, 11.092, accuracy: 0.01)
+    }
+
+    /// 135.5 and 91.1 beats per minute. The model before this one heard 180 and 187, and had these two
+    /// stretched onto each other's beat.
+    func testTwoRealSongsFarApartInTempoAreNotStretchedOntoEachOther() throws {
+        let outgoing = try recorded("soundhelix-song-1")
+        let incoming = try recorded("soundhelix-song-2")
+        XCTAssertEqual(outgoing.bpm, 135.5, accuracy: 0.5)
+        XCTAssertEqual(incoming.bpm, 91.1, accuracy: 0.5)
+        XCTAssertEqual(TransitionPolicy.assessTier(outgoing, incoming).tier, .djAssisted)
+
+        let plan = TransitionPlanner.plan(
+            analysis: outgoing,
+            nextAnalysis: incoming,
+            currentTrack: TransitionTrackInfo(id: outgoing.trackId, durationMs: Int64(outgoing.duration * 1000)),
+            nextTrack: TransitionTrackInfo(id: incoming.trackId, durationMs: Int64(incoming.duration * 1000)),
+            currentTime: 30,
+            duration: outgoing.duration,
+            mode: .smart
+        )
+        XCTAssertFalse(plan.blocked)
+        XCTAssertEqual(plan.transitionStyle, .djFilter)
+        XCTAssertEqual(plan.incomingPlaybackRate, 1, "each song at its own speed")
+        XCTAssertLessThanOrEqual(plan.transitionEnd, outgoing.contentEndTime)
+        XCTAssertEqual(plan.vocalOverlap, 0)
     }
 
     func testKeysThisUncertainKeepThePairOffThePhraseSwitch() throws {
         let outgoing = try recorded("soundhelix-song-1")
-        let incoming = try recorded("soundhelix-song-2")
+        let incoming = try recorded("soundhelix-song-10")
         // The analyzer named keys but barely preferred them; below 0.25 a key is no key, and the
         // phrase switch — the one move that lays two arrangements over each other for bars at a
         // time — needs two it can trust.
@@ -85,8 +110,7 @@ final class RecordedAnalysisPlanningTests: XCTestCase {
         XCTAssertEqual(wsola.beats % 4, 0)
         XCTAssertGreaterThanOrEqual(wsola.transitionStart, 5)
         XCTAssertLessThanOrEqual(wsola.transitionEnd, outgoing.duration)
-        // This song's grid covers only its opening; the blend must still sit at its end, not be
-        // snapped back to the last downbeat the model found five minutes earlier.
+        // The grid covers the song's opening and its end, minutes apart: the blend must sit at the end.
         let beat = 60 / outgoing.bpm
         XCTAssertGreaterThanOrEqual(outgoing.contentEndTime - wsola.transitionEnd, 0, "the blend must not run into the trailing silence")
         XCTAssertLessThanOrEqual(outgoing.contentEndTime - wsola.transitionEnd, 12 * beat + 1e-6, "arrangement overlap plus at most a bar")

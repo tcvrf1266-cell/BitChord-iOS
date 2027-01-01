@@ -4,6 +4,12 @@ import XCTest
 /// Beat This! post-processing, and the model itself through ONNX Runtime.
 final class BeatTrackerTests: XCTestCase {
 
+    override func setUp() {
+        super.setUp()
+        // One window takes a second on a server and up to 15 on a loaded simulator.
+        executionTimeAllowance = 180
+    }
+
     // MARK: - Peak picking
 
     func testPeaksAreLocalMaximaThatArePositive() {
@@ -103,6 +109,34 @@ final class BeatTrackerTests: XCTestCase {
         let shifted = try XCTUnwrap(tracker.track(samples, offsetSeconds: 100))
         XCTAssertEqual(shifted.firstBeat, grid.firstBeat + 100, accuracy: 1e-9)
         tracker.release()
+    }
+
+    /// The model before this one passed the test above with 8 of the 47 beats found, its convolutions
+    /// quantised to nothing. Every beat and every bar of a plain drum kit, at tempi either side.
+    func testTheShippedModelFindsEveryBeatAndBarOfADrumKit() throws {
+        let tracker = BeatTracker(threads: { 2 })
+        defer { tracker.release() }
+        for bpm in [82.0, 120, 140] {
+            let samples = SyntheticAudio.drumTrack(bpm: bpm, seconds: 30, sampleRate: MelSpectrogram.sampleRate)
+            let grid = try XCTUnwrap(tracker.track(samples))
+            XCTAssertEqual(grid.bpm, bpm, accuracy: bpm * 0.01)
+            let beats = Array(stride(from: 0.5, to: 29, by: 60 / bpm))
+            func hit(_ times: [Double], _ found: [Double]) -> Double {
+                Double(times.filter { time in found.contains { abs($0 - time) < 0.07 } }.count) / Double(times.count)
+            }
+            XCTAssertGreaterThan(hit(beats, grid.beats), 0.95, "\(bpm): beats found")
+            XCTAssertGreaterThan(hit(grid.beats, beats), 0.9, "\(bpm): no beats made up")
+            let bars = stride(from: 0, to: beats.count, by: 4).map { beats[$0] }
+            XCTAssertGreaterThan(hit(bars, grid.downbeats), 0.9, "\(bpm): bars found")
+        }
+    }
+
+    func testTheLogLineNamesTheModelItsTimeAndWhatItFound() {
+        let grid = BeatTracker.Grid(beats: [0, 0.5], downbeats: [0], bpm: 120, beatInterval: 0.5, firstBeat: 0, beatConfidence: 0.95)
+        XCTAssertEqual(
+            TrackAnalyzer.beatLine("abc", grid: grid, from: 180.2, seconds: 29.76, took: 0.8125, threads: 2),
+            "beats abc: 180-209 s, beat_this_final0_q8 in 812 ms (2 threads): 2 beats, 1 bars, 120.0 bpm, conf 0.95")
+        XCTAssertTrue(TrackAnalyzer.beatLine("abc", grid: nil, from: 0, seconds: 30, took: 1, threads: 1).hasSuffix("no grid"))
     }
 
     func testAMissingModelIsNoGridNotAnError() {

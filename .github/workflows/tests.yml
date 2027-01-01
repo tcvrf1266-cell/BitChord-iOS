@@ -195,13 +195,14 @@ jobs:
           fi
           xcrun simctl bootstatus "$SIM_UDID" -b > /dev/null
 
-      # Each test may take 60 s (180 s at most; the UI tests 900 s, when they ask for it: on the
-      # Intel Macs one screen can take half a minute); a failed test is retried once.
+      # Each test may take 60 s (180 s at most; the UI tests and the live ones 900 s, when they ask
+      # for it: on the Intel Macs one screen can take half a minute, and the analysis of a whole song
+      # more than one); a failed test is retried once.
       - name: Test
         env:
           ONLY: ${{ inputs.only }}
           PLAN: ${{ inputs.plan || 'BitChord' }}
-          MOST_SECONDS: ${{ inputs.plan == 'BitChordE2E' && '900' || '180' }}
+          MOST_SECONDS: ${{ (inputs.plan == 'BitChordE2E' || inputs.live) && '900' || '180' }}
           # xcodebuild hands the test process TEST_RUNNER_ variables without the prefix.
           TEST_RUNNER_BITCHORD_LIVE_TESTS: ${{ inputs.live && '1' || '0' }}
         run: |

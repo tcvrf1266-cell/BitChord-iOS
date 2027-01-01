@@ -12,6 +12,7 @@ final class AutomixLiveTests: XCTestCase {
     static let songs = [
         (id: "soundhelix-song-1", url: URL(string: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3")!),
         (id: "soundhelix-song-2", url: URL(string: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3")!),
+        (id: "soundhelix-song-10", url: URL(string: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-10.mp3")!),
     ]
 
     private var directory: URL!
@@ -19,6 +20,8 @@ final class AutomixLiveTests: XCTestCase {
     override func setUpWithError() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["BITCHORD_LIVE_TESTS"] == "1", "live tests need BITCHORD_LIVE_TESTS=1")
         directory = try SyntheticAudio.temporaryDirectory(for: self)
+        // Whole songs, downloaded and run through both models: minutes on GitHub's Intel Macs.
+        executionTimeAllowance = 900
     }
 
     private func download(_ url: URL) async throws -> URL {
@@ -49,6 +52,11 @@ final class AutomixLiveTests: XCTestCase {
             XCTAssertEqual(analysis.vocalActivityMask.count, analysis.energyCurve.count)
             XCTAssertFalse(analysis.key.isEmpty)
             analyses.append(analysis)
+            // For recording the fixtures from a run on GitHub: the results it uploads hold this.
+            let fixture = XCTAttachment(data: try Data(contentsOf: store.fileURL(for: song.id)), uniformTypeIdentifier: "public.json")
+            fixture.name = "\(song.id).analysis.json"
+            fixture.lifetime = .keepAlways
+            add(fixture)
 
             if ProcessInfo.processInfo.environment["BITCHORD_RECORD_FIXTURES"] == "1" {
                 let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures")
