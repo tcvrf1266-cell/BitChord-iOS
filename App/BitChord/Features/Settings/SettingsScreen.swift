@@ -625,12 +625,12 @@ struct SettingsScreen: View {
             SettingsToggleRow(symbol: "doc.text", title: L10n.keepDiagnosticLog,
                               subtitle: L10n.keepDiagnosticLogSubtitle, isOn: $settings.keepDiagnosticLog)
         case .shareDiagnosticLog:
-            // Both files once the log has rotated. Turning the log on writes its first line at
-            // once, so the current file is there to share even when this row was drawn before it.
-            // Each part is copied under a name saying which IPA, which signature and when
-            // (bitchord_full_Enterprise_2026-12-12_16-43.log) only once the share is picked.
-            let parts = (0..<max(DiagnosticLog.shared.existingFileURLs.count, 1)).map(SharedDiagnosticLog.init)
-            ShareLink(items: parts, preview: { part in SharePreview(part.previewName) }) {
+            // Turning the log on writes its first line at once, so the file is there to share even
+            // when this row was drawn before it. It is copied under a name saying which IPA, which
+            // signature and when (bitchord_full_Enterprise_2026-12-12_16-43.log) only once the
+            // share is picked.
+            let log = SharedDiagnosticLog()
+            ShareLink(item: log, preview: SharePreview(log.previewName)) {
                 SettingsRow(symbol: "square.and.arrow.up", title: L10n.shareDiagnosticLog,
                             subtitle: L10n.shareDiagnosticLogSubtitle)
             }
@@ -916,16 +916,14 @@ extension MusicVideoQuality {
     }
 }
 
-/// One part of the diagnostic log as the share sheet hands it over: copied under its descriptive
-/// name (``DiagnosticLog/shareableCopy(of:profile:at:)``) when the receiving app asks for it.
+/// The diagnostic log as the share sheet hands it over: one file under its descriptive name
+/// (``DiagnosticLog/shareableCopy(profile:at:)``), made when the receiving app asks for it.
 struct SharedDiagnosticLog: Transferable {
-    let index: Int
-
-    var previewName: String { InstallProfile.current.logFileName(at: Date(), index: index) }
+    var previewName: String { InstallProfile.current.logFileName(at: Date()) }
 
     static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .plainText) { part in
-            SentTransferredFile(DiagnosticLog.shared.shareableCopy(of: part.index) ?? DiagnosticLog.shared.fileURL)
+        FileRepresentation(exportedContentType: .plainText) { _ in
+            SentTransferredFile(DiagnosticLog.shared.shareableCopy() ?? DiagnosticLog.shared.fileURL)
         }
     }
 }

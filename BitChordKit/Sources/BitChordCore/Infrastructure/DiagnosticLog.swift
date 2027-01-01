@@ -36,7 +36,7 @@ public final class DiagnosticLog: @unchecked Sendable {
 
     public var fileURL: URL { directory.appending(path: Self.fileName) }
     public var rotatedFileURL: URL { directory.appending(path: Self.rotatedFileName) }
-    /// The files that exist, newest first: what "Share diagnostic log" hands over.
+    /// The files that exist, newest first.
     public var existingFileURLs: [URL] {
         [fileURL, rotatedFileURL].filter { FileManager.default.fileExists(atPath: $0.path) }
     }
@@ -216,29 +216,32 @@ public final class DiagnosticLog: @unchecked Sendable {
 
     // MARK: Sharing
 
-    /// A copy of the `index`-th of ``existingFileURLs`` (0 the current file, 1 the rotated one)
-    /// under a name that says which install it came from and when it was shared
-    /// (``InstallProfile/logFileName(at:timeZone:index:)``), in a scratch folder. The file itself
-    /// if the copy fails; nil if there is no such file.
-    public func shareableCopy(of index: Int, profile: InstallProfile = .current, at date: Date = Date()) -> URL? {
-        waitUntilWritten()
-        let files = existingFileURLs
-        guard files.indices.contains(index) else { return nil }
-        let manager = FileManager.default
-        let folder = URL.temporaryDirectory.appending(path: "DiagnosticShare", directoryHint: .isDirectory)
-        let copy = folder.appending(path: profile.logFileName(at: date, index: index))
-        do {
-            try manager.createDirectory(at: folder, withIntermediateDirectories: true)
-            // Older shares of the same part are dropped, so the folder holds one of each.
-            let suffix = index > 0 ? "_part\(index + 1).log" : ".log"
-            for old in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-            where old.lastPathComponent.hasSuffix(suffix) && (index > 0 || !old.lastPathComponent.contains("_part")) {
-                try? manager.removeItem(at: old)
+    /// The whole log in one file, oldest lines first: the rotated file, then the current one. It
+    /// carries a name that says which install it came from and when it was shared
+    /// (``InstallProfile/logFileName(at:timeZone:)``), in a scratch folder. The current file itself
+    /// if the copy fails; nil if there is no log.
+    public func shareableCopy(profile: InstallProfile = .current, at date: Date = Date()) -> URL? {
+        // On the queue, so that no line is written and no file rotated halfway through.
+        queue.sync {
+            let parts = Array(existingFileURLs.reversed())
+            guard let oldest = parts.first, let newest = parts.last else { return nil }
+            let manager = FileManager.default
+            let folder = URL.temporaryDirectory.appending(path: "DiagnosticShare", directoryHint: .isDirectory)
+            let copy = folder.appending(path: profile.logFileName(at: date))
+            do {
+                try? manager.removeItem(at: folder) // Older shares.
+                try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+                try manager.copyItem(at: oldest, to: copy)
+                if newest != oldest {
+                    let out = try FileHandle(forWritingTo: copy)
+                    defer { try? out.close() }
+                    try out.seekToEnd()
+                    try out.write(contentsOf: Data(contentsOf: newest, options: .mappedIfSafe))
+                }
+                return copy
+            } catch {
+                return newest
             }
-            try manager.copyItem(at: files[index], to: copy)
-            return copy
-        } catch {
-            return files[index]
         }
     }
 }
