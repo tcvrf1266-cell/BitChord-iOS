@@ -2557,8 +2557,29 @@ index 7280106..e08536b 100644
    }
    return null;
  }
+diff --git a/app/src/data/match/trackMatcher.test.ts b/app/src/data/match/trackMatcher.test.ts
+index 7951e5f..4de455e 100644
+--- a/app/src/data/match/trackMatcher.test.ts
++++ b/app/src/data/match/trackMatcher.test.ts
+@@ -167,4 +167,16 @@ describe('Latin accents (TrackMatcherAccentsTest)', () => {
+   it('keeps the marks of other scripts', () => {
+     expect(foldLatin('दिल')).not.toBe(foldLatin('दल'));
+   });
++
++  it("refuses a stand-in that carries the artist's name", () => {
++    const real = song('Smooth Criminal (2012 Remaster)', 'Michael Jackson', '4:18', 'Bad');
++    const karaoke = song('Smooth Criminal (In The Style Of Michael Jackson)', "Michael Jackson Karaoke's band", '3:31');
++    const target = { title: 'Smooth Criminal', artist: 'Michael Jackson', durationSec: 258, isVideo: true };
++    expect(best([karaoke, real], target)).toBe(real);
++    expect(best([karaoke], target)).toBeNull();
++    expect(best([song('Smooth Criminal (Made Famous by Michael Jackson)', 'Michael Jackson Tribute Band', '4:18')], target)).toBeNull();
++    // Asked for by name it is found, and a song called Tribute is only a title.
++    expect(best([real, karaoke], { title: karaoke.title, artist: karaoke.artist, durationSec: 211 })).toBe(karaoke);
++    expect(matches(song('Tribute', 'Tenacious D', '4:08'), 'Tribute', 'Tenacious D', 248)).toBe(true);
++  });
+ });
 diff --git a/app/src/data/match/trackMatcher.ts b/app/src/data/match/trackMatcher.ts
-index 5067d1d..656eef4 100644
+index 5067d1d..f4c6826 100644
 --- a/app/src/data/match/trackMatcher.ts
 +++ b/app/src/data/match/trackMatcher.ts
 @@ -29,6 +29,8 @@ export interface MatchTarget {
@@ -2581,7 +2602,7 @@ index 5067d1d..656eef4 100644
  }
  
  // ── Weights ─────────────────────────────────────────────────────────────
-@@ -53,13 +59,26 @@ const CONTEXT_SHARED = 20;
+@@ -53,13 +59,28 @@ const CONTEXT_SHARED = 20;
  const DURATION_TIGHT_SEC = 3;
  export const DURATION_LIMIT_SEC = 30;
  const VIDEO_DURATION_LIMIT_SEC = 90;
@@ -2605,10 +2626,12 @@ index 5067d1d..656eef4 100644
 +const LIST_NUMBER = /^\s*\d{1,3}[.)]\s+/;
  const FEATURING = /\b(feat|ft|featuring|with)\b.*/g;
 +const PT_BR_FEATURING = /[([]\s*part(?:\.\s+(?!(?:\d|(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|dez|dos|cuatro|siete|ocho|nueve|diez)\b|[a-z]\s*(?:$|[()[\]–—|-])))|\s+(?:esp\.?|especial)\b)(?:(?!\s[-–—|]+\s)[^()[\]])*[)\]]?|\bpart(?:\.\s+(?!(?:\d|(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|dez|dos|cuatro|siete|ocho|nueve|diez)\b|[a-z]\s*(?:$|[()[\]–—|-])))|\s+(?:esp\.?|especial)\b)(?:(?!\s[-–—|]+\s)[^()[\]])*/giu;
++const STAND_IN = /\bin the style of\b|\b(?:made (?:famous|popular)|originally (?:performed|recorded|sung)) by\b|\btribute to\b/;
++const STAND_IN_ARTIST = /\bkaraoke|\btributes?\b/;
  const WORD_SPLIT = /[\s.·~〜]+/u;
  const NON_ALNUM = /[^\p{L}\p{N}]/gu;
  const LATIN = /[a-z0-9]/;
-@@ -87,6 +106,32 @@ const VERSION_WORDS = new Set([
+@@ -87,6 +108,32 @@ const VERSION_WORDS = new Set([
    '커버', '라이브', '리믹스',
  ]);
  const TRAILING_TAKES = new Set(['instrumental', 'karaoke', 'acapella', 'acappella', 'remix', 'rmx', 'nightcore']);
@@ -2641,7 +2664,7 @@ index 5067d1d..656eef4 100644
  const NOVOCAL_TAKES = new Set(['instrumental', 'karaoke', 'acapella', 'acappella', 'backing', 'stems', 'stem']);
  const NEUTRAL_SEGMENTS = new Set([
    'albumversion', 'originalversion', 'originalmix', 'singleversion',
-@@ -161,7 +206,7 @@ export function queries(target: MatchTarget): string[] {
+@@ -161,7 +208,7 @@ export function queries(target: MatchTarget): string[] {
  
  export function searchableTitle(title: string, artist = ''): string {
    const parts = parseTitle(title, artist);
@@ -2650,7 +2673,7 @@ index 5067d1d..656eef4 100644
  }
  
  export function primaryArtist(artist: string): string {
-@@ -180,6 +225,36 @@ export function best<T extends MatchCandidate>(candidates: T[], target: MatchTar
+@@ -180,6 +227,36 @@ export function best<T extends MatchCandidate>(candidates: T[], target: MatchTar
    return ranked(candidates, target)[0] ?? null;
  }
  
@@ -2687,7 +2710,11 @@ index 5067d1d..656eef4 100644
  export function ranked<T extends MatchCandidate>(candidates: T[], target: MatchTarget): T[] {
    const scored = candidates.flatMap((candidate) => {
      const value = score(candidate, target);
-@@ -198,14 +273,14 @@ export function score(candidate: MatchCandidate, target: MatchTarget): number |
+@@ -195,17 +272,18 @@ export function score(candidate: MatchCandidate, target: MatchTarget): number |
+   const wanted = parseTitle(target.title, target.artist ?? '');
+   const got = parseTitle(candidate.title, candidate.artist);
+   if (!wanted.core.trim() || !got.core.trim()) return null;
++  if (standsIn(target.title, target.artist ?? '') !== standsIn(candidate.title, candidate.artist)) return null;
    const isTitleMatch =
      wanted.core === got.core ||
      romajiOf(wanted.core) === romajiOf(got.core) ||
@@ -2707,7 +2734,23 @@ index 5067d1d..656eef4 100644
  
    const creditedArtist = artistScore(target.artist ?? '', candidate.artist);
    const duration = durationScore(target.durationSec ?? null, positive(candidate.durationSec), creditedArtist !== null);
-@@ -265,18 +340,26 @@ function positive(seconds: number | null | undefined): number | null {
+@@ -219,6 +297,15 @@ export function score(candidate: MatchCandidate, target: MatchTarget): number |
+   return BASE + artist + duration + albumScore(target.album ?? null, candidate.album) + explicit + contextScore(wanted, got);
+ }
+ 
++/**
++ * Whether the credits say that somebody else plays the song in the artist's place: "Smooth Criminal
++ * (In The Style Of Michael Jackson)" by "Michael Jackson Karaoke's band". The artist's whole name is
++ * in there, so nothing else tells it from the real one.
++ */
++function standsIn(title: string, artist: string): boolean {
++  return STAND_IN.test(normalize(title)) || STAND_IN_ARTIST.test(normalize(artist));
++}
++
+ export function matches(candidate: MatchCandidate, title: string, artist: string, durationSec: number | null = null): boolean {
+   return score(candidate, { title, artist, durationSec }) !== null;
+ }
+@@ -265,18 +352,26 @@ function positive(seconds: number | null | undefined): number | null {
  export function parseTitle(raw: string, artist = ''): TitleParts {
    const versions = new Set<string>();
    const context = new Set<string>();
@@ -2737,7 +2780,7 @@ index 5067d1d..656eef4 100644
      text = text.slice(0, open);
    }
  
-@@ -292,7 +375,7 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
+@@ -292,7 +387,7 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
        classify(head, versions, context);
        text = tail;
      } else {
@@ -2746,7 +2789,7 @@ index 5067d1d..656eef4 100644
        text = head;
      }
    }
-@@ -311,7 +394,26 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
+@@ -311,7 +406,26 @@ export function parseTitle(raw: string, artist = ''): TitleParts {
    }
  
    const core = containsCJK ? text.replace(CJK_CORE_STRIP, '') : foldLatin(words.join(''));
@@ -2774,7 +2817,7 @@ index 5067d1d..656eef4 100644
  }
  
  function classify(segment: string, versions: Set<string>, context: Set<string>): void {
-@@ -529,6 +631,31 @@ function explicitScore(wanted: boolean | null, got: boolean | null): number | nu
+@@ -529,6 +643,31 @@ function explicitScore(wanted: boolean | null, got: boolean | null): number | nu
    return wanted !== got ? null : EXPLICIT_EXACT;
  }
  
@@ -2807,7 +2850,7 @@ index 5067d1d..656eef4 100644
    return album?.trim() ? parseTitle(album).versions : new Set();
  }
 diff --git a/app/src/data/music/api.ts b/app/src/data/music/api.ts
-index 6f7f382..82789af 100644
+index 6f7f382..8aa02da 100644
 --- a/app/src/data/music/api.ts
 +++ b/app/src/data/music/api.ts
 @@ -2,12 +2,15 @@ import type { YTMusic, YTNodes } from 'youtubei.js/web';
@@ -3019,7 +3062,19 @@ index 6f7f382..82789af 100644
  /**
   * A watch-queue row's cuts. A wrapper pairs the two cuts of one track (song
   * and music video), with either as its primary.
-@@ -485,22 +576,26 @@ export async function fetchAudioVersion(videoId: string): Promise<Track | null>
+@@ -464,7 +555,10 @@ export async function fetchAudioVersion(videoId: string): Promise<Track | null>
+     // which still names the title and artists).
+     const panel = await yt.music.getUpNext(videoId, false);
+     const row = (panel.contents as unknown as Raw[]).find((raw) => panelCuts(raw).some((cut) => cut.video_id === videoId));
+-    const videoTrack = row ? panelCandidate(row, true)?.track : null;
++    const own = row ? panelCandidate(row, true) : null;
++    // Already the catalogue's song: any other row the search finds is somebody else's.
++    if (own && !own.isVideo) return null;
++    const videoTrack = own?.track;
+     const seed: Track = videoTrack ?? {
+       videoId,
+       title: '',
+@@ -485,22 +579,27 @@ export async function fetchAudioVersion(videoId: string): Promise<Track | null>
        album: seed.album?.name ?? null,
        isVideo: true,
      };
@@ -3027,38 +3082,33 @@ index 6f7f382..82789af 100644
 -    for (const q of queriesList) {
 -      const candidates = await searchSongs(q);
 -      const candObjs = candidates.map((t) => ({
--        title: t.title,
--        artist: t.artists.map((a) => a.name).join(', '),
--        durationSec: t.durationSec,
--        album: t.album?.name ?? null,
--        explicit: t.explicit,
--      }));
++    const songs = async (q: string) =>
++      (await searchSongs(q)).map((t) => ({
+         title: t.title,
+         artist: t.artists.map((a) => a.name).join(', '),
+         durationSec: t.durationSec,
+         album: t.album?.name ?? null,
+         explicit: t.explicit,
++        track: t,
+       }));
 -      const match = best(candObjs, target);
 -      if (match) {
 -        const idx = candObjs.indexOf(match);
 -        const found = idx >= 0 ? candidates[idx] : undefined;
 -        if (found && found.videoId !== videoId) return found;
 -      }
-+    const songs = async (q: string) =>
-+      (await searchSongs(q))
-+        .filter((t) => t.videoId !== videoId)
-+        .map((t) => ({
-+          title: t.title,
-+          artist: t.artists.map((a) => a.name).join(', '),
-+          durationSec: t.durationSec,
-+          album: t.album?.name ?? null,
-+          explicit: t.explicit,
-+          track: t,
-+        }));
++    // The row asked about can be the best match itself. It stays in the running: left out, the next
++    // best took its place, a karaoke band for "Smooth Criminal" (1 January 2027).
++    const other = (match: { track: Track } | null) => (match?.track.videoId === videoId ? null : (match?.track ?? null));
 +    for (const q of queries(target)) {
 +      const match = best(await songs(q), target);
-+      if (match) return match.track;
++      if (match) return other(match);
 +    }
 +    // A listener's upload is credited to the listener, and no catalogue has a song by them.
 +    for (const reading of readingsOfTitle(target)) {
 +      const q = queries(reading)[0];
 +      const match = q ? sameRecording(await songs(q), reading) : null;
-+      if (match) return match.track;
++      if (match) return other(match);
      }
    } catch {
      // Give up: the video plays as itself.
@@ -8665,7 +8715,7 @@ index 4f3a53b..eb969c0 100644
    const fractionAt = (event: React.PointerEvent<HTMLElement>) => {
      const rect = event.currentTarget.getBoundingClientRect();
 diff --git a/app/src/state/player.ts b/app/src/state/player.ts
-index 10bfb24..f781733 100644
+index 10bfb24..23ebd0d 100644
 --- a/app/src/state/player.ts
 +++ b/app/src/state/player.ts
 @@ -4,7 +4,9 @@ import type { Track } from '@/data/music/types';
@@ -8965,6 +9015,15 @@ index 10bfb24..f781733 100644
    };
  }
  
+@@ -783,7 +948,7 @@ function convertMusicOnly(at: number): Promise<void> {
+       musicOnlyAnswered.add(videoId);
+       musicOnlyAnswered.add(cut.videoId);
+       console.warn('[music-only] converted', videoId, '->', cut.videoId, cut.title);
+-      trackLog.i(`music only: '${now.track.title}' plays as its catalogue song`, cut.videoId);
++      trackLog.i(`music only: '${now.track.title}' plays as its catalogue song: ${videoId} -> '${cut.title}' by '${cut.artists.map((a) => a.name).join(', ')}'`, cut.videoId);
+     } finally {
+       musicOnlyPending.delete(videoId);
+     }
 @@ -860,6 +1025,12 @@ export interface RemoteHooks {
    shuffleForPhone(on: boolean): boolean;
  }
