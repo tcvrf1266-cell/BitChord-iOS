@@ -5081,6 +5081,49 @@ index c92d1ab..84020bc 100644
                Join
              </button>
            </span>
+diff --git a/app/src/pages/ModelSettings.tsx b/app/src/pages/ModelSettings.tsx
+index 0f35f33..e107f61 100644
+--- a/app/src/pages/ModelSettings.tsx
++++ b/app/src/pages/ModelSettings.tsx
+@@ -3,6 +3,7 @@ import { useState } from 'react';
+ import { ConfirmDialog } from '@/components/ConfirmDialog';
+ import { setKaraokeFeature, useKaraoke } from '@/playback/karaoke/store';
+ import { downloadAllModels, modelSizes, modelsDownloaded, removeModels, useModels } from '@/playback/models';
++import { KaraokeWarning } from '@/shell/KaraokeControl';
+ import { usePlayer } from '@/state/player';
+ import { Toggle } from './IntegrationSettings';
+ import { settingsUi } from './settingsStyles';
+@@ -19,26 +20,19 @@ export function KaraokeToggle() {
+     <>
+       <Toggle
+         label="Karaoke"
+-        detail="A mic in the lyrics turns the vocals down on any song."
++        detail="The mic in the lyrics opens a slider on any song: up for the voice alone, down for the music alone."
+         icon={<MicVocal size={18} />}
+         checked={feature}
+         onChange={(on) => (on ? setAsking(true) : setKaraokeFeature(false))}
+       />
+       {asking && (
+-        <ConfirmDialog
+-          title="Turn On Karaoke?"
+-          confirmLabel="Turn On"
+-          onConfirm={() => {
++        <KaraokeWarning
++          onYes={() => {
+             setAsking(false);
+             setKaraokeFeature(true);
+           }}
+           onCancel={() => setAsking(false)}
+-        >
+-          <p>
+-            Automix stops while Karaoke is on. Karaoke separates the vocals of each song on this computer as it plays, so it
+-            keeps the processor busy, and it may not keep up on older or low-power computers.
+-          </p>
+-        </ConfirmDialog>
++        />
+       )}
+     </>
+   );
 diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
 index f373a9d..64d254f 100644
 --- a/app/src/pages/PlaybackSettingsPage.tsx
@@ -5734,6 +5777,15 @@ index 917e2b2..72b99ff 100644
 +// ONNX Runtime starts its threads from this same file, and each listens on `onmessage` itself: taking
 +// it over there left the models waiting for their threads for ever.
 +if (!self.name.startsWith('em-pthread')) self.onmessage = answer;
+diff --git a/app/src/playback/automix/choices.ts b/app/src/playback/automix/choices.ts
+index 205bfd1..974ba3b 100644
+--- a/app/src/playback/automix/choices.ts
++++ b/app/src/playback/automix/choices.ts
+@@ -1,2 +1,2 @@
+-/** Blend lengths offered, in bars: a most, as no blend runs past 20 s or a quarter of the song. Kept apart so Settings doesn't load the engine. */
+-export const AUTOMIX_BARS = [4, 8, 16] as const;
++/** Blend lengths offered, in bars: a most, as no blend runs past 20 s or a quarter of the song: that leaves no room for 16 bars below 192 bpm, so BitChord doesn't offer them. Kept apart so Settings doesn't load the engine. */
++export const AUTOMIX_BARS = [4, 8] as const;
 diff --git a/app/src/playback/automix/engine/autodj.ts b/app/src/playback/automix/engine/autodj.ts
 index c8a8517..7d9f1c5 100644
 --- a/app/src/playback/automix/engine/autodj.ts
@@ -6257,6 +6309,126 @@ index 25a1092..8fdd454 100644
    if (!desktop?.downloads) return null;
    const savedPath = useDownloads.getState().downloaded[videoId];
    if (!savedPath) return null;
+diff --git a/app/src/playback/karaoke/dsp.test.ts b/app/src/playback/karaoke/dsp.test.ts
+index d15e7dc..5c91186 100644
+--- a/app/src/playback/karaoke/dsp.test.ts
++++ b/app/src/playback/karaoke/dsp.test.ts
+@@ -1,7 +1,7 @@
+ import { readFileSync } from 'node:fs';
+ import { fileURLToPath } from 'node:url';
+ import { describe, expect, it } from 'vitest';
+-import { HOP, LATENCY, type MaskAt, maskOf, VocalCut } from './dsp';
++import { gains, HOP, LATENCY, type MaskAt, maskOf, VocalCut } from './dsp';
+ 
+ // The same cases as VocalCutTest.kt.
+ const RATE = 44100;
+@@ -101,6 +101,23 @@ describe('VocalCut', () => {
+     expect([maskOf(1, 2), maskOf(3, 2), maskOf(1, 0)]).toEqual([0.5, 1, 0]);
+   });
+ 
++  it('splits a song in two that add up to it again', () => {
++    const input = signal(LATENCY * 6);
++    const music = run(Object.assign(new VocalCut(), gains(-1)), input, lowBand(0.8, 0.1));
++    const voice = run(Object.assign(new VocalCut(), gains(1)), input, lowBand(0.8, 0.1));
++    expect(rms(voice, LATENCY * 6)).toBeGreaterThan(0.1);
++    expect(rms(music, LATENCY * 6)).toBeGreaterThan(0.1);
++    let worst = 0;
++    for (let i = LATENCY * 6; i < input.length; i++) worst = Math.max(worst, Math.abs(voice[i]! + music[i]! - input[i - LATENCY * 2]!));
++    expect(worst).toBeLessThan(1e-4);
++  });
++
++  it('keeps what the iPhone keeps at each place of the slider', () => {
++    expect([-1, -0.25, 0, 0.5, 1, 4, NaN].map(gains).map((g) => [g.level, g.backing])).toEqual([
++      [0, 1], [0.75, 1], [1, 1], [1, 0.5], [1, 0], [1, 0], [1, 1],
++    ]);
++  });
++
+   it('matches the Kotlin on the shared vectors', () => {
+     const vectors = JSON.parse(
+       readFileSync(fileURLToPath(new URL('../../../../fixtures/karaoke-vectors.json', import.meta.url)), 'utf8'),
+diff --git a/app/src/playback/karaoke/dsp.ts b/app/src/playback/karaoke/dsp.ts
+index 7dbc6a7..a0d33e9 100644
+--- a/app/src/playback/karaoke/dsp.ts
++++ b/app/src/playback/karaoke/dsp.ts
+@@ -1,13 +1,14 @@
+ /**
+  * VocalCut.kt (shared/src/jvmSharedMain/.../playback/karaoke) for the web: turns the lead
+  * vocal down in interleaved PCM by the open-unmix mask, each bin keeping
+- * `1 - (1 - level) * mask` of itself. Plain TypeScript with no imports so the karaoke
++ * `1 - (1 - level) * mask` of itself. BitChord: the music can go down instead, as on the
++ * iPhone's slider, so a bin keeps `backing + (level - backing) * mask`. Plain TypeScript with no imports so the karaoke
+  * AudioWorklet can bundle it. Held to the same numbers as the Kotlin
+  * (fixtures/karaoke-vectors.json); change both together.
+  *
+  * Periodic Hann of FFT samples every HOP, frame f centred on sample f * HOP: the model's
+  * own front end, so a mask frame lines up with its audio. Output is the input LATENCY
+- * samples later. Wherever the last four frames were left untouched (no mask, level 1) the
++ * samples later. Wherever the last four frames were left untouched (no mask, both levels 1) the
+  * output is that delayed input itself, so 100% is the original audio exactly.
+  */
+ export const FFT = 4096;
+@@ -40,11 +41,25 @@ export type MaskAt = (centreSample: number, channel: number, into: Float32Array)
+ export const maskOf = (estimate: number, mixture: number) =>
+   mixture > 1e-9 ? Math.min(1, Math.max(0, estimate / mixture)) : 0;
+ 
++const glide = (from: number, to: number) => Math.fround(Math.abs(to - from) < SETTLED ? to : from + (to - from) * GLIDE);
++
++/**
++ * What a place on the slider keeps of the two, as the iPhone's VocalReducer.gains: 0 is the
++ * song as it is, toward 1 the music goes down to nothing, toward -1 the voice does.
++ */
++export function gains(balance: number): { level: number; backing: number } {
++  const b = Number.isFinite(balance) ? Math.min(1, Math.max(-1, balance)) : 0;
++  return b >= 0 ? { level: 1, backing: 1 - b } : { level: 1 + b, backing: 1 };
++}
++
+ export class VocalCut {
+   /** The slider: 1 leaves the vocal alone, 0 takes all of it the mask finds. */
+   level = 1;
+   /** The level in use, gliding toward `level` a frame at a time. */
+   applied = 1;
++  /** The same for the music, everything the mask doesn't call voice. */
++  backing = 1;
++  appliedBacking = 1;
+ 
+   private position = 0;
+   private filled = 0;
+@@ -68,6 +83,7 @@ export class VocalCut {
+     this.filled = 0;
+     this.cutFrames = 0;
+     this.applied = this.level;
++    this.appliedBacking = this.backing;
+     for (let c = 0; c < this.channels; c++) {
+       this.history[c]!.fill(0);
+       this.sum[c]!.fill(0);
+@@ -93,14 +109,15 @@ export class VocalCut {
+ 
+   private frame(maskAt: MaskAt) {
+     const { re, im, mask } = this;
+-    const step = this.level - this.applied;
+-    this.applied = Math.fround(Math.abs(step) < SETTLED ? this.level : this.applied + step * GLIDE);
++    this.applied = glide(this.applied, this.level);
++    this.appliedBacking = glide(this.appliedBacking, this.backing);
++    const { applied: voice, appliedBacking: backing } = this;
+     const centre = this.position - FFT / 2;
+     let cut = false;
+     for (let c = 0; c < this.channels; c++) {
+       const x = this.history[c]!;
+       const acc = this.sum[c]!;
+-      if (this.applied < 1 && maskAt(centre, c, mask)) {
++      if ((voice < 1 || backing < 1) && maskAt(centre, c, mask)) {
+         cut = true;
+         for (let t = 0; t < FFT; t++) {
+           re[t] = x[t]! * WINDOW[t]!;
+@@ -108,7 +125,7 @@ export class VocalCut {
+         }
+         fft(re, im, false);
+         for (let k = 0; k < BINS; k++) {
+-          const keep = 1 - (1 - this.applied) * mask[k]!;
++          const keep = backing + (voice - backing) * mask[k]!;
+           re[k]! *= keep;
+           im[k]! *= keep;
+         }
 diff --git a/app/src/playback/karaoke/karaoke.worker.ts b/app/src/playback/karaoke/karaoke.worker.ts
 index 6ed81bb..6c1c052 100644
 --- a/app/src/playback/karaoke/karaoke.worker.ts
@@ -6278,8 +6450,43 @@ index 6ed81bb..6c1c052 100644
 +// ONNX Runtime starts its threads from this same file, and each listens on `onmessage` itself: taking
 +// it over there left the model waiting for its threads for ever.
 +if (!self.name.startsWith('em-pthread')) self.onmessage = answer;
+diff --git a/app/src/playback/karaoke/karaoke.worklet.ts b/app/src/playback/karaoke/karaoke.worklet.ts
+index c9538ad..334cbb7 100644
+--- a/app/src/playback/karaoke/karaoke.worklet.ts
++++ b/app/src/playback/karaoke/karaoke.worklet.ts
+@@ -1,10 +1,10 @@
+ /**
+  * Karaoke's cut in the audio graph: the front deck's element runs through VocalCut here,
+  * between its source and the EQ. The page sends the masks for the playing track, the
+- * slider's level, and anchors tying the element's time to the context's, from which each
++ * slider's place, and anchors tying the element's time to the context's, from which each
+  * block's track time is worked out; a seek is just an anchor that jumps.
+  */
+-import { VocalCut } from './dsp';
++import { gains, VocalCut } from './dsp';
+ import { MaskStore } from './masks';
+ 
+ // AudioWorkletGlobalScope, which the DOM typings don't describe.
+@@ -16,7 +16,7 @@ declare class AudioWorkletProcessor {
+ declare function registerProcessor(name: string, processor: new () => AudioWorkletProcessor): void;
+ 
+ export type KaraokeMessage =
+-  | { type: 'level'; value: number }
++  | { type: 'balance'; value: number }
+   | { type: 'track'; id: string }
+   | { type: 'window'; id: string; index: number; start: number; values: Uint8Array; frames: number }
+   | { type: 'anchor'; trackSec: number; ctxSec: number };
+@@ -34,7 +34,7 @@ class KaraokeProcessor extends AudioWorkletProcessor {
+     super();
+     this.port.onmessage = (e: MessageEvent<KaraokeMessage>) => {
+       const m = e.data;
+-      if (m.type === 'level') this.cut.level = m.value;
++      if (m.type === 'balance') Object.assign(this.cut, gains(m.value));
+       else if (m.type === 'anchor') this.anchor = m;
+       else if (m.type === 'track') {
+         this.track = m.id;
 diff --git a/app/src/playback/karaoke/session.ts b/app/src/playback/karaoke/session.ts
-index 6f6607e..34420d9 100644
+index 6f6607e..8f82589 100644
 --- a/app/src/playback/karaoke/session.ts
 +++ b/app/src/playback/karaoke/session.ts
 @@ -9,6 +9,7 @@
@@ -6299,23 +6506,28 @@ index 6f6607e..34420d9 100644
  
  interface TrackAudio {
    id: string;
-@@ -42,6 +45,15 @@ export function startKaraoke(): () => void {
+@@ -42,22 +45,36 @@ export function startKaraoke(): () => void {
    const aborts = new AbortController();
    const worker = new Worker(new URL('./karaoke.worker.ts', import.meta.url), { type: 'module' });
    let current = '';
 +  // BitChord: what happened, for the log.
 +  const started = performance.now();
 +  const since = (from = started) => `${Math.round(performance.now() - from)}ms`;
-+  const percent = () => Math.round(useKaraoke.getState().level * 100);
-+  let loggedLevel = percent();
-+  let lastLevel = loggedLevel;
++  let loggedBalance = 0;
++  let lastBalance = 0;
 +  let cutting = false;
 +  let silent: ReturnType<typeof setTimeout> | undefined;
-+  trackLog.i(`karaoke on, vocal at ${loggedLevel}%`, usePlayer.getState().nowPlaying?.videoId);
++  trackLog.i('karaoke on', usePlayer.getState().nowPlaying?.videoId);
  
    const post = (m: KaraokeMessage, transfer: Transferable[] = []) => node?.port.postMessage(m, transfer);
++  const sendBalance = () => post({ type: 'balance', value: useKaraoke.getState().balance });
++  /** Heard as the slider moves, not a tick later. */
++  const stopListening = useKaraoke.subscribe((state, before) => {
++    if (state.balance !== before.balance) sendBalance();
++  });
    const fail = () => useKaraoke.setState({ status: 'failed' });
-@@ -50,14 +62,15 @@ export function startKaraoke(): () => void {
+ 
+   function load(id: string): TrackAudio {
      let track = tracks.get(id);
      if (track) return track;
      const created: TrackAudio = { id, windows: new Map(), asked: new Set(), failed: false, samples: Promise.resolve(null) };
@@ -6336,7 +6548,7 @@ index 6f6607e..34420d9 100644
          created.failed = true;
          return null;
        });
-@@ -74,27 +87,41 @@ export function startKaraoke(): () => void {
+@@ -74,27 +91,41 @@ export function startKaraoke(): () => void {
      if (from >= samples.left.length) return;
      const left = samples.left.slice(from, from + WINDOW_SAMPLES);
      const right = samples.right.slice(from, from + WINDOW_SAMPLES);
@@ -6382,7 +6594,7 @@ index 6f6607e..34420d9 100644
    }
  
    let route: Awaited<ReturnType<typeof karaokeRoute>> = null;
-@@ -110,7 +137,7 @@ export function startKaraoke(): () => void {
+@@ -110,7 +141,7 @@ export function startKaraoke(): () => void {
          loadedContexts.add(ctx);
        }
      } catch (error) {
@@ -6391,17 +6603,23 @@ index 6f6607e..34420d9 100644
        return fail();
      }
      if (stopped) return;
-@@ -136,6 +163,9 @@ export function startKaraoke(): () => void {
+@@ -135,7 +166,14 @@ export function startKaraoke(): () => void {
+     }
      const { nowPlaying, queue, index } = usePlayer.getState();
      const id = nowPlaying?.videoId ?? '';
-     post({ type: 'level', value: useKaraoke.getState().level });
-+    const level = percent();
-+    if (level === lastLevel && level !== loggedLevel) trackLog.d(`karaoke: vocal at ${(loggedLevel = level)}%`, nowPlaying?.videoId);
-+    lastLevel = level;
+-    post({ type: 'level', value: useKaraoke.getState().level });
++    sendBalance();
++    // Once it has stopped moving, in the iPhone's words.
++    const { balance, status } = useKaraoke.getState();
++    if (balance === lastBalance && balance !== loggedBalance) {
++      loggedBalance = balance;
++      trackLog.i(`karaoke slider at ${balance < 0 ? '' : '+'}${balance.toFixed(2)} (${status})`, nowPlaying?.videoId);
++    }
++    lastBalance = balance;
      anchor();
      if (!id) return;
      if (id !== current) {
-@@ -145,7 +175,7 @@ export function startKaraoke(): () => void {
+@@ -145,7 +183,7 @@ export function startKaraoke(): () => void {
        for (const held of tracks.keys()) if (held !== id && held !== queue[index + 1]?.track.videoId) tracks.delete(held);
      }
      const track = load(id);
@@ -6410,18 +6628,18 @@ index 6f6607e..34420d9 100644
      const [first, second] = neededWindows(sec);
      for (const k of track.windows.keys()) if (k < first) track.windows.delete(k);
      void ask(track, first).then(() => ask(track, second));
-@@ -157,6 +187,10 @@ export function startKaraoke(): () => void {
+@@ -157,6 +195,10 @@ export function startKaraoke(): () => void {
        void ask(upcoming, 0).then(() => ask(upcoming, 1));
      }
      if (!modelReady) return;
 +    if (!cutting && track.windows.has(first)) {
 +      cutting = true;
-+      trackLog.i(`karaoke: the voice goes down from ${sec.toFixed(1)}s, ready after ${since()}`, id);
++      trackLog.i(`karaoke: voice and music separated from ${sec.toFixed(1)}s, ready after ${since()}`, id);
 +    }
      useKaraoke.setState({
        status: track.failed ? 'failed' : track.windows.has(first) ? 'singing' : 'preparing',
      });
-@@ -165,7 +199,10 @@ export function startKaraoke(): () => void {
+@@ -165,7 +207,10 @@ export function startKaraoke(): () => void {
    useKaraoke.setState({ status: 'preparing' });
    void ensureModels(KARAOKE_MODELS).then((ok) => {
      if (stopped) return;
@@ -6433,16 +6651,119 @@ index 6f6607e..34420d9 100644
      modelReady = true;
      tick();
    });
-@@ -174,7 +211,9 @@ export function startKaraoke(): () => void {
+@@ -174,7 +219,10 @@ export function startKaraoke(): () => void {
  
    return () => {
      stopped = true;
-+    trackLog.i(`karaoke off after ${since()}${cutting ? '' : ', before the voice went down'}`, usePlayer.getState().nowPlaying?.videoId);
++    trackLog.i(`karaoke off after ${since()}${cutting ? '' : ', before anything was separated'}`, usePlayer.getState().nowPlaying?.videoId);
      clearInterval(timer);
++    stopListening();
 +    clearTimeout(silent);
      aborts.abort();
      worker.terminate();
      deck?.setInsert(null);
+diff --git a/app/src/playback/karaoke/store.ts b/app/src/playback/karaoke/store.ts
+index 6125b3d..53e2b8f 100644
+--- a/app/src/playback/karaoke/store.ts
++++ b/app/src/playback/karaoke/store.ts
+@@ -1,25 +1,32 @@
+ /**
+- * Karaoke's state (SPEC.md): whether it is offered at all (Settings, in beta, as on the
+- * phone), on for this visit only, the vocal level kept across visits, and what it is doing.
+- * No imports beyond zustand, so the player can read it without loading the rest of Karaoke.
++ * Karaoke's state (SPEC.md): whether it is set up at all (Settings, in beta, as on the
++ * phone), and for the song playing now where its slider is and what it is doing. No imports
++ * beyond zustand, so the player can read it without loading the rest of Karaoke.
++ *
++ * BitChord: the slider is the iPhone's. Its centre is the song as it is; up, the music goes
++ * down until only the voice is left; down, the voice goes until only the music is left.
+  */
+ import { create } from 'zustand';
+ 
+ export type KaraokeStatus = 'off' | 'preparing' | 'singing' | 'failed';
+ 
+ interface KaraokeState {
+-  /** Offered at all: without it the lyrics have no mic. Kept across visits. */
++  /** Said yes to: until then the microphone asks first. Kept across visits. */
+   feature: boolean;
++  /** The slider is open over the microphone. */
++  open: boolean;
++  /** 0 the song as it is, 1 only the voice, -1 only the music; for one song. */
++  balance: number;
++  /** Separating: the slider is open, or closed away from its centre. */
+   on: boolean;
+-  /** 1 the original vocal, 0 as much of it out as the mask finds. */
+-  level: number;
+   status: KaraokeStatus;
+   /** How far the cut holds the sound back, for the playhead; 0 while it isn't in the graph. */
+   latencySec: number;
+ }
+ 
+ const FEATURE_KEY = 'bitchord:karaoke';
+-const LEVEL_KEY = 'bitchord:karaoke-level';
++/** This near its centre the slider snaps to it, so the original mix is easy to find. */
++const DETENT = 0.06;
+ 
+ function stored(key: string): string | null {
+   try {
+@@ -29,38 +36,38 @@ function stored(key: string): string | null {
+   }
+ }
+ 
+-function storedLevel(): number {
+-  const raw = stored(LEVEL_KEY);
+-  const level = Number(raw);
+-  return raw !== null && Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0.2;
+-}
+-
+ export const useKaraoke = create<KaraokeState>()(() => ({
+   feature: stored(FEATURE_KEY) === '1',
++  open: false,
++  balance: 0,
+   on: false,
+-  level: storedLevel(),
+   status: 'off',
+   latencySec: 0,
+ }));
+ 
+-export const setKaraokeOn = (on: boolean) => useKaraoke.setState((s) => ({ on: on && s.feature }));
++const CLOSED = { open: false, balance: 0, on: false };
++
++/** The microphone: opens the slider, or puts it away where it is. */
++export const toggleKaraokeSlider = () =>
++  useKaraoke.setState((s) => (s.feature ? { open: !s.open, on: !s.open || s.balance !== 0 } : {}));
++
++export function setKaraokeBalance(balance: number) {
++  const clamped = Number.isFinite(balance) ? Math.min(1, Math.max(-1, balance)) : 0;
++  useKaraoke.setState((s) => {
++    const next = s.feature && Math.abs(clamped) >= DETENT ? clamped : 0;
++    return { balance: next, on: s.open || next !== 0 };
++  });
++}
++
++/** Another song: back to the original mix. */
++export const resetKaraoke = () => useKaraoke.setState(CLOSED);
+ 
+ /** Settings' switch; turning it off turns Karaoke off too. */
+ export function setKaraokeFeature(feature: boolean) {
+-  useKaraoke.setState((s) => ({ feature, on: feature && s.on }));
++  useKaraoke.setState(feature ? { feature } : { feature, ...CLOSED });
+   try {
+     localStorage.setItem(FEATURE_KEY, feature ? '1' : '0');
+   } catch {
+     // private mode: for this visit only
+   }
+ }
+-
+-export function setKaraokeLevel(level: number) {
+-  const clamped = Math.min(1, Math.max(0, level));
+-  useKaraoke.setState({ level: clamped });
+-  try {
+-    localStorage.setItem(LEVEL_KEY, String(clamped));
+-  } catch {
+-    // private mode: for this visit only
+-  }
+-}
 diff --git a/app/src/playback/localPlayback.test.ts b/app/src/playback/localPlayback.test.ts
 index 2f63e74..6a3787e 100644
 --- a/app/src/playback/localPlayback.test.ts
@@ -8404,8 +8725,244 @@ index 43bdd90..edf069d 100644
              <FavoriteButton
                videoId={nowPlaying.videoId}
                className={actionPillStyle}
+diff --git a/app/src/shell/KaraokeControl.tsx b/app/src/shell/KaraokeControl.tsx
+index 240135d..be1a520 100644
+--- a/app/src/shell/KaraokeControl.tsx
++++ b/app/src/shell/KaraokeControl.tsx
+@@ -1,65 +1,185 @@
+-import { Loader2, MicVocal } from 'lucide-react';
+-import { setKaraokeLevel, setKaraokeOn, useKaraoke } from '@/playback/karaoke/store';
++import { AudioLines, CircleAlert, Guitar, Loader2, MicVocal } from 'lucide-react';
++import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
++import { ConfirmDialog } from '@/components/ConfirmDialog';
++import { setKaraokeBalance, setKaraokeFeature, toggleKaraokeSlider, useKaraoke } from '@/playback/karaoke/store';
+ import { usePlayer } from '@/state/player';
+-import { rangeLook } from './VolumeControl';
+ 
+ /**
+- * Karaoke in the lyrics panel, after Apple Music's Sing (SPEC.md): a microphone that turns
+- * it on, and while it is on a slider for how much of the original vocal stays. Offered for
+- * every song, timed lyrics or not: the cut comes from the audio. Only once Karaoke is on in
+- * Settings → Playback.
++ * Karaoke as on the iPhone (its KaraokeDisc and KaraokeSlider): a microphone between the
++ * lyrics' Pronounce and Translate that opens an upright slider over it. The centre is the
++ * song as it is; up, the music goes down until only the voice is left; down, the voice goes.
++ * Offered for every song, timed lyrics or not: the separation comes from the audio.
+  */
+-export function KaraokeControl() {
++
++/** What turning Karaoke on means, asked once: by the microphone, or by Settings' switch. */
++export function KaraokeWarning({ onYes, onCancel }: { onYes: () => void; onCancel: () => void }) {
++  return (
++    <ConfirmDialog title="Turn On Karaoke?" confirmLabel="Turn On" onConfirm={onYes} onCancel={onCancel}>
++      <p>
++        Automix stops while Karaoke is on. Karaoke separates the vocals of each song on this computer as it plays, so it
++        keeps the processor busy, and it may not keep up on older or low-power computers.
++      </p>
++    </ConfirmDialog>
++  );
++}
++
++/**
++ * The glass capsule floated over the lyrics, with the microphone in its middle and the
++ * slider above it. It comes with the pointer, as the provider picker does, and stays while
++ * the slider is open or the song isn't as it was made.
++ */
++export function LyricsFoot({ low, before, after }: { low: boolean; before?: ReactNode; after?: ReactNode }) {
++  const pinned = useKaraoke((s) => s.on);
++  const open = useKaraoke((s) => s.open);
++  return (
++    <div
++      className={`absolute ${low ? 'bottom-4' : 'bottom-20'} left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2 transition-[opacity,scale] duration-200 ease-out ${
++        pinned
++          ? ''
++          : 'pointer-events-none scale-[0.98] opacity-0 group-hover/panel:pointer-events-auto group-hover/panel:scale-100 group-hover/panel:opacity-100 focus-within:pointer-events-auto focus-within:scale-100 focus-within:opacity-100'
++      }`}
++    >
++      {open && (
++        <>
++          <KaraokeVoice />
++          <KaraokeSlider />
++        </>
++      )}
++      <div className="liquid-glass relative flex items-center gap-1 rounded-pill p-1">
++        {before}
++        <KaraokeMic />
++        {after}
++      </div>
++    </div>
++  );
++}
++
++function KaraokeMic() {
+   const feature = useKaraoke((s) => s.feature);
+   const on = useKaraoke((s) => s.on);
+-  const status = useKaraoke((s) => s.status);
+-  const level = useKaraoke((s) => s.level);
++  const open = useKaraoke((s) => s.open);
++  const working = useKaraoke((s) => !s.open && s.status === 'preparing');
+   const hasTrack = usePlayer((s) => !!s.nowPlaying);
+-  if (!feature) return null;
++  const [asking, setAsking] = useState(false);
++  const label = open ? 'Hide the karaoke slider' : 'Show the karaoke slider';
+   return (
+-    <div className="flex items-center gap-1.5">
+-      {on && (
+-        <input
+-          className={`block h-4 w-20 cursor-pointer appearance-none bg-transparent ${rangeLook}`}
+-          type="range"
+-          min={0}
+-          max={1}
+-          step={0.01}
+-          value={level}
+-          aria-label="Vocal level"
+-          aria-valuetext={`${Math.round(level * 100)}%`}
+-          style={{ '--fill': `${level * 100}%` } as React.CSSProperties}
+-          onChange={(e) => setKaraokeLevel(Number(e.currentTarget.value))}
+-        />
+-      )}
++    <>
+       <button
+-        className="grid size-7 place-items-center rounded-[8px] text-secondary hover:bg-quinary disabled:opacity-40 aria-pressed:text-key"
++        type="button"
++        className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 disabled:opacity-40 ${
++          on ? 'bg-[color-mix(in_srgb,var(--systemPrimary)_26%,transparent)] text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
++        }`}
++        title={label}
++        aria-label={label}
+         aria-pressed={on}
+         disabled={!hasTrack && !on}
+-        aria-label={on ? (status === 'preparing' ? 'Getting the vocals ready' : 'Stop singing along') : 'Sing along: turn the vocals down'}
+-        onClick={() => setKaraokeOn(!on)}
++        onClick={() => (feature ? toggleKaraokeSlider() : setAsking(true))}
+       >
+-        {on && status === 'preparing' ? <Loader2 size={15} className="animate-spin" /> : <MicVocal size={16} />}
++        {working ? <Loader2 size={17} className="animate-spin" /> : <MicVocal size={17} />}
+       </button>
+-    </div>
++      {asking && (
++        <KaraokeWarning
++          onYes={() => {
++            setAsking(false);
++            setKaraokeFeature(true);
++            toggleKaraokeSlider();
++          }}
++          onCancel={() => setAsking(false)}
++        />
++      )}
++    </>
+   );
+ }
+ 
+-/** Under the lyrics' header while Karaoke is on: why it can't cut, or that Automix is stopped. */
+-export function KaraokeNote() {
+-  const on = useKaraoke((s) => s.on);
++const glass = 'bg-[color-mix(in_srgb,var(--systemPrimary)_16%,transparent)] backdrop-blur-xl';
++
++/** Over the slider: whether the voice is separated yet, and what is stopped meanwhile. */
++function KaraokeVoice() {
+   const status = useKaraoke((s) => s.status);
+   const mixing = usePlayer((s) => s.automix || s.crossfadeSec > 0);
+-  if (!on) return null;
+-  const note =
+-    status === 'failed'
+-      ? 'Karaoke couldn’t read this song.'
+-      : mixing
+-        ? 'Automix and crossfade are stopped while Karaoke is on.'
+-        : null;
+-  return note ? (
+-    <p className="px-6 pb-1 text-center type-[400_12px/16px] text-secondary" role="status">
+-      {note}
+-    </p>
+-  ) : null;
++  return (
++    <div className={`flex w-max max-w-[260px] items-center gap-2 rounded-[18px] px-3.5 py-2 text-primary ${glass}`} role="status">
++      {status === 'failed' ? (
++        <CircleAlert size={15} className="flex-none" />
++      ) : status === 'singing' ? (
++        <AudioLines size={15} className="flex-none" />
++      ) : (
++        <Loader2 size={15} className="flex-none animate-spin" />
++      )}
++      <div>
++        <p className="type-callout-emphasized">
++          {status === 'failed'
++            ? 'This song’s voice couldn’t be separated'
++            : status === 'singing'
++              ? 'Separated voice, built-in model'
++              : 'Preparing the separated voice…'}
++        </p>
++        {status !== 'singing' && status !== 'failed' && (
++          <p className="type-footnote text-secondary">The original plays until it’s ready</p>
++        )}
++        {mixing && <p className="type-footnote text-secondary">Automix and crossfade are stopped while Karaoke is on.</p>}
++      </div>
++    </div>
++  );
++}
++
++// The iPhone's sizes, in its points.
++const WIDTH = 44;
++const HEIGHT = 176;
++const THUMB = 30;
++/** How far the thumb's centre goes each way from the middle. */
++const TRAVEL = (HEIGHT - WIDTH) / 2;
++const STEP = 0.1;
++
++function KaraokeSlider() {
++  const balance = useKaraoke((s) => s.balance);
++  const rail = useRef<HTMLDivElement>(null);
++  const percent = Math.round(Math.abs(balance) * 100);
++
++  const drag = (e: PointerEvent<HTMLDivElement>) => {
++    const box = rail.current?.getBoundingClientRect();
++    if (box) setKaraokeBalance((box.top + box.height / 2 - e.clientY) / TRAVEL);
++  };
++  const key = (e: KeyboardEvent<HTMLDivElement>) => {
++    const to = { ArrowUp: balance + STEP, ArrowDown: balance - STEP, Home: 1, End: -1, Enter: 0 }[e.key];
++    if (to === undefined) return;
++    // Not the player's volume or its next song.
++    e.preventDefault();
++    e.stopPropagation();
++    setKaraokeBalance(Math.round(to * 10) / 10);
++  };
++
++  return (
++    <div
++      ref={rail}
++      className={`relative cursor-pointer touch-none rounded-pill text-primary select-none ${glass}`}
++      style={{ width: WIDTH, height: HEIGHT }}
++      role="slider"
++      tabIndex={0}
++      aria-orientation="vertical"
++      aria-label="Karaoke"
++      aria-valuemin={-100}
++      aria-valuemax={100}
++      aria-valuenow={Math.round(balance * 100)}
++      aria-valuetext={balance > 0 ? `${percent}% less music` : balance < 0 ? `${percent}% less voice` : 'Original mix'}
++      title="Up: only the voice · Down: only the music · Double click: original"
++      onPointerDown={(e) => {
++        if (e.button !== 0) return;
++        e.currentTarget.setPointerCapture(e.pointerId);
++        drag(e);
++      }}
++      onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && drag(e)}
++      onDoubleClick={() => setKaraokeBalance(0)}
++      onKeyDown={key}
++    >
++      <span className="absolute left-1/2 w-1 -translate-x-1/2 rounded-full bg-current opacity-15" style={{ top: WIDTH / 2, height: TRAVEL * 2 }} />
++      <span className="absolute top-1/2 left-1/2 h-0.5 w-3.5 -translate-1/2 rounded-full bg-current opacity-50" />
++      <MicVocal size={13} className="absolute top-2 left-1/2 -translate-x-1/2 opacity-60" />
++      <Guitar size={13} className="absolute bottom-2 left-1/2 -translate-x-1/2 opacity-60" />
++      <span
++        className={`absolute left-1/2 rounded-full bg-white shadow-[0_1px_3px_#0004] ${balance === 0 ? 'opacity-80' : ''}`}
++        style={{ width: THUMB, height: THUMB, marginLeft: -THUMB / 2, top: HEIGHT / 2 - THUMB / 2 - balance * TRAVEL }}
++      />
++    </div>
++  );
+ }
 diff --git a/app/src/shell/LyricsPanel.tsx b/app/src/shell/LyricsPanel.tsx
-index ed16fbd..080311c 100644
+index ed16fbd..e51f971 100644
 --- a/app/src/shell/LyricsPanel.tsx
 +++ b/app/src/shell/LyricsPanel.tsx
 @@ -9,6 +9,7 @@ import { getBridge } from '@/extension/bridge';
@@ -8416,7 +8973,7 @@ index ed16fbd..080311c 100644
  import type { LyricsResult, LyricsResultSource, SourceState } from '@/lyrics/repository';
  import {
    adjustedLyricsPositionMs,
-@@ -16,10 +17,13 @@ import {
+@@ -16,11 +17,14 @@ import {
    enabledSources,
    useLyricsSettings,
  } from '@/lyrics/settings';
@@ -8426,10 +8983,12 @@ index ed16fbd..080311c 100644
  import { useLyrics, useLyricsUi } from '@/lyrics/useLyrics';
  import { useIsDarkTheme } from '@/lib/usePageTint';
  import { getAudio, getAudioOutputDelaySec, getPlayhead, isRemote, usePlayer } from '@/state/player';
+-import { KaraokeControl, KaraokeNote } from './KaraokeControl';
 +import { toast } from '@/state/toast';
- import { KaraokeControl, KaraokeNote } from './KaraokeControl';
++import { LyricsFoot } from './KaraokeControl';
  import { LyricsSettings } from './LyricsSettings';
  
+ type AmLyricsElement = HTMLElement & {
 @@ -34,7 +38,9 @@ type AmLyricsElement = HTMLElement & {
    showRomanization: boolean;
    showTranslation: boolean;
@@ -8532,30 +9091,92 @@ index ed16fbd..080311c 100644
  
    // am-lyrics renders and scrolls itself; it only needs the space. Full screen fades it out at the top and bottom.
    return (
-@@ -494,8 +538,11 @@ function LyricsView({
+@@ -493,34 +537,40 @@ function LyricsView({
+             : 'flex min-h-0 flex-1'
          }
        />
-       {/* A floating glass capsule over the lines, revealed with the provider
+-      {/* A floating glass capsule over the lines, revealed with the provider
 -          picker on hover; the same control in the side panel and full screen. */}
 -      <div className="liquid-glass pointer-events-none absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100">
-+          picker on hover; the same control in the side panel and full screen.
-+          In the side panel the player bar can reach under the lyrics, so it stands above it. */}
-+      <div
-+        className={`liquid-glass pointer-events-none absolute ${full || darkSurface ? 'bottom-4' : 'bottom-20'} left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-pill p-1 opacity-0 scale-[0.98] transition-[opacity,scale] duration-200 ease-out group-hover/panel:pointer-events-auto group-hover/panel:opacity-100 group-hover/panel:scale-100 focus-within:pointer-events-auto focus-within:opacity-100 focus-within:scale-100`}
-+      >
-         <button
-           type="button"
-           className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
-@@ -518,7 +565,7 @@ function LyricsView({
-           aria-pressed={translation}
-           onClick={toggleTranslation}
-         >
+-        <button
+-          type="button"
+-          className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
+-            romanization ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
+-          }`}
+-          title="Pronounce"
+-          aria-label="Pronounce"
+-          aria-pressed={romanization}
+-          onClick={toggleRomanization}
+-        >
+-          <Speech size={17} />
+-        </button>
+-        <button
+-          type="button"
+-          className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
+-            translation ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
+-          }`}
+-          title="Translate"
+-          aria-label="Translate"
+-          aria-pressed={translation}
+-          onClick={toggleTranslation}
+-        >
 -          <Languages size={17} />
-+          {translating ? <PillLoader size={15} /> : <Languages size={17} />}
-         </button>
-       </div>
+-        </button>
+-      </div>
++      {/* Floating over the lines, revealed with the provider picker on hover; the same in the
++          side panel and full screen. In the side panel the player bar can reach under the
++          lyrics, so it stands above it. */}
++      <LyricsFoot
++        low={full || darkSurface}
++        before={
++          <button
++            type="button"
++            className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
++              romanization ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
++            }`}
++            title="Pronounce"
++            aria-label="Pronounce"
++            aria-pressed={romanization}
++            onClick={toggleRomanization}
++          >
++            <Speech size={17} />
++          </button>
++        }
++        after={
++          <button
++            type="button"
++            className={`grid size-9 place-items-center rounded-pill transition-[background-color,color,scale] active:scale-95 ${
++              translation ? 'bg-quinary text-primary' : 'text-secondary hover:bg-quinary hover:text-primary'
++            }`}
++            title="Translate"
++            aria-label="Translate"
++            aria-pressed={translation}
++            onClick={toggleTranslation}
++          >
++            {translating ? <PillLoader size={15} /> : <Languages size={17} />}
++          </button>
++        }
++      />
      </div>
-@@ -810,6 +857,7 @@ export function LyricsPanel({
+   );
+ }
+@@ -583,7 +633,6 @@ function ProviderPicker({
+           <span>{label}</span>
+           <ChevronDown size={14} />
+         </button>
+-        <KaraokeControl />
+         <button
+           className="grid size-7 place-items-center rounded-pill text-secondary transition-colors hover:bg-quinary hover:text-primary"
+           aria-label="Lyric settings"
+@@ -792,7 +841,6 @@ export function LyricsPanel({
+         videoId={displayVideoId}
+         flushTop={darkSurface}
+       />
+-      <KaraokeNote />
+       {/* Only worth raising when nothing was found: then the hosts behind the extension might have it. */}
+       {!holdingPrevious && ungranted.length > 0 && !displayResult && !lyrics.isFetching && (
+         <PermissionNotice origins={ungranted} />
+@@ -810,6 +858,7 @@ export function LyricsPanel({
          mountReady ? (
            <LyricsView
              ttml={displayResult.ttml}
@@ -8563,6 +9184,15 @@ index ed16fbd..080311c 100644
              full={full}
              trackId={displayVideoId}
              paused={paused || holdingPrevious}
+@@ -831,6 +880,8 @@ export function LyricsPanel({
+           <p>None of the lyric providers has this song. Try another in the list above.</p>
+         </div>
+       )}
++      {/* Karaoke works without lyrics too; with them it sits between their own two buttons. */}
++      {hasTrack && !(displayResult && mountReady && !waitingForTrackOrLyrics) && <LyricsFoot low={full || darkSurface} />}
+     </div>
+   );
+ }
 diff --git a/app/src/shell/NerdStats.tsx b/app/src/shell/NerdStats.tsx
 index 483445e..3d6791b 100644
 --- a/app/src/shell/NerdStats.tsx
@@ -9015,7 +9645,7 @@ index 4f3a53b..eb969c0 100644
    const fractionAt = (event: React.PointerEvent<HTMLElement>) => {
      const rect = event.currentTarget.getBoundingClientRect();
 diff --git a/app/src/state/player.ts b/app/src/state/player.ts
-index 10bfb24..28034f8 100644
+index 10bfb24..6aff103 100644
 --- a/app/src/state/player.ts
 +++ b/app/src/state/player.ts
 @@ -4,7 +4,9 @@ import type { Track } from '@/data/music/types';
@@ -9041,8 +9671,9 @@ index 10bfb24..28034f8 100644
  import { toast } from '@/state/toast';
  import { equalPowerCrossfade } from '@/playback/equalPowerFade';
  import { hasLocalDownload } from '@/playback/downloadedStore';
+-import { useKaraoke } from '@/playback/karaoke/store';
 +import { isOffYouTube } from '@/playback/ownFiles';
- import { useKaraoke } from '@/playback/karaoke/store';
++import { resetKaraoke, useKaraoke } from '@/playback/karaoke/store';
 +import type { EqualizerSession } from '@/playback/equalizer/session';
 +import type { SkipSilenceSession } from '@/playback/skipSilence/session';
 +import { useEqualizer } from '@/playback/equalizer/store';
@@ -9057,6 +9688,26 @@ index 10bfb24..28034f8 100644
  import { trackLog } from '@/playback/trackLog';
  import type { LoadedTrack, SourceMergeResult, StreamStats, TrackMeta, YouTubeEngine } from '@/playback/youtube/engine';
  import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
+@@ -173,7 +187,7 @@ const DEFAULT_SETTINGS: Settings = {
+   muted: false,
+   crossfadeSec: 0,
+   automix: false,
+-  automixBars: 16,
++  automixBars: 8,
+   automixSameAlbum: false,
+   showNerdStats: false,
+   preferMusicOnly: false,
+@@ -183,8 +197,8 @@ const DEFAULT_SETTINGS: Settings = {
+ function loadSettings(): Settings {
+   try {
+     const saved = { ...DEFAULT_SETTINGS, ...(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>) };
+-    // No blend runs past 20 s now, so the old 32-bar choice is 16.
+-    return { ...saved, automixBars: Math.min(saved.automixBars, 16) };
++    // No blend runs past 20 s, so the old choices of 16 and 32 bars sounded as 8 does.
++    return { ...saved, automixBars: Math.min(saved.automixBars, 8) };
+   } catch {
+     return DEFAULT_SETTINGS;
+   }
 @@ -206,6 +220,11 @@ interface Deck {
    audio: HTMLAudioElement;
    /** The crossfade's share of the volume, 0–1. */
@@ -9794,6 +10445,13 @@ index 10bfb24..28034f8 100644
  // Automix's models are fetched when it is switched on, or at launch if it already is (the
  // phone's AutomixModels.install); until they are here songs crossfade at their ends.
  usePlayer.subscribe((state, before) => {
+@@ -2846,5 +3191,5 @@ usePlayer.subscribe((state, before) => {
+   const song = state.nowPlaying?.videoId ?? null;
+   if (song === (before.nowPlaying?.videoId ?? null) || !useKaraoke.getState().on) return;
+   if (karaokeSong === null) karaokeSong = song;
+-  else if (song !== null && song !== karaokeSong) useKaraoke.setState({ on: false });
++  else if (song !== null && song !== karaokeSong) resetKaraoke();
+ });
 diff --git a/app/src/state/video.test.ts b/app/src/state/video.test.ts
 index d5dc88a..bcf2df5 100644
 --- a/app/src/state/video.test.ts
