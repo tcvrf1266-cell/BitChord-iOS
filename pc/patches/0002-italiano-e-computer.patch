@@ -1269,6 +1269,29 @@ index 4c8f065..884284f 100644
            value={value}
            placeholder="Artists, Songs, Lyrics, and More"
            aria-label="Search"
+diff --git a/app/src/components/music/States.tsx b/app/src/components/music/States.tsx
+index 19c7079..d498f95 100644
+--- a/app/src/components/music/States.tsx
++++ b/app/src/components/music/States.tsx
+@@ -23,11 +23,17 @@ export function NeedsExtension({ what = 'YouTube Music' }: { what?: string }) {
+   );
+ }
+ 
++/** Why in the listener's words where the engine has only its own: a request that got no answer at all. */
++function reasonOf(error: unknown): string {
++  if (error instanceof TypeError && error.message === 'Failed to fetch') return 'No answer from the internet. Check the connection and try again.';
++  return error instanceof Error ? error.message : String(error);
++}
++
+ export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+   return (
+     <div className={stateStyles.state}>
+       <p className={stateStyles.title}>Couldn’t load this page</p>
+-      <p className={stateStyles.detail}>{error instanceof Error ? error.message : String(error)}</p>
++      <p className={stateStyles.detail}>{reasonOf(error)}</p>
+       <button className={stateStyles.button} onClick={onRetry}>
+         Try Again
+       </button>
 diff --git a/app/src/components/music/TrackList.tsx b/app/src/components/music/TrackList.tsx
 index 6099e88..8b9ae30 100644
 --- a/app/src/components/music/TrackList.tsx
@@ -2110,26 +2133,76 @@ index 1b5fd77..31c7954 100644
    /**
     * Running in the desktop app (desktop), whose preload sets this flag.
     * The app is its own bridge there, so nothing asks for the extension.
+diff --git a/app/src/connect/DevicesButton.tsx b/app/src/connect/DevicesButton.tsx
+index d198b24..5447db0 100644
+--- a/app/src/connect/DevicesButton.tsx
++++ b/app/src/connect/DevicesButton.tsx
+@@ -1,8 +1,9 @@
+-import { Check, Laptop, Loader2, MonitorSmartphone, Settings, Smartphone, Tablet } from 'lucide-react';
++import { Check, Laptop, MonitorSmartphone, Settings, Smartphone, Tablet } from 'lucide-react';
+ import { useNavigate } from 'react-router';
+ import { useEffect, useRef, useState } from 'react';
+ import type { ConnectDevice } from '@bitchord/shared/connect';
+ import { Menu } from '@/components/Menu';
++import { isPairing, PairingCode, PairingFailure } from './Pairing';
+ import { cancelPairing, pairWith, rescan, takeBack, transferTo, useConnect } from './session';
+ 
+ /**
+@@ -76,29 +77,16 @@ function DevicesPanel({ onDone }: { onDone: () => void }) {
+           }}
+         />
+       ))}
+-      {pairing && (pairing.status === 'connecting' || pairing.status === 'waiting') && (
++      {isPairing(pairing) && (
+         <div className="mx-1 mt-1 rounded-[12px] bg-white/8 p-3">
+           <div className="type-footnote text-secondary">Pairing with {pairing.name}</div>
+-          {pairing.code ? (
+-            <>
+-              <div className="mt-1 font-mono text-[26px] tracking-[0.2em] text-primary">
+-                {pairing.code.slice(0, 3)} {pairing.code.slice(3)}
+-              </div>
+-              <div className="type-footnote text-secondary">Check the phone shows the same code, and tap Pair there.</div>
+-            </>
+-          ) : (
+-            <Loader2 size={18} className="mt-2 animate-spin text-secondary" />
+-          )}
++          <PairingCode code={pairing.code} />
+           <button className="mt-2 type-footnote text-secondary underline" onClick={() => void cancelPairing()}>
+             Cancel
+           </button>
+         </div>
+       )}
+-      {pairing && (pairing.status === 'declined' || pairing.status === 'failed') && (
+-        <div className="mx-1 type-footnote text-secondary">
+-          {pairing.status === 'declined' ? `${pairing.name} said no.` : `Couldn’t pair with ${pairing.name}.`}
+-        </div>
+-      )}
++      {pairing && <PairingFailure pairing={pairing} className="mx-1" />}
+       {found.length > 0 && <Header>Phones on this network</Header>}
+       {found.map((d) => (
+         <Row
 diff --git a/app/src/connect/session.mute.test.ts b/app/src/connect/session.mute.test.ts
-index 9126efb..2da7472 100644
+index 9126efb..6ae1339 100644
 --- a/app/src/connect/session.mute.test.ts
 +++ b/app/src/connect/session.mute.test.ts
-@@ -71,6 +71,7 @@ function makePhoneDevice(volume: number): ConnectDevice {
+@@ -71,6 +71,8 @@ function makePhoneDevice(volume: number): ConnectDevice {
      stateAt: Date.now(),
      queue: { t: 'queue', tracks: [{ id: 'vid-1', title: 'Song', artist: 'Artist', durationMs: 200_000 }], index: 0 },
      addons: null,
++    invites: false,
 +    givesSources: false,
    };
  }
  
 diff --git a/app/src/connect/session.playbackStop.test.ts b/app/src/connect/session.playbackStop.test.ts
-index 5b79596..075736a 100644
+index 5b79596..ae03b2c 100644
 --- a/app/src/connect/session.playbackStop.test.ts
 +++ b/app/src/connect/session.playbackStop.test.ts
-@@ -134,6 +134,7 @@ function makePhoneDevice({ active, playing }: { active: boolean; playing: boolea
+@@ -134,6 +134,8 @@ function makePhoneDevice({ active, playing }: { active: boolean; playing: boolea
      stateAt: Date.now(),
      queue: { t: 'queue', tracks: [{ id: 'vid-phone-1', title: 'Phone Song', artist: 'Artist', durationMs: 200_000 }], index: 0 },
      addons: null,
++    invites: false,
 +    givesSources: false,
    };
  }
@@ -4296,7 +4369,7 @@ index 85bdaa8..72d819a 100644
    );
  }
 diff --git a/app/src/pages/ConnectSettingsPage.tsx b/app/src/pages/ConnectSettingsPage.tsx
-index d5ed7c6..5ebdb26 100644
+index d5ed7c6..653663c 100644
 --- a/app/src/pages/ConnectSettingsPage.tsx
 +++ b/app/src/pages/ConnectSettingsPage.tsx
 @@ -1,6 +1,7 @@
@@ -4307,6 +4380,15 @@ index d5ed7c6..5ebdb26 100644
  import { ensureAddonsLoaded, useAddons } from '@/addons/store';
  import { PageHeader } from '@/components/PageHeader';
  import { forgetDevice, hasAddon, installAddon, pairWith, rescan, setConnect, useConnect } from '@/connect/session';
+@@ -108,7 +109,7 @@ export default function ConnectSettingsPage() {
+                         Code <b className="font-mono text-primary">{snapshot.pairing.code}</b> — accept it on the phone
+                       </span>
+                     ) : (
+-                      <span className={settingsUi.rowDetail}>BitChord for Android</span>
++                      <span className={settingsUi.rowDetail}>BitChord · Same network</span>
+                     )}
+                   </span>
+                   <button className={settingsUi.primaryButton} onClick={() => void pairWith(d.id)}>
 @@ -146,9 +147,9 @@ function PhoneRow({ device }: { device: ConnectDevice }) {
                : 'Not on this network'}
            </span>
@@ -7444,7 +7526,7 @@ index 0e61a78..e933df7 100644
      ],
    },
 diff --git a/app/src/shell/AppShell.tsx b/app/src/shell/AppShell.tsx
-index 7c96ce4..b2e7057 100644
+index 7c96ce4..2542b25 100644
 --- a/app/src/shell/AppShell.tsx
 +++ b/app/src/shell/AppShell.tsx
 @@ -1,9 +1,11 @@
@@ -7467,7 +7549,7 @@ index 7c96ce4..b2e7057 100644
  import { useDesktopPlaybackSync } from '@/desktopPlaybackSync';
  import { useKeyboardShortcuts } from './useKeyboardShortcuts';
  import { Banner, bannerButtonClass } from './Banner';
-@@ -22,9 +25,11 @@ import { SidePanel } from './SidePanel';
+@@ -22,9 +25,12 @@ import { SidePanel } from './SidePanel';
  import { Sidebar } from './Sidebar';
  import { WindowControls } from './WindowControls';
  import { AudioPipelineDialog } from './AudioPipelineDialog';
@@ -7475,11 +7557,12 @@ index 7c96ce4..b2e7057 100644
  import { AutomixOverviewDialog } from './AutomixOverviewDialog';
  import { SongInfoDialog } from './SongInfoDialog';
  import { SoftwareUpdateHost } from './UpdateDialog';
++import { ConnectInvitation } from '@/connect/ConnectInvitation';
 +import { Contained } from '@/components/Contained';
  import { Toaster } from '@/components/Toaster';
  import { FullScreenPlayer } from './fullScreenLoader';
  import { useRouteMemoryAndScroll } from './navigationMemory';
-@@ -40,9 +45,11 @@ function FullScreenHost() {
+@@ -40,9 +46,11 @@ function FullScreenHost() {
    const mounted = useUi((s) => s.fullScreenPhase !== 'closed');
    if (!mounted) return null;
    return (
@@ -7494,7 +7577,7 @@ index 7c96ce4..b2e7057 100644
    );
  }
  export function AppShell() {
-@@ -58,10 +65,13 @@ export function AppShell() {
+@@ -58,10 +66,13 @@ export function AppShell() {
    useEffect(() => startHistoryReporting(), []);
    // Desktop app: Last.fm, ListenBrainz and Resonance (Settings › Account & Integrations › Scrobbling).
    useEffect(() => startScrobbling(), []);
@@ -7508,7 +7591,7 @@ index 7c96ce4..b2e7057 100644
    // Desktop app: BitChord Connect, phones running BitChord on this network.
    useEffect(() => startConnect(), []);
    // Desktop app: persist & restore last played track + timestamp (local or YouTube account).
-@@ -139,7 +149,9 @@ export function AppShell() {
+@@ -139,7 +150,9 @@ export function AppShell() {
        {/* Frameless window drag region for the desktop app. */}
        {config.desktop && (
          <div
@@ -7519,7 +7602,7 @@ index 7c96ce4..b2e7057 100644
            style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
          />
        )}
-@@ -171,7 +183,9 @@ export function AppShell() {
+@@ -171,7 +184,9 @@ export function AppShell() {
              className="pointer-events-none absolute inset-y-0 left-0 z-(--z-default) w-(--web-navigation-width) bg-[linear-gradient(90deg_in_oklab,var(--pageBG)_0%,var(--pageBG)_12%,color-mix(in_oklab,var(--pageBG)_99.0%,transparent)_17.5%,color-mix(in_oklab,var(--pageBG)_96.2%,transparent)_23.0%,color-mix(in_oklab,var(--pageBG)_91.6%,transparent)_28.5%,color-mix(in_oklab,var(--pageBG)_85.4%,transparent)_34.0%,color-mix(in_oklab,var(--pageBG)_77.8%,transparent)_39.5%,color-mix(in_oklab,var(--pageBG)_69.1%,transparent)_45.0%,color-mix(in_oklab,var(--pageBG)_59.8%,transparent)_50.5%,color-mix(in_oklab,var(--pageBG)_50.0%,transparent)_56.0%,color-mix(in_oklab,var(--pageBG)_40.2%,transparent)_61.5%,color-mix(in_oklab,var(--pageBG)_30.9%,transparent)_67.0%,color-mix(in_oklab,var(--pageBG)_22.2%,transparent)_72.5%,color-mix(in_oklab,var(--pageBG)_14.6%,transparent)_78.0%,color-mix(in_oklab,var(--pageBG)_8.4%,transparent)_83.5%,color-mix(in_oklab,var(--pageBG)_3.8%,transparent)_89.0%,color-mix(in_oklab,var(--pageBG)_1.0%,transparent)_94.5%,transparent_100%)] max-sm:hidden"
              aria-hidden="true"
            />
@@ -7530,12 +7613,13 @@ index 7c96ce4..b2e7057 100644
          </div>
          <PlayerBar />
        </div>
-@@ -180,6 +194,8 @@ export function AppShell() {
+@@ -180,6 +195,9 @@ export function AppShell() {
        <AudioPipelineDialog />
        <AutomixOverviewDialog />
        <SongInfoDialog />
 +      <ListeningQuizHost />
 +      <UploadClash />
++      <ConnectInvitation />
        {config.desktop && <SoftwareUpdateHost />}
        <Toaster />
      </div>
