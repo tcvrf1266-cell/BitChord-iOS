@@ -6218,6 +6218,138 @@ index 25a1092..8fdd454 100644
    if (!desktop?.downloads) return null;
    const savedPath = useDownloads.getState().downloaded[videoId];
    if (!savedPath) return null;
+diff --git a/app/src/playback/karaoke/session.ts b/app/src/playback/karaoke/session.ts
+index 6f6607e..d7e7a5f 100644
+--- a/app/src/playback/karaoke/session.ts
++++ b/app/src/playback/karaoke/session.ts
+@@ -9,6 +9,7 @@
+ import workletUrl from './karaoke.worklet.ts?worker&url';
+ import { fetchTrackAudio } from '@/playback/automix/fetchAudio';
+ import { ensureModels, KARAOKE_MODELS, modelBase } from '@/playback/models';
++import { trackLog } from '@/playback/trackLog';
+ import { karaokeRoute, usePlayer } from '@/state/player';
+ import { LATENCY } from './dsp';
+ import type { KaraokeMessage } from './karaoke.worklet';
+@@ -42,6 +43,14 @@ export function startKaraoke(): () => void {
+   const aborts = new AbortController();
+   const worker = new Worker(new URL('./karaoke.worker.ts', import.meta.url), { type: 'module' });
+   let current = '';
++  // BitChord: what happened, for the log.
++  const started = performance.now();
++  const since = (from = started) => `${Math.round(performance.now() - from)}ms`;
++  const percent = () => Math.round(useKaraoke.getState().level * 100);
++  let loggedLevel = percent();
++  let lastLevel = loggedLevel;
++  let cutting = false;
++  trackLog.i(`karaoke on, vocal at ${loggedLevel}%`, usePlayer.getState().nowPlaying?.videoId);
+ 
+   const post = (m: KaraokeMessage, transfer: Transferable[] = []) => node?.port.postMessage(m, transfer);
+   const fail = () => useKaraoke.setState({ status: 'failed' });
+@@ -50,14 +59,15 @@ export function startKaraoke(): () => void {
+     let track = tracks.get(id);
+     if (track) return track;
+     const created: TrackAudio = { id, windows: new Map(), asked: new Set(), failed: false, samples: Promise.resolve(null) };
++    const asked = performance.now();
+     created.samples = fetchTrackAudio(id, aborts.signal)
+       .then(({ bytes }) => new OfflineAudioContext(2, 1, MODEL_RATE).decodeAudioData(bytes))
+-      .then((buffer) => ({
+-        left: buffer.getChannelData(0),
+-        right: buffer.getChannelData(Math.min(1, buffer.numberOfChannels - 1)),
+-      }))
++      .then((buffer) => {
++        if (!stopped) trackLog.d(`karaoke: song read in ${since(asked)}`, id);
++        return { left: buffer.getChannelData(0), right: buffer.getChannelData(Math.min(1, buffer.numberOfChannels - 1)) };
++      })
+       .catch((error: unknown) => {
+-        if (!stopped) console.warn('[karaoke] could not read', id, error);
++        if (!stopped) trackLog.w(`karaoke could not read the song: ${String(error)}`, id);
+         created.failed = true;
+         return null;
+       });
+@@ -82,7 +92,7 @@ export function startKaraoke(): () => void {
+     const track = tracks.get(m.id);
+     if (!track) return;
+     if ('error' in m) {
+-      console.warn('[karaoke] mask failed', m.id, m.index, m.error);
++      trackLog.w(`karaoke: window ${m.index} failed: ${m.error}`, m.id);
+       track.failed = true;
+       return;
+     }
+@@ -91,10 +101,12 @@ export function startKaraoke(): () => void {
+     if (m.id === current) post({ type: 'window', id: m.id, index: m.index, ...window });
+   };
+ 
++  /** The masks are worked out on YouTube's copy: where that one is, when an addon's plays [leadSec] ahead of it. */
++  const trackSec = () => Math.max(0, (route?.audio.currentTime ?? 0) - (route?.engine.leadSec ?? 0));
++
+   function anchor() {
+-    const audio = route?.audio;
+-    if (!audio || !ctx) return;
+-    post({ type: 'anchor', trackSec: audio.currentTime, ctxSec: ctx.currentTime });
++    if (!route || !ctx) return;
++    post({ type: 'anchor', trackSec: trackSec(), ctxSec: ctx.currentTime });
+   }
+ 
+   let route: Awaited<ReturnType<typeof karaokeRoute>> = null;
+@@ -110,7 +122,7 @@ export function startKaraoke(): () => void {
+         loadedContexts.add(ctx);
+       }
+     } catch (error) {
+-      console.warn('[karaoke] worklet failed to load', error);
++      trackLog.w(`karaoke: worklet failed to load: ${String(error)}`);
+       return fail();
+     }
+     if (stopped) return;
+@@ -136,6 +148,9 @@ export function startKaraoke(): () => void {
+     const { nowPlaying, queue, index } = usePlayer.getState();
+     const id = nowPlaying?.videoId ?? '';
+     post({ type: 'level', value: useKaraoke.getState().level });
++    const level = percent();
++    if (level === lastLevel && level !== loggedLevel) trackLog.d(`karaoke: vocal at ${(loggedLevel = level)}%`, nowPlaying?.videoId);
++    lastLevel = level;
+     anchor();
+     if (!id) return;
+     if (id !== current) {
+@@ -145,7 +160,7 @@ export function startKaraoke(): () => void {
+       for (const held of tracks.keys()) if (held !== id && held !== queue[index + 1]?.track.videoId) tracks.delete(held);
+     }
+     const track = load(id);
+-    const sec = route?.audio.currentTime ?? 0;
++    const sec = trackSec();
+     const [first, second] = neededWindows(sec);
+     for (const k of track.windows.keys()) if (k < first) track.windows.delete(k);
+     void ask(track, first).then(() => ask(track, second));
+@@ -157,6 +172,10 @@ export function startKaraoke(): () => void {
+       void ask(upcoming, 0).then(() => ask(upcoming, 1));
+     }
+     if (!modelReady) return;
++    if (!cutting && track.windows.has(first)) {
++      cutting = true;
++      trackLog.i(`karaoke: the voice goes down from ${sec.toFixed(1)}s, ready after ${since()}`, id);
++    }
+     useKaraoke.setState({
+       status: track.failed ? 'failed' : track.windows.has(first) ? 'singing' : 'preparing',
+     });
+@@ -165,7 +184,10 @@ export function startKaraoke(): () => void {
+   useKaraoke.setState({ status: 'preparing' });
+   void ensureModels(KARAOKE_MODELS).then((ok) => {
+     if (stopped) return;
+-    if (!ok) return fail();
++    if (!ok) {
++      trackLog.w('karaoke: the vocal model is not available');
++      return fail();
++    }
+     modelReady = true;
+     tick();
+   });
+@@ -174,6 +196,7 @@ export function startKaraoke(): () => void {
+ 
+   return () => {
+     stopped = true;
++    trackLog.i(`karaoke off after ${since()}${cutting ? '' : ', before the voice went down'}`, usePlayer.getState().nowPlaying?.videoId);
+     clearInterval(timer);
+     aborts.abort();
+     worker.terminate();
 diff --git a/app/src/playback/localPlayback.test.ts b/app/src/playback/localPlayback.test.ts
 index 2f63e74..6a3787e 100644
 --- a/app/src/playback/localPlayback.test.ts
@@ -6465,7 +6597,7 @@ index 9117251..c5781f3 100644
          shaka.net.NetworkingEngine.unregisterScheme('https');
          shaka.net.NetworkingEngine.registerScheme(
 diff --git a/app/src/playback/youtube/engine.coldStart.test.ts b/app/src/playback/youtube/engine.coldStart.test.ts
-index 04cd0ff..203aa28 100644
+index 04cd0ff..e11329e 100644
 --- a/app/src/playback/youtube/engine.coldStart.test.ts
 +++ b/app/src/playback/youtube/engine.coldStart.test.ts
 @@ -11,6 +11,9 @@ const botguardInitMock = vi.fn(async () => {});
@@ -6551,10 +6683,44 @@ index 04cd0ff..203aa28 100644
    it('starts YouTube fast on cold start even with Direct Source Stream enabled, then merges addon seamlessly', async () => {
      let resolveAddon!: (value: typeof sampleStream | null) => void;
      addonStreamForMock.mockImplementation(
-@@ -311,6 +357,27 @@ describe('YouTubeEngine cold-start fast playback + background addon fusion', ()
+@@ -311,6 +357,61 @@ describe('YouTubeEngine cold-start fast playback + background addon fusion', ()
      });
    });
  
++  it('BitChord: a swap ended by a seek or a pause starts again while the same song plays', async () => {
++    vi.useFakeTimers();
++    try {
++      addonStreamForMock.mockResolvedValue(sampleStream);
++      const audio = makeAudio();
++      let paused = true;
++      Object.defineProperty(audio, 'paused', { configurable: true, get: () => paused });
++      const engine = new YouTubeEngine(audio);
++      const mergeMock = vi.fn().mockResolvedValueOnce('cancelled').mockResolvedValue('merged');
++      engine.onMergeSource = mergeMock;
++      Object.assign(engine as unknown as Record<string, unknown>, {
++        ensurePlayer: vi.fn(async () => ({ unload: vi.fn(async () => {}) })),
++        startStream: vi.fn(async () => sampleLoaded('VISIONOS', 'direct')),
++      });
++      await engine.load('vid-seek', { autoplay: true, meta });
++      await vi.advanceTimersByTimeAsync(10_000);
++      expect(mergeMock).toHaveBeenCalledTimes(1); // paused: it waits
++      paused = false;
++      await vi.advanceTimersByTimeAsync(2_000);
++      expect(mergeMock).toHaveBeenCalledTimes(2);
++
++      // Another song meanwhile: nothing is swapped into it.
++      mergeMock.mockReset().mockResolvedValue('cancelled');
++      await engine.load('vid-left', { autoplay: true, meta });
++      await vi.advanceTimersByTimeAsync(100);
++      const before = mergeMock.mock.calls.length;
++      (engine as unknown as { onYouTube: null }).onYouTube = null;
++      await vi.advanceTimersByTimeAsync(10_000);
++      expect(mergeMock).toHaveBeenCalledTimes(before);
++    } finally {
++      vi.useRealTimers();
++    }
++  });
++
 +  it('asks no addon about a restored track until it is played', async () => {
 +    addonStreamForMock.mockClear();
 +    addonStreamForMock.mockResolvedValue(sampleStream);
@@ -6579,7 +6745,7 @@ index 04cd0ff..203aa28 100644
    it('pre-fetches addon Hi-Res directly when preferAddonWaitMs is set even with Direct Source Stream off', async () => {
      directSourceStreamFlag = false;
      addonStreamForMock.mockResolvedValue(sampleStream);
-@@ -411,6 +478,31 @@ describe('YouTubeEngine cold-start fast playback + background addon fusion', ()
+@@ -411,6 +512,31 @@ describe('YouTubeEngine cold-start fast playback + background addon fusion', ()
      });
    });
  
@@ -6612,7 +6778,7 @@ index 04cd0ff..203aa28 100644
      await warmYouTubePlayback();
      expect(getInnertubeMock).toHaveBeenCalledTimes(1);
 diff --git a/app/src/playback/youtube/engine.ts b/app/src/playback/youtube/engine.ts
-index 31617b1..77848bc 100644
+index 31617b1..da2e44b 100644
 --- a/app/src/playback/youtube/engine.ts
 +++ b/app/src/playback/youtube/engine.ts
 @@ -5,10 +5,13 @@ import shaka from 'shaka-player/dist/shaka-player.compiled';
@@ -6719,7 +6885,16 @@ index 31617b1..77848bc 100644
    /** Width over height of the largest rendition, e.g. 16/9. */
    aspect: number;
    /** Every height the response offers, largest first: what the quality switcher lists. */
-@@ -213,12 +235,19 @@ export class YouTubeEngine {
+@@ -156,6 +178,8 @@ export type SourceMergeResult = 'merged' | 'cancelled' | 'unavailable' | 'busy'
+ /** How often, and how many times, a swap blocked by a blend in flight is tried again. */
+ const MERGE_RETRY_MS = 1_500;
+ const MERGE_RETRIES = 20;
++/** BitChord: how long a better copy waits for a paused song, before its address is too old to trust. */
++const MERGE_PAUSE_MS = 5 * 60_000;
+ 
+ export class SupersededError extends Error {
+   override readonly name = 'SupersededError';
+@@ -213,12 +237,19 @@ export class YouTubeEngine {
    private loading = false;
    private reverting = false;
    private current: { videoId: string; client: PlayerClientName; signed: boolean } | null = null;
@@ -6741,7 +6916,7 @@ index 31617b1..77848bc 100644
    /** A YouTube Music track playing YouTube's own copy: what a second look searches with, and the bitrate it has to beat. */
    private onYouTube: { videoId: string; meta: TrackMeta; kbps: number | null } | null = null;
    /** A local downloaded audio file is attached directly to this.audio (Shaka detached). */
-@@ -252,6 +281,9 @@ export class YouTubeEngine {
+@@ -252,6 +283,9 @@ export class YouTubeEngine {
    private trackAbort: AbortController | null = null;
    private preferredCodecs: string[];
  
@@ -6751,7 +6926,7 @@ index 31617b1..77848bc 100644
    /** Raised when a track can't be played at all, after every fallback. */
    onFatal: (videoId: string, message: string, permanent: boolean) => void = () => {};
    /** Raised when the engine moved a track to another client mid-playback. */
-@@ -382,6 +414,12 @@ export class YouTubeEngine {
+@@ -382,6 +416,12 @@ export class YouTubeEngine {
      // otherwise, which is Safari: unsupported, but it must not crash.
      const opus = typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported('audio/webm; codecs="opus"');
      this.preferredCodecs = opus ? ['opus', 'mp4a'] : ['mp4a'];
@@ -6764,7 +6939,7 @@ index 31617b1..77848bc 100644
    }
  
    private async ensurePlayer(): Promise<shaka.Player> {
-@@ -446,17 +484,21 @@ export class YouTubeEngine {
+@@ -446,17 +486,21 @@ export class YouTubeEngine {
      {
        startSec = 0,
        autoplay = true,
@@ -6788,7 +6963,7 @@ index 31617b1..77848bc 100644
      this.allowExclusive = allowExclusive;
      this.abandonTrack();
      const started = performance.now();
-@@ -474,11 +516,16 @@ export class YouTubeEngine {
+@@ -474,11 +518,16 @@ export class YouTubeEngine {
            } catch (error) {
              if (error instanceof SupersededError) throw error;
              this.clearLocalAudio();
@@ -6805,7 +6980,7 @@ index 31617b1..77848bc 100644
          } else if (videoId.startsWith('disk:')) {
            throw new UnplayableError('Downloaded file is missing from Music/BitChord/songs');
          }
-@@ -496,7 +543,8 @@ export class YouTubeEngine {
+@@ -496,7 +545,8 @@ export class YouTubeEngine {
        }
        // A YouTube Music track: its addon copy is looked for from the start
        // (SourceResolver). A track put back on YouTube's own copy isn't.
@@ -6815,7 +6990,7 @@ index 31617b1..77848bc 100644
        const exclusiveRequested = allowExclusive ? await isExclusiveAudioRequested() : false;
        this.checkCurrent(generation);
        const direct = useAddons.getState().directSourceStream && !inParty;
-@@ -554,10 +602,14 @@ export class YouTubeEngine {
+@@ -554,10 +604,14 @@ export class YouTubeEngine {
        // YouTube Premium audio: only a signed-in session is offered itag 774
        // (~256 kbps Opus), so ask as the signed-in user first. If that route
        // can't play the track, the anonymous one still can.
@@ -6834,7 +7009,7 @@ index 31617b1..77848bc 100644
          void getInnertube()
            .then((anon) => {
              this.yt ??= anon;
-@@ -568,9 +620,9 @@ export class YouTubeEngine {
+@@ -568,9 +622,9 @@ export class YouTubeEngine {
        } else {
          yt = this.yt ??= await timed('InnerTube session', videoId, getInnertube);
        }
@@ -6847,7 +7022,7 @@ index 31617b1..77848bc 100644
          this.yt ??= await timed('InnerTube session', videoId, getInnertube);
          yt = this.yt;
          signed = false;
-@@ -581,17 +633,30 @@ export class YouTubeEngine {
+@@ -581,17 +635,30 @@ export class YouTubeEngine {
          try {
            resolved = await timed('player request', videoId, () => resolvePlayer(yt, videoId, skip, signed));
          } catch (error) {
@@ -6882,7 +7057,7 @@ index 31617b1..77848bc 100644
            skip.clear();
            attempt = -1;
            continue;
-@@ -615,10 +680,13 @@ export class YouTubeEngine {
+@@ -615,10 +682,13 @@ export class YouTubeEngine {
              `playing via ${track.client}, ${track.format}, first audio after ${Math.round(performance.now() - started)}ms`,
              videoId,
            );
@@ -6898,7 +7073,7 @@ index 31617b1..77848bc 100644
                if (prefetch) {
                  this.deferredSecondLook = {
                    videoId,
-@@ -637,8 +705,8 @@ export class YouTubeEngine {
+@@ -637,8 +707,8 @@ export class YouTubeEngine {
            lastError = error;
            skip.add(resolved.client);
            excludeClient(videoId, resolved.client, `streaming failed: ${describe(error)}`, resolved.signed);
@@ -6909,7 +7084,7 @@ index 31617b1..77848bc 100644
              attempt = -1;
            }
          }
-@@ -661,20 +729,36 @@ export class YouTubeEngine {
+@@ -661,20 +731,36 @@ export class YouTubeEngine {
        }
        throw error;
      } finally {
@@ -6949,7 +7124,7 @@ index 31617b1..77848bc 100644
        .catch((error: unknown) => {
          trackLog.w(`addon lookup failed: ${describe(error)}`);
          return null;
-@@ -696,6 +780,14 @@ export class YouTubeEngine {
+@@ -696,6 +782,14 @@ export class YouTubeEngine {
      this.deferredSecondLook = null;
      if (this.onYouTube) endUpgrade(this.onYouTube.videoId);
      this.onYouTube = null;
@@ -6964,7 +7139,7 @@ index 31617b1..77848bc 100644
    }
  
    /** Starts any deferred mid-song addon upgrade check once a prefetched track starts playing in front. */
-@@ -800,16 +892,22 @@ export class YouTubeEngine {
+@@ -800,16 +894,22 @@ export class YouTubeEngine {
      };
      let exclude = floor.servedBy;
      if (inFlight) {
@@ -6989,7 +7164,7 @@ index 31617b1..77848bc 100644
      if (signal.aborted) return null;
      if (!fresh) {
        trackLog.d(`no better copy of '${meta.title}' on the addons`, videoId);
-@@ -834,6 +932,7 @@ export class YouTubeEngine {
+@@ -834,6 +934,7 @@ export class YouTubeEngine {
    ): Promise<LoadedTrack> {
      const generation = ++this.generation;
      this.loading = true;
@@ -6997,7 +7172,7 @@ index 31617b1..77848bc 100644
      this.allowExclusive = allowExclusive;
      this.abandonTrack();
      try {
-@@ -883,9 +982,10 @@ export class YouTubeEngine {
+@@ -883,9 +984,10 @@ export class YouTubeEngine {
        this.adapter?.dispose();
        this.adapter = null;
        this.current = null;
@@ -7009,7 +7184,7 @@ index 31617b1..77848bc 100644
  
        const nativeState = exclusive.state;
        const durationSec = meta?.durationSec ?? stream.durationSec ?? Math.round(nativeState.durationSec || 0);
-@@ -941,6 +1041,7 @@ export class YouTubeEngine {
+@@ -941,6 +1043,7 @@ export class YouTubeEngine {
      retriesLeft = MERGE_RETRIES,
    ): Promise<'swapped' | 'merged' | 'stopped'> {
      const preferExclusiveCutover =
@@ -7017,10 +7192,42 @@ index 31617b1..77848bc 100644
        this.allowExclusive && isEligibleAddonStreamForExclusive(stream) && (await isExclusiveAudioRequested());
      if (preferExclusiveCutover) {
        const transitioned = await this.smoothSwapToExclusive(videoId, meta, stream, this.generation);
-@@ -962,6 +1063,11 @@ export class YouTubeEngine {
-         if (generation !== this.generation || signal?.aborted || this.onYouTube?.videoId !== videoId) return 'stopped';
+@@ -950,18 +1053,37 @@ export class YouTubeEngine {
+       const merged = await this.onMergeSource(videoId, meta, stream);
+       if (merged === 'merged') {
+         this.onYouTube = null;
++        trackLog.i(`now playing ${summary(stream.format)} from ${stream.sourceName}`, videoId);
+         return 'merged';
+       }
+-      if (merged === 'cancelled') return 'stopped';
+-      if (merged === 'busy') {
+-        // In front, but a blend or fade is in flight: try again once it has settled.
+-        if (retriesLeft <= 0 || this.onYouTube?.videoId !== videoId) return 'stopped';
++      if (merged === 'busy' || merged === 'cancelled') {
++        // In front, but a blend or fade is in flight: try again once it has settled. A seek or a
++        // pause ends a merge too (its two copies are listened to for 8 s), and the song is still this one.
+         const generation = this.generation;
+         const signal = this.trackAbort?.signal;
+-        await sleep(MERGE_RETRY_MS);
+-        if (generation !== this.generation || signal?.aborted || this.onYouTube?.videoId !== videoId) return 'stopped';
++        const gone = () => generation !== this.generation || !!signal?.aborted || this.onYouTube?.videoId !== videoId;
++        if (retriesLeft <= 0 || gone()) {
++          if (!gone()) trackLog.i(`the better copy was not swapped in (${merged}), staying on YouTube's`, videoId);
++          return 'stopped';
++        }
++        if (merged === 'cancelled') trackLog.d('the swap was interrupted (a seek or a pause); it starts again', videoId);
++        const since = performance.now();
++        do {
++          await sleep(MERGE_RETRY_MS);
++          if (gone()) return 'stopped';
++          if (performance.now() - since > MERGE_PAUSE_MS) {
++            trackLog.d('paused too long for the better copy; staying on YouTube\'s', videoId);
++            return 'stopped';
++          }
++        } while (merged === 'cancelled' && this.isPaused());
          return this.swapIn(videoId, meta, stream, retriesLeft - 1);
        }
++      if (merged !== 'cutover') trackLog.i(`the better copy was not swapped in (${merged})`, videoId);
 +      // From here on a song would be swapped some other way; under a picture only a copy that lines up will do.
 +      if (meta.isVideo) {
 +        trackLog.i(`the video keeps its own sound (${merged})`, videoId);
@@ -7029,7 +7236,7 @@ index 31617b1..77848bc 100644
        if (merged === 'unavailable') {
          // The spare deck is currently busy (e.g. an Automix blend or crossfade in flight):
          // defer the seamless merge rather than hard-cutting the active audio element mid-mix.
-@@ -1011,6 +1117,11 @@ export class YouTubeEngine {
+@@ -1011,6 +1133,11 @@ export class YouTubeEngine {
      }
    }
  
@@ -7041,7 +7248,7 @@ index 31617b1..77848bc 100644
    /** The same track from YouTube's own copy, where it was. */
    private resumeOnYouTube(videoId: string, meta: TrackMeta | null, at: number, wasPlaying: boolean) {
      this.load(videoId, { startSec: at, autoplay: wasPlaying, meta, youtubeOnly: true, allowExclusive: this.allowExclusive })
-@@ -1029,8 +1140,9 @@ export class YouTubeEngine {
+@@ -1029,8 +1156,9 @@ export class YouTubeEngine {
     *
     * @returns whether a better copy was swapped in; null when there's nothing to look for.
     */
@@ -7052,7 +7259,7 @@ index 31617b1..77848bc 100644
      if (!on || this.loading || useUpgrades.getState().upgrading.includes(on.videoId)) return null;
      unpin(on.videoId);
      allowUpgrades(on.videoId);
-@@ -1041,6 +1153,43 @@ export class YouTubeEngine {
+@@ -1041,6 +1169,43 @@ export class YouTubeEngine {
      return swapped;
    }
  
@@ -7096,7 +7303,7 @@ index 31617b1..77848bc 100644
    /**
     * "Revert to original": the playing substitute back to YouTube's own
     * upload, where it is, and kept there (no lookup or second look) until the
-@@ -1057,7 +1206,7 @@ export class YouTubeEngine {
+@@ -1057,7 +1222,7 @@ export class YouTubeEngine {
          .then((result) => {
            // Anything short of a seamless merge still reverts, as a cut, while the addon plays on.
            if (result !== 'merged' && this.addonPlaying?.key === playing.key) {
@@ -7105,7 +7312,7 @@ index 31617b1..77848bc 100644
            }
          })
          .finally(() => {
-@@ -1065,7 +1214,7 @@ export class YouTubeEngine {
+@@ -1065,7 +1230,7 @@ export class YouTubeEngine {
          });
        return true;
      }
@@ -7114,7 +7321,7 @@ index 31617b1..77848bc 100644
      return true;
    }
  
-@@ -1091,7 +1240,7 @@ export class YouTubeEngine {
+@@ -1091,7 +1256,7 @@ export class YouTubeEngine {
      this.adapter?.dispose();
      this.adapter = null;
      this.current = null;
@@ -7123,7 +7330,7 @@ index 31617b1..77848bc 100644
      // The SABR adapter's dispose() unregisters Shaka's http(s) schemes; the addon's go through ours too.
      for (const scheme of ['http', 'https', MEDIA_SCHEME]) {
        shaka.net.NetworkingEngine.registerScheme(scheme, shaka.net.HttpFetchPlugin.parse, shaka.net.NetworkingEngine.PluginPriority.FALLBACK);
-@@ -1099,6 +1248,7 @@ export class YouTubeEngine {
+@@ -1099,6 +1264,7 @@ export class YouTubeEngine {
      this.proxyMedia = true;
      this.onYouTube = null;
      this.addonPlaying = { key, meta, retried: this.addonPlaying?.key === key ? this.addonPlaying.retried : false };
@@ -7131,7 +7338,7 @@ index 31617b1..77848bc 100644
      // Keep preloaded/paused decks muted during MSE/Shaka attach & seek so buffer init cannot click on startup.
      this.audio.muted = !autoplay;
  
-@@ -1237,13 +1387,14 @@ export class YouTubeEngine {
+@@ -1237,13 +1403,14 @@ export class YouTubeEngine {
      if (!playing || this.loading || error.severity !== shaka.util.Error.Severity.CRITICAL) return;
      trackLog.w(`addon stream failed: ${describe(error)}`, playing.key);
      const resumeAt = this.audio.currentTime;
@@ -7147,7 +7354,7 @@ index 31617b1..77848bc 100644
          autoplay: wasPlaying,
          meta: playing.meta,
          youtubeOnly: true,
-@@ -1257,7 +1408,8 @@ export class YouTubeEngine {
+@@ -1257,7 +1424,8 @@ export class YouTubeEngine {
          });
      };
  
@@ -7157,7 +7364,7 @@ index 31617b1..77848bc 100644
        this.addonPlaying = null;
        if (picked) {
          void this.stop();
-@@ -1283,7 +1435,7 @@ export class YouTubeEngine {
+@@ -1283,7 +1451,7 @@ export class YouTubeEngine {
          resolved = await streamForKey(playing.key, { fresh: true });
        } else {
          clearAddonLookups();
@@ -7166,7 +7373,7 @@ index 31617b1..77848bc 100644
        }
        this.checkCurrent(generation);
        if (!resolved) return null;
-@@ -1344,24 +1496,29 @@ export class YouTubeEngine {
+@@ -1344,24 +1512,29 @@ export class YouTubeEngine {
      this.adapter?.dispose();
      this.adapter = null;
      this.current = { videoId, client, signed };
@@ -7202,7 +7409,7 @@ index 31617b1..77848bc 100644
  
      if (autoplay) {
        this.audio.muted = false;
-@@ -1388,7 +1545,7 @@ export class YouTubeEngine {
+@@ -1388,7 +1561,7 @@ export class YouTubeEngine {
        addon: null,
        format,
        stream: { ...selected.stats, mode },
@@ -7211,7 +7418,7 @@ index 31617b1..77848bc 100644
      };
    }
  
-@@ -1435,35 +1592,81 @@ export class YouTubeEngine {
+@@ -1435,35 +1608,81 @@ export class YouTubeEngine {
     * manifest cut down to them.
     */
    async videoStream(height: number | null = null, maxHeight: number | null = null): Promise<VideoStream | null> {
@@ -7302,7 +7509,7 @@ index 31617b1..77848bc 100644
      const streaming = info.streaming_data!;
      const sessionClient = yt.session.context.client;
      // Kira and googlevideo's example describe the session's own client here.
-@@ -1506,19 +1709,20 @@ export class YouTubeEngine {
+@@ -1506,19 +1725,20 @@ export class YouTubeEngine {
      });
  
      adapter.attach(player);
@@ -7329,7 +7536,7 @@ index 31617b1..77848bc 100644
      const tracks = player.getVariantTracks().filter((t) => !/drc/i.test(t.originalAudioId ?? ''));
      const statsOf = (t: shaka.extern.Track) => ({
        codec: codecName(t.audioCodec),
-@@ -1528,9 +1732,8 @@ export class YouTubeEngine {
+@@ -1528,9 +1748,8 @@ export class YouTubeEngine {
        channels: t.channelsCount,
      });
      for (const codec of this.preferredCodecs) {
@@ -7341,7 +7548,7 @@ index 31617b1..77848bc 100644
        if (best) {
          if (!best.active) player.selectVariantTrack(best, true);
          const itag = (best.originalAudioId ?? '').split('-')[0];
-@@ -1581,6 +1784,11 @@ export class YouTubeEngine {
+@@ -1581,6 +1800,11 @@ export class YouTubeEngine {
      // Recover once per track and client; later errors from the same stream are echoes.
      this.current = null;
      excludeClient(current.videoId, current.client, `stream error ${error.code}`, current.signed);
@@ -7353,7 +7560,7 @@ index 31617b1..77848bc 100644
      const resumeAt = this.audio.currentTime;
      const wasPlaying = !this.audio.paused;
      this.load(current.videoId, { startSec: resumeAt, autoplay: wasPlaying })
-@@ -1619,7 +1827,7 @@ export class YouTubeEngine {
+@@ -1619,7 +1843,7 @@ export class YouTubeEngine {
      this.adapter?.dispose();
      this.adapter = null;
      this.current = null;
@@ -7362,7 +7569,7 @@ index 31617b1..77848bc 100644
      this.proxyMedia = false;
      this.addonPlaying = null;
      this.onYouTube = null;
-@@ -1701,7 +1909,7 @@ export class YouTubeEngine {
+@@ -1701,7 +1925,7 @@ export class YouTubeEngine {
        author: local.meta?.track.artists.map((a) => a.name).join(', ') || meta?.artist || '',
        durationSec,
        thumbnails: artwork ? [{ url: artwork, width: 0, height: 0 }] : [],
@@ -7371,7 +7578,7 @@ index 31617b1..77848bc 100644
        addon: null,
        format,
        stream: {
-@@ -1723,7 +1931,7 @@ export class YouTubeEngine {
+@@ -1723,7 +1947,7 @@ export class YouTubeEngine {
      this.allowExclusive = true;
      this.abandonTrack();
      this.current = null;
@@ -7380,7 +7587,7 @@ index 31617b1..77848bc 100644
      this.addonPlaying = null;
      await this.clearExclusiveSessionAsync();
      this.audio.muted = false;
-@@ -1753,16 +1961,31 @@ function codecName(codec: string | null): string | null {
+@@ -1753,16 +1977,31 @@ function codecName(codec: string | null): string | null {
  }
  
  /** Whether the response carries audio URLs to fetch directly (VISIONOS does; the web clients only offer SABR). */
@@ -8715,7 +8922,7 @@ index 4f3a53b..eb969c0 100644
    const fractionAt = (event: React.PointerEvent<HTMLElement>) => {
      const rect = event.currentTarget.getBoundingClientRect();
 diff --git a/app/src/state/player.ts b/app/src/state/player.ts
-index 10bfb24..23ebd0d 100644
+index 10bfb24..28034f8 100644
 --- a/app/src/state/player.ts
 +++ b/app/src/state/player.ts
 @@ -4,7 +4,9 @@ import type { Track } from '@/data/music/types';
@@ -8887,6 +9094,15 @@ index 10bfb24..23ebd0d 100644
            const { queue, index, status } = usePlayer.getState();
            const entry = queue[index];
            return entry && status === 'playing' ? queued(entry) : null;
+@@ -605,7 +675,7 @@ export async function karaokeRoute() {
+   const g = await ensureAutomix();
+   if (!g || !decks) return null;
+   void g.ctx.resume();
+-  return { ctx: g.ctx, deck: g.decks[active]!, audio: decks[active]!.audio };
++  return { ctx: g.ctx, deck: g.decks[active]!, audio: decks[active]!.audio, engine: decks[active]!.engine };
+ }
+ 
+ // Karaoke's session (playback/karaoke) loads the first time it is turned on.
 @@ -626,6 +696,99 @@ useKaraoke.subscribe((state, before) => {
    });
  });
@@ -9234,7 +9450,7 @@ index 10bfb24..23ebd0d 100644
  
    fade.pending = false;
    const from = front;
-@@ -2257,18 +2482,48 @@ async function crossfadeToBackDeck(
+@@ -2257,18 +2482,52 @@ async function crossfadeToBackDeck(
    return 'merged';
  }
  
@@ -9248,7 +9464,11 @@ index 10bfb24..23ebd0d 100644
 +    const [a, b] = [front, back].map((deck) => ({ audio: deck.audio, source: graph!.decks[decks!.indexOf(deck)]!.source }));
 +    const found = await measureOffset(graph.ctx, a!, b!, stop);
 +    trackLog.i(
-+      found ? `the copies agree at ${found.confidence.toFixed(2)}` : "the copies couldn't be lined up with certainty",
++      found
++        ? `the copies agree at ${found.confidence.toFixed(2)}`
++        : stop() || front.audio.paused
++          ? 'the comparison of the copies was interrupted'
++          : "the copies couldn't be lined up with certainty",
 +      `${videoId}`,
 +    );
 +    return found && found.sec;
@@ -9284,7 +9504,7 @@ index 10bfb24..23ebd0d 100644
    );
  }
  
-@@ -2277,11 +2532,14 @@ async function swapRevertToYouTube(
+@@ -2277,11 +2536,14 @@ async function swapRevertToYouTube(
    videoId: string,
    meta: TrackMeta | null,
  ): Promise<SourceMergeResult> {
@@ -9300,7 +9520,7 @@ index 10bfb24..23ebd0d 100644
    );
  }
  
-@@ -2300,7 +2558,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
+@@ -2300,7 +2562,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[])
      streamInfo: `${track.format} via ${track.client}`,
      stream: { ...track.stream, client: track.client },
      format: track.format,
@@ -9309,7 +9529,7 @@ index 10bfb24..23ebd0d 100644
    };
    usePlayer.setState({ nowPlaying, error: null });
    updateMediaSession(nowPlaying);
-@@ -2452,13 +2710,37 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
+@@ -2452,13 +2714,37 @@ export async function rebindAudioOutputMode(atSecOverride?: number): Promise<voi
  function bindElement(deck: Deck, n: number) {
    const element = deck.audio;
    const inFront = () => active === n;
@@ -9348,7 +9568,7 @@ index 10bfb24..23ebd0d 100644
    element.addEventListener('playing', () => {
      set('playing');
      if (inFront() && !remote() && automixDeferred) syncAutomix();
-@@ -2472,6 +2754,7 @@ function bindElement(deck: Deck, n: number) {
+@@ -2472,6 +2758,7 @@ function bindElement(deck: Deck, n: number) {
      handleFrontEnded();
    });
    element.addEventListener('timeupdate', () => {
@@ -9356,7 +9576,7 @@ index 10bfb24..23ebd0d 100644
      if (!inFront()) return;
      maybeCrossfade();
      ensureAutoplay();
-@@ -2492,6 +2775,22 @@ function bindElement(deck: Deck, n: number) {
+@@ -2492,6 +2779,22 @@ function bindElement(deck: Deck, n: number) {
  // ---- Media Session (prompt §5.2 step 6) ---------------------------------------------
  
  let handlersBound = false;
@@ -9379,7 +9599,7 @@ index 10bfb24..23ebd0d 100644
  
  function updateMediaSession(track: NowPlaying | null) {
    if (!('mediaSession' in navigator)) return;
-@@ -2500,13 +2799,16 @@ function updateMediaSession(track: NowPlaying | null) {
+@@ -2500,13 +2803,16 @@ function updateMediaSession(track: NowPlaying | null) {
      session.metadata = null;
      return;
    }
@@ -9401,7 +9621,7 @@ index 10bfb24..23ebd0d 100644
  
    if (handlersBound) return;
    handlersBound = true;
-@@ -2751,7 +3053,10 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2751,7 +3057,10 @@ export async function prefetchRestoredTrack(): Promise<void> {
    if (!nowPlaying || index < 0 || status !== 'paused' || (!extensionReady() && !hasLocalDownload(nowPlaying.videoId))) return;
    let entry = queue[index];
    if (!entry || entry.track.videoId !== nowPlaying.videoId) return;
@@ -9412,7 +9632,7 @@ index 10bfb24..23ebd0d 100644
  
    const token = ++loadToken;
    const job = { token, videoId: entry.track.videoId, startPlay: false, seekToSec: null as number | null };
-@@ -2794,6 +3099,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2794,6 +3103,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
        meta: metaOf(entry.track),
        inParty: inParty(),
        prefetch: true,
@@ -9420,7 +9640,7 @@ index 10bfb24..23ebd0d 100644
      });
      if (token !== loadToken || remote()) {
        if (remote()) void deck.engine.stop().catch(() => {});
-@@ -2808,6 +3114,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2808,6 +3118,7 @@ export async function prefetchRestoredTrack(): Promise<void> {
      const shouldPlay = job.startPlay;
      prefetching = null;
      prefetchedVideoId = entry.track.videoId;
@@ -9428,7 +9648,7 @@ index 10bfb24..23ebd0d 100644
      restoredPositionSec = null;
  
      applyingPrefetch = true;
-@@ -2823,17 +3130,51 @@ export async function prefetchRestoredTrack(): Promise<void> {
+@@ -2823,17 +3134,51 @@ export async function prefetchRestoredTrack(): Promise<void> {
        applyingPrefetch = false;
      }
  
