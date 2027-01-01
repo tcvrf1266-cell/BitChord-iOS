@@ -27,6 +27,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(s.upgradeLengthSlackSeconds, 3)
         XCTAssertEqual(s.crossfadeSeconds, 0)
         XCTAssertFalse(s.smartFadeEnabled)
+        XCTAssertTrue(s.automixSameAlbum, "albums are mixed too, as they always were on iOS")
         XCTAssertEqual(s.automixPerformanceMode, .automatic)
         XCTAssertFalse(s.skipSilence)
         XCTAssertTrue(s.loudnessNormalization)
