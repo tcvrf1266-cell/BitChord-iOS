@@ -35,6 +35,8 @@ protocol CrossfadeHost: AnyObject {
     /// The listener's crossfade length in seconds; 0 is off.
     var crossfadeSeconds: TimeInterval { get }
     var automixActive: Bool { get }
+    /// Whether a music video is mixed like a song: no picture of it is shown to cut across.
+    var automixMixesVideos: Bool { get }
     var transitionPlanner: TransitionPlanning? { get }
     /// True in a Listen Together party or while a version swap owns the standby deck.
     var transitionsSuspended: Bool { get }
@@ -432,8 +434,8 @@ final class CrossfadeController {
     }
 
     private func considerSmartTransition(current: PlayableItem, upcoming: PlayableItem, end: TimeInterval) {
-        // Automix's analysis and cueing never apply to either side of a video row.
-        if current.isVideoOrigin || upcoming.isVideoOrigin {
+        // A mix would cut across the picture of a video row. Played as sound alone it is a song.
+        if !host.automixMixesVideos, current.isVideoOrigin || upcoming.isVideoOrigin {
             host.transitionWindowChanged(nil)
             host.mixInProgressChanged(false)
             return

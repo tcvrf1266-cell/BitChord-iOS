@@ -90,10 +90,10 @@ enum PlayerNerdStatsText {
     /// The dimmer second line, about the app rather than the audio: why Automix isn't analysing.
     /// Only while Automix is on — otherwise it would report on analysis nothing is going to use.
     /// A party is the broader rule, so it is named ahead of the video one.
-    static func automixLine(smartFadeEnabled: Bool, inParty: Bool, song: Song?) -> String? {
+    static func automixLine(smartFadeEnabled: Bool, inParty: Bool, song: Song?, videosShown: Bool) -> String? {
         guard smartFadeEnabled else { return nil }
         if inParty { return L10n.automixStoppedInParty }
-        if song?.isVideoOrigin == true || song?.isVideo == true { return L10n.automixNotSupportedVideo }
+        if videosShown, song?.isVideoOrigin == true || song?.isVideo == true { return L10n.automixNotSupportedVideo }
         return nil
     }
 }

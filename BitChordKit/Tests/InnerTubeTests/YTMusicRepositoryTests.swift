@@ -529,6 +529,16 @@ final class YTMusicRepositoryTests: XCTestCase {
         XCTAssertEqual(same, track)
     }
 
+    func testAListenersUploadIsLookedUpByTheArtistItsTitleNames() async throws {
+        try stub.on("search", fixture: "search_songs.json")
+        let upload = Song(videoId: "a5uQMwRMHcs", title: "Daft Punk - Instant Crush", artist: "jazzhole13", isVideo: true)
+        let audio = await repository.resolveAudio(for: upload, using: TitleReader())
+        XCTAssertEqual(audio.videoId, "khnokW3Mw24")
+        XCTAssertEqual(stub.requests(to: "search").count, 2, "as it is credited, then as its title reads")
+        let cached = await repository.cachedAudioVersion(videoId: "a5uQMwRMHcs")
+        XCTAssertEqual(cached?.videoId, "khnokW3Mw24")
+    }
+
     func testNoVideoVersionIsRememberedToo() async throws {
         try stub.on("search", fixture: "search_videos.json")
         let track = Song(videoId: "khnokW3Mw24", title: "No such video", artist: "Nobody")
@@ -571,4 +581,15 @@ private struct TitleMatcher: SongVersionMatching {
     func bestMatch(among candidates: [Song], for song: Song) -> Song? {
         candidates.first { $0.title.localizedCaseInsensitiveContains(song.title) && $0.artist.localizedCaseInsensitiveContains(song.artist) }
     }
+}
+
+/// Reads "Artist - Title" out of an upload's title, as the Sources module's TrackMatcher does.
+private struct TitleReader: SongVersionMatching {
+    func searchQueries(for song: Song) -> [String] { TitleMatcher().searchQueries(for: song) }
+    func bestMatch(among candidates: [Song], for song: Song) -> Song? { TitleMatcher().bestMatch(among: candidates, for: song) }
+    func readingsOfTitle(of song: Song) -> [Song] {
+        let halves = song.title.components(separatedBy: " - ")
+        return halves.count == 2 ? [Song(videoId: song.videoId, title: halves[1], artist: halves[0], isVideo: true)] : []
+    }
+    func sameRecording(among candidates: [Song], asReading reading: Song) -> Song? { bestMatch(among: candidates, for: reading) }
 }

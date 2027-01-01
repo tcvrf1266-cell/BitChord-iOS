@@ -412,7 +412,7 @@ extension AudioPlayerEngine {
         guard crossfadeDuration > 0 || automixEnabled, let current = currentItem else { return false }
         if next.id == current.id, !automixEnabled { return false }
         if sleepsAfterCurrentTrack || transitionsSuspended { return false }
-        if automixEnabled, crossfadeDuration == 0, current.isVideoOrigin || next.isVideoOrigin { return false }
+        if automixEnabled, !automixMixesVideos, crossfadeDuration == 0, current.isVideoOrigin || next.isVideoOrigin { return false }
         return true
     }
 

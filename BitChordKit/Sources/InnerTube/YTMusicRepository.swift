@@ -16,10 +16,17 @@ public protocol SongVersionMatching: Sendable {
     /// The official catalogue audio for a music video when only runtime disagrees (videos carry
     /// visual intros and outros), or nil.
     func bestOfficialAudio(forVideo song: Song, among candidates: [Song]) -> Song?
+    /// For a video credited to whoever uploaded it: `song` as its own title names it ("John Coltrane
+    /// - Blue Train"), most likely reading first; empty when the title names nobody.
+    func readingsOfTitle(of song: Song) -> [Song]
+    /// The candidate that is the very recording one of ``readingsOfTitle(of:)`` names, or nil.
+    func sameRecording(among candidates: [Song], asReading reading: Song) -> Song?
 }
 
 extension SongVersionMatching {
     public func bestOfficialAudio(forVideo song: Song, among candidates: [Song]) -> Song? { nil }
+    public func readingsOfTitle(of song: Song) -> [Song] { [] }
+    public func sameRecording(among candidates: [Song], asReading reading: Song) -> Song? { nil }
 }
 
 /// One artist a track credits, and the page of theirs it links to.
@@ -435,6 +442,20 @@ public final class YTMusicRepository: Sendable {
             // switch may use the exact official song/artist match despite a long intro or outro.
             if let match = matcher.bestOfficialAudio(forVideo: song, among: candidates) {
                 DebugLog.d(Self.log, "audio switch: accepted video/runtime drift '\(song.title)' -> '\(match.title)' (\(query))")
+                await caches.storeAudioVersion(match, for: song.videoId)
+                return match
+            }
+        }
+        // A listener's upload is credited to the listener, and no catalogue has a song by them.
+        for reading in matcher.readingsOfTitle(of: song) {
+            guard let query = matcher.searchQueries(for: reading).first else { continue }
+            let candidates = ((try? await search(query: query, filter: .songs)) ?? []).compactMap { result -> Song? in
+                if case .track(let found) = result { return found }
+                return nil
+            }
+            if let match = matcher.sameRecording(among: candidates, asReading: reading) {
+                DebugLog.d(Self.log, "audio switch: '\(song.title)' by '\(song.artist)' names its artist -> "
+                    + "'\(match.title)' by '\(match.artist)' (\(query))")
                 await caches.storeAudioVersion(match, for: song.videoId)
                 return match
             }

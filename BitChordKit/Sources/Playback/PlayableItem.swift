@@ -30,8 +30,9 @@ public struct PlayableItem: Identifiable, Sendable {
     /// What the source promised, for stats for nerds. Also superseded by a resolved stream's own,
     /// and by a ``Source/resolvedAsset(_:)`` open that declares nothing.
     public var declaredFormat: StreamFormat?
-    /// Picked from a music-video row. Automix never plans a transition into or out of one (the
-    /// Android controller's `isVideoOrigin` rule); a plain crossfade still applies.
+    /// Picked from a music-video row. Automix plans no transition into or out of one (the Android
+    /// controller's `isVideoOrigin` rule) unless ``AudioPlayerEngine/automixMixesVideos``; a plain
+    /// crossfade still applies.
     public var isVideoOrigin: Bool
     /// The queue row this item was built from, when it was built from one, so the app can map an
     /// engine callback back onto its queue without a lookup.

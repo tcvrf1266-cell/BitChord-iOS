@@ -37,6 +37,54 @@ final class TrackMatcherTests: XCTestCase {
         XCTAssertTrue(matches(song("Believer", "Imagine Dragons"), "Imagine Dragons - Believer", "Imagine Dragons"))
     }
 
+    /// Rows of the jazz playlist of 28 December 2026: 92 of its 100 are listeners' uploads, credited
+    /// to the listener.
+    func testAListenersUploadIsFoundByTheArtistInItsTitle() {
+        func found(_ title: String, _ uploader: String, _ length: String, _ candidates: [Song]) -> Song? {
+            var upload = song(title, uploader, length)
+            upload.isVideo = true
+            let target = TrackMatcher.targetOf(upload)
+            XCTAssertNil(TrackMatcher.best(candidates, target), "the uploader is no artist")
+            return TrackMatcher.readingsOfTitle(target).lazy.compactMap { TrackMatcher.sameRecording(candidates, $0) }.first
+        }
+        let blueTrain = [song("Blue Train (Live In Stockholm, Sweden / 1961)", "John Coltrane", "10:45"),
+                         song("Blue Train (Remastered 2003/Rudy Van Gelder Edition)", "John Coltrane", "10:45")]
+        XCTAssertEqual(found("John Coltrane - Blue Train", "jazzhole13", "10:45", blueTrain), blueTrain[1])
+        // Title first, and with no dash at all.
+        let soWhat = [song("So What (feat. John Coltrane & Bill Evans)", "Miles Davis", "9:23")]
+        XCTAssertEqual(found("So What - Miles Davis (1959)", "djbuddylovecooljazz", "9:23", soWhat), soWhat[0])
+        let nefertiti = [song("Nefertiti", "Miles Davis", "7:55")]
+        XCTAssertEqual(found("Nefertiti by Miles Davis", "Hafiz Latif", "7:56", nefertiti), nefertiti[0])
+        // What is left of a dash in a file name, a guest in brackets, a nickname, a list number.
+        let unit7 = [song("Unit 7", "Wes Montgomery & Wynton Kelly Trio", "6:47")]
+        XCTAssertEqual(found("Wynton Kelly Trio (Wes Montgomery)_ Unit 7", "rapitroy", "6:44", unit7), unit7[0])
+        let yardbird = [song("Yardbird Suite", "Charlie Parker Septet", "2:58")]
+        XCTAssertEqual(found("Charlie \"Bird\" Parker - Yardbird Suite", "ConvertToMetal", "3:01", yardbird), yardbird[0])
+        let cherryBomb = [song("Cherry Bomb", "The Runaways", "2:18")]
+        XCTAssertEqual(found("9. The Runaways - Cherry Bomb", "Joel Gustafsson", "2:18", cherryBomb), cherryBomb[0])
+    }
+
+    func testAnUploadsTitleIsOnlyTakenAtItsWordWhenEverythingAgrees() {
+        func found(_ title: String, _ length: String?, _ candidate: Song) -> Song? {
+            var upload = song(title, "jazzhole13", length)
+            upload.isVideo = true
+            return TrackMatcher.readingsOfTitle(TrackMatcher.targetOf(upload)).lazy
+                .compactMap { TrackMatcher.sameRecording([candidate], $0) }.first
+        }
+        let studio = song("Waltz for Debby", "Bill Evans", "7:00")
+        XCTAssertNotNil(found("Bill Evans - Waltz For Debby", "7:02", studio))
+        XCTAssertNil(found("Bill Evans - Waltz For Debby", "4:30", studio), "another take")
+        XCTAssertNil(found("Bill Evans - Waltz For Debby", nil, studio), "no length to check")
+        XCTAssertNil(found("Bill Evans - Waltz For Debby (Live)", "7:00", studio))
+        XCTAssertNil(found("Bill Evans - Waltz For Debby (Cover)", "7:00", studio))
+        XCTAssertNil(found("Bill Evans - Waltz For Debby", "7:00", song("Waltz for Debby", "Monica Zetterlund", "7:00")))
+        XCTAssertNil(found("Bill Evans - Waltz For Debby", "7:00", song("Waltz for Debby", "", "7:00")), "nobody credited")
+        // Nothing read out of a title that names nobody, or one already credited to its artist.
+        XCTAssertTrue(TrackMatcher.readingsOfTitle(TrackMatcher.Target("bitch lasagna", "PewDiePie")).isEmpty)
+        XCTAssertTrue(TrackMatcher.readingsOfTitle(TrackMatcher.Target("Hi-Fly", "Somebody")).isEmpty)
+        XCTAssertEqual(TrackMatcher.readingsOfTitle(TrackMatcher.Target("Queen - Bohemian Rhapsody", "Queen")).map(\.artist), ["Bohemian Rhapsody"])
+    }
+
     func testRefusesADifferentSongBySameArtist() {
         XCTAssertFalse(matches(song("The Show Must Go On", "Queen"), "Bohemian Rhapsody", "Queen"))
     }
