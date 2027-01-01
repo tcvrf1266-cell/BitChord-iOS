@@ -26,6 +26,10 @@ struct PlayerThinSlider: View {
     /// The span, as fractions of the track, the next Automix transition is planned to occupy —
     /// drawn as a brighter stretch of the unplayed bar.
     var transitionWindow: ClosedRange<Double>?
+    /// Automix is heard blending two songs: the fill runs to the end of the bar, as on PC and TV.
+    var mixing = false
+    /// The fill breathes while mixing; off for who asked for less movement.
+    var breathes = true
     var idleHeight: CGFloat = 7
     var activeHeight: CGFloat = 12
 
@@ -47,10 +51,12 @@ struct PlayerThinSlider: View {
                         .frame(width: max(to - from, 0))
                         .offset(x: from)
                 }
-                let filled = width * min(max(value, 0), 1)
+                let filled = width * (mixing && !dragging ? 1 : min(max(value, 0), 1))
                 if filled > 0 && !loading {
                     Capsule().fill(Color.white.opacity(0.92))
                         .frame(width: min(max(filled, height), width))
+                        .modifier(MixBreathing(active: mixing && breathes && !dragging))
+                        .animation(.easeInOut(duration: 0.7), value: mixing)
                         .transition(.opacity)
                 }
                 if loading {
@@ -128,9 +134,11 @@ struct PlayerScrubberView: View {
 
     @Environment(PlayerController.self) private var player
     @Environment(AppSettings.self) private var settings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let duration = max(player.duration, 0)
+        let mixing = player.isMixingHere && !loading
         let shown = scrub.shown(position: player.position, duration: duration)
         let labels = PlayerTime.labels(fraction: shown, duration: duration, showTotal: settings.showTotalDuration)
         let window = scrub.scrubbing ? nil : player.engine.transitionWindow.map { $0.start...$0.end }
@@ -147,7 +155,9 @@ struct PlayerScrubberView: View {
                 },
                 onCancel: { scrub.cancel() },
                 loading: loading,
-                transitionWindow: window
+                transitionWindow: window,
+                mixing: mixing,
+                breathes: !reduceMotion && !settings.reduceAnimation
             )
             ZStack {
                 HStack {
@@ -158,7 +168,11 @@ struct PlayerScrubberView: View {
                 .font(.caption.weight(.medium).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.55))
                 Group {
-                    if let upgrade {
+                    if mixing {
+                        MixingLabel()
+                            .foregroundStyle(.white)
+                            .accessibilityIdentifier("nowPlaying.mixing")
+                    } else if let upgrade {
                         PlayerUpgradeLineView(line: upgrade)
                     } else if let badge {
                         PlayerQualityBadgeView(badge: badge)
@@ -178,10 +192,11 @@ struct PlayerScrubberView: View {
                 .transition(.opacity)
             }
             .animation(.easeInOut(duration: 0.25), value: upgrade)
+            .animation(.easeInOut(duration: 0.4), value: mixing)
             .offset(y: -9)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel((upgrade?.text ?? badge?.playerLabel).map { "\(L10n.nowPlaying), \($0)" } ?? L10n.nowPlaying)
+        .accessibilityLabel((mixing ? L10n.mixing : upgrade?.text ?? badge?.playerLabel).map { "\(L10n.nowPlaying), \($0)" } ?? L10n.nowPlaying)
         .accessibilityValue("\(labels.elapsed), \(labels.remaining)")
         .accessibilityAdjustableAction { direction in
             let step: TimeInterval = 10

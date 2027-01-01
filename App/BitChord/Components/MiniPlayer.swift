@@ -295,13 +295,18 @@ private struct MiniPlayerProgress: View {
 /// Lossless, Hi-Res or Dolby Atmos, ahead of the artist once the player has confirmed it (the badge
 /// under the seek bar, decided the same way). Static, unlike the player's shimmer: the bar is on
 /// screen all the time, and a running animation there would cost battery for nothing. Its own view
-/// so the measurements it reads re-render only this, not the whole bar.
+/// so the measurements it reads re-render only this, not the whole bar. While Automix blends two
+/// songs, "Mixing" stands in its place.
 struct MiniPlayerQualityMark: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        if let badge = PlayerQuality.badge(player: player, app: app), let label = Self.label(badge) {
+        if player.isMixingHere {
+            MixingLabel(compact: true)
+                .foregroundStyle(.primary)
+                .accessibilityIdentifier("miniPlayer.mixing")
+        } else if let badge = PlayerQuality.badge(player: player, app: app), let label = Self.label(badge) {
             HStack(spacing: 2) {
                 Image(systemName: badge.usesDolbyAtmosGlyph ? "dot.radiowaves.left.and.right" : "waveform")
                 Text(label)
