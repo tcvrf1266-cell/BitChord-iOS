@@ -39,7 +39,7 @@ final class RecordedAnalyses: AutomixAnalysisProviding {
         requested.append((trackId, uri, durationSeconds))
     }
 
-    /// A fixture recorded by Automix's live test (SoundHelix songs 1 and 2, both models), read
+    /// A fixture recorded by Automix's live test (SoundHelix songs 1, 2 and 10, both models), read
     /// through the analysis store's own file format.
     static func recorded(_ name: String, as trackId: String, test: XCTestCase) throws -> TrackAnalysis {
         let fixture = try XCTUnwrap(
@@ -79,11 +79,11 @@ final class AutomixPlannerWiringTests: XCTestCase {
     func testTwoRecordedAnalysesBecomeABeatMatchedBlendTheEngineExecutes() throws {
         let analyzer = RecordedAnalyses()
         let outgoing = try RecordedAnalyses.recorded("soundhelix-song-1", as: "shSong00001", test: self)
-        let incoming = try RecordedAnalyses.recorded("soundhelix-song-2", as: "shSong00002", test: self)
-        analyzer.analyses = ["shSong00001": outgoing, "shSong00002": incoming]
+        let incoming = try RecordedAnalyses.recorded("soundhelix-song-10", as: "shSong00010", test: self)
+        analyzer.analyses = ["shSong00001": outgoing, "shSong00010": incoming]
         let planner = AutomixTransitionPlanner { analyzer }
         let first = Song(videoId: "shSong00001", title: "Song 1", artist: "SoundHelix")
-        let second = Song(videoId: "shSong00002", title: "Song 2", artist: "SoundHelix")
+        let second = Song(videoId: "shSong00010", title: "Song 10", artist: "SoundHelix")
 
         let spec = try XCTUnwrap(planner.transitionSpec(for: context(
             outgoing: first, incoming: second, position: 30, duration: outgoing.duration, incomingDuration: incoming.duration
@@ -91,9 +91,9 @@ final class AutomixPlannerWiringTests: XCTestCase {
 
         // What the live run planned from the same numbers (Automix's RecordedAnalysisPlanningTests),
         // carried over into the engine's terms.
-        XCTAssertEqual(spec.startTime, 361.810, accuracy: 0.01, "the blend starts at the analysed mix-out")
-        XCTAssertEqual(spec.overlap, 5.329, accuracy: 0.01, "eight beats long")
-        XCTAssertEqual(spec.incomingCueTime, 40.576, accuracy: 0.01, "the incoming track is cued into its intro, not 0:00")
+        XCTAssertEqual(spec.startTime, 360.056, accuracy: 0.01, "the blend starts at the analysed mix-out")
+        XCTAssertEqual(spec.overlap, 7.083, accuracy: 0.01, "as long as the plan says")
+        XCTAssertEqual(spec.incomingCueTime, 11.092, accuracy: 0.01, "the incoming track is cued into its intro, not 0:00")
         let expectedRate = (1 / (incoming.bpm / outgoing.bpm) * 10000).rounded() / 10000
         XCTAssertEqual(spec.incomingRate, expectedRate, accuracy: 1e-9, "stretched onto the outgoing tempo")
         guard case .ride(let ride) = spec.filters else { return XCTFail("a DJ blend rides the filters") }
@@ -102,7 +102,7 @@ final class AutomixPlannerWiringTests: XCTestCase {
         XCTAssertTrue(spec.isRealMix)
         XCTAssertTrue(spec.markerVisible, "both sides measured: the window may be drawn")
 
-        XCTAssertEqual(Set(analyzer.requested.map(\.trackId)), ["shSong00001", "shSong00002"], "both sides are asked for")
+        XCTAssertEqual(Set(analyzer.requested.map(\.trackId)), ["shSong00001", "shSong00010"], "both sides are asked for")
         XCTAssertEqual(analyzer.requested.first?.uri.absoluteString, "bitchord://watch?v=shSong00001")
         XCTAssertEqual(planner.pairStatus?.style, .djBlend)
         XCTAssertEqual(planner.pairStatus?.current, .analysed)
