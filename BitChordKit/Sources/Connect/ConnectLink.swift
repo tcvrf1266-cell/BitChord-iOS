@@ -54,9 +54,10 @@ public struct ConnectIdentity: Equatable, Sendable {
         self.app = app
     }
 
-    func hello(nonce: Data, known: Bool? = nil, account: String?) -> ConnectHello {
+    func hello(nonce: Data, known: Bool? = nil, account: String?, invites: Bool? = nil) -> ConnectHello {
         ConnectHello(id: id, name: name, platform: platform, form: form, app: app, nonce: nonce.base64EncodedString(),
-                     known: known, account: account, features: [ConnectProtocol.queueFeature, ConnectProtocol.sourcesFeature, ConnectProtocol.profileFeature])
+                     known: known, account: account, features: [ConnectProtocol.queueFeature, ConnectProtocol.sourcesFeature, ConnectProtocol.profileFeature],
+                     invites: invites)
     }
 }
 
@@ -158,8 +159,10 @@ public enum ConnectHandshake {
 
     /// Answers a device that dialled in. `accept` is asked about a new one, with the code to show; it
     /// is cancelled when the other side gives up or 90 seconds have gone, and throws
-    /// ``ConnectFailure/busy`` when another pairing is already being asked about.
+    /// ``ConnectFailure/busy`` when another pairing is already being asked about. `stranger` is told of
+    /// a caller that isn't known here, whether or not it goes on to pair, and says if it is being waited for.
     public static func answer(_ socket: any ConnectSocket, as own: ConnectIdentity, keys: ConnectKeys,
+                              stranger: @Sendable (ConnectHello) async -> Bool = { _ in false },
                               accept: @escaping @Sendable (ConnectPairingRequest) async throws -> Bool) async throws -> ConnectLink {
         try await closingOnFailure(socket) {
             guard case .hello(let peer) = try await answer(from: socket) else { throw ConnectFailure.protocolError }
@@ -172,7 +175,8 @@ public enum ConnectHandshake {
             let known = key(for: peer, own: own, keys: keys, role: .dialler, nonces: [peerNonce])
             let proof = known?.sameProfile == true
                 ? keys.accountSecret.map { ConnectCrypto.accountProof(secret: $0, role: .listener, id: own.id, nonces: [peerNonce, nonce]) } : nil
-            try send(.hello(own.hello(nonce: nonce, known: known != nil, account: proof)), to: socket)
+            let invites = known == nil ? await stranger(peer) : false
+            try send(.hello(own.hello(nonce: nonce, known: known != nil, account: proof, invites: invites ? true : nil)), to: socket)
 
             // A known dialler proves its key with a sealed ready; a new one offers a public key.
             switch try await receive(from: socket, within: answerSeconds) {

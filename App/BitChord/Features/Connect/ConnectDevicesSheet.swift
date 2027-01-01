@@ -100,10 +100,45 @@ struct ConnectDevicesSheet: View {
 
     @ViewBuilder
     private func code(_ pairing: ConnectHub.Pairing) -> some View {
-        let (request, asked) = switch pairing {
-        case .waiting(let request): (request, false)
-        case .asked(let request): (request, true)
+        switch pairing {
+        case .waiting(let request): code(request, asked: false)
+        case .asked(let request): code(request, asked: true)
+        case .invited(let computer): invitation(computer)
         }
+    }
+
+    /// A computer only calls: the listener goes on there, and the code comes up here by itself.
+    @ViewBuilder
+    private func invitation(_ computer: ConnectNearby) -> some View {
+        header(symbol: ConnectDeviceLook.symbol(form: computer.form, platform: computer.platform), title: computer.name)
+        text(L10n.connectPairThere(computer.name))
+        step(1, L10n.connectPairThereOpen)
+        step(2, L10n.connectPairTherePick(DeviceConnect.name(settings: settings)))
+        step(3, L10n.connectPairThereCode)
+        ProgressView().frame(maxWidth: .infinity)
+        Button(role: .cancel) { hub.cancelPairing() } label: {
+            Text(L10n.cancel).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .accessibilityIdentifier("connect.invitation.cancel")
+    }
+
+    private func step(_ number: Int, _ string: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(number, format: .number)
+                .font(.body.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.tint)
+            Text(string)
+                .font(.body)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func code(_ request: ConnectPairingRequest, asked: Bool) -> some View {
         header(symbol: "lock.shield", title: request.peer.name)
         text(asked ? L10n.connectCodeAsked(request.peer.name) : L10n.connectCodeWaiting(request.peer.name))
         Text(Self.spaced(request.code))
@@ -208,7 +243,7 @@ struct ConnectDevicesSheet: View {
                     .buttonStyle(.plain)
                     .disabled(player.isInParty || device.standing == .away)
                     .contextMenu {
-                        if device.standing != .new {
+                        if device.standing != .new, device.standing != .calling {
                             // An iPhone or iPad brings its own.
                             if device.platform != "ios" {
                                 Toggle(L10n.connectSourcesToggle, systemImage: "waveform", isOn: Binding {
@@ -415,7 +450,7 @@ enum ConnectDeviceLook {
         switch device.standing {
         case .connected: return device.playing.map { L10n.connectPlays($0.title) } ?? L10n.connectReady
         case .nearby: return L10n.connectConnecting
-        case .new: return L10n.connectNew
+        case .new, .calling: return L10n.connectNew
         case .away: return L10n.connectAway
         }
     }
