@@ -5254,7 +5254,7 @@ index 0f35f33..f5f4695 100644
      action = { label: 'Retry', run: () => void downloadAllModels() };
    } else if (missingMb === 0) {
 diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
-index f373a9d..bc22c38 100644
+index f373a9d..f492047 100644
 --- a/app/src/pages/PlaybackSettingsPage.tsx
 +++ b/app/src/pages/PlaybackSettingsPage.tsx
 @@ -1,4 +1,4 @@
@@ -5351,7 +5351,18 @@ index f373a9d..bc22c38 100644
                  : 'Beat-matched DJ blends between songs. Overrides Crossfade.'
              }
              icon={<AudioWaveform size={18} />}
-@@ -205,15 +231,35 @@ export default function PlaybackSettingsPage() {
+@@ -183,7 +209,9 @@ export default function PlaybackSettingsPage() {
+                 {mixerBypassed ? (
+                   <span className={settingsUi.rowDetail}>Resumes automatically when switching back to OS mixer</span>
+                 ) : (
+-                  inParty && <span className={settingsUi.rowDetail}>Resumes when you leave the party</span>
++                  <span className={settingsUi.rowDetail}>
++                    {inParty ? 'Resumes when you leave the party' : 'The longest a blend between two songs may be, never over 20 seconds. Advice: 8 bars'}
++                  </span>
+                 )}
+               </span>
+               <Select
+@@ -205,15 +233,35 @@ export default function PlaybackSettingsPage() {
                onChange={setAutomixSameAlbum}
              />
            )}
@@ -5394,7 +5405,7 @@ index f373a9d..bc22c38 100644
            <Toggle
              label="Sync Song"
              detail="Sync your song across Desktop and Mobile Application logged in with same Account"
-@@ -231,6 +277,38 @@ export default function PlaybackSettingsPage() {
+@@ -231,6 +279,38 @@ export default function PlaybackSettingsPage() {
            </p>
          )}
  

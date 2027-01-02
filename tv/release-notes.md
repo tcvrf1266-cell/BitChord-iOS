@@ -1,5 +1,6 @@
 **Novità**
 
+- Tre impostazioni dell'iPhone e del PC ora ci sono anche sulla TV: "Durata del passaggio" (Automix, fino a 8 o fino a 4 battute), mini player colorato con i toni della copertina e bagliore intorno alla copertina. Finché non le tocchi, tutto resta com'era. Passano da un dispositivo all'altro col profilo.
 - Karaoke come sull'iPhone e sul PC: il microfono nel testo apre lo stesso cursore verticale. Con le frecce su e giù lo muovi: su resta solo la voce, giù solo la musica, al centro il brano originale; OK lo chiude. A ogni brano nuovo torna al centro. Il karaoke si accende in Impostazioni, Riproduzione.
 - "Mixa brani dell'album" passa da un dispositivo all'altro col profilo, da quando la scegli tu.
 - Una copia "In the style of" o di un gruppo karaoke non passa più per il brano originale.

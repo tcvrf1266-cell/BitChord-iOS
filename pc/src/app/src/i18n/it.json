@@ -1099,6 +1099,7 @@
   "The language the translate button turns lyrics into.": "La lingua in cui il pulsante di traduzione porta i testi.",
   "The last sync didn’t go through. It tries again by itself.": "L'ultima sincronizzazione non è riuscita. Riprova da sola.",
   "The log could not be saved.": "Non è stato possibile salvare il registro.",
+  "The longest a blend between two songs may be, never over 20 seconds. Advice: 8 bars": "Quanto può durare al massimo il passaggio fra due brani, mai oltre 20 secondi. Consiglio: 8 battute",
   "The mic in the lyrics opens a slider on any song: up for the voice alone, down for the music alone.": "Il microfono nel testo apre un cursore su qualsiasi brano: su per la sola voce, giù per la sola musica.",
   "The most faithful sound, no effects added": "Il suono più fedele, senza effetti aggiunti",
   "The music you keep on a NAS or a server of your own, as a library beside Downloads. Songs play straight from there, in the quality of the file. The password stays on this computer, encrypted, and travels only with your synced profile.": "La musica che tieni su un NAS o su un tuo server, come una libreria accanto ai Download. I brani suonano direttamente da lì, nella qualità del file. La password resta su questo computer, cifrata, e viaggia solo con il tuo profilo sincronizzato.",
