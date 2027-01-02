@@ -18792,7 +18792,7 @@ index 0000000..5f18605
 +    false
 +}
 diff --git a/app/src/main/res/values-it/strings.xml b/app/src/main/res/values-it/strings.xml
-index 7031ca0..36eccba 100644
+index 7031ca0..bd79de4 100644
 --- a/app/src/main/res/values-it/strings.xml
 +++ b/app/src/main/res/values-it/strings.xml
 @@ -127,10 +127,10 @@
@@ -18848,7 +18848,7 @@ index 7031ca0..36eccba 100644
 +    <string name="automix_length_short_subtitle">Passaggi più rapidi: ogni brano suona di più da solo</string>
 +    <string name="automix_length_footer">Un passaggio non dura mai più di 20 secondi. Consiglio: 8 battute.</string>
 +    <string name="artwork_glow">Bagliore della copertina</string>
-+    <string name="artwork_glow_subtitle">Nel player la copertina si illumina dei suoi colori</string>
++    <string name="artwork_glow_subtitle">Nel player la copertina si illumina dei suoi colori. Si vede con \"Copertina a tutto schermo\" spenta</string>
 +    <string name="tinted_mini_player">Mini player colorato</string>
 +    <string name="tinted_mini_player_subtitle">Il mini player prende il colore della copertina</string>
      <string name="automix_same_album">Mixa brani dell\'album</string>
@@ -19634,7 +19634,7 @@ index 7031ca0..36eccba 100644
 +    <string name="remove_songs_ask_body">Restano su YouTube Music e nelle tue altre playlist.</string>
  </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index 167b1a4..f62b16c 100644
+index 167b1a4..b152b4c 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -32,10 +32,10 @@
@@ -19712,7 +19712,7 @@ index 167b1a4..f62b16c 100644
 +    <string name="automix_length_short_subtitle">Quicker blends, more of each song on its own</string>
 +    <string name="automix_length_footer">A blend is never longer than 20 seconds. Advice: 8 bars.</string>
 +    <string name="artwork_glow">Cover glow</string>
-+    <string name="artwork_glow_subtitle">In the player, the cover glows in its own colours</string>
++    <string name="artwork_glow_subtitle">In the player, the cover glows in its own colours. Shown with \"Full-screen cover art\" off</string>
 +    <string name="tinted_mini_player">Coloured mini player</string>
 +    <string name="tinted_mini_player_subtitle">The mini player takes on the colour of the cover</string>
      <string name="automix_same_album">Mix album tracks</string>
