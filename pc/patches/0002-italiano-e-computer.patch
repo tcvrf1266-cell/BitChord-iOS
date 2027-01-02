@@ -5121,31 +5121,35 @@ index c92d1ab..84020bc 100644
              </button>
            </span>
 diff --git a/app/src/pages/ModelSettings.tsx b/app/src/pages/ModelSettings.tsx
-index 0f35f33..f5f4695 100644
+index 0f35f33..e5a5f4b 100644
 --- a/app/src/pages/ModelSettings.tsx
 +++ b/app/src/pages/ModelSettings.tsx
-@@ -1,8 +1,18 @@
+@@ -1,8 +1,21 @@
 -import { HardDriveDownload, MicVocal } from 'lucide-react';
-+import { AudioLines, HardDriveDownload, MicVocal } from 'lucide-react';
- import { useState } from 'react';
+-import { useState } from 'react';
++import { AudioLines, HardDriveDownload, MicVocal, Sparkles } from 'lucide-react';
++import { type ReactNode, useEffect, useState } from 'react';
  import { ConfirmDialog } from '@/components/ConfirmDialog';
  import { setKaraokeFeature, useKaraoke } from '@/playback/karaoke/store';
 -import { downloadAllModels, modelSizes, modelsDownloaded, removeModels, useModels } from '@/playback/models';
 +import {
 +  downloadAllModels,
 +  ensureModels,
++  graphicsCard,
 +  HIGH_VOICE_MODEL,
 +  modelSizes,
 +  modelsDownloaded,
 +  modelsPresent,
++  onlyChosen,
 +  removeModels,
++  TOP_VOICE_MODEL,
 +  useModels,
 +} from '@/playback/models';
 +import { KaraokeWarning } from '@/shell/KaraokeControl';
  import { usePlayer } from '@/state/player';
  import { Toggle } from './IntegrationSettings';
  import { settingsUi } from './settingsStyles';
-@@ -19,25 +29,80 @@ export function KaraokeToggle() {
+@@ -19,31 +32,143 @@ export function KaraokeToggle() {
      <>
        <Toggle
          label="Karaoke"
@@ -5172,27 +5176,41 @@ index 0f35f33..f5f4695 100644
 +  );
 +}
 +
-+/**
-+ * BitChord: the iPhone's "High-quality voice": a larger model for Karaoke, fetched only from here
-+ * and deleted here. Karaoke uses it whenever it is on disk. Desktop only, as the row below.
-+ */
-+export function HighQualityVoiceRow() {
++/** What a voice's row says: each is a larger model for Karaoke, fetched only from its row and deleted there. */
++interface Voice {
++  file: string;
++  title: string;
++  icon: ReactNode;
++  offer: string;
++  download: string;
++  downloading: (percent: number) => string;
++  present: string;
++  ask: string;
++  freed: string;
++}
++
++/** Karaoke uses a voice whenever it is on disk. Desktop only, as the row below. */
++function VoiceRow({ voice, why }: { voice: Voice; /** Why it can't run on this computer. */ why?: string | null }) {
 +  const snapshot = useModels((s) => s.snapshot);
 +  const feature = useKaraoke((s) => s.feature);
 +  const [confirmDelete, setConfirmDelete] = useState(false);
-+  const present = modelsPresent([HIGH_VOICE_MODEL], snapshot);
-+  if (!modelsDownloaded || !snapshot?.files.some((f) => f.file === HIGH_VOICE_MODEL) || (!feature && !present)) return null;
-+  const mine = snapshot.concerns.includes(HIGH_VOICE_MODEL);
++  const { file } = voice;
++  const present = modelsPresent([file], snapshot);
++  if (!modelsDownloaded || !snapshot?.files.some((f) => f.file === file) || (!feature && !present)) return null;
++  const mine = snapshot.concerns.includes(file);
 +  const busy = snapshot.downloading !== null;
-+  const download = () => void ensureModels([HIGH_VOICE_MODEL]);
++  const download = () => void ensureModels([file]);
 +
-+  let detail = 'A larger model you download once and can delete at any time: a cleaner voice and backing track for the karaoke slider.';
-+  let action: { label: string; run: () => void } | null = { label: 'Download (27 MB)', run: download };
++  let detail = voice.offer;
++  let action: { label: string; run: () => void } | null = { label: voice.download, run: download };
 +  if (present) {
-+    detail = 'Downloaded: Karaoke uses it from the next time you open the slider. If this computer can’t keep up, the built-in model takes over by itself.';
++    detail = why ?? voice.present;
 +    action = { label: 'Delete', run: () => setConfirmDelete(true) };
++  } else if (why) {
++    detail = why;
++    action = null;
 +  } else if (busy) {
-+    if (mine) detail = `Downloading the high-quality voice… ${Math.round(snapshot.downloading! * 100)}%`;
++    if (mine) detail = voice.downloading(Math.round(snapshot.downloading! * 100));
 +    action = null;
 +  } else if (mine && snapshot.failed) {
 +    detail = 'Couldn’t download the models. Check your connection and retry.';
@@ -5203,10 +5221,10 @@ index 0f35f33..f5f4695 100644
 +    <>
 +      <div className={`${settingsUi.row} gap-4`}>
 +        <span className={settingsUi.rowIcon} aria-hidden="true">
-+          <AudioLines size={18} />
++          {voice.icon}
 +        </span>
 +        <span className={settingsUi.rowText}>
-+          <span>High-quality voice</span>
++          <span>{voice.title}</span>
 +          <span className={settingsUi.rowDetail} role="status">
 +            {detail}
 +          </span>
@@ -5219,11 +5237,11 @@ index 0f35f33..f5f4695 100644
 +      </div>
 +      {confirmDelete && (
 +        <ConfirmDialog
-+          title="Delete the High-Quality Voice?"
++          title={voice.ask}
 +          confirmLabel="Delete"
 +          onConfirm={() => {
 +            setConfirmDelete(false);
-+            void removeModels([HIGH_VOICE_MODEL]);
++            void removeModels([file]);
 +          }}
 +          onCancel={() => setConfirmDelete(false)}
          >
@@ -5231,17 +5249,66 @@ index 0f35f33..f5f4695 100644
 -            Automix stops while Karaoke is on. Karaoke separates the vocals of each song on this computer as it plays, so it
 -            keeps the processor busy, and it may not keep up on older or low-power computers.
 -          </p>
-+          <p>This frees 27 MB. The karaoke slider goes back to the built-in model.</p>
++          <p>{voice.freed}</p>
          </ConfirmDialog>
        )}
      </>
-@@ -55,13 +120,15 @@ export function ModelsRow() {
+   );
+ }
+ 
++const HIGH: Voice = {
++  file: HIGH_VOICE_MODEL,
++  title: 'High-quality voice',
++  icon: <AudioLines size={18} />,
++  offer: 'A larger model you download once and can delete at any time: a cleaner voice and backing track for the karaoke slider.',
++  download: 'Download (27 MB)',
++  downloading: (percent) => `Downloading the high-quality voice… ${percent}%`,
++  present:
++    'Downloaded: Karaoke uses it from the next time you open the slider. If this computer can’t keep up, the built-in model takes over by itself.',
++  ask: 'Delete the High-Quality Voice?',
++  freed: 'This frees 27 MB. The karaoke slider goes back to the built-in model.',
++};
++
++/** BitChord: the iPhone's "High-quality voice". */
++export const HighQualityVoiceRow = () => <VoiceRow voice={HIGH} />;
++
++const TOP: Voice = {
++  file: TOP_VOICE_MODEL,
++  title: 'Best-quality voice',
++  icon: <Sparkles size={18} />,
++  offer:
++    'The cleanest voice and backing track, separated by the graphics card. For computers with a dedicated card, best with 6 GB of memory or more; you can delete it at any time.',
++  download: 'Download (464 MB)',
++  downloading: (percent) => `Downloading the best-quality voice… ${percent}%`,
++  present:
++    'Downloaded: Karaoke uses it from the next time you open the slider. While it gets ready, or if a game needs the graphics card, the high-quality voice plays, or the built-in model if you haven’t downloaded that one.',
++  ask: 'Delete the Best-Quality Voice?',
++  freed: 'This frees 464 MB. The karaoke slider goes back to the high-quality voice, or to the built-in model.',
++};
++
++/** BitChord: the computer's own, for its graphics card. */
++export function TopQualityVoiceRow() {
++  const [card, setCard] = useState(true);
++  useEffect(() => {
++    let here = true;
++    void graphicsCard().then((found) => here && setCard(found));
++    return () => {
++      here = false;
++    };
++  }, []);
++  return <VoiceRow voice={TOP} why={card ? null : 'This computer has no graphics card that can run it.'} />;
++}
++
+ /**
+  * The weights Automix and Karaoke run live outside the installer (desktop/src/models.ts):
+  * switching either on fetches its own, and this row fetches all of them at once, shows a
+@@ -55,13 +180,15 @@ export function ModelsRow() {
    const [confirmDelete, setConfirmDelete] = useState(false);
    if (!modelsDownloaded || !snapshot) return null;
    const { presentMb, missingMb, totalMb } = modelSizes(snapshot);
 -  const downloading = snapshot.downloading;
-+  // The high-quality voice says so in its own row.
-+  const only = snapshot.concerns.length > 0 && snapshot.concerns.every((f) => f === HIGH_VOICE_MODEL);
++  // The downloaded voices say so in their own rows.
++  const only = onlyChosen(snapshot.concerns);
 +  const downloading = only ? null : snapshot.downloading;
  
    let detail: string;
@@ -5254,7 +5321,7 @@ index 0f35f33..f5f4695 100644
      action = { label: 'Retry', run: () => void downloadAllModels() };
    } else if (missingMb === 0) {
 diff --git a/app/src/pages/PlaybackSettingsPage.tsx b/app/src/pages/PlaybackSettingsPage.tsx
-index f373a9d..f492047 100644
+index f373a9d..9caf6bc 100644
 --- a/app/src/pages/PlaybackSettingsPage.tsx
 +++ b/app/src/pages/PlaybackSettingsPage.tsx
 @@ -1,4 +1,4 @@
@@ -5281,7 +5348,7 @@ index f373a9d..f492047 100644
  import { Toggle } from './IntegrationSettings';
 -import { KaraokeToggle, ModelsRow } from './ModelSettings';
 +import { useEqualizer } from '@/playback/equalizer/store';
-+import { HighQualityVoiceRow, KaraokeToggle, ModelsRow } from './ModelSettings';
++import { HighQualityVoiceRow, KaraokeToggle, ModelsRow, TopQualityVoiceRow } from './ModelSettings';
 +import { LinkRow } from './SettingsPage';
  import { settingsUi } from './settingsStyles';
  
@@ -5362,7 +5429,7 @@ index f373a9d..f492047 100644
                  )}
                </span>
                <Select
-@@ -205,15 +233,35 @@ export default function PlaybackSettingsPage() {
+@@ -205,15 +233,36 @@ export default function PlaybackSettingsPage() {
                onChange={setAutomixSameAlbum}
              />
            )}
@@ -5400,12 +5467,13 @@ index f373a9d..f492047 100644
            />
 +          <KaraokeToggle />
 +          <HighQualityVoiceRow />
++          <TopQualityVoiceRow />
 +          <ModelsRow />
 +          <LinkRow to="/settings/equalizer" icon={<span className={settingsUi.rowIcon}><SlidersHorizontal size={18} /></span>} title="Equalizer" value={equalizerOn ? 'On' : 'Off'} />
            <Toggle
              label="Sync Song"
              detail="Sync your song across Desktop and Mobile Application logged in with same Account"
-@@ -231,6 +279,38 @@ export default function PlaybackSettingsPage() {
+@@ -231,6 +280,38 @@ export default function PlaybackSettingsPage() {
            </p>
          )}
  
@@ -6791,7 +6859,7 @@ index 7dbc6a7..2a9f867 100644
      const j = REVERSED[i]!;
      if (i < j) {
 diff --git a/app/src/playback/karaoke/karaoke.worker.ts b/app/src/playback/karaoke/karaoke.worker.ts
-index 6ed81bb..f0a37a7 100644
+index 6ed81bb..b5dc0e6 100644
 --- a/app/src/playback/karaoke/karaoke.worker.ts
 +++ b/app/src/playback/karaoke/karaoke.worker.ts
 @@ -1,5 +1,7 @@
@@ -6802,7 +6870,7 @@ index 6ed81bb..f0a37a7 100644
  
  export interface MaskRequest {
    id: string;
-@@ -8,17 +10,19 @@ export interface MaskRequest {
+@@ -8,17 +10,22 @@ export interface MaskRequest {
    right: Float32Array;
    /** Where the models are read from (setModelBase). */
    modelBase: string;
@@ -6812,8 +6880,12 @@ index 6ed81bb..f0a37a7 100644
  
  export type MaskResponse =
 -  | { id: string; index: number; values: Uint8Array; frames: number }
+-  | { id: string; index: number; error: string };
 +  | { id: string; index: number; values: Uint8Array | Int8Array; frames: number }
-   | { id: string; index: number; error: string };
++  | { id: string; index: number; error: string }
++  /** BitChord, from the graphics card's (top.worker.ts): a line for the log, and the end of its work. */
++  | { note: string }
++  | { gone: string };
  
 -self.onmessage = async (e: MessageEvent<MaskRequest>) => {
 -  const { id, index, left, right, modelBase } = e.data;
@@ -6826,7 +6898,7 @@ index 6ed81bb..f0a37a7 100644
      if (!mask) {
        postMessage({ id, index, error: 'the vocal model could not run' } satisfies MaskResponse);
        return;
-@@ -30,3 +34,7 @@ self.onmessage = async (e: MessageEvent<MaskRequest>) => {
+@@ -30,3 +37,7 @@ self.onmessage = async (e: MessageEvent<MaskRequest>) => {
      postMessage({ id, index, error: String(error) } satisfies MaskResponse);
    }
  };
@@ -6948,7 +7020,7 @@ index 1144a06..ea6cb45 100644
 +  });
  });
 diff --git a/app/src/playback/karaoke/masks.ts b/app/src/playback/karaoke/masks.ts
-index 2686825..add782f 100644
+index 2686825..a0b9268 100644
 --- a/app/src/playback/karaoke/masks.ts
 +++ b/app/src/playback/karaoke/masks.ts
 @@ -3,8 +3,10 @@
@@ -6963,7 +7035,7 @@ index 2686825..add782f 100644
  
  export const STEP_SEC = 20;
  export const EDGE_SEC = 1;
-@@ -14,22 +16,49 @@ export const MODEL_FPS = MODEL_RATE / HOP;
+@@ -14,22 +16,53 @@ export const MODEL_FPS = MODEL_RATE / HOP;
  export const WINDOW_SAMPLES = 959 * HOP;
  const MODEL_BINS = 2049;
  
@@ -6975,14 +7047,18 @@ index 2686825..add782f 100644
 +  samples: number;
 +}
 +
-+/** The model Karaoke starts with (open-unmix), and the one downloaded from Settings (SCNet). */
-+export type VoiceQuality = 'fast' | 'high';
++/** The model Karaoke starts with (open-unmix), and the two downloaded from Settings: SCNet, and the graphics card's RoFormer. */
++export type VoiceQuality = 'fast' | 'high' | 'top';
 +/** What the high-quality model takes at a time, samples at MODEL_RATE (7.8 s). */
 +export const HIGH_SAMPLES = 343_980;
++/** What the graphics card's model takes at a time (8 s). */
++export const TOP_SAMPLES = 352_800;
 +export const PLANS: Record<VoiceQuality, MaskPlan> = {
 +  fast: { stepSec: STEP_SEC, edgeSec: EDGE_SEC, samples: WINDOW_SAMPLES },
 +  // The iPhone's: 6 s a window, with 0.9 s of the song before it and after it.
 +  high: { stepSec: 6, edgeSec: 0.9, samples: HIGH_SAMPLES },
++  // 7 s a window, with half a second before it and after it.
++  top: { stepSec: 7, edgeSec: 0.5, samples: TOP_SAMPLES },
 +};
 +
 +/**
@@ -7018,7 +7094,7 @@ index 2686825..add782f 100644
  
    add(index: number, window: MaskWindow) {
      this.windows.set(index, window);
-@@ -45,28 +74,42 @@ export class MaskStore {
+@@ -45,28 +78,42 @@ export class MaskStore {
  
    /** Lets go of the windows wholly behind `sec`. */
    dropBefore(sec: number) {
@@ -7068,59 +7144,61 @@ index 2686825..add782f 100644
        const b = Math.min(MODEL_BINS - 1, Math.floor(bin * scale + 0.5));
        into[bin] = window.values[(base + b) * window.frames + frame]! / 255;
 diff --git a/app/src/playback/karaoke/session.ts b/app/src/playback/karaoke/session.ts
-index 6f6607e..7ada530 100644
+index 6f6607e..54e6071 100644
 --- a/app/src/playback/karaoke/session.ts
 +++ b/app/src/playback/karaoke/session.ts
-@@ -8,16 +8,23 @@
+@@ -3,30 +3,31 @@
+  * window at a time just ahead of the playhead (KaraokeMasks.kt's job on the phone).
+  *
+  * The track's audio is fetched and decoded on its own, as Automix's analysis does, then
+- * sliced into model windows for the worker. The page keeps the playing track's samples
+- * and masks and, from its last 40 s, the next one's, so it starts already cut.
++ * sliced into model windows for the worker (separation.ts). The page keeps the playing track's
++ * samples and masks and, from its last 40 s, the next one's, so it starts already cut.
   */
  import workletUrl from './karaoke.worklet.ts?worker&url';
  import { fetchTrackAudio } from '@/playback/automix/fetchAudio';
 -import { ensureModels, KARAOKE_MODELS, modelBase } from '@/playback/models';
-+import { ensureModels, highQualityVoiceReady, KARAOKE_MODELS, modelBase } from '@/playback/models';
++import { ensureModels, highQualityVoiceReady, KARAOKE_MODELS, modelBase, topVoiceReady } from '@/playback/models';
 +import { trackLog } from '@/playback/trackLog';
  import { karaokeRoute, usePlayer } from '@/state/player';
 -import { LATENCY } from './dsp';
-+import { FFT, fftFor } from './dsp';
++import { fftFor } from './dsp';
  import type { KaraokeMessage } from './karaoke.worklet';
- import type { MaskRequest, MaskResponse } from './karaoke.worker';
+-import type { MaskRequest, MaskResponse } from './karaoke.worker';
 -import { MODEL_RATE, type MaskWindow, neededWindows, STEP_SEC, WINDOW_SAMPLES } from './masks';
-+import { MODEL_RATE, type MaskWindow, neededWindows, PLANS, type VoiceQuality } from './masks';
++import { MODEL_RATE, type VoiceQuality } from './masks';
++import { Separation, type SongAudio } from './separation';
  import { useKaraoke } from './store';
  
  const TICK_MS = 250;
  const NEXT_FROM_END_SEC = 40;
-+/** A window takes a second or two: past this the separation is stuck, and the listener is told. */
-+const SILENT_MS = 30_000;
-+/** How far ahead of the playhead the high-quality model works: it is asked for a window at a time. */
-+const HIGH_AHEAD_SEC = 30;
-+/** Samples the models need at the least: two frames of theirs. */
-+const SHORTEST = 2 * FFT;
  
- interface TrackAudio {
+-interface TrackAudio {
++interface TrackAudio extends SongAudio {
    id: string;
-@@ -25,6 +32,8 @@ interface TrackAudio {
-   windows: Map<number, MaskWindow>;
-   asked: Set<number>;
-   failed: boolean;
-+  /** Its samples are here. */
-+  read: boolean;
+-  samples: Promise<{ left: Float32Array; right: Float32Array } | null>;
+-  windows: Map<number, MaskWindow>;
+-  asked: Set<number>;
+-  failed: boolean;
  }
  
++/** BitChord: once the graphics card's model gives up it isn't tried again for this long: a game may hold the card. */
++const REST_MS = 10 * 60_000;
++let topRestsUntil = 0;
++
  const loadedContexts = new WeakSet<AudioContext>();
-@@ -40,24 +49,47 @@ export function startKaraoke(): () => void {
-   /** The vocal model is on disk (on desktop it is downloaded on first use). */
-   let modelReady = false;
+ 
+ /** Starts Karaoke on the front deck; returns what stops it. */
+@@ -37,27 +38,38 @@ export function startKaraoke(): () => void {
+   let ctx: AudioContext | null = null;
+   let deckGeneration = -1;
+   const tracks = new Map<string, TrackAudio>();
+-  /** The vocal model is on disk (on desktop it is downloaded on first use). */
+-  let modelReady = false;
    const aborts = new AbortController();
 -  const worker = new Worker(new URL('./karaoke.worker.ts', import.meta.url), { type: 'module' });
-+  // BitChord: the model downloaded from Settings when it is there, as on the iPhone.
-+  let quality: VoiceQuality = highQualityVoiceReady() ? 'high' : 'fast';
-+  let plan = PLANS[quality];
-+  let worker = startWorker();
-+  /** When each window now with the worker was asked for (0: its song is still being read). */
-+  const waiting = new Map<string, number>();
-+  let slowWindows = 0;
-+  let windowsLogged = 0;
-+  let loggedLate = -1;
++  let late = false;
    let current = '';
 +  // BitChord: what happened, for the log.
 +  const started = performance.now();
@@ -7128,8 +7206,6 @@ index 6f6607e..7ada530 100644
 +  let loggedBalance = 0;
 +  let lastBalance = 0;
 +  let cutting = false;
-+  let silent: ReturnType<typeof setTimeout> | undefined;
-+  trackLog.i(`karaoke on, ${quality === 'high' ? 'high-quality' : 'built-in'} model`, usePlayer.getState().nowPlaying?.videoId);
  
    const post = (m: KaraokeMessage, transfer: Transferable[] = []) => node?.port.postMessage(m, transfer);
 +  const sendBalance = () => post({ type: 'balance', value: useKaraoke.getState().balance });
@@ -7143,7 +7219,7 @@ index 6f6607e..7ada530 100644
      let track = tracks.get(id);
      if (track) return track;
 -    const created: TrackAudio = { id, windows: new Map(), asked: new Set(), failed: false, samples: Promise.resolve(null) };
-+    const created: TrackAudio = { id, windows: new Map(), asked: new Set(), failed: false, read: false, samples: Promise.resolve(null) };
++    const created: TrackAudio = { id, failed: false, read: false, samples: Promise.resolve(null) };
 +    const asked = performance.now();
      created.samples = fetchTrackAudio(id, aborts.signal)
        .then(({ bytes }) => new OfflineAudioContext(2, 1, MODEL_RATE).decodeAudioData(bytes))
@@ -7162,135 +7238,58 @@ index 6f6607e..7ada530 100644
          created.failed = true;
          return null;
        });
-@@ -68,33 +100,126 @@ export function startKaraoke(): () => void {
-   async function ask(track: TrackAudio, index: number) {
-     if (!modelReady || track.asked.has(index)) return;
-     track.asked.add(index);
-+    const key = `${track.id} ${index}`;
-+    const asked = plan;
-+    waiting.set(key, 0);
-     const samples = await track.samples;
+@@ -65,36 +77,36 @@ export function startKaraoke(): () => void {
+     return created;
+   }
+ 
+-  async function ask(track: TrackAudio, index: number) {
+-    if (!modelReady || track.asked.has(index)) return;
+-    track.asked.add(index);
+-    const samples = await track.samples;
 -    if (!samples || stopped) return;
 -    const from = Math.round(index * STEP_SEC * MODEL_RATE);
 -    if (from >= samples.left.length) return;
 -    const left = samples.left.slice(from, from + WINDOW_SAMPLES);
 -    const right = samples.right.slice(from, from + WINDOW_SAMPLES);
 -    worker.postMessage({ id: track.id, index, left, right, modelBase } satisfies MaskRequest, [left.buffer, right.buffer]);
-+    if (stopped || asked !== plan) return;
-+    const from = Math.round(index * plan.stepSec * MODEL_RATE);
-+    if (!samples || from >= samples.left.length) {
-+      waiting.delete(key);
-+      return;
-+    }
-+    const piece = (side: Float32Array) => {
-+      const cut = side.slice(from, from + plan.samples);
-+      if (cut.length >= SHORTEST) return cut;
-+      // The song's last instant: too short for the models, which would call it a failure.
-+      const padded = new Float32Array(SHORTEST);
-+      padded.set(cut);
-+      return padded;
-+    };
-+    const left = piece(samples.left);
-+    const right = piece(samples.right);
-+    silent ??= setTimeout(() => {
-+      const what = `the separation hasn't answered in ${SILENT_MS / 1000}s`;
-+      if (quality === 'high') return useBuiltIn(what);
-+      trackLog.w(`karaoke: ${what}`, track.id);
-+      track.failed = true;
-+    }, SILENT_MS);
-+    waiting.set(key, performance.now());
-+    worker.postMessage({ id: track.id, index, left, right, modelBase, quality } satisfies MaskRequest, [left.buffer, right.buffer]);
-+  }
-+
-+  /** BitChord: the windows `track` still needs from `sec` on, in the order they are heard. */
-+  async function askAhead(track: TrackAudio, sec: number) {
-+    const [first, second] = neededWindows(sec, plan);
-+    if (quality === 'fast') {
-+      await ask(track, first);
-+      return ask(track, second);
-+    }
-+    // One at a time, so a jump in the song never waits behind windows nobody will hear.
-+    if (waiting.size > 0) return;
-+    for (let k = first; k * plan.stepSec < sec + HIGH_AHEAD_SEC; k++) if (!track.asked.has(k)) return ask(track, k);
-+  }
-+
-+  /** Seconds of `track` separated without a gap from `sec` on. */
-+  function reserve(track: TrackAudio, sec: number): number {
-+    let k = neededWindows(sec, plan)[0];
-+    while (track.windows.has(k)) k++;
-+    return Math.max(0, k * plan.stepSec - sec);
-+  }
-+
-+  /** The high-quality model can't go on: the built-in one separates the rest, as on the iPhone. */
-+  function useBuiltIn(why: string) {
-+    if (stopped || quality === 'fast') return;
-+    trackLog.w(`karaoke: ${why}; the built-in model goes on`, current || undefined);
-+    quality = 'fast';
-+    plan = PLANS.fast;
-+    clearTimeout(silent);
-+    silent = undefined;
-+    waiting.clear();
-+    worker.terminate();
-+    worker = startWorker();
-+    for (const track of tracks.values()) {
-+      track.windows.clear();
-+      track.asked.clear();
-+      track.failed = false;
-+    }
-+    // Told of its new plan at the next tick.
-+    current = '';
-+    prepareModel();
-   }
+-  }
++  // BitChord: the models downloaded from Settings when they are there, as on the iPhone.
++  const topRests = topVoiceReady() && started < topRestsUntil;
++  if (topRests) trackLog.i("karaoke: the graphics card's model gave up a short while ago, not tried yet");
++  const has: Record<VoiceQuality, boolean> = { top: topVoiceReady() && !topRests, high: highQualityVoiceReady(), fast: true };
++  const separation = new Separation(
++    (['top', 'high', 'fast'] as const).filter((q) => has[q]),
++    {
++      song: load,
++      // Each written out whole: the bundler finds the workers by reading them.
++      worker: (q) =>
++        q === 'top'
++          ? new Worker(new URL('./top.worker.ts', import.meta.url), { type: 'module' })
++          : new Worker(new URL('./karaoke.worker.ts', import.meta.url), { type: 'module' }),
++      prepare: async (q) => q !== 'fast' || ensureModels(KARAOKE_MODELS),
++      modelBase,
++      begin: (id, plan) => post({ type: 'track', id, plan }),
++      window: (id, index, window) => post({ type: 'window', id, index, ...window }),
++      log: (level, message, id) => trackLog[level](message, id ?? usePlayer.getState().nowPlaying?.videoId),
++      gaveUp: (q) => {
++        if (q === 'top') topRestsUntil = performance.now() + REST_MS;
++      },
++    },
++  );
  
 -  worker.onmessage = (e: MessageEvent<MaskResponse>) => {
-+  function startWorker(): Worker {
-+    const started = new Worker(new URL('./karaoke.worker.ts', import.meta.url), { type: 'module' });
-+    started.onmessage = onAnswer;
-+    started.onerror = (e) => {
-+      if (quality === 'high') return useBuiltIn(`the separation stopped: ${e.message}`);
-+      trackLog.w(`karaoke: the separation stopped: ${e.message}`);
-+      for (const track of tracks.values()) track.failed = true;
-+    };
-+    return started;
-+  }
-+
-+  function onAnswer(e: MessageEvent<MaskResponse>) {
-+    clearTimeout(silent);
-+    silent = undefined;
-     const m = e.data;
-+    const key = `${m.id} ${m.index}`;
-+    const took = performance.now() - (waiting.get(key) ?? performance.now());
-+    waiting.delete(key);
-     const track = tracks.get(m.id);
-     if (!track) return;
-     if ('error' in m) {
+-    const m = e.data;
+-    const track = tracks.get(m.id);
+-    if (!track) return;
+-    if ('error' in m) {
 -      console.warn('[karaoke] mask failed', m.id, m.index, m.error);
-+      if (quality === 'high') return useBuiltIn(`window ${m.index} failed: ${m.error}`);
-+      trackLog.w(`karaoke: window ${m.index} failed: ${m.error}`, m.id);
-       track.failed = true;
-       return;
-     }
+-      track.failed = true;
+-      return;
+-    }
 -    const window: MaskWindow = { start: m.index * STEP_SEC, values: m.values, frames: m.frames };
-+    const window: MaskWindow = { start: m.index * plan.stepSec, values: m.values, frames: m.frames };
-+    track.failed = false;
-     track.windows.set(m.index, window);
+-    track.windows.set(m.index, window);
 -    if (m.id === current) post({ type: 'window', id: m.id, index: m.index, ...window });
 -  };
-+    if (m.id !== current) return;
-+    post({ type: 'window', id: m.id, index: m.index, ...window });
-+    const sec = trackSec();
-+    const ahead = reserve(track, sec);
-+    const slow = took > plan.stepSec * 900;
-+    // The first ones, which load the model, and any that runs slower than the music.
-+    if (windowsLogged < 3 || slow) {
-+      windowsLogged++;
-+      trackLog.d(`karaoke: window at ${window.start}s in ${(took / 1000).toFixed(1)}s, ${ahead.toFixed(0)}s ahead`, m.id);
-+    }
-+    slowWindows = slow ? slowWindows + 1 : 0;
-+    if (quality === 'high' && slowWindows >= 2 && ahead < 2 * plan.stepSec) return useBuiltIn("the high-quality model can't keep up");
-+    if (quality === 'high') void askAhead(track, sec);
-+  }
-+
 +  /** The masks are worked out on YouTube's copy: where that one is, when an addon's plays [leadSec] ahead of it. */
 +  const trackSec = () => Math.max(0, (route?.audio.currentTime ?? 0) - (route?.engine.leadSec ?? 0));
  
@@ -7303,7 +7302,7 @@ index 6f6607e..7ada530 100644
    }
  
    let route: Awaited<ReturnType<typeof karaokeRoute>> = null;
-@@ -110,7 +235,7 @@ export function startKaraoke(): () => void {
+@@ -110,7 +122,7 @@ export function startKaraoke(): () => void {
          loadedContexts.add(ctx);
        }
      } catch (error) {
@@ -7312,16 +7311,18 @@ index 6f6607e..7ada530 100644
        return fail();
      }
      if (stopped) return;
-@@ -121,7 +246,7 @@ export function startKaraoke(): () => void {
+@@ -120,8 +132,8 @@ export function startKaraoke(): () => void {
+     deck = route.deck;
      deck.setInsert(node);
      deckGeneration = usePlayer.getState().deck;
-     current = '';
+-    current = '';
 -    useKaraoke.setState({ latencySec: LATENCY / ctx.sampleRate });
++    separation.again();
 +    useKaraoke.setState({ latencySec: fftFor(ctx.sampleRate) / ctx.sampleRate });
      for (const event of ['play', 'seeked', 'ratechange'] as const) route.audio.addEventListener(event, anchor, { signal: aborts.signal });
    }
  
-@@ -135,46 +260,78 @@ export function startKaraoke(): () => void {
+@@ -135,50 +147,53 @@ export function startKaraoke(): () => void {
      }
      const { nowPlaying, queue, index } = usePlayer.getState();
      const id = nowPlaying?.videoId ?? '';
@@ -7339,44 +7340,40 @@ index 6f6607e..7ada530 100644
      if (id !== current) {
        current = id;
 -      post({ type: 'track', id });
-+      post({ type: 'track', id, plan });
-       for (const [k, w] of load(id).windows) post({ type: 'window', id, index: k, ...w });
+-      for (const [k, w] of load(id).windows) post({ type: 'window', id, index: k, ...w });
        for (const held of tracks.keys()) if (held !== id && held !== queue[index + 1]?.track.videoId) tracks.delete(held);
      }
-     const track = load(id);
+-    const track = load(id);
 -    const sec = route?.audio.currentTime ?? 0;
 -    const [first, second] = neededWindows(sec);
-+    const sec = trackSec();
-+    const [first] = neededWindows(sec, plan);
-+    // BitChord: no longer asked for either, or going back in the song never separated it again.
-+    for (const k of track.asked) if (k < first && !waiting.has(`${id} ${k}`)) track.asked.delete(k);
-     for (const k of track.windows.keys()) if (k < first) track.windows.delete(k);
+-    for (const k of track.windows.keys()) if (k < first) track.windows.delete(k);
 -    void ask(track, first).then(() => ask(track, second));
-+    void askAhead(track, sec);
- 
+-
++    load(id);
++    const sec = trackSec();
      const next = queue[index + 1]?.track.videoId;
      const duration = route?.audio.duration ?? NaN;
-     if (next && next !== id && Number.isFinite(duration) && duration - sec < NEXT_FROM_END_SEC) {
-       const upcoming = load(next);
+-    if (next && next !== id && Number.isFinite(duration) && duration - sec < NEXT_FROM_END_SEC) {
+-      const upcoming = load(next);
 -      void ask(upcoming, 0).then(() => ask(upcoming, 1));
-+      if (quality === 'fast') void ask(upcoming, 0).then(() => ask(upcoming, 1));
-+      // Only once it is read: until then this song's own windows would wait behind it.
-+      else if (upcoming.read && waiting.size === 0) void ask(upcoming, upcoming.asked.has(0) ? 1 : 0);
-     }
-     if (!modelReady) return;
-+    if (!cutting && track.windows.has(first)) {
++    const near = next && next !== id && Number.isFinite(duration) && duration - sec < NEXT_FROM_END_SEC;
++    if (near) load(next);
++    separation.follow(id, sec, near ? next : null);
++    const { status: now, quality, better } = separation;
++    if (!cutting && now === 'singing') {
 +      cutting = true;
 +      trackLog.i(`karaoke: voice and music separated from ${sec.toFixed(1)}s, ready after ${since()}`, id);
 +    }
 +    // A hole in what was already playing: the original comes back until the window is ready.
-+    if (cutting && !track.failed && !track.windows.has(first) && loggedLate !== first) {
-+      loggedLate = first;
-+      trackLog.d(`karaoke: ${sec.toFixed(1)}s isn't separated yet, the original plays meanwhile`, id);
-+    }
-     useKaraoke.setState({
-+      quality,
-       status: track.failed ? 'failed' : track.windows.has(first) ? 'singing' : 'preparing',
-     });
++    if (cutting && late !== (now === 'preparing')) {
++      late = !late;
++      if (late) trackLog.d(`karaoke: ${sec.toFixed(1)}s isn't separated yet, the original plays meanwhile`, id);
+     }
+-    if (!modelReady) return;
+-    useKaraoke.setState({
+-      status: track.failed ? 'failed' : track.windows.has(first) ? 'singing' : 'preparing',
+-    });
++    useKaraoke.setState({ quality, better: better === 'top', status: now });
    }
  
 -  useKaraoke.setState({ status: 'preparing' });
@@ -7386,21 +7383,7 @@ index 6f6607e..7ada530 100644
 -    modelReady = true;
 -    tick();
 -  });
-+  function prepareModel() {
-+    modelReady = quality === 'high';
-+    useKaraoke.setState({ status: 'preparing', quality });
-+    if (modelReady) return;
-+    void ensureModels(KARAOKE_MODELS).then((ok) => {
-+      if (stopped) return;
-+      if (!ok) {
-+        trackLog.w('karaoke: the vocal model is not available');
-+        return fail();
-+      }
-+      modelReady = true;
-+      tick();
-+    });
-+  }
-+  prepareModel();
++  useKaraoke.setState({ status: 'preparing', quality: separation.quality, better: separation.better === 'top' });
    void attach().then(() => tick());
    const timer = setInterval(tick, TICK_MS);
  
@@ -7409,15 +7392,20 @@ index 6f6607e..7ada530 100644
 +    trackLog.i(`karaoke off after ${since()}${cutting ? '' : ', before anything was separated'}`, usePlayer.getState().nowPlaying?.videoId);
      clearInterval(timer);
 +    stopListening();
-+    clearTimeout(silent);
      aborts.abort();
-     worker.terminate();
+-    worker.terminate();
++    separation.stop();
      deck?.setInsert(null);
+     node?.disconnect();
+-    useKaraoke.setState({ status: 'off', latencySec: 0 });
++    useKaraoke.setState({ status: 'off', better: false, latencySec: 0 });
+   };
+ }
 diff --git a/app/src/playback/karaoke/store.ts b/app/src/playback/karaoke/store.ts
-index 6125b3d..ea175c2 100644
+index 6125b3d..93c83e4 100644
 --- a/app/src/playback/karaoke/store.ts
 +++ b/app/src/playback/karaoke/store.ts
-@@ -1,25 +1,34 @@
+@@ -1,25 +1,36 @@
  /**
 - * Karaoke's state (SPEC.md): whether it is offered at all (Settings, in beta, as on the
 - * phone), on for this visit only, the vocal level kept across visits, and what it is doing.
@@ -7446,8 +7434,10 @@ index 6125b3d..ea175c2 100644
 -  /** 1 the original vocal, 0 as much of it out as the mask finds. */
 -  level: number;
    status: KaraokeStatus;
-+  /** Which model separates: the one downloaded from Settings (high), or the built-in one. */
-+  quality: 'fast' | 'high';
++  /** Which model separates: one of the two downloaded from Settings (top, on the graphics card, and high), or the built-in one. */
++  quality: 'fast' | 'high' | 'top';
++  /** BitChord: the graphics card's model is getting ready, while `quality` plays. */
++  better: boolean;
    /** How far the cut holds the sound back, for the playhead; 0 while it isn't in the graph. */
    latencySec: number;
  }
@@ -7459,7 +7449,7 @@ index 6125b3d..ea175c2 100644
  
  function stored(key: string): string | null {
    try {
-@@ -29,38 +38,39 @@ function stored(key: string): string | null {
+@@ -29,38 +40,40 @@ function stored(key: string): string | null {
    }
  }
  
@@ -7477,6 +7467,7 @@ index 6125b3d..ea175c2 100644
 -  level: storedLevel(),
    status: 'off',
 +  quality: 'fast',
++  better: false,
    latencySec: 0,
  }));
  
@@ -7532,29 +7523,45 @@ index 2f63e74..6a3787e 100644
    playerRequest: vi.fn(),
    resolvePlayer: (...args: unknown[]) => mockResolvePlayer(...args),
 diff --git a/app/src/playback/models.ts b/app/src/playback/models.ts
-index ab45844..e49129f 100644
+index ab45844..d116eaa 100644
 --- a/app/src/playback/models.ts
 +++ b/app/src/playback/models.ts
-@@ -13,6 +13,8 @@ export const VOCAL_MODEL = 'vocals_umxhq_int8.onnx';
+@@ -13,6 +13,14 @@ export const VOCAL_MODEL = 'vocals_umxhq_int8.onnx';
  export const AUTOMIX_MODELS = [BEAT_MODEL, VOCAL_MODEL];
  /** Karaoke's cut runs on the same open-unmix vocal mask Automix reads vocals with. */
  export const KARAOKE_MODELS = [VOCAL_MODEL];
 +/** BitChord: the iPhone's "High-quality voice" for Karaoke, only ever fetched from its own row in Settings. */
 +export const HIGH_VOICE_MODEL = 'stems_scnet_q8.onnx';
++/** BitChord: the one above it, for the graphics card (karaoke/topVoice.ts); 464 MB, from its own row too. */
++export const TOP_VOICE_MODEL = 'vocals_kim_fp16.onnx';
++/** BitChord: the models that are a choice of their own, each with its row. */
++const CHOSEN = [HIGH_VOICE_MODEL, TOP_VOICE_MODEL];
++/** BitChord: whether what is being fetched, or couldn't be, is only those. */
++export const onlyChosen = (files: string[]) => files.length > 0 && files.every((f) => CHOSEN.includes(f));
  
  /** Whether models are downloaded at all here, rather than part of the site. */
  export const modelsDownloaded = !!desktop?.models;
-@@ -34,6 +36,9 @@ export function modelsPresent(files: string[], snapshot = useModels.getState().s
+@@ -34,6 +42,19 @@ export function modelsPresent(files: string[], snapshot = useModels.getState().s
    return files.every((f) => snapshot?.files.some((m) => m.file === f && m.present));
  }
  
 +/** BitChord: whether Karaoke can use the high-quality voice. */
 +export const highQualityVoiceReady = () => modelsDownloaded && modelsPresent([HIGH_VOICE_MODEL]);
++/** BitChord: and the graphics card's. */
++export const topVoiceReady = () => modelsDownloaded && modelsPresent([TOP_VOICE_MODEL]);
++
++let card: Promise<boolean> | null = null;
++/** BitChord: whether there is a graphics card for that one, and not its imitation on the processor. */
++export const graphicsCard = () =>
++  (card ??= (async () => {
++    const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
++    return !!adapter && !adapter.info.isFallbackAdapter;
++  })().catch(() => false));
 +
  /** Makes sure [files] are on disk, fetching what is missing; false when they couldn't be. */
  export async function ensureModels(files: string[]): Promise<boolean> {
    if (!desktop?.models) return true;
-@@ -44,16 +49,17 @@ export async function ensureModels(files: string[]): Promise<boolean> {
+@@ -44,16 +65,16 @@ export async function ensureModels(files: string[]): Promise<boolean> {
  /** Every model, for Settings' Download. */
  export const downloadAllModels = () => ensureModels([...new Set([...AUTOMIX_MODELS, ...KARAOKE_MODELS])]);
  
@@ -7571,8 +7578,7 @@ index ab45844..e49129f 100644
  /** Megabytes on disk, and megabytes still to fetch for everything. */
  export function modelSizes(snapshot: ModelsSnapshot | null): { presentMb: number; missingMb: number; totalMb: number } {
 -  const files = snapshot?.files ?? [];
-+  // The high-quality voice is a choice of its own, with its own row.
-+  const files = (snapshot?.files ?? []).filter((f) => f.file !== HIGH_VOICE_MODEL);
++  const files = (snapshot?.files ?? []).filter((f) => !CHOSEN.includes(f.file));
    const sum = (list: typeof files) => Math.round(list.reduce((n, f) => n + f.bytes, 0) / MB);
    return { presentMb: sum(files.filter((f) => f.present)), missingMb: sum(files.filter((f) => !f.present)), totalMb: sum(files) };
  }
@@ -9525,10 +9531,10 @@ index 43bdd90..edf069d 100644
                videoId={nowPlaying.videoId}
                className={actionPillStyle}
 diff --git a/app/src/shell/KaraokeControl.tsx b/app/src/shell/KaraokeControl.tsx
-index 240135d..74a79c0 100644
+index 240135d..7f38bac 100644
 --- a/app/src/shell/KaraokeControl.tsx
 +++ b/app/src/shell/KaraokeControl.tsx
-@@ -1,65 +1,190 @@
+@@ -1,65 +1,192 @@
 -import { Loader2, MicVocal } from 'lucide-react';
 -import { setKaraokeLevel, setKaraokeOn, useKaraoke } from '@/playback/karaoke/store';
 +import { AudioLines, CircleAlert, Guitar, Loader2, MicVocal } from 'lucide-react';
@@ -9661,7 +9667,8 @@ index 240135d..74a79c0 100644
 +/** Over the slider: whether the voice is separated yet, and what is stopped meanwhile. */
 +function KaraokeVoice() {
    const status = useKaraoke((s) => s.status);
-+  const high = useKaraoke((s) => s.quality === 'high');
++  const quality = useKaraoke((s) => s.quality);
++  const better = useKaraoke((s) => s.better);
    const mixing = usePlayer((s) => s.automix || s.crossfadeSec > 0);
 -  if (!on) return null;
 -  const note =
@@ -9689,16 +9696,17 @@ index 240135d..74a79c0 100644
 +          {status === 'failed'
 +            ? 'This song’s voice couldn’t be separated'
 +            : status === 'singing'
-+              ? high
-+                ? 'High-quality voice'
-+                : 'Separated voice, built-in model'
-+              : high
-+                ? 'Preparing the high-quality voice…'
-+                : 'Preparing the separated voice…'}
++              ? { top: 'Best-quality voice', high: 'High-quality voice', fast: 'Separated voice, built-in model' }[quality]
++              : {
++                  top: 'Preparing the best-quality voice…',
++                  high: 'Preparing the high-quality voice…',
++                  fast: 'Preparing the separated voice…',
++                }[quality]}
 +        </p>
 +        {status !== 'singing' && status !== 'failed' && (
 +          <p className="type-footnote text-secondary">The original plays until it’s ready</p>
 +        )}
++        {better && status === 'singing' && <p className="type-footnote text-secondary">The best-quality voice is getting ready</p>}
 +        {mixing && <p className="type-footnote text-secondary">Automix and crossfade are stopped while Karaoke is on.</p>}
 +      </div>
 +    </div>
@@ -11613,19 +11621,34 @@ index 08698e0..62ac48d 100644
        // The extension's externally_connectable and DNR rules name this origin
        // exactly, so the port must not drift to 5174 when 5173 is busy.
 diff --git a/desktop/src/models.ts b/desktop/src/models.ts
-index e860684..eddbbdc 100644
+index e860684..bea8a1a 100644
 --- a/desktop/src/models.ts
 +++ b/desktop/src/models.ts
-@@ -30,6 +30,8 @@ export interface ModelFile {
+@@ -24,12 +24,23 @@ export interface ModelFile {
+   file: string;
+   bytes: number;
+   sha256: string;
++  /** BitChord: where it is, when it isn't one of the release's. */
++  url?: string;
+ }
+ 
+ /** The same files, sizes and hashes as the phone's (AutomixModels.BEAT, VOCALS). */
  export const MODELS: ModelFile[] = [
    { file: 'beat_this_final0_q8.onnx', bytes: 23_138_816, sha256: '7801f9c1adfd5ff193f37ececa3320bf1fda1ddee2bf7de341cea4c25ffd0acd' },
    { file: 'vocals_umxhq_int8.onnx', bytes: 9_054_206, sha256: 'a2be987b55a29bc149d3a6ae99b08175d81f85ee292a8ea21f96c3a473bc94cb' },
 +  // BitChord: SCNet, the iPhone's "High-quality voice" for Karaoke (KaraokeVoiceModel.swift).
 +  { file: 'stems_scnet_q8.onnx', bytes: 26_844_182, sha256: '2b7ea1b451dc18a4c51d25ffbd4e4b3d4570bd9a1798425ba421f05b29abede5' },
++  // BitChord: Kimberley Jensen's Mel-Band RoFormer (MIT) for the graphics card, in audiojs' build (topVoice.ts).
++  {
++    file: 'vocals_kim_fp16.onnx',
++    bytes: 464_050_097,
++    sha256: 'adcbbb826f12453fbb86652b503242d565a9c81cdef1bca2fe0e54752eba91ef',
++    url: 'https://huggingface.co/audiojs/mel-roformer/resolve/c1aba02c00a0bee852d6754fe6ede8164f90a4b3/mel-roformer.fp16.onnx',
++  },
  ];
  
  /**
-@@ -50,6 +52,8 @@ export interface ModelsSnapshot {
+@@ -50,6 +61,8 @@ export interface ModelsSnapshot {
    downloading: number | null;
    /** Why the last fetch failed, until the next one starts. */
    failed: string | null;
@@ -11634,7 +11657,7 @@ index e860684..eddbbdc 100644
  }
  
  type FromPage = (event: { sender: Electron.WebContents; senderFrame?: Electron.WebFrameMain | null }) => boolean;
-@@ -57,6 +61,7 @@ type FromPage = (event: { sender: Electron.WebContents; senderFrame?: Electron.W
+@@ -57,6 +70,7 @@ type FromPage = (event: { sender: Electron.WebContents; senderFrame?: Electron.W
  let push: (snapshot: ModelsSnapshot) => void = () => {};
  let downloading: number | null = null;
  let failed: string | null = null;
@@ -11642,7 +11665,7 @@ index e860684..eddbbdc 100644
  /** The fetch under way, which a later ask joins. */
  let running: Promise<boolean> | null = null;
  let queued = new Set<string>();
-@@ -79,6 +84,7 @@ function snapshot(): ModelsSnapshot {
+@@ -79,6 +93,7 @@ function snapshot(): ModelsSnapshot {
      files: MODELS.map((m) => ({ file: m.file, bytes: m.bytes, present: isPresent(m) })),
      downloading,
      failed,
@@ -11650,7 +11673,23 @@ index e860684..eddbbdc 100644
    };
  }
  
-@@ -129,6 +135,8 @@ function download(files: string[]): Promise<boolean> {
+@@ -88,13 +103,13 @@ async function fetchOne(model: ModelFile, onBytes: (n: number) => void): Promise
+   const target = join(modelsDir(), model.file);
+   const partial = `${target}.part`;
+   let lastError: unknown = null;
+-  for (const source of SOURCES) {
++  for (const source of model.url ? [model.url] : SOURCES.map((base) => `${base}${model.file}`)) {
+     const out = createWriteStream(partial);
+     // Heard here or it ends the app: the loop below stops at it.
+     out.on('error', () => {});
+     let written = 0;
+     try {
+-      const response = await net.fetch(`${source}${model.file}`, { cache: 'no-store' });
++      const response = await net.fetch(source, { cache: 'no-store' });
+       if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+       const hash = createHash('sha256');
+       const reader = response.body.getReader();
+@@ -129,6 +144,8 @@ function download(files: string[]): Promise<boolean> {
    running = (async () => {
      mkdirSync(modelsDir(), { recursive: true });
      failed = null;
@@ -11659,7 +11698,7 @@ index e860684..eddbbdc 100644
      let ok = true;
      while (queued.size > 0) {
        const wanted = MODELS.filter((m) => queued.has(m.file) && !isPresent(m));
-@@ -138,6 +146,7 @@ function download(files: string[]): Promise<boolean> {
+@@ -138,6 +155,7 @@ function download(files: string[]): Promise<boolean> {
        let done = 0;
        let lastReport = 0;
        downloading = 0;
@@ -11667,7 +11706,7 @@ index e860684..eddbbdc 100644
        changed();
        for (const model of wanted) {
          try {
-@@ -152,12 +161,14 @@ function download(files: string[]): Promise<boolean> {
+@@ -152,12 +170,14 @@ function download(files: string[]): Promise<boolean> {
            });
          } catch (error) {
            ok = false;
@@ -11682,7 +11721,7 @@ index e860684..eddbbdc 100644
      running = null;
      changed();
      return ok;
-@@ -165,10 +176,11 @@ function download(files: string[]): Promise<boolean> {
+@@ -165,10 +185,11 @@ function download(files: string[]): Promise<boolean> {
    return running.then(() => files.every((f) => MODELS.some((m) => m.file === f && isPresent(m))));
  }
  
@@ -11696,7 +11735,7 @@ index e860684..eddbbdc 100644
    changed();
  }
  
-@@ -209,8 +221,8 @@ export function serveModels(window: () => BrowserWindow | null, fromPage: FromPa
+@@ -209,8 +230,8 @@ export function serveModels(window: () => BrowserWindow | null, fromPage: FromPa
    ipcMain.handle('bitchord-models:download', (event, files: unknown) =>
      fromPage(event) && Array.isArray(files) ? download(files.filter((f): f is string => typeof f === 'string')) : false,
    );

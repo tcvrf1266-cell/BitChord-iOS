@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/playback/automix/analysis/models', () => ({}));
+vi.mock('@/playback/karaoke/topVoice', () => ({}));
 
 const workers = {
   karaoke: () => import('@/playback/karaoke/karaoke.worker'),
+  'graphics card': () => import('@/playback/karaoke/top.worker'),
   automix: () => import('@/playback/automix/analysis/models.worker'),
 };
 
