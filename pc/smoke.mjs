@@ -140,7 +140,7 @@ try {
   const packed = join(dirname(program), 'resources', 'app.asar');
   if (existsSync(packed)) {
     const files = readFileSync(packed).toString('latin1');
-    const [karaoke, automix] = ['karaoke', 'models'].map((name) => files.match(new RegExp(`${name}\\.worker-[\\w-]+\\.js`))?.[0]);
+    const [karaoke, automix, top] = ['karaoke', 'models', 'top'].map((name) => files.match(new RegExp(`${name}\\.worker-[\\w-]+\\.js`))?.[0]);
     const heard = await read(`(async () => {
       const fetched = await window.bitchordDesktop.models.download(['beat_this_final0_q8.onnx', 'vocals_umxhq_int8.onnx', 'stems_scnet_q8.onnx']).catch(String);
       const noise = (rate, seconds) => Float32Array.from({ length: rate * seconds }, (_, i) => Math.sin(i / 20) * (i % (rate / 2) < 2000 ? 0.8 : 0.1));
@@ -150,7 +150,7 @@ try {
         const end = (what) => { clearTimeout(late); worker.terminate(); done(what + ' in ' + Math.round(performance.now() - started) + ' ms'); };
         const late = setTimeout(() => end('no answer'), 60000);
         worker.onerror = (e) => end('error ' + e.message);
-        worker.onmessage = ({ data }) => end(data.error || data.message || (data.values?.length || data.result?.vocals?.length ? 'answered' : 'empty answer'));
+        worker.onmessage = ({ data }) => end(data.error || data.message || (data.gone && 'gave up: ' + data.gone) || (data.values?.length || data.result?.vocals?.length ? 'answered' : 'empty answer'));
         worker.postMessage(message);
       });
       const modelBase = 'bitchord-model://local/';
@@ -161,11 +161,14 @@ try {
         karaoke: await ask(${JSON.stringify(karaoke)}, { id: 'x', index: 0, left: side, right: side, modelBase, quality: 'fast' }),
         voice: await ask(${JSON.stringify(karaoke)}, { id: 'x', index: 0, left: noise(44100, 7), right: noise(44100, 7), modelBase, quality: 'high' }),
         automix: await ask(${JSON.stringify(automix)}, { type: 'models', fileKey: 'x', modelBase, beatWindows: [{ offsetSec: 0, pcm: noise(22050, 20) }], vocalWindows: [{ offsetSec: 0, left: side, right: side }] }),
+        // The graphics card's model is 464 MB and isn't fetched here, and there is no card: it has to say so at once.
+        top: await ask(${JSON.stringify(top)}, { id: 'x', index: 0, left: side, right: side, modelBase, quality: 'top' }),
       };
     })()`);
     console.log(`models: ${JSON.stringify(heard)}`);
     // Without the network there is nothing to try; with the models there, each must answer.
     if (heard?.fetched === true) for (const name of ['karaoke', 'voice', 'automix']) if (!/^answered/.test(heard[name])) problems.push(`${name}'s model: ${heard[name]}`);
+    if (!/^gave up/.test(heard?.top)) problems.push(`the graphics card's model didn't step aside: ${heard?.top}`);
   }
   console.log(`page memory ${Math.round((await read('performance.memory.usedJSHeapSize')) / 1e6)} MB`);
   if (gone !== null) problems.push(`the app closed by itself (${gone})`);

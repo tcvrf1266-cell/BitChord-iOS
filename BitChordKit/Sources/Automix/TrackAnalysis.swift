@@ -89,6 +89,10 @@ public struct TrackAnalysis: Sendable, Equatable {
     /// ``vocalActivityMask`` this says where nothing was measured, which is what a loop must not
     /// be cut from (see ``LoopMix/maskStats(_:from:to:)``).
     public var vocalWindows: [CurveWindow]
+    /// How loud the separated voice is next to the song over the same windows, 0.5 and up where it
+    /// sings (``VocalTracker/Hearing``). ``VocalGuard`` and ``LyricTiming`` read this; ``vocalWindows``
+    /// stays for the loop mix, whose threshold was set on the mask's own scale.
+    public var voiceWindows: [CurveWindow]
     /// RMS level over the same windows at ``CurveWindow/levelFrameRate``: fine enough to judge one
     /// bar's loudness, which the energy curve is not.
     public var levelWindows: [CurveWindow]
@@ -121,6 +125,7 @@ public struct TrackAnalysis: Sendable, Equatable {
         headBeats: BeatSide? = nil,
         tailBeats: BeatSide? = nil,
         vocalWindows: [CurveWindow] = [],
+        voiceWindows: [CurveWindow] = [],
         levelWindows: [CurveWindow] = []
     ) {
         self.status = status
@@ -150,6 +155,7 @@ public struct TrackAnalysis: Sendable, Equatable {
         self.headBeats = headBeats
         self.tailBeats = tailBeats
         self.vocalWindows = vocalWindows
+        self.voiceWindows = voiceWindows
         self.levelWindows = levelWindows
     }
 
@@ -162,6 +168,9 @@ public struct TrackAnalysis: Sendable, Equatable {
     /// ``bpm`` is what separates the second from a real result — and it is also the threshold the
     /// policy uses, since a tempo outside 40–220 drops a pairing to a plain crossfade anyway.
     public var isUsable: Bool { status == Self.statusReady && bpm > 0 }
+
+    /// The curve that says where the song sings: ``voiceWindows``, or the mask where there is none.
+    public var singingWindows: [CurveWindow] { voiceWindows.isEmpty ? vocalWindows : voiceWindows }
 }
 
 /// The model's beats over one stretch of a track, in its own seconds. `bpm` is the tempo across

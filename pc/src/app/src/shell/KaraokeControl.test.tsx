@@ -63,4 +63,15 @@ describe('the microphone under the lyrics', () => {
     expect(slider()).toBeNull();
     expect(mic().getAttribute('aria-pressed')).toBe('true');
   });
+
+  it('says which voice sings, and that a better one is on its way', () => {
+    act(() => setKaraokeFeature(true));
+    act(() => mic().click());
+    const says = () => document.querySelector('[role=status]')!.textContent;
+    act(() => useKaraoke.setState({ status: 'singing', quality: 'high', better: true }));
+    expect(says()).toMatch(/^High-quality voiceThe best-quality voice is getting ready/);
+    act(() => useKaraoke.setState({ quality: 'top', better: false }));
+    expect(says()).toMatch(/^Best-quality voice/);
+    expect(says()).not.toContain('getting ready');
+  });
 });

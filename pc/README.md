@@ -75,13 +75,30 @@ asks here; a pairing never starts without that click, because anyone on the netw
 out, a queue without duplicates and the hidden songs. The hidden songs are kept as the iPhone writes
 them, so the profile carries one list (`values.ts` wraps it in the iPhone's property list).
 
-## Karaoke's two models
+## Karaoke's three models
 
-The built-in one is upstream's (open-unmix). "High-quality voice" in Settings › Playback downloads the iPhone's
-(SCNet, 27 MB): `app/src/playback/karaoke/voice.ts` is its front end and makes a complex mask of its answer, so the
-same worklet does both. Median over MUSDB18 excerpts, voice alone: 6.5 dB against about 10. It reads 7.8 s at a time, every 6 s, one window
-after the other up to 30 s ahead; two windows slower than the music with little left, or any failure, and the
-built-in one goes on. The log says which model, and when a window comes late.
+The built-in one is upstream's (open-unmix). Two more are downloaded from Settings › Playback, and used whenever they
+are on disk. All three become a mask for the same worklet; `app/src/playback/karaoke/masks.ts` has how each cuts the song.
+
+| | Runs on | Download | Voice alone | Files |
+| --- | --- | --- | --- | --- |
+| Built-in | processor | 9 MB | 6.5 dB | upstream's `analysis/models.ts` |
+| High-quality voice (SCNet, the iPhone's) | processor | 27 MB | about 10 dB | `voice.ts` |
+| Best-quality voice (Kim's Mel-Band RoFormer) | graphics card, WebGPU | 464 MB | 12.6 dB | `topVoice.ts`, `top.worker.ts` |
+
+(Median over MUSDB18 excerpts; the last two on 11 of them, SCNet 10.3 on the same.)
+
+`separation.ts` says who plays. Each model has a lane of its own, a worker that separates one window at a time up to
+30 s ahead. The card's model takes a while to open, so the next one down plays first and the card takes over once it
+is a whole window ahead. It is never worse than without it: no card, an error, a card that is lost, two windows
+slower than the music with little left, one that never comes, and the next model down starts while what is already
+separated still plays. After that the card is left alone for ten minutes. A window's pace is counted on the song it
+adds (7 s), not on what the model reads (8 s). The log says which card, how long its model took to open, the first
+windows' times, each change of model and each fall with its reason.
+
+The card's model runs on ONNX Runtime's JSPI build, 17 MB of WebAssembly more in the installer, kept in its own
+worker so that it can't take the others down. It comes from its author's page on Hugging Face at a fixed revision,
+checked against its SHA-256 like the others. `smoke.mjs` doesn't fetch it: GitHub's Windows has no graphics card.
 
 ## Replay
 

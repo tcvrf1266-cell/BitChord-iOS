@@ -432,7 +432,8 @@ final class AutomixTransitionPlanner: TransitionPlanning {
         if let cached = lyricShifts[trackId], cached.key == key {
             shift = cached.shift
         } else {
-            shift = analysis.vocalWindows.isEmpty ? nil : LyricTiming.estimateShift(placed, windows: analysis.vocalWindows)
+            let heard = analysis.singingWindows
+            shift = heard.isEmpty ? nil : LyricTiming.estimateShift(placed, windows: heard)
             if lyricShifts.count > 64 { lyricShifts.removeAll() }
             lyricShifts[trackId] = (key, shift)
             if let shift { DebugLog.i("Automix", "lyrics timing \(trackId): voice heard \(shift.summary)") }

@@ -43,6 +43,68 @@ final class VocalTrackerTests: XCTestCase {
         XCTAssertEqual(curve[2], 0, "no measurable mix, no vocal")
     }
 
+    func testTheVoiceCurveIsTheVoicesLoudnessBesideTheSongs() {
+        let bins = VocalSpectrogram.bins
+        let size = 2 * bins * VocalTracker.fixedFrames
+        let mix = [Float](repeating: 1, count: size)
+        var target = [Float](repeating: 0, count: size)
+        // 8 dB under the song, level with it, 20 dB under, and a voice where the song is silent.
+        let voices: [Float] = [0.3981072, 2, 0.1, 1]
+        for row in 0..<(2 * bins) {
+            for (frame, voice) in voices.enumerated() { target[row * VocalTracker.fixedFrames + frame] = voice }
+        }
+        let curve = mix.withUnsafeBufferPointer { mixPointer in
+            target.withUnsafeBufferPointer { targetPointer in
+                VocalTracker.voiceCurve(mix: mixPointer, target: targetPointer, bins: bins, levels: [52, 52, 52, 5])
+            }
+        }
+        XCTAssertEqual(curve.count, 4)
+        XCTAssertEqual(curve[0], 0.5, accuracy: 1e-4)
+        XCTAssertEqual(curve[1], Float(0.5 + 8.0 / 24), accuracy: 1e-4, "no louder than the song")
+        XCTAssertEqual(curve[2], 0, accuracy: 1e-4)
+        XCTAssertEqual(curve[3], 0, "47 dB under the loud frames is silence")
+    }
+
+    func testEveryStretchReachesTheModelAtTheSameLevel() {
+        let bins = VocalSpectrogram.bins
+        let frames = 400
+        // 20 dB up half way through; then the same with the first half 80 dB down.
+        func level(_ quiet: Float) -> [Double] {
+            var song = VocalSpectrogram.Spectrogram(
+                values: (0..<(2 * bins * frames)).map { $0 % frames < 200 ? quiet : 1 }, frames: frames, bins: bins)
+            VocalTracker.evenOut(&song, levels: VocalTracker.levels(song))
+            return VocalTracker.levels(song)
+        }
+        let soft = level(0.1)
+        XCTAssertEqual(soft[20], VocalTracker.modelLevel, accuracy: 0.1)
+        XCTAssertEqual(soft[380], VocalTracker.modelLevel, accuracy: 0.1)
+        let silent = level(0.0001)
+        XCTAssertEqual(silent[20], 10 * log10(Double(2 * bins)) - 80 + VocalTracker.mostGain, accuracy: 0.1, "silence is not raised into a song")
+        XCTAssertEqual(silent[380], VocalTracker.modelLevel, accuracy: 0.1)
+    }
+
+    func testASoftSongIsHeardLikeALoudOne() throws {
+        let rate = 44_100.0
+        let tracker = VocalTracker(threads: { 2 })
+        let (_, mix) = voiceOverDrums(seconds: 20, rate: rate)
+        let soft = mix.map { $0 * 0.05 }
+        let loud = try XCTUnwrap(tracker.listen(left: mix, right: mix, sampleRate: rate))
+        let quiet = try XCTUnwrap(tracker.listen(left: soft, right: soft, sampleRate: rate))
+        tracker.release()
+        XCTAssertEqual(loud.voice.count, loud.mask.count)
+        XCTAssertTrue(loud.voice.allSatisfy { (0...1).contains($0) })
+        let apart = zip(loud.voice, quiet.voice).map { abs($0 - $1) }.reduce(0, +) / Float(loud.voice.count)
+        XCTAssertLessThan(apart, 0.05, "26 dB down")
+    }
+
+    func testTheLogLineGivesTheSungTimeByBothReadings() {
+        let voice = CurveWindow(startTime: 180, frameRate: 10, values: [Float](repeating: 0.6, count: 200))
+        let mask = CurveWindow(startTime: 180, frameRate: 10, values: [Float](repeating: 0.6, count: 50) + [Float](repeating: 0.3, count: 150))
+        XCTAssertEqual(
+            TrackAnalyzer.voiceLine("abc", voice: voice, mask: mask),
+            "voice abc: 180-200 s, sung 20.0 s (5.0 s by the mask)")
+    }
+
     /// A sung-sounding line (a harmonic stack with vibrato), two seconds on and one off, over a kit.
     private func voiceOverDrums(seconds: Double, rate: Double) -> (voice: [Float], mix: [Float]) {
         var voice = [Float](repeating: 0, count: Int(seconds * rate))

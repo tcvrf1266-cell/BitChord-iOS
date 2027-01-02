@@ -794,6 +794,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
             headBeats: headGrid.map(Self.side),
             tailBeats: tailGrid.map(Self.side),
             vocalWindows: regions.compactMap(\.vocalWindow),
+            voiceWindows: regions.compactMap(\.voiceWindow),
             levelWindows: regions.compactMap(\.levelWindow)
         ))
     }
@@ -812,6 +813,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
         var features: TrackFeatures.Features?
         /// The vocal model's raw output over this window, for the loop mix's vocal check.
         var vocalWindow: CurveWindow?
+        var voiceWindow: CurveWindow?
         /// RMS level over this window, for the loop mix's loudness check.
         var levelWindow: CurveWindow?
     }
@@ -853,6 +855,14 @@ public final class TrackAnalyzer: @unchecked Sendable {
                 modelInput: tracker.isConfigured
             )
             let vocal = features.flatMap { Self.vocalMask(stereo, features: $0, actualStart: stereo.startSeconds, vocals: vocals) }
+            func window(_ values: [Float]) -> CurveWindow {
+                CurveWindow(startTime: stereo.startSeconds, frameRate: VocalSpectrogram.frameRate, values: values)
+            }
+            let vocalWindow = vocal.map { window($0.hearing.mask) }
+            let voiceWindow = vocal.map { window($0.hearing.voice) }
+            if let vocalWindow, let voiceWindow {
+                report(Self.voiceLine(trackId, voice: voiceWindow, mask: vocalWindow))
+            }
             let asked = Date()
             let grid = forModel.flatMap { tracker.track($0, offsetSeconds: stereo.startSeconds) }
             if forModel != nil {
@@ -864,7 +874,8 @@ public final class TrackAnalyzer: @unchecked Sendable {
                 vocalMask: vocal?.mask,
                 seconds: seconds,
                 features: derived,
-                vocalWindow: vocal.map { CurveWindow(startTime: stereo.startSeconds, frameRate: VocalSpectrogram.frameRate, values: $0.values) },
+                vocalWindow: vocalWindow,
+                voiceWindow: voiceWindow,
                 levelWindow: features != nil ? Self.levelCurve(stereo) : nil
             )
         }
@@ -881,6 +892,14 @@ public final class TrackAnalyzer: @unchecked Sendable {
         } ?? "no grid"
         return "beats \(trackId): \(Int(start))-\(Int(start + seconds)) s, \(AutomixModel.beatThis.rawValue) in "
             + "\(Int(took * 1000)) ms (\(threads) threads): \(found)"
+    }
+
+    /// "voice abc: 0-22 s, sung 14.2 s (7.9 s by the mask)": the sung time the guard goes by, and
+    /// what it went by before, on the listener's own songs.
+    static func voiceLine(_ trackId: String, voice: CurveWindow, mask: CurveWindow) -> String {
+        func sung(_ window: CurveWindow) -> Double { LyricTiming.length(VocalGuard.maskRuns([window])) }
+        return "voice \(trackId): \(Int(voice.startTime))-\(Int(voice.endTime)) s, "
+            + String(format: "sung %.1f s (%.1f s by the mask)", sung(voice), sung(mask))
     }
 
     /// RMS of the stereo mix in frames of 1 / ``CurveWindow/levelFrameRate`` s, on the
@@ -945,7 +964,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
         features: TrackFeatures.Features,
         actualStart: Double,
         vocals: VocalTracker
-    ) -> (mask: [Double], values: [Float])? {
+    ) -> (mask: [Double], hearing: VocalTracker.Hearing)? {
         let curve = features.energyCurve
         // Android asks whether the native front end loaded; here the equivalent question is
         // whether there is a model to run, asked before the channels are copied and resampled.
@@ -960,14 +979,14 @@ public final class TrackAnalyzer: @unchecked Sendable {
         let left = maxSamples < stereo.left.count ? Array(stereo.left.prefix(maxSamples)) : stereo.left
         let right = maxSamples < stereo.right.count ? Array(stereo.right.prefix(maxSamples)) : stereo.right
 
-        guard let values = vocals.track(left: left, right: right, sampleRate: stereo.sampleRate) else { return nil }
+        guard let hearing = vocals.listen(left: left, right: right, sampleRate: stereo.sampleRate) else { return nil }
 
         var mask = [Double](repeating: neutralVocal, count: curve.count)
         for index in curve.indices {
             let frame = Int((curve[index].time - actualStart) * VocalSpectrogram.frameRate)
-            if values.indices.contains(frame) { mask[index] = Double(values[frame]) }
+            if hearing.mask.indices.contains(frame) { mask[index] = Double(hearing.mask[frame]) }
         }
-        return (mask, values)
+        return (mask, hearing)
     }
 
     /// Overlays the head and tail masks onto one full-length curve, or nil when neither ran —
