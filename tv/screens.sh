@@ -95,6 +95,12 @@ done; shot impostazioni-indietro; part impostazioni
 # The diagnostic log, and its page, found by searching. Switched off, it deletes the log: taken first.
 adb shell "cat /sdcard/Android/data/$id/files/log/bitchord*.log" > "$out/bitchord.log" 2>&1; tail -5 "$out/bitchord.log" | cut -c1-300
 fresh; up; ok; sleep 4; ok; adb shell input text diagnostic; sleep 2; key ENTER; sleep 1; shot registro-cercato; ok; shot registro 4; ok; shot registro-spento 2; ok; shot registro-riacceso 2; part registro
+
+# What the iPhone has too, switched on by searching for it: the longest mix, the cover's glow, the tinted mini player.
+# A row found by searching is pressed right there: a switch turns, the longest mix opens its page.
+setting() { fresh; up; ok; sleep 4; ok; adb shell input text "$1"; sleep 2; key ENTER; sleep 1; ok; shot "$2" 2; }
+setting automix automix; setting bars durata; setting glow bagliore; setting intero copertina-quadrata; setting 'barra%stint' colorato
+fresh; back; up; shot colori-mini-lettore 4; ok; shot colori-lettore 6; part colori
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$out/ui.xml" >/dev/null 2>&1
 adb shell pidof "$id" && echo "still running" || echo "NOT RUNNING"
 # Before Android 10 the app has itself compiled straight after an update, then ends (TvCompile): the same APK over itself is one.

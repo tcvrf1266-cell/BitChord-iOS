@@ -1,5 +1,6 @@
 **Novità**
 
+- "Durata del passaggio" di Automix passa da un dispositivo all'altro col profilo.
 - Karaoke, "Voce in alta qualità": il modello più grande dell'iPhone ora c'è anche sul computer. Si scarica da Impostazioni, Riproduzione (27 MB) e si può eliminare quando vuoi. La voce esce molto più pulita, e anche la base. Sopra il cursore leggi quale modello è in uso; se il computer non sta al passo, torna da solo quello incluso.
 - Karaoke con cuffie o schede audio a 88,2 kHz o più: il taglio della voce è più preciso.
 - Corretto: tornando indietro nel brano il Karaoke restava sull'originale.
