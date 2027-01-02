@@ -138,6 +138,13 @@ public final class AppSettings {
         didSet { write(.automixLyricSafe, automixLyricSafe) }
     }
 
+    /// Automix also mixes songs in a row from one album; off, the album plays as it was made, one
+    /// song straight into the next. Off on every device until the listener chooses, and it travels
+    /// with the profile only from then on.
+    public var automixSameAlbum: Bool = false {
+        didSet { write(.automixSameAlbum, automixSameAlbum) }
+    }
+
     /// Settings follow the signed-in account to every device (a private playlist on the account
     /// holds them). iOS only.
     public var settingsSync: Bool = true {
@@ -1117,6 +1124,7 @@ public final class AppSettings {
         smartFadeEnabled = readBool(.smartFadeEnabled, default: false)
         automixPerformanceMode = readEnum(.automixPerformanceMode, default: .automatic)
         automixLyricSafe = readBool(.automixLyricSafe, default: false)
+        automixSameAlbum = readBool(.automixSameAlbum, default: false)
         karaokeSeparation = readBool(.karaokeSeparation, default: false)
         settingsSync = readBool(.settingsSync, default: true)
         onboardingDone = readBool(.onboardingDone, default: false)

@@ -5878,10 +5878,10 @@ index 0000000..f6984b7
 +}
 diff --git a/app/src/main/java/com/music/bitchord/data/profile/ProfileValues.kt b/app/src/main/java/com/music/bitchord/data/profile/ProfileValues.kt
 new file mode 100644
-index 0000000..ddc807e
+index 0000000..520b924
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/data/profile/ProfileValues.kt
-@@ -0,0 +1,330 @@
+@@ -0,0 +1,331 @@
 +package com.music.bitchord.data.profile
 +
 +import com.music.bitchord.auth.AuthStore
@@ -6050,7 +6050,7 @@ index 0000000..ddc807e
 +            all(
 +                "int",
 +                """
-+                upgrade_length_slack_seconds crossfade_seconds repeat_mode lyrics_offset_ms
++                upgrade_length_slack_seconds crossfade_seconds automix_mix_bars repeat_mode lyrics_offset_ms
 +                scrobble_min_duration scrobble_delay_seconds
 +                """,
 +            )
@@ -6066,6 +6066,7 @@ index 0000000..ddc807e
 +                loudness_normalization dolby_atmos direct_source_stream spatial_audio autoplay shuffle_enabled
 +                swipe_to_play_next dont_repeat_suggestions prefer_music_only smart_version_alignment show_best_part
 +                show_nerd_stats hide_volume_bar show_queue_history hide_song_status full_bleed_artwork
++                artwork_glow tinted_mini_player
 +                legacy_mesh_gradient animated_canvas canvas_over_cellular spotify_canvas_auto_hide
 +                prioritize_spotify_canvas synced_lyrics prioritize_syllable_sync replay_genres
 +                queue_no_duplicates adaptive_audio_quality automix_lyric_safe automix_same_album pure_black pure_black_player hide_recents hide_top_picks hide_home_moods hide_home_videos hide_lyrics_preview disable_spotify_canvas
@@ -6479,7 +6480,7 @@ index 0000000..c7f4067
 +    }
 +}
 diff --git a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
-index 53f1189..637152d 100644
+index 53f1189..5e1a37d 100644
 --- a/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
 +++ b/app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt
 @@ -1,5 +1,6 @@
@@ -6520,17 +6521,20 @@ index 53f1189..637152d 100644
  }
  
  /**
-@@ -344,6 +346,9 @@ object AppSettings {
+@@ -344,6 +346,12 @@ object AppSettings {
       * default: an album runs gapless, the way it was mastered.
       */
      val automixSameAlbum = MutableStateFlow(false)
++
++    /** Automix's longest blend, in bars: one of [AUTOMIX_LENGTHS], as on the computer. */
++    val automixMaxBars = MutableStateFlow(8)
 +
 +    /** Automix never fades a line being sung nor lays one voice over another. */
 +    val automixLyricSafe = MutableStateFlow(false)
      val skipSilence = MutableStateFlow(false)
  
      /**
-@@ -356,7 +361,7 @@ object AppSettings {
+@@ -356,7 +364,7 @@ object AppSettings {
      val smartTrackBuffering = MutableStateFlow(SmartBufferingPreference.DEFAULT)
  
      /** Requested PCM representation at the Android AudioTrack boundary. */
@@ -6539,7 +6543,7 @@ index 53f1189..637152d 100644
  
      /** Prefer an attached USB audio output over the system's normal route. */
      val preferUsbDac = MutableStateFlow(false)
-@@ -508,11 +513,21 @@ object AppSettings {
+@@ -508,11 +516,21 @@ object AppSettings {
      /** Karaoke's four levels (vocals, drums, bass, other), 1 as recorded and 0 as much out as the stems find. */
      val karaokeMix = MutableStateFlow(com.music.bitchord.ui.player.KaraokeMix())
  
@@ -6561,7 +6565,20 @@ index 53f1189..637152d 100644
      /** Keep playing similar music once the queue runs out. */
      val autoplay = MutableStateFlow(true)
  
-@@ -620,6 +635,30 @@ object AppSettings {
+@@ -596,6 +614,12 @@ object AppSettings {
+     /** Hides the "Playing from" / "Played by" caption at the top of the main player. */
+     val hideSongStatus = MutableStateFlow(false)
+ 
++    /** The player's cover casts a soft glow in its own colour instead of a dark shadow. */
++    val artworkGlow = MutableStateFlow(false)
++
++    /** The mini player is washed with the colour of the playing song's cover. */
++    val tintedMiniPlayer = MutableStateFlow(false)
++
+     /** Hides the lyrics preview strip on the main and mini player screens. */
+     val hideLyricsPreview = MutableStateFlow(false)
+ 
+@@ -620,6 +644,30 @@ object AppSettings {
      /** Home's Recents shelf. */
      val hideRecents = MutableStateFlow(false)
  
@@ -6592,7 +6609,7 @@ index 53f1189..637152d 100644
      /** Music videos come off the Home feed, along with any shelf left with nothing else on it. */
      val hideHomeVideos = MutableStateFlow(false)
  
-@@ -685,6 +724,9 @@ object AppSettings {
+@@ -685,6 +733,9 @@ object AppSettings {
      /** Positive values delay synced lyrics; negative values bring them forward. */
      val lyricsOffsetMs = MutableStateFlow(0)
  
@@ -6602,7 +6619,7 @@ index 53f1189..637152d 100644
      /**
       * Which language the lyrics translate button translates *into*.
       *
-@@ -1108,7 +1150,14 @@ object AppSettings {
+@@ -1108,7 +1159,14 @@ object AppSettings {
              cellular = audioQualityCellular.value,
              metered = meteredConnection.value,
              override = streamCeilingOverride.value,
@@ -6618,7 +6635,7 @@ index 53f1189..637152d 100644
  
      /**
       * [effectiveAudioQuality] from values a caller already holds — a screen
-@@ -1230,6 +1279,7 @@ object AppSettings {
+@@ -1230,6 +1288,7 @@ object AppSettings {
      private fun putSecret(key: String, value: String) = authStore.setSettingSecret(key, value)
  
      private fun readAll() {
@@ -6626,15 +6643,16 @@ index 53f1189..637152d 100644
          proxyEnabled.value = prefs.getBoolean(KEY_PROXY_ENABLED, false)
          proxyProtocol.value = runCatching {
              ProxyProtocol.valueOf(prefs.getString(KEY_PROXY_PROTOCOL, null).orEmpty())
-@@ -1263,6 +1313,7 @@ object AppSettings {
+@@ -1263,6 +1322,8 @@ object AppSettings {
          )
          sleepTimerFadeOut.value = prefs.getBoolean(KEY_SLEEP_TIMER_FADE_OUT, true)
          automixSameAlbum.value = prefs.getBoolean(KEY_AUTOMIX_SAME_ALBUM, false)
++        automixMaxBars.value = prefs.getInt(KEY_AUTOMIX_MIX_BARS, 8).takeIf { it in AUTOMIX_LENGTHS } ?: 8
 +        automixLyricSafe.value = prefs.getBoolean(KEY_AUTOMIX_LYRIC_SAFE, false)
          automixPerformanceMode.value = runCatching {
              AutomixPerformanceMode.valueOf(
                  prefs.getString(KEY_AUTOMIX_PERFORMANCE_MODE, null) ?: AutomixPerformanceMode.BALANCED.name,
-@@ -1272,10 +1323,10 @@ object AppSettings {
+@@ -1272,10 +1333,10 @@ object AppSettings {
          smartTrackBuffering.value = SmartBufferingPreference.read(prefs)
          outputPcmMode.value = runCatching {
              OutputPcmMode.valueOf(
@@ -6648,7 +6666,7 @@ index 53f1189..637152d 100644
          preferUsbDac.value = prefs.getBoolean(KEY_PREFER_USB_DAC, false)
          bitPerfectMode.value = runCatching {
              BitPerfectMode.valueOf(prefs.getString(KEY_BIT_PERFECT_MODE, null) ?: BitPerfectMode.OFF.name)
-@@ -1311,6 +1362,8 @@ object AppSettings {
+@@ -1311,6 +1372,8 @@ object AppSettings {
          appFont.value = runCatching {
              AppFont.valueOf(prefs.getString(KEY_APP_FONT, null) ?: AppFont.DEFAULT.name)
          }.getOrDefault(AppFont.DEFAULT)
@@ -6657,7 +6675,16 @@ index 53f1189..637152d 100644
          autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
          autoPlayOnBluetoothConnection.value = prefs.getBoolean(KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION, false)
          shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
-@@ -1344,6 +1397,14 @@ object AppSettings {
+@@ -1337,6 +1400,8 @@ object AppSettings {
+         hidePlayerHandle.value = prefs.getBoolean(KEY_HIDE_PLAYER_HANDLE, false)
+         hideStatusBarInPlayer.value = prefs.getBoolean(KEY_HIDE_STATUS_BAR_IN_PLAYER, false)
+         hideSongStatus.value = prefs.getBoolean(KEY_HIDE_SONG_STATUS, false)
++        artworkGlow.value = prefs.getBoolean(KEY_ARTWORK_GLOW, false)
++        tintedMiniPlayer.value = prefs.getBoolean(KEY_TINTED_MINI_PLAYER, false)
+         hideLyricsPreview.value = prefs.getBoolean(KEY_HIDE_LYRICS_PREVIEW, false)
+         lyricsCardLogo.value = prefs.getBoolean(KEY_LYRICS_CARD_LOGO, true)
+         showQueueHistory.value = prefs.getBoolean(KEY_SHOW_QUEUE_HISTORY, false)
+@@ -1344,6 +1409,14 @@ object AppSettings {
          dontRepeatSuggestions.value = prefs.getBoolean(KEY_DONT_REPEAT_SUGGESTIONS, false)
          preferMusicOnly.value = prefs.getBoolean(KEY_PREFER_MUSIC_ONLY, false)
          hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
@@ -6672,7 +6699,7 @@ index 53f1189..637152d 100644
          hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
          hideTopPicks.value = prefs.getBoolean(KEY_HIDE_TOP_PICKS, false)
          homeSpeedDial.value = prefs.getBoolean(KEY_HOME_SPEED_DIAL, false)
-@@ -1366,6 +1427,7 @@ object AppSettings {
+@@ -1366,6 +1439,7 @@ object AppSettings {
          lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
          lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
              .coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
@@ -6680,7 +6707,7 @@ index 53f1189..637152d 100644
          translationLanguage.value = prefs.getString(KEY_TRANSLATION_LANGUAGE, "").orEmpty()
          if (highPerformanceMode.value) {
              reduceAnimation.value = false
-@@ -1552,9 +1614,12 @@ object AppSettings {
+@@ -1552,9 +1626,12 @@ object AppSettings {
       */
      private fun watchConnection(context: Context) {
          val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
@@ -6694,7 +6721,7 @@ index 53f1189..637152d 100644
              }.getOrNull()
          }
          refresh()
-@@ -1562,7 +1627,10 @@ object AppSettings {
+@@ -1562,7 +1639,10 @@ object AppSettings {
              manager.registerDefaultNetworkCallback(
                  object : ConnectivityManager.NetworkCallback() {
                      override fun onAvailable(network: Network) = refresh()
@@ -6706,7 +6733,7 @@ index 53f1189..637152d 100644
                      override fun onCapabilitiesChanged(
                          network: Network,
                          capabilities: NetworkCapabilities,
-@@ -1674,6 +1742,11 @@ object AppSettings {
+@@ -1674,11 +1754,21 @@ object AppSettings {
          prefs.edit().putBoolean(KEY_SLEEP_TIMER_FADE_OUT, value).apply()
      }
  
@@ -6718,7 +6745,17 @@ index 53f1189..637152d 100644
      fun setAutomixSameAlbum(value: Boolean) {
          automixSameAlbum.value = value
          prefs.edit().putBoolean(KEY_AUTOMIX_SAME_ALBUM, value).apply()
-@@ -1774,6 +1847,18 @@ object AppSettings {
+     }
+ 
++    fun setAutomixMaxBars(value: Int) {
++        automixMaxBars.value = value
++        prefs.edit().putInt(KEY_AUTOMIX_MIX_BARS, value).apply()
++    }
++
+     fun setAutomixPerformanceMode(value: AutomixPerformanceMode) {
+         automixPerformanceMode.value = value
+         prefs.edit().putString(KEY_AUTOMIX_PERFORMANCE_MODE, value.name).apply()
+@@ -1774,6 +1864,18 @@ object AppSettings {
          setEqualizerBands(preset.bands)
      }
  
@@ -6737,7 +6774,7 @@ index 53f1189..637152d 100644
      private fun readEqualizerBands(): List<Float> {
          val stored = prefs.getString(KEY_EQ_BANDS, null)
              ?.split(",")
-@@ -1868,6 +1953,11 @@ object AppSettings {
+@@ -1868,6 +1970,11 @@ object AppSettings {
          prefs.edit().putString(KEY_APP_FONT, value.name).apply()
      }
  
@@ -6749,7 +6786,7 @@ index 53f1189..637152d 100644
      fun setReduceAnimation(value: Boolean) {
          reduceAnimation.value = value
          if (value) highPerformanceMode.value = false
-@@ -1876,6 +1966,12 @@ object AppSettings {
+@@ -1876,6 +1983,12 @@ object AppSettings {
          editor.apply()
      }
  
@@ -6762,7 +6799,24 @@ index 53f1189..637152d 100644
      fun setOnboardingComplete() {
          onboardingComplete.value = true
          prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETE, true).apply()
-@@ -1941,6 +2037,50 @@ object AppSettings {
+@@ -1901,6 +2014,16 @@ object AppSettings {
+         prefs.edit().putBoolean(KEY_HIDE_STATUS_BAR_IN_PLAYER, value).apply()
+     }
+ 
++    fun setArtworkGlow(value: Boolean) {
++        artworkGlow.value = value
++        prefs.edit().putBoolean(KEY_ARTWORK_GLOW, value).apply()
++    }
++
++    fun setTintedMiniPlayer(value: Boolean) {
++        tintedMiniPlayer.value = value
++        prefs.edit().putBoolean(KEY_TINTED_MINI_PLAYER, value).apply()
++    }
++
+     fun setHideSongStatus(value: Boolean) {
+         hideSongStatus.value = value
+         prefs.edit().putBoolean(KEY_HIDE_SONG_STATUS, value).apply()
+@@ -1941,6 +2064,50 @@ object AppSettings {
          prefs.edit().putBoolean(KEY_HIDE_RECENTS, value).apply()
      }
  
@@ -6813,7 +6867,7 @@ index 53f1189..637152d 100644
      fun setHideHomeVideos(value: Boolean) {
          hideHomeVideos.value = value
          prefs.edit().putBoolean(KEY_HIDE_HOME_VIDEOS, value).apply()
-@@ -2046,6 +2186,11 @@ object AppSettings {
+@@ -2046,6 +2213,11 @@ object AppSettings {
          prefs.edit().putBoolean(KEY_LYRICS_BLUR, value).apply()
      }
  
@@ -6825,7 +6879,7 @@ index 53f1189..637152d 100644
      fun setLyricsOffsetMs(value: Int) {
          val normalized = value.coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
          if (lyricsOffsetMs.value == normalized) return
-@@ -2778,6 +2923,29 @@ object AppSettings {
+@@ -2778,6 +2950,29 @@ object AppSettings {
          reload()
      }
  
@@ -6855,15 +6909,28 @@ index 53f1189..637152d 100644
      /**
       * Preferences an export must not carry — credentials, not configuration.
       * See [exportPrefs].
-@@ -2853,6 +3021,7 @@ object AppSettings {
+@@ -2853,6 +3048,11 @@ object AppSettings {
      private const val KEY_AUTOMIX_MINI_ART_TRANSITION = "automix_mini_art_transition"
      private const val KEY_SLEEP_TIMER_FADE_OUT = "sleep_timer_fade_out"
      private const val KEY_AUTOMIX_SAME_ALBUM = "automix_same_album"
++    private const val KEY_AUTOMIX_MIX_BARS = "automix_mix_bars"
++
++    /** Longer than 8 never happens: a blend is 20 s at the most, and 16 bars don't fit under 192 bpm. */
++    val AUTOMIX_LENGTHS = listOf(8, 4)
 +    private const val KEY_AUTOMIX_LYRIC_SAFE = "automix_lyric_safe"
      private const val KEY_AUTOMIX_PERFORMANCE_MODE = "automix_performance_mode"
      private const val KEY_SKIP_SILENCE = "skip_silence"
      private const val KEY_OUTPUT_PCM_MODE = "output_pcm_mode"
-@@ -2912,6 +3081,19 @@ object AppSettings {
+@@ -2905,6 +3105,8 @@ object AppSettings {
+     private const val KEY_HIDE_PLAYER_HANDLE = "hide_player_handle"
+     private const val KEY_HIDE_STATUS_BAR_IN_PLAYER = "hide_status_bar_in_player"
+     private const val KEY_HIDE_SONG_STATUS = "hide_song_status"
++    private const val KEY_ARTWORK_GLOW = "artwork_glow"
++    private const val KEY_TINTED_MINI_PLAYER = "tinted_mini_player"
+     private const val KEY_HIDE_LYRICS_PREVIEW = "hide_lyrics_preview"
+     private const val KEY_LYRICS_CARD_LOGO = "lyrics_card_logo"
+     private const val KEY_SHOW_QUEUE_HISTORY = "show_queue_history"
+@@ -2912,6 +3114,19 @@ object AppSettings {
      private const val KEY_DONT_REPEAT_SUGGESTIONS = "dont_repeat_suggestions"
      private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
      private const val KEY_HIDE_RECENTS = "hide_recents"
@@ -6883,7 +6950,7 @@ index 53f1189..637152d 100644
      private const val KEY_HIDE_HOME_VIDEOS = "hide_home_videos"
      private const val KEY_HIDE_TOP_PICKS = "hide_top_picks"
      private const val KEY_HOME_SPEED_DIAL = "home_speed_dial"
-@@ -2928,6 +3110,7 @@ object AppSettings {
+@@ -2928,6 +3143,7 @@ object AppSettings {
      private const val KEY_PROGRESSIVE_BLUR = "progressive_blur"
      private const val KEY_LYRICS_BLUR = "lyrics_blur"
      private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"
@@ -9281,7 +9348,7 @@ index 0000000..2912260
 +    }
 +}
 diff --git a/app/src/main/java/com/music/bitchord/playback/CrossfadeController.kt b/app/src/main/java/com/music/bitchord/playback/CrossfadeController.kt
-index b4a9dad..f0abd09 100644
+index b4a9dad..d424eef 100644
 --- a/app/src/main/java/com/music/bitchord/playback/CrossfadeController.kt
 +++ b/app/src/main/java/com/music/bitchord/playback/CrossfadeController.kt
 @@ -489,6 +489,9 @@ class CrossfadeController(
@@ -9313,15 +9380,28 @@ index b4a9dad..f0abd09 100644
              AppSettings.smartTransitionWindow.value = null
              return
          }
-@@ -1121,7 +1127,7 @@ class CrossfadeController(
+@@ -1119,9 +1125,9 @@ class CrossfadeController(
+             outDurationSec = duration / 1000.0,
+             inDurationSec = nextDuration / 1000.0,
              earliestOutSec = currentSec + PLAN_LEAD_SEC,
-             maxBars = AUTOMIX_MAX_BARS,
+-            maxBars = AUTOMIX_MAX_BARS,
++            maxBars = AppSettings.automixMaxBars.value,
          )
 -        val natural = MixPlanner.plan(input)
 +        val natural = automixWords.plan(input, currentItem, nextItem)
          val seam = seamReason(currentItem, nextItem, duration / 1000.0, natural.mixOutSec)
          val mix = if (seam != null) MixPlanner.plan(input.copy(seamReason = seam)) else natural
          val plan = MixPlanner.toTransitionPlan(mix)
+@@ -3109,9 +3115,6 @@ class CrossfadeController(
+          */
+         const val PLAN_LEAD_SEC = 1.0
+ 
+-        /** The longest blend Automix plans, in bars, as on the desktop. */
+-        const val AUTOMIX_MAX_BARS = 16
+-
+         /** A seek leaving less than this of the song: no mix, a gapless join at its end. */
+         const val SEEK_TOO_LATE_SEC = 10.0
+ 
 diff --git a/app/src/main/java/com/music/bitchord/playback/HeardApart.kt b/app/src/main/java/com/music/bitchord/playback/HeardApart.kt
 new file mode 100644
 index 0000000..7f288ab
@@ -12417,18 +12497,23 @@ index cb032b9..48bd390 100644
                  interactionSource = remember { MutableInteractionSource() },
                  indication = null,
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt b/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
-index d87cebd..9e50711 100644
+index d87cebd..aeafdc2 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
-@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
+@@ -54,8 +54,12 @@ import androidx.compose.ui.text.style.TextOverflow
  import androidx.compose.ui.unit.dp
  import androidx.compose.ui.unit.sp
  import androidx.lifecycle.compose.collectAsStateWithLifecycle
 +import com.music.bitchord.ui.screens.rememberTabLayout
  import com.music.bitchord.R
  import com.music.bitchord.data.model.Song
++import com.music.bitchord.data.model.ROW_ART_PX
++import com.music.bitchord.data.model.artworkAt
++import com.music.bitchord.ui.player.MiniPlayerWash
  import com.music.bitchord.data.settings.AppSettings
-@@ -117,6 +118,11 @@ fun GlassNavBar(
+ import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBar
+ import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarDefaults
+@@ -117,6 +121,11 @@ fun GlassNavBar(
      onActiveTabTap: () -> Unit = {},
      autoMixArtwork: (@Composable (String?, Modifier) -> Unit)? = null,
  ) {
@@ -12440,6 +12525,15 @@ index d87cebd..9e50711 100644
      // Held for the same reason [tabs] is. The glass factory below closes over
      // this shape, and a fresh RoundedCornerShape each pass means a fresh factory
      // lambda, which the tab bar sees as a changed argument and recomposes on.
+@@ -383,6 +392,8 @@ private fun GlassNowPlaying(
+                 onClick = onExpand,
+             ),
+     ) {
++        val tinted by AppSettings.tintedMiniPlayer.collectAsStateWithLifecycle()
++        if (tinted) MiniPlayerWash(rememberRemoteArtworkUrl(song)?.artworkAt(ROW_ART_PX), RoundedCornerShape(percent = 50))
+         Row(
+             verticalAlignment = Alignment.CenterVertically,
+             modifier = Modifier
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/HeldContextMenu.kt b/app/src/main/java/com/music/bitchord/ui/components/HeldContextMenu.kt
 index 287619a..6064a4c 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/HeldContextMenu.kt
@@ -12904,6 +12998,27 @@ index 6760e80..a777da9 100644
          ) {
              Column(
                  modifier = Modifier
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/MiniPlayer.kt b/app/src/main/java/com/music/bitchord/ui/components/MiniPlayer.kt
+index f6c7019..9e9aabc 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/MiniPlayer.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/MiniPlayer.kt
+@@ -60,6 +60,7 @@ import com.music.bitchord.ui.components.thumbnailBorder
+ import com.music.bitchord.ui.haptics.Haptic
+ import com.music.bitchord.ui.haptics.rememberHaptics
+ import com.music.bitchord.playback.MusicOnlyPlayback
++import com.music.bitchord.ui.player.MiniPlayerWash
+ import com.music.bitchord.ui.player.PlayerDock
+ import com.music.bitchord.ui.player.PlayerSkipGlyph
+ import com.music.bitchord.ui.player.PlayerSkipMotion
+@@ -419,6 +420,8 @@ fun MiniPlayer(
+             // its own confirmation. The glyphs on it still buzz.
+             .clickable(onClick = onExpand),
+     ) {
++        val tinted by AppSettings.tintedMiniPlayer.collectAsStateWithLifecycle()
++        if (tinted) MiniPlayerWash(rememberRemoteArtworkUrl(song)?.artworkAt(ROW_ART_PX), shape)
+         Row(
+             modifier = Modifier
+                 .fillMaxWidth()
 diff --git a/app/src/main/java/com/music/bitchord/ui/components/PlaylistPickerSheet.kt b/app/src/main/java/com/music/bitchord/ui/components/PlaylistPickerSheet.kt
 index fd09eda..f24b0de 100644
 --- a/app/src/main/java/com/music/bitchord/ui/components/PlaylistPickerSheet.kt
@@ -13434,7 +13549,7 @@ index 0c6b32c..9ce263a 100644
          }
      }
 diff --git a/app/src/main/java/com/music/bitchord/ui/player/AndroidPlayerHost.kt b/app/src/main/java/com/music/bitchord/ui/player/AndroidPlayerHost.kt
-index 89dc9e6..f21dc99 100644
+index 89dc9e6..977b9dc 100644
 --- a/app/src/main/java/com/music/bitchord/ui/player/AndroidPlayerHost.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/player/AndroidPlayerHost.kt
 @@ -73,7 +73,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
@@ -13446,7 +13561,15 @@ index 89dc9e6..f21dc99 100644
  
  
      override val settings: PlayerSettingsSource = object : PlayerSettingsSource {
-@@ -93,8 +93,10 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
+@@ -86,6 +86,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
+         override val portraitCoverArt get() = AppSettings.portraitCoverArt
+         override val showTotalDuration get() = AppSettings.showTotalDuration
+         override val hideSongStatus get() = AppSettings.hideSongStatus
++        override val artworkGlow get() = AppSettings.artworkGlow
+         override val hideLyricsPreview get() = AppSettings.hideLyricsPreview
+         override val showQueueHistory get() = AppSettings.showQueueHistory
+         override val hideVolumeBar get() = AppSettings.hideVolumeBar
+@@ -93,8 +94,10 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
          override val hideStatusBar get() = AppSettings.hideStatusBarInPlayer
          override val lastPlayerScreen get() = AppSettings.lastPlayerScreen
          override val playerTheme get() = AppSettings.playerTheme
@@ -13457,7 +13580,7 @@ index 89dc9e6..f21dc99 100644
          override val lyricsSourceOrder get() = AppSettings.lyricsSourceOrder
          override val meteredConnection get() = AppSettings.meteredConnection
          override val streamCeilingOverride get() = AppSettings.streamCeilingOverride
-@@ -125,9 +127,11 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
+@@ -125,9 +128,11 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
  
          override fun setLastPlayerScreen(value: LastPlayerScreen) = AppSettings.setLastPlayerScreen(value)
          override fun setLyricsOffsetMs(value: Int) = AppSettings.setLyricsOffsetMs(value)
@@ -13469,7 +13592,7 @@ index 89dc9e6..f21dc99 100644
          override val karaokeStatus get() = AppSettings.karaokeStatus
          override val karaokeUnsupported get() = com.music.bitchord.playback.karaoke.KaraokeDevice.unsupported
          override val karaokeVocalsOnly get() = com.music.bitchord.playback.karaoke.KaraokeDevice.vocalsOnly
-@@ -138,6 +142,9 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
+@@ -138,6 +143,9 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
          }
          override fun setKaraokeLevel(stem: com.music.bitchord.ui.player.KaraokeStem, value: Float) =
              AppSettings.setKaraokeLevel(stem, value)
@@ -16268,10 +16391,10 @@ index 0000000..9dfb4bf
 +)
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsPages.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsPages.kt
 new file mode 100644
-index 0000000..c9afff1
+index 0000000..0b1c799
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsPages.kt
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,154 @@
 +package com.music.bitchord.ui.screens
 +
 +import androidx.annotation.StringRes
@@ -16315,7 +16438,7 @@ index 0000000..c9afff1
 +        SettingsCard(
 +            R.string.playback,
 +            R.string.prefer_music_only, R.string.loudness_normalization, R.string.loudness_off_on_speaker, R.string.crossfade, R.string.automix,
-+            R.string.automix_performance, R.string.skip_silence, R.string.smart_track_buffering, R.string.sleep_timer_fade_out,
++            R.string.automix_length, R.string.automix_performance, R.string.skip_silence, R.string.smart_track_buffering, R.string.sleep_timer_fade_out,
 +            R.string.auto_play_on_bluetooth_connection, R.string.stop_music_on_close, R.string.haptic_feedback, R.string.spatial_audio,
 +            R.string.karaoke_setting, R.string.automix_model, R.string.equalizer,
 +        ),
@@ -16345,7 +16468,8 @@ index 0000000..c9afff1
 +        R.string.settings_page_player, R.string.settings_page_player_subtitle,
 +        SettingsCard(
 +            R.string.settings_page_player,
-+            R.string.player_theme, R.string.black_player, R.string.full_screen_cover_art, R.string.portrait_cover_art, R.string.show_total_duration,
++            R.string.player_theme, R.string.black_player, R.string.full_screen_cover_art, R.string.portrait_cover_art, R.string.artwork_glow,
++            R.string.tinted_mini_player, R.string.show_total_duration,
 +            R.string.hide_volume_bar, R.string.hide_song_status, R.string.show_queue_history, R.string.show_listen_together_button,
 +            R.string.hide_player_handle, R.string.keep_screen_on, R.string.hide_status_bar_in_player,
 +        ),
@@ -16426,7 +16550,7 @@ index 0000000..c9afff1
 +    }
 +}
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
-index 34cb7cc..8d5c8fe 100644
+index 34cb7cc..c50c728 100644
 --- a/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsSheet.kt
 @@ -1,7 +1,14 @@
@@ -16856,7 +16980,29 @@ index 34cb7cc..8d5c8fe 100644
                          SettingsSubRow(
                              title = artTransitionTitle,
                              subtitle = stringResource(R.string.automix_art_transition_subtitle),
-@@ -1078,7 +1140,7 @@ fun SettingsScreen(
+@@ -1022,6 +1084,21 @@ fun SettingsScreen(
+                     )
+                 }
+             }
++            if (smartFade) {
++                val automixLengthTitle = stringResource(R.string.automix_length)
++                row(automixLengthTitle, "automix", "bars", "mix", "transition") {
++                    val automixMaxBars by AppSettings.automixMaxBars.collectAsStateWithLifecycle()
++                    BypassedByBitPerfect(bitPerfectReady) {
++                        SettingsRow(
++                            icon = SfIcons.Clock,
++                            title = automixLengthTitle,
++                            subtitle = stringResource(R.string.automix_length_subtitle),
++                            value = stringResource(R.string.automix_length_bars, automixMaxBars),
++                            onClick = { onOpenChoice(SettingsChoiceKind.AUTOMIX_LENGTH) },
++                        )
++                    }
++                }
++            }
+             val automixPerformanceTitle = stringResource(R.string.automix_performance)
+             row(automixPerformanceTitle, "cpu", "battery") {
+                 BypassedByBitPerfect(bitPerfectReady) {
+@@ -1078,7 +1155,7 @@ fun SettingsScreen(
                  )
              }
              val hapticFeedbackTitle = stringResource(R.string.haptic_feedback)
@@ -16865,7 +17011,7 @@ index 34cb7cc..8d5c8fe 100644
                  SettingsRow(
                      icon = SfIcons.SmartButton,
                      title = hapticFeedbackTitle,
-@@ -1168,14 +1230,14 @@ fun SettingsScreen(
+@@ -1168,14 +1245,14 @@ fun SettingsScreen(
              }
          }
  
@@ -16886,7 +17032,7 @@ index 34cb7cc..8d5c8fe 100644
                  )
              }
              val speedDialTitle = stringResource(R.string.speed_dial)
-@@ -1222,6 +1284,10 @@ fun SettingsScreen(
+@@ -1222,6 +1299,10 @@ fun SettingsScreen(
                      onClick = { AppSettings.setHideRecents(!hideRecents) },
                  )
              }
@@ -16897,7 +17043,7 @@ index 34cb7cc..8d5c8fe 100644
              val hideHomeVideosTitle = stringResource(R.string.hide_home_videos)
              row(hideHomeVideosTitle, "video", "music video", "feed", "home") {
                  SettingsRow(
-@@ -1296,7 +1362,7 @@ fun SettingsScreen(
+@@ -1296,7 +1377,7 @@ fun SettingsScreen(
              }
          }
  
@@ -16906,7 +17052,7 @@ index 34cb7cc..8d5c8fe 100644
              val themeTitle = stringResource(R.string.theme)
              row(themeTitle, "dark mode", "light mode") {
                  SettingsRow(icon = Icons.Rounded.Brightness4, title = themeTitle)
-@@ -1307,6 +1373,16 @@ fun SettingsScreen(
+@@ -1307,6 +1388,16 @@ fun SettingsScreen(
                      modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                  )
              }
@@ -16923,7 +17069,7 @@ index 34cb7cc..8d5c8fe 100644
              val fontTitle = stringResource(R.string.font)
              row(fontTitle, "typeface", "sf pro", "legacy") {
                  SettingsRow(
-@@ -1363,7 +1439,8 @@ fun SettingsScreen(
+@@ -1363,7 +1454,8 @@ fun SettingsScreen(
                  )
              }
              val liquidGlassTitle = stringResource(R.string.liquid_glass)
@@ -16933,7 +17079,36 @@ index 34cb7cc..8d5c8fe 100644
                  SettingsRow(
                      icon = SfIcons.AutoAwesome,
                      title = liquidGlassTitle,
-@@ -1488,6 +1565,16 @@ fun SettingsScreen(
+@@ -1459,6 +1551,28 @@ fun SettingsScreen(
+                     onClick = { AppSettings.setFullBleedDetailArtwork(!fullBleedDetailArtwork) },
+                 )
+             }
++            val artworkGlowTitle = stringResource(R.string.artwork_glow)
++            row(artworkGlowTitle, "glow", "shadow", "cover", "artwork", "player") {
++                val artworkGlow by AppSettings.artworkGlow.collectAsStateWithLifecycle()
++                SettingsRow(
++                    icon = SfIcons.Appearance,
++                    title = artworkGlowTitle,
++                    subtitle = stringResource(R.string.artwork_glow_subtitle),
++                    trailing = { IosSwitch(checked = artworkGlow, onCheckedChange = AppSettings::setArtworkGlow) },
++                    onClick = { AppSettings.setArtworkGlow(!artworkGlow) },
++                )
++            }
++            val tintedMiniPlayerTitle = stringResource(R.string.tinted_mini_player)
++            row(tintedMiniPlayerTitle, "mini player", "colour", "color", "tint") {
++                val tintedMiniPlayer by AppSettings.tintedMiniPlayer.collectAsStateWithLifecycle()
++                SettingsRow(
++                    icon = SfIcons.MusicNote,
++                    title = tintedMiniPlayerTitle,
++                    subtitle = stringResource(R.string.tinted_mini_player_subtitle),
++                    trailing = { IosSwitch(checked = tintedMiniPlayer, onCheckedChange = AppSettings::setTintedMiniPlayer) },
++                    onClick = { AppSettings.setTintedMiniPlayer(!tintedMiniPlayer) },
++                )
++            }
+             val showTotalDurationTitle = stringResource(R.string.show_total_duration)
+             row(showTotalDurationTitle, "seek bar", "remaining time", "duration", "song length") {
+                 SettingsRow(
+@@ -1488,6 +1602,16 @@ fun SettingsScreen(
                      modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                  )
              }
@@ -16950,7 +17125,7 @@ index 34cb7cc..8d5c8fe 100644
              val animatedCoverArtTitle = stringResource(R.string.animated_cover_art)
              // Carries the keywords of the rows that only appear once it is on,
              // so searching "spotify" with animated covers switched off turns up
-@@ -1526,7 +1613,7 @@ fun SettingsScreen(
+@@ -1526,7 +1650,7 @@ fun SettingsScreen(
              // is off. Defaults to off: a clip loops for as long as its track
              // plays, so on cellular this is not a one-time video cost but
              // that cost repeated on every loop — see AppSettings.canvasOverCellular.
@@ -16959,7 +17134,7 @@ index 34cb7cc..8d5c8fe 100644
                  val coverCellularTitle = stringResource(R.string.animated_cover_cellular)
                  row(coverCellularTitle, "canvas", "cellular", divided = false) {
                      SettingsSubRow(
-@@ -1674,11 +1761,7 @@ fun SettingsScreen(
+@@ -1674,11 +1798,7 @@ fun SettingsScreen(
              }
          }
  
@@ -16972,7 +17147,7 @@ index 34cb7cc..8d5c8fe 100644
              val lockScreenPlayerTitle = stringResource(R.string.lock_screen_player)
              row(lockScreenPlayerTitle, "lock screen", "lockscreen", "keyguard", "player") {
                  val context = LocalContext.current
-@@ -1846,7 +1929,7 @@ fun SettingsScreen(
+@@ -1846,7 +1966,7 @@ fun SettingsScreen(
                  )
              }
          }
@@ -16981,7 +17156,7 @@ index 34cb7cc..8d5c8fe 100644
              val highPerformanceModeTitle = stringResource(R.string.high_performance_mode)
              row(highPerformanceModeTitle, "frame rate", "refresh rate", "hz", "battery", "smooth") {
                  SettingsRow(
-@@ -1901,7 +1984,7 @@ fun SettingsScreen(
+@@ -1901,7 +2021,7 @@ fun SettingsScreen(
              }
          }
  
@@ -16990,7 +17165,7 @@ index 34cb7cc..8d5c8fe 100644
              val localMusicFolderTitle = stringResource(R.string.local_music_folder)
              row(localMusicFolderTitle, "folder", "offline", "files") {
                  SettingsRow(
-@@ -1909,7 +1992,11 @@ fun SettingsScreen(
+@@ -1909,7 +2029,11 @@ fun SettingsScreen(
                      title = localMusicFolderTitle,
                      subtitle = LocalMediaRepository.selectedFolderLabel(localMusicFolderUri)
                          ?: stringResource(R.string.all_audio_folders),
@@ -17003,7 +17178,7 @@ index 34cb7cc..8d5c8fe 100644
                  )
              }
              if (localMusicFolderUri.isNotBlank()) {
-@@ -1946,7 +2033,7 @@ fun SettingsScreen(
+@@ -1946,7 +2070,7 @@ fun SettingsScreen(
          val cacheLimitMb = if (cacheUnlimited) CACHE_UNLIMITED_STOP_MB else (cacheLimitBytes / (1024 * 1024)).toInt()
          val unlimitedLabel = stringResource(R.string.song_cache_unlimited)
          val cacheLimitLabel = if (cacheUnlimited) unlimitedLabel else formatCacheSize(cacheLimitMb)
@@ -17012,7 +17187,7 @@ index 34cb7cc..8d5c8fe 100644
              val showCacheFolderTitle = stringResource(R.string.show_cache_folder)
              row(showCacheFolderTitle, "cache", "cached songs", "library", "folder") {
                  SettingsRow(
-@@ -2019,7 +2106,7 @@ fun SettingsScreen(
+@@ -2019,7 +2143,7 @@ fun SettingsScreen(
              }
          }
  
@@ -17021,7 +17196,7 @@ index 34cb7cc..8d5c8fe 100644
              val proxyTitle = stringResource(R.string.proxy)
              row(proxyTitle, "proxy", "http", "https", "socks5", "network", "connection") {
                  SettingsRow(
-@@ -2039,7 +2126,7 @@ fun SettingsScreen(
+@@ -2039,7 +2163,7 @@ fun SettingsScreen(
              }
          }
  
@@ -17030,7 +17205,7 @@ index 34cb7cc..8d5c8fe 100644
              val replayTitle = stringResource(R.string.replay)
              row(replayTitle, "stats", "history", "wrapped") {
                  SettingsRow(
-@@ -2074,7 +2161,9 @@ fun SettingsScreen(
+@@ -2074,7 +2198,9 @@ fun SettingsScreen(
                      icon = SfIcons.FileUpload,
                      title = exportDataTitle,
                      subtitle = exportStatus ?: stringResource(R.string.export_data_subtitle),
@@ -17041,7 +17216,7 @@ index 34cb7cc..8d5c8fe 100644
                  )
              }
              val importDataTitle = stringResource(R.string.import_data)
-@@ -2086,17 +2175,21 @@ fun SettingsScreen(
+@@ -2086,17 +2212,21 @@ fun SettingsScreen(
                      onClick = { confirmImport = true },
                  )
              }
@@ -17070,7 +17245,7 @@ index 34cb7cc..8d5c8fe 100644
                  SettingsRow(
                      icon = SfIcons.PlaylistPlay,
                      title = playNextOnSwipeTitle,
-@@ -2114,6 +2207,16 @@ fun SettingsScreen(
+@@ -2114,6 +2244,16 @@ fun SettingsScreen(
                      onClick = { AppSettings.setSwipeToPlayNext(!swipeToPlayNext) },
                  )
              }
@@ -17087,7 +17262,7 @@ index 34cb7cc..8d5c8fe 100644
              val dontRepeatSongsTitle = stringResource(R.string.dont_repeat_songs)
              row(dontRepeatSongsTitle, "radio", "suggestions") {
                  SettingsRow(
-@@ -2205,7 +2308,7 @@ fun SettingsScreen(
+@@ -2205,7 +2345,7 @@ fun SettingsScreen(
                  )
              }
              val hideStatusBarTitle = stringResource(R.string.hide_status_bar_in_player)
@@ -17096,7 +17271,7 @@ index 34cb7cc..8d5c8fe 100644
                  SettingsRow(
                      icon = SfIcons.WebAssetOff,
                      title = hideStatusBarTitle,
-@@ -2295,7 +2398,7 @@ fun SettingsScreen(
+@@ -2295,7 +2435,7 @@ fun SettingsScreen(
                  )
              }
              val appIconTitle = stringResource(R.string.app_icon)
@@ -17105,7 +17280,7 @@ index 34cb7cc..8d5c8fe 100644
                  var selectedIcon by remember { mutableStateOf(AppIcon.current(context)) }
                  SettingsRow(icon = SfIcons.Apps, title = appIconTitle)
                  Row(
-@@ -2355,20 +2458,26 @@ fun SettingsScreen(
+@@ -2355,20 +2495,26 @@ fun SettingsScreen(
                      }
                  }
              }
@@ -17144,7 +17319,7 @@ index 34cb7cc..8d5c8fe 100644
          }
  
          // Read after every group above has had its turn at the query, which is
-@@ -2377,12 +2486,25 @@ fun SettingsScreen(
+@@ -2377,12 +2523,25 @@ fun SettingsScreen(
              MessageState(stringResource(R.string.settings_search_empty, searchQuery))
          }
  
@@ -17171,7 +17346,7 @@ index 34cb7cc..8d5c8fe 100644
                  val linkStyles = TextLinkStyles(
                      style = SpanStyle(
                          color = MaterialTheme.colorScheme.primary,
-@@ -2394,7 +2516,7 @@ fun SettingsScreen(
+@@ -2394,7 +2553,7 @@ fun SettingsScreen(
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx", linkStyles)) {
@@ -17180,7 +17355,7 @@ index 34cb7cc..8d5c8fe 100644
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://discord.gg/pDdKfrdHY6", linkStyles)) {
-@@ -2402,7 +2524,7 @@ fun SettingsScreen(
+@@ -2402,7 +2561,7 @@ fun SettingsScreen(
                  }
                  append("  ")
                  withLink(LinkAnnotation.Url("https://bitchord.kushagrasingh.in/", linkStyles)) {
@@ -17189,7 +17364,7 @@ index 34cb7cc..8d5c8fe 100644
                  }
                  append("\n~YouTube Music & Listen Together Backend")
              },
-@@ -2485,7 +2607,9 @@ fun SettingsScreen(
+@@ -2485,7 +2644,9 @@ fun SettingsScreen(
              confirmButton = {
                  TextButton(onClick = {
                      confirmImport = false
@@ -17200,7 +17375,7 @@ index 34cb7cc..8d5c8fe 100644
                  }) {
                      Text(stringResource(R.string.choose_file))
                  }
-@@ -2561,7 +2685,7 @@ fun SettingsScreen(
+@@ -2561,7 +2722,7 @@ fun SettingsScreen(
                      onValueChange = { tokenInput = it },
                      label = { Text(stringResource(R.string.api_token)) },
                      singleLine = true,
@@ -17209,7 +17384,7 @@ index 34cb7cc..8d5c8fe 100644
                  )
              },
              confirmButton = {
-@@ -2913,17 +3037,13 @@ private class SettingsSearch(
+@@ -2913,17 +3074,13 @@ private class SettingsSearch(
      /** Drawing one category's page rather than the main one: its top bar names it. */
      val inPage: Boolean = false,
  ) {
@@ -17230,7 +17405,7 @@ index 34cb7cc..8d5c8fe 100644
          if (hit) anyMatch = true
          return hit
      }
-@@ -2933,8 +3053,10 @@ private class SettingsSearch(
+@@ -2933,8 +3090,10 @@ private class SettingsSearch(
  private class SettingsGroupScope(
      private val search: SettingsSearch,
      private val header: String?,
@@ -17242,7 +17417,7 @@ index 34cb7cc..8d5c8fe 100644
  
      val entries = mutableListOf<Entry>()
  
-@@ -2955,7 +3077,8 @@ private class SettingsGroupScope(
+@@ -2955,7 +3114,8 @@ private class SettingsGroupScope(
      ) {
          // The header counts for every row beneath it: searching "playback"
          // should turn up the playback group entire, not nothing at all.
@@ -17252,7 +17427,7 @@ index 34cb7cc..8d5c8fe 100644
      }
  }
  
-@@ -2979,28 +3102,82 @@ private inline fun SearchableSettingsGroup(
+@@ -2979,28 +3139,82 @@ private inline fun SearchableSettingsGroup(
      topSpacing: Dp = 26.dp,
      content: @Composable SettingsGroupScope.() -> Unit,
  ) {
@@ -17355,7 +17530,7 @@ index 34cb7cc..8d5c8fe 100644
              }
          }
      }
-@@ -3405,43 +3582,6 @@ internal fun SegmentedControl(
+@@ -3405,68 +3619,51 @@ internal fun SegmentedControl(
  
  // ---- Pages ------------------------------------------------------------------
  
@@ -17399,7 +17574,9 @@ index 34cb7cc..8d5c8fe 100644
  /** The settings whose options are a page of their own — see [SettingsChoicePage]. */
  enum class SettingsChoiceKind(@param:StringRes val title: Int) {
      AUDIO_QUALITY_WIFI(R.string.on_wifi),
-@@ -3450,23 +3590,42 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
+     AUDIO_QUALITY_CELLULAR(R.string.on_mobile_data),
+     DOWNLOAD_QUALITY(R.string.download_quality),
++    AUTOMIX_LENGTH(R.string.automix_length),
      AUTOMIX_PERFORMANCE(R.string.automix_performance),
      BIT_PERFECT(R.string.bit_perfect_output),
      FONT(R.string.font),
@@ -17451,7 +17628,7 @@ index 34cb7cc..8d5c8fe 100644
  /**
   * One of [SettingsChoiceKind]'s settings as a page: its options in a card,
   * the one in force ticked, and what the choice is about in the footer. A pick
-@@ -3499,7 +3658,16 @@ fun SettingsChoicePage(
+@@ -3499,7 +3696,16 @@ fun SettingsChoicePage(
                      options = AudioQuality.entries.reversed(),
                      selected = if (wifi) wifiQuality else cellularQuality,
                      label = { it.localizedLabel() },
@@ -17469,7 +17646,30 @@ index 34cb7cc..8d5c8fe 100644
                      footer = stringResource(
                          R.string.audio_quality_connection,
                          stringResource(if (wifi) R.string.wifi else R.string.mobile_data).lowercase(Locale.getDefault()),
-@@ -3569,6 +3737,23 @@ fun SettingsChoicePage(
+@@ -3530,6 +3736,22 @@ fun SettingsChoicePage(
+                 }
+             }
+ 
++            SettingsChoiceKind.AUTOMIX_LENGTH -> {
++                val selected by AppSettings.automixMaxBars.collectAsStateWithLifecycle()
++                ChoiceGroup(
++                    options = AppSettings.AUTOMIX_LENGTHS,
++                    selected = selected,
++                    label = { stringResource(R.string.automix_length_bars, it) },
++                    detail = {
++                        stringResource(if (it == 8) R.string.automix_length_long_subtitle else R.string.automix_length_short_subtitle)
++                    },
++                    footer = stringResource(R.string.automix_length_footer),
++                ) { bars ->
++                    AppSettings.setAutomixMaxBars(bars)
++                    onChosen()
++                }
++            }
++
+             SettingsChoiceKind.AUTOMIX_PERFORMANCE -> {
+                 val selected by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
+                 ChoiceGroup(
+@@ -3569,6 +3791,23 @@ fun SettingsChoicePage(
                  }
              }
  
@@ -17493,7 +17693,7 @@ index 34cb7cc..8d5c8fe 100644
              SettingsChoiceKind.FONT -> {
                  val selected by AppSettings.appFont.collectAsStateWithLifecycle()
                  ChoiceGroup(
-@@ -3602,6 +3787,8 @@ internal fun <T> ChoiceGroup(
+@@ -3602,6 +3841,8 @@ internal fun <T> ChoiceGroup(
      enabled: (T) -> Boolean = { true },
      /** Set where the card is one of several on its page rather than the whole of it. */
      header: String? = null,
@@ -17502,7 +17702,7 @@ index 34cb7cc..8d5c8fe 100644
      onSelect: (T) -> Unit,
  ) {
      val haptics = LocalHapticFeedback.current
-@@ -3631,6 +3818,10 @@ internal fun <T> ChoiceGroup(
+@@ -3631,6 +3872,10 @@ internal fun <T> ChoiceGroup(
                      .padding(horizontal = ROW_INSET, vertical = 12.dp),
                  verticalAlignment = Alignment.CenterVertically,
              ) {
@@ -17515,10 +17715,10 @@ index 34cb7cc..8d5c8fe 100644
                          text = label(option),
 diff --git a/app/src/main/java/com/music/bitchord/ui/screens/SettingsWords.kt b/app/src/main/java/com/music/bitchord/ui/screens/SettingsWords.kt
 new file mode 100644
-index 0000000..89e96e8
+index 0000000..96fd838
 --- /dev/null
 +++ b/app/src/main/java/com/music/bitchord/ui/screens/SettingsWords.kt
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,105 @@
 +package com.music.bitchord.ui.screens
 +
 +import com.music.bitchord.R
@@ -17577,6 +17777,9 @@ index 0000000..89e96e8
 +        R.string.crossfade to "sfumare passaggio transizione pausa tra i brani",
 +        R.string.automix to "dissolvenza transizione passaggio dj mixare",
 +        R.string.karaoke_setting to "voce cantare base strumentale",
++        R.string.automix_length to "battute passaggio lungo corto breve",
++        R.string.artwork_glow to "alone luce ombra immagine",
++        R.string.tinted_mini_player to "barra tinta",
 +        R.string.automix_performance to "batteria consumo velocità",
 +        R.string.skip_silence to "pause vuoti silenzio",
 +        R.string.smart_track_buffering to "rete lenta attesa",
@@ -18589,7 +18792,7 @@ index 0000000..5f18605
 +    false
 +}
 diff --git a/app/src/main/res/values-it/strings.xml b/app/src/main/res/values-it/strings.xml
-index 7031ca0..36b1a94 100644
+index 7031ca0..bd79de4 100644
 --- a/app/src/main/res/values-it/strings.xml
 +++ b/app/src/main/res/values-it/strings.xml
 @@ -127,10 +127,10 @@
@@ -18634,8 +18837,20 @@ index 7031ca0..36b1a94 100644
      <string name="miscellaneous">Varie</string>
      <string name="lossless_hq_audio">Audio lossless / HQ</string>
      <string name="on_wifi">Via Wi-Fi</string>
-@@ -237,6 +248,8 @@
+@@ -235,8 +246,20 @@
+     <string name="automix_overview">Panoramica di Automix</string>
+     <string name="automix_performance">Prestazioni Automix</string>
      <string name="automix_performance_subtitle">Imposta quanta CPU può usare l\'analisi in background</string>
++    <string name="automix_length">Durata del passaggio</string>
++    <string name="automix_length_subtitle">Quanto può durare al massimo il passaggio fra due brani</string>
++    <string name="automix_length_bars">Fino a %1$d battute</string>
++    <string name="automix_length_long_subtitle">Passaggi più lunghi e graduali, dove i brani lo permettono</string>
++    <string name="automix_length_short_subtitle">Passaggi più rapidi: ogni brano suona di più da solo</string>
++    <string name="automix_length_footer">Un passaggio non dura mai più di 20 secondi. Consiglio: 8 battute.</string>
++    <string name="artwork_glow">Bagliore della copertina</string>
++    <string name="artwork_glow_subtitle">Nel player la copertina si illumina dei suoi colori. Si vede con \"Copertina a tutto schermo\" spenta</string>
++    <string name="tinted_mini_player">Mini player colorato</string>
++    <string name="tinted_mini_player_subtitle">Il mini player prende il colore della copertina</string>
      <string name="automix_same_album">Mixa brani dell\'album</string>
      <string name="automix_same_album_subtitle">Mixa anche brani consecutivi dello stesso album invece di riprodurli senza pause</string>
 +    <string name="automix_lyric_safe">Rispetta i testi</string>
@@ -18643,7 +18858,7 @@ index 7031ca0..36b1a94 100644
      <string name="automix_performance_warning">Prestazioni più elevate analizzano i brani più velocemente, ma possono usare più batteria e scaldare il telefono.</string>
      <string name="automix_mode_efficient">Efficiente</string>
      <string name="automix_mode_efficient_subtitle">1 thread · minimo calore e consumo batteria · l\'analisi può richiedere più tempo</string>
-@@ -247,8 +260,8 @@
+@@ -247,8 +270,8 @@
      <string name="skip_silence">Salta i silenzi</string>
      <string name="skip_silence_subtitle">Taglia le pause più lunghe di un secondo</string>
      <string name="skip_silence_float_subtitle">Non disponibile con uscita float a 32 bit</string>
@@ -18654,7 +18869,7 @@ index 7031ca0..36b1a94 100644
      <string name="equalizer">Equalizzatore</string>
      <string name="equalizer_subtitle">Il pannello di sistema del tuo dispositivo</string>
      <string name="show_nerd_stats">Mostra statistiche per nerd</string>
-@@ -377,7 +390,7 @@
+@@ -377,7 +400,7 @@
      <string name="discord_token_warning">Discord non offre un\'API che permetta alle app di impostare la tua presenza, quindi questa funzione accede come il tuo account e usa il protocollo di Discord. Il tuo token resta cifrato su questo dispositivo e viene inviato solo a Discord. Concede accesso all\'intero account e l\'automazione dell\'account viola i termini di Discord. Usala solo se accetti questo rischio.</string>
      <string name="dislike">Non mi piace</string>
      <string name="done">Fatto</string>
@@ -18663,7 +18878,7 @@ index 7031ca0..36b1a94 100644
      <string name="download_quality_dialog_subtitle">Per i file conservati su questo dispositivo</string>
      <string name="downloaded">Scaricato</string>
      <string name="drag_to_reorder">Trascina per riordinare</string>
-@@ -506,6 +519,10 @@
+@@ -506,6 +529,10 @@
      <string name="preview">Anteprima</string>
      <string name="prioritize_syllable_lyrics">Dai priorità ai testi sillabici</string>
      <string name="prioritize_syllable_lyrics_subtitle">Continua a cercare oltre una corrispondenza sincronizzata per riga per trovare testi parola per parola</string>
@@ -18674,7 +18889,7 @@ index 7031ca0..36b1a94 100644
      <string name="quality_hourly">%1$s · %2$s</string>
      <string name="quality_per_track">%1$s · %2$s per brano</string>
      <string name="queued">In coda</string>
-@@ -555,7 +572,7 @@
+@@ -555,7 +582,7 @@
      <string name="sources_no_lossless">Nessuna sorgente attiva può fornire audio lossless. Aggiungi un modulo personalizzato per riprodurre i file lossless disponibili senza transcodifica.</string>
      <string name="sources_order_footer">Se una sorgente non ha un brano o non è raggiungibile, BitChord prova la successiva. Le sorgenti sopra YouTube possono sostituire la sua registrazione quando restituiscono una versione migliore.</string>
      <string name="sources_order_header">Sorgenti, provate in quest\'ordine</string>
@@ -18683,7 +18898,7 @@ index 7031ca0..36b1a94 100644
      <string name="jiosaavn_mismatch_warning">Potrebbe trovare la versione sbagliata di un brano. Attivalo a tuo rischio.</string>
      <string name="enable_jiosaavn">Attivare JioSaavn?</string>
      <string name="enable_anyway">Attiva comunque</string>
-@@ -728,7 +745,7 @@
+@@ -728,7 +755,7 @@
      <string name="open">Apri</string>
      <string name="open_playlist">Apri playlist</string>
      <string name="pin">Fissa</string>
@@ -18692,7 +18907,7 @@ index 7031ca0..36b1a94 100644
      <string name="rename">Rinomina</string>
      <string name="downloading">Download in corso</string>
      <string name="delete_playlist">Elimina playlist</string>
-@@ -811,7 +828,7 @@
+@@ -811,7 +838,7 @@
      <string name="profile_unavailable">Nessun profilo con accesso effettuato è ancora disponibile su questa pagina.</string>
  
      <!-- Listen together -->
@@ -18701,7 +18916,7 @@ index 7031ca0..36b1a94 100644
      <string name="listen_together_subtitle">Condividi un codice e ascoltate la stessa musica, in sincrono</string>
      <string name="listen_together_in_party">In un party · %1$s</string>
      <string name="listen_together_sign_in_footer">Per ascoltare insieme serve un account, così tutti nel party vedono chi altro c’è.</string>
-@@ -862,7 +879,7 @@
+@@ -862,7 +889,7 @@
      <string name="listen_together_listening">In ascolto · %1$d di %2$d</string>
      <string name="listen_together_members_footer">Un party ospita %1$d dispositivi. Chiunque ci sia dentro può controllare la musica.</string>
      <string name="listen_together_you">Tu</string>
@@ -18710,7 +18925,7 @@ index 7031ca0..36b1a94 100644
      <string name="listen_together_away">Assente — il posto è tenuto</string>
      <string name="listen_together_landing_title">Avvia un party</string>
      <string name="listen_together_landing_subtitle">Perché la musica suona meglio in compagnia. Invita gli amici ad ascoltare e aggiungere brani in tempo reale, ovunque si trovino.</string>
-@@ -922,11 +939,11 @@
+@@ -922,11 +949,11 @@
      <string name="miscellaneous_footer">Quando attivo, chiudere l\'app dalla schermata delle app recenti interrompe anche la riproduzione musicale.</string>
  
  
@@ -18725,7 +18940,7 @@ index 7031ca0..36b1a94 100644
  
  
      <string name="blur_unfocused_lyrics">Sfoca testi non a fuoco</string>
-@@ -955,20 +972,23 @@
+@@ -955,20 +982,23 @@
      <string name="playlist_sync_done_title">Aggiunti a %1$s: %2$d</string>
      <string name="playlist_updates_channel">Aggiornamenti playlist</string>
  
@@ -18752,7 +18967,7 @@ index 7031ca0..36b1a94 100644
  
      <string name="prefer_usb_dac">Preferisci DAC USB</string>
      <string name="loudness_normalization">Normalizzazione del volume</string>
-@@ -980,7 +1000,7 @@
+@@ -980,7 +1010,7 @@
      <string name="pipeline_loudness">Intensità</string>
      <string name="pipeline_loudness_gain">Guadagno</string>
      <string name="pipeline_loudness_measured">Misurata</string>
@@ -18761,7 +18976,7 @@ index 7031ca0..36b1a94 100644
      <string name="loudness_measuring">Misurazione…</string>
      <string name="loudness_gain_db">%1$s dB</string>
      <string name="loudness_lufs">%1$s LUFS</string>
-@@ -1082,103 +1102,104 @@
+@@ -1082,103 +1112,104 @@
  
      <string name="unsubscribe">Annulla iscrizione</string>
  
@@ -18909,7 +19124,7 @@ index 7031ca0..36b1a94 100644
  
      <string name="eq_preset_rock">Rock</string>
  
-@@ -1186,91 +1207,91 @@
+@@ -1186,91 +1217,91 @@
  
      <string name="eq_preset_jazz">Jazz</string>
  
@@ -19044,7 +19259,7 @@ index 7031ca0..36b1a94 100644
      <string name="song_added_to_playlist">Aggiunto alla playlist</string>
      <string name="song_already_in_playlist">Già nella playlist</string>
      <plurals name="add_to_playlists_count">
-@@ -1354,8 +1375,8 @@
+@@ -1354,8 +1385,8 @@
      <string name="artist_signatures_url_hint">https://signatures.example.com</string>
      <string name="artist_signatures_unconfigured">Non configurato — tocca per impostare l\'URL dell\'API</string>
      <string name="artist_signatures_test_failed">Impossibile raggiungere l\'API a questo URL</string>
@@ -19055,7 +19270,7 @@ index 7031ca0..36b1a94 100644
      <string name="app_icon">Icona dell’app</string>
      <string name="app_icon_default">Predefinita</string>
      <string name="show_queue_history">Mostra cronologia della coda</string>
-@@ -1422,9 +1443,9 @@
+@@ -1422,9 +1453,9 @@
      <string name="song_info_unavailable">Non disponibile</string>
      <string name="song_info_error">Impossibile caricare alcune informazioni.</string>
      <string name="song_info_retry">Riprova</string>
@@ -19068,7 +19283,7 @@ index 7031ca0..36b1a94 100644
      <string name="opened_file">File aperto</string>
      <string name="folders">Cartelle</string>
      <string name="folder">Cartella</string>
-@@ -1432,21 +1453,21 @@
+@@ -1432,21 +1463,21 @@
      <string name="offline_playlist_empty">Questa playlist è ancora vuota. Aggiungi brani dal loro menu.</string>
      <string name="offline_liked_empty">I brani che ti piacciono su questo dispositivo compaiono qui</string>
      <string name="saved_on_this_device">Salvata su questo dispositivo</string>
@@ -19098,7 +19313,7 @@ index 7031ca0..36b1a94 100644
      <string name="font">Carattere</string>
      <string name="font_default">Predefinito</string>
      <string name="font_legacy">Classico</string>
-@@ -1489,7 +1510,7 @@
+@@ -1489,7 +1520,7 @@
      <string name="sleep_timer_fade_out">Dissolvenza prima della pausa</string>
      <string name="sleep_timer_fade_out_subtitle">Abbassa gradualmente il volume negli ultimi 30 secondi</string>
      <string name="disable_spotify_canvas">Disattiva Spotify Canvas</string>
@@ -19107,7 +19322,7 @@ index 7031ca0..36b1a94 100644
      <plurals name="queue_removed_count">
          <item quantity="one">%1$d brano rimosso</item>
          <item quantity="other">%1$d brani rimossi</item>
-@@ -1671,7 +1692,7 @@
+@@ -1671,7 +1702,7 @@
      <string name="proxy_username">Nome utente (facoltativo)</string>
      <string name="source_proxy">Proxy</string>
      <string name="source_proxy_custom">Proxy personalizzato</string>
@@ -19116,7 +19331,7 @@ index 7031ca0..36b1a94 100644
      <string name="source_proxy_direct">Connessione diretta</string>
      <string name="source_proxy_direct_detail">Connettiti sempre senza proxy, anche quando ne è attivo uno.</string>
      <string name="source_proxy_edit">Impostazioni proxy</string>
-@@ -1680,7 +1701,7 @@
+@@ -1680,7 +1711,7 @@
      <string name="source_proxy_summary_custom">%1$s - %2$s:%3$s</string>
      <string name="source_proxy_summary_direct">Connessione diretta</string>
      <string name="source_proxy_summary_inherit">Uso del proxy dell\'app</string>
@@ -19125,7 +19340,7 @@ index 7031ca0..36b1a94 100644
      <string name="auto_play_on_bluetooth_connection">Riproduzione automatica alla connessione Bluetooth</string>
      <string name="auto_play_on_bluetooth_connection_subtitle">Riprende la riproduzione quando si collegano cuffie o un altoparlante Bluetooth, a meno che tu non l\'abbia messa in pausa</string>
      <string name="disable_artist_video">Disattiva il video in loop dell\'artista</string>
-@@ -1690,7 +1711,7 @@
+@@ -1690,7 +1721,7 @@
      <string name="connect_track_not_portable">Questo brano non può essere riprodotto su %1$s</string>
      <string name="connect_now_playing_here">In riproduzione qui, da %1$s</string>
      <string name="connect_pair_title">Associare con %1$s?</string>
@@ -19134,7 +19349,7 @@ index 7031ca0..36b1a94 100644
      <string name="connect_pair_accept">Associa</string>
      <string name="connect_pair_decline">Non ora</string>
      <string name="connect_playing_on">In riproduzione su %1$s</string>
-@@ -1709,7 +1730,7 @@
+@@ -1709,7 +1740,7 @@
      <string name="connect_peer_playing">In riproduzione: %1$s</string>
      <string name="connect_peer_away">Non su questa rete</string>
      <string name="connect_forget">Dimentica</string>
@@ -19143,7 +19358,7 @@ index 7031ca0..36b1a94 100644
      <string name="connect_addon_add">Aggiungi</string>
      <string name="connect_addon_added_short">Aggiunto</string>
      <string name="connect_addon_added">%1$s aggiunto</string>
-@@ -1718,4 +1739,274 @@
+@@ -1718,4 +1749,274 @@
      <string name="connect_footer">Funziona sulla stessa rete Wi-Fi o Ethernet, sull’hotspot di questo telefono e tramite tethering USB. Un PC associato si riconnette da solo, anche dopo un riavvio o un cambio di indirizzo IP.</string>
      <string name="connect_download_pc">Scarica BitChord per PC</string>
      <string name="connect_download_pc_subtitle">L’app desktop, gratis su GitHub</string>
@@ -19419,7 +19634,7 @@ index 7031ca0..36b1a94 100644
 +    <string name="remove_songs_ask_body">Restano su YouTube Music e nelle tue altre playlist.</string>
  </resources>
 diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
-index 167b1a4..c4dd786 100644
+index 167b1a4..b152b4c 100644
 --- a/app/src/main/res/values/strings.xml
 +++ b/app/src/main/res/values/strings.xml
 @@ -32,10 +32,10 @@
@@ -19486,8 +19701,20 @@ index 167b1a4..c4dd786 100644
      <string name="miscellaneous">Miscellaneous</string>
      <string name="lossless_hq_audio">Lossless / HQ Audio</string>
      <string name="on_wifi">On Wi-Fi</string>
-@@ -281,6 +293,8 @@
+@@ -279,8 +291,20 @@
+     <string name="automix_mini_art_transition_subtitle">Shows artwork transitions in the mini-player during AutoMix.</string>
+     <string name="automix_performance">Automix performance</string>
      <string name="automix_performance_subtitle">Sets how much CPU background analysis may use</string>
++    <string name="automix_length">Blend length</string>
++    <string name="automix_length_subtitle">The longest a blend between two songs may be</string>
++    <string name="automix_length_bars">Up to %1$d bars</string>
++    <string name="automix_length_long_subtitle">Longer, more gradual blends where the songs allow it</string>
++    <string name="automix_length_short_subtitle">Quicker blends, more of each song on its own</string>
++    <string name="automix_length_footer">A blend is never longer than 20 seconds. Advice: 8 bars.</string>
++    <string name="artwork_glow">Cover glow</string>
++    <string name="artwork_glow_subtitle">In the player, the cover glows in its own colours. Shown with \"Full-screen cover art\" off</string>
++    <string name="tinted_mini_player">Coloured mini player</string>
++    <string name="tinted_mini_player_subtitle">The mini player takes on the colour of the cover</string>
      <string name="automix_same_album">Mix album tracks</string>
      <string name="automix_same_album_subtitle">Blend songs in a row from the same album too, instead of playing them gapless</string>
 +    <string name="automix_lyric_safe">Respect the lyrics</string>
@@ -19495,7 +19722,7 @@ index 167b1a4..c4dd786 100644
      <string name="automix_performance_warning">Higher performance analyses tracks faster, but can use more battery and make the phone warmer.</string>
      <string name="automix_mode_efficient">Efficient</string>
      <string name="automix_mode_efficient_subtitle">1 thread · lowest heat and battery use · analysis may take longer</string>
-@@ -733,6 +747,10 @@
+@@ -733,6 +757,10 @@
      <string name="preview">Preview</string>
      <string name="prioritize_syllable_lyrics">Prioritize syllable lyrics</string>
      <string name="prioritize_syllable_lyrics_subtitle">Keep searching past a line-synced match for word-by-word lyrics</string>
@@ -19506,7 +19733,7 @@ index 167b1a4..c4dd786 100644
      <string name="quality_hourly">%1$s · %2$s</string>
      <string name="quality_per_track">%1$s · %2$s per track</string>
      <string name="queued">Queued</string>
-@@ -784,7 +802,7 @@
+@@ -784,7 +812,7 @@
      <string name="sources_no_lossless">No enabled source can provide lossless audio. Add an addon to play lossless files without transcoding.</string>
      <string name="sources_order_footer">If a source does not have a track or cannot be reached, BitChord tries the next one. Sources above YouTube can replace its recording when they return a better version.</string>
      <string name="sources_order_header">Sources, tried in this order</string>
@@ -19515,7 +19742,7 @@ index 167b1a4..c4dd786 100644
      <string name="jiosaavn_mismatch_warning">May match the wrong version of a song. Enable at your own risk.</string>
      <string name="enable_jiosaavn">Enable JioSaavn?</string>
      <string name="enable_anyway">Enable anyway</string>
-@@ -1183,6 +1201,9 @@
+@@ -1183,6 +1211,9 @@
      <string name="playlist_updates_channel">Playlist updates</string>
  
      <string name="output_precision">Output precision</string>
@@ -19525,7 +19752,7 @@ index 167b1a4..c4dd786 100644
  
      <string name="prefer_usb_dac">Prefer USB DAC</string>
  
-@@ -1655,4 +1676,278 @@
+@@ -1655,4 +1686,278 @@
      <string name="connect_footer">Works on the same Wi-Fi or Ethernet network, on this phone\'s hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.</string>
      <string name="connect_download_pc">Download BitChord for PC</string>
      <string name="connect_download_pc_subtitle">The desktop app, free on GitHub</string>
@@ -24535,6 +24762,95 @@ index a3b7d18..60c57d6 100644
              stringResource(Res.string.this_phone)
          } else {
              stringResource(
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/CoverAccent.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/CoverAccent.kt
+new file mode 100644
+index 0000000..be2ab53
+--- /dev/null
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/CoverAccent.kt
+@@ -0,0 +1,83 @@
++package com.music.bitchord.ui.player
++
++import androidx.compose.animation.animateColorAsState
++import androidx.compose.animation.core.tween
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.BoxScope
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.dropShadow
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.graphics.shadow.Shadow
++import androidx.compose.ui.unit.DpOffset
++import androidx.compose.ui.unit.dp
++import coil3.compose.LocalPlatformContext
++
++/**
++ * The colour a cover lends to what is around it: the most vivid of its four mesh colours, light enough to
++ * show on the player's dark background. Null for a cover with no colour of its own to speak of.
++ */
++internal fun MeshPalette.coverAccent(): Color? {
++    val best = colors.maxByOrNull { vividness(it) } ?: return null
++    if (vividness(best) < 0.06f) return null
++    val top = maxOf(best.red, best.green, best.blue)
++    val lift = (0.85f / top).coerceAtLeast(1f)
++    return Color(
++        (best.red * lift).coerceAtMost(1f), (best.green * lift).coerceAtMost(1f), (best.blue * lift).coerceAtMost(1f),
++    )
++}
++
++/** How much colour [color] holds, 0 for a grey of any brightness. */
++private fun vividness(color: Color) = maxOf(color.red, color.green, color.blue) - minOf(color.red, color.green, color.blue)
++
++/** [coverAccent] of the cover at [imageUrl]; the last song's stays until the next one's is known. */
++@Composable
++private fun rememberCoverAccent(imageUrl: String?): Color? {
++    val context = LocalPlatformContext.current
++    var accent by remember { mutableStateOf(cachedArtworkPalette(imageUrl)?.coverAccent()) }
++    LaunchedEffect(imageUrl) { accent = imageUrl?.let { prefetchArtworkPalette(context, it) }?.coverAccent() }
++    return accent
++}
++
++/**
++ * Settings, "Cover glow", as on the iPhone: the cover's shadow cast wider and in its own colour. Goes behind
++ * the sleeve, in a box of its size. [fraction] is how much of it is cast, as the sleeve's own shadow.
++ */
++@Composable
++internal fun BoxScope.CoverGlow(imageUrl: String?, shape: Shape, fraction: () -> Float) {
++    val accent = rememberCoverAccent(imageUrl)
++    val color by animateColorAsState(accent ?: Color.Transparent, tween(600), label = "coverGlow")
++    Box(
++        Modifier
++            .matchParentSize()
++            .graphicsLayer {
++                alpha = fraction()
++                clip = false
++            }
++            .dropShadow(shape, Shadow(radius = 30.dp, color = color, offset = DpOffset(0.dp, 10.dp), alpha = 0.55f)),
++    )
++}
++
++/**
++ * Settings, "Coloured mini player", as on the iPhone: a wash of the cover's colour over the bar's glass,
++ * strongest by the artwork. Goes first in the bar's box, under the title and the buttons.
++ */
++@Composable
++fun BoxScope.MiniPlayerWash(imageUrl: String?, shape: Shape) {
++    val accent = rememberCoverAccent(imageUrl)
++    val color by animateColorAsState(accent ?: Color.Transparent, tween(600), label = "miniPlayerWash")
++    Box(
++        Modifier
++            .matchParentSize()
++            .background(Brush.horizontalGradient(listOf(color.copy(alpha = color.alpha * 0.32f), color.copy(alpha = color.alpha * 0.08f))), shape),
++    )
++}
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/KaraokeControl.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/KaraokeControl.kt
 index 464c2ad..5e94c03 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/KaraokeControl.kt
@@ -24870,6 +25186,36 @@ index 0000000..a1bef80
 +
 +/** This near its centre the slider snaps to it, so the original mix is easy to find. */
 +private const val DETENT = 0.06f
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LandscapePlayer.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LandscapePlayer.kt
+index 525ad1e..2d42687 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LandscapePlayer.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LandscapePlayer.kt
+@@ -384,6 +384,8 @@ internal fun LandscapeArtwork(
+     sleeveShape: () -> Shape = { LandscapeArtShape },
+     /** How much of the sleeve's shadow is cast, 1 at rest. */
+     shadowFraction: () -> Float = { 1f },
++    /** The cover the sleeve glows with the colour of; null for the plain shadow. */
++    glowOf: String? = null,
+     /**
+      * The clip's own share of the feather a full-bleed sleeve is drawn with —
+      * see [CanvasArtworkPlayer]'s `endFade`. The still cover's is the caller's
+@@ -403,6 +405,7 @@ internal fun LandscapeArtwork(
+     // goes once the clip covers it, as it does under the portrait banner.
+     val clipCover = remember(canvas?.url) { mutableFloatStateOf(0f) }
+     Box(modifier = modifier) {
++        if (glowOf != null && casts) CoverGlow(glowOf, sleeveShape(), shadowFraction)
+         Box(
+             modifier = Modifier
+                 .fillMaxSize()
+@@ -413,7 +416,7 @@ internal fun LandscapeArtwork(
+                 // Only cast once there is a picture: on the flat placeholder
+                 // tile a shadow reads as a second, darker square.
+                 .graphicsLayer {
+-                    shadowElevation = if (casts) 14.dp.toPx() * shadowFraction() else 0f
++                    shadowElevation = if (casts && glowOf == null) 14.dp.toPx() * shadowFraction() else 0f
+                     shape = sleeveShape()
+                     // As `.shadow` did: it clips only when it casts.
+                     clip = casts
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsDelay.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/LyricsDelay.kt
 new file mode 100644
 index 0000000..60dacd6
@@ -25124,7 +25470,7 @@ index 07c2901..2614017 100644
                  interactionSource = remember { MutableInteractionSource() },
                  indication = null,
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
-index 30acbc4..c8a3bab 100644
+index 30acbc4..5710b4f 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt
 @@ -6,6 +6,7 @@ import androidx.compose.ui.unit.constrainWidth
@@ -25151,7 +25497,15 @@ index 30acbc4..c8a3bab 100644
      }
      val hideVolumeBar by PlayerSettings.hideVolumeBar.collectAsStateWithLifecycle()
      val hidePlayerHandle by PlayerSettings.hidePlayerHandle.collectAsStateWithLifecycle()
-@@ -1169,7 +1170,8 @@ fun NowPlayingScreen(
+@@ -1106,6 +1107,7 @@ fun NowPlayingScreen(
+         MaterialTheme.typography.titleMedium.lineHeight.takeIf { it.isSpecified }?.toDp() ?: 24.dp
+     } + 8.dp
+     val hideSongStatus by PlayerSettings.hideSongStatus.collectAsStateWithLifecycle()
++    val artworkGlow by PlayerSettings.artworkGlow.collectAsStateWithLifecycle()
+ 
+     // Animated cover art: the looping video some labels publish alongside a
+     // release, laid over the sleeve. A miss is the normal answer — see
+@@ -1169,7 +1171,8 @@ fun NowPlayingScreen(
      // so the video stays in the player there as it does upright, and full
      // screen is a layout its buttons switch in place. Turning the screen isn't
      // on offer anyway — Android ignores orientation requests on large screens.
@@ -25161,7 +25515,7 @@ index 30acbc4..c8a3bab 100644
      var inPlaceFullscreen by rememberSaveable { mutableStateOf(false) }
      LaunchedEffect(fullscreenInPlace, videoMode) {
          if (!fullscreenInPlace || !videoMode) inPlaceFullscreen = false
-@@ -1226,7 +1228,8 @@ fun NowPlayingScreen(
+@@ -1226,7 +1229,8 @@ fun NowPlayingScreen(
      val playerTheme by PlayerSettings.playerTheme.collectAsStateWithLifecycle()
      // Both meshes follow a playing clip's colours. The blurred still cover has
      // nothing to re-tint, and each read is a GPU readback.
@@ -25171,7 +25525,7 @@ index 30acbc4..c8a3bab 100644
      // How often those colours are re-read — see CanvasArtworkPlayer's
      // refreshFrameEveryMs. The default theme's mesh follows the clip live;
      // the legacy one, and either under "Reduce animation", every few seconds.
-@@ -1452,6 +1455,7 @@ fun NowPlayingScreen(
+@@ -1452,6 +1456,7 @@ fun NowPlayingScreen(
      // always leaves lyrics in one step, whether it starts over the lyrics list
      // or over the half-player at the bottom.
      PlayerBackHandler(enabled = lyricsOpen, onBack = closeLyrics)
@@ -25179,7 +25533,7 @@ index 30acbc4..c8a3bab 100644
  
      // Back out of the queue to the player.
      PlayerBackHandler(enabled = queueOpen) {
-@@ -2086,6 +2090,9 @@ fun NowPlayingScreen(
+@@ -2086,6 +2091,9 @@ fun NowPlayingScreen(
          }
          if (lyricsOffsetOpen) {
              LyricsOffsetSheet(
@@ -25189,7 +25543,7 @@ index 30acbc4..c8a3bab 100644
                  hazeState = playerHaze,
                  onDismiss = onDismissLyricsOffset,
              )
-@@ -2444,7 +2451,7 @@ fun NowPlayingScreen(
+@@ -2444,7 +2452,7 @@ fun NowPlayingScreen(
                          TransportRow(
                              isPlaying = isPlaying,
                              isLoading = isLoading || audioVersionSwitching,
@@ -25198,7 +25552,7 @@ index 30acbc4..c8a3bab 100644
                              nextEnabled = !controlsLocked && hasNext,
                              onPrevious = onPrevious,
                              onPlayPause = onPlayPause,
-@@ -2574,7 +2581,15 @@ fun NowPlayingScreen(
+@@ -2574,7 +2582,15 @@ fun NowPlayingScreen(
                      background = { backgroundModifier ->
                          // The whole screen is the sheets' frost source: there is
                          // no full-bleed banner here to be it instead.
@@ -25215,7 +25569,11 @@ index 30acbc4..c8a3bab 100644
                              fullArtworkBlurContent(
                                  backgroundModifier
                                      .recordBackdrop(backdropLayer)
-@@ -2649,9 +2664,9 @@ fun NowPlayingScreen(
+@@ -2646,12 +2662,13 @@ fun NowPlayingScreen(
+                             // cover sits flat in its bar. None at all edge to
+                             // edge: there is nothing for it to stand off.
+                             shadowFraction = if (landscapeFullBleed) ({ 0f }) else dockT,
++                            glowOf = remoteArt.takeIf { artworkGlow && !landscapeFullBleed },
                              clipEndFade = if (landscapeFullBleed) HERO_FADE_FRACTION else 0f,
                              // The mesh's frames, off the sleeve's clip: the sleeve
                              // is the only clip on screen here.
@@ -25227,7 +25585,7 @@ index 30acbc4..c8a3bab 100644
                              },
                              onFrameCaptured = { if (landscapeThemedBackdrop && canvasOwnsAmbient) canvasFrame = it },
                              modifier = artworkModifier
-@@ -2790,6 +2805,24 @@ fun NowPlayingScreen(
+@@ -2790,6 +2807,24 @@ fun NowPlayingScreen(
                                          ),
                                  )
                              }
@@ -25252,7 +25610,7 @@ index 30acbc4..c8a3bab 100644
                              // The stats belong to the player, not to the sleeve, so
                              // they leave it along with the rest of the player.
                              SleeveNerdStats(
-@@ -2872,7 +2905,7 @@ fun NowPlayingScreen(
+@@ -2872,7 +2907,7 @@ fun NowPlayingScreen(
                                      isPlaying = isPlaying,
                                      isLoading = isLoading || audioVersionSwitching,
                                      previousEnabled = !controlsLocked &&
@@ -25261,7 +25619,7 @@ index 30acbc4..c8a3bab 100644
                                      nextEnabled = !controlsLocked && hasNext,
                                      onPrevious = onPrevious,
                                      onPlayPause = onPlayPause,
-@@ -3031,8 +3064,10 @@ fun NowPlayingScreen(
+@@ -3031,8 +3066,10 @@ fun NowPlayingScreen(
                      Modifier
                          .fillMaxSize()
                          .recordBackdrop(backdropLayer)
@@ -25273,7 +25631,7 @@ index 30acbc4..c8a3bab 100644
                      if (legacyMeshBackdrop) {
                          // v1.5's backdrop, restored verbatim: no seam, because the blobs
                          // are not anchored to anything on screen — they fill the player and
-@@ -4932,7 +4967,7 @@ fun NowPlayingScreen(
+@@ -4932,7 +4969,7 @@ fun NowPlayingScreen(
                              isPlaying = isPlaying,
                              isLoading = isLoading || audioVersionSwitching,
                              previousEnabled = !controlsLocked &&
@@ -25437,10 +25795,19 @@ index 40214b1..3bf2d06 100644
                  // Upward drag is clamped to zero rather than followed: there is
                  // nothing above the drawer to reveal.
 diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerHost.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerHost.kt
-index 0f070b1..4adf18a 100644
+index 0f070b1..752f9dd 100644
 --- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerHost.kt
 +++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerHost.kt
-@@ -306,8 +306,12 @@ interface PlayerSettingsSource {
+@@ -296,6 +296,8 @@ interface PlayerSettingsSource {
+     val portraitCoverArt: StateFlow<Boolean>
+     val showTotalDuration: StateFlow<Boolean>
+     val hideSongStatus: StateFlow<Boolean>
++    /** Casts the cover's shadow wide and in the cover's own colour. */
++    val artworkGlow: StateFlow<Boolean>
+     /** Hides the lyrics preview strip on the main and mini player screens. */
+     val hideLyricsPreview: StateFlow<Boolean>
+     val showQueueHistory: StateFlow<Boolean>
+@@ -306,8 +308,12 @@ interface PlayerSettingsSource {
      val hideStatusBar: StateFlow<Boolean>
      val lastPlayerScreen: StateFlow<LastPlayerScreen>
      val playerTheme: StateFlow<PlayerTheme>
@@ -25453,7 +25820,7 @@ index 0f070b1..4adf18a 100644
      val lyricsSourceOrder: StateFlow<List<LyricsSource>>
      val meteredConnection: StateFlow<Boolean?>
      /** A temporary cap over both ceilings, null when none applies — the watch's, on the phone. */
-@@ -357,6 +361,8 @@ interface PlayerSettingsSource {
+@@ -357,6 +363,8 @@ interface PlayerSettingsSource {
      val karaokeEnabled: StateFlow<Boolean>
      /** Karaoke's four levels, each 0..1, kept across launches. */
      val karaokeMix: StateFlow<KaraokeMix>
@@ -25462,7 +25829,7 @@ index 0f070b1..4adf18a 100644
      val karaokeStatus: StateFlow<KaraokeStatus>
      /** This device can't run Karaoke at all. */
      val karaokeUnsupported: StateFlow<Boolean>
-@@ -365,8 +371,10 @@ interface PlayerSettingsSource {
+@@ -365,8 +373,10 @@ interface PlayerSettingsSource {
  
      fun setLastPlayerScreen(value: LastPlayerScreen)
      fun setLyricsOffsetMs(value: Int)
@@ -27237,7 +27604,7 @@ index 975955b..8caf6e4 100644
                  modifier = Modifier
                      .align(Alignment.TopEnd)
 diff --git a/tv/build.gradle.kts b/tv/build.gradle.kts
-index f62b461..1dad20e 100644
+index f62b461..76b2ce2 100644
 --- a/tv/build.gradle.kts
 +++ b/tv/build.gradle.kts
 @@ -88,10 +88,10 @@ android {
@@ -27249,8 +27616,8 @@ index f62b461..1dad20e 100644
          targetSdk = 36
 -        versionCode = 20004
 -        versionName = "2.0.4"
-+        versionCode = 20030
-+        versionName = "2.0.30"
++        versionCode = 20031
++        versionName = "2.0.31"
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  

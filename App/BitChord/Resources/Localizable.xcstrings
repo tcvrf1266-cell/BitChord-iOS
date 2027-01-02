@@ -10101,6 +10101,40 @@
         }
       }
     },
+    "automix_same_album" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mix album tracks"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mixa i brani dell'album"
+          }
+        }
+      }
+    },
+    "automix_same_album_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Songs in a row from one album get a mix too, instead of playing straight into each other"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anche i brani di fila dello stesso album vengono mixati, invece di scorrere uno nell'altro senza pause"
+          }
+        }
+      }
+    },
     "automix_mode_automatic" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -84361,6 +84395,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Attivo per playlist e ascolti lunghi. Spento per gli album in cui i brani sono pensati per scorrere uno nell'altro (live, classica, concept album)."
+          }
+        }
+      }
+    },
+    "settings_info_automix_same_album" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chooses whether Automix also mixes the songs of an album you play in order."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sceglie se l'Automix mixa anche i brani di un album ascoltato in ordine."
+          }
+        }
+      }
+    },
+    "settings_info_automix_same_album_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On, every song goes into the next with a DJ mix, albums included. Off, an album played in order runs as it was made, each song straight into the next with nothing cut; playlists, radio, AutoPlay and a shuffled album are still mixed. Off from the start on every device: once you choose, the choice goes to all your devices with your profile."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acceso, ogni brano passa al successivo con un mix da DJ, album compresi. Spento, un album ascoltato in ordine scorre com'è stato fatto, un brano dritto nell'altro senza tagliare nulla; playlist, radio, AutoPlay e album mescolati restano mixati. Di base è spento su tutti i dispositivi: quando scegli tu, la scelta passa a tutti i dispositivi col profilo."
+          }
+        }
+      }
+    },
+    "settings_info_automix_same_album_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off if you listen to whole albums, above all live, classical and concept albums, where the songs are already joined. On if you want a mix everywhere."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spento se ascolti album interi, soprattutto dal vivo, di musica classica o concept album, dove i brani sono già uniti. Acceso se vuoi un mix ovunque."
           }
         }
       }

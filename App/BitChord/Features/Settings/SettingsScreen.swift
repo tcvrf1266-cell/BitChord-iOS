@@ -373,6 +373,9 @@ struct SettingsScreen: View {
             // the words, which is what keeps it seamless.
             SettingsSubToggleRow(title: L10n.automixLyricSafe, subtitle: L10n.automixLyricSafeSubtitle,
                                  isOn: $settings.automixLyricSafe)
+        case .automixSameAlbum:
+            SettingsSubToggleRow(title: L10n.automixSameAlbum, subtitle: L10n.automixSameAlbumSubtitle,
+                                 isOn: $settings.automixSameAlbum)
         case .automixPerformance:
             SettingsRow(symbol: "slider.horizontal.3", title: L10n.automixPerformance,
                         subtitle: L10n.automixPerformanceSubtitle,

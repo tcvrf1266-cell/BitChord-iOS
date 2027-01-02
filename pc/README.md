@@ -75,6 +75,14 @@ asks here; a pairing never starts without that click, because anyone on the netw
 out, a queue without duplicates and the hidden songs. The hidden songs are kept as the iPhone writes
 them, so the profile carries one list (`values.ts` wraps it in the iPhone's property list).
 
+## Karaoke's two models
+
+The built-in one is upstream's (open-unmix). "High-quality voice" in Settings › Playback downloads the iPhone's
+(SCNet, 27 MB): `app/src/playback/karaoke/voice.ts` is its front end and makes a complex mask of its answer, so the
+same worklet does both. Median over MUSDB18 excerpts, voice alone: 6.5 dB against about 10. It reads 7.8 s at a time, every 6 s, one window
+after the other up to 30 s ahead; two windows slower than the music with little left, or any failure, and the
+built-in one goes on. The log says which model, and when a window comes late.
+
 ## Replay
 
 What was listened to is counted in the page (`app/src/playback/listening.ts`: the time that sounded,

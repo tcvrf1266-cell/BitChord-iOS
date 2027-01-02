@@ -27,6 +27,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(s.upgradeLengthSlackSeconds, 3)
         XCTAssertEqual(s.crossfadeSeconds, 0)
         XCTAssertFalse(s.smartFadeEnabled)
+        XCTAssertFalse(s.automixSameAlbum, "an album plays as it was made, as on PC and TV")
         XCTAssertEqual(s.automixPerformanceMode, .automatic)
         XCTAssertFalse(s.skipSilence)
         XCTAssertTrue(s.loudnessNormalization)

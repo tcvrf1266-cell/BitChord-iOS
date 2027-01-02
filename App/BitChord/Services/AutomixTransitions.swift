@@ -68,6 +68,12 @@ final class AutomixTransitionPlanner: TransitionPlanning {
     /// Whether the listener asked for lyric-safe Automix (``VocalGuard/lyricSafe(_:outgoing:incoming:outgoingSung:incomingSung:outgoingLength:playbackTime:)``).
     /// Off, the planner's mix plays as planned: on the music alone, as Automix always mixed.
     @ObservationIgnored var lyricSafe: @MainActor () -> Bool = { false }
+    /// Whether the songs of an album played in order get a mix too, as Automix always did here.
+    /// Off, they run straight into each other, as on PC and TV.
+    @ObservationIgnored var mixesAlbums: @MainActor () -> Bool = { true }
+    /// Whether the queue is shuffled: two songs of one album side by side are then a coincidence.
+    @ObservationIgnored var isShuffled: @MainActor () -> Bool = { false }
+    @ObservationIgnored private var lastAlbumPair = ""
     /// The listener's delay for a track's lyrics from a source (``LyricsDelay``: the one for every
     /// song plus the song's own), so the words are placed where the listener hears them. Set by the
     /// app model.
@@ -105,6 +111,15 @@ final class AutomixTransitionPlanner: TransitionPlanning {
     /// Whether the analyzer has been created (tests; the app releases nothing before that).
     var hasAnalyzer: Bool { analyzerStorage != nil }
 
+    /// An album being played through, which the listener wants as it was made: nil from both
+    /// questions below means "the tracks change gaplessly". The album is told by its id, as on PC
+    /// and TV; a radio, AutoPlay's songs and a song repeated into itself are never one.
+    private func runsOnAsAlbum(_ outgoing: Song, _ incoming: Song) -> Bool {
+        guard !mixesAlbums(), !isShuffled(), outgoing.videoId != incoming.videoId,
+              let album = outgoing.albumId, !album.isEmpty, album == incoming.albumId else { return false }
+        return [outgoing, incoming].allSatisfy { !$0.fromAutoplay && $0.radioName == nil }
+    }
+
     // MARK: TransitionPlanning
 
     func transitionSpec(for context: TransitionContext) -> TransitionSpec? {
@@ -120,6 +135,16 @@ final class AutomixTransitionPlanner: TransitionPlanning {
             analyzer.request(trackId: incoming.videoId, uri: Self.analysisURI(for: incoming), durationSeconds: incomingDuration ?? 0)
             // What the automatic performance mode sizes each pass against.
             analyzer.noteTransition(in: AutomixAutoBudget.secondsUntilTransition(position: context.position, duration: context.duration))
+        }
+        // Asked after the analyses, which the next pair may still need.
+        if runsOnAsAlbum(outgoing, incoming) {
+            pairStatus = nil
+            let pair = "\(outgoing.videoId)->\(incoming.videoId)"
+            if pair != lastAlbumPair {
+                lastAlbumPair = pair
+                DebugLog.d("Automix", "album played through \(pair): no mix")
+            }
+            return nil
         }
         let current = analyzer.analysis(for: outgoing.videoId)
         let next = analyzer.analysis(for: incoming.videoId)
@@ -244,7 +269,7 @@ final class AutomixTransitionPlanner: TransitionPlanning {
         guard let outgoing = context.outgoing.song, let incoming = context.incoming.song else { return nil }
         // Repeat-one mixes the song into its own start as a blend; a loop mix of a song into itself
         // would only repeat the bar it loops on.
-        guard outgoing.videoId != incoming.videoId else { return nil }
+        guard outgoing.videoId != incoming.videoId, !runsOnAsAlbum(outgoing, incoming) else { return nil }
         let pair = "\(outgoing.videoId)->\(incoming.videoId)"
         if let refusal = loopRefused[pair] { return noteLoop(pair, refused: refusal) }
         let analyzer = self.analyzer
