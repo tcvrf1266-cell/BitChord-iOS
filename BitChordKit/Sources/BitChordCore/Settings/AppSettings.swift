@@ -139,9 +139,9 @@ public final class AppSettings {
     }
 
     /// Automix also mixes songs in a row from one album; off, the album plays as it was made, one
-    /// song straight into the next. On here, as Automix always did; PC and TV start with it off,
-    /// so it travels with the profile only once the listener has chosen.
-    public var automixSameAlbum: Bool = true {
+    /// song straight into the next. Off on every device until the listener chooses, and it travels
+    /// with the profile only from then on.
+    public var automixSameAlbum: Bool = false {
         didSet { write(.automixSameAlbum, automixSameAlbum) }
     }
 
@@ -1145,7 +1145,7 @@ public final class AppSettings {
         smartFadeEnabled = readBool(.smartFadeEnabled, default: false)
         automixPerformanceMode = readEnum(.automixPerformanceMode, default: .automatic)
         automixLyricSafe = readBool(.automixLyricSafe, default: false)
-        automixSameAlbum = readBool(.automixSameAlbum, default: true)
+        automixSameAlbum = readBool(.automixSameAlbum, default: false)
         automixNewerPlanner = readBool(.automixNewerPlanner, default: false)
         automixMixBars = Self.knownMixBars(readInt(.automixMixBars, default: 8))
         karaokeSeparation = readBool(.karaokeSeparation, default: false)

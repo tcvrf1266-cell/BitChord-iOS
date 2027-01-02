@@ -47,6 +47,7 @@ export function heldSettings(): Record<string, string | number | boolean> {
     audio_quality_wifi: useQuality.getState().step,
     theme_mode: useUi.getState().theme.toUpperCase(),
     crossfade_seconds: player.crossfadeSec,
+    automix_mix_bars: player.automixBars,
     skip_silence: useSkipSilence.getState().on,
     pure_black: preferences.pureBlack,
     pure_black_player: preferences.pureBlackPlayer,
@@ -121,6 +122,9 @@ export function takeSettings(settings: ProfileChanges['settings']): void {
   const crossfade = has('crossfade_seconds', 'number');
   if (crossfade !== undefined) player.setCrossfade(nearestCrossfade(crossfade));
   if (usePlayer.getState().automix !== automix) player.setAutomix(automix);
+
+  const bars = has('automix_mix_bars', 'number');
+  if (bars !== undefined && bars !== player.automixBars) player.setAutomixBars(bars === 4 ? 4 : 8);
 
   on('skip_silence', useSkipSilence.getState().setOn, useSkipSilence.getState().on);
   const { change } = usePreferences.getState();

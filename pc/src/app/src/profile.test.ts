@@ -17,6 +17,7 @@ describe('the page’s half of the profile', () => {
     const taken = {
       audio_quality_wifi: 'HIGH',
       crossfade_seconds: 6,
+      automix_mix_bars: 4,
       smart_fade_enabled: true,
       repeat_mode: 1,
       shuffle_enabled: true,
@@ -45,6 +46,12 @@ describe('the page’s half of the profile', () => {
     usePlayer.setState({ automix: true });
     takeSettings({ crossfade_seconds: 11 });
     expect(usePlayer.getState()).toMatchObject({ automix: true, crossfadeSec: 12 });
+  });
+
+  it('reads any blend length it does not offer as eight bars', () => {
+    usePlayer.getState().setAutomixBars(4);
+    takeSettings({ automix_mix_bars: 16 });
+    expect(heldSettings()).toMatchObject({ automix_mix_bars: 8 });
   });
 
   it('shares Mix Album Tracks only once it has been chosen, here or elsewhere', () => {

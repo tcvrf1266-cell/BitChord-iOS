@@ -72,7 +72,7 @@ export const SETTINGS: ReadonlyMap<string, SettingType> = new Map<string, Settin
   ),
   ...ofType(
     'int',
-    `upgrade_length_slack_seconds crossfade_seconds repeat_mode lyrics_offset_ms scrobble_min_duration scrobble_delay_seconds
+    `upgrade_length_slack_seconds crossfade_seconds automix_mix_bars repeat_mode lyrics_offset_ms scrobble_min_duration scrobble_delay_seconds
      ai_playlist_song_count ai_playlist_minutes`,
   ),
   ...ofType('float', 'scrobble_delay_percent'),

@@ -39,7 +39,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(s.upgradeLengthSlackSeconds, 3)
         XCTAssertEqual(s.crossfadeSeconds, 0)
         XCTAssertFalse(s.smartFadeEnabled)
-        XCTAssertTrue(s.automixSameAlbum, "albums are mixed too, as they always were on iOS")
+        XCTAssertFalse(s.automixSameAlbum, "an album plays as it was made, as on PC and TV")
         XCTAssertFalse(s.automixNewerPlanner, "the iPhone's own mixes until the listener picks the others")
         XCTAssertEqual(s.automixMixBars, 8)
         XCTAssertEqual(s.automixPerformanceMode, .automatic)

@@ -84575,13 +84575,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On, every song goes into the next with a DJ mix, albums included. Off, an album played in order runs as it was made, each song straight into the next with nothing cut; playlists, radio, AutoPlay and a shuffled album are still mixed. On from the start on iPhone, iPad and Mac, off on PC and TV: once you choose, the choice goes to all your devices with your profile."
+            "value" : "On, every song goes into the next with a DJ mix, albums included. Off, an album played in order runs as it was made, each song straight into the next with nothing cut; playlists, radio, AutoPlay and a shuffled album are still mixed. Off from the start on every device: once you choose, the choice goes to all your devices with your profile."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acceso, ogni brano passa al successivo con un mix da DJ, album compresi. Spento, un album ascoltato in ordine scorre com'è stato fatto, un brano dritto nell'altro senza tagliare nulla; playlist, radio, AutoPlay e album mescolati restano mixati. Di base è acceso su iPhone, iPad e Mac e spento su PC e TV: quando scegli tu, la scelta passa a tutti i dispositivi col profilo."
+            "value" : "Acceso, ogni brano passa al successivo con un mix da DJ, album compresi. Spento, un album ascoltato in ordine scorre com'è stato fatto, un brano dritto nell'altro senza tagliare nulla; playlist, radio, AutoPlay e album mescolati restano mixati. Di base è spento su tutti i dispositivi: quando scegli tu, la scelta passa a tutti i dispositivi col profilo."
           }
         }
       }
