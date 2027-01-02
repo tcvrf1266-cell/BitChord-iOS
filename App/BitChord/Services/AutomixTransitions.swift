@@ -74,6 +74,11 @@ final class AutomixTransitionPlanner: TransitionPlanning {
     /// Whether the queue is shuffled: two songs of one album side by side are then a coincidence.
     @ObservationIgnored var isShuffled: @MainActor () -> Bool = { false }
     @ObservationIgnored private var lastAlbumPair = ""
+    /// Whether the listener picked the newer Automix, the one of PC and TV (``AutomixNewerMix``).
+    @ObservationIgnored var mixesLikeComputers: @MainActor () -> Bool = { false }
+    /// The listener's longest blend for it, in bars.
+    @ObservationIgnored var mixBars: @MainActor () -> Int = { 8 }
+    @ObservationIgnored let newerMix = AutomixNewerMix()
     /// The listener's delay for a track's lyrics from a source (``LyricsDelay``: the one for every
     /// song plus the song's own), so the words are placed where the listener hears them. Set by the
     /// app model.
@@ -148,6 +153,9 @@ final class AutomixTransitionPlanner: TransitionPlanning {
         }
         let current = analyzer.analysis(for: outgoing.videoId)
         let next = analyzer.analysis(for: incoming.videoId)
+        if mixesLikeComputers() {
+            return newerSpec(outgoing, incoming, current: current, next: next, incomingDuration: incomingDuration, context: context)
+        }
         let planned = TransitionPlanner.plan(
             analysis: current,
             nextAnalysis: next,
@@ -208,6 +216,40 @@ final class AutomixTransitionPlanner: TransitionPlanning {
         return Self.spec(for: plan, currentState: currentState, nextState: nextState)
     }
 
+    /// The pair's mix by the newer planner, with its lines in the log once per plan.
+    private func newerSpec(
+        _ outgoing: Song, _ incoming: Song, current: TrackAnalysis, next: TrackAnalysis,
+        incomingDuration: Double?, context: TransitionContext
+    ) -> TransitionSpec? {
+        askLyrics(outgoing, seconds: context.duration)
+        askLyrics(incoming, seconds: incomingDuration ?? next.duration)
+        let answer = newerMix.answer(AutomixNewerMix.Request(
+            pair: "\(outgoing.videoId)->\(incoming.videoId)",
+            outgoing: Self.info(outgoing, durationSeconds: context.duration),
+            incoming: Self.info(incoming, durationSeconds: incomingDuration ?? 0),
+            outAnalysis: current, inAnalysis: next,
+            position: context.position, duration: context.duration, incomingDuration: incomingDuration,
+            maxBars: mixBars(), keepsWords: lyricSafe(),
+            outLyrics: sungSpans(for: outgoing.videoId, analysis: current),
+            inLyrics: sungSpans(for: incoming.videoId, analysis: next)
+        ))
+        for note in answer.notes { DebugLog.i("Automix", note) }
+        let currentState = analyzer.state(of: outgoing.videoId)
+        let nextState = analyzer.state(of: incoming.videoId)
+        publish(AutomixPairStatus(
+            currentId: outgoing.videoId, nextId: incoming.videoId, current: currentState, next: nextState,
+            reason: answer.reason, style: AutomixNewerMix.style(of: answer.spec), isRealMix: answer.spec?.isRealMix ?? false
+        ))
+        guard var spec = answer.spec else { return nil }
+        spec.markerVisible = current.isUsable && next.isUsable && Self.markable(currentState, nextState)
+        return spec
+    }
+
+    /// Whether both songs are measured enough for the scrubber to show the mix where it will stay.
+    private static func markable(_ current: AutomixAnalysisState, _ next: AutomixAnalysisState) -> Bool {
+        current == .analysed && (next == .analysed || next == .refining)
+    }
+
     /// The engine's spec for an Automix plan, or nil for "no transition here" (blocked: a speech or
     /// live track, too short to mix).
     ///
@@ -216,7 +258,7 @@ final class AutomixTransitionPlanner: TransitionPlanning {
     /// track's head — its tempo and cue are exactly what a head pass measures.
     static func spec(for plan: TransitionPlan, currentState: AutomixAnalysisState, nextState: AutomixAnalysisState) -> TransitionSpec? {
         guard !plan.blocked, plan.fadeSeconds > 0 else { return nil }
-        let markable = plan.markerVisible && currentState == .analysed && (nextState == .analysed || nextState == .refining)
+        let markable = plan.markerVisible && markable(currentState, nextState)
         return TransitionSpec(
             startTime: plan.transitionStart,
             overlap: plan.fadeSeconds,
@@ -269,7 +311,8 @@ final class AutomixTransitionPlanner: TransitionPlanning {
         guard let outgoing = context.outgoing.song, let incoming = context.incoming.song else { return nil }
         // Repeat-one mixes the song into its own start as a blend; a loop mix of a song into itself
         // would only repeat the bar it loops on.
-        guard outgoing.videoId != incoming.videoId, !runsOnAsAlbum(outgoing, incoming) else { return nil }
+        // The newer planner has no loop mix, on any device.
+        guard !mixesLikeComputers(), outgoing.videoId != incoming.videoId, !runsOnAsAlbum(outgoing, incoming) else { return nil }
         let pair = "\(outgoing.videoId)->\(incoming.videoId)"
         if let refusal = loopRefused[pair] { return noteLoop(pair, refused: refusal) }
         let analyzer = self.analyzer

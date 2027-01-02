@@ -156,4 +156,42 @@ final class MixPlannerTests: XCTestCase {
         }
         XCTAssertTrue(MixAutomation(MixStyles.style(.crossfade)).outgoing.allSatisfy(\.filter.isOpen))
     }
+
+    func testBetweenItsPointsAMixMovesAsTheEngineMovesIt() {
+        let sweep = MixAutomation(MixStyles.style(.filterSweep))
+        for index in 0...32 {
+            let frame = sweep.frame(at: Double(index) / 32)
+            XCTAssertEqual(frame.outgoingGain, sweep.outgoing[index].gain, accuracy: 1e-9)
+            XCTAssertEqual(frame.incomingFilter.highPassHz, sweep.incoming[index].filter.highPassHz, accuracy: 1e-6)
+        }
+        XCTAssertEqual(sweep.frame(at: -1).incomingGain, sweep.incoming[0].gain, accuracy: 1e-9)
+        XCTAssertEqual(sweep.frame(at: 2).incomingGain, 1, accuracy: 1e-9)
+        XCTAssertEqual(sweep.frame(at: .nan).progress, 0)
+    }
+
+    /// The log's measure of the words (``TransitionAudit``) agrees with the guard that spared them.
+    func testAMixThatRespectsTheWordsIsMeasuredToLoseFewer() throws {
+        let vectors = try vectors()
+        var spared = 0, plain = 0, clean = 0, guarded = 0
+        for c in vectors.cases where !c.seam && c.words {
+            var asked = input(c, vectors.tracks, hasEcho: false)
+            let sung = try XCTUnwrap(asked.sung)
+            func lost(_ plan: MixPlan) -> Int {
+                let audit = TransitionAudit.measure(
+                    plan, outgoingSung: sung.out.map { $0.from...$0.to }, incomingSung: sung.into.map { $0.from...$0.to },
+                    outgoingEvidence: "lyrics", incomingEvidence: "lyrics",
+                    outgoingLength: vectors.tracks[c.out].duration, incomingLength: vectors.tracks[c.into].duration
+                )
+                return audit.lostMs + audit.overlapMs
+            }
+            let kept = lost(MixPlanner.plan(asked))
+            asked.sung = nil
+            spared += kept
+            plain += lost(MixPlanner.plan(asked))
+            guarded += 1
+            if kept <= 300 { clean += 1 }
+        }
+        XCTAssertGreaterThan(guarded, 20)
+        XCTAssertLessThan(spared, plain / 2, "the words kept: \(spared) ms lost against \(plain), \(clean) of \(guarded) clean")
+    }
 }

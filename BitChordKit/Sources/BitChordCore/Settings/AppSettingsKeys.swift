@@ -25,6 +25,9 @@ extension AppSettings {
         /// iOS only: Automix that keeps its transitions off the singing.
         case automixLyricSafe = "automix_lyric_safe"
         case automixSameAlbum = "automix_same_album"
+        /// iOS only: PC and TV have no other planner.
+        case automixNewerPlanner = "automix_newer_planner"
+        case automixMixBars = "automix_mix_bars"
         /// iOS only: the karaoke slider separates the voice with the on-device model.
         case karaokeSeparation = "karaoke_separation"
         case settingsSync = "settings_sync"
@@ -174,7 +177,7 @@ extension AppSettings {
 
         var kind: Kind {
             switch self {
-            case .upgradeLengthSlackSeconds, .crossfadeSeconds, .repeatMode, .equalizerToneX,
+            case .upgradeLengthSlackSeconds, .crossfadeSeconds, .automixMixBars, .repeatMode, .equalizerToneX,
                  .equalizerToneY, .lyricsOffsetMs, .scrobbleMinDuration, .scrobbleDelaySeconds,
                  .lastVersionCode:
                 return .int

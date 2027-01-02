@@ -10135,6 +10135,159 @@
         }
       }
     },
+    "automix_newer_planner" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mix like on PC and TV"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mix come su PC e TV"
+          }
+        }
+      }
+    },
+    "automix_newer_planner_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uses the newer Automix of our other apps, with more kinds of mix, in place of the classic one"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa l'Automix più nuovo delle nostre altre app, con più tipi di passaggio, al posto di quello classico"
+          }
+        }
+      }
+    },
+    "automix_mix_bars" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blend length"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durata del passaggio"
+          }
+        }
+      }
+    },
+    "automix_mix_bars_subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The longest two songs can play together"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quanto può durare al massimo il passaggio fra due brani"
+          }
+        }
+      }
+    },
+    "automix_mix_bars_footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A blend never lasts more than 20 seconds."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un passaggio non dura mai più di 20 secondi."
+          }
+        }
+      }
+    },
+    "automix_mix_bars_8" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to 8 bars"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fino a 8 battute"
+          }
+        }
+      }
+    },
+    "automix_mix_bars_8_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About 16 seconds at 120 beats per minute"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Circa 16 secondi a 120 battiti al minuto"
+          }
+        }
+      }
+    },
+    "automix_mix_bars_4" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to 4 bars"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fino a 4 battute"
+          }
+        }
+      }
+    },
+    "automix_mix_bars_4_detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About 8 seconds at 120 beats per minute"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Circa 8 secondi a 120 battiti al minuto"
+          }
+        }
+      }
+    },
     "automix_mode_automatic" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -84446,6 +84599,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spento se ascolti album interi, soprattutto dal vivo, di musica classica o concept album, dove i brani sono già uniti. Acceso se vuoi un mix ovunque."
+          }
+        }
+      }
+    },
+    "settings_info_automix_newer_planner" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mixes songs with the newer Automix, the one PC and TV use."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mixa i brani con l'Automix più nuovo, quello che usano PC e TV."
+          }
+        }
+      }
+    },
+    "settings_info_automix_newer_planner_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The newer Automix looks at tempo, key, energy and singing, and picks for each pair one of several mixes: a slow blend with the bass changing hands, a filter sweep, a quick swap on the beat, a soft landing after a fading ending. If two songs don't go together it makes a plain crossfade. It doesn't loop a piece of a song to make room for a mix, as the classic Automix can. \"Respect the lyrics\" and \"Mix album tracks\" work with both. Off by default."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'Automix più nuovo guarda tempo, tonalità, energia e cantato e sceglie per ogni coppia di brani uno fra diversi passaggi: una fusione lenta con i bassi che si danno il cambio, un filtro che si apre, uno scambio rapido a tempo, un atterraggio morbido dopo un finale che sfuma. Se due brani non stanno bene insieme fa una dissolvenza semplice. Non ripete un pezzo di brano per fare spazio al mix, come può fare l'Automix classico. \"Rispetta i testi\" e \"Mixa i brani dell'album\" valgono per entrambi. Disattivato di base."
+          }
+        }
+      }
+    },
+    "settings_info_automix_newer_planner_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off until you have heard both: play the same playlist once with it on and once with it off, and keep the one you like best. It can be changed at any time, from the next mix on."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spento finché non li hai sentiti tutti e due: ascolta la stessa playlist una volta acceso e una volta spento e tieni quello che ti piace di più. Puoi cambiarlo quando vuoi, vale dal passaggio successivo."
+          }
+        }
+      }
+    },
+    "settings_info_automix_mix_bars" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The longest a mix between two songs can last."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quanto può durare al massimo il passaggio fra due brani."
+          }
+        }
+      }
+    },
+    "settings_info_automix_mix_bars_more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A bar is four beats: about two seconds in a song at 120 beats per minute, more in a slow one. This is a limit, not a fixed length: Automix makes the mix shorter when the ending or the start of a song leaves less room, and never longer than 20 seconds. The choice goes to all your devices with your profile."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una battuta sono quattro tempi: circa due secondi in un brano a 120 battiti al minuto, di più in uno lento. È un limite, non una durata fissa: l'Automix accorcia il passaggio quando il finale o l'inizio di un brano lasciano meno spazio, e non supera mai i 20 secondi. La scelta passa a tutti i dispositivi col profilo."
+          }
+        }
+      }
+    },
+    "settings_info_automix_mix_bars_tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "8 bars, for the smoothest mixes. Choose 4 if you want to hear more of each song on its own."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "8 battute, per i passaggi più fluidi. Scegli 4 se vuoi sentire di più ogni brano da solo."
           }
         }
       }

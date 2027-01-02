@@ -77,16 +77,54 @@ public struct TransitionAudit: Sendable, Equatable {
             outgoingEvidence: outgoingEvidence, incomingEvidence: incomingEvidence
         )
         guard !plan.blocked, plan.fadeSeconds > 0, plan.transitionStart.isFinite, plan.incomingCueTime.isFinite else { return audit }
+        let automation = plan.automation
+        audit.measure(
+            start: plan.transitionStart, cue: plan.incomingCueTime, fadeSeconds: plan.fadeSeconds, rate: plan.incomingPlaybackRate,
+            outgoingSung: outgoingSung, incomingSung: incomingSung, outgoingLength: outgoingLength, incomingLength: incomingLength,
+            frameAt: { automation.frame(at: $0) }
+        )
+        return audit
+    }
+
+    /// The same measure of a mix of the newer planner (``MixPlanner``), over the gains and filters
+    /// the engine gets for it (``MixAutomation``).
+    public static func measure(
+        _ plan: MixPlan,
+        outgoingSung: [ClosedRange<Double>],
+        incomingSung: [ClosedRange<Double>],
+        outgoingEvidence: String,
+        incomingEvidence: String,
+        outgoingLength: Double,
+        incomingLength: Double? = nil
+    ) -> TransitionAudit {
+        var audit = TransitionAudit(
+            lostOutgoingMs: 0, droppedOutgoingMs: 0, lostIncomingMs: 0, skippedIncomingMs: 0, overlapMs: 0,
+            outgoingEvidence: outgoingEvidence, incomingEvidence: incomingEvidence
+        )
+        guard plan.durationSec > 0, plan.mixOutSec.isFinite, plan.mixInSec.isFinite else { return audit }
+        let automation = MixAutomation(plan.style)
+        audit.measure(
+            start: plan.mixOutSec, cue: plan.mixInSec, fadeSeconds: plan.overlapSec, rate: plan.rate,
+            outgoingSung: outgoingSung, incomingSung: incomingSung, outgoingLength: outgoingLength, incomingLength: incomingLength,
+            frameAt: { automation.frame(at: $0) }
+        )
+        return audit
+    }
+
+    private mutating func measure(
+        start: Double, cue: Double, fadeSeconds: Double, rate: Double,
+        outgoingSung: [ClosedRange<Double>], incomingSung: [ClosedRange<Double>],
+        outgoingLength: Double, incomingLength: Double?,
+        frameAt: (Double) -> TransitionAutomationFrame
+    ) {
         // A stretch both the lyrics and the model call sung is one stretch, not two.
         let outSung = VocalGuard.merged(outgoingSung)
         let inSung = VocalGuard.merged(incomingSung)
-        let automation = plan.automation
-        let rate = plan.incomingPlaybackRate.isFinite && plan.incomingPlaybackRate > 0 ? plan.incomingPlaybackRate : 1
-        let cue = max(0, plan.incomingCueTime)
-        var fade = plan.fadeSeconds
+        let rate = rate.isFinite && rate > 0 ? rate : 1
+        let cue = max(0, cue)
+        var fade = fadeSeconds
         if let incomingLength, incomingLength > 0 { fade = min(fade, max(0, incomingLength - cue) / 3) }
         fade = max(fade, 0.001)
-        let start = plan.transitionStart
         let end = start + fade / rate
         let length = outgoingLength > 0 ? outgoingLength : .infinity
 
@@ -96,32 +134,31 @@ public struct TransitionAudit: Sendable, Equatable {
             let from = max(range.lowerBound, end), to = min(range.upperBound, length)
             if to > from { droppedOut += to - from }
             // Inside the fade: lost wherever it is too quiet or filtered.
-            lostOut += sampled(max(range.lowerBound, start), min(range.upperBound, end)) { time in
-                let frame = automation.frame(at: (time - start) * rate / fade)
+            lostOut += Self.sampled(max(range.lowerBound, start), min(range.upperBound, end)) { time in
+                let frame = frameAt((time - start) * rate / fade)
                 return !Self.intelligible(gain: frame.outgoingGain, filter: frame.outgoingFilter)
             }
         }
         for range in inSung {
             let from = max(range.lowerBound, 0), to = min(range.upperBound, cue)
             if to > from { skippedIn += to - from }
-            lostIn += sampled(max(range.lowerBound, cue), min(range.upperBound, cue + fade)) { time in
-                let frame = automation.frame(at: (time - cue) / fade)
+            lostIn += Self.sampled(max(range.lowerBound, cue), min(range.upperBound, cue + fade)) { time in
+                let frame = frameAt((time - cue) / fade)
                 return !Self.intelligible(gain: frame.incomingGain, filter: frame.incomingFilter)
             }
         }
         // Overlap, on the outgoing song's clock through the fade.
-        let overlap = sampled(0, fade / rate) { elapsed in
-            let frame = automation.frame(at: elapsed * rate / fade)
-            return frame.outgoingGain >= overlapGain && frame.incomingGain >= overlapGain
-                && contains(outSung, start + elapsed) && contains(inSung, cue + elapsed * rate)
+        let overlap = Self.sampled(0, fade / rate) { elapsed in
+            let frame = frameAt(elapsed * rate / fade)
+            return frame.outgoingGain >= Self.overlapGain && frame.incomingGain >= Self.overlapGain
+                && Self.contains(outSung, start + elapsed) && Self.contains(inSung, cue + elapsed * rate)
         }
 
-        audit.droppedOutgoingMs = milliseconds(droppedOut)
-        audit.lostOutgoingMs = milliseconds(lostOut + droppedOut)
-        audit.skippedIncomingMs = milliseconds(skippedIn)
-        audit.lostIncomingMs = milliseconds(lostIn + skippedIn)
-        audit.overlapMs = milliseconds(overlap)
-        return audit
+        droppedOutgoingMs = Self.milliseconds(droppedOut)
+        lostOutgoingMs = Self.milliseconds(lostOut + droppedOut)
+        skippedIncomingMs = Self.milliseconds(skippedIn)
+        lostIncomingMs = Self.milliseconds(lostIn + skippedIn)
+        overlapMs = Self.milliseconds(overlap)
     }
 
     /// A word sung at this gain behind this filter can be followed.

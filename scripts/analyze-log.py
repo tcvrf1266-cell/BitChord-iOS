@@ -105,7 +105,7 @@ def latest_build(entries: list[Entry]) -> list[Entry]:
 
 
 AUDIT = re.compile(
-    r"^audit (\S+)->(\S+): (plain|lyric-safe \w+) · lost (\d+) ms \(out (\d+), dropped (\d+) · in (\d+), skipped (\d+)\)"
+    r"^audit (\S+)->(\S+): (plain|lyric-safe \w+|newer(?:-lyric-safe)?) · lost (\d+) ms \(out (\d+), dropped (\d+) · in (\d+), skipped (\d+)\)"
     r" · overlap (\d+) ms · evidence (\S+)/(\S+)(.*)$"
 )
 
@@ -141,7 +141,7 @@ def automix_audit(entries: list[Entry]) -> list[str]:
         lines.append("- No handoff matched an audit line: scoring every plan instead.")
         played = planned
     for mode in sorted({m.group(3).split(" ")[0] for _, m in played}):
-        rows = [(e, m) for e, m in played if m.group(3).startswith(mode)]
+        rows = [(e, m) for e, m in played if m.group(3).split(" ")[0] == mode]
         known = [(e, m) for e, m in rows if (m.group(10), m.group(11)) != ("none", "none")]
         passed = [r for r in known if int(r[1].group(4)) == 0 and int(r[1].group(9)) == 0]
         lost = [int(m.group(4)) for _, m in known]

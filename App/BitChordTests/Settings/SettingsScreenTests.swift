@@ -44,7 +44,7 @@ final class SettingsSearchTests: XCTestCase {
 
     /// Every setting is on exactly one page or on the first screen, and every page is reached from there.
     func testTheFirstScreenLeadsToEverySetting() {
-        let all = SettingsVisibility(automix: true, pureBlack: true, karaokeModel: true, profileSync: true, connectDevices: true,
+        let all = SettingsVisibility(automix: true, automixNewerPlanner: true, pureBlack: true, karaokeModel: true, profileSync: true, connectDevices: true,
                                      playlistSidebar: true)
         let groups = SettingsCatalog.allGroups(visibility: all)
         XCTAssertEqual(Set(ids(groups)).count, ids(groups).count, "a row listed twice")
@@ -90,6 +90,23 @@ final class SettingsSearchTests: XCTestCase {
         let groups = SettingsCatalog.groups(visibility: SettingsVisibility(automix: true), search: SettingsSearch(""))
         XCTAssertFalse(ids(groups).contains(.crossfade))
         XCTAssertTrue(ids(groups).contains(.automix))
+    }
+
+    func testTheBlendLengthFollowsTheNewerAutomixAndBothHaveTheirExplanation() throws {
+        XCTAssertFalse(makeSettingsTestSettings().automixNewerPlanner, "the mixes of today until the listener picks the others")
+        func shown(_ visibility: SettingsVisibility) -> [SettingsRowID] {
+            ids(SettingsCatalog.groups(visibility: visibility, search: SettingsSearch("")))
+        }
+        XCTAssertFalse(shown(.init(automixNewerPlanner: true)).contains(.automixNewerPlanner), "nothing to choose with Automix off")
+        XCTAssertFalse(shown(.init(automix: true)).contains(.automixMixBars))
+        let rows = shown(.init(automix: true, automixNewerPlanner: true))
+        let at = try XCTUnwrap(rows.firstIndex(of: .automixMixBars))
+        XCTAssertEqual(rows[at - 1], .automixNewerPlanner)
+        for row in [SettingsRowID.automixNewerPlanner, .automixMixBars] {
+            let info = try XCTUnwrap(row.info, row.rawValue)
+            XCTAssertNotNil(info.details, row.rawValue)
+            XCTAssertNotNil(info.tip, row.rawValue)
+        }
     }
 
     /// With animated covers off the Spotify row is gone, but its keyword still finds the switch

@@ -4,8 +4,8 @@ import Foundation
 // MixPlanner.kt (GPL-3.0), which mirrors the PC's planner.ts. It picks a style for the pair and
 // places it on both songs' bars. Pure: no clocks, no state, no audio.
 //
-// It stands beside TransitionPlanner, which the app still mixes with: nothing calls this one yet.
-// MixPlannerTests holds it to the answers of the Kotlin original.
+// It stands beside TransitionPlanner, which the app mixes with unless the listener picks this one
+// (AutomixNewerMix in the app). MixPlannerTests holds it to the answers of the Kotlin original.
 
 /// A constant beat grid, in one song's own seconds.
 public struct MixGrid: Sendable, Equatable {
@@ -92,6 +92,9 @@ public struct MixPlan: Sendable, Equatable {
     public var bassSwapAt: Double?
     public var outBpm: Double
     public var inBpm: Double
+
+    /// Blend length in seconds of the incoming song's content, as the engine counts it.
+    public var overlapSec: Double { durationSec * rate }
 
     /// "bass swap by groove: one tempo, keys and vocals clear", for the log and the stats line.
     public var describe: String {
@@ -516,6 +519,24 @@ public struct MixAutomation: Sendable, Equatable {
         let places: [Double] = (0...count).map { Double($0) / Double(count) }
         outgoing = places.map { Self.point(style, outgoing: true, at: $0) }
         incoming = places.map { Self.point(style, outgoing: false, at: $0) }
+    }
+
+    /// Both decks at `progress`, as the engine renders the points: gains straight between them,
+    /// filters in even steps of pitch.
+    public func frame(at progress: Double) -> TransitionAutomationFrame {
+        let p = progress.isFinite ? min(max(progress, 0), 1) : 0
+        func at(_ points: [Point]) -> (gain: Double, filter: DeckFilter) {
+            let place = p * Double(points.count - 1)
+            let index = min(Int(place), points.count - 2)
+            let a = points[index], b = points[index + 1], t = place - Double(index)
+            return (a.gain + (b.gain - a.gain) * t, DeckFilter(
+                lowPassHz: TransitionAutomation.glide(a.filter.lowPassHz, b.filter.lowPassHz, t),
+                highPassHz: TransitionAutomation.glide(a.filter.highPassHz, b.filter.highPassHz, t)
+            ))
+        }
+        let out = at(outgoing), into = at(incoming)
+        return TransitionAutomationFrame(progress: p, outgoingGain: out.gain, incomingGain: into.gain,
+                                         outgoingFilter: out.filter, incomingFilter: into.filter)
     }
 
     private static func point(_ style: MixStyle, outgoing: Bool, at progress: Double) -> Point {
